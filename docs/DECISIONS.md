@@ -31,6 +31,7 @@ Q1 and Q2 are answered: see D8 and D9.
 | Q10 | Fee rounding, and whether the 4% should apply to shipping (AGENTS.md section 7 asks for a human check) | As in AGENTS.md: rounded to the cent, 4% on the item price only |
 | Q11 | PAY-3 asks for a signature on "high-value cards". From what price? | Not set |
 | Q12 | Sales tax and payment liability: who advises us? (PRD section 10) | Stripe test mode only |
+| Q19 | A seller with staff goes back to a plan without staff logins. Do the staff lose access, and when? | They stay. New staff cannot be invited or join |
 
 ### Needed before M6 (market view)
 
@@ -118,14 +119,14 @@ People sign up and sign in with Supabase directly. Then `POST /v1/me` creates th
 
 ### D11. Who may do what (2026-12-25)
 
-- Every route under `/v1` names who may use it. The API does not start when one does not. `apps/api/test/permissions.test.ts` has a row for each route and a column for each role.
-- `/v1/seller` is always the seller account that you own. Each person can own one. Opening it needs level 1. Staff cannot manage staff, invites or payouts.
+- Every route under `/v1` names who may use it. The API does not start when one of them does not. `apps/api/test/permissions.test.ts` tries each route as each kind of caller, and fails when a route is missing there.
+- `/v1/seller` is always the seller account that you own. Each person can own one. Opening and managing it needs level 1. Staff cannot manage staff, invites or payouts.
 - Staff of a suspended seller cannot act for that seller.
 - An admin cannot change their own account.
 
 ### D12. Staff invites are not sent by the app (2026-12-25)
 
-No email service has been chosen. The owner enters an email address and tells the person. Whoever confirms that address sees the invite in the app and accepts it. So there is no secret link that can leak. An invite lasts 7 days (a setting).
+No email service has been chosen. The owner enters an email address and tells the person. Whoever confirms that address, and a phone number (level 1), sees the invite in the app and accepts it. So there is no secret link that can leak. An invite lasts 7 days (a setting). Removing someone from the staff also takes back the open invites to their address.
 
 ### D13. A handle cannot be changed (2026-12-25)
 

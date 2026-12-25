@@ -35,12 +35,16 @@
 - Admins look up a user, suspend them, or grant level 3.
 - Every change of status, level or role is in `audit_log`.
 
-**Tests added:** the permission table runs each of the 14 operations as 11 kinds of caller and checks that a refused request changes nothing. The rest covers sign-up, forged tokens, invites, simultaneous requests and an outage of Supabase. As a check on the tests, 30 protections were removed one at a time. A test now fails for each of them.
+**Tests added:** the permission table tries each of the 14 routes as 13 kinds of caller and checks that a refused request changes nothing. The rest covers sign-up, forged tokens, invites, simultaneous requests and an outage of Supabase. As a check on the tests, 30 protections were removed one at a time. A test now fails for each of them.
 
 **Not finished on purpose:** onboarding returns a placeholder link until M5, and the API refuses to start in production until then. Plans can only be changed in the database until M5.
 
 **Not verified:** a hosted Supabase project and real text messages.
 
-**Open questions:** Q17 (can staff see cost and profit?) and Q18 (second factor for admins) in [DECISIONS.md](DECISIONS.md).
+**Review:** four independent reviewers found 18 problems, and a second agent confirmed each one. All are fixed. The most serious: a removed staff member could rejoin through a second open invite.
+
+**For M7:** rate limits must also cover requests with a bad token. During an outage of Supabase each one costs a request and an error report.
+
+**Open questions:** Q17 (can staff see cost and profit?), Q18 (second factor for admins) and Q19 (staff after a change of plan) in [DECISIONS.md](DECISIONS.md).
 
 **Next:** M2, catalog and inventory. Q3 to Q6 matter there.

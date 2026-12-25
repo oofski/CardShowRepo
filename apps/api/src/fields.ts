@@ -13,8 +13,11 @@ export const emailSchema = z.email().max(254).toLowerCase();
 
 const RESERVED = new Set(['admin', 'administrator', 'moderator', 'official', 'staff', 'support']);
 
-/** A public name that is easy to type and hard to confuse. The database checks the same pattern. */
-export const handleSchema = z
-  .string()
-  .regex(/^[a-z0-9_]{3,20}$/)
-  .refine((handle) => !RESERVED.has(handle), 'This handle is reserved');
+/** The handle of an existing account. The database checks the same pattern. */
+export const handleSchema = z.string().regex(/^[a-z0-9_]{3,20}$/);
+
+/** A public name that is easy to type and hard to confuse. */
+export const newHandleSchema = handleSchema.refine(
+  (handle) => !RESERVED.has(handle),
+  'This handle is reserved',
+);

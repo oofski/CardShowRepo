@@ -29,6 +29,14 @@ async function invite(owner: Person, email: string | null): Promise<string> {
   return response.json<{ id: string }>().id;
 }
 const accept = (person: Person, id: string) => api.call(person, 'POST', `/v1/invites/${id}/accept`);
+const remove = (owner: Person, person: Person) =>
+  api.call(owner, 'DELETE', `/v1/seller/members/${person.id}`);
+const auditOf = (sellerId: string) =>
+  api.db
+    .select({ actorId: auditLog.actorId, action: auditLog.action })
+    .from(auditLog)
+    .where(eq(auditLog.entityId, sellerId))
+    .orderBy(auditLog.createdAt);
 
 describe('a seller account', () => {
   it('starts on the free plan, one per person, also at the same moment', async () => {
@@ -41,6 +49,8 @@ describe('a seller account', () => {
     expect(me.json()).toMatchObject({
       sellers: [{ role: 'owner', plan: 'free', payoutsEnabled: false }],
     });
+    const [{ sellerId }] = me.json<{ sellers: [{ sellerId: string }] }>().sellers;
+    expect(await auditOf(sellerId)).toEqual([{ actorId: person.id, action: 'seller.opened' }]);
   });
 
   it('gets one account at the payout provider, however often onboarding starts', async () => {
@@ -58,6 +68,18 @@ describe('a seller account', () => {
       .where(eq(sellerAccounts.id, sellerId));
     expect(urls[0]).toContain(seller?.providerAccountId);
     expect(seller?.payoutsEnabled).toBe(false);
+  });
+
+  it('keeps the payout account that it has', async () => {
+    const owner = await api.addPerson();
+    const sellerId = await api.addSeller(owner, { providerAccountId: 'acct_first' });
+    const response = await api.call(owner, 'POST', '/v1/seller/onboarding');
+    expect(response.json<{ url: string }>().url).toContain('acct_first');
+    const [seller] = await api.db
+      .select()
+      .from(sellerAccounts)
+      .where(eq(sellerAccounts.id, sellerId));
+    expect(seller?.providerAccountId).toBe('acct_first');
   });
 });
 
@@ -80,19 +102,48 @@ describe('staff', () => {
     ]);
     expect(members.body).not.toContain('@');
 
-    await api.call(owner, 'DELETE', `/v1/seller/members/${person.id}`);
+    await remove(owner, person);
     expect((await api.call(person, 'GET', '/v1/me')).json()).toMatchObject({ sellers: [] });
 
-    const log = await api.db
-      .select({ actorId: auditLog.actorId, action: auditLog.action })
-      .from(auditLog)
-      .where(eq(auditLog.entityId, sellerId))
-      .orderBy(auditLog.createdAt);
-    expect(log).toEqual([
+    expect(await auditOf(sellerId)).toEqual([
       { actorId: owner.id, action: 'seller.staff_invited' },
       { actorId: person.id, action: 'seller.staff_joined' },
       { actorId: owner.id, action: 'seller.staff_removed' },
     ]);
+  });
+
+  it('cannot come back through an invite that was still open when they were removed', async () => {
+    const { owner, sellerId } = await addTeam();
+    const person = await api.addPerson();
+    await accept(person, await invite(owner, person.email));
+    const second = await invite(owner, person.email);
+    const colleague = await invite(owner, 'colleague@example.com');
+    expect(errorOf(await accept(person, second))).toEqual([409, 'already_member']);
+
+    expect((await remove(owner, person)).statusCode).toBe(204);
+    expect(errorOf(await accept(person, second))).toEqual([404, 'not_found']);
+    expect(await auditOf(sellerId)).toContainEqual({
+      actorId: owner.id,
+      action: 'seller.invite_revoked',
+    });
+    const pending = await api.call(owner, 'GET', '/v1/seller/invites');
+    expect(pending.json()).toMatchObject({ invites: [{ id: colleague }] });
+
+    // The owner can still change their mind.
+    expect((await accept(person, await invite(owner, person.email))).statusCode).toBe(200);
+  });
+
+  it('are out after a removal, also when they accept another invite at that moment', async () => {
+    for (let round = 0; round < 12; round += 1) {
+      const { owner, sellerId } = await addTeam();
+      const person = await api.addPerson();
+      await api.addStaff(sellerId, person);
+      const id = await invite(owner, person.email);
+      const [removed, accepted] = await Promise.all([remove(owner, person), accept(person, id)]);
+      expect(removed.statusCode).toBe(204);
+      expect([404, 409]).toContain(accepted.statusCode);
+      expect((await api.call(person, 'GET', '/v1/me')).json()).toMatchObject({ sellers: [] });
+    }
   });
 
   it('need a plan with staff logins, for the invite and for joining', async () => {
@@ -154,6 +205,10 @@ describe('an invite', () => {
     const taken = await invite(owner, person.email);
     expect((await api.call(owner, 'DELETE', `/v1/seller/invites/${taken}`)).statusCode).toBe(204);
     expect(errorOf(await accept(person, taken))).toEqual([404, 'not_found']);
+    expect(await auditOf(sellerId)).toEqual([
+      { actorId: owner.id, action: 'seller.staff_invited' },
+      { actorId: owner.id, action: 'seller.invite_revoked' },
+    ]);
 
     const id = await invite(owner, person.email);
     await api.db

@@ -8,7 +8,7 @@ import {
   users,
 } from '@app/db';
 import type { PayoutProvider } from '@app/providers';
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 
 import { writeAudit } from './audit.ts';
 import { HttpError } from './errors.ts';
@@ -80,10 +80,21 @@ export async function listMembers(db: Reader, sellerId: string) {
     .orderBy(asc(sellerMembers.createdAt));
 }
 
+/** Also takes back the open invites to their address. Otherwise they could rejoin by themselves. */
 export async function removeStaff(
   tx: Transaction,
   { sellerId, userId, actorId }: { sellerId: string; userId: string; actorId: string },
 ): Promise<void> {
+  // Invites first, in the same order as acceptInvite. The other way around the two can deadlock.
+  const address = tx
+    .select({ email: sql`lower(${users.email})` })
+    .from(users)
+    .where(eq(users.id, userId));
+  await revokePendingInvites(tx, {
+    sellerId,
+    actorId,
+    which: inArray(sellerInvites.email, address),
+  });
   const removed = await tx
     .delete(sellerMembers)
     .where(
@@ -152,21 +163,30 @@ export async function revokeInvite(
   tx: Transaction,
   { sellerId, inviteId, actorId }: { sellerId: string; inviteId: string; actorId: string },
 ): Promise<void> {
+  const which = eq(sellerInvites.id, inviteId);
+  const count = await revokePendingInvites(tx, { sellerId, actorId, which });
+  if (count === 0) throw noSuchInvite();
+}
+
+async function revokePendingInvites(
+  tx: Transaction,
+  { sellerId, actorId, which }: { sellerId: string; actorId: string; which: SQL },
+): Promise<number> {
   const revoked = await tx
     .update(sellerInvites)
     .set({ revokedAt: sql`now()` })
-    .where(
-      and(eq(sellerInvites.id, inviteId), eq(sellerInvites.sellerId, sellerId), pendingInvite()),
-    )
-    .returning();
-  if (revoked.length === 0) throw noSuchInvite();
-  await writeAudit(tx, {
-    actorId,
-    action: 'seller.invite_revoked',
-    entity: 'seller_account',
-    entityId: sellerId,
-    before: { inviteId },
-  });
+    .where(and(which, eq(sellerInvites.sellerId, sellerId), pendingInvite()))
+    .returning({ inviteId: sellerInvites.id });
+  for (const { inviteId } of revoked) {
+    await writeAudit(tx, {
+      actorId,
+      action: 'seller.invite_revoked',
+      entity: 'seller_account',
+      entityId: sellerId,
+      before: { inviteId },
+    });
+  }
+  return revoked.length;
 }
 
 /** The pending invites for an email address, from sellers that may trade. */

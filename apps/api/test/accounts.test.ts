@@ -3,7 +3,7 @@ import { auditLog, users } from '@app/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
-import { startTestApi, type TestApi } from './test-api.ts';
+import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -220,6 +220,36 @@ describe('admins', () => {
     expect(granted.json()).toMatchObject({ trusted: true, verificationLevel: 3 });
     const withdrawn = await api.call(admin, 'PATCH', url, { trusted: false });
     expect(withdrawn.json()).toMatchObject({ trusted: false, verificationLevel: 2 });
+    const decisions = (await auditOf(person.id)).filter(
+      (row) => row.action !== 'user.level_changed',
+    );
+    expect(decisions).toEqual([
+      { actorId: admin.id, action: 'user.trust_changed', after: { trusted: true } },
+      { actorId: admin.id, action: 'user.trust_changed', after: { trusted: false } },
+    ]);
+  });
+
+  it('can change each other at the same moment', async () => {
+    const admins = [
+      await api.addPerson({}, { isAdmin: true }),
+      await api.addPerson({}, { isAdmin: true }),
+    ] as const;
+    const suspendAs = (admin: Person, other: Person) =>
+      api.call(admin, 'PATCH', `/v1/admin/users/${other.handle}`, { status: 'suspended' });
+    const responses = await Promise.all([
+      suspendAs(admins[0], admins[1]),
+      suspendAs(admins[1], admins[0]),
+    ]);
+    // The slower one may be locked out already. Neither may run into a deadlock.
+    for (const { statusCode } of responses) expect([200, 403]).toContain(statusCode);
+  });
+
+  it('get an answer for a handle that cannot exist', async () => {
+    const admin = await api.addPerson({}, { isAdmin: true });
+    for (const handle of ['%00', 'a%00b', 'Capitals', 'x']) {
+      const response = await api.call(admin, 'GET', `/v1/admin/users/${handle}`);
+      expect(errorOf(response)).toEqual([400, 'invalid_request']);
+    }
   });
 
   it('cannot change their own account', async () => {

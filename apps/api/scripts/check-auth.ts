@@ -13,11 +13,12 @@ import { z } from 'zod';
 import { buildApp } from '../src/app.ts';
 
 const config = loadConfig(process.env);
-if (!config.isLocal || !config.auth.url.startsWith('http://127.0.0.1:')) {
-  throw new Error('This creates and deletes users, so it only runs against the local server.');
+const isLocalDatabase = config.database.tls === false; // TLS is used with every other machine
+if (!config.isLocal || !isLocalDatabase || !config.auth.url.startsWith('http://127.0.0.1:')) {
+  throw new Error('This creates and deletes users, so it only runs on local servers.');
 }
 const mailUrl = `http://127.0.0.1:${process.env['MAIL_PORT'] || '54331'}/api/v1`;
-const phone = '+12025550109'; // from GOTRUE_SMS_TEST_OTP in compose.yaml
+const phone = '+12025550109'; // kept free for this script, see GOTRUE_SMS_TEST_OTP in compose.yaml
 const email = `Check-${randomUUID()}@example.com`;
 const password = randomUUID();
 
@@ -57,10 +58,9 @@ const pool = createPool(config.database, {
   onConnectionError: (code) => process.stderr.write(`${code}\n`),
 });
 async function removeUsers(): Promise<void> {
-  // The number belongs to one user at a time, and an earlier run may have stopped halfway.
+  // Also what an earlier run left behind, because the number belongs to one user at a time.
   const { rows } = await pool.query<{ id: string }>(
-    'delete from auth.users where phone = $1 or email = $2 returning id',
-    [phone.slice(1), email.toLowerCase()],
+    `delete from auth.users where email like 'check-%@example.com' returning id`,
   );
   const ids = rows.map((row) => row.id);
   await pool.query('delete from app.audit_log where entity_id = any($1)', [ids]);

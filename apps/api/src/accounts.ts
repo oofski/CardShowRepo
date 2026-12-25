@@ -10,6 +10,12 @@ import { HttpError } from './errors.ts';
 type Reader = Pick<Database, 'select'>;
 type UserRow = typeof users.$inferSelect;
 
+/**
+ * Makes changes to one user wait for each other. A plain FOR UPDATE would also block every new row that
+ * refers to the user, such as an audit entry, and two admins who change each other would deadlock.
+ */
+const USER_LOCK = 'no key update';
+
 export interface Membership {
   sellerId: string;
   role: 'owner' | 'staff';
@@ -52,7 +58,7 @@ export async function updateVerificationLevel(
   userId: string,
   actorId: string | null,
 ): Promise<UserRow> {
-  const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
+  const [user] = await tx.select().from(users).where(eq(users.id, userId)).for(USER_LOCK);
   if (user === undefined) throw new Error('There is no such user');
   const [seller] = await tx
     .select({ payoutsEnabled: sellerAccounts.payoutsEnabled })
@@ -169,7 +175,7 @@ export async function moderateUser(
   tx: Transaction,
   { handle, actorId, status, trusted }: Moderation,
 ): Promise<UserRow> {
-  const [user] = await tx.select().from(users).where(eq(users.handle, handle)).for('update');
+  const [user] = await tx.select().from(users).where(eq(users.handle, handle)).for(USER_LOCK);
   if (user === undefined) throw noSuchUser();
   if (user.id === actorId) {
     throw new HttpError(409, 'own_account', 'Another admin has to change your account');

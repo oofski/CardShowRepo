@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { accountOf, signedInOf } from '../access.ts';
 import { createAccount, type LoadedAccount, renameUser, saveContacts } from '../accounts.ts';
 import { errorBodySchema } from '../errors.ts';
-import { handleSchema, lineSchema } from '../fields.ts';
+import { newHandleSchema, lineSchema } from '../fields.ts';
 
 export const membershipSchema = z
   .object({
@@ -61,7 +61,7 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
           `that they are ${businessConfig.minimumAge} or older. The handle cannot be changed later.`,
         tags,
         body: z.object({
-          handle: handleSchema,
+          handle: newHandleSchema,
           displayName,
           confirmedAge: z
             .literal(businessConfig.minimumAge)

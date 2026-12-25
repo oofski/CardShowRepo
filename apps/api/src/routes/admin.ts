@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { accountOf } from '../access.ts';
 import { findByHandle, moderateUser } from '../accounts.ts';
 import { errorBodySchema } from '../errors.ts';
+import { handleSchema } from '../fields.ts';
 
 const adminUserSchema = z
   .object({
@@ -22,7 +23,7 @@ const adminUserSchema = z
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
-const params = z.object({ handle: z.string() });
+const params = z.object({ handle: handleSchema });
 
 export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);

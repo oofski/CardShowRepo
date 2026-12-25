@@ -49,8 +49,10 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
       ...route.schema,
       security: [{ bearerAuth: [] }],
       response: {
+        400: errorBodySchema,
         401: errorBodySchema,
         403: errorBodySchema,
+        500: errorBodySchema,
         503: errorBodySchema,
         ...(route.schema?.response as Record<string, unknown> | undefined),
       },

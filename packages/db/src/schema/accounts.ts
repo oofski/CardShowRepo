@@ -93,7 +93,7 @@ export const sellerMembers = appSchema.table(
   ],
 );
 
-/** Whoever confirms this email address can accept. Pending = not accepted, revoked or expired. */
+/** Whoever has confirmed this email address can accept, from level 1. Pending = not accepted, revoked or expired. */
 export const sellerInvites = appSchema.table(
   'seller_invites',
   {

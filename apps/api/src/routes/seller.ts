@@ -131,8 +131,9 @@ export const sellerRoutes: FastifyPluginAsyncZod<{ pool: Pool; payouts: PayoutPr
       schema: {
         summary: 'Invite someone to the staff',
         description:
-          'Needs a plan with staff logins. Whoever confirms this email address can accept. The app ' +
-          'does not send the invite, so tell the person. Inviting them again starts the time anew.',
+          'Needs a plan with staff logins. Whoever confirms this email address, and a phone number, ' +
+          'can accept. The app does not send the invite, so tell the person. Inviting them again ' +
+          'starts the time anew.',
         tags,
         body: z.object({ email: emailSchema }),
         response: { 201: inviteSchema },

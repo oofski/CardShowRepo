@@ -7,12 +7,15 @@ import {
   initErrorReporting,
   reportError,
 } from '@app/observability';
-
 import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
 
 import { buildApp } from './app.ts';
 
 const config = loadConfig(process.env);
+const isProduction = config.appEnv === 'production';
+// Until Stripe is connected (M5) nobody can be paid out, and production must not pretend otherwise.
+// Thrown before exitOnFatalError, which would leave out the message.
+if (isProduction) throw new Error('Production has to wait for the payout provider (M5)');
 const logger = createLogger({
   service: 'api',
   level: config.logLevel,
@@ -30,9 +33,6 @@ const pool = createPool(config.database, {
   applicationName: 'api',
   onConnectionError: (code) => logger.warn({ code }, 'database connection lost'),
 });
-const isProduction = config.appEnv === 'production';
-// Until Stripe is connected (M5) nobody can be paid out, and production must not pretend otherwise.
-if (isProduction) throw new Error('There is no real payout provider yet');
 const auth = createSupabaseAuth(config.auth);
 const app = await buildApp({
   logger,

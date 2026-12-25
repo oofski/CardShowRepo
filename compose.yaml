@@ -58,6 +58,7 @@ services:
       GOTRUE_SMTP_MAX_FREQUENCY: 1s
       GOTRUE_RATE_LIMIT_EMAIL_SENT: 10000
       # No text messages are sent. These numbers are reserved for fiction, and their code is 123456.
+      # Leave the last one free: `npm run auth:check` signs up with it.
       GOTRUE_EXTERNAL_PHONE_ENABLED: 'true'
       GOTRUE_SMS_MAX_FREQUENCY: 1s
       GOTRUE_SMS_TEST_OTP: >-

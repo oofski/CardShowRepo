@@ -21,6 +21,7 @@ M7 adds deploy, rollback, failed payments and disputes.
 All settings are environment variables, listed in `packages/config/src/env.ts`. A service with a wrong setting stops at once and names the variable. In staging and production:
 
 - `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `AUTH_URL` and `AUTH_PUBLISHABLE_KEY` are required.
+- Until M5 the API does not start with `APP_ENV=production`, because payouts are a stand-in. Staging works.
 - The database connection always uses TLS and checks the certificate. For Supabase, put its certificate in `DATABASE_CA_CERT`.
 - Use Supabase's direct connection, or its session pooler on port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues.
 
@@ -28,11 +29,11 @@ All settings are environment variables, listed in `packages/config/src/env.ts`. 
 
 Not done yet. When it is created, a person sets this in its dashboard:
 
-- Signing key: ES256. With the old shared secret (HS256) every sign-in is refused.
+- Signing key: ES256, as the key in use. With the old shared secret (HS256) every sign-in is refused. In a project that still has that secret, "Migrate JWT secret" only adds the new key on standby. "Rotate keys" puts it to use.
 - "Confirm email" and phone confirmation: on. Otherwise verification level 1 proves nothing.
 - Anonymous sign-ins and the OAuth server: off. The Data API: off (decision D3).
 
-The API checks the first two at every start. It logs `Supabase Auth is not set up right` and reports it.
+The API checks the first two at every start. It logs `Supabase Auth is not set up right` and reports it. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once after a change here, and check that `GET /v1/me` does not answer 401.
 
 ## Accounts
 
@@ -47,7 +48,7 @@ The API checks the first two at every start. It logs `Supabase Auth is not set u
   ```
 
 - **Lock someone out:** an admin calls `PATCH /v1/admin/users/<handle>` with `{"status": "suspended"}`. It works from their next request, and for the staff of their seller account too. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
-- **Find out who changed something:** look in the table `app.audit_log`.
+- **Find out who changed something:** the table `app.audit_log` has changes of status, level, trust, admins, sellers and staff. Sign-ins and changes of an email address, phone number or password are in Supabase's own log, `auth.audit_log_entries`.
 - **Many 503 answers with the code `unavailable`:** Supabase Auth does not answer. People who are signed in can go on for about 10 minutes.
 
 ## Change the database
