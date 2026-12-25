@@ -405,6 +405,801 @@
         ],
         "additionalProperties": false
       },
+      "Listing": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "teaser",
+              "next_show",
+              "live"
+            ],
+            "description": "teaser: coming soon. next_show: at the next show of the seller"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "baseball",
+                      "basketball",
+                      "football",
+                      "hockey",
+                      "soccer",
+                      "golf",
+                      "tennis",
+                      "boxing",
+                      "mma",
+                      "wrestling",
+                      "racing",
+                      "cricket",
+                      "multi_sport",
+                      "other"
+                    ]
+                  },
+                  "brand": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": "string"
+                  },
+                  "setName": {
+                    "type": "string"
+                  },
+                  "insertName": {
+                    "type": "string"
+                  },
+                  "cardNumber": {
+                    "type": "string"
+                  },
+                  "variation": {
+                    "type": "string"
+                  },
+                  "parallel": {
+                    "type": "string"
+                  },
+                  "player": {
+                    "type": "string"
+                  },
+                  "isAutograph": {
+                    "description": "null = nobody has said",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "isRookie": {
+                    "description": "null = nobody has said",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "sport",
+                  "brand",
+                  "year",
+                  "setName",
+                  "insertName",
+                  "cardNumber",
+                  "variation",
+                  "parallel",
+                  "player",
+                  "isAutograph",
+                  "isRookie"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sealedProduct": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "upc": {
+                    "description": "14 digits",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "baseball",
+                      "basketball",
+                      "football",
+                      "hockey",
+                      "soccer",
+                      "golf",
+                      "tennis",
+                      "boxing",
+                      "mma",
+                      "wrestling",
+                      "racing",
+                      "cricket",
+                      "multi_sport",
+                      "other"
+                    ]
+                  },
+                  "brand": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "boxType": {
+                    "type": "string",
+                    "enum": [
+                      "hobby_box",
+                      "jumbo_box",
+                      "blaster",
+                      "mega_box",
+                      "hanger",
+                      "fat_pack",
+                      "cello_pack",
+                      "retail_box",
+                      "tin",
+                      "pack",
+                      "case",
+                      "factory_set",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "upc",
+                  "sport",
+                  "brand",
+                  "year",
+                  "name",
+                  "boxType"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slab": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "grader": {
+                    "type": "string",
+                    "enum": [
+                      "PSA",
+                      "BGS",
+                      "SGC",
+                      "CGC",
+                      "TAG"
+                    ]
+                  },
+                  "grade": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "grader",
+                  "grade"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = not graded"
+          },
+          "serial": {
+            "description": "12/99, or /99",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "amount",
+                  "ask",
+                  "coming_soon"
+                ],
+                "description": "A teaser is always coming_soon"
+              },
+              "cents": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "cents"
+            ],
+            "additionalProperties": false
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "ships": {
+            "type": "boolean",
+            "description": "Sold online too, and not only at the booth"
+          },
+          "isOnHold": {
+            "type": "boolean",
+            "description": "Another buyer has it reserved"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/PublicSeller"
+          },
+          "booths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "tableNumber": {
+                  "description": "null = not known yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "isConfirmed": {
+                  "type": "boolean",
+                  "description": "false = only the seller says so"
+                },
+                "show": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "endsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "timeZone": {
+                      "type": "string",
+                      "description": "America/Chicago"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "startsAt",
+                    "endsAt",
+                    "timeZone"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "tableNumber",
+                "isConfirmed",
+                "show"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Where it is or will be, the next show first. A next_show item only has several when these shows overlap, and then only the seller knows where it is"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "large": {
+                    "type": "string"
+                  },
+                  "thumbnail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "large",
+                  "thumbnail"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The front. The links work for an hour"
+          }
+        },
+        "required": [
+          "id",
+          "visibility",
+          "card",
+          "sealedProduct",
+          "slab",
+          "serial",
+          "price",
+          "currency",
+          "ships",
+          "isOnHold",
+          "seller",
+          "booths",
+          "photo"
+        ],
+        "additionalProperties": false
+      },
+      "ListingPage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "teaser",
+              "next_show",
+              "live"
+            ],
+            "description": "teaser: coming soon. next_show: at the next show of the seller"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "baseball",
+                      "basketball",
+                      "football",
+                      "hockey",
+                      "soccer",
+                      "golf",
+                      "tennis",
+                      "boxing",
+                      "mma",
+                      "wrestling",
+                      "racing",
+                      "cricket",
+                      "multi_sport",
+                      "other"
+                    ]
+                  },
+                  "brand": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": "string"
+                  },
+                  "setName": {
+                    "type": "string"
+                  },
+                  "insertName": {
+                    "type": "string"
+                  },
+                  "cardNumber": {
+                    "type": "string"
+                  },
+                  "variation": {
+                    "type": "string"
+                  },
+                  "parallel": {
+                    "type": "string"
+                  },
+                  "player": {
+                    "type": "string"
+                  },
+                  "isAutograph": {
+                    "description": "null = nobody has said",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "isRookie": {
+                    "description": "null = nobody has said",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "sport",
+                  "brand",
+                  "year",
+                  "setName",
+                  "insertName",
+                  "cardNumber",
+                  "variation",
+                  "parallel",
+                  "player",
+                  "isAutograph",
+                  "isRookie"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sealedProduct": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "upc": {
+                    "description": "14 digits",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "baseball",
+                      "basketball",
+                      "football",
+                      "hockey",
+                      "soccer",
+                      "golf",
+                      "tennis",
+                      "boxing",
+                      "mma",
+                      "wrestling",
+                      "racing",
+                      "cricket",
+                      "multi_sport",
+                      "other"
+                    ]
+                  },
+                  "brand": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "boxType": {
+                    "type": "string",
+                    "enum": [
+                      "hobby_box",
+                      "jumbo_box",
+                      "blaster",
+                      "mega_box",
+                      "hanger",
+                      "fat_pack",
+                      "cello_pack",
+                      "retail_box",
+                      "tin",
+                      "pack",
+                      "case",
+                      "factory_set",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "upc",
+                  "sport",
+                  "brand",
+                  "year",
+                  "name",
+                  "boxType"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slab": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "grader": {
+                    "type": "string",
+                    "enum": [
+                      "PSA",
+                      "BGS",
+                      "SGC",
+                      "CGC",
+                      "TAG"
+                    ]
+                  },
+                  "grade": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "certNumber": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "grader",
+                  "grade",
+                  "certNumber"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serial": {
+            "description": "12/99, or /99",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "amount",
+                  "ask",
+                  "coming_soon"
+                ],
+                "description": "A teaser is always coming_soon"
+              },
+              "cents": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "cents"
+            ],
+            "additionalProperties": false
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "ships": {
+            "type": "boolean",
+            "description": "Sold online too, and not only at the booth"
+          },
+          "isOnHold": {
+            "type": "boolean",
+            "description": "Another buyer has it reserved"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/PublicSeller"
+          },
+          "booths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "tableNumber": {
+                  "description": "null = not known yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "isConfirmed": {
+                  "type": "boolean",
+                  "description": "false = only the seller says so"
+                },
+                "show": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "startsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "endsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "timeZone": {
+                      "type": "string",
+                      "description": "America/Chicago"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "startsAt",
+                    "endsAt",
+                    "timeZone"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "tableNumber",
+                "isConfirmed",
+                "show"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Where it is or will be, the next show first. A next_show item only has several when these shows overlap, and then only the seller knows where it is"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "large": {
+                    "type": "string"
+                  },
+                  "thumbnail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "large",
+                  "thumbnail"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The front. The links work for an hour"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "front",
+                    "back",
+                    "other"
+                  ]
+                },
+                "large": {
+                  "type": "string"
+                },
+                "thumbnail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "large",
+                "thumbnail"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "visibility",
+          "card",
+          "sealedProduct",
+          "slab",
+          "serial",
+          "price",
+          "currency",
+          "ships",
+          "isOnHold",
+          "seller",
+          "booths",
+          "photo",
+          "photos"
+        ],
+        "additionalProperties": false
+      },
       "Me": {
         "type": "object",
         "properties": {
@@ -804,6 +1599,22 @@
           "checks",
           "certCheck",
           "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "PublicSeller": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle",
+          "displayName"
         ],
         "additionalProperties": false
       },
@@ -2394,6 +3205,366 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/listings": {
+      "get": {
+        "summary": "Search what is for sale",
+        "tags": [
+          "Listings"
+        ],
+        "description": "The filters narrow each other. A filter for the price leaves out what has none. When nothing fits because of a typing mistake, this answers for the corrected words, and corrections says so. For the next page, send the same request with \"next\" as \"after\".",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "description": "ohtani chrome refractor psa 10"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "baseball",
+                "basketball",
+                "football",
+                "hockey",
+                "soccer",
+                "golf",
+                "tennis",
+                "boxing",
+                "mma",
+                "wrestling",
+                "racing",
+                "cricket",
+                "multi_sport",
+                "other"
+              ]
+            },
+            "in": "query",
+            "name": "sport",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "graded",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "autograph",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "rookie",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "ships",
+            "required": false,
+            "description": "Ships to me"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "priced",
+            "required": false,
+            "description": "Buy now"
+          },
+          {
+            "schema": {
+              "type": "number"
+            },
+            "in": "query",
+            "name": "minPriceCents",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "number"
+            },
+            "in": "query",
+            "name": "maxPriceCents",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 2999
+            },
+            "in": "query",
+            "name": "minYear",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 2999
+            },
+            "in": "query",
+            "name": "maxYear",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{3,20}$"
+            },
+            "in": "query",
+            "name": "seller",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "showId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "boothId",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": "recommended",
+              "type": "string",
+              "enum": [
+                "recommended",
+                "newest",
+                "price_low",
+                "price_high"
+              ]
+            },
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "description": "What has no price comes last in both orders by price"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "after",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": 48,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "listings": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Listing"
+                      }
+                    },
+                    "total": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "isMore": {
+                          "type": "boolean",
+                          "description": "There are more than count"
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "isMore"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "corrections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "typed": {
+                            "type": "string"
+                          },
+                          "used": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "typed",
+                          "used"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Nothing for otani. Showing ohtani"
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "listings",
+                    "total",
+                    "corrections",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/listings/{itemId}": {
+      "get": {
+        "summary": "Show a listing",
+        "tags": [
+          "Listings"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingPage"
                 }
               }
             }

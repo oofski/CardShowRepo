@@ -201,6 +201,14 @@ const ROUTES: Record<string, Route> = {
     expected: everyone(200),
   },
 
+  'GET /v1/listings': { expected: everyone(200) },
+  'GET /v1/listings/{itemId}': {
+    params: async (scene) => ({
+      itemId: await api.addItem(scene.sellerId, { visibility: 'live' }),
+    }),
+    expected: everyone(200),
+  },
+
   'GET /v1/items': { expected: members(200) },
   'POST /v1/items': {
     body: {

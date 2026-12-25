@@ -99,3 +99,8 @@ export const sealedProductSchema = z
     source: z.string(),
   })
   .meta({ id: 'SealedProduct' });
+
+/** How everyone sees a seller: never with an id. */
+export const publicSellerSchema = z
+  .object({ handle: z.string(), displayName: z.string() })
+  .meta({ id: 'PublicSeller' });
