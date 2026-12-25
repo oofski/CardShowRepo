@@ -30,7 +30,6 @@ Q1 and Q2 are answered: see D8 and D9.
 | Q10 | Fee rounding, and whether the 4% should apply to shipping (AGENTS.md section 7 asks for a human check) | As in AGENTS.md: rounded to the cent, 4% on the item price only |
 | Q11 | PAY-3 asks for a signature on "high-value cards". From what price? | Not set |
 | Q12 | Sales tax and payment liability: who advises us? (PRD section 10) | Stripe test mode only |
-| Q17 | D8 lets 16 and 17 year olds sign up, but Stripe [requires 18](https://support.stripe.com/questions/age-requirement-to-create-a-stripe-account) for Express and Custom accounts, and a guardian as the owner of a Standard account under 18. Can they sell online, and can they buy online? Ask the adviser of Q12 about contracts with minors too | They can use the app and sell at the booth. Stripe decides at onboarding who can be paid online |
 
 ### Needed before M6 (market view)
 
@@ -95,9 +94,9 @@ Outside development. Database errors quote the values of a query, such as an add
 
 pg-boss repeats a job after a crash or a lost connection. Every handler must check the state in the database first, and calls to Stripe need an idempotency key.
 
-### D8. Everyone confirms at sign-up that they are 16 or older (founder, 2026-12-25)
+### D8. Everyone confirms at sign-up that they are 18 or older (founder, 2026-12-25)
 
-Buyers and sellers alike, as part of creating the account. This replaces DEAL-10 in the PRD, which said 18+ and only for offers, bids and messages. We ask for a confirmation, not a date of birth. The minimum age is a setting, and each account stores when it was confirmed and for which age, so `users` gets those two columns instead of `is_adult`.
+Buyers and sellers alike, as part of creating the account. The PRD (DEAL-10) asked this only for offers, bids and messages. We ask for a confirmation, not a date of birth. The minimum age is a setting, and each account stores when it was confirmed and for which age, so `users` gets those two columns instead of `is_adult`. 18 is also the age that Stripe [requires](https://support.stripe.com/questions/age-requirement-to-create-a-stripe-account) for most accounts that receive payouts.
 
 ### D9. The rules for the trusted level are settings (founder, 2026-12-25)
 
