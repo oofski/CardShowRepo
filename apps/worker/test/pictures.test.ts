@@ -46,6 +46,36 @@ function pngChunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([length, body, sum]);
 }
 
+/** A valid progressive JPEG that goes over the whole picture again and again, with a few bytes for each. */
+async function withScans(count: number): Promise<Buffer> {
+  const jpeg = await picture().jpeg({ progressive: true, optimiseScans: false }).toBuffer();
+  const segments: { marker: number; bytes: Buffer }[] = [];
+  let at = 2;
+  while (jpeg[at + 1] !== 0xd9) {
+    const marker = jpeg[at + 1] ?? 0;
+    let end = at + 2 + jpeg.readUInt16BE(at + 2);
+    if (marker === 0xda) while (jpeg[end] !== 0xff || jpeg[end + 1] === 0) end += 1;
+    segments.push({ marker, bytes: Buffer.from(jpeg.subarray(at, end)) });
+    at = end;
+  }
+  // The first pass for the fine detail of one colour, and the table that belongs to it.
+  const index = segments.findIndex(
+    ({ marker, bytes }) => marker === 0xda && bytes[4] === 1 && (bytes[7] ?? 0) > 0,
+  );
+  const scan = segments[index]?.bytes ?? Buffer.alloc(0);
+  scan[scan.readUInt16BE(2) + 1] = 0; // at full precision, which can be repeated
+  const table = segments.slice(0, index).findLast(({ marker }) => marker === 0xc4);
+  const before = segments.slice(0, index);
+  const others = before.filter(({ marker }) => marker === 0xda).length;
+  return Buffer.concat([
+    jpeg.subarray(0, 2),
+    ...before.map(({ bytes }) => bytes),
+    table?.bytes ?? Buffer.alloc(0),
+    ...Array.from({ length: count - others }, () => scan),
+    Buffer.from('ffd9', 'hex'),
+  ]);
+}
+
 describe('making pictures', () => {
   it('gives a large one and a small one, and never enlarges', async () => {
     const { large, thumbnail, original } = await makePictures({
@@ -150,36 +180,30 @@ describe('refusing files', () => {
   });
 
   it('refuses a JPEG that asks for a hundred passes', async () => {
-    const jpeg = await picture().jpeg({ progressive: true }).toBuffer();
-    const scan = jpeg.indexOf('ffda', 0, 'hex');
-    const again = jpeg.subarray(scan, jpeg.indexOf('ffda', scan + 2, 'hex'));
-    const end = jpeg.length - 2;
-    const many = Buffer.concat([
-      jpeg.subarray(0, end),
-      ...Array.from({ length: 100 }, () => again),
-      jpeg.subarray(end),
-    ]);
-    expect(await problemOf(many)).toBe('damaged');
+    const jpeg = await withScans(20);
+    expect(await problemOf(jpeg)).toBe('accepted');
+    expect(await problemOf(await withScans(100))).toBe('damaged');
     // Bytes behind the picture are the video of a motion photo, and can look like passes.
-    const motion = Buffer.concat([jpeg, ...Array.from({ length: 100 }, () => again)]);
-    expect(await problemOf(motion)).toBe('accepted');
+    const video = Buffer.from('ffda0002'.repeat(100), 'hex');
+    expect(await problemOf(Buffer.concat([jpeg, video]))).toBe('accepted');
   });
 
   it('does not unpack the texts in a PNG', async () => {
     const png = await picture().png().toBuffer();
-    const text = Buffer.concat([
-      Buffer.from('Comment\0\0'),
-      deflateSync(Buffer.alloc(300_000_000)),
-    ]);
+    const packed = deflateSync(Buffer.alloc(40_000_000, 'A'));
+    const text = (name: string) =>
+      pngChunk('zTXt', Buffer.concat([Buffer.from(`${name}\0\0`), packed]));
     const header = 8 + 25; // the signature and IHDR
     const file = Buffer.concat([
       png.subarray(0, header),
-      pngChunk('zTXt', text),
+      ...Array.from({ length: 20 }, (_, index) => text(`k${index}`)),
       png.subarray(header),
     ]);
-    const before = process.memoryUsage().rss;
+    expect(file.length).toBeLessThan(1_000_000);
+    const peak = () => process.resourceUsage().maxRSS / 1024;
+    const before = peak();
     expect(await problemOf(file)).toBe('accepted');
-    expect(process.memoryUsage().rss - before).toBeLessThan(150_000_000);
+    expect(peak() - before).toBeLessThan(100); // of 800 megabytes
   });
 });
 
