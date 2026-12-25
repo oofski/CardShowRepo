@@ -4,7 +4,7 @@
 | --- | --- |
 | M0 Foundation | Passed. Branch `m0-foundation`, [pull request 1](https://github.com/oofski/CardShowRepo/pull/1) |
 | M1 Accounts | Passed. Branch `m1-accounts`, [pull request 2](https://github.com/oofski/CardShowRepo/pull/2) |
-| M2 Catalog and inventory | In review. Branch `m2-catalog`, [pull request 3](https://github.com/oofski/CardShowRepo/pull/3) |
+| M2 Catalog and inventory | Passed, approved by the founder on 2026-12-25. Branch `m2-catalog`, [pull request 3](https://github.com/oofski/CardShowRepo/pull/3) |
 | M3 to M9 | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now.
