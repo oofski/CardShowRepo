@@ -47,7 +47,7 @@ RETURN app.card_words(coalesce(c.search_words, b.search_words), c.is_autograph, 
        WHEN i.sealed_product_id IS NOT NULL THEN '{}'
        WHEN i.grader IS NULL THEN ARRAY['is:raw']
        ELSE ARRAY['is:graded', 'g:' || lower(i.grader)]
-         || ARRAY(SELECT 'g:' || word FROM unnest(string_to_array(lower(i.grade), ' ')) AS word)
+         || string_to_array('g:' || replace(lower(i.grade), ' ', ' g:'), ' ')
      END
   || CASE WHEN i.serial IS NOT NULL
        THEN ARRAY['is:numbered', 's:' || i.serial, 's:/' || split_part(i.serial, '/', 2)] ELSE '{}' END
@@ -60,18 +60,38 @@ RETURN app.card_words(coalesce(c.search_words, b.search_words), c.is_autograph, 
      ],
   NULL));
 --> statement-breakpoint
--- Writes the listings of these items. The caller has changed the items in this transaction, so
--- nobody else can change them now.
+-- Writes and deletes listings in the transaction that changes the items, so nobody ever sees a private one.
 --
--- The cards are locked before anything of listings is. Whoever corrects one waits until we are done, and we
--- wait for them. Otherwise a listing could keep the old name. The order is that of the checklist import.
-CREATE FUNCTION app.save_listings(changed uuid[]) RETURNS void
+-- Whoever writes or deletes a listing first locks the card or box of its item, so nobody can correct that
+-- in between and the listing cannot keep an old name. Always the cards first and then the listings, and the
+-- cards in the order of the checklist import. Otherwise two transactions could wait for each other.
+CREATE FUNCTION app.items_changed() RETURNS trigger
 LANGUAGE plpgsql AS $$
+DECLARE
+  changed uuid[];
+  products uuid[];
 BEGIN
-  PERFORM FROM app.cards WHERE id IN (SELECT card_id FROM app.items WHERE id = ANY (changed))
-    ORDER BY identity_key FOR SHARE;
-  PERFORM FROM app.sealed_products
-    WHERE id IN (SELECT sealed_product_id FROM app.items WHERE id = ANY (changed)) ORDER BY id FOR SHARE;
+  IF TG_OP = 'INSERT' THEN
+    SELECT array_agg(id), array_agg(coalesce(card_id, sealed_product_id)) INTO changed, products
+    FROM new_rows WHERE app.is_listed(visibility, sale_state);
+  ELSE
+    -- A search does not care about the rest, such as the cost or whether the item is reserved.
+    SELECT array_agg(n.id), array_agg(coalesce(n.card_id, n.sealed_product_id)) INTO changed, products
+    FROM new_rows n
+    JOIN old_rows o USING (id)
+    CROSS JOIN LATERAL (SELECT app.is_listed(n.visibility, n.sale_state) AS now,
+      app.is_listed(o.visibility, o.sale_state) AS before) listed
+    WHERE (listed.now OR listed.before) AND
+      (listed.now, n.visibility, n.card_id, n.sealed_product_id, n.serial, n.grader, n.grade, n.price_cents, n.ships, n.seller_id, n.first_listed_at)
+      IS DISTINCT FROM
+      (listed.before, o.visibility, o.card_id, o.sealed_product_id, o.serial, o.grader, o.grade, o.price_cents, o.ships, o.seller_id, o.first_listed_at);
+  END IF;
+  IF changed IS NULL THEN RETURN NULL; END IF;
+
+  PERFORM FROM app.cards WHERE id = ANY (products) ORDER BY identity_key FOR SHARE;
+  PERFORM FROM app.sealed_products WHERE id = ANY (products) ORDER BY id FOR SHARE;
+  DELETE FROM app.listings l USING app.items i
+  WHERE l.item_id = ANY (changed) AND i.id = l.item_id AND NOT app.is_listed(i.visibility, i.sale_state);
   INSERT INTO app.listings
     (item_id, seller_id, words, extra_words, year, price_cents, listed_at, recommended_at)
   SELECT i.id, i.seller_id, app.listing_words(i, c, b), coalesce(c.extra_words, 0),
@@ -91,47 +111,25 @@ BEGIN
   ON CONFLICT (item_id) DO UPDATE SET seller_id = excluded.seller_id, words = excluded.words,
     extra_words = excluded.extra_words, year = excluded.year, price_cents = excluded.price_cents,
     listed_at = excluded.listed_at, recommended_at = excluded.recommended_at;
-END $$;
---> statement-breakpoint
-CREATE FUNCTION app.items_changed() RETURNS trigger
-LANGUAGE plpgsql AS $$
-DECLARE
-  changed uuid[];
-BEGIN
-  IF TG_OP = 'INSERT' THEN
-    changed := ARRAY(SELECT id FROM new_rows WHERE app.is_listed(visibility, sale_state));
-  ELSE
-    DELETE FROM app.listings WHERE item_id IN (
-      SELECT n.id FROM new_rows n JOIN old_rows o USING (id)
-      WHERE app.is_listed(o.visibility, o.sale_state) AND NOT app.is_listed(n.visibility, n.sale_state));
-    -- A search does not care about the rest, such as the cost or whether the item is reserved.
-    changed := ARRAY(
-      SELECT n.id FROM new_rows n JOIN old_rows o USING (id)
-      WHERE app.is_listed(n.visibility, n.sale_state) AND
-        (n.visibility, n.card_id, n.sealed_product_id, n.serial, n.grader, n.grade, n.price_cents, n.ships, n.seller_id, n.first_listed_at, true)
-        IS DISTINCT FROM
-        (o.visibility, o.card_id, o.sealed_product_id, o.serial, o.grader, o.grade, o.price_cents, o.ships, o.seller_id, o.first_listed_at, app.is_listed(o.visibility, o.sale_state)));
-  END IF;
-  IF cardinality(changed) > 0 THEN PERFORM app.save_listings(changed); END IF;
   RETURN NULL;
 END $$;
 --> statement-breakpoint
--- A corrected card or box. Only changes listings that are there: one that is missing here can belong to an
--- item that someone is taking down at this moment.
+-- A corrected card or box. Its listings are locked before the items are read again, because an item can be
+-- moving to another card at this moment, and then its listing must not get the words of this one.
+--
+-- Do not change the words of one card twice in a transaction: the second time Postgres checks the foreign
+-- key of the listing and locks its item, and someone who has that item can be waiting for the card.
 CREATE FUNCTION app.product_changed() RETURNS trigger
 LANGUAGE plpgsql AS $$
-DECLARE
-  changed uuid[] := ARRAY(
-    SELECT n.id FROM new_rows n JOIN old_rows o USING (id)
-    WHERE to_jsonb(n) - 'updated_at' IS DISTINCT FROM to_jsonb(o) - 'updated_at');
 BEGIN
-  IF cardinality(changed) = 0 THEN RETURN NULL; END IF;
+  PERFORM FROM app.listings l JOIN app.items i ON i.id = l.item_id
+  WHERE i.card_id = NEW.id OR i.sealed_product_id = NEW.id ORDER BY l.item_id FOR UPDATE OF l;
   UPDATE app.listings l SET words = app.listing_words(i, c, b), extra_words = coalesce(c.extra_words, 0),
     year = left(coalesce(c.year, b.year), 4)::smallint
   FROM app.items i
   LEFT JOIN app.cards c ON c.id = i.card_id
   LEFT JOIN app.sealed_products b ON b.id = i.sealed_product_id
-  WHERE l.item_id = i.id AND (i.card_id = ANY (changed) OR i.sealed_product_id = ANY (changed));
+  WHERE l.item_id = i.id AND (i.card_id = NEW.id OR i.sealed_product_id = NEW.id);
   RETURN NULL;
 END $$;
 --> statement-breakpoint
@@ -152,12 +150,16 @@ CREATE TRIGGER items_added AFTER INSERT ON app.items REFERENCING NEW TABLE AS ne
 CREATE TRIGGER items_changed AFTER UPDATE ON app.items REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows
   FOR EACH STATEMENT EXECUTE FUNCTION app.items_changed();
 --> statement-breakpoint
-CREATE TRIGGER cards_changed AFTER UPDATE ON app.cards REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows
-  FOR EACH STATEMENT EXECUTE FUNCTION app.product_changed();
+-- With every column that listing_words() and product_changed() read. Without the others, because a checklist
+-- also changes where a card comes from.
+CREATE TRIGGER cards_changed AFTER UPDATE ON app.cards FOR EACH ROW
+  WHEN ((NEW.search_words, NEW.is_autograph, NEW.is_rookie, NEW.extra_words, NEW.sport, NEW.year)
+    IS DISTINCT FROM (OLD.search_words, OLD.is_autograph, OLD.is_rookie, OLD.extra_words, OLD.sport, OLD.year))
+  EXECUTE FUNCTION app.product_changed();
 --> statement-breakpoint
-CREATE TRIGGER sealed_products_changed AFTER UPDATE ON app.sealed_products
-  REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows
-  FOR EACH STATEMENT EXECUTE FUNCTION app.product_changed();
+CREATE TRIGGER sealed_products_changed AFTER UPDATE ON app.sealed_products FOR EACH ROW
+  WHEN ((NEW.search_words, NEW.sport, NEW.year) IS DISTINCT FROM (OLD.search_words, OLD.sport, OLD.year))
+  EXECUTE FUNCTION app.product_changed();
 --> statement-breakpoint
 -- Items that were published before this migration.
 UPDATE app.items SET first_listed_at = created_at WHERE visibility <> 'private';

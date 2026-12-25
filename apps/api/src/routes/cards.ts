@@ -21,10 +21,13 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
       schema: {
         summary: 'Look up cards',
         description:
-          'The filters narrow each other. A card that a seller typed in only shows once an item with ' +
-          'it is published. For the next page, send the id of the last card as "after".',
+          'The words of "q" can come in any order, and the best match comes first. Someone can type what is on ' +
+          'a slab: a grade such as PSA 10 or a serial number such as /99 belongs to one copy, so it leaves no ' +
+          'card out. The filters narrow each other and "q". A card that a seller typed in only shows once an ' +
+          'item with it is published. For the next page, send the id of the last card as "after".',
         tags,
         querystring: z.strictObject({
+          q: z.string().max(200).optional().describe('2011 topps update trout us175'),
           sport: z.enum(SPORTS).optional(),
           brand: optionalLineSchema(40),
           year: z
