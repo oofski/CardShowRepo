@@ -20,6 +20,11 @@ describe('business config', () => {
     expect(businessConfigSchema.safeParse(value).success).toBe(false);
   });
 
+  it('has what the founder decided about age and the trusted level (D8, D9)', () => {
+    expect(businessConfig.minimumAge).toBe(18);
+    expect(businessConfig.trustedLevel).toEqual({ completedSales: null });
+  });
+
   it('charges no app fee on any paid plan', () => {
     const { free, ...paid } = businessConfig.plans;
     expect(free.appFeeBps).toBeGreaterThan(0);

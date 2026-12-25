@@ -1,4 +1,4 @@
-# Local development only. The same Postgres major version as Supabase.
+# Local development only: Postgres in the same major version as Supabase, and Supabase's sign-in server.
 name: card-show-marketplace
 services:
   postgres:
@@ -19,5 +19,66 @@ services:
       retries: 10
       start_period: 60s
       start_interval: 500ms
+
+  # Makes the empty schema that auth fills. Runs on every start, so databases from before M1 get it too.
+  auth-schema:
+    image: postgres:17.12
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGPASSWORD: postgres
+    command: psql -h postgres -U postgres -d app -v ON_ERROR_STOP=1 -qc 'set client_min_messages = warning; create schema if not exists auth'
+
+  # Supabase Auth, the same program as the hosted service. The key below is public on purpose. It only
+  # signs for http://127.0.0.1, which staging and production refuse (packages/config/src/env.ts).
+  # Only the ports may come from .env, so that this can never touch another database.
+  auth:
+    image: supabase/auth:v2.200.0
+    depends_on:
+      auth-schema: { condition: service_completed_successfully }
+    environment:
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://postgres:postgres@postgres:5432/app?search_path=auth
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: http://127.0.0.1:${AUTH_PORT:-54330}
+      GOTRUE_SITE_URL: http://127.0.0.1:3000
+      GOTRUE_JWT_ISSUER: http://127.0.0.1:${AUTH_PORT:-54330}
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_SECRET: local-development-only # required, but not used next to the keys
+      GOTRUE_JWT_KEYS: >-
+        [{"kty":"EC","crv":"P-256","alg":"ES256","kid":"local-development-only","key_ops":["sign"],
+        "x":"ORZ0bXLSGscMWAAADJYGfCPQuye32WIX0yH3VIJGxDo",
+        "y":"MhHX96NW00DbiDUEosKJYaUSqWO75tDSHxTiGoACrHc",
+        "d":"bi1TOCFxqcEcpbvfjDfHvIxN4zA4JhTZfshofXprI-8"}]
+      GOTRUE_SMTP_HOST: mail
+      GOTRUE_SMTP_PORT: 1025
+      GOTRUE_SMTP_ADMIN_EMAIL: auth@example.com
+      GOTRUE_SMTP_MAX_FREQUENCY: 1s
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: 10000
+      # No text messages are sent. These numbers are reserved for fiction, and their code is 123456.
+      # Leave the last one free: `npm run auth:check` signs up with it.
+      GOTRUE_EXTERNAL_PHONE_ENABLED: 'true'
+      GOTRUE_SMS_MAX_FREQUENCY: 1s
+      GOTRUE_SMS_TEST_OTP: >-
+        12025550100:123456,12025550101:123456,12025550102:123456,12025550103:123456,12025550104:123456,
+        12025550105:123456,12025550106:123456,12025550107:123456,12025550108:123456,12025550109:123456
+    ports:
+      - '127.0.0.1:${AUTH_PORT:-54330}:9999'
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9999/health']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
+      start_interval: 500ms
+
+  # Catches the mail that auth sends. Read it at http://127.0.0.1:54331
+  mail:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - '127.0.0.1:${MAIL_PORT:-54331}:8025'
+
 volumes:
   pgdata:

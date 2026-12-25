@@ -10,6 +10,8 @@ const PRODUCTION = {
   APP_ENV: 'production',
   DATABASE_URL: 'postgres://app:hunter2@db.example.com:5432/app',
   SENTRY_DSN: 'https://key@sentry.example.com/1',
+  AUTH_URL: 'https://project.supabase.co/auth/v1',
+  AUTH_PUBLISHABLE_KEY: 'sb_publishable_1',
 };
 
 function problemsIn(env: Record<string, string | undefined>): string {
@@ -43,6 +45,26 @@ describe('loadConfig', () => {
   it('uses TLS for a remote database on a developer machine too', () => {
     const { DATABASE_URL } = PRODUCTION;
     expect(loadConfig({ ...LOCAL, DATABASE_URL }).database.tls).toEqual({});
+  });
+
+  it('uses the local sign-in server on a developer machine only', () => {
+    expect(loadConfig(LOCAL).auth.url).toBe('http://127.0.0.1:54330');
+    expect(problemsIn({ ...PRODUCTION, AUTH_URL: undefined })).toContain('AUTH_URL: required');
+    const { auth } = loadConfig(PRODUCTION);
+    expect(auth.url).toBe('https://project.supabase.co/auth/v1');
+  });
+
+  it.each([
+    'http://127.0.0.1:54330',
+    'https://127.0.0.1:54330',
+    'https://localhost/auth/v1',
+    'http://project.supabase.co/auth/v1',
+    'https://project.supabase.co/auth/v1/',
+    'https://project.supabase.co/auth/v1?x=1',
+  ])('refuses to trust %s when deployed', (AUTH_URL) => {
+    for (const APP_ENV of ['staging', 'production']) {
+      expect(problemsIn({ ...PRODUCTION, APP_ENV, AUTH_URL })).toContain('AUTH_URL: ');
+    }
   });
 
   it('lists every problem at once', () => {

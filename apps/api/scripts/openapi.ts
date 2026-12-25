@@ -1,20 +1,32 @@
 /** Writes apps/api/openapi.json. With --check, fails if the committed file is out of date instead. */
 import { readFile, writeFile } from 'node:fs/promises';
 
+import { createPool } from '@app/db';
 import { createLogger } from '@app/observability';
+import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
 
 import { buildApp } from '../src/app.ts';
 import { renderOpenApi } from '../src/openapi.ts';
 
 const file = new URL('../openapi.json', import.meta.url);
+// Nothing connects to these: the document only needs the routes.
+const nowhere = 'http://127.0.0.1:1';
+const pool = createPool(
+  { url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 },
+  { applicationName: 'openapi', onConnectionError: () => {} },
+);
 const app = await buildApp({
   logger: createLogger({ service: 'openapi', level: 'silent', rawErrorMessages: true }),
   reportError: () => {},
   isDatabaseReady: async () => true,
   serveDocs: false,
+  pool,
+  auth: createSupabaseAuth({ url: nowhere, publishableKey: '' }),
+  payouts: createStubPayoutProvider(),
 });
 const document = await renderOpenApi(app);
 await app.close();
+await pool.end();
 
 if (!process.argv.includes('--check')) {
   await writeFile(file, document);

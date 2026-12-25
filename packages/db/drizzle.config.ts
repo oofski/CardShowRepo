@@ -7,6 +7,7 @@ export default defineConfig({
   schema: './src/schema/index.ts',
   out: './migrations',
   schemaFilter: ['app'],
+  casing: 'snake_case', // the same as in src/pool.ts
   strict: true,
   verbose: true,
 });

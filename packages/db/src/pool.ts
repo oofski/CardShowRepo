@@ -4,6 +4,9 @@ import { Pool, type QueryConfig } from 'pg';
 
 import * as schema from './schema/index.ts';
 
+/** The same casing as in drizzle.config.ts: ownerUserId in code is owner_user_id in the database. */
+const drizzleOptions = { schema, casing: 'snake_case' } as const;
+
 export type Database = NodePgDatabase<typeof schema>;
 export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
@@ -52,7 +55,7 @@ export function createPool(database: DatabaseConfig, options: PoolOptions): Pool
 }
 
 export function createDatabase(pool: Pool): Database {
-  return drizzle(pool, { schema });
+  return drizzle(pool, drizzleOptions);
 }
 
 /**
@@ -66,7 +69,7 @@ export async function withTransaction<T>(
   const client = await pool.connect();
   let began = false;
   try {
-    return await drizzle(client, { schema }).transaction((tx) => {
+    return await drizzle(client, drizzleOptions).transaction((tx) => {
       began = true;
       return work(tx);
     });

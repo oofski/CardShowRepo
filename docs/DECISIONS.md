@@ -13,6 +13,7 @@ Q1 and Q2 are answered: see D8 and D9.
 | Q3 | LIST-4 aims for 100 slabs in under 10 minutes, but a free PSA account allows [100 lookups a day](https://www.psacard.com/publicapi/documentation) for the whole app. One seller would use it all. PSA sells higher limits on request. Do we ask for a price? | Items are saved at once, and the PSA check waits in a queue |
 | Q4 | LIST-3 [Decided] lets every seller tease items. The plan table [Proposed] lists teasers under the $30 plan. Can free sellers tease? | Yes, because LIST-3 is decided |
 | Q5 | Do teasers and "next show" items count toward the free limit of 50? | Yes. AGENTS.md section 6 says published means anything except private |
+| Q17 | SELL-1 says that only the seller sees cost and profit. Does that include their staff? | No, only the owner |
 | Q6 | Where does the card checklist database come from? (PRD section 11) | CSV import and manual entry, with a source on every record |
 
 ### Needed before M4 (offers and sales)
@@ -30,6 +31,7 @@ Q1 and Q2 are answered: see D8 and D9.
 | Q10 | Fee rounding, and whether the 4% should apply to shipping (AGENTS.md section 7 asks for a human check) | As in AGENTS.md: rounded to the cent, 4% on the item price only |
 | Q11 | PAY-3 asks for a signature on "high-value cards". From what price? | Not set |
 | Q12 | Sales tax and payment liability: who advises us? (PRD section 10) | Stripe test mode only |
+| Q19 | A seller with staff goes back to a plan without staff logins. Do the staff lose access, and when? | They stay. New staff cannot be invited or join |
 
 ### Needed before M6 (market view)
 
@@ -44,6 +46,7 @@ Q1 and Q2 are answered: see D8 and D9.
 | --- | --- |
 | Q15 | Product name, budget, team size, launch date (PRD section 11). The code uses the neutral name `@app` |
 | Q16 | Where will the API and worker run? Needed for M7 |
+| Q18 | Must admins sign in with a second factor? Supabase supports it. Recommended before launch, because an admin can lock people out |
 
 ## Gaps in the data model
 
@@ -84,7 +87,9 @@ Supabase serves tables in `public` through its own HTTP API unless Row Level Sec
 
 ### D4. Local development uses plain Postgres 17 (2026-12-25)
 
-The same major version as Supabase. M1 needs a local Supabase Auth, and the Data agent chooses then between the Supabase CLI and a stub.
+The same major version as Supabase. Since M1, `compose.yaml` also runs the Supabase Auth server itself, in the same database. The Supabase CLI would add a second Postgres and a gateway. Tests use a stand-in that signs real tokens, and `npm run auth:check` compares it with the real server.
+
+The signing key in `compose.yaml` is public on purpose. It only signs for `http://127.0.0.1`, and staging and production refuse that address.
 
 ### D5. Error messages are left out of logs and error reports (2026-12-25)
 
@@ -100,8 +105,29 @@ pg-boss repeats a job after a crash or a lost connection. Every handler must che
 
 ### D8. Everyone confirms at sign-up that they are 18 or older (founder, 2026-12-25)
 
-Buyers and sellers alike, as part of creating the account. The PRD (DEAL-10) asked this only for offers, bids and messages. We ask for a confirmation, not a date of birth. The minimum age is a setting, and each account stores when it was confirmed and for which age, so `users` gets those two columns instead of `is_adult`. 18 is also the age that Stripe [requires](https://support.stripe.com/questions/age-requirement-to-create-a-stripe-account) for most accounts that receive payouts.
+Buyers and sellers alike, as part of creating the account. The PRD (DEAL-10) asked this only for offers, bids and messages. We ask for a confirmation, not a date of birth. The minimum age is a setting, and each account stores when it was confirmed and for which age, so `users` gets those two columns instead of `is_adult`. Without the confirmation there is no account, and nothing but creating one works. 18 is also the age that Stripe [requires](https://support.stripe.com/questions/age-requirement-to-create-a-stripe-account) for most accounts that receive payouts.
 
 ### D9. The rules for the trusted level are settings (founder, 2026-12-25)
 
-The founder decides later how a seller earns level 3 and loses it. Until then the automatic rules are off and an admin sets the level by hand. Turning a rule on is a change in `packages/config/src/business.ts`, not in feature code.
+The founder decides later how a seller earns level 3 and loses it. Until then an admin grants the level by hand, to people who are on level 2. The setting is `trustedLevel` in `packages/config/src/business.ts`. It has one rule so far, a number of completed sales (TRUST-2), and it is off. More rules can be added there. Sales are counted from M5 on.
+
+### D10. How we use Supabase Auth (2026-12-25)
+
+People sign up and sign in with Supabase directly. Then `POST /v1/me` creates their account with us, which AGENTS.md section 9 does not list. We check each token ourselves and trust it for one thing only: who it is. Whether an email address or phone number is confirmed we ask Supabase, because the token does not prove it. Our own database decides on every request whether the account is active and what it may do.
+
+`users.id` is the id in Supabase, without a foreign key. A foreign key would stop Supabase from deleting a user, or delete an account that sales and disputes point to.
+
+### D11. Who may do what (2026-12-25)
+
+- Every route under `/v1` names who may use it. The API does not start when a route inside `v1Routes` (`apps/api/src/app.ts`) does not. A route registered anywhere else skips this check and the sign-in, and only `apps/api/test/permissions.test.ts` notices it: that tries each route as each kind of caller, and fails when a route is missing there.
+- `/v1/seller` is always the seller account that you own. Each person can own one. Opening and managing it needs level 1. Staff cannot manage staff, invites or payouts.
+- Staff of a suspended seller cannot act for that seller.
+- An admin cannot change their own account.
+
+### D12. Staff invites are not sent by the app (2026-12-25)
+
+No email service has been chosen. The owner enters an email address and tells the person. Whoever confirms that address, and a phone number (level 1), sees the invite in the app and accepts it. So there is no secret link that can leak. An invite lasts 7 days (a setting). Removing someone from the staff also takes back the open invites to their address.
+
+### D13. A handle cannot be changed (2026-12-25)
+
+Otherwise someone could take over the handle that a trusted seller gave up. We can allow it later, with a rule for old handles.

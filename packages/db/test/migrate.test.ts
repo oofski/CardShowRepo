@@ -46,5 +46,5 @@ it('puts nothing in the public schema, which Supabase serves to the internet', a
     `select distinct table_schema from information_schema.tables
      where table_schema not in ('pg_catalog', 'information_schema') order by 1`,
   );
-  expect(schemas.map((row) => row['table_schema'])).toEqual(['drizzle', 'pgboss']);
+  expect(schemas.map((row) => row['table_schema'])).toEqual(['app', 'drizzle', 'pgboss']);
 });

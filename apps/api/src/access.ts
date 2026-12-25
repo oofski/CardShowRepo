@@ -1,0 +1,95 @@
+import { type AccessDenial, accessDenial, type AccessRule, ownedSellerId } from '@app/domain';
+import type { AccessToken, AuthProvider } from '@app/providers';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+
+import type { LoadedAccount } from './accounts.ts';
+import { errorBodySchema, HttpError, signInRequired } from './errors.ts';
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    /** Who may use the route. Every route under /v1 must say so. */
+    access?: AccessRule;
+  }
+}
+
+const MESSAGES: Record<Exclude<AccessDenial, 'sign_in_required'>, string> = {
+  account_required: 'Create an account first',
+  account_suspended: 'This account is suspended',
+  forbidden: 'You are not allowed to do this',
+  verification_required: 'Your account needs a higher verification level for this',
+};
+
+export interface SignedIn {
+  /** Only for asking the auth provider something as this person. Never log it. */
+  token: string;
+  claims: AccessToken;
+  account: LoadedAccount | undefined;
+}
+
+/** Who made a request that was let in. Held weakly, so nothing has to clean it up. */
+const signedIn = new WeakMap<FastifyRequest, SignedIn>();
+
+export interface AccessOptions {
+  auth: AuthProvider;
+  loadAccount: (userId: string) => Promise<LoadedAccount | undefined>;
+}
+
+/**
+ * Checks every request to the routes in this scope, before its body is read. A route without an access
+ * rule stops the API from starting, so none can be left open by accident.
+ */
+export function requireAccess(app: FastifyInstance, options: AccessOptions): void {
+  app.addHook('onRoute', (route) => {
+    const access = route.config?.access;
+    if (access === undefined) {
+      throw new Error(`${String(route.method)} ${route.url} does not say who may use it`);
+    }
+    if (access.who === 'anyone') return;
+    route.schema = {
+      ...route.schema,
+      security: [{ bearerAuth: [] }],
+      response: {
+        400: errorBodySchema,
+        401: errorBodySchema,
+        403: errorBodySchema,
+        500: errorBodySchema,
+        503: errorBodySchema,
+        ...(route.schema?.response as Record<string, unknown> | undefined),
+      },
+    };
+  });
+
+  app.addHook('onRequest', async (req) => {
+    const { access } = req.routeOptions.config;
+    if (access === undefined) throw new Error('A route without an access rule was reached');
+    if (access.who === 'anyone') return;
+    const token = /^Bearer +([^ ]+) *$/i.exec(req.headers.authorization ?? '')?.[1];
+    if (token === undefined) throw signInRequired();
+    const claims = await options.auth.verifyToken(token);
+    const account = await options.loadAccount(claims.userId);
+    const denial = accessDenial(access, { signedIn: true, account });
+    if (denial === 'sign_in_required') throw signInRequired();
+    if (denial !== undefined) throw new HttpError(403, denial, MESSAGES[denial]);
+    signedIn.set(req, { token, claims, account });
+  });
+}
+
+export function signedInOf(req: FastifyRequest): SignedIn {
+  const caller = signedIn.get(req);
+  if (caller === undefined) throw new Error('This route does not require a sign-in');
+  return caller;
+}
+
+/** The account of the caller, on a route that needs one. */
+export function accountOf(req: FastifyRequest): LoadedAccount {
+  const { account } = signedInOf(req);
+  if (account === undefined) throw new Error('This route does not require an account');
+  return account;
+}
+
+/** The seller account that the caller owns, on a route for owners. */
+export function ownSellerIdOf(req: FastifyRequest): string {
+  const sellerId = ownedSellerId(accountOf(req));
+  if (sellerId === undefined) throw new Error('This route does not require a seller account');
+  return sellerId;
+}

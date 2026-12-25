@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
+import { createDatabase } from '@app/db';
+import type { AuthProvider, PayoutProvider } from '@app/providers';
 import { fastify, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import {
   jsonSchemaTransform,
@@ -10,15 +12,25 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
+import type { Pool } from 'pg';
 
+import { requireAccess } from './access.ts';
+import { loadAccount } from './accounts.ts';
 import { handleErrors, type ReportError, sendError } from './errors.ts';
 import { RequestLog } from './request-log.ts';
+import { adminRoutes } from './routes/admin.ts';
 import { healthRoutes } from './routes/health.ts';
+import { inviteRoutes } from './routes/invites.ts';
+import { meRoutes } from './routes/me.ts';
+import { sellerRoutes } from './routes/seller.ts';
 
 export interface AppDependencies {
   logger: FastifyBaseLogger;
   reportError: ReportError;
   isDatabaseReady: () => Promise<boolean>;
+  pool: Pool;
+  auth: AuthProvider;
+  payouts: PayoutProvider;
   /** Serve the API documentation at /documentation. */
   serveDocs: boolean;
 }
@@ -53,6 +65,16 @@ export async function buildApp(deps: AppDependencies) {
     openapi: {
       openapi: '3.1.0',
       info: { title: 'Card Show Marketplace API', version: '1.0.0' },
+      components: {
+        securitySchemes: {
+          bearerAuth: {
+            type: 'http',
+            scheme: 'bearer',
+            bearerFormat: 'JWT',
+            description: 'The access token from Supabase Auth',
+          },
+        },
+      },
     },
     transform: jsonSchemaTransform,
     transformObject: jsonSchemaTransformObject,
@@ -60,7 +82,19 @@ export async function buildApp(deps: AppDependencies) {
   if (deps.serveDocs) await app.register(swaggerUi, { routePrefix: '/documentation' });
 
   await app.register(healthRoutes, { isDatabaseReady: deps.isDatabaseReady });
+  await app.register(v1Routes, { ...deps, prefix: '/v1' });
   return app;
+}
+
+/** Everything that clients use. Nothing in here can be reached without passing requireAccess. */
+async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<void> {
+  const { pool, auth, payouts } = deps;
+  const db = createDatabase(pool);
+  requireAccess(app, { auth, loadAccount: (userId) => loadAccount(db, userId) });
+  await app.register(meRoutes, { pool, auth });
+  await app.register(sellerRoutes, { pool, payouts });
+  await app.register(inviteRoutes, { pool, auth });
+  await app.register(adminRoutes, { pool });
 }
 
 /**

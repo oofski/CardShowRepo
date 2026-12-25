@@ -98,11 +98,18 @@ function loadSettings() {
         'works with one on this machine. Check .env and your shell.',
     );
   }
-  return {
-    apiPort,
-    databasePort: database.port,
-    useDocker: database.port === postgresPort,
-  };
+  const useDocker = database.port === postgresPort;
+  // Tokens name the address of the server that made them. With another one here, every sign-in fails.
+  const localAuthUrl = `http://127.0.0.1:${process.env.AUTH_PORT || '54330'}`;
+  const authUrl = process.env.AUTH_URL || 'http://127.0.0.1:54330'; // as in packages/config
+  const isLocalAuth = URL.canParse(authUrl) && LOOPBACK.includes(new URL(authUrl).hostname);
+  if (useDocker && isLocalAuth && authUrl !== localAuthUrl) {
+    throw new Problem(
+      `AUTH_URL is ${authUrl}, but the local sign-in server will be ${localAuthUrl}.\n` +
+        'Make AUTH_URL and AUTH_PORT agree in .env.',
+    );
+  }
+  return { apiPort, databasePort: database.port, useDocker };
 }
 
 function isPortFree(port) {
@@ -116,6 +123,9 @@ function isPortFree(port) {
 async function startPostgres({ useDocker, databasePort }) {
   if (!useDocker) {
     say(`using your own Postgres on port ${databasePort}, because it is not POSTGRES_PORT`);
+    say(
+      'no local sign-in server is started then. To sign in, set AUTH_URL and AUTH_PUBLISHABLE_KEY',
+    );
     return;
   }
   const compose = spawnSync('docker', ['compose', 'version']);
@@ -130,19 +140,22 @@ async function startPostgres({ useDocker, databasePort }) {
     throw new Problem('Docker is installed but not running. Start it and try again.');
   }
 
-  say('starting Postgres');
+  say('starting Postgres and the sign-in server');
   const { ok, stderr } = await run(
     'docker',
     ['compose', 'up', '--detach', '--wait', '--wait-timeout', '120', '--quiet-pull'],
     { stdio: ['ignore', 'inherit', 'pipe'] },
   );
   if (ok) return;
+  // Docker words this in several ways, and usually names the address.
   if (/port is already allocated|address already in use|ports are not available/i.test(stderr)) {
+    const port = /127\.0\.0\.1:(\d+)/.exec(stderr)?.[1] ?? '(see above)';
     throw new Problem(
-      `Port ${databasePort} is taken. Change it in .env, in both POSTGRES_PORT and DATABASE_URL.`,
+      `Port ${port} is taken. Free it, or change or add the setting for it in .env:\n` +
+        'POSTGRES_PORT and DATABASE_URL, AUTH_PORT and AUTH_URL, or MAIL_PORT.',
     );
   }
-  throw new Problem('Postgres did not start. Run "docker compose logs postgres" to see why.');
+  throw new Problem('A container did not start. Run "docker compose logs" to see why.');
 }
 
 function startService(name) {

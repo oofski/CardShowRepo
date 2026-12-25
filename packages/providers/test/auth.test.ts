@@ -1,0 +1,195 @@
+import { createHmac, randomUUID } from 'node:crypto';
+
+import { exportJWK, exportSPKI, generateKeyPair, importJWK } from 'jose';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  type AuthProvider,
+  createSupabaseAuth,
+  InvalidTokenError,
+  ProviderUnavailableError,
+} from '../src/index.ts';
+import { type FakeAuth, startFakeAuth } from '../src/testing.ts';
+
+let server: FakeAuth;
+let auth: AuthProvider;
+beforeEach(async () => {
+  server = await startFakeAuth();
+  auth = createSupabaseAuth({ url: server.url, publishableKey: 'sb_publishable_test' });
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await server.close();
+});
+
+async function outcome(work: Promise<unknown>): Promise<string> {
+  try {
+    await work;
+    return 'accepted';
+  } catch (error) {
+    if (error instanceof InvalidTokenError) return 'invalid';
+    if (error instanceof ProviderUnavailableError) return 'unavailable';
+    return String(error);
+  }
+}
+const now = () => Math.floor(Date.now() / 1000);
+const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+describe('verifyToken', () => {
+  it('returns who signed in, with the plus that Supabase leaves out of a phone number', async () => {
+    const user = server.addUser({ email: 'a@example.com', phone: '+12025550100' });
+    expect(await auth.verifyToken(await server.tokenFor(user))).toEqual({
+      userId: user.id,
+      email: 'a@example.com',
+      phone: '+12025550100',
+    });
+    const empty = server.addUser({ email: null, phone: null });
+    expect(await auth.verifyToken(await server.tokenFor(empty))).toEqual({
+      userId: empty.id,
+      email: null,
+      phone: null,
+    });
+  });
+
+  it('refuses claims that are missing or not for us', async () => {
+    const good = server.claimsFor(server.addUser());
+    const without = (name: string) => ({ ...good, [name]: undefined });
+    const cases = {
+      expired: { ...good, exp: now() - 60 },
+      'no expiry': without('exp'),
+      'no user': without('sub'),
+      'no issuer': without('iss'),
+      'no audience': without('aud'),
+      'another project': { ...good, iss: 'https://other.supabase.co/auth/v1' },
+      'another audience': { ...good, aud: 'other' },
+      'a service key': { ...good, role: 'service_role' },
+      'the anonymous key': { ...good, role: 'anon' },
+      'an anonymous user': { ...good, is_anonymous: true },
+      "another company's app": { ...good, client_id: randomUUID() },
+      'a user id that is not one': { ...good, sub: `' or 1=1` },
+    };
+    const outcomes = Object.entries(cases).map(async ([name, claims]) => [
+      name,
+      await outcome(server.sign(claims).then(auth.verifyToken)),
+    ]);
+    expect(Object.fromEntries(await Promise.all(outcomes))).toEqual(
+      Object.fromEntries(Object.keys(cases).map((name) => [name, 'invalid'])),
+    );
+  });
+
+  it('refuses forged signatures', async () => {
+    const claims = server.claimsFor(server.addUser());
+    const [header = '', payload = '', signature = ''] = (await server.sign(claims)).split('.');
+    const foreign = await generateKeyPair('ES256', { extractable: true });
+    const publicJwk = server.keys[0] ?? {};
+    const publicKey = await importJWK(publicJwk, 'ES256');
+    if (publicKey instanceof Uint8Array) throw new TypeError('not a key pair');
+    const withSecret = (secret: string) => {
+      const start = `${encode({ alg: 'HS256', kid: 'key-1' })}.${payload}`;
+      return `${start}.${createHmac('sha256', secret).update(start).digest('base64url')}`;
+    };
+    const cases = {
+      'no signature': `${encode({ alg: 'none', kid: 'key-1' })}.${payload}.`,
+      'our public key as a shared secret': withSecret(await exportSPKI(publicKey)),
+      'our public JWK as a shared secret': withSecret(JSON.stringify(publicJwk)),
+      'changed content': `${header}.${encode({ ...claims, sub: randomUUID() })}.${signature}`,
+      'another key with our key id': await server.sign(claims, {}, foreign.privateKey),
+      'a key in the token itself': await server.sign(
+        claims,
+        { kid: 'x', jwk: await exportJWK(foreign.publicKey) },
+        foreign.privateKey,
+      ),
+      'an unknown key id': await server.sign(claims, { kid: 'x' }),
+      nothing: '',
+      text: 'abc',
+      dots: '..',
+    };
+    const outcomes = Object.entries(cases).map(async ([name, token]) => [
+      name,
+      await outcome(auth.verifyToken(token)),
+    ]);
+    expect(Object.fromEntries(await Promise.all(outcomes))).toEqual(
+      Object.fromEntries(Object.keys(cases).map((name) => [name, 'invalid'])),
+    );
+  });
+
+  it('refuses an algorithm that we have not chosen, even with a key of the provider', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('ES384', { extractable: true });
+    server.keys.push({ ...(await exportJWK(publicKey)), kid: 'key-2', alg: 'ES384', use: 'sig' });
+    const claims = server.claimsFor(server.addUser());
+    const token = await server.sign(claims, { alg: 'ES384', kid: 'key-2' }, privateKey);
+    expect(await outcome(auth.verifyToken(token))).toBe('invalid');
+  });
+
+  it.each(['down', 'error', 'html'] as const)(
+    'does not blame the caller when the provider is %s, and recovers at once',
+    async (mode) => {
+      const token = await server.tokenFor(server.addUser());
+      server.mode = mode;
+      expect(await outcome(auth.verifyToken(token))).toBe('unavailable');
+      server.mode = 'ok';
+      expect(await outcome(auth.verifyToken(token))).toBe('accepted');
+    },
+  );
+
+  it('keeps the keys for 10 minutes, so a short outage goes unnoticed and a revoked key stops', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const user = server.addUser();
+    expect(await outcome(auth.verifyToken(await server.tokenFor(user)))).toBe('accepted');
+    server.mode = 'down';
+    vi.setSystemTime(Date.now() + 9 * 60_000);
+    expect(await outcome(auth.verifyToken(await server.tokenFor(user)))).toBe('accepted');
+    server.mode = 'ok';
+    server.keys = server.keys.map((key) => ({ ...key, kid: 'key-2' }));
+    vi.setSystemTime(Date.now() + 2 * 60_000);
+    expect(await outcome(auth.verifyToken(await server.tokenFor(user)))).toBe('invalid');
+  });
+});
+
+describe('fetchConfirmedContacts', () => {
+  it('leaves out what is not confirmed, whatever the user wrote about themselves', async () => {
+    const user = server.addUser({ email: 'a@example.com', phone: '+12025550100' });
+    const token = await server.tokenFor(user);
+    const date = new Date('2026-01-02T03:04:05.678Z');
+    expect(await auth.fetchConfirmedContacts(token)).toEqual({
+      email: 'a@example.com',
+      emailConfirmedAt: date,
+      phone: '+12025550100',
+      phoneConfirmedAt: date,
+    });
+    user.phoneConfirmed = false;
+    user.emailConfirmed = false;
+    expect(await auth.fetchConfirmedContacts(token)).toEqual({
+      email: null,
+      emailConfirmedAt: null,
+      phone: null,
+      phoneConfirmedAt: null,
+    });
+  });
+
+  it('refuses a user who was deleted, although their token is still valid', async () => {
+    const user = server.addUser();
+    const token = await server.tokenFor(user);
+    server.removeUser(user);
+    expect(await outcome(auth.verifyToken(token))).toBe('accepted');
+    expect(await outcome(auth.fetchConfirmedContacts(token))).toBe('invalid');
+  });
+
+  it('does not blame the caller when the provider fails', async () => {
+    const token = await server.tokenFor(server.addUser());
+    server.mode = 'error';
+    expect(await outcome(auth.fetchConfirmedContacts(token))).toBe('unavailable');
+  });
+});
+
+describe('findProblems', () => {
+  it('finds nothing in a good setup', async () => {
+    expect(await auth.findProblems()).toEqual([]);
+  });
+
+  it('finds what would lock everyone out or skip a confirmation', async () => {
+    server.keys = [];
+    server.settings = { mailer_autoconfirm: true, phone_autoconfirm: true };
+    expect(await auth.findProblems()).toHaveLength(3);
+  });
+});
