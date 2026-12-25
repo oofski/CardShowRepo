@@ -1,6 +1,8 @@
+import { setTimeout } from 'node:timers/promises';
+
 import type { DatabaseConfig } from '@app/config';
 import type { Client } from 'pg';
-import { type Job, PgBoss, type QueueOptions } from 'pg-boss';
+import { type ConstructorOptions, type Job, PgBoss, type QueueOptions } from 'pg-boss';
 
 /** Every queue and what its jobs carry. Payloads are stored as plain JSON: put ids in them, nothing else. */
 export interface JobPayloads {
@@ -19,6 +21,7 @@ export async function migrateQueues(client: Client): Promise<void> {
     supervise: false,
     schedule: false,
     registerInstance: false,
+    bamIntervalSeconds: 10, // the least it accepts
     openTelemetry: { enabled: false },
   });
   const errors: unknown[] = [];
@@ -28,8 +31,22 @@ export async function migrateQueues(client: Client): Promise<void> {
     await boss.createQueue(name, options);
     await boss.updateQueue(name, options); // createQueue ignores the options of a queue that exists
   }
+  await finishIndexBuilds(boss);
   await boss.stop({ graceful: false });
   if (errors.length > 0) throw errors[0];
+}
+
+/** A pg-boss upgrade builds its new indexes in the background, and stopping early would leave them out. */
+async function finishIndexBuilds(boss: PgBoss): Promise<void> {
+  for (;;) {
+    const states = (await boss.getBamStatus()).map((row) => row.status);
+    if (!states.some((state) => state === 'pending' || state === 'in_progress')) {
+      // Besides 'failed' there is a 'rejected' that its types do not list.
+      if (states.every((state) => state === 'completed')) return;
+      throw new Error('pg-boss could not build an index, see the table pgboss.bam');
+    }
+    await setTimeout(200);
+  }
 }
 
 export interface QueueHooks {
@@ -59,13 +76,18 @@ export async function startQueueWorker(
   database: DatabaseConfig,
   hooks: QueueHooks,
 ): Promise<QueueWorker> {
-  const boss = new PgBoss({
+  // pg-boss passes these two on to its pool, but its types do not list them. Without them a connection
+  // that goes silent stops a queue for good, and nothing in the log says so.
+  const options: ConstructorOptions & { keepAlive: boolean; query_timeout: number } = {
     connectionString: database.url,
     ssl: database.tls,
     max: database.poolMax,
+    keepAlive: true,
+    query_timeout: 60_000, // longer than pg-boss's own maintenance
     migrate: false,
     openTelemetry: { enabled: false },
-  });
+  };
+  const boss = new PgBoss(options);
   // pg-boss emits plain objects that carry the detail of Postgres errors, and warnings with SQL values.
   boss.on('error', (event) => {
     const code: unknown = Reflect.get(event, 'code');

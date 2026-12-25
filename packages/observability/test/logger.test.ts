@@ -49,6 +49,15 @@ describe('createLogger', () => {
     });
   });
 
+  it('drops a line of the message that looks like a stack frame', () => {
+    const { logger, output } = capture(false);
+    logger.error({
+      err: new Error('Failed query\nparams: Meet me\n  at SECRET St apt 4, 10:30:15'),
+    });
+    expect(output()).not.toContain('SECRET');
+    expect(output()).toContain('logger.test.ts');
+  });
+
   it('keeps the messages of programming mistakes', () => {
     const { logger, output } = capture(false);
     logger.error({ err: new TypeError("Cannot read properties of undefined (reading 'id')") });

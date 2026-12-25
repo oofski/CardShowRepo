@@ -31,10 +31,13 @@ const FACT_KEYS = [
 
 const IDENTIFIER = /^[\w.-]{1,128}$/;
 
+/** An error's name can be free text too, as in new DOMException(message, name). */
+export function safeType(name: string | undefined): string {
+  return name !== undefined && IDENTIFIER.test(name) ? name : 'Error';
+}
+
 export function errorFacts(error: Error): Record<string, string> {
-  const facts: Record<string, string> = {
-    type: IDENTIFIER.test(error.name) ? error.name : 'Error',
-  };
+  const facts: Record<string, string> = { type: safeType(error.name) };
   for (const key of FACT_KEYS) {
     const value: unknown = Reflect.get(error, key);
     if (typeof value === 'string' && IDENTIFIER.test(value)) facts[key] = value;

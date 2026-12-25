@@ -79,9 +79,14 @@ function loadSettings() {
     say('created .env from .env.example');
   }
   process.loadEnvFile('.env'); // a variable that is already set wins
-  const { APP_ENV, DATABASE_URL, API_PORT = '3000', POSTGRES_PORT = '54329' } = process.env;
+  const { APP_ENV, DATABASE_URL } = process.env;
+  const apiPort = Number(process.env.API_PORT || 3000); // empty means not set, as in packages/config
+  const postgresPort = process.env.POSTGRES_PORT || '54329';
   if (APP_ENV !== 'local') {
     throw new Problem(`APP_ENV must be "local" here. Check .env and your shell.`);
+  }
+  if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65_535) {
+    throw new Problem('API_PORT must be a number from 1 to 65535. Check .env and your shell.');
   }
   if (!URL.canParse(DATABASE_URL ?? '')) {
     throw new Problem('DATABASE_URL is missing or not a URL. Copy it from .env.example to .env.');
@@ -94,9 +99,9 @@ function loadSettings() {
     );
   }
   return {
-    apiPort: Number(API_PORT),
+    apiPort,
     databasePort: database.port,
-    useDocker: database.port === POSTGRES_PORT,
+    useDocker: database.port === postgresPort,
   };
 }
 
@@ -145,6 +150,8 @@ function startService(name) {
   const watch = smoke ? [] : ['--watch', '--watch-preserve-output'];
   const child = start(process.execPath, [...watch, `apps/${name}/src/main.ts`], {
     stdio: ['ignore', 'pipe', 'pipe'],
+    // The smoke run waits for a line of level info.
+    env: smoke ? { ...process.env, LOG_LEVEL: 'info' } : process.env,
   });
   const service = { name, child, hasReadyLine: false };
   for (const stream of ['stdout', 'stderr']) {

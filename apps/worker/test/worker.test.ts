@@ -71,7 +71,7 @@ it('finishes a running job before it stops', async () => {
   await started.promise;
 
   const stopped = worker.stop(5_000);
-  finish.resolve();
+  setTimeout(finish.resolve, 500); // after stop() has looked for running jobs
   await stopped;
   expect(await jobById(id)).toMatchObject({ state: 'completed' });
 }, 15_000);

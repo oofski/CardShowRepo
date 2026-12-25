@@ -47,12 +47,16 @@ Q1 and Q2 are answered: see D8 and D9.
 
 ## Gaps in the data model
 
-AGENTS.md section 5 needs these columns to meet its own rules. The Data agent adds them in the milestone shown, unless someone objects.
+AGENTS.md section 5 needs these additions to meet its own rules. The Data agent makes them in the milestone shown, unless someone objects.
 
 | Milestone | Gap | Addition |
 | --- | --- | --- |
+| M1 | D9 and the Admin area need admins, but no table says who is one | `users.is_admin`, set directly in the database at first |
+| M1 | Section 9 has staff invites, but `seller_members` needs a user who already exists | A `seller_invites` table |
+| M2 | A certificate check must be cached and recorded as "cert found" (section 10), but no table holds the result | A `cert_lookups` table, one row per grader and certificate number |
 | M2 | Ground rule 4 wants a currency code with every amount. No table has one | `currency` on tables with money, `USD` only |
 | M4 | An accepted online offer is charged like a bid, but only `bids` stores a payment method | `offers.payment_method_ref` |
+| M4 | The fee depends on the shipping amount when the buyer pays it (section 7), but it is not stored | `shipping_cents` on `offers` and `sales` |
 | M4 | DEAL-3 lets buyers appear anonymous in the sales feed, but only `bids` stores that choice | `is_anonymous` on `offers` and `sales` |
 
 ## Decisions
@@ -84,7 +88,7 @@ The same major version as Supabase. M1 needs a local Supabase Auth, and the Data
 
 ### D5. Error messages are left out of logs and error reports (2026-12-25)
 
-Outside development. Database errors quote the values of a query, such as an address, and ground rule 7 forbids logging those. We keep the type, code, table, stack trace and request id. The list of what may pass is in `packages/observability/src/safe-error.ts`.
+Outside development. Database errors quote the values of a query, such as an address, and ground rule 8 forbids logging those. We keep the type, code, table, stack trace and request id. The list of what may pass is in `packages/observability/src/safe-error.ts`.
 
 ### D6. Migrations are a separate step, under a lock (2026-12-25)
 

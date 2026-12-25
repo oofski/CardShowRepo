@@ -1,7 +1,13 @@
 import * as Sentry from '@sentry/node';
-import type { ErrorEvent, EventHint, ExhaustiveDataCollection, StackFrame } from '@sentry/node';
+import type {
+  ErrorEvent,
+  EventHint,
+  Exception,
+  ExhaustiveDataCollection,
+  StackFrame,
+} from '@sentry/node';
 
-import { errorChain, errorFacts, safeMessage } from './safe-error.ts';
+import { errorChain, errorFacts, safeMessage, safeType } from './safe-error.ts';
 
 export interface ErrorReportingOptions {
   dsn: string | undefined;
@@ -93,21 +99,28 @@ function sanitizeEvent(event: ErrorEvent, hint: EventHint): ErrorEvent {
     },
     exception: {
       values: (event.exception?.values ?? []).map((exception) => ({
-        ...pick(exception, ['type', 'mechanism']),
+        ...pick(exception, ['mechanism']),
+        type: safeType(exception.type),
         value: safeMessage(exception.value),
-        stacktrace: {
-          frames: (exception.stacktrace?.frames ?? []).filter(isRealFrame).map(cleanFrame),
-        },
+        stacktrace: { frames: realFrames(exception).map(cleanFrame) },
       })),
     },
   };
 }
 
-/** The SDK reads message lines such as "meet at 12 Main St (apt 3)" as stack frames. Drop those. */
-function isRealFrame(frame: StackFrame): boolean {
-  return (
-    typeof frame.lineno === 'number' &&
-    /^(?:\/|node:|file:\/\/|[A-Z]:\\)/.test(frame.filename ?? '')
+/**
+ * The SDK reads the whole stack, which starts with the message, so a message line such as "at 12 Main St
+ * (apt 3)" becomes a frame. Reading the message alone the same way tells which frames came from it.
+ */
+function realFrames(exception: Exception): StackFrame[] {
+  const key = (frame: StackFrame) =>
+    JSON.stringify([frame.filename, frame.function, frame.lineno, frame.colno]);
+  const fromMessage = new Set(Sentry.defaultStackParser(exception.value ?? '').map(key));
+  return (exception.stacktrace?.frames ?? []).filter(
+    (frame) =>
+      typeof frame.lineno === 'number' &&
+      /^(?:\/|node:|file:\/\/|[A-Z]:\\)/.test(frame.filename ?? '') &&
+      !fromMessage.has(key(frame)),
   );
 }
 

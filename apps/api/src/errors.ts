@@ -73,10 +73,20 @@ export function handleErrors(app: FastifyInstance, report: ReportError): void {
       });
     }
 
+    // The client went away while sending its request. Nobody reads this reply.
+    if (error instanceof Error && error === req.raw.errored) {
+      req.log.info({ code: 'request_aborted' }, 'request rejected');
+      return sendError(req, reply, 400, {
+        code: 'invalid_request',
+        message: 'The request is incomplete',
+      });
+    }
+
     const rejection = asClientError(error);
     if (rejection !== undefined) {
-      req.log.info({ code: rejection.code }, 'request rejected');
-      return sendError(req, reply, rejection.statusCode, rejection);
+      const { statusCode, code, message } = rejection;
+      req.log.info({ code }, 'request rejected');
+      return sendError(req, reply, statusCode, { code, message });
     }
 
     req.log.error({ err: error, ...responseIssues(error) }, 'request failed');
@@ -105,7 +115,7 @@ function asClientError(
   if (!(error instanceof Error)) return undefined;
   const code: unknown = Reflect.get(error, 'code');
   const statusCode: unknown = Reflect.get(error, 'statusCode');
-  if (typeof code !== 'string' || !code.startsWith('FST_ERR_')) return undefined;
+  if (typeof code !== 'string' || !code.startsWith('FST_')) return undefined;
   if (typeof statusCode !== 'number' || statusCode < 400 || statusCode >= 500) return undefined;
   return {
     statusCode,
@@ -114,10 +124,8 @@ function asClientError(
   };
 }
 
-/** Where one of our own responses broke its schema. Field names only, no values. */
-function responseIssues(error: unknown): { issues?: ErrorDetail[] } {
+/** How one of our own responses broke its schema. No paths: the keys of a map can be user data. */
+function responseIssues(error: unknown): { issues?: string[] } {
   if (!(error instanceof ResponseSerializationError)) return {};
-  return {
-    issues: error.cause.issues.map((issue) => ({ path: issue.path.join('.'), issue: issue.code })),
-  };
+  return { issues: error.cause.issues.map((issue) => issue.code) };
 }

@@ -27,12 +27,12 @@ const actions: Record<string, () => void> = {
   },
   report: () => {
     const cause = Object.assign(new Error(secret), { code: '23505', detail: secret });
-    const error = Object.assign(
-      new Error(`Failed query\nparams: at ${secret} (apt 3)`, { cause }),
-      {
-        params: [secret],
-      },
-    );
+    // The last lines look like stack frames, one of them in a form that the SDK rewrites.
+    const text = `Failed query\nparams: at ${secret} (apt 3)\n at ${secret} (/x/y.js:01:01)`;
+    const error = Object.assign(new Error(text, { cause }), {
+      params: [secret],
+      name: `${secret}!`,
+    });
     reportError(error, { requestId: 'request-1', route: '/items/:id' });
     process.kill(process.pid, 'SIGTERM');
   },

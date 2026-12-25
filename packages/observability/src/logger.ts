@@ -20,9 +20,14 @@ export interface CreateLoggerOptions {
   rawErrorMessages: boolean;
 }
 
-/** Stack frames only. The first lines of a stack repeat the message. */
+/**
+ * Stack frames only. A stack starts with the message, so a line of the message that looks like a frame
+ * must go as well.
+ */
 function stackFrames(error: Error): string | undefined {
-  const frames = error.stack?.split('\n').filter((line) => /^\s+at .*:\d+:\d+\)?$/.test(line));
+  const frames = error.stack
+    ?.split('\n')
+    .filter((line) => /^\s+at .*:\d+:\d+\)?$/.test(line) && !error.message.includes(line.trim()));
   return frames === undefined || frames.length === 0 ? undefined : frames.join('\n');
 }
 
@@ -78,5 +83,6 @@ export function createLogger(
       },
     },
   };
-  return destination === undefined ? pino(pinoOptions) : pino(pinoOptions, destination);
+  // Synchronous: with pino's default, a process whose output nobody reads any more cannot exit.
+  return pino(pinoOptions, destination ?? pino.destination({ dest: 1, sync: true }));
 }

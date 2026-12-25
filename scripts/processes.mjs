@@ -49,6 +49,9 @@ function killAll() {
   for (const child of running) killTree(child);
 }
 
+// Also when dev.mjs crashes, for example because the program that reads its output has ended.
+process.on('exit', killAll);
+
 /** Asks every child to stop, and kills those that do not. Returns false if it had to kill any. */
 export async function stopAll() {
   stoppingSince ||= Date.now();

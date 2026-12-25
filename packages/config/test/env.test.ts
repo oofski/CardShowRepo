@@ -67,6 +67,15 @@ describe('loadConfig', () => {
     },
   );
 
+  it.each([
+    'https://acme.sentry.io/projects/card-show',
+    'https://sentry.example.com/1',
+    'https://key@sentry.example.com/',
+    'https://a-b@sentry.example.com/1',
+  ])('rejects %s as a DSN, because the SDK would report nothing', (SENTRY_DSN) => {
+    expect(problemsIn({ ...PRODUCTION, SENTRY_DSN })).toContain('SENTRY_DSN: not a Sentry DSN');
+  });
+
   it('never repeats a value, because some of them are secrets', () => {
     const problems = problemsIn({
       APP_ENV: 'SECRET-env',

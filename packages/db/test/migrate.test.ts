@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
 import { runMigrations } from '../src/index.ts';
-import { createEmptyTestDatabase, type TestDatabase } from '../src/testing.ts';
+import { createEmptyTestDatabase, createTestDatabase, type TestDatabase } from '../src/testing.ts';
 
 let database: TestDatabase;
 
@@ -24,7 +24,20 @@ it('can be started by several processes at the same time, and again later', asyn
   });
 });
 
+it('waits for the index builds that a pg-boss upgrade leaves for later, and fails with them', async () => {
+  const upgraded = await createTestDatabase(inject('databaseServerUrl'));
+  // pg-boss refuses commands that are not its own, which is a build that fails.
+  await upgraded.query(
+    `insert into pgboss.bam (name, version, status, table_name, command)
+     select 'test', version, 'pending', 'job', 'select 1' from pgboss.version`,
+  );
+  await upgraded.query('update pgboss.version set bam_on = null'); // else it waits 10 seconds first
+  await expect(runMigrations(upgraded.config)).rejects.toThrow('could not build an index');
+  await upgraded.drop();
+});
+
 it('puts nothing in the public schema, which Supabase serves to the internet', async () => {
+  await runMigrations(database.config);
   const schemas = await database.query(
     `select distinct table_schema from information_schema.tables
      where table_schema not in ('pg_catalog', 'information_schema') order by 1`,

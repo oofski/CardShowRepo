@@ -12,7 +12,7 @@ M7 adds deploy, rollback, failed payments and disputes.
 
 ## Find the cause of an error
 
-1. Every API response has an `x-request-id` header, and every error body repeats it as `requestId`.
+1. API responses have an `x-request-id` header, and error bodies repeat it as `requestId`, except on `/ready`. Two kinds of reply come from Fastify itself and have no id: to a request it cannot read (400, 408, 431), and a 503 while the API is stopping.
 2. Search the logs for that id, or search Sentry for the tag `requestId`. For a job, use `jobId`.
 3. Messages show as `[message removed]` outside development, because they can quote user data. Use the type, the code and the stack trace.
 
@@ -29,7 +29,7 @@ All settings are environment variables, listed in `packages/config/src/env.ts`. 
 1. Edit `packages/db/src/schema`. Export every table from `index.ts`.
 2. Run `npm run db:generate -- --name <what_changes>` and read the SQL. When you rename a column it asks a question, so it needs a person at a terminal.
 3. Commit the migration with the schema change. CI fails when one is missing.
-4. If another branch added a migration first, delete yours and generate it again. Do not edit `meta/_journal.json`.
+4. If another branch added a migration first, merge that branch. Then delete the folder `packages/db/migrations`, run `git checkout <that branch> -- packages/db/migrations`, and generate yours again. Do not edit `meta/_journal.json`. If you had already run your old migration locally, start over locally (below).
 
 Run `npm run db:migrate` before starting the new version. On production a person does this (AGENTS.md section 2).
 

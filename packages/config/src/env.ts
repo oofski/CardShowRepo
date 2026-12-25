@@ -14,7 +14,11 @@ const envSchema = z.object({
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   API_HOST: z.string().optional(),
   API_PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
-  SENTRY_DSN: z.url({ protocol: /^https?$/ }).optional(),
+  /** Checked here because the SDK ignores a DSN it cannot read, and then reports nothing. */
+  SENTRY_DSN: z
+    .string()
+    .regex(/^https?:\/\/\w+@[\w.-]+(:\d+)?\/(.*\/)?\d+$/, 'not a Sentry DSN')
+    .optional(),
   /** The version that is running, such as a git commit. Shown on error reports. */
   RELEASE: z.string().optional(),
 });

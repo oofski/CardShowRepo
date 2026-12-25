@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { Agent, request as httpRequest } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
 import { Writable } from 'node:stream';
+import { setTimeout } from 'node:timers/promises';
 
 import { createLogger } from '@app/observability';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,8 +86,10 @@ describe('errors', () => {
       { schema: { body: z.strictObject({ priceCents: z.int().nonnegative() }) } },
       async () => ({ ok: true }),
     );
-    app.get('/broken-response', { schema: { response: { 200: z.object({ id: z.uuid() }) } } }, () =>
-      Promise.resolve({ id: 'SECRET' }),
+    app.get(
+      '/broken-response',
+      { schema: { response: { 200: z.record(z.string(), z.uuid()) } } },
+      () => Promise.resolve({ 'SECRET-key': 'SECRET' }),
     );
     app.get('/throw/:what', async (req) => {
       const { what } = req.params as { what: string };
@@ -129,8 +132,24 @@ describe('errors', () => {
   });
 
   it('passes our own errors on to the client', async () => {
-    const error = expectError(await app.inject('/throw/conflict'), 409, 'item_reserved');
-    expect(error.message).toBe('The item is reserved');
+    const response = await app.inject('/throw/conflict');
+    const { requestId } = expectError(response, 409, 'item_reserved');
+    expect(response.json()).toEqual({
+      error: { code: 'item_reserved', message: 'The item is reserved', requestId },
+    });
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
+  it('does not report a client that disconnects while it sends a request', async () => {
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const socket = connect((app.server.address() as AddressInfo).port, '127.0.0.1');
+    socket.write(
+      'POST /items/1 HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{',
+    );
+    await once(socket, 'connect');
+    await setTimeout(100);
+    socket.destroy();
+    await expect.poll(() => logs).toContain('request_aborted');
     expect(reportError).not.toHaveBeenCalled();
   });
 
