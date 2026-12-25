@@ -117,6 +117,28 @@ describe('a seller', () => {
     expect(await boothsAt(showId)).toEqual([]);
   });
 
+  it.each([
+    ['half of an emoji', 'a\ud800'],
+    // 16 numbers of four digits: short enough as typed, and too long with the spaces that we add.
+    ['a list that is too long', Array.from({ length: 16 }, (_, index) => 1264 + index).join(',')],
+  ])('is told when a table is %s', async (_, tableNumber) => {
+    const { showId } = await addShow();
+    const { owner } = await addSeller();
+    expect(codeOf(await claim(owner, showId, tableNumber))).toEqual([400, 'invalid_request']);
+    expect(await boothsAt(showId)).toEqual([]);
+  });
+
+  it('can send back what the answer says, and so can the show', async () => {
+    const { organizer, showId } = await addShow();
+    const { owner } = await addSeller();
+    const claimed = await claim(owner, showId, '1264,1265,1266,1267,1268,1269,1270,1271');
+    const { id, tableNumber } = boothOf(claimed);
+    expect(tableNumber).toBe('1264, 1265, 1266, 1267, 1268, 1269, 1270, 1271');
+    expect(codeOf(await changeTable(owner, id, tableNumber))).toBe(200);
+    const confirmed = await decide(organizer, showId, id, { decision: 'confirm', tableNumber });
+    expect(confirmed.json()).toMatchObject({ status: 'confirmed', tableNumber });
+  });
+
   it('has to be confirmed again after changing the table', async () => {
     const { showId } = await addShow();
     const { owner, sellerId } = await addSeller();
@@ -147,7 +169,7 @@ describe('a seller', () => {
       status: 'confirmed',
       tableNumber: '214-216',
     });
-    for (const tableNumber of ['215', '#210 #216', '200-300']) {
+    for (const tableNumber of ['215', '#210 #216', '200-300', 'Booth215', '215\u200b']) {
       expect(codeOf(await claim(other.owner, showId, tableNumber))).toEqual(TABLE_TAKEN);
     }
     const { id } = boothOf(await claim(other.owner, showId, '217'));
@@ -158,6 +180,16 @@ describe('a seller', () => {
     await api.db.update(users).set({ status: 'suspended' }).where(eq(users.id, holder.owner.id));
     expect(codeOf(await changeTable(other.owner, id, '216'))).toBe(200);
     expect(await stateOf(held)).toBe('confirmed');
+  });
+
+  it('can add tables to the one that is confirmed for them', async () => {
+    const { showId } = await addShow();
+    const { owner, sellerId } = await addSeller();
+    const id = await api.addBooth(showId, sellerId, { status: 'confirmed', tableNumber: '214' });
+    expect((await changeTable(owner, id, '214-216')).json()).toMatchObject({
+      status: 'claimed',
+      tableNumber: '214-216',
+    });
   });
 
   it('leaves, and can come back', async () => {
@@ -328,10 +360,11 @@ describe('the show', () => {
     for (const body of [{ decision: 'confirm' }, { tableNumber: '1' }]) {
       expect(codeOf(await decide(organizer, showId, id, body))).toEqual([409, 'refused']);
     }
+    // Without the table that the show has refused.
     expect((await invite(organizer, showId, owner.handle)).json()).toMatchObject({
       id,
       status: 'invited',
-      tableNumber: '15',
+      tableNumber: null,
     });
     expect((await auditOf(id)).map((entry) => entry.action)).toEqual([
       'booth.claimed',
@@ -341,6 +374,22 @@ describe('the show', () => {
       'booth.refused',
       'booth.invited',
     ]);
+  });
+
+  it('can put two sellers at one table', async () => {
+    const { organizer, showId } = await addShow();
+    const [holder, claimer, other] = [await addSeller(), await addSeller(), await addSeller()];
+    const held = { status: 'confirmed', tableNumber: '214' } as const;
+    await api.addBooth(showId, holder.sellerId, held);
+    const claimed = await api.addBooth(showId, claimer.sellerId, { tableNumber: '214' });
+    const placed = await api.addBooth(showId, other.sellerId, { status: 'confirmed' });
+    for (const [id, body] of [
+      [claimed, { decision: 'confirm' }],
+      [placed, { tableNumber: '214' }],
+    ] as const) {
+      const response = await decide(organizer, showId, id, body);
+      expect(response.json()).toMatchObject({ ...held, sharesTable: true });
+    }
   });
 
   it('only decides about its own booths, and an empty change is a mistake', async () => {
@@ -382,6 +431,70 @@ describe('the show', () => {
     const seen = await boothsAt(showId);
     expect(seen.map((booth) => booth.tableNumber)).toEqual(['3', '22', '1000', 'A2', 'A12', null]);
     expect(await rosterOf(admin, showId)).toEqual(roster);
+  });
+});
+
+describe('a show that moves to other days', () => {
+  const move = async (who: Person, showId: string, version: number) => {
+    const days = [{ date: `2099-01-0${version}`, opens: '09:00', closes: '17:00' }];
+    const response = await api.call(who, 'PATCH', `/v1/shows/${showId}`, { version, days });
+    expect(response.statusCode).toBe(200);
+  };
+
+  it('does not confirm a seller by that', async () => {
+    const { organizer, showId } = await addShow();
+    const [waiting, agreed, asked] = [await addSeller(), await addSeller(), await addSeller()];
+    const claimed = boothOf(await claim(waiting.owner, showId, '214'));
+    const confirmed = boothOf(await claim(agreed.owner, showId, '214'));
+    await decide(organizer, showId, confirmed.id, { decision: 'confirm' });
+    const invited = boothOf(await invite(organizer, showId, asked.owner.handle, '7'));
+    await move(organizer, showId, 1);
+    await move(organizer, showId, 2); // now each of them is an invitation already
+    expect(await boothsAt(showId)).toEqual([]);
+
+    const back = await accept(waiting.owner, claimed.id);
+    expect(back.json()).toMatchObject({ status: 'claimed', tableNumber: '214' });
+    expect((await auditOf(claimed.id)).at(-1)).toMatchObject({
+      actorId: waiting.owner.id,
+      action: 'booth.claim_renewed',
+    });
+    await accept(agreed.owner, confirmed.id);
+    await accept(asked.owner, invited.id);
+    const seen = await boothsAt(showId);
+    expect(new Map(seen.map((booth) => [booth.id, booth.isConfirmed]))).toEqual(
+      new Map([
+        [invited.id, true],
+        [claimed.id, false],
+        [confirmed.id, true],
+      ]),
+    );
+  });
+
+  it('keeps a table for the seller that the show has confirmed there', async () => {
+    const { organizer, showId } = await addShow();
+    const [waiting, agreed] = [await addSeller(), await addSeller()];
+    const claimed = boothOf(await claim(waiting.owner, showId, '214'));
+    await api.addBooth(showId, agreed.sellerId, { status: 'confirmed', tableNumber: '214-216' });
+    await move(organizer, showId, 1);
+    const [, held] = await rosterOf(organizer, showId);
+    if (held === undefined) throw new Error('The booth is gone');
+    await accept(agreed.owner, held.id);
+    expect(codeOf(await accept(waiting.owner, claimed.id))).toEqual(TABLE_TAKEN);
+    // The seller can still leave, and name another table.
+    await leave(waiting.owner, claimed.id);
+    expect(codeOf(await claim(waiting.owner, showId, '217'))).toBe(201);
+  });
+
+  it('confirms a seller when the show has given them a table since', async () => {
+    const { organizer, showId } = await addShow();
+    const { owner } = await addSeller();
+    const { id } = boothOf(await claim(owner, showId, '214'));
+    await move(organizer, showId, 1);
+    await decide(organizer, showId, id, { tableNumber: '215' });
+    expect((await accept(owner, id)).json()).toMatchObject({
+      status: 'confirmed',
+      tableNumber: '215',
+    });
   });
 });
 
@@ -501,27 +614,36 @@ describe('what everyone can read', () => {
       { handle: 'secret_organizer', displayName: 'Secret Organizer' },
     );
     const { owner, sellerId } = await addSeller();
-    const showId = await api.addShow({ organizerUserId: organizer.id, version: 1_987_654_321 });
+    // Long enough not to appear in a random id by chance.
+    const hiddenNumbers = {
+      version: 1_357_924_680,
+      costCents: 987_654_321,
+      priceCents: 876_543_219,
+      certNumber: '9845122770',
+    };
+    const { version, certNumber, ...cents } = hiddenNumbers;
+    const showId = await api.addShow({ organizerUserId: organizer.id, version });
     const later = await api.addShow({ startsAt: new Date(Date.now() + 30 * DAY) });
     const id = await api.addBooth(showId, sellerId, { status: 'confirmed', tableNumber: '7' });
     const claimedId = await api.addBooth(later, sellerId);
     const hidden = await addSeller();
     await api.addBooth(showId, hidden.sellerId, { status: 'refused', tableNumber: 'Hiddentable' });
-    // Long enough not to appear in a random id by chance.
     const itemIds = [
-      await api.addItem(sellerId, {
-        visibility: 'live',
-        priceCents: 4_085_900,
-        costCents: 987_654,
-      }),
+      await api.addItem(sellerId, { visibility: 'live', ...cents }),
       // No number may tell that there are 7 more.
       ...(await Promise.all(Array.from({ length: 7 }, () => api.addItem(sellerId)))),
     ];
     await api.db
       .update(items)
-      .set({ grader: 'PSA', certNumber: '9845122770', grade: '9' })
+      .set({ grader: 'PSA', certNumber, grade: '9' })
       .where(eq(items.sellerId, sellerId));
     await api.db.update(shows).set({ createdAt: new Date(0) });
+    const stored = JSON.stringify([
+      await api.db.select().from(items),
+      await api.db.select().from(shows),
+    ]);
+    const missing = Object.values(hiddenNumbers).filter((value) => !stored.includes(String(value)));
+    expect(missing).toEqual([]);
 
     const urls = [
       '/v1/shows',
@@ -553,10 +675,7 @@ describe('what everyone can read', () => {
       organizer.handle,
       'Secret Organizer',
       'Hiddentable',
-      '987654321',
-      '876543219',
-      '9845122770',
-      '1987654321',
+      ...Object.values(hiddenNumbers).map(String),
       '1970-01-01',
       'organizer',
       'version',

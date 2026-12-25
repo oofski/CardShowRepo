@@ -1,16 +1,17 @@
 /**
  * How a seller is at a show. Everyone sees a booth that is claimed or confirmed.
- * invited: the show has named the seller, who has not agreed yet.
+ * invited: the seller has not agreed yet. The show has named them, or has moved to other days.
  * claimed: the seller says so, and the show has not confirmed it.
  * refused: the show says no.
  */
 export const BOOTH_STATES = ['invited', 'claimed', 'confirmed', 'refused'] as const;
 export type BoothState = (typeof BOOTH_STATES)[number];
 
-/** What can happen to a booth. The first four are up to the seller, and the others to the show. */
+/** What can happen to a booth. The first five are up to the seller, and the others to the show. */
 export type BoothEvent =
   | 'claimed'
   | 'accepted'
+  | 'claim_renewed'
   | 'table_claimed'
   | 'left'
   | 'invited'
@@ -24,6 +25,8 @@ type Place = BoothState | 'none';
 const AFTER: Record<BoothEvent, Partial<Record<Place, Place>>> = {
   claimed: { none: 'claimed' },
   accepted: { invited: 'confirmed' },
+  // The show moved before it had confirmed the seller. It still has to.
+  claim_renewed: { invited: 'claimed' },
   // The show has confirmed another table than this one.
   table_claimed: { claimed: 'claimed', confirmed: 'claimed' },
   left: { invited: 'none', claimed: 'none', confirmed: 'none' },

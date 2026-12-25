@@ -1,9 +1,9 @@
 import { BOX_TYPES, GRADERS, SPORTS } from '@app/domain';
 import { z } from 'zod';
 
-// Control characters and characters that turn text around. The database rejects some of them, and others
-// make a name look like someone else's.
-const PLAIN = /^[^\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]*$/u;
+// Control characters, halves of an emoji and characters that turn text around. The database rejects some of
+// them, and others make a name look like someone else's.
+const PLAIN = /^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]*$/u;
 
 /** One line of text that a person typed. */
 export const lineSchema = (maxLength: number) =>

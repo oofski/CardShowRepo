@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  auditLog,
   booths,
   type Database,
   items,
@@ -20,7 +21,19 @@ import {
   tablesClash,
   tablesIn,
 } from '@app/domain';
-import { and, asc, eq, getTableColumns, gt, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  inArray,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import type { LoadedAccount } from './accounts.ts';
 import { writeAudit } from './audit.ts';
@@ -153,7 +166,7 @@ const DENIALS: Record<BoothState, [code: string, message: string]> = {
   refused: ['refused', 'The show has refused this booth'],
 };
 
-/** Every change of a booth goes through here. */
+/** Every change of one booth goes through here. When a show moves, askSellersAgain changes all of them. */
 async function save(
   tx: Transaction,
   actorId: string,
@@ -167,7 +180,8 @@ async function save(
     throw booth.status === 'none' ? noSuchBooth() : new HttpError(409, ...DENIALS[booth.status]);
   }
   if (status === booth.status && tableNumber === booth.tableNumber) return;
-  if (event === 'claimed' || event === 'table_claimed') {
+  // Whenever only the seller says where they are.
+  if (status === 'claimed' && event !== 'table_assigned') {
     await refuseTakenTable(tx, booth, tableNumber);
   }
   if (status === 'none') await tx.delete(booths).where(eq(booths.id, id));
@@ -202,11 +216,15 @@ async function refuseTakenTable(tx: Transaction, booth: Booth, tableNumber: stri
   }
 }
 
+/** Of a table number, as typed and as stored: whatever we answer can be sent back. */
+export const TABLE_LENGTH = 80;
+
 /** null = not known yet, and undefined = the request does not say. */
 function readTable<T extends null | undefined>(typed: string | T): string | T {
   if (typeof typed !== 'string') return typed;
   const tableNumber = cleanTableNumber(typed);
   if (tableNumber === undefined) throw badField('/tableNumber', 'not_a_table');
+  if (tableNumber.length > TABLE_LENGTH) throw badField('/tableNumber', 'too_big');
   return tableNumber;
 }
 
@@ -235,14 +253,32 @@ export async function claimTable(
   await save(tx, account.id, booth, 'table_claimed', tableNumber);
 }
 
-/** The seller accepts an invitation, or leaves the show. Leaving also declines an invitation. */
-export async function answerShow(
+/** The seller accepts an invitation, or agrees to the new days of a show. */
+export async function acceptInvitation(
   tx: Transaction,
   account: LoadedAccount,
   boothId: string,
-  event: 'accepted' | 'left',
 ): Promise<void> {
-  await save(tx, account.id, await lockOwnBooth(tx, account, boothId), event);
+  const booth = await lockOwnBooth(tx, account, boothId);
+  // Only the last entry in the audit log knows what the booth was before the show moved. If the show had
+  // not confirmed it, it still has to, unless it has given the seller a table since.
+  const [last] = await tx
+    .select({ before: auditLog.before })
+    .from(auditLog)
+    .where(and(eq(auditLog.entity, 'booth'), eq(auditLog.entityId, boothId)))
+    .orderBy(desc(auditLog.createdAt))
+    .limit(1);
+  const wasClaimed = last?.before?.['status'] === 'claimed';
+  await save(tx, account.id, booth, wasClaimed ? 'claim_renewed' : 'accepted');
+}
+
+/** The seller leaves the show, or declines its invitation. */
+export async function leaveShow(
+  tx: Transaction,
+  account: LoadedAccount,
+  boothId: string,
+): Promise<void> {
+  await save(tx, account.id, await lockOwnBooth(tx, account, boothId), 'left');
 }
 
 /** A booth of a seller that the caller works for. Someone else's looks like one that does not exist. */
@@ -277,7 +313,8 @@ export async function inviteSeller(
   // One answer for an unknown handle, someone who does not sell and someone who is suspended.
   if (seller === undefined) throw new HttpError(404, 'not_found', 'There is no such seller');
   const booth = await findPlace(tx, showId, seller.id);
-  await save(tx, account.id, booth, 'invited', readTable(tableNumber));
+  // null, so that a refused table does not come back when the show names none.
+  await save(tx, account.id, booth, 'invited', readTable(tableNumber ?? null));
   return booth.id;
 }
 

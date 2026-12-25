@@ -9,6 +9,7 @@ const TABLE = `
   event          | none    | invited   | claimed   | confirmed | refused
   claimed        | claimed | -         | -         | -         | -
   accepted       | -       | confirmed | -         | -         | -
+  claim_renewed  | -       | claimed   | -         | -         | -
   table_claimed  | -       | -         | claimed   | claimed   | -
   left           | -       | none      | none      | none      | -
   invited        | invited | -         | -         | -         | invited

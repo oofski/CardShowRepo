@@ -1,5 +1,5 @@
 /** Words and signs around a number that say nothing. */
-const NOISE = /#|\b(?:TABLES?|BOOTHS?|NOS?|AND)\b\.?/g;
+const NOISE = /#[.:]?|\b(?:TABLES?|BOOTHS?|NOS?|AND)(?![A-Z])\s*[.:-]?|\.$/g;
 const TABLE = /^(?:([A-Z]+)-?)?(\d{1,5})$/;
 const RANGE = /^([A-Z]*)(\d{1,5})-([A-Z]*)(\d{1,5})$/;
 const HALF_TABLE = /^\d{1,5}[A-Z]$/;
@@ -42,6 +42,7 @@ function readTables(item: string): Tables | undefined {
 /** "Tables #537 #533" becomes "537, 533". Names stay as typed. undefined = it says nothing. */
 export function cleanTableNumber(typed: string): string | undefined {
   const text = typed
+    .replaceAll(/\p{Cf}/gu, '') // cannot be seen, so nobody would know why 214 is not 214
     .normalize('NFKC')
     .replaceAll(/[\u2010-\u2015\u2212]/g, '-')
     .replaceAll(/\s+/g, ' ')

@@ -133,6 +133,7 @@ describe('adding a show', () => {
     ['too many days', { days: Array.from({ length: 15 }, () => day(FRIDAY)) }],
     ['a time with seconds', { days: [day(FRIDAY, '09:00:30')] }],
     ['a date that does not exist', { days: [day('2099-02-30')] }],
+    ['half of an emoji', { name: 'Dallas \ud83c' }],
   ])('refuses %s too', async (_, body) => {
     expect(errorOf(await add(body)).slice(0, 2)).toEqual([400, 'invalid_request']);
   });
@@ -221,6 +222,12 @@ describe('one show', () => {
     expect(await look(cancelled)).toMatchObject({ isCancelled: true, isOver: false });
   });
 
+  it('is not on when it is cancelled, also not on its days', async () => {
+    const startsAt = new Date(Date.now() - DAY / 6);
+    const id = await api.addShow({ startsAt, cancelledAt: new Date() });
+    expect(await look(id)).toMatchObject({ isOn: false, isOver: false, isCancelled: true });
+  });
+
   it('is on during the night between two days', async () => {
     const hours = (from: number, to: number) => ({
       opensAt: new Date(Date.now() + from * DAY).toISOString(),
@@ -249,6 +256,14 @@ describe('changing a show', () => {
       before: { name: DALLAS.name },
       after: { name: 'Allen Card Show' },
     });
+  });
+
+  it('changes the official page, and can take it away', async () => {
+    const { organizer, id } = await addShowWithOrganizer();
+    for (const [index, website] of ['https://example.com/allen', null].entries()) {
+      await change(organizer, id, { version: index + 1, website });
+      expect(await look(id)).toMatchObject({ website });
+    }
   });
 
   it('leaves no trace when nothing is different', async () => {

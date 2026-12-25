@@ -1538,7 +1538,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 50,
-                    "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                   },
                   "confirmedAge": {
                     "type": "number",
@@ -1726,7 +1726,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 50,
-                    "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                   }
                 },
                 "required": [
@@ -2658,7 +2658,7 @@
             "schema": {
               "type": "string",
               "maxLength": 40,
-              "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
             },
             "in": "query",
             "name": "brand",
@@ -2677,7 +2677,7 @@
             "schema": {
               "type": "string",
               "maxLength": 80,
-              "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
             },
             "in": "query",
             "name": "setName",
@@ -2687,7 +2687,7 @@
             "schema": {
               "type": "string",
               "maxLength": 20,
-              "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
             },
             "in": "query",
             "name": "cardNumber",
@@ -2697,7 +2697,7 @@
             "schema": {
               "type": "string",
               "maxLength": 80,
-              "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
             },
             "in": "query",
             "name": "player",
@@ -2900,58 +2900,58 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 40,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
                         "description": "Topps"
                       },
                       "year": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 9,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
                         "description": "2024, or a season such as 2023-24"
                       },
                       "setName": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
                         "description": "Chrome"
                       },
                       "insertName": {
                         "description": "Leave it out for the base set",
                         "type": "string",
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "cardNumber": {
                         "description": "As printed. Leave it out when the card has none",
                         "type": "string",
                         "maxLength": 20,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "variation": {
                         "description": "Image Variation",
                         "type": "string",
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "parallel": {
                         "description": "Gold Refractor",
                         "type": "string",
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "player": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "makerCode": {
                         "description": "The CMP code on the back of a Topps card",
                         "type": "string",
                         "maxLength": 30,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       }
                     },
                     "required": [
@@ -2975,7 +2975,7 @@
                         "description": "The barcode. Leave it out when the box has none",
                         "type": "string",
                         "maxLength": 30,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "sport": {
                         "type": "string",
@@ -3000,19 +3000,19 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 40,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "year": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 9,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "name": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "boxType": {
                         "type": "string",
@@ -3060,13 +3060,13 @@
                           "certNumber": {
                             "type": "string",
                             "maxLength": 20,
-                            "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                           },
                           "grade": {
                             "description": "As on the label",
                             "type": "string",
                             "maxLength": 40,
-                            "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                           }
                         },
                         "required": [
@@ -3521,58 +3521,58 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 40,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
                         "description": "Topps"
                       },
                       "year": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 9,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
                         "description": "2024, or a season such as 2023-24"
                       },
                       "setName": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
                         "description": "Chrome"
                       },
                       "insertName": {
                         "description": "Leave it out for the base set",
                         "type": "string",
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "cardNumber": {
                         "description": "As printed. Leave it out when the card has none",
                         "type": "string",
                         "maxLength": 20,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "variation": {
                         "description": "Image Variation",
                         "type": "string",
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "parallel": {
                         "description": "Gold Refractor",
                         "type": "string",
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "player": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "makerCode": {
                         "description": "The CMP code on the back of a Topps card",
                         "type": "string",
                         "maxLength": 30,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       }
                     },
                     "required": [
@@ -3596,7 +3596,7 @@
                         "description": "The barcode. Leave it out when the box has none",
                         "type": "string",
                         "maxLength": 30,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "sport": {
                         "type": "string",
@@ -3621,19 +3621,19 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 40,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "year": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 9,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "name": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       "boxType": {
                         "type": "string",
@@ -3681,13 +3681,13 @@
                           "certNumber": {
                             "type": "string",
                             "maxLength": 20,
-                            "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                           },
                           "grade": {
                             "description": "As on the label",
                             "type": "string",
                             "maxLength": 40,
-                            "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                            "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                           }
                         },
                         "required": [
@@ -5336,7 +5336,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 80,
-              "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+              "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
             },
             "in": "query",
             "name": "source",
@@ -6058,25 +6058,25 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                   },
                   "venue": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                   },
                   "city": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80,
-                    "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                   },
                   "region": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 40,
-                    "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
                     "description": "The state"
                   },
                   "timeZone": {
@@ -6318,25 +6318,25 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                   },
                   "venue": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100,
-                    "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                   },
                   "city": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80,
-                    "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                   },
                   "region": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 40,
-                    "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
                     "description": "The state"
                   },
                   "timeZone": {
@@ -6614,8 +6614,8 @@
                       {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 40,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "maxLength": 80,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       {
                         "type": "null"
@@ -6809,8 +6809,8 @@
                       {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 40,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "maxLength": 80,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       {
                         "type": "null"
@@ -7149,7 +7149,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "From now on everyone sees the booth, as confirmed.",
+        "description": "From now on everyone sees the booth, as confirmed. When a show that had not confirmed the booth has moved to other days, it is claimed again. Refused with table_taken when another seller has got the table by then: leave, and add the booth again with another one.",
         "parameters": [
           {
             "schema": {
@@ -7371,7 +7371,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "For admins and the organizer of this show. Nobody else sees the booth until the seller accepts. This is also how a refused seller can come back. The app does not send a message.",
+        "description": "For admins and the organizer of this show. Nobody else sees the booth until the seller accepts. This is also how a refused seller can come back, without the table they had. The app does not send a message.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7388,8 +7388,8 @@
                       {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 40,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "maxLength": 80,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       {
                         "type": "null"
@@ -7533,8 +7533,8 @@
                       {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 40,
-                        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                        "maxLength": 80,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                       },
                       {
                         "type": "null"

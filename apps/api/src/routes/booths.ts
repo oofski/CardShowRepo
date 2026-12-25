@@ -6,17 +6,19 @@ import { z } from 'zod';
 
 import { accountOf, membershipOf } from '../access.ts';
 import {
-  answerShow,
+  acceptInvitation,
   claimBooth,
   claimTable,
   decideBooth,
   inviteSeller,
+  leaveShow,
   listBooths,
   listSellerBooths,
   loadPublicBooth,
   loadRoster,
   loadRosterBooth,
   loadSellerBooth,
+  TABLE_LENGTH,
 } from '../booths.ts';
 import { errorBodySchema } from '../errors.ts';
 import { handleSchema, lineSchema, publicSellerSchema, showSchema } from '../fields.ts';
@@ -28,7 +30,9 @@ const tableNumber = z
   .string()
   .nullable()
   .describe('214, 214-216, "533, 537", A12 or Lobby. null = not known yet');
-const tableInput = lineSchema(40).nullable().describe('As on the sign. null = not known yet');
+const tableInput = lineSchema(TABLE_LENGTH)
+  .nullable()
+  .describe('As on the sign. null = not known yet');
 const status = z
   .enum(BOOTH_STATES)
   .describe(
@@ -188,7 +192,10 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
       config: member,
       schema: {
         summary: 'Accept the invitation of a show',
-        description: 'From now on everyone sees the booth, as confirmed.',
+        description:
+          'From now on everyone sees the booth, as confirmed. When a show that had not confirmed the ' +
+          'booth has moved to other days, it is claimed again. Refused with table_taken when another ' +
+          'seller has got the table by then: leave, and add the booth again with another one.',
         tags,
         params: boothParams,
         response: { 200: sellerBoothSchema, ...refusals },
@@ -197,7 +204,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
     async (req) => {
       const { boothId } = req.params;
       return withTransaction(pool, async (tx) => {
-        await answerShow(tx, accountOf(req), boothId, 'accepted');
+        await acceptInvitation(tx, accountOf(req), boothId);
         return loadSellerBooth(tx, boothId);
       });
     },
@@ -216,7 +223,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
     },
     async (req, reply) => {
       const { boothId } = req.params;
-      await withTransaction(pool, (tx) => answerShow(tx, accountOf(req), boothId, 'left'));
+      await withTransaction(pool, (tx) => leaveShow(tx, accountOf(req), boothId));
       return reply.code(204).send(null);
     },
   );
@@ -251,7 +258,8 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
         summary: 'Invite a seller to the show',
         description:
           'For admins and the organizer of this show. Nobody else sees the booth until the seller ' +
-          'accepts. This is also how a refused seller can come back. The app does not send a message.',
+          'accepts. This is also how a refused seller can come back, without the table they had. The ' +
+          'app does not send a message.',
         tags,
         params: showParams,
         body: z.strictObject({ sellerHandle: handleSchema, tableNumber: tableInput.optional() }),

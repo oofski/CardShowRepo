@@ -10,11 +10,18 @@ describe('a table number that a person typed', () => {
     [' Table 214 ', '214'],
     ['Booth #14', '14'],
     ['No. 14', '14'],
+    ['Booth214', '214'],
+    ['no5', '5'],
+    ['Table: 214', '214'],
+    ['Table-214', '214'],
+    ['Table #: 214.', '214'],
+    ['214\u200b', '214'], // looks like 214 to everyone
     ['a12', 'A12'],
     ['b-14', 'B-14'],
     ['12a', '12A'],
     ['214 \u2013 216', '214-216'],
     ['A12 - A14', 'A12-A14'],
+    ['214#-216#', '214-216'],
     ['#537 #533', '537, 533'],
     ['533,537', '533, 537'],
     ['1264, 1265, 1266, 1267', '1264, 1265, 1266, 1267'],
@@ -24,7 +31,10 @@ describe('a table number that a person typed', () => {
     ['\uff12\uff11\uff14', '214'], // wide digits of a Japanese keyboard
     // Words stay as they are: what they mean only the show knows.
     ['Lobby', 'Lobby'],
+    ['North 5', 'North 5'],
     ['Hall  2,  Table 14', 'Hall 2, Table 14'],
+    ['2.14', '2.14'],
+    ['2:14', '2:14'],
   ])('%j is %j', (typed, clean) => {
     expect(cleanTableNumber(typed)).toBe(clean);
     expect(cleanTableNumber(clean)).toBe(clean);
