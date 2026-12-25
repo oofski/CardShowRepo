@@ -50,6 +50,12 @@ An admin sends a CSV file to `POST /v1/admin/cards/import?source=<name of the li
 
 The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog. Look at `joined` too: rows that became one card with several players.
 
+The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such as "Auto" and "RC" work too. The list wins: it also changes cards that are in the catalog already, from a seller or from an older list (`confirmed` and `updated`). An empty cell changes nothing. So a list can be sent again after someone has added these columns.
+
+- Yes for an autograph means that the maker sells it as signed by hand: on the card, on a sticker or as a cut. Printed signatures ("Facsimile") are a no.
+- Yes for a rookie card means that the maker marks it so, also on parallels and inserts. First Bowman cards are not rookie cards.
+- The warnings `maybe_autograph` and `maybe_rookie` name rows where only the name of the insert, variation or parallel sounds like one. Nothing is set for them. Look them up and fill in the column.
+
 ## Accounts
 
 - **Make someone an admin:** they sign up first. Then a person runs this on the database. There is no other way on purpose.

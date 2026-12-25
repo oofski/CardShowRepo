@@ -41,6 +41,16 @@ export const cardInputSchema = z.strictObject({
   parallel: optionalLineSchema(80).describe('Gold Refractor'),
   player: lineSchema(80),
   makerCode: optionalLineSchema(30).describe('The CMP code on the back of a Topps card'),
+  isAutograph: z
+    .boolean()
+    .nullable()
+    .optional()
+    .describe('Sold by the maker as signed by hand. Not for a printed signature. null = not known'),
+  isRookie: z
+    .boolean()
+    .nullable()
+    .optional()
+    .describe('The maker marks it as a rookie card. null = not known'),
 });
 
 export const sealedProductInputSchema = z.strictObject({
@@ -71,6 +81,8 @@ export const cardSchema = z
     parallel: z.string(),
     player: z.string(),
     makerCode: z.string().nullable(),
+    isAutograph: z.boolean().nullable().describe('null = nobody has said'),
+    isRookie: z.boolean().nullable().describe('null = nobody has said'),
     source: z.string().describe('"seller" when nobody has checked it'),
   })
   .meta({ id: 'Card' });

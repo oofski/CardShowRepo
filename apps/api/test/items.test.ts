@@ -17,7 +17,12 @@ interface ItemBody {
   id: string;
   version: number;
   visibility: string;
-  card: { id: string; player: string } | null;
+  card: {
+    id: string;
+    player: string;
+    isAutograph: boolean | null;
+    isRookie: boolean | null;
+  } | null;
   costCents?: number | null;
   flags: string[];
 }
@@ -479,6 +484,120 @@ describe('a card that a seller typed in', () => {
       response.json<{ sealedProduct: { id: string } }>().sealedProduct.id;
     const saved = await change(owner, itemOf(added).id, { version: 1, sealedProduct: box });
     expect(idOf(saved)).toBe(idOf(added));
+  });
+});
+
+describe('whether a card is an autograph or a rookie card', () => {
+  const card = (cardNumber: string, more: object = {}) => ({
+    ...TROUT,
+    year: '2012',
+    cardNumber,
+    ...more,
+  });
+  const teaser = { version: 1, visibility: 'teaser' };
+
+  it.each([
+    [
+      { isAutograph: true, isRookie: false },
+      { isAutograph: true, isRookie: false },
+    ],
+    [{ isAutograph: null }, { isAutograph: null, isRookie: null }],
+    [{}, { isAutograph: null, isRookie: null }],
+    // Names prove nothing: Topps does not mark these as rookies, and a facsimile is printed.
+    [
+      { insertName: 'Super Rookies', variation: 'Facsimile Autographs', cardNumber: 'CO26-RC' },
+      { isAutograph: null, isRookie: null },
+    ],
+  ])('is what the seller says: %j', async (typed, expected) => {
+    const { owner } = await addSeller();
+    const added = await add(owner, { card: card('A1', typed) });
+    expect(added.statusCode).toBe(201);
+    expect(itemOf(added).card).toMatchObject(expected);
+  });
+
+  it('is yes, no or not known, and nothing else', async () => {
+    const { owner } = await addSeller();
+    const response = await add(owner, { card: card('A1', { isRookie: 'yes' }) });
+    expect(errorOf(response)).toEqual([400, 'invalid_request', 'invalid_type']);
+  });
+
+  it('can be corrected, and stays when the form leaves it out', async () => {
+    const { owner } = await addSeller();
+    const typed = card('A2', { isAutograph: true, isRookie: true });
+    const item = itemOf(await add(owner, { card: typed }));
+    const correct = async (version: number, more: object) =>
+      itemOf(await change(owner, item.id, { version, card: card('A2', more) })).card;
+    const { id } = item.card ?? {};
+    expect(await correct(1, {})).toMatchObject({ id, isAutograph: true, isRookie: true });
+    expect(await correct(2, { isAutograph: false })).toMatchObject({
+      id,
+      isAutograph: false,
+      isRookie: true,
+    });
+    expect(await correct(3, { isRookie: null })).toMatchObject({
+      id,
+      isAutograph: false,
+      isRookie: null,
+    });
+    // Also once it is published, while nobody else has it.
+    await change(owner, item.id, { version: 4, visibility: 'teaser' });
+    expect(await correct(5, { isRookie: true })).toMatchObject({ id, isRookie: true });
+    const seen = await api.call(undefined, 'GET', `/v1/cards/${id}`);
+    expect(seen.json()).toMatchObject({ isAutograph: false, isRookie: true });
+  });
+
+  it('does not make another card of it', async () => {
+    const { owner } = await addSeller();
+    const first = itemOf(await add(owner, { card: card('A3', { isAutograph: true }) }));
+    const second = itemOf(await add(owner, { card: card('A3', { isAutograph: false }) }));
+    expect(second.card).toEqual(first.card);
+  });
+
+  it('is not changed by a seller once someone else has the card, and is no question', async () => {
+    const [first, second] = [await addSeller(), await addSeller()];
+    const said = { isAutograph: true, isRookie: null };
+    const other = { isAutograph: false, isRookie: true };
+    const a = itemOf(await add(first.owner, { card: card('A4', said) }));
+    await change(first.owner, a.id, teaser);
+    const added = await add(second.owner, { card: card('A4', other) });
+    expect(added.statusCode).toBe(201);
+    expect(itemOf(added).card).toMatchObject({ id: a.card?.id, ...said });
+    const answers = [
+      await change(second.owner, itemOf(added).id, { version: 1, card: card('A4', other) }),
+      await change(first.owner, a.id, { version: 2, card: card('A4', other) }),
+    ];
+    for (const answer of answers) {
+      expect(answer.statusCode).toBe(200);
+      expect(itemOf(answer).card).toMatchObject({ id: a.card?.id, ...said });
+    }
+  });
+
+  it('is not changed in a card from a checklist', async () => {
+    const { owner } = await addSeller();
+    const cardId = await api.addCard({
+      identityKey: 'baseball|2012|topps|update||A5||',
+      player: 'Mike Trout',
+      isRookie: false,
+    });
+    const typed = card('A5', { isAutograph: true, isRookie: true });
+    const added = itemOf(await add(owner, { card: typed }));
+    expect(added.card).toMatchObject({ id: cardId, isAutograph: null, isRookie: false });
+    const saved = itemOf(await change(owner, added.id, { version: 1, card: typed }));
+    expect(saved.card).toMatchObject({ id: cardId, isAutograph: null, isRookie: false });
+  });
+
+  it('stays as the catalog has it when two sellers publish the same card', async () => {
+    const [first, second] = [await addSeller(), await addSeller()];
+    const said = { isAutograph: null, isRookie: true };
+    const a = itemOf(await add(first.owner, { card: card('A6', said) }));
+    const b = itemOf(
+      await add(second.owner, { card: card('A6', { isAutograph: true, isRookie: false }) }),
+    );
+    expect(b.card).toMatchObject({ isAutograph: true, isRookie: false }); // its own, until then
+    expect(itemOf(await change(first.owner, a.id, teaser)).card).toMatchObject(said);
+    const merged = await change(second.owner, b.id, teaser);
+    expect(merged.statusCode).toBe(200);
+    expect(itemOf(merged).card).toMatchObject({ id: a.card?.id, ...said });
   });
 });
 

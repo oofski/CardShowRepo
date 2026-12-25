@@ -116,6 +116,20 @@
               "null"
             ]
           },
+          "isAutograph": {
+            "description": "null = nobody has said",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "isRookie": {
+            "description": "null = nobody has said",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "source": {
             "type": "string",
             "description": "\"seller\" when nobody has checked it"
@@ -133,6 +147,8 @@
           "parallel",
           "player",
           "makerCode",
+          "isAutograph",
+          "isRookie",
           "source"
         ],
         "additionalProperties": false
@@ -2523,6 +2539,20 @@
                         "type": "string",
                         "maxLength": 30,
                         "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "isAutograph": {
+                        "description": "Sold by the maker as signed by hand. Not for a printed signature. null = not known",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "isRookie": {
+                        "description": "The maker marks it as a rookie card. null = not known",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -3144,6 +3174,20 @@
                         "type": "string",
                         "maxLength": 30,
                         "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "isAutograph": {
+                        "description": "Sold by the maker as signed by hand. Not for a printed signature. null = not known",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "isRookie": {
+                        "description": "The maker marks it as a rookie card. null = not known",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -4635,7 +4679,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Send a CSV file, or cells that were copied from a spreadsheet. The header names the columns, in any order: Card ID, Sealed Product ID, Sport, Brand, Year, Set, Insert, Card Number, Player, Variation, Parallel, Maker Code, Serial, Print Run, Grader, Grade, Cert Number, Condition, UPC, Product, Box Type, Price, Cost, Quantity, Ships. Names that other programs use work too. All rows are imported or none. Everything is private at first.",
+        "description": "Send a CSV file, or cells that were copied from a spreadsheet. The header names the columns, in any order: Card ID, Sealed Product ID, Sport, Brand, Year, Set, Insert, Card Number, Player, Variation, Parallel, Maker Code, Autograph, Rookie, Flags, Serial, Print Run, Grader, Grade, Cert Number, Condition, UPC, Product, Box Type, Price, Cost, Quantity, Ships. Names that other programs use work too. All rows are imported or none. Everything is private at first.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4757,6 +4801,8 @@
                               "looks_like_a_date",
                               "zero_restored",
                               "maybe_graded",
+                              "maybe_autograph",
+                              "maybe_rookie",
                               "known_by_another_name",
                               "id_of_another_card",
                               "id_of_another_box"
@@ -4973,6 +5019,12 @@
                       "maximum": 9007199254740991,
                       "description": "Cards that a seller had typed in"
                     },
+                    "updated": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Cards of another list that are now marked as autograph or rookie, or not"
+                    },
                     "conflicts": {
                       "type": "array",
                       "items": {
@@ -5056,6 +5108,8 @@
                               "looks_like_a_date",
                               "zero_restored",
                               "maybe_graded",
+                              "maybe_autograph",
+                              "maybe_rookie",
                               "known_by_another_name",
                               "id_of_another_card",
                               "id_of_another_box"
@@ -5078,6 +5132,7 @@
                   "required": [
                     "added",
                     "confirmed",
+                    "updated",
                     "conflicts",
                     "joined",
                     "encoding",

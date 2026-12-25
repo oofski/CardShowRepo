@@ -28,6 +28,8 @@ export type CardInput = Pick<CardIdentity, 'sport' | 'brand' | 'year' | 'setName
   variation?: string | undefined;
   parallel?: string | undefined;
   makerCode?: string | undefined;
+  isAutograph?: boolean | null | undefined;
+  isRookie?: boolean | null | undefined;
 };
 export type SealedProductInput = Pick<
   CleanSealedProduct,
@@ -39,6 +41,9 @@ export interface Author {
   sellerId: string;
   userId: string;
 }
+
+/** What people say about a card. It never tells two cards apart, and a name never proves it. */
+export const CARD_FLAGS = ['isAutograph', 'isRookie'] as const;
 
 /** The source of what a seller typed in. Everything else comes from a list that an admin imported. */
 export const FROM_SELLER = 'seller';
@@ -71,7 +76,14 @@ export function cleanCard(input: CardInput, path: string, problems: Problem[]): 
     parallel: input.parallel ?? '',
     player: input.player,
   };
-  return { ...card, makerCode: makerCode ?? null, identityKey: cardIdentityKey(card) };
+  return {
+    ...card,
+    makerCode: makerCode ?? null,
+    // Not null when it was left out: an update then keeps what the card has.
+    isAutograph: input.isAutograph,
+    isRookie: input.isRookie,
+    identityKey: cardIdentityKey(card),
+  };
 }
 
 export function cleanSealedProduct(
