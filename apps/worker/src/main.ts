@@ -23,6 +23,11 @@ initErrorReporting({
 });
 exitOnFatalError(logger);
 
-const worker = await startWorker({ database: config.database, logger, reportError });
+const worker = await startWorker({
+  database: config.database,
+  logger,
+  reportError,
+  graders: [], // none has allowed it yet (question Q20)
+});
 exitOnSignal({ logger, deadlineMs: 8_000, stop: () => worker.stop(6_000) });
 logger.info('worker ready'); // scripts/dev.mjs waits for this line

@@ -25,6 +25,7 @@ import { importRoutes } from './routes/imports.ts';
 import { inviteRoutes } from './routes/invites.ts';
 import { itemRoutes } from './routes/items.ts';
 import { meRoutes } from './routes/me.ts';
+import { scanRoutes } from './routes/scan.ts';
 import { sellerRoutes } from './routes/seller.ts';
 
 export interface AppDependencies {
@@ -100,6 +101,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(cardRoutes, { pool });
   await app.register(itemRoutes, { pool });
   await app.register(importRoutes, { pool });
+  await app.register(scanRoutes, { pool });
   await app.register(adminRoutes, { pool });
 }
 

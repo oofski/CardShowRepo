@@ -24,6 +24,7 @@ export {
 } from './cards.ts';
 export { BOX_TYPES, type BoxType, cleanUpc, printedUpc } from './sealed.ts';
 export {
+  certPage,
   cleanCertNumber,
   cleanGrade,
   type Grader,

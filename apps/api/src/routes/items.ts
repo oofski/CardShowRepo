@@ -21,6 +21,7 @@ import {
   addItem,
   changeItem,
   deleteItem,
+  ITEM_FLAGS,
   listItems,
   loadItem,
   noSuchItem,
@@ -31,6 +32,13 @@ import {
 const visibility = z
   .enum(VISIBILITIES)
   .describe('private: only the seller sees it. Everything else is published');
+
+export const certCheckSchema = z
+  .enum(['not_checked', 'found', 'not_found', 'inactive'])
+  .describe(
+    'What the grader says about the number. found does not prove that the slab is real, because fakes ' +
+      'copy real numbers. inactive: the grader has withdrawn it. Nothing is checked at the moment',
+  );
 
 const itemSchema = z
   .object({
@@ -43,6 +51,7 @@ const itemSchema = z
         grader: z.enum(GRADERS),
         certNumber: z.string().nullable(),
         grade: z.string().nullable(),
+        check: certCheckSchema,
       })
       .nullable(),
     serial: z.string().nullable(),
@@ -56,8 +65,11 @@ const itemSchema = z
     saleState: z.enum(SALE_STATES),
     ships: z.boolean().describe('Sold online too, and not only at the booth'),
     flags: z
-      .array(z.enum(['duplicate_cert']))
-      .describe('duplicate_cert: this certificate is also on another item'),
+      .array(z.enum(ITEM_FLAGS))
+      .describe(
+        'Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: ' +
+          'the grader knows it with another grade',
+      ),
     version: z.int(),
     createdAt: z.date(),
     updatedAt: z.date(),

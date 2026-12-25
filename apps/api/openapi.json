@@ -244,12 +244,23 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "check": {
+                    "type": "string",
+                    "enum": [
+                      "not_checked",
+                      "found",
+                      "not_found",
+                      "inactive"
+                    ],
+                    "description": "What the grader says about the number. found does not prove that the slab is real, because fakes copy real numbers. inactive: the grader has withdrawn it. Nothing is checked at the moment"
                   }
                 },
                 "required": [
                   "grader",
                   "certNumber",
-                  "grade"
+                  "grade",
+                  "check"
                 ],
                 "additionalProperties": false
               },
@@ -326,10 +337,13 @@
             "items": {
               "type": "string",
               "enum": [
-                "duplicate_cert"
+                "duplicate_cert",
+                "cert_not_found",
+                "cert_inactive",
+                "grade_differs"
               ]
             },
-            "description": "duplicate_cert: this certificate is also on another item"
+            "description": "Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: the grader knows it with another grade"
           },
           "version": {
             "type": "integer",
@@ -3713,6 +3727,353 @@
                     "ignoredColumns",
                     "skippedRows",
                     "warnings"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/scan/cert": {
+      "post": {
+        "summary": "Read the code of a slab",
+        "tags": [
+          "Scan"
+        ],
+        "description": "Send the text of the QR code or barcode as it is, or a typed number. A link names its grader. For a bare number, send the grader too.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sellerId": {
+                    "description": "Required for someone who belongs to several sellers",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "grader": {
+                    "type": "string",
+                    "enum": [
+                      "PSA",
+                      "BGS",
+                      "SGC",
+                      "CGC",
+                      "TAG"
+                    ]
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "grader": {
+                      "type": "string",
+                      "enum": [
+                        "PSA",
+                        "BGS",
+                        "SGC",
+                        "CGC",
+                        "TAG"
+                      ]
+                    },
+                    "certNumber": {
+                      "type": "string"
+                    },
+                    "check": {
+                      "type": "string",
+                      "enum": [
+                        "not_checked",
+                        "found",
+                        "not_found",
+                        "inactive"
+                      ],
+                      "description": "What the grader says about the number. found does not prove that the slab is real, because fakes copy real numbers. inactive: the grader has withdrawn it. Nothing is checked at the moment"
+                    },
+                    "record": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "year": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "brand": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "cardNumber": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "player": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "variety": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "grade": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "year",
+                            "brand",
+                            "cardNumber",
+                            "player",
+                            "variety",
+                            "grade"
+                          ],
+                          "additionalProperties": false,
+                          "description": "What the grader says is on the label. A proposal: the seller has to confirm it"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "page": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Where a person can look it up at the grader"
+                    },
+                    "itemIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "description": "Items of this seller that have it already"
+                    }
+                  },
+                  "required": [
+                    "grader",
+                    "certNumber",
+                    "check",
+                    "record",
+                    "page",
+                    "itemIds"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/scan/upc": {
+      "post": {
+        "summary": "Read the barcode of a sealed box",
+        "tags": [
+          "Scan"
+        ],
+        "description": "Send the digits as the scanner gives them. product is null for a new one.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "upc": {
+                      "type": "string",
+                      "description": "14 digits"
+                    },
+                    "product": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/SealedProduct"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "upc",
+                    "product"
                   ],
                   "additionalProperties": false
                 }

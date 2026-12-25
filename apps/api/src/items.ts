@@ -1,6 +1,7 @@
 import { businessConfig, type PlanId } from '@app/config';
 import {
   cards,
+  certLookups,
   type Database,
   items,
   sealedProducts,
@@ -481,6 +482,28 @@ const hasDuplicateCert = sql<boolean>`exists (
     and (${otherItems.sellerId} = ${items.sellerId} or ${otherItems.visibility} <> 'private')
 )`;
 
+export const ITEM_FLAGS = [
+  'duplicate_cert',
+  'cert_not_found',
+  'cert_inactive',
+  'grade_differs',
+] as const;
+type ItemFlag = (typeof ITEM_FLAGS)[number];
+
+function flagsOf(
+  { grader, grade }: Pick<ItemRow, 'grader' | 'grade'>,
+  lookup: typeof certLookups.$inferSelect | null,
+  isDuplicate: boolean,
+): ItemFlag[] {
+  const flags: ItemFlag[] = isDuplicate ? ['duplicate_cert'] : [];
+  if (lookup?.status === 'not_found') flags.push('cert_not_found');
+  if (lookup?.status === 'inactive') flags.push('cert_inactive');
+  // Only when we can read the grade of the grader. It can use words that we do not know.
+  const known = grader === null ? undefined : cleanGrade(grader, lookup?.record?.['grade'] ?? '');
+  if (known !== undefined && grade !== null && known !== grade) flags.push('grade_differs');
+  return flags;
+}
+
 /** Items as the seller sees them. Costs are for the owner only (SELL-1, Q17). */
 async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, limit: number) {
   const rows = await db
@@ -489,11 +512,16 @@ async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, 
       card: cards,
       sealedProduct: sealedProducts,
       hasDuplicateCert,
+      lookup: certLookups,
       microseconds: sql<string>`(extract(epoch from ${items.createdAt}) * 1000000)::bigint::text`,
     })
     .from(items)
     .leftJoin(cards, eq(cards.id, items.cardId))
     .leftJoin(sealedProducts, eq(sealedProducts.id, items.sealedProductId))
+    .leftJoin(
+      certLookups,
+      and(eq(certLookups.grader, items.grader), eq(certLookups.certNumber, items.certNumber)),
+    )
     .where(where)
     .orderBy(sql`${items.createdAt} desc`, sql`${items.id} desc`)
     .limit(limit);
@@ -505,8 +533,13 @@ async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, 
     slab:
       item.grader === null
         ? null
-        : { grader: item.grader, certNumber: item.certNumber, grade: item.grade },
-    flags: row.hasDuplicateCert ? ['duplicate_cert' as const] : [],
+        : {
+            grader: item.grader,
+            certNumber: item.certNumber,
+            grade: item.grade,
+            check: row.lookup?.status ?? ('not_checked' as const),
+          },
+    flags: flagsOf(item, row.lookup, row.hasDuplicateCert),
     microseconds: row.microseconds,
   }));
 }

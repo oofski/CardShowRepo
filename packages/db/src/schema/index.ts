@@ -2,4 +2,4 @@
 export { auditLog, sellerAccounts, sellerInvites, sellerMembers, users } from './accounts.ts';
 export { appSchema } from './app-schema.ts';
 export { cards, sealedProducts } from './catalog.ts';
-export { itemImports, items } from './inventory.ts';
+export { certLookups, graderCalls, itemImports, items } from './inventory.ts';

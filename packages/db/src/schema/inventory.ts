@@ -1,6 +1,16 @@
 import { GRADERS, SALE_STATES, VISIBILITIES } from '@app/domain';
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, text, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  text,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { sellerAccounts, users } from './accounts.ts';
 import { appSchema } from './app-schema.ts';
@@ -92,4 +102,38 @@ export const itemImports = appSchema.table(
     itemCount: integer().notNull(),
   },
   (table) => [index('item_imports_seller_id_file_hash_index').on(table.sellerId, table.fileHash)],
+);
+
+/**
+ * What graders say about certificates. Kept for good, because lookups are scarce (AGENTS.md section 10).
+ * A certificate without a row has not been checked.
+ */
+export const certLookups = appSchema.table(
+  'cert_lookups',
+  {
+    ...standardColumns(),
+    grader: text({ enum: GRADERS }).notNull(),
+    certNumber: text().notNull(),
+    /** inactive = the grader has withdrawn it, for example because the slab was stolen. */
+    status: text({ enum: ['found', 'not_found', 'inactive'] }).notNull(),
+    /** What is on the label, in the words of the grader. */
+    record: jsonb().$type<Record<string, string | null>>(),
+  },
+  (table) => [
+    unique('cert_lookups_grader_cert_number_unique').on(table.grader, table.certNumber),
+    oneOf('cert_lookups_grader_check', table.grader, GRADERS),
+    oneOf('cert_lookups_status_check', table.status, ['found', 'not_found', 'inactive']),
+  ],
+);
+
+/** Calls to a grader on one day (UTC), so that all workers together stay under its limit. */
+export const graderCalls = appSchema.table(
+  'grader_calls',
+  {
+    ...standardColumns(),
+    grader: text({ enum: GRADERS }).notNull(),
+    day: date().notNull(),
+    count: integer().notNull(),
+  },
+  (table) => [unique('grader_calls_grader_day_unique').on(table.grader, table.day)],
 );

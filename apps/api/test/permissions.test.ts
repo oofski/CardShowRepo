@@ -214,6 +214,15 @@ const ROUTES: Record<string, Route> = {
     expected: members(200),
   },
 
+  'POST /v1/scan/cert': {
+    body: { code: 'https://www.psacard.com/cert/84512277' },
+    expected: members(200),
+  },
+  'POST /v1/scan/upc': {
+    body: { code: '887521124350' },
+    expected: { ...members(200), ownerAndStaff: 200 },
+  },
+
   'POST /v1/items/import': { body: CSV, expected: members(200) },
   'POST /v1/admin/cards/import': { body: CSV, query: '?source=List', expected: admins(200) },
 

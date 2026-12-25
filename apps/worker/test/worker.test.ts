@@ -26,10 +26,14 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
     database: database.config,
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: ignore,
+    graders: [],
   });
   const id = await sendTestJob(database, 'system.heartbeat', {});
   await expect.poll(() => jobById(id), { timeout: 8_000 }).toMatchObject({ state: 'completed' });
-  expect(await database.query('select name, cron, timezone from pgboss.schedule')).toEqual([
+  expect(
+    await database.query('select name, cron, timezone from pgboss.schedule order by name'),
+  ).toEqual([
+    { name: 'certs.check', cron: '*/15 * * * *', timezone: 'UTC' },
     { name: 'system.heartbeat', cron: '*/5 * * * *', timezone: 'UTC' },
   ]);
   await worker.stop(1_000);

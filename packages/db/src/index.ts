@@ -10,6 +10,8 @@ export {
 export {
   auditLog,
   cards,
+  certLookups,
+  graderCalls,
   itemImports,
   items,
   sealedProducts,

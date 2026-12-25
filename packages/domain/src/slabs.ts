@@ -144,3 +144,19 @@ function readGrade(grader: Grader, words: string[]): string | undefined {
   if (name === 'PR' || name === 'POOR') return number === '1' ? number : undefined;
   return `${number} ${NAMES[name] ?? name}`;
 }
+
+/** Where anyone can look the certificate up at the grader. SGC has only a form, so there it is the form. */
+export function certPage(grader: Grader, certNumber: string): string {
+  switch (grader) {
+    case 'PSA':
+      return `https://www.psacard.com/cert/${certNumber}`;
+    case 'BGS':
+      return `https://www.beckett.com/grading/card-lookup?item_type=BGS&item_id=${certNumber}`;
+    case 'SGC':
+      return 'https://www.gosgc.com/cert-code-lookup';
+    case 'CGC':
+      return `https://www.cgccards.com/certlookup/${certNumber}/`;
+    case 'TAG':
+      return `https://my.taggrading.com/card/${certNumber}`;
+  }
+}

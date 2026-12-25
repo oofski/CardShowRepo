@@ -45,6 +45,8 @@ export const businessConfigSchema = z.strictObject({
     inspectionMinutes: minutes,
     staffInviteMinutes: minutes,
   }),
+  /** Our own limit for each grader. The one of PSA is per account, so take it from their portal. */
+  certLookupsPerDay: z.int().nonnegative(),
   inventory: z.strictObject({
     /** How many items one request can publish or take down. */
     bulkItems: z.int().positive(),
@@ -88,6 +90,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     inspectionMinutes: 48 * HOUR, // PAY-2, TRUST-3
     staffInviteMinutes: 7 * 24 * HOUR,
   },
+  certLookupsPerDay: 25,
   // Uploads are unlimited (LIST-1). These only keep one request short; a seller can send many.
   inventory: { bulkItems: 500, importRows: 5_000, importBytes: 2 * 1024 * 1024 },
 });

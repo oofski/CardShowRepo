@@ -2,16 +2,21 @@ import { setTimeout } from 'node:timers/promises';
 
 import type { DatabaseConfig } from '@app/config';
 import type { Client } from 'pg';
-import { type ConstructorOptions, type Job, PgBoss, type QueueOptions } from 'pg-boss';
+import { type ConstructorOptions, type Job, PgBoss, type Queue } from 'pg-boss';
 
 /** Every queue and what its jobs carry. Payloads are stored as plain JSON: put ids in them, nothing else. */
 export interface JobPayloads {
   'system.heartbeat': Record<string, never>;
+  /** Asks graders about the certificates in the inventory. */
+  'certs.check': Record<string, never>;
 }
 export type QueueName = keyof JobPayloads;
 
-const queues: Record<QueueName, QueueOptions> = {
+/** The policy of a queue that exists cannot change. */
+const queues: Record<QueueName, Omit<Queue, 'name' | 'partition'>> = {
   'system.heartbeat': { retryLimit: 0 },
+  // One at a time. The schedule repeats it, so a failure needs no retry.
+  'certs.check': { policy: 'exclusive', retryLimit: 0 },
 };
 
 /** Creates or updates pg-boss's own tables and our queues. Part of the migration, so services never do it. */
@@ -27,9 +32,12 @@ export async function migrateQueues(client: Client): Promise<void> {
   const errors: unknown[] = [];
   boss.on('error', (error) => errors.push(error));
   await boss.start();
-  for (const [name, options] of Object.entries(queues)) {
-    await boss.createQueue(name, options);
+  for (const [name, { policy, ...options }] of Object.entries(queues)) {
+    await boss.createQueue(name, { ...options, ...(policy === undefined ? {} : { policy }) });
     await boss.updateQueue(name, options); // createQueue ignores the options of a queue that exists
+    if ((await boss.getQueue(name))?.policy !== (policy ?? 'standard')) {
+      throw new Error(`The queue ${name} has another policy. Give the new one another name`);
+    }
   }
   await finishIndexBuilds(boss, errors);
   await boss.stop({ graceful: false });
