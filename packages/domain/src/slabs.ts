@@ -4,37 +4,34 @@ export type Grader = (typeof GRADERS)[number];
 /** The one form in which we store a certificate number. undefined = this grader has no such number. */
 export function cleanCertNumber(grader: Grader, text: string): string | undefined {
   const cert = text.toUpperCase().replaceAll(/\s+/g, '');
+  if (/^[0-]*$/.test(cert)) return undefined;
   switch (grader) {
     case 'PSA': {
       // Labels and barcodes put zeros in front of older, shorter numbers.
       const number = cert.replace(/^0+/, '');
-      return /^\d{7,10}$/.test(cert) && /^\d{1,9}$/.test(number)
-        ? number.padStart(8, '0')
-        : undefined;
+      const isNumber = /^\d{7,10}$/.test(cert) && number.length <= 9;
+      return isNumber ? number.padStart(8, '0') : undefined;
     }
     case 'BGS':
-      return /^\d{7,10}$/.test(cert) && !/^0+$/.test(cert) ? cert.padStart(10, '0') : undefined;
-    case 'SGC':
-      return /^\d{7}(?:-?\d{3})?$/.test(cert)
-        ? cert.replace(/^(\d{7})-?(\d{3})$/, '$1-$2')
-        : undefined;
+      return /^\d{7,10}$/.test(cert) ? cert.padStart(10, '0') : undefined;
+    case 'SGC': {
+      const [, main, rest] = /^(\d{7})(?:-?(\d{3}))?$/.exec(cert) ?? [];
+      return rest === undefined ? main : `${main}-${rest}`;
+    }
     case 'CGC':
       return /^\d{7,13}$/.test(cert) ? cert : undefined;
     case 'TAG':
-      return /^[A-Z]{1,2}\d{5,9}$/.test(cert) ? cert : undefined;
+      return /^[A-Z]\d{7}$/.test(cert) ? cert : undefined;
   }
 }
 
-const HOSTS: Record<string, Grader> = {
-  'psacard.com': 'PSA',
-  'beckett.com': 'BGS',
-  'gosgc.com': 'SGC',
-  'cgccards.com': 'CGC',
-  'cgccards.uk': 'CGC',
-  'taggrading.com': 'TAG',
-  'tagd.co': 'TAG',
-};
-const CERT_PARAMETERS = new Set(['item_id', 'cert', 'certnumber', 'cert_number']);
+/** The pages that show one slab. Other pages of these sites have numbers that are not certificates. */
+const PAGES: { host: string; grader: Grader; path: RegExp }[] = [
+  { host: 'psacard.com', grader: 'PSA', path: /^\/cert\/(\d+)(?:\/psa)?\/?$/i },
+  { host: 'cgccards.com', grader: 'CGC', path: /^\/certlookup\/(\d+)\/?$/i },
+  { host: 'taggrading.com', grader: 'TAG', path: /^\/card\/([a-z0-9]+)\/?$/i },
+  { host: 'tagd.co', grader: 'TAG', path: /^\/([a-z0-9]+)\/?$/i },
+];
 
 export type SlabCode =
   | { grader: Grader; certNumber: string }
@@ -46,40 +43,39 @@ export type SlabCode =
  */
 export function readSlabCode(text: string, chosen?: Grader): SlabCode {
   const code = text.trim();
-  const link = /^https?:\/\//i.test(code)
-    ? code
-    : /^[a-z0-9.-]+\.[a-z]{2,}\//i.test(code)
-      ? `https://${code}`
-      : undefined;
-  if (link !== undefined) return readLink(link, chosen);
-  const grader = chosen ?? (/^[A-Z]\d{7}$/i.test(code) ? 'TAG' : undefined);
-  if (grader === undefined) {
-    return { problem: /^[\d-]{7,13}$/.test(code) ? 'grader_required' : 'not_a_cert' };
+  const isLink = /[/:]/.test(code);
+  const found = isLink ? readLink(code) : undefined;
+  if (isLink && found === undefined) return { problem: 'not_a_cert' };
+  if (found !== undefined && chosen !== undefined && chosen !== found.grader) {
+    return { problem: 'grader_differs' };
   }
-  const certNumber = cleanCertNumber(grader, code);
+  const grader = found?.grader ?? chosen ?? (/^[A-Z]\d{7}$/i.test(code) ? 'TAG' : undefined);
+  if (grader === undefined) {
+    const couldBe = /^\d{7,13}$|^\d{7}-\d{3}$/.test(code);
+    return { problem: couldBe ? 'grader_required' : 'not_a_cert' };
+  }
+  const certNumber = cleanCertNumber(grader, found?.number ?? code);
   return certNumber === undefined ? { problem: 'not_a_cert' } : { grader, certNumber };
 }
 
-function readLink(link: string, chosen: Grader | undefined): SlabCode {
-  if (!URL.canParse(link)) return { problem: 'not_a_cert' };
-  const url = new URL(link);
-  const host = Object.keys(HOSTS).find(
-    (name) => url.hostname === name || url.hostname.endsWith(`.${name}`),
-  );
-  const grader = host === undefined ? undefined : HOSTS[host];
-  if (grader === undefined) return { problem: 'not_a_cert' };
-  if (chosen !== undefined && chosen !== grader) return { problem: 'grader_differs' };
-  const parameters = [...url.searchParams]
-    .filter(([name]) => CERT_PARAMETERS.has(name.toLowerCase()))
-    .map(([, value]) => value);
-  for (const part of [...parameters, ...url.pathname.split('/').reverse()]) {
-    const certNumber = cleanCertNumber(grader, part);
-    if (certNumber !== undefined) return { grader, certNumber };
+function readLink(code: string): { grader: Grader; number: string } | undefined {
+  const link = /^https?:\/\//i.test(code) ? code : `https://${code}`;
+  if (!URL.canParse(link)) return undefined;
+  const { hostname, pathname, searchParams } = new URL(link);
+  const isAt = (host: string) => hostname === host || hostname.endsWith(`.${host}`);
+  if (isAt('beckett.com')) {
+    // The same page shows BVG and BCCG slabs, which Beckett grades on other scales.
+    const isBgs =
+      /^\/grading\/card-lookup\/?$/i.test(pathname) &&
+      searchParams.get('item_type')?.toUpperCase() === 'BGS';
+    return isBgs ? { grader: 'BGS', number: searchParams.get('item_id') ?? '' } : undefined;
   }
-  return { problem: 'not_a_cert' };
+  const page = PAGES.find((one) => isAt(one.host));
+  const number = page?.path.exec(pathname)?.[1];
+  return page === undefined || number === undefined ? undefined : { grader: page.grader, number };
 }
 
-/** From 10 down to 1 in halves. */
+/** From the highest down to 1, in halves. */
 const numbersFrom = (highest: number) =>
   Array.from({ length: (highest - 1) * 2 + 1 }, (_, index) => String(highest - index / 2));
 const PSA_QUALIFIERS = ['OC', 'ST', 'PD', 'OF', 'MK', 'MC'];
@@ -103,33 +99,48 @@ export const GRADES: Record<Grader, readonly string[]> = {
   TAG: ['10 Pristine', '10', '9', ...numbersFrom(8.5), 'Authentic'],
 };
 
-/** Reads a grade as it is on the label, such as "GEM MT 10" or "NM-MT 8(OC)". undefined = no such grade. */
+/** Words that only repeat what the number says. */
+const REPEATS = /^(?:GEM|GM|(?:MT|MINT|NM|EX|EXCELLENT|VG|GOOD|GD)\+?|NEAR|VERY|FAIR|FR)$/;
+const NAMES: Record<string, string> = {
+  PRISTINE: 'Pristine',
+  PRI: 'Pristine',
+  'BLACK LABEL': 'Black Label',
+  'BLACK LABEL PRISTINE': 'Black Label',
+  'PRISTINE BLACK LABEL': 'Black Label',
+  PERFECT: 'Perfect',
+};
+
+/**
+ * Reads a grade as it is on the label, such as "GEM MT 10" or "NM-MT 8(OC)". undefined = no such grade, or
+ * a word that we do not know. Then the person chooses, because a guess can be very wrong: in "AUTHENTIC
+ * AUTO 10" only the autograph is a 10, and "PR 10" on an old SGC label is the worst grade.
+ */
 export function cleanGrade(grader: Grader, text: string): string | undefined {
-  const label = text
+  const words = text
     .toUpperCase()
-    .replaceAll(/\b(?:PSA|BGS|SGC|CGC|TAG)\b|[()]/g, ' ')
-    .replaceAll(/\s+/g, ' ')
-    .trim();
-  const grade = readGrade(grader, label);
+    .replaceAll(/[()]/g, ' ')
+    .replaceAll(/(?<=\d)(?=[A-Z])|(?<=[A-Z])(?=\d)|(?<=[A-Z+])-(?=[A-Z])/g, ' ')
+    .replaceAll(/ - /g, ' ')
+    .trim()
+    .split(/\s+/);
+  if (words[0] === grader) words.shift();
+  const grade = readGrade(grader, words);
   return grade !== undefined && GRADES[grader].includes(grade) ? grade : undefined;
 }
 
-function readGrade(grader: Grader, label: string): string | undefined {
-  const [first, ...others] = label.match(/\d+(?:\.\d+)?/g) ?? [];
-  if (first === undefined) {
-    if (/\bALTERED\b|^AA$/.test(label)) return 'Authentic Altered';
-    return /^(?:AUTHENTIC|AUTH|AU|A)$/.test(label) ? 'Authentic' : undefined;
+function readGrade(grader: Grader, words: string[]): string | undefined {
+  const label = words.join(' ');
+  if (/^(?:AUTHENTIC|AUTH|AU|A)$/.test(label)) return 'Authentic';
+  if (/^(?:AUTHENTIC ALTERED|AA)$/.test(label)) return 'Authentic Altered';
+  const numbers = words.filter((word) => /^\d{1,2}(?:\.\d)?$/.test(word));
+  if (numbers.length !== 1) return undefined; // "9 AUTO 10" is two grades
+  const number = String(Number(numbers[0]));
+  const others = words.filter((word) => word !== numbers[0]);
+  const name = others.filter((word) => !REPEATS.test(word)).join(' ');
+  if (name === '') {
+    // Before 2023 a Gem Mint of CGC was a 9.5, which is worth more than a Mint+ 9.5.
+    return number === '9.5' && grader === 'CGC' && others.includes('GEM') ? '9.5 Gem Mint' : number;
   }
-  if (others.length > 0) return undefined; // "9 AUTO 10" is two grades
-  const number = String(Number(first));
-  const qualifier = /(?<=[\d\s])(?:OC|ST|PD|OF|MK|MC)$/.exec(label)?.[0];
-  if (grader === 'PSA' && qualifier !== undefined) return `${number} ${qualifier}`;
-  if (number === '10') {
-    if (label.includes('BLACK')) return '10 Black Label';
-    if (label.includes('PERFECT')) return '10 Perfect';
-    // Beckett calls its plain 10 Pristine. Its Gem Mint is 9.5.
-    if (label.includes('PRI') || grader === 'BGS') return '10 Pristine';
-  }
-  if (number === '9.5' && grader === 'CGC' && label.includes('GEM')) return '9.5 Gem Mint';
-  return number;
+  if (name === 'PR' || name === 'POOR') return number === '1' ? number : undefined;
+  return `${number} ${NAMES[name] ?? name}`;
 }

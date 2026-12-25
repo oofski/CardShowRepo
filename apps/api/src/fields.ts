@@ -30,39 +30,33 @@ export const optionalLineSchema = (maxLength: number) =>
 /** Whole cents, up to ten million dollars. */
 export const centsSchema = z.int().min(0).max(1_000_000_000);
 
-export const cardInputSchema = z
-  .strictObject({
-    sport: z.enum(SPORTS),
-    brand: lineSchema(40).describe('Topps'),
-    year: lineSchema(9).describe('2024, or a season such as 2023-24'),
-    setName: lineSchema(80).describe('Chrome'),
-    insertName: optionalLineSchema(80).describe('Leave it out for the base set'),
-    cardNumber: optionalLineSchema(20).describe('As printed. Leave it out when the card has none'),
-    variation: optionalLineSchema(80).describe('Image Variation'),
-    parallel: optionalLineSchema(80).describe('Gold Refractor'),
-    player: lineSchema(80),
-    makerCode: optionalLineSchema(30).describe('The CMP code on the back of a Topps card'),
-  })
-  .meta({ id: 'CardInput' });
+export const cardInputSchema = z.strictObject({
+  sport: z.enum(SPORTS),
+  brand: lineSchema(40).describe('Topps'),
+  year: lineSchema(9).describe('2024, or a season such as 2023-24'),
+  setName: lineSchema(80).describe('Chrome'),
+  insertName: optionalLineSchema(80).describe('Leave it out for the base set'),
+  cardNumber: optionalLineSchema(20).describe('As printed. Leave it out when the card has none'),
+  variation: optionalLineSchema(80).describe('Image Variation'),
+  parallel: optionalLineSchema(80).describe('Gold Refractor'),
+  player: lineSchema(80),
+  makerCode: optionalLineSchema(30).describe('The CMP code on the back of a Topps card'),
+});
 
-export const sealedProductInputSchema = z
-  .strictObject({
-    upc: optionalLineSchema(30).describe('The barcode. Leave it out when the box has none'),
-    sport: z.enum(SPORTS),
-    brand: lineSchema(40),
-    year: lineSchema(9),
-    name: lineSchema(80),
-    boxType: z.enum(BOX_TYPES),
-  })
-  .meta({ id: 'SealedProductInput' });
+export const sealedProductInputSchema = z.strictObject({
+  upc: optionalLineSchema(30).describe('The barcode. Leave it out when the box has none'),
+  sport: z.enum(SPORTS),
+  brand: lineSchema(40),
+  year: lineSchema(9),
+  name: lineSchema(80),
+  boxType: z.enum(BOX_TYPES),
+});
 
-export const slabInputSchema = z
-  .strictObject({
-    grader: z.enum(GRADERS),
-    certNumber: lineSchema(20),
-    grade: optionalLineSchema(40).describe('As on the label. Can be left out until it is known'),
-  })
-  .meta({ id: 'SlabInput' });
+export const slabInputSchema = z.strictObject({
+  grader: z.enum(GRADERS),
+  certNumber: lineSchema(20),
+  grade: optionalLineSchema(40).describe('As on the label. Can be left out until it is known'),
+});
 
 export const cardSchema = z
   .object({

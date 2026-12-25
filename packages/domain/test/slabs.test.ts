@@ -10,14 +10,16 @@ describe('the code on a slab', () => {
     ['0142911085', 'PSA', 'PSA', '142911085'],
     ['4440336', 'PSA', 'PSA', '04440336'],
     [
-      'https://www.beckett.com/grading/card-lookup?item_id=0012286561',
+      'https://www.beckett.com/grading/card-lookup?item_id=0012286561&item_type=BGS',
       undefined,
       'BGS',
       '0012286561',
     ],
     ['5957409', 'BGS', 'BGS', '0005957409'],
     ['https://www.cgccards.com/certlookup/4123456001/', undefined, 'CGC', '4123456001'],
+    ['https://www.psacard.com/cert/12345678?cert=87654321', undefined, 'PSA', '12345678'],
     ['tagd.co/y1267951', undefined, 'TAG', 'Y1267951'],
+    ['https://my.taggrading.com/card/Y1267951', undefined, 'TAG', 'Y1267951'],
     ['F6396638', undefined, 'TAG', 'F6396638'],
     ['1234567890', 'SGC', 'SGC', '1234567-890'],
     ['1234567', 'SGC', 'SGC', '1234567'],
@@ -27,6 +29,7 @@ describe('the code on a slab', () => {
 
   it('needs the grader next to a bare number', () => {
     expect(readSlabCode('0012345678')).toEqual({ problem: 'grader_required' });
+    expect(readSlabCode('1234567-890')).toEqual({ problem: 'grader_required' });
   });
 
   it('must agree with the chosen grader', () => {
@@ -37,7 +40,15 @@ describe('the code on a slab', () => {
   it.each([
     'https://evil-psacard.com/cert/12345678',
     'https://psacard.com.evil.example/cert/12345678',
+    'https://www.psacard.com@evil.example/cert/12345678',
+    // Numbers on other pages of the same sites
     'https://www.psacard.com/pop',
+    'https://www.psacard.com/spec/psa/9945149',
+    'https://www.psacard.com/auctionprices/basketball-cards/set/player/10086330',
+    'https://www.beckett.com/news/20251215',
+    'https://www.beckett.com/grading/card-lookup?item_type=BCCG&item_id=1234567890',
+    'https://www.cgccards.com/news/article/1234567/',
+    'javascript://www.psacard.com/cert/12345678',
     'https://[',
     'hello',
     '',
@@ -48,6 +59,10 @@ describe('the code on a slab', () => {
 
   it('is not a barcode of a box', () => {
     expect(readSlabCode('012345678905', 'PSA')).toEqual({ problem: 'not_a_cert' });
+  });
+
+  it.each(['PSA', 'BGS', 'SGC', 'CGC'] as const)('is not only zeros, for %s', (grader) => {
+    expect(readSlabCode('0000000', grader)).toEqual({ problem: 'not_a_cert' });
   });
 });
 
@@ -64,7 +79,10 @@ describe('a grade', () => {
     ['PSA', '9 AUTO 10', undefined],
     ['PSA', '10.0', '10'],
     ['BGS', 'GEM MINT 9.5', '9.5'],
-    ['BGS', '10', '10 Pristine'],
+    ['PSA', 'PSA10', '10'],
+    ['PSA', 'PR 1', '1'],
+    ['BGS', 'PRISTINE 10', '10 Pristine'],
+    ['BGS', '10', undefined], // Pristine or Black Label: the seller has to say which
     ['BGS', 'Black Label 10', '10 Black Label'],
     ['SGC', '10 PRI', '10 Pristine'],
     ['SGC', 'GM 10', '10'],
@@ -74,6 +92,15 @@ describe('a grade', () => {
     ['CGC', 'Gem Mint 9.5', '9.5 Gem Mint'],
     ['CGC', 'Perfect 10', '10 Perfect'],
     ['TAG', '9.5', undefined],
+    // The number is there, but it is not the grade of the card.
+    ['PSA', 'AUTHENTIC AUTO 10', undefined],
+    ['PSA', 'PSA/DNA 10', undefined],
+    ['PSA', 'CGC 10', undefined],
+    ['PSA', '8 (OC) (ST)', undefined],
+    ['PSA', 'NOT 10', undefined],
+    ['BGS', 'BCCG 10', undefined],
+    ['CGC', '10 PRIZM', undefined],
+    ['SGC', 'PR 10', undefined], // Poor, on the old scale to 100
   ])('of %s %j is %s', (grader, text, grade) => {
     expect(cleanGrade(grader, text)).toBe(grade);
   });
