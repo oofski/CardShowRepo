@@ -6,6 +6,7 @@ CREATE TABLE "app"."booths" (
 	"seller_id" uuid NOT NULL,
 	"table_number" text,
 	"status" text NOT NULL,
+	"show_agrees" boolean NOT NULL,
 	CONSTRAINT "booths_show_id_seller_id_unique" UNIQUE("show_id","seller_id"),
 	CONSTRAINT "booths_status_check" CHECK ("app"."booths"."status" in ('invited', 'claimed', 'confirmed', 'refused')),
 	CONSTRAINT "booths_table_number_check" CHECK ("app"."booths"."table_number" <> '')

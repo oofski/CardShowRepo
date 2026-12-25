@@ -10,7 +10,7 @@ export {
   ownedSellerId,
   type SellerRole,
 } from './access.ts';
-export { BOOTH_STATES, type BoothState } from './booths.ts';
+export { BOOTH_STATES, boothAfter, type BoothEvent, type BoothState } from './booths.ts';
 export {
   type CardIdentity,
   cardIdentityKey,
@@ -84,6 +84,21 @@ export {
   type Visibility,
   visibilityDenial,
 } from './inventory.ts';
+export {
+  cleanTimeZone,
+  localDay,
+  readShowDays,
+  type ShowDay,
+  type ShowDayProblem,
+  type ShowHours,
+} from './show-times.ts';
+export {
+  cleanTableNumber,
+  compareTables,
+  type Tables,
+  tablesClash,
+  tablesIn,
+} from './table-numbers.ts';
 export {
   type VerificationFacts,
   type VerificationLevel,

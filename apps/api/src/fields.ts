@@ -1,9 +1,9 @@
 import { BOX_TYPES, GRADERS, SPORTS } from '@app/domain';
 import { z } from 'zod';
 
-// Control characters and characters that turn text around. The database rejects some of them, and others
-// make a name look like someone else's.
-const PLAIN = /^[^\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]*$/u;
+// Control characters, halves of an emoji and characters that turn text around. The database rejects some of
+// them, and others make a name look like someone else's.
+const PLAIN = /^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]*$/u;
 
 /** One line of text that a person typed. */
 export const lineSchema = (maxLength: number) =>
@@ -99,3 +99,35 @@ export const sealedProductSchema = z
     source: z.string(),
   })
   .meta({ id: 'SealedProduct' });
+
+export const showDaySchema = z.strictObject({
+  date: z.iso.date().describe('2026-03-07'),
+  opens: z.iso.time({ precision: -1 }).describe('09:00, when anyone with a ticket gets in'),
+  closes: z.iso.time({ precision: -1 }).describe('17:00'),
+});
+
+export const showSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    venue: z.string(),
+    city: z.string(),
+    region: z.string().describe('The state'),
+    timeZone: z.string().describe('America/Chicago'),
+    website: z.string().nullable().describe('The official page'),
+    startsAt: z.date().describe('The first opening'),
+    endsAt: z.date().describe('The last closing'),
+    days: z
+      .array(z.object({ ...showDaySchema.shape, opensAt: z.date(), closesAt: z.date() }))
+      .describe('date, opens and closes are on the clock of the show. Show them as they are'),
+    isOn: z.boolean().describe('From the first opening to the last closing, nights included'),
+    isOver: z.boolean(),
+    isCancelled: z.boolean(),
+    boothCount: z.int().describe('Only the sellers in this app who said that they are there'),
+  })
+  .meta({ id: 'Show' });
+
+/** How everyone sees a seller: never with an id. */
+export const publicSellerSchema = z
+  .object({ handle: z.string(), displayName: z.string() })
+  .meta({ id: 'PublicSeller' });

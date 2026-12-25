@@ -159,6 +159,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "show_agrees": {
+          "name": "show_agrees",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {

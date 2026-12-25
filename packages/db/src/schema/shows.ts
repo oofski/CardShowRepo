@@ -53,6 +53,11 @@ export const booths = appSchema.table(
     /** 214, 214-216, A12 or Lobby. null = not known yet: some shows tell it on the day. */
     tableNumber: text(),
     status: text({ enum: BOOTH_STATES }).notNull(),
+    /**
+     * The show has named or confirmed the seller. When it moves to other days it asks the sellers again,
+     * and then this says whether it still has to confirm the one who accepts.
+     */
+    showAgrees: boolean().notNull(),
   },
   (table) => [
     unique('booths_show_id_seller_id_unique').on(table.showId, table.sellerId),
