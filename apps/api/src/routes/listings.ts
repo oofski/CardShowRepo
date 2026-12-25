@@ -70,7 +70,10 @@ const listingPageSchema = listingSchema
   .meta({ id: 'ListingPage' });
 
 const flag = z.literal('true').optional();
-const cents = z.coerce.number().pipe(centsSchema).optional();
+// Not z.coerce, because that takes an empty field of a form for 0.
+const cents = z
+  .preprocess((text) => (/^\d+$/.test(String(text)) ? Number(text) : text), centsSchema)
+  .optional();
 const year = z.coerce.number().int().min(1000).max(2999).optional();
 
 const tags = ['Listings'];
@@ -160,7 +163,7 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
       schema: {
         summary: 'Show a listing',
         tags,
-        params: z.object({ itemId: z.uuid() }),
+        params: z.object({ itemId: z.uuid().toLowerCase() }),
         response: {
           200: listingPageSchema,
           400: errorBodySchema,

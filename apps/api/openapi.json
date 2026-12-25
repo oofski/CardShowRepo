@@ -3343,7 +3343,9 @@
           },
           {
             "schema": {
-              "type": "number"
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
             },
             "in": "query",
             "name": "minPriceCents",
@@ -3351,7 +3353,9 @@
           },
           {
             "schema": {
-              "type": "number"
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
             },
             "in": "query",
             "name": "maxPriceCents",

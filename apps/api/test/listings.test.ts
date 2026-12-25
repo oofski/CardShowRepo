@@ -492,33 +492,86 @@ describe('a booth', () => {
     expect(await placesOf(itemIds, boothIds)).toEqual(accepted);
   });
 
-  it('shows its table and the show', async () => {
+  it('shows its table and the show, the next one first', async () => {
     const { sellerId, handle } = await addSeller();
     const itemId = await api.addItem(sellerId, { visibility: 'live' });
-    const times = inDays(0, 1);
+    const [later, times] = [inDays(20, 22), inDays(0, 1)];
+    const laterId = await api.addShow({ name: 'Dallas Card Show', ...later });
+    const laterBooth = await api.addBooth(laterId, sellerId, { status: 'claimed' });
     const showId = await api.addShow({ name: 'The National', ...times });
     const id = await api.addBooth(showId, sellerId, { status: 'confirmed', tableNumber: 'A12' });
-    const booth = {
-      id,
-      tableNumber: 'A12',
-      isConfirmed: true,
-      show: {
-        id: showId,
-        name: 'The National',
-        startsAt: times.startsAt.toISOString(),
-        endsAt: times.endsAt.toISOString(),
-        timeZone: 'America/Chicago',
+    const expected = [
+      {
+        id,
+        tableNumber: 'A12',
+        isConfirmed: true,
+        show: {
+          id: showId,
+          name: 'The National',
+          startsAt: times.startsAt.toISOString(),
+          endsAt: times.endsAt.toISOString(),
+          timeZone: 'America/Chicago',
+        },
       },
-    };
-    expect((await show(itemId)).booths).toEqual([booth]);
-    expect((await search({ showId, seller: handle })).listings[0]?.booths).toEqual([booth]);
+      {
+        id: laterBooth,
+        tableNumber: null,
+        isConfirmed: false,
+        show: {
+          id: laterId,
+          name: 'Dallas Card Show',
+          startsAt: later.startsAt.toISOString(),
+          endsAt: later.endsAt.toISOString(),
+          timeZone: 'America/Chicago',
+        },
+      },
+    ];
+    expect((await show(itemId)).booths).toEqual(expected);
+    expect((await search({ showId, seller: handle })).listings[0]?.booths).toEqual(expected);
     const { handle: stranger } = await addSeller();
     expect(await idsOf({ showId, seller: stranger })).toEqual([]);
     expect(await idsOf({ showId: await api.addShow(), boothId: id })).toEqual([]);
   });
+
+  it('is never one of an item as it was before a change', async () => {
+    const { sellerId, handle } = await addSeller();
+    const itemId = await api.addItem(sellerId, { visibility: 'live' });
+    const next = await api.addBooth(await api.addShow(inDays(5, 7)), sellerId);
+    await api.addBooth(await api.addShow(inDays(20, 22)), sellerId);
+    const ways = [
+      () => show(itemId),
+      async () => (await search({ seller: handle })).listings[0],
+    ] as const;
+    for (const ask of ways) {
+      await api.db.update(items).set({ visibility: 'live' }).where(eq(items.id, itemId));
+      // The answer has to stop where it first reads the item, and the item changes while it waits there.
+      const { answer } = await api.db.transaction(async (tx) => {
+        await tx.execute(sql`lock table app.items`);
+        const waiting = ask();
+        await vi.waitFor(async () => {
+          const blocked = await api.database.query(
+            `select pid from pg_stat_activity
+             where datname = current_database() and wait_event_type = 'Lock'`,
+          );
+          expect(blocked).toHaveLength(1);
+        }, 5_000);
+        await tx.update(items).set({ visibility: 'next_show' }).where(eq(items.id, itemId));
+        return { answer: waiting };
+      });
+      const { visibility, booths: shown } = (await answer) ?? {};
+      expect([visibility, shown?.map((booth) => booth.id)]).toEqual(['next_show', [next]]);
+    }
+  });
 });
 
 describe('a listing', () => {
+  it('is found by its id in capitals too', async () => {
+    const { sellerId } = await addSeller();
+    const itemId = await api.addItem(sellerId, { visibility: 'live' });
+    expect(await show(itemId.toUpperCase())).toEqual(await show(itemId));
+    expect((await show(itemId)).id).toBe(itemId);
+  });
+
   it('ships only while it is live and its owner is on level 2', async () => {
     const { owner, sellerId, handle } = await addSeller();
     const add = (visibility: Visibility, ships: boolean) =>
@@ -600,6 +653,16 @@ describe('a listing', () => {
       expect(body.expiresIn).toBe(businessConfig.photos.viewLinkMinutes * 60);
       expect(body.paths.filter((path) => path.includes('original'))).toEqual([]);
     }
+  });
+
+  it('does not show another side as its front', async () => {
+    const { sellerId, handle } = await addSeller();
+    const itemId = await api.addItem(sellerId, { visibility: 'live' });
+    await addPhoto(itemId, { kind: 'back' });
+    expect((await search({ seller: handle })).listings).toMatchObject([
+      { id: itemId, photo: null },
+    ]);
+    expect(await show(itemId)).toMatchObject({ photo: null, photos: [{ kind: 'back' }] });
   });
 
   it('still shows without photos when the storage is down', async () => {

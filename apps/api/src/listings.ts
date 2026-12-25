@@ -34,12 +34,28 @@ export const isAtBooth = sql`${publicBooths.sellerId} = ${listing.sellerId}
 
 /**
  * What everyone may see of these items, in the same order. It reads the real tables and not what the search
- * found, so an item that was taken down a moment ago is missing. Never add a column here that is not public
- * (AGENTS.md section 9).
+ * found, so an item that was taken down a moment ago is missing.
  */
 export async function loadListings(db: Reader, itemIds: readonly string[]) {
+  const found = await readListings(db, itemIds);
+  // The number of a slab is only on its page, so that no list hands out thousands of real ones for fakes.
+  return found.map(({ certNumber: _certNumber, ...listed }) => listed);
+}
+
+/** The page of one listing. The same answer for everything that is not public, whatever the reason. */
+export async function loadListing(db: Reader, itemId: string) {
+  const [found] = await readListings(db, [itemId]);
+  if (found === undefined) throw new HttpError(404, 'not_found', 'There is no such listing');
+  const { certNumber, ...listed } = found;
+  return { ...listed, slab: listed.slab && { ...listed.slab, certNumber } };
+}
+
+/**
+ * All in one query. With two, an item that a seller changes in between would show the booths of before.
+ * Never add a column here that is not public (AGENTS.md section 9).
+ */
+async function readListings(db: Reader, itemIds: readonly string[]) {
   if (itemIds.length === 0) return [];
-  const booths = await loadBooths(db, itemIds);
   const rows = await db
     .select({
       id: items.id,
@@ -47,6 +63,7 @@ export async function loadListings(db: Reader, itemIds: readonly string[]) {
       serial: items.serial,
       grader: items.grader,
       grade: items.grade,
+      certNumber: items.certNumber,
       // Not even whether a teaser has a price.
       priceCents: sql<
         number | null
@@ -78,42 +95,11 @@ export async function loadListings(db: Reader, itemIds: readonly string[]) {
         name: sealedProducts.name,
         boxType: sealedProducts.boxType,
       },
-    })
-    .from(items)
-    .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
-    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
-    .leftJoin(cards, eq(cards.id, items.cardId))
-    .leftJoin(sealedProducts, eq(sealedProducts.id, items.sealedProductId))
-    .where(
-      and(
-        inArray(items.id, [...itemIds]),
-        sql`app.is_listed(${items.visibility}, ${items.saleState})`,
-        eq(users.status, 'active'),
-      ),
-    );
-  return itemIds
-    .flatMap((itemId) => rows.find((row) => row.id === itemId) ?? [])
-    .map(({ grader, grade, priceCents, ...row }) => ({
-      ...row,
-      slab: grader === null ? null : { grader, grade },
-      price: { state: priceState(row.visibility, priceCents), cents: priceCents },
-      booths: booths.filter((one) => one.itemId === row.id),
-    }));
-}
-
-function priceState(visibility: PublicVisibility, priceCents: number | null) {
-  if (visibility === 'teaser') return 'coming_soon' as const;
-  return priceCents === null ? ('ask' as const) : ('amount' as const);
-}
-
-/** Where these items are or will be, the next show first. */
-function loadBooths(db: Reader, itemIds: readonly string[]) {
-  return db
-    .select({
-      itemId: listing.itemId,
-      id: publicBooths.id,
-      tableNumber: publicBooths.tableNumber,
-      isConfirmed: publicBooths.isConfirmed,
+      booth: {
+        id: publicBooths.id,
+        tableNumber: publicBooths.tableNumber,
+        isConfirmed: publicBooths.isConfirmed,
+      },
       show: {
         id: shows.id,
         name: shows.name,
@@ -122,21 +108,38 @@ function loadBooths(db: Reader, itemIds: readonly string[]) {
         timeZone: shows.timeZone,
       },
     })
-    .from(listing)
-    .innerJoin(publicBooths, isAtBooth)
-    .innerJoin(shows, eq(shows.id, publicBooths.showId))
-    .where(inArray(listing.itemId, [...itemIds]))
+    .from(items)
+    .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
+    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
+    .leftJoin(cards, eq(cards.id, items.cardId))
+    .leftJoin(sealedProducts, eq(sealedProducts.id, items.sealedProductId))
+    .leftJoin(listing, eq(listing.itemId, items.id))
+    .leftJoin(publicBooths, isAtBooth)
+    .leftJoin(shows, eq(shows.id, publicBooths.showId))
+    .where(
+      and(
+        inArray(items.id, [...itemIds]),
+        sql`app.is_listed(${items.visibility}, ${items.saleState})`,
+        eq(users.status, 'active'),
+      ),
+    )
     .orderBy(asc(shows.startsAt), asc(shows.id));
+  return itemIds.flatMap((itemId) => {
+    const found = rows.filter((row) => row.id === itemId); // one for each booth
+    if (found[0] === undefined) return [];
+    const { grader, grade, priceCents, booth: _booth, show: _show, ...row } = found[0];
+    return [
+      {
+        ...row,
+        slab: grader === null ? null : { grader, grade },
+        price: { state: priceState(row.visibility, priceCents), cents: priceCents },
+        booths: found.flatMap(({ booth, show }) => (booth && show ? [{ ...booth, show }] : [])),
+      },
+    ];
+  });
 }
 
-/** The page of one listing. The same answer for everything that is not public, whatever the reason. */
-export async function loadListing(db: Reader, itemId: string) {
-  const [found] = await loadListings(db, [itemId]);
-  if (found === undefined) throw new HttpError(404, 'not_found', 'There is no such listing');
-  // Only here, so that no list hands out thousands of real numbers for fakes.
-  const [item] = await db
-    .select({ certNumber: items.certNumber })
-    .from(items)
-    .where(eq(items.id, itemId));
-  return { ...found, slab: found.slab && { ...found.slab, certNumber: item?.certNumber ?? null } };
+function priceState(visibility: PublicVisibility, priceCents: number | null) {
+  if (visibility === 'teaser') return 'coming_soon' as const;
+  return priceCents === null ? ('ask' as const) : ('amount' as const);
 }
