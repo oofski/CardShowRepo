@@ -132,8 +132,10 @@ export const itemPhotos = appSchema.table(
     corners: jsonb().$type<Corners>(),
     /** How someone wants the studio picture. */
     settings: jsonb().$type<StudioSettings>(),
-    /** What we noticed about the photo. */
+    /** What the worker noticed in the photo of a slab. */
     checks: jsonb().$type<PhotoChecks>(),
+    /** The number that a person has compared with the label in this photo. */
+    confirmedCert: text(),
     /** The type of the original. It is kept for slabs only, to make the picture again. */
     originalType: text(),
     /** All files of this photo together. */

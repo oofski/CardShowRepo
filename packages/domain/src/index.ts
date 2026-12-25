@@ -24,17 +24,30 @@ export {
   SPORTS,
 } from './cards.ts';
 export {
+  BACKDROPS,
+  CORNER_STATES,
   type Corners,
   DEFAULT_STUDIO_SETTINGS,
   PHOTO_KINDS,
   PHOTO_STATES,
+  PHOTO_WARNINGS,
   type PhotoChecks,
   photoKeys,
   type PhotoKind,
   type PhotoState,
+  type PhotoWarning,
+  type Point,
   type StudioSettings,
   uploadKey,
 } from './photos.ts';
+export {
+  checkSide,
+  type FoundNumber,
+  isSameNumber,
+  readSlabNumber,
+  type SideCheck,
+  type SlabNumber,
+} from './slab-numbers.ts';
 export { BOX_TYPES, type BoxType, cleanUpc, printedUpc } from './sealed.ts';
 export {
   certPage,

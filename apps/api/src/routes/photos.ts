@@ -2,32 +2,44 @@ import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
 import { createDatabase, type JobSender, withTransaction } from '@app/db';
-import { PHOTO_KINDS, PHOTO_STATES, uploadKey } from '@app/domain';
+import {
+  BACKDROPS,
+  CORNER_STATES,
+  DEFAULT_STUDIO_SETTINGS,
+  PHOTO_KINDS,
+  PHOTO_STATES,
+  PHOTO_WARNINGS,
+  uploadKey,
+} from '@app/domain';
 import { PHOTO_TYPES, type PhotoStorage } from '@app/providers';
 import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
+import { accountOf } from '../access.ts';
 import { errorBodySchema, type ReportError } from '../errors.ts';
 import { membershipForItem } from '../items.ts';
 import {
   addPhoto,
+  CERT_CHECKS,
   changePicture,
+  confirmCert,
   deletePhoto,
   finishUpload,
-  makeLinks,
-  type PhotoRow,
+  loadPhotos,
+  noSuchPhoto,
+  type PhotoView,
 } from '../photos.ts';
 
-const point = z.tuple([z.number().min(0).max(10_000), z.number().min(0).max(10_000)]);
-const corners = z
-  .tuple([point, point, point, point])
-  .describe('The outer corners of the slab in the photo, clockwise from the top left, in pixels');
+const point = z.tuple([z.number().min(0).max(10_000), z.number().min(0).max(10_000)]).readonly();
+const corners = z.tuple([point, point, point, point]).readonly();
+const CORNERS =
+  'The outer corners of the slab, clockwise from its top left, in pixels of the upright';
 const settings = z.strictObject({
-  shadowIntensity: z.number().min(0).max(1).default(1),
-  softenGlare: z.boolean().default(true),
-  bevelHighlight: z.boolean().default(true),
+  backdrop: z.enum(BACKDROPS).default(DEFAULT_STUDIO_SETTINGS.backdrop),
+  shadowIntensity: z.number().min(0).max(1).default(DEFAULT_STUDIO_SETTINGS.shadowIntensity),
+  bevelHighlight: z.boolean().default(DEFAULT_STUDIO_SETTINGS.bevelHighlight),
 });
 
 export const photoSchema = z
@@ -47,22 +59,39 @@ export const photoSchema = z
         original: z
           .url()
           .nullable()
-          .describe('Only for a slab: the photo in which the corners are'),
+          .describe('The photo of a slab as it was uploaded. Everything around the slab is on it'),
       })
       .nullable()
       .describe(
         `Valid for ${businessConfig.photos.viewLinkMinutes} minutes. null = nothing to show`,
       ),
-    corners: corners.nullable().describe('As someone has set them. null: we look for them'),
+    corners: corners.nullable().describe('As a person has set them. null = we look for them'),
     settings: settings.nullable(),
     checks: z
       .object({
-        corners: z
-          .enum(['set', 'found', 'not_found'])
+        cornerState: z
+          .enum(CORNER_STATES)
+          .describe(
+            'set or found: there is a studio picture. unsure or not_found: the pictures show the ' +
+              'whole photo. Ask the person to set the corners',
+          ),
+        foundCorners: corners
           .nullable()
-          .describe('not_found: ask the person to set them. null: this is not a slab'),
+          .describe(`${CORNERS} original. When unsure, a guess to start from`),
+        warnings: z
+          .array(z.enum(PHOTO_WARNINGS))
+          .describe('Reasons to take the photo again. The person can keep it'),
       })
-      .nullable(),
+      .nullable()
+      .describe('Only for the front and back of a slab'),
+    certCheck: z
+      .enum(CERT_CHECKS)
+      .nullable()
+      .describe(
+        'Whether the code in this photo has the number of the item. It does not prove that the slab ' +
+          'is real. unreadable: ask the person to compare the number, and then call "confirm". ' +
+          'differs: a new photo or another number is needed',
+      ),
     createdAt: z.date(),
   })
   .meta({ id: 'Photo' });
@@ -85,11 +114,12 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
 ) => {
   const db = createDatabase(pool);
 
-  async function show(req: FastifyRequest, photo: PhotoRow) {
-    const links = await makeLinks(storage, [photo], (error) =>
+  async function show(req: FastifyRequest, photoId: string): Promise<PhotoView> {
+    const [photo] = await loadPhotos(db, storage, { photoId }, (error) =>
       reportError(error, { requestId: req.id }),
     );
-    return { ...photo, links: links.get(photo.id) ?? null };
+    if (photo === undefined) throw noSuchPhoto();
+    return photo;
   }
 
   app.post(
@@ -132,7 +162,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       const photo = await withTransaction(pool, (tx) => addPhoto(tx, place));
       const headers = { 'content-type': req.body.contentType };
       return reply.code(201).send({
-        photo: { ...photo, links: null },
+        photo: { ...photo, links: null, certCheck: null },
         upload: { method: 'PUT' as const, url, headers },
       });
     },
@@ -149,18 +179,18 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'see the result. The app can send the corners of a slab when it has found them itself.',
         tags,
         params: ofPhoto,
-        body: z.strictObject({ corners: corners.optional(), settings: settings.optional() }),
+        body: z.strictObject({
+          corners: corners.optional().describe(`${CORNERS} photo that was uploaded`),
+          settings: settings.optional(),
+        }),
         response: { 200: photoSchema, 404: errorBodySchema, 409: errorBodySchema },
       },
     },
     async (req) => {
       const { itemId, photoId } = req.params;
       await membershipForItem(db, req, itemId);
-      const change = req.body;
-      return show(
-        req,
-        await withTransaction(pool, (tx) => finishUpload(tx, jobs, itemId, photoId, change)),
-      );
+      await withTransaction(pool, (tx) => finishUpload(tx, jobs, itemId, photoId, req.body));
+      return show(req, photoId);
     },
   );
 
@@ -175,7 +205,10 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         tags,
         params: ofPhoto,
         body: z
-          .strictObject({ corners: corners.nullable().optional(), settings: settings.optional() })
+          .strictObject({
+            corners: corners.nullable().optional().describe(`${CORNERS} original`),
+            settings: settings.optional(),
+          })
           .refine((body) => Object.keys(body).length > 0, 'Name at least one change'),
         response: { 200: photoSchema, 404: errorBodySchema, 409: errorBodySchema },
       },
@@ -183,11 +216,36 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
     async (req) => {
       const { itemId, photoId } = req.params;
       await membershipForItem(db, req, itemId);
-      const change = req.body;
-      return show(
-        req,
-        await withTransaction(pool, (tx) => changePicture(tx, jobs, itemId, photoId, change)),
+      await withTransaction(pool, (tx) => changePicture(tx, jobs, itemId, photoId, req.body));
+      return show(req, photoId);
+    },
+  );
+
+  app.post(
+    '/items/:itemId/photos/:photoId/confirm',
+    {
+      config: member,
+      schema: {
+        summary: 'Confirm the certificate number in a photo',
+        description:
+          'After a person has compared the number on the label with that of the item. It counts until ' +
+          'the photo or the number changes.',
+        tags,
+        params: ofPhoto,
+        body: z.strictObject({
+          certNumber: z.string().max(20).describe('The number that the person has seen'),
+        }),
+        response: { 200: photoSchema, 404: errorBodySchema, 409: errorBodySchema },
+      },
+    },
+    async (req) => {
+      const { itemId, photoId } = req.params;
+      await membershipForItem(db, req, itemId);
+      const { id } = accountOf(req);
+      await withTransaction(pool, (tx) =>
+        confirmCert(tx, id, itemId, photoId, req.body.certNumber),
       );
+      return show(req, photoId);
     },
   );
 

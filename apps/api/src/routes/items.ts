@@ -71,7 +71,7 @@ const itemSchema = z
       .array(z.enum(ITEM_FLAGS))
       .describe(
         'Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: ' +
-          'the grader knows it with another grade',
+          'the grader knows it with another grade. photo_differs: a photo shows another certificate',
       ),
     version: z.int(),
     createdAt: z.date(),

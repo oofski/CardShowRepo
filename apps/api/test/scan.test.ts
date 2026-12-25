@@ -126,6 +126,14 @@ describe('scanning a box', () => {
     });
   });
 
+  it('reads the short code of a small pack', async () => {
+    const scanPack = (body: Record<string, unknown>) =>
+      api.call(owner, 'POST', '/v1/scan/upc', body);
+    const upc = '00042100005264';
+    expect((await scanPack({ code: '04252614' })).json()).toMatchObject({ upc });
+    expect((await scanPack({ code: '04252614', format: 'upc_e' })).json()).toMatchObject({ upc });
+  });
+
   it('notices a digit that is wrong', async () => {
     const response = await scanBox('887521124351');
     expect(response.statusCode).toBe(400);

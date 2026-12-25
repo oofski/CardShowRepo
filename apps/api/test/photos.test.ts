@@ -1,4 +1,5 @@
-import { itemPhotos, items, users } from '@app/db';
+import { auditLog, itemPhotos, items, users } from '@app/db';
+import type { FoundNumber, PhotoChecks } from '@app/domain';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -178,6 +179,79 @@ describe('the studio picture of a slab', () => {
     const url = `/v1/items/${itemId}/photos/${await api.addPhoto(itemId)}`;
     expect(errorOf(await api.call(owner, 'PATCH', url, { corners }))).toEqual([409, 'not_a_slab']);
     expect((await api.call(owner, 'PATCH', url, {})).statusCode).toBe(400);
+  });
+});
+
+describe('the number in the photo of a slab', () => {
+  const number = (certNumber: string, times = 1): FoundNumber => ({
+    grader: null,
+    number: certNumber,
+    format: 'code_128',
+    place: 'label',
+    times,
+  });
+  const checksWith = (...numbers: FoundNumber[]): PhotoChecks => ({
+    cornerState: 'found',
+    foundCorners: null,
+    warnings: [],
+    measured: null,
+    numbers,
+  });
+  async function createSlab(...numbers: FoundNumber[]) {
+    const { owner, itemId } = await createScene();
+    const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
+    await api.db.update(items).set(slab).where(eq(items.id, itemId));
+    const photoId = await api.addPhoto(itemId, {
+      originalType: 'image/jpeg',
+      checks: checksWith(...numbers),
+    });
+    const look = async () => {
+      const response = await api.call(owner, 'GET', `/v1/items/${itemId}`);
+      const { flags, photos } = response.json<{
+        flags: string[];
+        photos: { certCheck: string }[];
+      }>();
+      return [photos[0]?.certCheck, flags];
+    };
+    const confirm = (certNumber: string) =>
+      api.call(owner, 'POST', `/v1/items/${itemId}/photos/${photoId}/confirm`, { certNumber });
+    return { owner, itemId, photoId, look, confirm };
+  }
+
+  it('is compared with the item each time, because the item can change', async () => {
+    const { owner, itemId, look, confirm } = await createSlab(number('84512277', 2));
+    expect(await look()).toEqual(['match', []]);
+    const slab = { grader: 'PSA', certNumber: '84512278', grade: '9' };
+    await api.call(owner, 'PATCH', `/v1/items/${itemId}`, { version: 1, slab });
+    expect(await look()).toEqual(['differs', ['photo_differs']]);
+    // One tap must never turn another number into the right one.
+    expect(errorOf(await confirm('84512278'))).toEqual([409, 'cert_differs']);
+  });
+
+  it('can be confirmed by a person when we cannot read it, for this number only', async () => {
+    const { owner, itemId, photoId, look, confirm } = await createSlab();
+    expect(await look()).toEqual(['unreadable', []]);
+    expect(errorOf(await confirm('84512270'))).toEqual([409, 'version_conflict']);
+    expect((await confirm('84512277')).json()).toMatchObject({
+      id: photoId,
+      certCheck: 'confirmed',
+    });
+    const log = await api.db.select().from(auditLog).where(eq(auditLog.entityId, itemId));
+    expect(log).toMatchObject([
+      { actorId: owner.id, action: 'item.cert_confirmed', after: { photoId } },
+    ]);
+    const slab = { grader: 'PSA', certNumber: '84512278', grade: '9' };
+    await api.call(owner, 'PATCH', `/v1/items/${itemId}`, { version: 1, slab });
+    expect(await look()).toEqual(['unreadable', []]);
+  });
+
+  it('is not looked for on other items', async () => {
+    const { owner, itemId } = await createScene();
+    const url = `/v1/items/${itemId}/photos/${await api.addPhoto(itemId)}/confirm`;
+    const response = await api.call(owner, 'POST', url, { certNumber: '84512277' });
+    expect(errorOf(response)).toEqual([409, 'version_conflict']);
+    const item = await api.call(owner, 'GET', `/v1/items/${itemId}`);
+    expect(item.json()).toMatchObject({ photos: [{ certCheck: null, checks: null }] });
   });
 });
 

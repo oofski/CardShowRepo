@@ -1,4 +1,6 @@
-import sharp, { type Sharp } from 'sharp';
+import sharp from 'sharp';
+
+import type { Raster } from './slab/geometry.ts';
 
 /** What is wrong with a file. Another try gives the same answer. The app turns each into advice. */
 export type PhotoProblem =
@@ -10,6 +12,7 @@ export type PhotoProblem =
   | 'too_small'
   | 'bad_shape'
   | 'animated'
+  | 'too_grainy'
   | 'damaged'
   | 'failed';
 
@@ -49,26 +52,31 @@ function typeOf(file: Buffer): 'jpeg' | 'png' | 'webp' {
   throw new BadPhotoError(isHeic ? 'heic' : 'unsupported_type');
 }
 
-export interface Pixels {
+/** Bare pixels, together with the size that the photo had before we made it smaller. */
+export interface DecodedPhoto extends Raster {
   data: Buffer;
+  uploaded: Size;
+}
+/** Width and height of the upright upload. Corners that a client sends are in its pixels. */
+export interface Size {
   width: number;
   height: number;
-  channels: 3;
 }
-export const fromPixels = ({ data, ...raw }: Pixels): Sharp => sharp(data, { raw });
 
 /**
  * Checks an upload and decodes it to bare pixels: upright, sRGB, 8 bits, nothing see-through. Pictures
  * that are made from these cannot hold anything else from the upload, such as where it was taken.
  */
-export async function decodePhoto(file: Buffer, longSide?: number): Promise<Pixels> {
+export async function decodePhoto(file: Buffer, longSide?: number): Promise<DecodedPhoto> {
   const type = typeOf(file);
   if (type === 'jpeg' && countScans(file) > LIMITS.jpegScans) throw new BadPhotoError('damaged');
   const input = type === 'png' ? withoutPngText(file) : file;
   // 'warning' would also refuse the photos of some Samsung phones. 'error' still notices a cut-off file.
   const options = { autoOrient: true, failOn: 'error', limitInputPixels: LIMITS.pixels } as const;
 
-  const { pages = 1, width, height } = await decode(() => sharp(input, options).metadata());
+  const { pages = 1, autoOrient } = await decode(() => sharp(input, options).metadata());
+  const { width, height } = autoOrient;
+  const uploaded = { width, height };
   const [short, long] = [Math.min(width, height), Math.max(width, height)];
   if (pages > 1) throw new BadPhotoError('animated');
   if (short < LIMITS.shortSide) throw new BadPhotoError('too_small');
@@ -91,10 +99,11 @@ export async function decodePhoto(file: Buffer, longSide?: number): Promise<Pixe
       .raw()
       .toBuffer({ resolveWithObject: true });
   });
-  if (info.channels === 3) return { data, width: info.width, height: info.height, channels: 3 };
+  if (info.channels === 3)
+    return { data, width: info.width, height: info.height, channels: 3, uploaded };
   // A grey picture comes with one channel.
   const colour = await sharp(data, { raw: info }).toColourspace('srgb').raw().toBuffer();
-  return { data: colour, width: info.width, height: info.height, channels: 3 };
+  return { data: colour, width: info.width, height: info.height, channels: 3, uploaded };
 }
 
 /** Counts in the first picture only: a motion photo has a video behind it, whose bytes look like scans. */

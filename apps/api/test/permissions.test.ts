@@ -1,7 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { businessConfig } from '@app/config';
+import { items } from '@app/db';
 import { createSupabaseAuth } from '@app/providers';
+import { eq } from 'drizzle-orm';
 import { fastify } from 'fastify';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -233,6 +235,24 @@ const ROUTES: Record<string, Route> = {
       photoId: await api.addPhoto(scene.itemId, { originalType: 'image/jpeg' }),
     }),
     body: { corners: null },
+    expected: theseMembers(200),
+  },
+  'POST /v1/items/{itemId}/photos/{photoId}/confirm': {
+    params: async (scene) => {
+      const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
+      await api.db.update(items).set(slab).where(eq(items.id, scene.itemId));
+      const checks = {
+        cornerState: 'found',
+        foundCorners: null,
+        warnings: [],
+        measured: null,
+      } as const;
+      const photoId = await api.addPhoto(scene.itemId, {
+        checks: { ...checks, warnings: [], numbers: [] },
+      });
+      return { itemId: scene.itemId, photoId };
+    },
+    body: { certNumber: '84512277' },
     expected: theseMembers(200),
   },
   'DELETE /v1/items/{itemId}/photos/{photoId}': {

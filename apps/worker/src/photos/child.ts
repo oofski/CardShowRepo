@@ -8,15 +8,17 @@ const die = (): void => void process.kill(process.pid, 'SIGKILL');
 process.once('disconnect', die);
 
 process.once('message', (request: PictureRequest) => {
-  const reply = (answer: Answer): void => {
-    process.off('disconnect', die);
-    process.send?.(answer, () => process.disconnect?.());
-  };
-  makePictures(request).then(
-    (pictures) => reply({ pictures }),
+  const send = (answer: Answer): void => void process.send?.(answer);
+  makePictures(request, send).then(
+    () => finish(),
     (error: unknown) => {
-      if (error instanceof BadPhotoError) reply({ problem: error.problem });
-      else reply({ failure: error instanceof Error ? error.message : 'unknown' });
+      if (error instanceof BadPhotoError) finish({ problem: error.problem });
+      else finish({ failure: error instanceof Error ? error.message : 'unknown' });
     },
   );
 });
+
+function finish(answer: Answer = 'done'): void {
+  process.off('disconnect', die);
+  process.send?.(answer, () => process.disconnect?.());
+}

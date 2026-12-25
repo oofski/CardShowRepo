@@ -409,6 +409,7 @@ export const ITEM_FLAGS = [
   'cert_not_found',
   'cert_inactive',
   'grade_differs',
+  'photo_differs',
 ] as const;
 type ItemFlag = (typeof ITEM_FLAGS)[number];
 
@@ -481,8 +482,16 @@ export async function withPhotos(
   onUnavailable: (error: ProviderUnavailableError) => void,
 ): Promise<(ItemView & { photos: PhotoView[] })[]> {
   const itemIds = views.map((view) => view.id);
-  const photos = await loadPhotos(db, storage, itemIds, onUnavailable);
-  return views.map((view) => ({ ...view, photos: photos.get(view.id) ?? [] }));
+  const all = await loadPhotos(db, storage, { itemIds }, onUnavailable);
+  return views.map((view) => {
+    const photos = all.filter((photo) => photo.itemId === view.id);
+    const differs = photos.some((photo) => photo.certCheck === 'differs');
+    return {
+      ...view,
+      flags: differs ? [...view.flags, 'photo_differs' as const] : view.flags,
+      photos,
+    };
+  });
 }
 
 export interface ItemFilter {

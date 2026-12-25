@@ -349,10 +349,11 @@
                 "duplicate_cert",
                 "cert_not_found",
                 "cert_inactive",
-                "grade_differs"
+                "grade_differs",
+                "photo_differs"
               ]
             },
-            "description": "Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: the grader knows it with another grade"
+            "description": "Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: the grader knows it with another grade. photo_differs: a photo shows another certificate"
           },
           "version": {
             "type": "integer",
@@ -505,7 +506,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "Only for a slab: the photo in which the corners are"
+                    "description": "The photo of a slab as it was uploaded. Everything around the slab is on it"
                   }
                 },
                 "required": [
@@ -524,9 +525,11 @@
           "corners": {
             "anyOf": [
               {
+                "readOnly": true,
                 "type": "array",
                 "prefixItems": [
                   {
+                    "readOnly": true,
                     "type": "array",
                     "prefixItems": [
                       {
@@ -545,6 +548,7 @@
                     "maxItems": 2
                   },
                   {
+                    "readOnly": true,
                     "type": "array",
                     "prefixItems": [
                       {
@@ -563,6 +567,7 @@
                     "maxItems": 2
                   },
                   {
+                    "readOnly": true,
                     "type": "array",
                     "prefixItems": [
                       {
@@ -581,6 +586,7 @@
                     "maxItems": 2
                   },
                   {
+                    "readOnly": true,
                     "type": "array",
                     "prefixItems": [
                       {
@@ -601,29 +607,32 @@
                 ],
                 "items": false,
                 "minItems": 4,
-                "maxItems": 4,
-                "description": "The outer corners of the slab in the photo, clockwise from the top left, in pixels"
+                "maxItems": 4
               },
               {
                 "type": "null"
               }
             ],
-            "description": "As someone has set them. null: we look for them"
+            "description": "As a person has set them. null = we look for them"
           },
           "settings": {
             "anyOf": [
               {
                 "type": "object",
                 "properties": {
+                  "backdrop": {
+                    "default": "catalog",
+                    "type": "string",
+                    "enum": [
+                      "catalog",
+                      "white"
+                    ]
+                  },
                   "shadowIntensity": {
                     "default": 1,
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1
-                  },
-                  "softenGlare": {
-                    "default": true,
-                    "type": "boolean"
                   },
                   "bevelHighlight": {
                     "default": true,
@@ -631,8 +640,8 @@
                   }
                 },
                 "required": [
+                  "backdrop",
                   "shadowIntensity",
-                  "softenGlare",
                   "bevelHighlight"
                 ],
                 "additionalProperties": false
@@ -647,32 +656,153 @@
               {
                 "type": "object",
                 "properties": {
-                  "corners": {
+                  "cornerState": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "found",
+                      "unsure",
+                      "not_found"
+                    ],
+                    "description": "set or found: there is a studio picture. unsure or not_found: the pictures show the whole photo. Ask the person to set the corners"
+                  },
+                  "foundCorners": {
                     "anyOf": [
                       {
-                        "type": "string",
-                        "enum": [
-                          "set",
-                          "found",
-                          "not_found"
-                        ]
+                        "readOnly": true,
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "readOnly": true,
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 10000
+                              },
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 10000
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 2,
+                            "maxItems": 2
+                          },
+                          {
+                            "readOnly": true,
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 10000
+                              },
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 10000
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 2,
+                            "maxItems": 2
+                          },
+                          {
+                            "readOnly": true,
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 10000
+                              },
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 10000
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 2,
+                            "maxItems": 2
+                          },
+                          {
+                            "readOnly": true,
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 10000
+                              },
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 10000
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 2,
+                            "maxItems": 2
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 4,
+                        "maxItems": 4
                       },
                       {
                         "type": "null"
                       }
                     ],
-                    "description": "not_found: ask the person to set them. null: this is not a slab"
+                    "description": "The outer corners of the slab, clockwise from its top left, in pixels of the upright original. When unsure, a guess to start from"
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "too_small",
+                        "blurred",
+                        "no_label",
+                        "glare",
+                        "grainy"
+                      ]
+                    },
+                    "description": "Reasons to take the photo again. The person can keep it"
                   }
                 },
                 "required": [
-                  "corners"
+                  "cornerState",
+                  "foundCorners",
+                  "warnings"
                 ],
                 "additionalProperties": false
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Only for the front and back of a slab"
+          },
+          "certCheck": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "match",
+                  "differs",
+                  "unreadable",
+                  "confirmed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the code in this photo has the number of the item. It does not prove that the slab is real. unreadable: ask the person to compare the number, and then call \"confirm\". differs: a new photo or another number is needed"
           },
           "createdAt": {
             "type": "string",
@@ -688,6 +818,7 @@
           "corners",
           "settings",
           "checks",
+          "certCheck",
           "createdAt"
         ],
         "additionalProperties": false
@@ -3639,7 +3770,7 @@
                   "bytes": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 2097152
+                    "maximum": 1800000
                   }
                 },
                 "required": [
@@ -3809,9 +3940,12 @@
                 "type": "object",
                 "properties": {
                   "corners": {
+                    "description": "The outer corners of the slab, clockwise from its top left, in pixels of the upright photo that was uploaded",
+                    "readOnly": true,
                     "type": "array",
                     "prefixItems": [
                       {
+                        "readOnly": true,
                         "type": "array",
                         "prefixItems": [
                           {
@@ -3830,6 +3964,7 @@
                         "maxItems": 2
                       },
                       {
+                        "readOnly": true,
                         "type": "array",
                         "prefixItems": [
                           {
@@ -3848,6 +3983,7 @@
                         "maxItems": 2
                       },
                       {
+                        "readOnly": true,
                         "type": "array",
                         "prefixItems": [
                           {
@@ -3866,6 +4002,7 @@
                         "maxItems": 2
                       },
                       {
+                        "readOnly": true,
                         "type": "array",
                         "prefixItems": [
                           {
@@ -3886,21 +4023,24 @@
                     ],
                     "items": false,
                     "minItems": 4,
-                    "maxItems": 4,
-                    "description": "The outer corners of the slab in the photo, clockwise from the top left, in pixels"
+                    "maxItems": 4
                   },
                   "settings": {
                     "type": "object",
                     "properties": {
+                      "backdrop": {
+                        "default": "catalog",
+                        "type": "string",
+                        "enum": [
+                          "catalog",
+                          "white"
+                        ]
+                      },
                       "shadowIntensity": {
                         "default": 1,
                         "type": "number",
                         "minimum": 0,
                         "maximum": 1
-                      },
-                      "softenGlare": {
-                        "default": true,
-                        "type": "boolean"
                       },
                       "bevelHighlight": {
                         "default": true,
@@ -4041,11 +4181,14 @@
                 "type": "object",
                 "properties": {
                   "corners": {
+                    "description": "The outer corners of the slab, clockwise from its top left, in pixels of the upright original",
                     "anyOf": [
                       {
+                        "readOnly": true,
                         "type": "array",
                         "prefixItems": [
                           {
+                            "readOnly": true,
                             "type": "array",
                             "prefixItems": [
                               {
@@ -4064,6 +4207,7 @@
                             "maxItems": 2
                           },
                           {
+                            "readOnly": true,
                             "type": "array",
                             "prefixItems": [
                               {
@@ -4082,6 +4226,7 @@
                             "maxItems": 2
                           },
                           {
+                            "readOnly": true,
                             "type": "array",
                             "prefixItems": [
                               {
@@ -4100,6 +4245,7 @@
                             "maxItems": 2
                           },
                           {
+                            "readOnly": true,
                             "type": "array",
                             "prefixItems": [
                               {
@@ -4120,8 +4266,7 @@
                         ],
                         "items": false,
                         "minItems": 4,
-                        "maxItems": 4,
-                        "description": "The outer corners of the slab in the photo, clockwise from the top left, in pixels"
+                        "maxItems": 4
                       },
                       {
                         "type": "null"
@@ -4131,15 +4276,19 @@
                   "settings": {
                     "type": "object",
                     "properties": {
+                      "backdrop": {
+                        "default": "catalog",
+                        "type": "string",
+                        "enum": [
+                          "catalog",
+                          "white"
+                        ]
+                      },
                       "shadowIntensity": {
                         "default": 1,
                         "type": "number",
                         "minimum": 0,
                         "maximum": 1
-                      },
-                      "softenGlare": {
-                        "default": true,
-                        "type": "boolean"
                       },
                       "bevelHighlight": {
                         "default": true,
@@ -4299,6 +4448,145 @@
         "responses": {
           "204": {
             "description": "Default Response"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/items/{itemId}/photos/{photoId}/confirm": {
+      "post": {
+        "summary": "Confirm the certificate number in a photo",
+        "tags": [
+          "Photos"
+        ],
+        "description": "After a person has compared the number on the label with that of the item. It counts until the photo or the number changes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "certNumber": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "description": "The number that the person has seen"
+                  }
+                },
+                "required": [
+                  "certNumber"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "photoId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
           },
           "400": {
             "description": "Default Response",
@@ -5148,6 +5436,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 300
+                  },
+                  "format": {
+                    "description": "As the scanner names it: upc_a, ean_13, upc_e, ean_8, itf",
+                    "type": "string",
+                    "maxLength": 20
                   }
                 },
                 "required": [

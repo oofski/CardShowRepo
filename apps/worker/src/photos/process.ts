@@ -15,7 +15,7 @@ import { and, eq, gt, lt, ne, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 
 import { BadPhotoError, type PhotoProblem } from './decode.ts';
-import type { PictureRequest, Pictures } from './pictures.ts';
+import type { PictureRequest } from './pictures.ts';
 import { runPictures } from './run.ts';
 
 export interface PhotoDependencies {
@@ -23,6 +23,8 @@ export interface PhotoDependencies {
   storage: PhotoStorage;
   jobs: Pick<JobSender, 'send'>;
 }
+
+type Made = Awaited<ReturnType<typeof runPictures>>;
 
 /** The slowest photo that we accept takes a few seconds. */
 const TIMEOUT_MS = 20_000;
@@ -38,7 +40,7 @@ export async function processPhoto(
 ): Promise<void> {
   const db = createDatabase(pool);
   const [row] = await db
-    .select({ photo: itemPhotos, grader: items.grader })
+    .select({ photo: itemPhotos, grader: items.grader, certNumber: items.certNumber })
     .from(itemPhotos)
     .innerJoin(items, eq(items.id, itemPhotos.itemId))
     .where(and(eq(itemPhotos.id, photoId), eq(itemPhotos.status, 'processing')));
@@ -49,21 +51,24 @@ export async function processPhoto(
     }
     return;
   }
-  const { photo, grader } = row;
+  const { photo, grader, certNumber } = row;
   const old = photoKeys(photoId, photo.rendering);
   const isAgain = photo.originalType !== null;
 
-  let pictures: Pictures;
+  let made: Made;
   try {
     const file = await storage.download(isAgain ? old.original : uploadKey(photoId));
     if (file === undefined) throw new BadPhotoError('missing');
     if (file === 'too_large') throw new BadPhotoError('too_large');
-    const slab = grader !== null && photo.kind !== 'other';
-    const { corners, settings } = photo;
-    pictures = await runTwice(
-      { file, slab: slab ? { corners, settings: settings ?? DEFAULT_STUDIO_SETTINGS } : null },
-      signal,
-    );
+    const slab =
+      grader === null || photo.kind === 'other'
+        ? null
+        : {
+            number: certNumber === null ? null : { grader, certNumber },
+            corners: photo.corners,
+            settings: photo.settings ?? DEFAULT_STUDIO_SETTINGS,
+          };
+    made = await runTwice({ file, slab }, signal);
   } catch (error) {
     if (!(error instanceof BadPhotoError)) throw error;
     await reject(db, photoId, error.problem);
@@ -73,7 +78,7 @@ export async function processPhoto(
 
   const rendering = photo.rendering + 1;
   const keys = photoKeys(photoId, rendering);
-  const { large, thumbnail, original, checks } = pictures;
+  const { large, thumbnail, original, corners, checks } = made.pictures;
   const bytes = (file: Buffer) => new Uint8Array(file);
   await Promise.all([
     storage.upload(keys.large, bytes(large), 'image/webp'),
@@ -95,7 +100,8 @@ export async function processPhoto(
         status: 'ready',
         problem: null,
         rendering,
-        checks,
+        corners,
+        checks: checks === null ? null : { ...checks, numbers: made.numbers },
         originalType: original?.type ?? null,
         storedBytes: large.length + thumbnail.length + (original?.file.length ?? 0),
       })
@@ -114,7 +120,7 @@ export async function processPhoto(
  * A photo process that ends by itself is not the fault of the storage, and trying it for minutes would
  * keep all other photos waiting. After the second time the file is to blame.
  */
-async function runTwice(request: PictureRequest, signal: AbortSignal): Promise<Pictures> {
+async function runTwice(request: PictureRequest, signal: AbortSignal): Promise<Made> {
   const options = { timeoutMs: TIMEOUT_MS, signal };
   try {
     return await runPictures(request, options);

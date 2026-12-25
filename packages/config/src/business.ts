@@ -101,7 +101,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   },
   certLookupsPerDay: 25,
   photos: {
-    uploadBytes: 2 * 1024 * 1024,
+    uploadBytes: 1_800_000,
     perItem: 10,
     viewLinkMinutes: HOUR,
     showRejectedMinutes: 7 * 24 * HOUR,

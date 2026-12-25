@@ -16,6 +16,8 @@ Q1 and Q2 are answered: see D8 and D9.
 | Q5 | Do teasers and "next show" items count toward the free limit of 50? | Yes. AGENTS.md section 6 says published means anything except private |
 | Q17 | SELL-1 says that only the seller sees cost and profit. Does that include their staff? | No, only the owner |
 | Q6 | Where does the card checklist database come from? (PRD section 11) | CSV import and manual entry, with a source on every record |
+| Q25 | Which grading labels are pure white? The specification asks for white balance, and a label that is only almost white (ivory, pale blue) would shift the colours of the card. Someone has to look at real slabs, by grader and type of label | Colours stay as photographed |
+| Q26 | A photo shows another certificate number than the item. May the item be published? A sticker of a shop can cause it too | Yes. The seller sees the flag `photo_differs`. Buyers see nothing of it yet |
 | Q24 | TRUST-4 [Decided] also says "compare photos and flag duplicates". With the picture of the grader (needs Q3), or between listings, to find a photo that someone has copied? Who looks at the result, and when do we build it? | Only certificate numbers that appear twice are flagged. Photos are not compared |
 | Q20 | A seller has 12 of the same box. Is that 12 items, which also count 12 times toward the free limit? | Yes. In a spreadsheet the column "Quantity" makes that many items |
 | Q21 | What happens to a slab whose number the grader has withdrawn, for example after a theft? | It is flagged for the seller. Nothing is blocked. Nobody sees this before lookups work (Q3) |
@@ -64,7 +66,7 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M2 | A certificate check must be cached and recorded as "cert found" (section 10), but no table holds the result | `cert_lookups`, one row per grader and certificate number, and `grader_calls` for the daily limit |
 | M2 | CAT-3 does not tell all cards apart (D14) | `sport` and `insert_name` on `cards`, and `sport` on `sealed_products` |
 | M2 | CAT-4 uses the code on the back of Topps cards as a hint, but no column holds it | `cards.maker_code` |
-| M2 | Photos are checked and made by a worker (docs/SLAB_CAPTURE.md) | Status, corners, settings and checks on `item_photos` |
+| M2 | Photos are checked and made by a worker (docs/SLAB_CAPTURE.md) | Status, corners, settings, checks and the confirmed number on `item_photos` |
 | M2 | What a seller typed in must not show others what they own (D14) | `seller_id` on `cards` and `sealed_products` |
 | M2 | A file that is sent twice must not double an inventory | An `item_imports` table |
 | M2 | Ground rule 4 wants a currency code with every amount. No table has one | `currency` on tables with money, `USD` only |
@@ -176,8 +178,34 @@ Excel files are refused with advice, because the libraries that read them have k
 ### D18. Photos (2026-12-25)
 
 - The phone uploads straight to Supabase Storage, through a link for one file. Our secret key stays on the server.
-- The bucket is private. Everyone sees photos through links that work for an hour, because an item can become private again. The specification asks for public files that are cached for a year. A year is fine for the browser of someone who has the link, and wrong for everyone.
+- The bucket is private. Everyone sees photos through links that work for an hour, because an item can become private again. The specification asks for public files that are cached for a year.
 - Nobody sees an upload before a worker has checked it. The worker makes new files from bare pixels, so nothing else in the upload survives, such as where it was taken.
 - It decodes each photo in a process of its own. A crash or a file that is made to be slow stops that photo and nothing else. That does not lock an attacker in (Q16).
 - HEIC is refused. In M8 the app must ask the phone for JPEG.
 - sharp needs updates soon after they appear: in 2026 its decoders had three serious holes.
+
+### D19. Studio pictures of slabs (2026-12-25)
+
+`docs/SLAB_CAPTURE.md` is the specification of the founder. M2 has its server part (steps 2 to 7). The camera screen, the live hints, dragging corners and making the photo smaller on the phone (step 1 and the loupe of step 2) are part of the app in M8.
+
+**How it works.** The front and back of an item with a grader get a studio picture. Raw cards, boxes and other photos stay as they are. The worker finds the four corners, straightens the slab, puts it on the backdrop and reads its codes. It is our own TypeScript with `sharp`, and `zxing-wasm` for the codes. No Python, no neural model and nothing from the internet at run time.
+
+- **Not sure means no picture.** With a stack, a sleeve or a showcase the wrong lines can look like a slab. Then the whole photo shows, and the app has to ask for the corners. In tests on 196 generated photos of such hard cases, 53 were accepted and none was wrong.
+- **The number is compared, not read by OCR.** OCR gave a wrong number that looked right in 8.6% of hard cases. The codes on each side are compared with the item. A person can confirm a number that we cannot read, but never one that differs. A match on one side says nothing about the photo of the other side.
+- **Only warnings.** Blur, glare and a small slab give a warning. Nothing is refused, because the limits come from generated photos.
+
+**Where it differs from the specification, and why:**
+
+| Specification | What we do |
+| --- | --- |
+| Numbers and signatures stay "100% bit-faithful" | Only the kept original is unchanged, apart from its metadata. A picture that is straightened and compressed cannot be. No pixels are drawn or generated |
+| Contrast (CLAHE), softer highlights, front and back matched | Left out. Each made the colours measurably worse, also in neutral light |
+| White balance | Waits for Q25 |
+| A soft reflection over the slab (optional) | Left out. It adds light to a surface that buyers judge |
+| Alpha matting with a neural model | A rounded edge that is measured in the photo. It was better and much faster |
+| A clear rim without the colour of the table | Only the outer few pixels. The table shows through clear plastic, and removing it would invent pixels. The app should suggest a plain sheet under the slab |
+| White JPEG for other marketplaces, made on demand | The white backdrop is a setting. The JPEG comes with the export |
+| Originals move to cheap storage after 30 days | Supabase Storage has no such tier. Both sides together take 3.4 MB at most |
+| 2.5 seconds | About 1 to 2 seconds for a side, and the worker does two at a time |
+
+**Before launch:** try about 50 real photos for each grader, also stacks, sleeves and showcases. Everything here was measured on generated photos.

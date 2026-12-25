@@ -66,6 +66,7 @@ CREATE TABLE "app"."item_photos" (
 	"corners" jsonb,
 	"settings" jsonb,
 	"checks" jsonb,
+	"confirmed_cert" text,
 	"original_type" text,
 	"stored_bytes" integer DEFAULT 0 NOT NULL,
 	CONSTRAINT "item_photos_kind_check" CHECK ("app"."item_photos"."kind" in ('front', 'back', 'other')),

@@ -1,0 +1,146 @@
+/* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
+import sharp from 'sharp';
+import { type Detection, findOutline, likelyShape } from './detect.ts';
+import { gatherEvidence } from './evidence.ts';
+import type { Corners, Point } from '@app/domain';
+import type { Raster } from './geometry.ts';
+import { slabWidth } from './measure.ts';
+import { edgeOutside, meet, refineCorners, runsOn } from './refine.ts';
+
+const proxyLongSide = 800;
+/** Pixels across the slab. Below this the plate would be enlarged more than 2.4 times. */
+const smallest = 500;
+
+export interface FoundSlab {
+  corners: Corners;
+  /** False: only a first guess for the person who drags the corners. */
+  isSure: boolean;
+  /** Why not sure, for the log and for tests. */
+  doubts: readonly string[];
+}
+
+/** Looks for a graded slab, standing upright or turned by up to 30 degrees. Undefined: nothing that has its shape. */
+export async function findSlab(photo: Raster): Promise<FoundSlab | undefined> {
+  const { data, width, height, channels } = photo;
+  const k = proxyLongSide / Math.max(width, height);
+  const { data: small, info } = await sharp(data, {
+    raw: { width, height, channels },
+  })
+    .resize(Math.round(width * k), Math.round(height * k), { fit: 'fill' })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const pick = findOutline({
+    data: small,
+    width: info.width,
+    height: info.height,
+    channels: 3,
+  });
+  if (!pick) return undefined;
+  return judge(photo, pick, width / info.width, height / info.height);
+}
+
+function judge(photo: Raster, pick: Detection, kx: number, ky: number): FoundSlab {
+  const guess = pick.corners.map(([x, y]) => [
+    (x + 0.5) * kx,
+    (y + 0.5) * ky,
+  ]) as unknown as Corners;
+  let { corners, sides } = refineCorners(photo, guess);
+  const long = Math.max(photo.width, photo.height);
+  // The see-through frame of a slab is at most 7 % of its width.
+  const reach = Math.round(
+    0.07 * Math.hypot(corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]),
+  );
+  const lookOutside = () =>
+    corners.map((p, i) => edgeOutside(photo, p, corners[(i + 1) % 4]!, reach));
+  let outside = lookOutside();
+  const moreThanOne = outside.some((o) => o.share > 0.8);
+  if (moreThanOne) {
+    // Mostly a ridge in the plastic was taken for the edge, so the line outside is the better first guess.
+    // Now and then it is only a thing on the table, so this never counts as sure.
+    const lines = outside.map((o, i) =>
+      o.share > 0.8 ? o.line : ([corners[i]!, corners[(i + 1) % 4]!] as const),
+    );
+    const wider: Corners = [
+      meet(lines[3]!, lines[0]!),
+      meet(lines[0]!, lines[1]!),
+      meet(lines[1]!, lines[2]!),
+      meet(lines[2]!, lines[3]!),
+    ];
+    const shape = likelyShape(wider, photo, long);
+    if (shape.aspect > 1.55 && shape.aspect < 1.74 && Math.abs(shape.skew) < 0.03) {
+      ({ corners, sides } = refineCorners(photo, wider));
+      outside = lookOutside();
+    }
+  }
+  const rival = Math.max(...outside.map((o) => o.share));
+  const seen = sides.map((s) => s?.seen ?? 0);
+  const spread = sides.map((s) => s?.spread ?? 9);
+  const moved = Math.max(
+    ...corners.map((p, i) => Math.hypot(p[0] - guess[i]![0], p[1] - guess[i]![1])),
+  );
+  const beyond = corners.map((p, i) => runsOn(photo, p, corners[(i + 1) % 4]!));
+  const shape = likelyShape(corners, photo, long);
+  const doubts: string[] = [];
+  if (moreThanOne) doubts.push('two lines could be the edge');
+  const cut = corners.some(
+    ([x, y]) =>
+      x < 0.004 * long ||
+      y < 0.004 * long ||
+      x > photo.width - 0.004 * long ||
+      y > photo.height - 0.004 * long,
+  );
+  if (cut) doubts.push('cut off by the edge of the photo');
+  if (rival > 0.5) doubts.push('another line just outside');
+  if (pick.score < 0.8) doubts.push('faint outline');
+  if (Math.min(...seen) < 0.8) doubts.push('a side is not visible');
+  if (Math.max(...spread) > 0.75) doubts.push('a side is not straight');
+  if (Math.max(...beyond) > 0.7) doubts.push('a line runs on past the corner');
+  if (shape.aspect < 1.55 || shape.aspect > 1.74) doubts.push('not the shape of a slab');
+  if (Math.abs(shape.skew) > 0.02) doubts.push('not a rectangle');
+  if (moved > 0.03 * long) doubts.push('the two passes disagree');
+  if (slabWidth(corners) < smallest) doubts.push('too small in the photo');
+  if (doubts.length === 0) {
+    // Four good lines can still come from two slabs, a shadow, a sleeve, or a card and the end of its label.
+    const { arcs, radius, offCentre } = gatherEvidence(photo, corners);
+    if (Math.min(...arcs) < 0.55) doubts.push('a corner of the case is not visible');
+    if (radius < 14) doubts.push('sharp corners, so a sleeve, a sheet or a box');
+    if (offCentre > 5) doubts.push('the contents are not in the middle');
+  }
+  return { corners, isSure: doubts.length === 0, doubts };
+}
+
+/** Corners that came with an upload are in its pixels. We work, and keep the original, at 2400 pixels at most. */
+export function scaleCorners(
+  quad: Corners,
+  from: { width: number; height: number },
+  to: { width: number; height: number },
+): Corners {
+  const scale = ([x, y]: Point): Point => [
+    (x * to.width) / from.width,
+    (y * to.height) / from.height,
+  ];
+  const [a, b, c, d] = quad;
+  return [scale(a), scale(b), scale(c), scale(d)];
+}
+
+/** Checks corners that come from outside: in order, inside the photo, and roughly the shape of a slab. */
+export function areUsable(quad: Corners, photo: { width: number; height: number }): boolean {
+  const slack = 2; // what lies outside the photo would have to be invented
+  const inPhoto = quad.every(
+    ([x, y]) => x >= -slack && y >= -slack && x <= photo.width + slack && y <= photo.height + slack,
+  ); // false for NaN too
+  // Clockwise and without a dent: every corner turns the same way.
+  const turns = quad.every((p, i) => {
+    const q = quad[(i + 1) % 4]!;
+    const r = quad[(i + 2) % 4]!;
+    return (
+      (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]) >
+      0.01 * photo.width * photo.height
+    );
+  });
+  if (!inPhoto || !turns) return false;
+  const side = (i: number, j: number) =>
+    Math.hypot(quad[i]![0] - quad[j]![0], quad[i]![1] - quad[j]![1]);
+  const ratio = (side(0, 3) + side(1, 2)) / (side(0, 1) + side(3, 2));
+  return ratio > 1.3 && ratio < 2; // seen at an angle, so wider than the range of real cases
+}

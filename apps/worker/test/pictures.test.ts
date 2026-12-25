@@ -1,12 +1,26 @@
 import { crc32, deflateSync } from 'node:zlib';
 
+import { checkSide, type Corners, DEFAULT_STUDIO_SETTINGS, type FoundNumber } from '@app/domain';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
 import { BadPhotoError } from '../src/photos/decode.ts';
-import { makePictures } from '../src/photos/pictures.ts';
+import { makePictures, type PictureRequest, type Pictures } from '../src/photos/pictures.ts';
 import { runPictures } from '../src/photos/run.ts';
+import { cornersAt, photograph, psaLabel, slab, toJpeg } from './slab/draw.ts';
 
+/** Everything that comes out of one photo. The last pictures count. */
+async function make(request: PictureRequest) {
+  const results: Pictures[] = [];
+  let numbers: FoundNumber[] = [];
+  await makePictures(request, (result) => {
+    if ('pictures' in result) results.push(result.pictures);
+    else ({ numbers } = result);
+  });
+  const pictures = results.at(-1);
+  if (pictures === undefined) throw new Error('No pictures');
+  return { ...pictures, numbers, rounds: results.length };
+}
 const PLAIN = { slab: null };
 /** Red on the left, blue on the right. */
 const picture = (width = 800, height = 600) =>
@@ -20,7 +34,7 @@ const picture = (width = 800, height = 600) =>
   ]);
 const problemOf = async (file: Buffer) => {
   try {
-    await makePictures({ file, ...PLAIN });
+    await make({ file, ...PLAIN });
   } catch (error) {
     if (error instanceof BadPhotoError) return error.problem;
     throw error;
@@ -78,7 +92,7 @@ async function withScans(count: number): Promise<Buffer> {
 
 describe('making pictures', () => {
   it('gives a large one and a small one, and never enlarges', async () => {
-    const { large, thumbnail, original } = await makePictures({
+    const { large, thumbnail, original } = await make({
       file: await picture(2_400, 1_200).jpeg().toBuffer(),
       ...PLAIN,
     });
@@ -89,7 +103,7 @@ describe('making pictures', () => {
     });
     expect(await sharp(thumbnail).metadata()).toMatchObject({ width: 400, height: 200 });
     expect(original).toBeNull();
-    const small = await makePictures({ file: await picture(300, 240).png().toBuffer(), ...PLAIN });
+    const small = await make({ file: await picture(300, 240).png().toBuffer(), ...PLAIN });
     expect(await sharp(small.large).metadata()).toMatchObject({ width: 300, height: 240 });
   });
 
@@ -103,7 +117,7 @@ describe('making pictures', () => {
       .jpeg()
       .toBuffer();
     expect(file.toString('latin1')).toContain('SECRET-PLACE');
-    const { large, thumbnail } = await makePictures({ file, ...PLAIN });
+    const { large, thumbnail } = await make({ file, ...PLAIN });
     for (const made of [large, thumbnail]) {
       expect(made.toString('latin1')).not.toContain('SECRET');
       const { exif, xmp, icc, iptc } = await sharp(made).metadata();
@@ -114,7 +128,7 @@ describe('making pictures', () => {
   it('turns a photo upright', async () => {
     // Orientation 6: the camera was held on its side, and red belongs at the top.
     const file = await picture().withMetadata({ orientation: 6 }).jpeg().toBuffer();
-    const { large } = await makePictures({ file, ...PLAIN });
+    const { large } = await make({ file, ...PLAIN });
     expect(await sharp(large).metadata()).toMatchObject({ width: 600, height: 800 });
     expect(
       await coloursAt(large, [
@@ -129,8 +143,8 @@ describe('making pictures', () => {
     ['printed colours', () => picture().toColourspace('cmyk').jpeg()],
     ['16 bits', () => picture().toColourspace('rgb16').png()],
     ['see-through', () => picture().ensureAlpha(0.5).webp()],
-  ])('reads a photo with %s', async (_, make) => {
-    const { large } = await makePictures({ file: await make().toBuffer(), ...PLAIN });
+  ])('reads a photo with %s', async (_, open) => {
+    const { large } = await make({ file: await open().toBuffer(), ...PLAIN });
     expect(await sharp(large).metadata()).toMatchObject({ space: 'srgb', channels: 3, width: 800 });
   });
 });
@@ -175,8 +189,8 @@ describe('refusing files', () => {
           .toBuffer(),
       'animated',
     ],
-  ])('names what is wrong with %s', async (_, make, problem) => {
-    expect(await problemOf(await make())).toBe(problem);
+  ])('names what is wrong with %s', async (_, open, problem) => {
+    expect(await problemOf(await open())).toBe(problem);
   });
 
   it('refuses a JPEG that asks for a hundred passes', async () => {
@@ -207,13 +221,124 @@ describe('refusing files', () => {
   });
 });
 
+describe('the studio picture of a slab', () => {
+  const NUMBER = { grader: 'PSA', certNumber: '84512277' } as const;
+  const [x, y] = [345, 330];
+  const request = (file: Buffer, corners: Corners | null = null): PictureRequest => ({
+    file,
+    slab: { number: NUMBER, corners, settings: DEFAULT_STUDIO_SETTINGS },
+  });
+  const photo = photograph(slab(x, y, psaLabel(NUMBER.certNumber)));
+  /** How far two pictures are apart, looked at from a distance. */
+  async function difference(a: Buffer, b: Buffer): Promise<number> {
+    const [one, two] = await Promise.all(
+      [a, b].map((file) => sharp(file).resize(144, 220).raw().toBuffer()),
+    );
+    const sum = one?.reduce((total, value, at) => total + Math.abs(value - (two?.[at] ?? 0)), 0);
+    return (sum ?? Infinity) / (one?.length ?? 1);
+  }
+
+  it('is made when the slab is found, with the number that is on it', async () => {
+    const made = await make(request(await toJpeg(await photo)));
+    expect(await sharp(made.large).metadata()).toMatchObject({ width: 1440, height: 2200 });
+    expect(await sharp(made.thumbnail).metadata()).toMatchObject({ width: 360, height: 550 });
+    expect(made).toMatchObject({ corners: null, checks: { cornerState: 'found' }, rounds: 1 });
+    expect(checkSide(NUMBER, made.numbers)).toBe('match');
+    const sizes = [made.large, made.thumbnail, made.original?.file ?? made.large];
+    expect(sizes.map((file) => file.length < 1_200_000)).toEqual([true, true, true]);
+    expect([made.large.length <= 450_000, made.thumbnail.length <= 50_000]).toEqual([true, true]);
+  });
+
+  it('is upright, also when the slab was not', async () => {
+    const file = await toJpeg(await photo);
+    const other = await sharp(file).rotate(180).jpeg({ quality: 95 }).toBuffer();
+    const [upright, turned] = await Promise.all([make(request(file)), make(request(other))]);
+    expect(turned.rounds).toBe(2);
+    expect(await difference(upright.large, turned.large)).toBeLessThan(3);
+    expect(checkSide(NUMBER, turned.numbers)).toBe('match');
+  });
+
+  it('uses the corners that someone has set, in pixels of the photo that was sent', async () => {
+    const small = await toJpeg(await photo);
+    const scale = 1.8; // so that it is larger than what we keep
+    const large = await sharp(small).resize(2_700, 3_600).jpeg().toBuffer();
+    const sent = cornersAt(x, y).map(([atX, atY]) => [atX * scale, atY * scale]);
+    const [a, b] = await Promise.all([
+      make(request(small, cornersAt(x, y))),
+      make(request(large, sent as unknown as Corners)),
+    ]);
+    expect(await difference(a.large, b.large)).toBeLessThan(3);
+    // From now on they belong to the original that we keep, and making the picture again gives the same.
+    expect(b.corners?.[2].map(Math.round)).toEqual([1386, 2004]);
+    expect(b.original?.type).toBe('image/webp');
+    const again = await make(request(b.original?.file ?? large, b.corners));
+    expect(await difference(b.large, again.large)).toBeLessThan(2);
+  });
+
+  it('is not made when we are not sure where the slab is', async () => {
+    const stack = [...slab(385, 365, psaLabel('11111111')), ...slab(x, y, psaLabel('84512277'))];
+    const made = await make(request(await toJpeg(await photograph(stack))));
+    expect(made.checks).toMatchObject({ cornerState: 'unsure', measured: null });
+    // The whole photo shows instead, and it never says that the number is another one.
+    expect(await sharp(made.large).metadata()).toMatchObject({ width: 1200, height: 1600 });
+    expect(checkSide(NUMBER, made.numbers)).not.toBe('differs');
+    const wrong = await make(
+      request(await toJpeg(await photo), [
+        [0, 0],
+        [9, 0],
+        [9, 9],
+        [0, 9],
+      ]),
+    );
+    expect(wrong).toMatchObject({
+      corners: null,
+      checks: { cornerState: 'unsure', foundCorners: null },
+    });
+  });
+
+  it('keeps the photo as it was sent, without its metadata', async () => {
+    const file = await sharp(await toJpeg(await photo))
+      .keepIccProfile()
+      .withExif({ IFD3: { GPSMapDatum: 'SECRET-PLACE' } })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    expect(file.includes('SECRET')).toBe(true);
+    const { original } = await make(request(file));
+    expect(original?.type).toBe('image/jpeg');
+    expect(original?.file.includes('SECRET')).toBe(false);
+    const pixelsOf = (jpeg: Buffer) => sharp(jpeg).raw().toBuffer();
+    expect(Buffer.compare(await pixelsOf(original?.file ?? file), await pixelsOf(file))).toBe(0);
+  });
+
+  it('is there although a photo is made to keep the reader of codes busy', async () => {
+    const [width, height] = [1_800, 2_400];
+    const data = new Uint8Array(width * height * 3);
+    // The corner marks of QR codes, seven pixels wide and packed together.
+    for (let at = 0; at < data.length; at += 1) {
+      const [u, v] = [(Math.floor(at / 3) % width) % 8, Math.floor(at / 3 / width) % 8];
+      const isDark = u < 7 && v < 7 && Math.max(Math.abs(u - 3), Math.abs(v - 3)) !== 2;
+      data[at] = isDark ? 120 : 135; // pale, or the pictures would be too large
+    }
+    const file = await sharp(data, { raw: { width, height, channels: 3 } })
+      .png()
+      .toBuffer();
+    const { signal } = new AbortController();
+    const start = performance.now();
+    const { pictures, numbers } = await runPictures(request(file), { timeoutMs: 20_000, signal });
+    expect(pictures.large.length).toBeGreaterThan(0);
+    expect(numbers).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(15_000);
+  }, 20_000);
+});
+
 describe('the process for one photo', () => {
   const signal = new AbortController().signal;
 
   it('gives the pictures, or says what is wrong with the file', async () => {
     const file = await picture().jpeg().toBuffer();
-    const { large } = await runPictures({ file, ...PLAIN }, { timeoutMs: 10_000, signal });
-    expect(await sharp(large).metadata()).toMatchObject({ format: 'webp', width: 800 });
+    const { pictures } = await runPictures({ file, ...PLAIN }, { timeoutMs: 10_000, signal });
+    const made = await sharp(pictures.large).metadata();
+    expect(made).toMatchObject({ format: 'webp', width: 800 });
     const wrong = runPictures({ file: Buffer.from('x'), ...PLAIN }, { timeoutMs: 10_000, signal });
     await expect(wrong).rejects.toMatchObject({ problem: 'unsupported_type' });
   });

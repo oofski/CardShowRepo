@@ -1,15 +1,22 @@
 import { businessConfig } from '@app/config';
 import { type Database, itemPhotos, items, type JobSender, type Transaction } from '@app/db';
-import { type Corners, photoKeys, type PhotoKind, type StudioSettings } from '@app/domain';
+import {
+  checkSide,
+  type Corners,
+  photoKeys,
+  type PhotoKind,
+  type StudioSettings,
+} from '@app/domain';
 import { type PhotoStorage, ProviderUnavailableError } from '@app/providers';
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 
+import { writeAudit } from './audit.ts';
 import { HttpError } from './errors.ts';
 
 type Reader = Pick<Database, 'select'>;
 export type PhotoRow = typeof itemPhotos.$inferSelect;
 
-const noSuchPhoto = () => new HttpError(404, 'not_found', 'There is no such photo');
+export const noSuchPhoto = () => new HttpError(404, 'not_found', 'There is no such photo');
 
 /** Locks the item, so that two changes to its photos wait for each other. */
 async function lockItem(tx: Transaction, itemId: string) {
@@ -60,10 +67,10 @@ export async function finishUpload(
   itemId: string,
   photoId: string,
   change: PictureChange,
-): Promise<PhotoRow> {
+): Promise<void> {
   await lockItem(tx, itemId);
   const photo = await findPhoto(tx, itemId, photoId);
-  return photo.status === 'waiting' ? startProcessing(tx, jobs, photo, change) : photo;
+  if (photo.status === 'waiting') await startProcessing(tx, jobs, photo, change);
 }
 
 /** Makes the studio picture of a slab again, with other corners or settings. */
@@ -73,13 +80,52 @@ export async function changePicture(
   itemId: string,
   photoId: string,
   change: PictureChange,
-): Promise<PhotoRow> {
+): Promise<void> {
   await lockItem(tx, itemId);
   const photo = await findPhoto(tx, itemId, photoId);
   if (photo.originalType === null || photo.status !== 'ready') {
     throw new HttpError(409, 'not_a_slab', 'Only a finished photo of a slab can be changed');
   }
-  return startProcessing(tx, jobs, photo, change);
+  await startProcessing(tx, jobs, photo, change);
+}
+
+/**
+ * A person has compared the number on the label with that of the item, because we could not read it. It
+ * counts for this photo and this number only.
+ */
+export async function confirmCert(
+  tx: Transaction,
+  userId: string,
+  itemId: string,
+  photoId: string,
+  certNumber: string,
+): Promise<void> {
+  const { grader, certNumber: present } = await lockItem(tx, itemId);
+  const photo = await findPhoto(tx, itemId, photoId);
+  if (grader === null || present !== certNumber) {
+    throw new HttpError(
+      409,
+      'version_conflict',
+      'The number of the item has changed. Load it again',
+    );
+  }
+  const check = checkCert({ grader, certNumber }, photo);
+  if (check === null || check === 'differs') {
+    throw new HttpError(
+      409,
+      check === null ? 'not_a_slab' : 'cert_differs',
+      'Only for the front or back of a slab whose number we could not read',
+    );
+  }
+  if (check !== 'unreadable') return;
+  await tx.update(itemPhotos).set({ confirmedCert: certNumber }).where(eq(itemPhotos.id, photoId));
+  await writeAudit(tx, {
+    actorId: userId,
+    action: 'item.cert_confirmed',
+    entity: 'item',
+    entityId: itemId,
+    after: { photoId, grader, certNumber },
+  });
 }
 
 async function startProcessing(
@@ -87,19 +133,16 @@ async function startProcessing(
   jobs: JobSender,
   photo: PhotoRow,
   { corners, settings }: PictureChange,
-): Promise<PhotoRow> {
-  const [updated] = await tx
+): Promise<void> {
+  await tx
     .update(itemPhotos)
     .set({
       status: 'processing',
       ...(corners === undefined ? {} : { corners }),
       ...(settings === undefined ? {} : { settings }),
     })
-    .where(eq(itemPhotos.id, photo.id))
-    .returning();
-  if (updated === undefined) throw noSuchPhoto();
+    .where(eq(itemPhotos.id, photo.id));
   await jobs.send(tx, 'photos.process', { photoId: photo.id });
-  return updated;
 }
 
 /** Deletes a photo and its files. An item that is sold online keeps its front. */
@@ -149,37 +192,55 @@ export async function itemsWithFront(db: Reader, itemIds: readonly string[]): Pr
   return new Set(fronts.map((photo) => photo.itemId));
 }
 
+export const CERT_CHECKS = ['match', 'differs', 'unreadable', 'confirmed'] as const;
+export type CertCheck = (typeof CERT_CHECKS)[number];
+
+/** null = not the finished photo of a slab, or the item has no number. */
+function checkCert(
+  { grader, certNumber }: Pick<typeof items.$inferSelect, 'grader' | 'certNumber'>,
+  { checks, confirmedCert }: PhotoRow,
+): CertCheck | null {
+  if (checks === null || grader === null || certNumber === null) return null;
+  const check = checkSide({ grader, certNumber }, checks.numbers);
+  return check === 'unreadable' && confirmedCert === certNumber ? 'confirmed' : check;
+}
+
 export interface PhotoView extends PhotoRow {
   links: { large: string; thumbnail: string; original: string | null } | null;
+  certCheck: CertCheck | null;
 }
 
 /**
- * The photos of some items with links to look at them. When the storage does not answer, the links are
+ * Photos with links to look at them, the oldest first. When the storage does not answer, the links are
  * missing and the rest of the inventory still works, because a seller at a show needs it.
  */
 export async function loadPhotos(
   db: Reader,
   storage: PhotoStorage,
-  itemIds: readonly string[],
+  where: { itemIds: readonly string[] } | { photoId: string },
   onUnavailable: (error: ProviderUnavailableError) => void,
-): Promise<Map<string, PhotoView[]>> {
-  const byItem = new Map<string, PhotoView[]>();
-  if (itemIds.length === 0) return byItem;
-  const photos = await db
-    .select()
+): Promise<PhotoView[]> {
+  if ('itemIds' in where && where.itemIds.length === 0) return [];
+  const rows = await db
+    .select({ photo: itemPhotos, item: { grader: items.grader, certNumber: items.certNumber } })
     .from(itemPhotos)
-    .where(inArray(itemPhotos.itemId, [...itemIds]))
+    .innerJoin(items, eq(items.id, itemPhotos.itemId))
+    .where(
+      'itemIds' in where
+        ? inArray(itemPhotos.itemId, [...where.itemIds])
+        : eq(itemPhotos.id, where.photoId),
+    )
     .orderBy(asc(itemPhotos.createdAt), asc(itemPhotos.id));
+  const photos = rows.map((row) => row.photo);
   const links = await makeLinks(storage, photos, onUnavailable);
-  for (const photo of photos) {
-    const list = byItem.get(photo.itemId) ?? [];
-    list.push({ ...photo, links: links.get(photo.id) ?? null });
-    byItem.set(photo.itemId, list);
-  }
-  return byItem;
+  return rows.map(({ photo, item }) => ({
+    ...photo,
+    links: links.get(photo.id) ?? null,
+    certCheck: checkCert(item, photo),
+  }));
 }
 
-export async function makeLinks(
+async function makeLinks(
   storage: PhotoStorage,
   photos: readonly PhotoRow[],
   onUnavailable: (error: ProviderUnavailableError) => void,

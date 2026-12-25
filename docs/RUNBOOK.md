@@ -42,7 +42,7 @@ The API checks the first two at every start. It logs `Supabase Auth is not set u
 - **A photo stays on `processing`:** many photos can be waiting in front of it, about two a second are done. Otherwise look for `job failed` with the queue `photos.process`. A photo without a job is marked as failed within 20 minutes. The seller can send another one at any time.
 - **Photos do not show, but the rest works:** Supabase Storage does not answer. The inventory leaves the links out.
 - **Someone's photo has to go at once:** delete it through the API, or delete the folder `photos/<photo id>` in the bucket. A copy in Supabase's CDN can show for about a minute more.
-- **Memory:** a worker needs up to about 600 MB for one photo.
+- **Memory:** a worker does two photos at a time, and needs up to about 600 MB for each.
 
 ## Add a checklist to the catalog
 

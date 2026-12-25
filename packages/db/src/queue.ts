@@ -118,6 +118,8 @@ export interface QueueWorker {
   handle<N extends QueueName>(
     queue: N,
     run: (payload: JobPayloads[N], signal: AbortSignal) => Promise<void>,
+    /** How many jobs of this queue one worker does at the same time. */
+    atOnce?: number,
   ): Promise<void>;
   /** Runs a job on a cron schedule, in UTC. */
   schedule(queue: QueueName, cron: string): Promise<void>;
@@ -143,10 +145,10 @@ export async function startQueueWorker(
   await boss.start();
 
   return {
-    async handle(queue, run) {
+    async handle(queue, run, atOnce = 1) {
       type Payload = JobPayloads[typeof queue];
       // Without the second option it waits two seconds after every job, however many there are.
-      const options = { batchSize: 1, burstWhenBatchFull: true };
+      const options = { batchSize: 1, burstWhenBatchFull: true, localConcurrency: atOnce };
       await boss.work(queue, options, async (jobs: Job<Payload>[]) => {
         for (const job of jobs) {
           try {

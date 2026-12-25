@@ -1,5 +1,5 @@
 {
-  "id": "e94cd91e-f58c-4b55-b33a-59babb31fc70",
+  "id": "eae93cb2-b46e-4bfe-bc9e-5f5c58fc0e30",
   "prevId": "0c100e01-87b5-423c-b094-3a1ddf59c75e",
   "version": "7",
   "dialect": "postgresql",
@@ -643,6 +643,12 @@
         "checks": {
           "name": "checks",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_cert": {
+          "name": "confirmed_cert",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

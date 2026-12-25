@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 
 import { cleanPhotos, processPhoto, removePhotos } from '../src/photos/process.ts';
 import * as pictures from '../src/photos/run.ts';
+import { cornersAt, photograph, psaLabel, slab, toJpeg } from './slab/draw.ts';
 import { startTestInventory, type TestInventory } from './test-worker.ts';
 
 vi.mock(import('../src/photos/run.ts'), { spy: true });
@@ -80,6 +81,45 @@ describe('processing a photo', () => {
     // The same job again changes nothing.
     await process(id);
     expect(await rowOf(id)).toEqual(row);
+  });
+
+  it('makes a studio picture of a slab, and makes it again from the original', async () => {
+    const itemId = await inventory.addItem({ certNumber: '84512277' });
+    const shapes = slab(345, 330, psaLabel('84512277'));
+    const id = await upload(itemId, {}, new Uint8Array(await toJpeg(await photograph(shapes))));
+    await process(id);
+    const names = (rendering: number) => [
+      `photos/${id}/${rendering}-large.webp`,
+      `photos/${id}/${rendering}-thumbnail.webp`,
+      `photos/${id}/original`,
+    ];
+    expect(files()).toEqual(names(1));
+    const first = await rowOf(id);
+    expect(first).toMatchObject({
+      status: 'ready',
+      originalType: 'image/jpeg',
+      corners: null,
+      checks: { cornerState: 'found', numbers: [{ grader: 'PSA', number: '84512277' }] },
+    });
+    const total = [...server.files.values()].reduce((sum, file) => sum + file.body.length, 0);
+    expect(first?.storedBytes).toBe(total);
+    expect(total).toBeLessThan(1_700_000); // both sides together stay below 3.5 megabytes
+
+    const corners = cornersAt(345, 330);
+    await inventory.db
+      .update(itemPhotos)
+      .set({ status: 'processing', corners })
+      .where(eq(itemPhotos.id, id));
+    await process(id);
+    expect(files()).toEqual(names(2));
+    expect(await rowOf(id)).toMatchObject({ corners, checks: { cornerState: 'set' } });
+  });
+
+  it('makes no studio picture of other photos of a slab', async () => {
+    const itemId = await inventory.addItem({ certNumber: '84512277' });
+    const id = await upload(itemId, { kind: 'other' });
+    await process(id);
+    expect(await rowOf(id)).toMatchObject({ status: 'ready', originalType: null, checks: null });
   });
 
   it('puts a new front in the place of the old one, but keeps other photos', async () => {

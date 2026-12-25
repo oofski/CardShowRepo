@@ -42,8 +42,11 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   await worker.schedule('certs.check', '*/15 * * * *');
 
   const jobs = createJobSender(deps.database, (code) => logger.error({ code }, 'queue error'));
-  await worker.handle('photos.process', ({ photoId }, signal) =>
-    processPhoto({ pool, storage, jobs }, photoId, signal),
+  // The front and the back of a slab together. Each takes up to about 600 MB of memory.
+  await worker.handle(
+    'photos.process',
+    ({ photoId }, signal) => processPhoto({ pool, storage, jobs }, photoId, signal),
+    2,
   );
   await worker.handle('photos.remove', ({ photoIds }) => removePhotos(storage, photoIds));
   await worker.handle('photos.clean', () => cleanPhotos({ pool, storage }));

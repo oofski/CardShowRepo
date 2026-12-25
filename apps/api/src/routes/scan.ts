@@ -115,7 +115,15 @@ export const scanRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
         summary: 'Read the barcode of a sealed box',
         description: 'Send the digits as the scanner gives them. product is null for a new one.',
         tags,
-        body: z.strictObject({ sellerId, code }),
+        body: z.strictObject({
+          sellerId,
+          code,
+          format: z
+            .string()
+            .max(20)
+            .optional()
+            .describe('As the scanner names it: upc_a, ean_13, upc_e, ean_8, itf'),
+        }),
         response: {
           200: z.object({
             upc: z.string().describe('14 digits'),
@@ -127,7 +135,7 @@ export const scanRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
     },
     async (req) => {
       const { sellerId: id } = membershipOf(req, req.body.sellerId);
-      const upc = cleanUpc(req.body.code);
+      const upc = cleanUpc(req.body.code, req.body.format === 'upc_e');
       if (upc === undefined) {
         throw new HttpError(400, 'not_a_upc', 'This is not the barcode of a product', [
           { path: '/code', issue: 'not_a_upc' },
