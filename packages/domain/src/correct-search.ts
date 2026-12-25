@@ -1,19 +1,28 @@
-import type { Search } from './read-search.ts';
+import { readWord, type Search } from './read-search.ts';
 
 /**
  * Corrects typing mistakes, but only in words that nobody has: Jokić and Jović are both real. A word that
- * was corrected has isCorrected, and the page has to say so: "Nothing for otani. Showing ohtani".
+ * was corrected has correctedTo, and the page has to say so: "Nothing for otani. Showing ohtani".
  *
  * @param words All words of the listings that everyone can see, or at least those that are like the words of
  * the search. With the words of a private item, a correction would tell that someone has it (LIST-2).
  */
 export function correctSearch(search: Search, words: readonly string[]): Search {
   const needs = search.needs.map((need) => {
-    const { word, start } = need;
+    const { anyOf, word, start } = need;
     if (word === undefined || words.includes(word)) return need;
     if (start !== undefined && words.some((one) => one.startsWith(start))) return need;
     const close = closeWords(word, words);
-    return close.length === 0 ? need : { anyOf: close, word, isCorrected: true as const };
+    if (close.length === 0) return need;
+    // As if someone had typed them: rookie asks for a field.
+    const meant = close.flatMap((one) => readWord(one, false) ?? []);
+    const later = meant.flatMap((one) => one.later ?? []);
+    return {
+      anyOf: [...anyOf.filter((text) => text !== word), ...meant.flatMap((one) => one.anyOf)],
+      ...(later.length > 0 && { later }),
+      word,
+      correctedTo: close,
+    };
   });
   return { ...search, needs };
 }

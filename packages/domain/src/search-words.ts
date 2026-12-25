@@ -18,6 +18,12 @@ import type { Grader } from './slabs.ts';
 //
 // The words of cards and boxes are stored. A change here needs a migration that writes them again.
 
+/** null = nobody has said. */
+export interface CardFacts {
+  isAutograph: boolean | null;
+  isRookie: boolean | null;
+}
+
 export interface SearchableBox {
   sport: CardIdentity['sport'];
   brand: string;
@@ -48,13 +54,17 @@ const PLURAL =
  */
 export function foldText(text: string): string {
   // Phones put an invisible \ufe0f behind ™ and ®.
-  return plainLetters(text.replaceAll(/['’‘‛`´ʻʼ＇]|\ufe0f/g, ''))
-    .toLowerCase() // again, because some signs only now became capitals
-    .replaceAll(DASHES, '-')
-    .replaceAll('&', ' and ')
-    .replaceAll(/[^\p{L}\p{N}\p{M}#/.-]+/gu, ' ')
-    .replaceAll(/(?<=[a-z])[ -]fractor/g, 'fractor')
-    .replaceAll(/\b([a-z])[. ] ?(?=[a-z]\b)/g, '$1');
+  return (
+    plainLetters(text.replaceAll(/['’‘‛`´ʻʼ＇]|\ufe0f/g, ''))
+      .toLowerCase() // again, because some signs only now became capitals
+      .replaceAll(DASHES, '-')
+      .replaceAll('&', ' and ')
+      .replaceAll(/[^\p{L}\p{N}\p{M}#/.-]+/gu, ' ')
+      .replaceAll(/(?<=[a-z])[ -]fractor/g, 'fractor')
+      // The dots first, so that the U stays alone in "Bowman U C.J. Stroud".
+      .replaceAll(/\b([a-z])\. ?(?=[a-z]\b)/g, '$1')
+      .replaceAll(/\b([a-z]) (?=[a-z]\b)/g, '$1')
+  );
 }
 
 /** One word for two that mean the same. undefined = the word says nothing. */
@@ -70,10 +80,14 @@ export function plainWords(text: string): string[] {
   return (text.match(WORDS) ?? []).flatMap((word) => plainWord(word) ?? []);
 }
 
-/** Gilgeous-Alexander also gives gilgeousalexander, because some people write it as one word. */
+/**
+ * Gilgeous-Alexander also gives gilgeousalexander, because some people write it as one word. 50/50 Club also
+ * gives 50/50, because a search reads that as a copy, and two single numbers would fit many other cards.
+ */
 function nameWords(name: string): string[] {
   const text = foldText(name);
-  return [...plainWords(text), ...plainWords(text.replaceAll('-', ''))];
+  const pairs = text.match(/(?<!\d)\d*\/\d+/g) ?? [];
+  return [...plainWords(text), ...plainWords(text.replaceAll('-', '')), ...pairs];
 }
 
 /** Only the first year of a season counts, as in cardIdentityKey(). */
@@ -89,7 +103,7 @@ export const slabWords = (grader: Grader, grade: string | null) =>
 /** Upper Deck also gives upperdeck. */
 const joinedBrand = (brand: string) => compareKey(foldText(brand));
 
-/** A change here needs new words for every card that is stored. */
+/** Stored with the card. Its facts are not in here, because someone can correct a card without naming them. */
 export function cardWords(card: CardIdentity): string[] {
   const names = [card.brand, card.setName, card.insertName, card.variation, card.parallel];
   return unique([
@@ -100,11 +114,9 @@ export function cardWords(card: CardIdentity): string[] {
   ]);
 }
 
-/** Kept apart, because the database has these two facts in columns and adds the words itself. */
-export const factWords = (card: { isAutograph: boolean | null; isRookie: boolean | null }) => [
-  ...(card.isAutograph === true ? ['is:auto'] : []),
-  ...(card.isRookie === true ? ['is:rookie'] : []),
-];
+/** app.card_words() in the database has the same rule. */
+export const factWords = ({ isAutograph, isRookie }: CardFacts): string[] =>
+  unique([isAutograph === true ? 'is:auto' : '', isRookie === true ? 'is:rookie' : '']);
 
 export function boxWords(box: SearchableBox): string[] {
   // People say box to these too, although the type does not.

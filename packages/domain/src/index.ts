@@ -54,6 +54,7 @@ export { closeWords, correctSearch } from './correct-search.ts';
 export { type Need, readSearch, type Search, toBetterTsQuery, toTsQuery } from './read-search.ts';
 export {
   boxWords,
+  type CardFacts,
   cardWords,
   type Copy,
   copyWords,
