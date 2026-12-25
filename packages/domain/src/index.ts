@@ -50,6 +50,17 @@ export {
   type SlabNumber,
 } from './slab-numbers.ts';
 export { BOX_TYPES, type BoxType, cleanUpc, printedUpc } from './sealed.ts';
+export { closeWords, correctSearch } from './correct-search.ts';
+export { type Need, readSearch, type Search, toBetterTsQuery, toTsQuery } from './read-search.ts';
+export {
+  boxWords,
+  cardWords,
+  type Copy,
+  copyWords,
+  countExtraWords,
+  type SearchableBox,
+  type SearchableCard,
+} from './search-words.ts';
 export {
   certPage,
   cleanCertNumber,
