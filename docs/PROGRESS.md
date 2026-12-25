@@ -3,7 +3,7 @@
 | Milestone | State |
 | --- | --- |
 | M0 Foundation | Built and reviewed. CI has not run on GitHub yet, so not passed |
-| M1 Accounts | Built, in review. CI has not run on GitHub yet, so not passed |
+| M1 Accounts | Built and reviewed. CI has not run on GitHub yet, so not passed |
 | M2 to M9 | Not started |
 
 ## M0 Foundation (2026-12-25)
