@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { businessConfig } from '@app/config';
 import {
   createDatabase,
+  cards,
   createPool,
   type Database,
+  items,
   sellerAccounts,
   sellerInvites,
   sellerMembers,
@@ -51,6 +53,10 @@ export interface TestApi {
     email: string,
     values?: Partial<typeof sellerInvites.$inferInsert>,
   ) => Promise<string>;
+  /** A card from an imported list, unless source says something else. */
+  addCard: (values?: Partial<typeof cards.$inferInsert>) => Promise<string>;
+  /** A raw card that is private and not shipped, so that nothing keeps it from being published. */
+  addItem: (sellerId: string, values?: Partial<typeof items.$inferInsert>) => Promise<string>;
   close: () => Promise<void>;
 }
 
@@ -74,6 +80,26 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     payouts: createStubPayoutProvider(),
   });
   await app.ready();
+
+  const addCard: TestApi['addCard'] = async (values) => {
+    const id = randomUUID();
+    await db.insert(cards).values({
+      id,
+      identityKey: id,
+      sport: 'baseball',
+      brand: 'Topps',
+      year: '2024',
+      setName: 'Chrome',
+      insertName: '',
+      cardNumber: '1',
+      variation: '',
+      parallel: '',
+      player: 'Shohei Ohtani',
+      source: 'test list',
+      ...values,
+    });
+    return id;
+  };
 
   return {
     app,
@@ -119,6 +145,13 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
       const id = randomUUID();
       const expiresAt = new Date(Date.now() + 60_000);
       await db.insert(sellerInvites).values({ id, sellerId, email, expiresAt, ...values });
+      return id;
+    },
+    addCard,
+    addItem: async (sellerId, values) => {
+      const id = randomUUID();
+      const cardId = values?.cardId === undefined ? await addCard() : values.cardId;
+      await db.insert(items).values({ id, sellerId, ships: false, ...values, cardId });
       return id;
     },
     close: async () => {

@@ -24,6 +24,8 @@ interface Scene {
   bystander: Person;
   /** An open invite of the seller to somebody else. */
   inviteId: string;
+  /** A private item of the seller. */
+  itemId: string;
 }
 
 async function createScene(): Promise<Scene> {
@@ -35,7 +37,8 @@ async function createScene(): Promise<Scene> {
   const sellerId = await api.addSeller(owner, SELLER_PLAN);
   await api.addStaff(sellerId, staff);
   const inviteId = await api.addInvite(sellerId, 'somebody@example.com');
-  return { sellerId, owner, staff, bystander, inviteId };
+  const itemId = await api.addItem(sellerId);
+  return { sellerId, owner, staff, bystander, inviteId, itemId };
 }
 
 type Caller = Person | ReturnType<TestApi['auth']['addUser']> | undefined;
@@ -120,12 +123,26 @@ const thisOwner = (status: number): Expected => ({
   ownerAndStaff: '404 not_found',
 });
 const admins = (status: number): Expected => ({ ...nobody, admin: status });
+/** For the inventory of a seller that the caller belongs to. */
+const members = (status: number): Expected => ({
+  ...owners(status),
+  staff: status,
+  ownerAndStaff: '400 seller_required',
+});
+/** For something in the inventory of the seller in the scene. */
+const theseMembers = (status: number): Expected => ({
+  ...members(status),
+  otherOwner: '404 not_found',
+  ownerAndStaff: status, // they are staff there
+});
 
 interface Route {
   expected: Expected;
   body?: Record<string, unknown>;
   params?: (scene: Scene, caller: Caller) => Promise<Record<string, string>>;
 }
+
+const item = async (scene: Scene) => ({ itemId: scene.itemId });
 
 /** Every route of the API. A new one fails the first test until it has a row here. */
 const ROUTES: Record<string, Route> = {
@@ -168,6 +185,31 @@ const ROUTES: Record<string, Route> = {
       staff: '409 already_member',
       ownerAndStaff: '409 already_member',
     },
+  },
+
+  'GET /v1/cards': { expected: everyone(200) },
+  'GET /v1/cards/{cardId}': {
+    params: async () => ({ cardId: await api.addCard() }),
+    expected: everyone(200),
+  },
+
+  'GET /v1/items': { expected: members(200) },
+  'POST /v1/items': {
+    body: {
+      card: { sport: 'baseball', brand: 'Topps', year: '2024', setName: 'Topps', player: 'New' },
+    },
+    expected: members(201),
+  },
+  'GET /v1/items/{itemId}': { params: item, expected: theseMembers(200) },
+  'PATCH /v1/items/{itemId}': {
+    params: item,
+    body: { version: 1, visibility: 'next_show' },
+    expected: theseMembers(200),
+  },
+  'DELETE /v1/items/{itemId}': { params: item, expected: theseMembers(204) },
+  'POST /v1/items/bulk': {
+    body: { itemIds: ['00000000-0000-4000-8000-000000000000'], visibility: 'private' },
+    expected: members(200),
   },
 
   'GET /v1/admin/users/{handle}': {

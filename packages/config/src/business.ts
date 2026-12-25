@@ -45,6 +45,12 @@ export const businessConfigSchema = z.strictObject({
     inspectionMinutes: minutes,
     staffInviteMinutes: minutes,
   }),
+  inventory: z.strictObject({
+    /** How many items one request can publish or take down. */
+    bulkItems: z.int().positive(),
+    importRows: z.int().positive(),
+    importBytes: z.int().positive(),
+  }),
 });
 
 export type BusinessConfig = z.infer<typeof businessConfigSchema>;
@@ -82,4 +88,6 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     inspectionMinutes: 48 * HOUR, // PAY-2, TRUST-3
     staffInviteMinutes: 7 * 24 * HOUR,
   },
+  // Uploads are unlimited (LIST-1). These only keep one request short; a seller can send many.
+  inventory: { bulkItems: 500, importRows: 5_000, importBytes: 2 * 1024 * 1024 },
 });

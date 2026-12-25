@@ -19,18 +19,29 @@ export const errorBodySchema = z
   })
   .meta({ id: 'Error' });
 
-type ErrorDetail = { path: string; issue: string };
+/** Something wrong with one field of a request. Both are public: never repeat what the caller sent. */
+export interface Problem {
+  path: string;
+  issue: string;
+}
 
 /** An expected failure that the caller should see. The message is public: use fixed text. */
 export class HttpError extends Error {
   readonly statusCode: number;
   readonly code: string;
+  readonly details: Problem[] | undefined;
 
-  constructor(statusCode: 400 | 401 | 403 | 404 | 409 | 422 | 429, code: string, message: string) {
+  constructor(
+    statusCode: 400 | 401 | 403 | 404 | 409 | 422 | 429,
+    code: string,
+    message: string,
+    details?: Problem[],
+  ) {
     super(message);
     this.name = 'HttpError';
     this.statusCode = statusCode;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -51,7 +62,7 @@ export function sendError(
   req: Pick<FastifyRequest, 'id'>,
   reply: FastifyReply,
   status: number,
-  error: { code: string; message: string; details?: ErrorDetail[] },
+  error: { code: string; message: string; details?: Problem[] | undefined },
 ): FastifyReply {
   return reply.code(status).send({ error: { ...error, requestId: req.id } });
 }
@@ -90,10 +101,10 @@ export function handleErrors(app: FastifyInstance, report: ReportError): void {
 
     const rejection = asClientError(error);
     if (rejection !== undefined) {
-      const { statusCode, code, message } = rejection;
+      const { statusCode, code, message, details } = rejection;
       req.log.info({ code }, 'request rejected');
       if (statusCode === 401) reply.header('www-authenticate', 'Bearer');
-      return sendError(req, reply, statusCode, { code, message });
+      return sendError(req, reply, statusCode, { code, message, details });
     }
 
     req.log.error({ err: error, ...responseIssues(error) }, 'request failed');
@@ -121,10 +132,13 @@ export function handleErrors(app: FastifyInstance, report: ReportError): void {
  */
 function asClientError(
   error: unknown,
-): { statusCode: number; code: string; message: string } | undefined {
+):
+  | { statusCode: number; code: string; message: string; details?: Problem[] | undefined }
+  | undefined {
   if (error instanceof InvalidTokenError) return signInRequired();
   if (error instanceof HttpError) {
-    return { statusCode: error.statusCode, code: error.code, message: error.message };
+    const { statusCode, code, message, details } = error;
+    return { statusCode, code, message, details };
   }
   if (!(error instanceof Error)) return undefined;
   const code: unknown = Reflect.get(error, 'code');

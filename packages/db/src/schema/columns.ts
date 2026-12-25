@@ -1,4 +1,5 @@
-import { timestamp, uuid } from 'drizzle-orm/pg-core';
+import { type Column, sql } from 'drizzle-orm';
+import { check, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /** A moment in UTC, as a Date. */
 export const moment = () => timestamp({ withTimezone: true });
@@ -12,3 +13,7 @@ export const standardColumns = () => ({
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
+
+/** Only values from a list in packages/domain. A new value there needs a migration; db:check says so. */
+export const oneOf = (name: string, column: Column, values: readonly string[]) =>
+  check(name, sql`${column} in (${sql.raw(values.map((value) => `'${value}'`).join(', '))})`);

@@ -1,0 +1,271 @@
+import { businessConfig } from '@app/config';
+import { createDatabase, withTransaction } from '@app/db';
+import { GRADERS, SALE_STATES, VISIBILITIES } from '@app/domain';
+import type { FastifyRequest } from 'fastify';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+
+import { accountOf, membershipOf } from '../access.ts';
+import type { Membership } from '../accounts.ts';
+import { errorBodySchema, HttpError } from '../errors.ts';
+import {
+  cardInputSchema,
+  cardSchema,
+  centsSchema,
+  sealedProductInputSchema,
+  sealedProductSchema,
+  slabInputSchema,
+} from '../fields.ts';
+import {
+  addItem,
+  changeItem,
+  deleteItem,
+  listItems,
+  loadItem,
+  noSuchItem,
+  sellerIdOfItem,
+  setVisibility,
+} from '../items.ts';
+
+const visibility = z
+  .enum(VISIBILITIES)
+  .describe('private: only the seller sees it. Everything else is published');
+
+const itemSchema = z
+  .object({
+    id: z.uuid(),
+    sellerId: z.uuid(),
+    card: cardSchema.nullable(),
+    sealedProduct: sealedProductSchema.nullable(),
+    slab: z
+      .object({ grader: z.enum(GRADERS), certNumber: z.string(), grade: z.string().nullable() })
+      .nullable(),
+    serial: z.string().nullable(),
+    priceCents: centsSchema.nullable().describe('null = "Ask me"'),
+    costCents: centsSchema
+      .nullable()
+      .optional()
+      .describe('Only for the owner of the seller account'),
+    currency: z.literal('USD'),
+    visibility,
+    saleState: z.enum(SALE_STATES),
+    ships: z.boolean().describe('Sold online too, and not only at the booth'),
+    flags: z
+      .array(z.enum(['duplicate_cert']))
+      .describe('duplicate_cert: this certificate is also on another item'),
+    version: z.int(),
+    createdAt: z.date(),
+    updatedAt: z.date(),
+  })
+  .meta({ id: 'Item' });
+
+const sellerId = z
+  .uuid()
+  .optional()
+  .describe('Required for someone who belongs to several sellers');
+const product = {
+  cardId: z.uuid().optional(),
+  card: cardInputSchema.optional(),
+  sealedProductId: z.uuid().optional(),
+  sealedProduct: sealedProductInputSchema.optional(),
+  slab: slabInputSchema.nullable().optional(),
+  serial: z.string().max(20).nullable().optional().describe('12/99, or /99'),
+};
+const terms = {
+  priceCents: centsSchema.nullable().optional().describe('null = "Ask me"'),
+  costCents: centsSchema.nullable().optional().describe('Only the owner can set and see it'),
+  ships: z.boolean().optional(),
+};
+const params = z.object({ itemId: z.uuid() });
+const tags = ['Inventory'];
+const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
+
+export const itemRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
+  const db = createDatabase(pool);
+
+  /** Someone else's item looks the same as one that does not exist. */
+  async function membershipForItem(req: FastifyRequest, itemId: string): Promise<Membership> {
+    const owner = await sellerIdOfItem(db, itemId);
+    const membership = accountOf(req).memberships.find((one) => one.sellerId === owner);
+    if (membership === undefined) throw noSuchItem();
+    return membership;
+  }
+
+  app.post(
+    '/items',
+    {
+      config: member,
+      schema: {
+        summary: 'Add an item',
+        description:
+          'Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab can be ' +
+          'saved before its card is known. The item is private until it is published. An app that was ' +
+          'offline can choose the id: sending the same id again adds nothing and answers 200.',
+        tags,
+        body: z.strictObject({ id: z.uuid().optional(), sellerId, ...product, ...terms }),
+        response: {
+          200: itemSchema,
+          201: itemSchema,
+          404: errorBodySchema,
+          409: errorBodySchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      const { sellerId: wanted, ...input } = req.body;
+      const { sellerId: id, role } = membershipOf(req, wanted);
+      refuseCostFromStaff(role, input.costCents);
+      const author = { sellerId: id, userId: accountOf(req).id };
+      const { itemId, isNew } = await withTransaction(pool, (tx) => addItem(tx, author, input));
+      return reply.code(isNew ? 201 : 200).send(await loadItem(db, itemId, role === 'owner'));
+    },
+  );
+
+  app.get(
+    '/items',
+    {
+      config: member,
+      schema: {
+        summary: 'List the inventory',
+        description: 'Newest first. For the next page, send "next" as "after".',
+        tags,
+        querystring: z.strictObject({
+          sellerId,
+          visibility: visibility.optional(),
+          after: z.string().max(100).optional(),
+          limit: z.coerce.number().int().min(1).max(100).default(50),
+        }),
+        response: {
+          200: z.object({ items: z.array(itemSchema), next: z.string().nullable() }),
+          404: errorBodySchema,
+        },
+      },
+    },
+    async (req) => {
+      const { sellerId: wanted, ...filter } = req.query;
+      const { sellerId: id, role } = membershipOf(req, wanted);
+      return listItems(db, { sellerId: id, ...filter }, role === 'owner');
+    },
+  );
+
+  app.get(
+    '/items/:itemId',
+    {
+      config: member,
+      schema: {
+        summary: 'Show an item',
+        tags,
+        params,
+        response: { 200: itemSchema, 404: errorBodySchema },
+      },
+    },
+    async (req) => {
+      const { role } = await membershipForItem(req, req.params.itemId);
+      return loadItem(db, req.params.itemId, role === 'owner');
+    },
+  );
+
+  app.patch(
+    '/items/:itemId',
+    {
+      config: member,
+      schema: {
+        summary: 'Change, publish or take down an item',
+        description:
+          'Send the version that you have seen. Fields that you leave out stay as they are. The slab ' +
+          'is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost.',
+        tags,
+        params,
+        body: z.strictObject({
+          version: z.int().positive(),
+          ...product,
+          ...terms,
+          visibility: visibility.optional(),
+        }),
+        response: { 200: itemSchema, 404: errorBodySchema, 409: errorBodySchema },
+      },
+    },
+    async (req) => {
+      const { itemId } = req.params;
+      const { sellerId: id, role } = await membershipForItem(req, itemId);
+      refuseCostFromStaff(role, req.body.costCents);
+      const author = { sellerId: id, userId: accountOf(req).id };
+      await withTransaction(pool, (tx) => changeItem(tx, author, itemId, req.body));
+      return loadItem(db, itemId, role === 'owner');
+    },
+  );
+
+  app.delete(
+    '/items/:itemId',
+    {
+      config: member,
+      schema: {
+        summary: 'Delete an item',
+        description: 'Not possible once it is reserved or sold.',
+        tags,
+        params,
+        response: { 204: z.null(), 404: errorBodySchema, 409: errorBodySchema },
+      },
+    },
+    async (req, reply) => {
+      await membershipForItem(req, req.params.itemId);
+      await withTransaction(pool, (tx) => deleteItem(tx, accountOf(req).id, req.params.itemId));
+      return reply.code(204).send(null);
+    },
+  );
+
+  app.post(
+    '/items/bulk',
+    {
+      config: member,
+      schema: {
+        summary: 'Publish or take down many items',
+        description:
+          'Each item is decided on its own, in the order that you send. When the plan is full, the ' +
+          'rest is refused with plan_limit.',
+        tags,
+        body: z.strictObject({
+          sellerId,
+          itemIds: z.array(z.uuid()).min(1).max(businessConfig.inventory.bulkItems),
+          visibility,
+        }),
+        response: {
+          200: z.object({
+            done: z.array(z.uuid()),
+            refused: z.array(
+              z.object({
+                itemId: z.uuid(),
+                reason: z.enum([
+                  'not_found',
+                  'not_available',
+                  'not_identified',
+                  'photo_required',
+                  'payouts_required',
+                  'plan_limit',
+                ]),
+              }),
+            ),
+          }),
+          404: errorBodySchema,
+        },
+      },
+    },
+    async (req) => {
+      const { itemIds } = req.body;
+      const author = {
+        sellerId: membershipOf(req, req.body.sellerId).sellerId,
+        userId: accountOf(req).id,
+      };
+      const unique = [...new Set(itemIds.map((id) => id.toLowerCase()))];
+      return withTransaction(pool, (tx) => setVisibility(tx, author, unique, req.body.visibility));
+    },
+  );
+};
+
+/** Costs are between the owner and us, also when staff fill in a form (SELL-1, Q17). */
+function refuseCostFromStaff(role: Membership['role'], costCents: number | null | undefined): void {
+  if (role !== 'owner' && costCents !== undefined) {
+    throw new HttpError(403, 'owner_only', 'Only the owner of the seller account can set the cost');
+  }
+}
