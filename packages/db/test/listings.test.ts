@@ -4,6 +4,7 @@ import {
   boxWords,
   type CardIdentity,
   cardWords,
+  cleanCertNumber,
   type Copy,
   copyWords,
   countExtraWords,
@@ -391,6 +392,15 @@ it('has sample data of any size, the same each time and with right listings', as
       expect(counts).toEqual(size);
       expect(await sample.query('select from app.public_booths where is_next')).not.toEqual([]);
       expect(await findWrongListings(sample)).toEqual([]);
+      for (const grader of GRADERS) {
+        const slabs = await sample.query('select cert_number from app.items where grader = $1', [
+          grader,
+        ]);
+        const numbers = slabs.map((slab) => String(slab['cert_number']));
+        expect(numbers.length).toBeGreaterThan(5);
+        expect(numbers.map((number) => cleanCertNumber(grader, number))).toEqual(numbers);
+        expect(numbers.filter((number) => number.startsWith('0'))).toEqual([]); // real old slabs
+      }
       const rows = await sample.query(
         'select item_id, words::text, price_cents from app.listings order by item_id',
       );

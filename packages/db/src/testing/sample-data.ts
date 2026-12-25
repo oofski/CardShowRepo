@@ -6,7 +6,9 @@ import {
   boxWords,
   cardIdentityKey,
   cardWords,
+  cleanCertNumber,
   countExtraWords,
+  type Grader,
   GRADERS,
   GRADES,
 } from '@app/domain';
@@ -175,8 +177,7 @@ function makeRows(size: SampleSize): Record<string, () => Row[]> {
       serial: !isBox && isOneIn(5) ? `${1 + place(run)}/${run}` : null,
       grader: isSlab ? grader : null,
       grade: isSlab ? pick(GRADES[grader].slice(0, 12), 2) : null,
-      // With zeros in front, so it is the number of no real slab.
-      cert_number: isSlab ? String(index).padStart(8, '0') : null,
+      cert_number: isSlab ? certNumber(grader, index) : null,
       price_cents: isOneIn(8) ? null : makePrice(),
       visibility: isListed
         ? pick(['live', 'live', 'live', 'live', 'next_show', 'teaser'])
@@ -258,6 +259,17 @@ function makeRows(size: SampleSize): Record<string, () => Row[]> {
 /** 2023, or 2023-24. */
 const yearText = (year: number, isSeason: boolean) =>
   isSeason ? `${year}-${String((year + 1) % 100).padStart(2, '0')}` : String(year);
+
+/** In the form of each grader, but far above the numbers that they have reached as far as we know. */
+const certNumber = (grader: Grader, index: number) =>
+  cleanCertNumber(grader, CERT_STARTS[grader] + String(index).padStart(7, '0'));
+const CERT_STARTS: Record<Grader, string> = {
+  PSA: '99',
+  BGS: '999',
+  SGC: '999',
+  CGC: '999',
+  TAG: 'Z',
+};
 
 /** Looks like a random UUID, and is the same each time. */
 function idOf(kind: string, index: number): string {

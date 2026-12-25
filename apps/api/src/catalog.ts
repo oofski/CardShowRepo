@@ -395,13 +395,19 @@ export async function correctSealedProduct(
     eq(sealedProducts.source, FROM_SELLER),
     product.upc ? eq(sealedProducts.upc, product.upc) : isNull(sealedProducts.upc),
   );
+  // A box that stays as it is must not stay locked. Without a barcode the seller gets a new one instead, and
+  // publishing that waits for the lock of the catalog. Someone who has it can be waiting for this box.
+  await tx.execute(sql`savepoint before_box`);
   const [row] = await tx
     .select({ id: sealedProducts.id })
     .from(sealedProducts)
     .where(canChange)
     .for('update');
   const use = eq(items.sealedProductId, sealedProductId);
-  if (row === undefined || (await isUsedElsewhere(tx, sellerId, use))) return false;
+  if (row === undefined || (await isUsedElsewhere(tx, sellerId, use))) {
+    await tx.execute(sql`rollback to savepoint before_box`);
+    return false;
+  }
   await tx.update(sealedProducts).set(product).where(isThis);
   return true;
 }

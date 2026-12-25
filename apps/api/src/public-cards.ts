@@ -1,6 +1,18 @@
 import { cards, type Database, items, sellerAccounts, users } from '@app/db';
 import { type CardIdentity, readSearch, toBetterTsQuery, toTsQuery } from '@app/domain';
-import { and, eq, exists, gt, ilike, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  arrayContains,
+  eq,
+  exists,
+  gt,
+  ilike,
+  isNull,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import { FROM_SELLER } from './catalog.ts';
 
@@ -46,22 +58,27 @@ const isPublic = (db: Reader): SQL | undefined =>
 /** What only one copy can have: a grade, a serial number, or being raw. */
 const isAboutCopy = (meaning: string) => /^(?:g:|s:|is:(?:raw|graded|numbered)$)/.test(meaning);
 
+/** Each one is looked up in every card that was found. The title of a slab has one or two. */
+const MOST_NAMES = 5;
+
 /**
  * For someone who types what they see on the card in their hand. A grade or a serial number belongs to their
  * copy and not to the card, so it leaves no card out. Some of these words can mean the card too, such as
- * "authentic" for SP Authentic. Cards that have them come first.
+ * "authentic" for SP Authentic. So a card that has them is a better match.
  */
 function readCardSearch(typed: string) {
   const { needs, not } = readSearch(typed);
   const { card = [], copy = [] } = Object.groupBy(needs, ({ anyOf }) =>
     anyOf.some(isAboutCopy) ? 'copy' : 'card',
   );
-  const names = copy.flatMap(({ anyOf }) => anyOf.filter((meaning) => !isAboutCopy(meaning)));
-  // An empty "later" says that this is not needed, only better.
-  const better = names.length === 0 ? card : [...card, { anyOf: names, later: [] }];
   return {
     words: toTsQuery({ needs: card, not }),
-    better: toBetterTsQuery({ needs: better, not }),
+    better: toBetterTsQuery({ needs: card, not }),
+    /** What each of the words about the copy means as a word of the card. */
+    names: copy
+      .map(({ anyOf }) => anyOf.filter((meaning) => !isAboutCopy(meaning)))
+      .filter((meanings) => meanings.length > 0)
+      .slice(0, MOST_NAMES),
   };
 }
 
@@ -73,14 +90,22 @@ export async function listCards(db: Reader, filter: CardFilter) {
   const search = filter.q === undefined ? undefined : readCardSearch(filter.q);
   const has = (query: string) =>
     sql`app.card_words(${cards.searchWords}, ${cards.isAutograph}, ${cards.isRookie}) @@ ${query}::tsquery`;
-  const isWorse = search?.better === undefined ? [] : [sql`not ${has(search.better)}`];
-  // With a search, the best match comes first. The id makes the order complete.
+  // In the column and not with has(), which makes all words of the card again for each name.
+  const hasName = (meanings: string[]) =>
+    or(...meanings.map((words) => arrayContains(cards.searchWords, words.split(' '))));
+  const lacks = [
+    ...(search?.better === undefined ? [] : [has(search.better)]),
+    ...(search?.names.map(hasName) ?? []),
+  ].map((wish) => sql`(not ${wish})::int`);
+  const lacksCount = lacks.length === 0 ? [] : [sql`(${sql.join(lacks, sql` + `)})`];
+  // With a search, the card that lacks the least comes first. The id makes the order complete.
   const place = sql.join(
-    search === undefined ? [cards.id] : [...isWorse, cards.extraWords, cards.id],
+    search === undefined ? [cards.id] : [...lacksCount, cards.extraWords, cards.id],
     sql`, `,
   );
-  // The place of the last card of the page before. When that card is gone by now, the list ends.
-  const last = sql`select ${place} from ${cards} where ${cards.id} = ${filter.after}`;
+  // The place of the last card of the page before. When that card is gone or hidden by now, the list ends:
+  // its place would tell which words it has.
+  const last = sql`select ${place} from ${cards} where ${cards.id} = ${filter.after} and ${isPublic(db)}`;
   return db
     .select()
     .from(cards)

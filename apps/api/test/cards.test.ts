@@ -62,6 +62,7 @@ describe('searching the catalog', () => {
     for (const copy of [
       '',
       ' psa 10',
+      ' psa nm-mt 8',
       ' BGS 9.5 gem mint',
       ' 12/99',
       ' /99',
@@ -76,6 +77,26 @@ describe('searching the catalog', () => {
       'SP Game Used ',
     ]);
     expect(await find('nobody psa 10')).toEqual([]);
+  });
+
+  it('puts the card first that has the most of the words which can also mean a slab', async () => {
+    const add = (player: string, setName: string, parallel = '') =>
+      api.addCard({ sport: 'other', brand: 'Upper Deck', player, setName, parallel });
+    // Without this order the two that have the most would come last, because they have other words.
+    await add('Josh Beckett', 'SP Authentic', 'Gold');
+    await add('Josh Beckett', 'SP Game Used');
+    await add('Josh Hamilton', 'SP Authentic');
+    await add('Josh Hamilton', 'SP Game Used');
+    const cardsOf = async (q: string) =>
+      (await find(q, { sport: 'other' })).map(({ player, setName }) => `${player} ${setName}`);
+    const found = await cardsOf('beckett sp authentic');
+    expect(found).toHaveLength(4);
+    expect(found[0]).toBe('Josh Beckett SP Authentic');
+    expect(found[3]).toBe('Josh Hamilton SP Game Used');
+    // Also while the last word is unfinished, so that no card has all of it.
+    expect((await cardsOf('sp authentic josh beck')).slice(0, 1)).toEqual([
+      'Josh Beckett SP Authentic',
+    ]);
   });
 
   it('shows every card once on its pages, in one order', async () => {
@@ -116,6 +137,34 @@ describe('searching the catalog', () => {
     expect(await find('secret')).toHaveLength(1);
     await api.db.update(users).set({ status: 'suspended' }).where(eq(users.id, owner.id));
     expect(await find('secret')).toEqual([]);
+  });
+
+  it('does not tell what is on a card that is hidden again to someone who kept its id', async () => {
+    const { owner } = await addSeller();
+    const card = {
+      sport: 'wrestling',
+      brand: 'Leaf',
+      year: '1948',
+      setName: 'Leaf',
+      cardNumber: '7', // so that another player corrects the card, and does not make a new one
+    };
+    const names = ['Any Trout', 'Any Judge'];
+    for (const player of names) {
+      for (const parallel of ['Gold', 'Gold Wave']) {
+        await api.addCard({ sport: 'wrestling', player, parallel });
+      }
+    }
+    const added = await api.call(owner, 'POST', '/v1/items', { card: { ...card, player: 'Typo' } });
+    const { id } = added.json<{ id: string }>();
+    const change = async (version: number, body: object) => {
+      const changed = await api.call(owner, 'PATCH', `/v1/items/${id}`, { version, ...body });
+      expect(changed.statusCode).toBe(200);
+    };
+    await change(1, { visibility: 'teaser' });
+    const [seen] = await find('typo');
+    await change(2, { visibility: 'private' });
+    await change(3, { card: { ...card, player: 'Any Judge' } });
+    for (const q of names) expect([q, await find(q, { after: seen?.id ?? '' })]).toEqual([q, []]);
   });
 
   it('takes any text', async () => {
@@ -211,5 +260,34 @@ describe('a card that changes while its items are published', () => {
     }
     expect(Math.min(...succeeded)).toBeGreaterThan(0);
     expect(api.reportError).not.toHaveBeenCalled();
+  });
+
+  it('lets two sellers with the same box go on, while one of them gives it another name', async () => {
+    const [a, b] = [await addSeller(), await addSeller()];
+    const add = async (who: Person, product: object) => {
+      const added = await api.call(who, 'POST', '/v1/items', { ...product, ships: false });
+      return added.json<{ id: string; sealedProduct: { id: string } | null }>();
+    };
+    for (let round = 0; round < 10; round += 1) {
+      // Without a barcode the other name makes it a new box, which is added to the catalog for everyone.
+      const box = { sport: 'golf', brand: 'Topps', year: '2024', name: 'Old', boxType: 'tin' };
+      const own = await add(a.owner, { sealedProduct: box });
+      await api.call(a.owner, 'POST', '/v1/items/bulk', { itemIds: [own.id], visibility: 'live' });
+      const same = await add(b.owner, { sealedProductId: own.sealedProduct?.id });
+      const typed = await add(b.owner, { card: cardOf(round, '99') });
+      const answers = await Promise.all([
+        api.call(a.owner, 'PATCH', `/v1/items/${own.id}`, {
+          version: 2,
+          sealedProduct: { ...box, name: 'Corrected' },
+        }),
+        api.call(b.owner, 'POST', '/v1/items/bulk', {
+          itemIds: [same.id, typed.id],
+          visibility: 'live',
+        }),
+      ]);
+      expect(answers.map((answer) => answer.statusCode)).toEqual([200, 200]);
+      expect(answers[1]?.json()).toMatchObject({ refused: [] });
+    }
+    expect(await findWrongListings(api.database)).toEqual([]);
   });
 });

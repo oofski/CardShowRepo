@@ -2215,7 +2215,7 @@
         "tags": [
           "Catalog"
         ],
-        "description": "The words of \"q\" can come in any order, and the best match comes first. Someone can type what is on a slab: a grade such as PSA 10 or a serial number such as /99 belongs to one copy, so it leaves no card out. The filters narrow each other and \"q\". A card that a seller typed in only shows once an item with it is published. For the next page, send the id of the last card as \"after\".",
+        "description": "The words of \"q\" can come in any order, and the best match comes first. A grade after the name of its grader, such as PSA 10 or PSA NM-MT 8, and a serial number such as /99 belong to one copy, so they leave no card out. A card has to have all other words. The filters narrow each other and \"q\". A card that a seller typed in only shows once an item with it is published. For the next page, send the id of the last card as \"after\".",
         "parameters": [
           {
             "schema": {
