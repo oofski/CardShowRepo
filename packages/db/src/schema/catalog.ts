@@ -1,6 +1,6 @@
 import { BOX_TYPES, SPORTS } from '@app/domain';
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, smallint, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 import { sellerAccounts, users } from './accounts.ts';
 import { appSchema } from './app-schema.ts';
@@ -44,6 +44,10 @@ export const cards = appSchema.table(
     /** Signed by hand: on the card, on a sticker or as a cut. Not a printed signature. */
     isAutograph: boolean(),
     isRookie: boolean(),
+    /** What a search finds it by, as cardWords() in packages/domain gives them. The two facts are not in it. */
+    searchWords: text().array().notNull(),
+    /** As countExtraWords() gives it. The fewest come first in a search. */
+    extraWords: smallint().notNull(),
     /** The code in small print on the back of Topps cards. A hint for variations, never a key (CAT-4). */
     makerCode: text(),
     source: source(),
@@ -55,6 +59,10 @@ export const cards = appSchema.table(
     check('cards_year_check', sql`${table.year} ~ '^[12][0-9]{3}(-[0-9]{2})?$'`),
     check('cards_maker_code_check', sql`${table.makerCode} ~ '^CMP[0-9]{6}$'`),
     index('cards_maker_code_index').on(table.makerCode),
+    index('cards_search_index').using(
+      'gin',
+      sql`app.card_words(${table.searchWords}, ${table.isAutograph}, ${table.isRookie})`,
+    ),
     uniqueIndex('cards_one_for_everyone')
       .on(table.identityKey)
       .where(sql`${table.sellerId} is null`),
@@ -77,6 +85,8 @@ export const sealedProducts = appSchema.table(
     year: text().notNull(),
     name: text().notNull(),
     boxType: text({ enum: BOX_TYPES }).notNull(),
+    /** As boxWords() gives them. */
+    searchWords: text().array().notNull(),
     source: source(),
     createdBy: uuid().references(() => users.id),
   },

@@ -42,6 +42,10 @@ export const users = appSchema.table(
     ageConfirmed: integer().notNull(),
   },
   (table) => [
+    // Few, and every search leaves out their items.
+    index('users_suspended_index')
+      .on(table.id)
+      .where(sql`${table.status} = 'suspended'`),
     check('users_handle_check', sql`${table.handle} ~ '^[a-z0-9_]{3,20}$'`),
     check('users_verification_level_check', sql`${table.verificationLevel} between 0 and 3`),
     check('users_status_check', sql`${table.status} in ('active', 'suspended')`),

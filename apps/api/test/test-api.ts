@@ -15,6 +15,7 @@ import {
   users,
 } from '@app/db';
 import { createTestDatabase, type TestDatabase } from '@app/db/testing';
+import { cardWords, countExtraWords } from '@app/domain';
 import { createLogger } from '@app/observability';
 import {
   createStubPayoutProvider,
@@ -108,9 +109,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
 
   const addCard: TestApi['addCard'] = async (values) => {
     const id = randomUUID();
-    await db.insert(cards).values({
-      id,
-      identityKey: id,
+    const card = {
       sport: 'baseball',
       brand: 'Topps',
       year: '2024',
@@ -122,6 +121,13 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
       player: 'Shohei Ohtani',
       source: 'test list',
       ...values,
+    } as const;
+    await db.insert(cards).values({
+      id,
+      identityKey: id,
+      searchWords: cardWords(card),
+      extraWords: countExtraWords(card),
+      ...card,
     });
     return id;
   };

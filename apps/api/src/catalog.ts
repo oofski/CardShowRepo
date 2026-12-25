@@ -1,13 +1,16 @@
 import { cards, type Database, items, sealedProducts, type Transaction } from '@app/db';
 import {
+  boxWords,
   type CardIdentity,
   cardIdentityKey,
+  cardWords,
   cleanCardNumber,
   cleanMakerCode,
   cleanSetName,
   cleanUpc,
   cleanYear,
   compareKey,
+  countExtraWords,
   isSamePlayer,
 } from '@app/domain';
 import { and, eq, inArray, isNotNull, isNull, ne, notExists, or, type SQL, sql } from 'drizzle-orm';
@@ -83,6 +86,8 @@ export function cleanCard(input: CardInput, path: string, problems: Problem[]): 
     isAutograph: input.isAutograph,
     isRookie: input.isRookie,
     identityKey: cardIdentityKey(card),
+    searchWords: cardWords(card),
+    extraWords: countExtraWords(card),
   };
 }
 
@@ -97,7 +102,8 @@ export function cleanSealedProduct(
   if (input.upc !== undefined && upc === undefined) {
     problems.push({ path: `${path}/upc`, issue: 'not_a_upc' });
   }
-  return { ...input, year: year ?? '', upc: upc ?? null };
+  const product = { ...input, year: year ?? '', upc: upc ?? null };
+  return { ...product, searchWords: boxWords(product) };
 }
 
 /**

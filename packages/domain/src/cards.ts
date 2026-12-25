@@ -32,7 +32,7 @@ export interface CardIdentity {
   player: string;
 }
 
-const DASHES = /[\u2010-\u2015\u2212]/g;
+export const DASHES = /[\u2010-\u2015\u2212]/g;
 const LETTERS: Record<string, string> = {
   ø: 'o',
   ł: 'l',
@@ -44,17 +44,22 @@ const LETTERS: Record<string, string> = {
   ı: 'i',
 };
 
+/** Small letters without accents: Dončić is doncic. */
+export function plainLetters(text: string): string {
+  return text
+    .replaceAll(/[™®©]/g, '') // before NFKD, which turns ™ into the letters TM
+    .toLowerCase()
+    .normalize('NFKD')
+    .replaceAll(/[\u0300-\u036f]/g, '') // Latin accents only: Japanese ones change the letter
+    .replaceAll(/[øłđðßæœı]/g, (letter) => LETTERS[letter] ?? letter);
+}
+
 /**
  * Two names that differ only in spelling give the same text: capitals, accents, spaces, punctuation and
  * a few plurals. Only for comparing. Words that tell two parallels apart, such as Wave, always count.
  */
 export function compareKey(name: string): string {
-  return name
-    .replaceAll(/[™®©]/g, '') // before NFKD, which turns ™ into the letters TM
-    .toLowerCase()
-    .normalize('NFKD')
-    .replaceAll(/[\u0300-\u036f]/g, '') // Latin accents only: Japanese ones change the letter
-    .replaceAll(/[øłđðßæœı]/g, (letter) => LETTERS[letter] ?? letter)
+  return plainLetters(name)
     .replaceAll('&', ' ')
     .replaceAll(/\band\b/g, ' ')
     .replaceAll(/\b(\w*fractor|prizm|foil|parallel|variation|autograph|relic|plate)s\b/g, '$1')
@@ -85,7 +90,7 @@ export function cleanCardNumber(text: string): string {
 }
 
 /** BCP-12, bcp 12 and BCP12 are one number. 89B-21 and 89B2-1 are two, and so are 1-11 and 111. */
-function cardNumberKey(cardNumber: string): string {
+export function cardNumberKey(cardNumber: string): string {
   return cardNumber
     .toUpperCase()
     .replaceAll(/[^\p{L}\p{N}]+/gu, '-')

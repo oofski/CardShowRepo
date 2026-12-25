@@ -301,7 +301,7 @@ async function contents(): Promise<unknown> {
   );
   const names = tables.map((row) => String(row['table_name']));
   const parts = names.map(
-    (name) => `(select coalesce(json_agg(t order by t.id), '[]') from app.${name} t) as ${name}`,
+    (name) => `(select coalesce(json_agg(t order by t::text), '[]') from app.${name} t) as ${name}`,
   );
   return api.database.query(`select ${parts.join(', ')}`);
 }

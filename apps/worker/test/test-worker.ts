@@ -50,6 +50,8 @@ export async function startTestInventory(databaseServerUrl: string): Promise<Tes
     variation: '',
     parallel: '',
     player: 'Tiger Woods',
+    searchWords: ['tiger', 'woods'],
+    extraWords: 0,
     source: 'test',
   });
   return {
