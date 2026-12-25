@@ -65,7 +65,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 ## Search
 
-- **An item does not show in the search, but it should:** compare it with `app.listings`. A trigger writes that table with each change of the item. To write one again: `select app.save_listings(array['<item id>']::uuid[])`.
+- **An item does not show in the search, but it should:** compare it with `app.listings`. A trigger writes that table with each change of the item. To write a listing again: `delete from app.listings where item_id = '<item id>'`, then take the item down and publish it again.
 - **After a change of the rules for words** (`packages/domain/src/search-words.ts`), a migration has to write the words of all cards and boxes again.
 
 ## Accounts
@@ -96,6 +96,10 @@ Run `npm run db:migrate` before starting the new version. On production a person
 ## Stop
 
 Both services finish their work on SIGTERM and exit within 8 seconds. Give them at least 10 before killing them.
+
+## Made-up data locally
+
+`npm run db:seed` adds sellers, cards, items, shows and booths to the local database, for someone who wants to look at something. It takes a few seconds. It refuses a database that is not on this computer, and one that has items already. Nothing has a photo, and nobody can sign in as one of these sellers.
 
 ## Start over locally
 

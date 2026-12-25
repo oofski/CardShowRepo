@@ -272,17 +272,14 @@ export async function importCards(
   refuseProblems(report);
 
   await lockCatalog(tx);
-  const keys = [...listed.keys()].toSorted();
-  const known = new Map<string, typeof cards.$inferSelect>();
-  for (const chunk of inChunks(keys)) {
-    const rows = await tx
-      .select()
-      .from(cards)
-      .where(and(inArray(cards.identityKey, chunk), isNull(cards.sellerId)))
-      .orderBy(cards.identityKey)
-      .for('no key update'); // waits for a seller who is correcting one of them
-    for (const card of rows) known.set(card.identityKey, card);
-  }
+  // All in one statement, because the triggers of listings lock cards in the order of Postgres too.
+  const rows = await tx
+    .select()
+    .from(cards)
+    .where(and(inArray(cards.identityKey, [...listed.keys()]), isNull(cards.sellerId)))
+    .orderBy(cards.identityKey)
+    .for('no key update'); // waits for a seller who is correcting one of them
+  const known = new Map(rows.map((card) => [card.identityKey, card]));
   const conflicts: CatalogImportResult['conflicts'] = [];
   const fresh: CleanCard[] = [];
   const flagged: { id: string; card: CleanCard }[] = [];

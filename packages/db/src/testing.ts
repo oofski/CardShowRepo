@@ -7,6 +7,9 @@ import { PgBoss } from 'pg-boss';
 import { runMigrations } from './migrate.ts';
 import type { JobPayloads, QueueName } from './queue.ts';
 
+export { findWrongListings } from './testing/listings.ts';
+export { addSampleData, type SampleSize } from './testing/sample-data.ts';
+
 export interface TestDatabase {
   config: DatabaseConfig;
   /** Runs statements as an administrator, outside the pool under test. */
