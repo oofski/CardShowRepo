@@ -239,6 +239,9 @@ const FIRST_WORD = new RegExp(`^${WORD}`, 'u');
 
 const EXCLUDED = /(?<!\S)[-\u2010-\u2015\u2212](?:["“”]([^"“”]*)["“”]?|\(([^()]*)\)?)/gu;
 
+/** The parts of -(gold,"psa 9"): words, and phrases in quotes. */
+const LISTED = /["“”][^"“”]*["“”]?|[^\s,"“”]+/gu;
+
 /**
  * What someone means who types a search. Any text is fine. Every word has to match, in any order and in any
  * field, and none is left out quietly. Only the last one may be unfinished.
@@ -255,13 +258,13 @@ export function readSearch(typed: string): Search {
   const others = typed
     .slice(0, MOST_LETTERS)
     .replaceAll(EXCLUDED, (_, phrase?: string, list?: string) => {
-      for (const text of phrase === undefined ? (list ?? '').split(/[\s,]+/) : [phrase])
-        exclude(text);
+      const texts = phrase === undefined ? (list?.match(LISTED) ?? []) : [phrase];
+      for (const text of texts) exclude(text);
       return ' ';
     });
   // Cut twice, because one sign can become many letters.
   let rest = ` ${foldText(others)}`.slice(0, MOST_LETTERS);
-  while (rest !== '' && needs.length + not.length < MOST_WORDS) {
+  while (rest !== '' && needs.length < MOST_WORDS) {
     // A minus after a space and right before a word leaves the word out, as on eBay.
     const [excluded, word] = /^ -([^ -][^ ]*)/.exec(rest) ?? [];
     if (excluded !== undefined) {

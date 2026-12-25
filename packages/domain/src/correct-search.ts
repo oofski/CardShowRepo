@@ -18,7 +18,7 @@ export function correctSearch(search: Search, words: readonly string[]): Search 
     if (start !== undefined && words.some((one) => one.startsWith(start))) return need;
     if (corrected === MOST_CORRECTED) return need;
     corrected += 1;
-    const close = longerWords(word, words) ?? closeWords(word, words);
+    const close = [...new Set([...longerWords(word, words), ...closeWords(word, words)])];
     if (close.length === 0) return need;
     // As if someone had typed them: rookie asks for a field.
     const meant = close.flatMap((one) => readWord(one, false) ?? []);
@@ -33,11 +33,11 @@ export function correctSearch(search: Search, words: readonly string[]): Search 
   return { ...search, needs };
 }
 
-/** Steph for Stephen. undefined = there are none, or so many that the page could not say what it shows. */
-function longerWords(word: string, words: readonly string[]): string[] | undefined {
-  if (word.length < 3 || !LETTERS.test(word)) return undefined;
+/** Steph for Stephen. None when there are so many that the page could not say what it shows. */
+function longerWords(word: string, words: readonly string[]): string[] {
+  if (word.length < 3 || !LETTERS.test(word)) return [];
   const longer = words.filter((one) => one.startsWith(word) && LETTERS.test(one));
-  return longer.length > 0 && longer.length <= MOST_LONGER ? longer : undefined;
+  return longer.length <= MOST_LONGER ? longer : [];
 }
 const MOST_LONGER = 10;
 

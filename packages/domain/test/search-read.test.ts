@@ -416,6 +416,8 @@ describe('a minus', () => {
     ['judge -(auto,psa)', false],
     ['judge -(auto psa)', false],
     ['judge -(auto, relic)', true],
+    ['judge -("psa 9")', false],
+    ['judge -("psa 10", "chrome auto")', true], // phrases stay whole
     ['judge -"chrome', false], // still being typed
     ['judge -"" -() -(', true],
   ])('%j finds a PSA 9: %s', (typed, isFound) => {
@@ -484,5 +486,17 @@ it('puts real short prints before a set that is called SP', () => {
       true,
       false,
     ]);
+  }
+});
+
+it('never lets what someone leaves out take the place of what they want', () => {
+  const others = Array.from({ length: 25 }, (_, index) => `w${index}`);
+  for (const typed of [
+    `judge chrome -(${others.join(',')})`,
+    `-${others.join(' -')} judge chrome`,
+  ]) {
+    const { needs, not } = readSearch(typed);
+    expect(needs.map((need) => need.word)).toEqual(['judge', 'chrome']);
+    expect(not).toHaveLength(20);
   }
 });

@@ -66,6 +66,11 @@ describe('a corrected search', () => {
     expect(correctSearch(readSearch('mar curry'), many).needs[0]?.correctedTo).toBeUndefined();
   });
 
+  it('is a typing mistake too, although another word begins like it', () => {
+    const { needs } = correctSearch(readSearch('stephan curry'), ['curry', 'stephen', 'stephanie']);
+    expect(needs[0]?.correctedTo).toEqual(['stephanie', 'stephen']);
+  });
+
   it('is only looked for in a few words, because each one takes time', () => {
     const { needs } = correct('jokik marhs otani prizn marshal rookei');
     const isCorrected = needs.map(({ correctedTo }) => correctedTo !== undefined);

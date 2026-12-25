@@ -94,7 +94,7 @@ Each milestone has a branch of its own, on top of the one before. The founder ha
 - `GET /v1/cards?q=`: the search box for a seller who holds a card.
 - `npm run db:seed`: made-up data for the local database.
 
-**How it was built:** by agents at the same time, each in its own copy of the code. Another agent reviewed each part, and the mistakes were corrected before the parts were joined: 33 problems. Then three more reviewed the whole, and second agents checked what they found. They reported 14 problems. One is left for M7, and the others are fixed. The most serious: a seller could be announced for days of a show that they never saw, and a database from before M3 kept cards that no search found.
+**How it was built:** by agents at the same time, each in its own copy of the code. Another agent reviewed each part, and the mistakes were corrected before the parts were joined: 33 problems. Then three more reviewed the whole, and second agents checked what they found. They reported 14 problems. One is left for M7, and the others are fixed. A check of these corrections found 3 small mistakes in them, which are fixed too. The most serious: a seller could be announced for days of a show that they never saw, and a database from before M3 kept cards that no search found.
 
 **Tests added:** with 100,000 listings every search has to answer in under a second. The slowest took about 0.1 seconds. Searches in 150 random combinations have to find the same as a plain query over the real tables. All public answers are searched for private values, and a new column fails a test until it is marked as public or hidden. Changes at the same moment, thousands of them, must not leave one listing wrong.
 
