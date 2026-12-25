@@ -12,6 +12,8 @@ const PRODUCTION = {
   SENTRY_DSN: 'https://key@sentry.example.com/1',
   AUTH_URL: 'https://project.supabase.co/auth/v1',
   AUTH_PUBLISHABLE_KEY: 'sb_publishable_1',
+  STORAGE_URL: 'https://project.supabase.co/storage/v1',
+  SUPABASE_SECRET_KEY: 'sb_secret_1',
 };
 
 function problemsIn(env: Record<string, string | undefined>): string {
@@ -65,6 +67,22 @@ describe('loadConfig', () => {
     for (const APP_ENV of ['staging', 'production']) {
       expect(problemsIn({ ...PRODUCTION, APP_ENV, AUTH_URL })).toContain('AUTH_URL: ');
     }
+  });
+
+  it('uses the local storage server and its public key on a developer machine only', () => {
+    const local = loadConfig(LOCAL).storage;
+    expect(local.url).toBe('http://127.0.0.1:54332');
+    const problems = problemsIn({
+      ...PRODUCTION,
+      STORAGE_URL: local.url,
+      SUPABASE_SECRET_KEY: local.secretKey,
+    });
+    expect(problems).toContain('STORAGE_URL: must be');
+    expect(problems).toContain('SUPABASE_SECRET_KEY: must be');
+    expect(problems).not.toContain(local.secretKey);
+    const missing = { ...PRODUCTION, STORAGE_URL: undefined, SUPABASE_SECRET_KEY: undefined };
+    expect(problemsIn(missing)).toContain('STORAGE_URL: required');
+    expect(loadConfig(PRODUCTION).storage.secretKey).toBe('sb_secret_1');
   });
 
   it('lists every problem at once', () => {

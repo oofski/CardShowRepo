@@ -9,7 +9,7 @@ import {
   InvalidTokenError,
   ProviderUnavailableError,
 } from '../src/index.ts';
-import { type FakeAuth, startFakeAuth } from '../src/testing.ts';
+import { type FakeAuth, startFakeAuth } from '../src/testing/index.ts';
 
 let server: FakeAuth;
 let auth: AuthProvider;

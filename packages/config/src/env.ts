@@ -22,6 +22,16 @@ const envSchema = z.object({
     .optional(),
   /** sb_publishable_... Not a secret. */
   AUTH_PUBLISHABLE_KEY: z.string().optional(),
+  /**
+   * Supabase Storage: https://<project>.supabase.co/storage/v1
+   * On a developer's machine it defaults to the server in compose.yaml.
+   */
+  STORAGE_URL: z
+    .url({ protocol: /^https?$/ })
+    .regex(/^[^?#]*[^/?#]$/, 'remove the slash or the "?" at the end')
+    .optional(),
+  /** A secret: it opens every file and every table. sb_secret_... */
+  SUPABASE_SECRET_KEY: z.string().optional(),
   API_HOST: z.string().optional(),
   API_PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   /** Checked here because the SDK ignores a DSN it cannot read, and then reports nothing. */
@@ -51,6 +61,7 @@ export interface AppConfig {
   sentryDsn: string | undefined;
   database: DatabaseConfig;
   auth: { url: string; publishableKey: string };
+  storage: { url: string; secretKey: string };
   api: { host: string; port: number };
 }
 
@@ -66,6 +77,11 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** The port of "auth" in compose.yaml. */
 const LOCAL_AUTH_URL = 'http://127.0.0.1:54330';
+/** The port of "storage" in compose.yaml. */
+const LOCAL_STORAGE_URL = 'http://127.0.0.1:54332';
+/** Public on purpose. Signed with the key in compose.yaml, so it only opens the local server. */
+const LOCAL_SECRET_KEY =
+  'eyJhbGciOiJFUzI1NiIsImtpZCI6ImxvY2FsLWRldmVsb3BtZW50LW9ubHkifQ.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoibG9jYWwtZGV2ZWxvcG1lbnQtb25seSIsImlhdCI6MTc5ODIxNDkyNywiZXhwIjo0MTAyNDQ0ODAwfQ.rMv1nH6ZsTKaCQSFYIsqM5jlvFMaYMpt6b6RHqDA4awNKVbF5AmRCHcBaWBaFdRy-mWFSN-ggP60eFdRgTCEwA';
 
 function isRemoteHttps(value: string): boolean {
   const url = new URL(value);
@@ -106,7 +122,20 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   if (!isLocal && values.AUTH_PUBLISHABLE_KEY === undefined) {
     problems.push(`AUTH_PUBLISHABLE_KEY: required when APP_ENV is ${values.APP_ENV}`);
   }
-  if (authUrl === undefined || problems.length > 0) throw new ConfigError(problems);
+  const storageUrl = values.STORAGE_URL ?? (isLocal ? LOCAL_STORAGE_URL : undefined);
+  if (storageUrl === undefined) {
+    problems.push(`STORAGE_URL: required when APP_ENV is ${values.APP_ENV}`);
+  } else if (!isLocal && !isRemoteHttps(storageUrl)) {
+    problems.push('STORAGE_URL: must be the https address of a Supabase project');
+  }
+  const secretKey = values.SUPABASE_SECRET_KEY ?? (isLocal ? LOCAL_SECRET_KEY : '');
+  if (!isLocal && !secretKey.startsWith('sb_secret_')) {
+    // This also keeps the public key of the local server out.
+    problems.push('SUPABASE_SECRET_KEY: must be a secret key of the project (sb_secret_...)');
+  }
+  if (authUrl === undefined || storageUrl === undefined || problems.length > 0) {
+    throw new ConfigError(problems);
+  }
 
   const ca = values.DATABASE_CA_CERT;
   return {
@@ -121,6 +150,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
       poolMax: values.DATABASE_POOL_MAX,
     },
     auth: { url: authUrl, publishableKey: values.AUTH_PUBLISHABLE_KEY ?? '' },
+    storage: { url: storageUrl, secretKey },
     api: {
       // A laptop on show Wi-Fi should not serve a development API to the room.
       host: values.API_HOST ?? (isLocal ? '127.0.0.1' : '0.0.0.0'),

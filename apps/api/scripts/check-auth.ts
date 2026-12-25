@@ -1,5 +1,5 @@
 // Signs up on the real local sign-in server and creates an account in our API with that token. The tests
-// use a stand-in for the server (packages/providers/src/testing.ts), so this shows that the two agree.
+// use a stand-in for the server (packages/providers/src/testing), so this shows that the two agree.
 // Needs the containers of `npm run dev`. Cleans up after itself.
 import { deepStrictEqual } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

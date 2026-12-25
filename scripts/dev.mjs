@@ -99,17 +99,24 @@ function loadSettings() {
     );
   }
   const useDocker = database.port === postgresPort;
-  // Tokens name the address of the server that made them. With another one here, every sign-in fails.
-  const localAuthUrl = `http://127.0.0.1:${process.env.AUTH_PORT || '54330'}`;
-  const authUrl = process.env.AUTH_URL || 'http://127.0.0.1:54330'; // as in packages/config
-  const isLocalAuth = URL.canParse(authUrl) && LOOPBACK.includes(new URL(authUrl).hostname);
-  if (useDocker && isLocalAuth && authUrl !== localAuthUrl) {
-    throw new Problem(
-      `AUTH_URL is ${authUrl}, but the local sign-in server will be ${localAuthUrl}.\n` +
-        'Make AUTH_URL and AUTH_PORT agree in .env.',
-    );
+  if (useDocker) {
+    // Tokens name the address of the server that made them. With another one here, every sign-in fails.
+    checkLocalUrl('AUTH_URL', 'AUTH_PORT', '54330');
+    checkLocalUrl('STORAGE_URL', 'STORAGE_PORT', '54332');
   }
   return { apiPort, databasePort: database.port, useDocker };
+}
+
+/** The API finds a container by its URL, and Docker publishes it on its port. The defaults are the same. */
+function checkLocalUrl(urlName, portName, defaultPort) {
+  const ours = `http://127.0.0.1:${process.env[portName] || defaultPort}`;
+  const url = process.env[urlName] || `http://127.0.0.1:${defaultPort}`;
+  const isLocal = URL.canParse(url) && LOOPBACK.includes(new URL(url).hostname);
+  if (!isLocal || url === ours) return;
+  throw new Problem(
+    `${urlName} is ${url}, but the local server will be ${ours}.\n` +
+      `Make ${urlName} and ${portName} agree in .env.`,
+  );
 }
 
 function isPortFree(port) {
@@ -140,7 +147,7 @@ async function startPostgres({ useDocker, databasePort }) {
     throw new Problem('Docker is installed but not running. Start it and try again.');
   }
 
-  say('starting Postgres and the sign-in server');
+  say('starting Postgres and the servers for sign-in and photos');
   const { ok, stderr } = await run(
     'docker',
     ['compose', 'up', '--detach', '--wait', '--wait-timeout', '120', '--quiet-pull'],
@@ -152,7 +159,7 @@ async function startPostgres({ useDocker, databasePort }) {
     const port = /127\.0\.0\.1:(\d+)/.exec(stderr)?.[1] ?? '(see above)';
     throw new Problem(
       `Port ${port} is taken. Free it, or change or add the setting for it in .env:\n` +
-        'POSTGRES_PORT and DATABASE_URL, AUTH_PORT and AUTH_URL, or MAIL_PORT.',
+        'POSTGRES_PORT and DATABASE_URL, AUTH_PORT and AUTH_URL, STORAGE_PORT and STORAGE_URL, or MAIL_PORT.',
     );
   }
   throw new Problem('A container did not start. Run "docker compose logs" to see why.');
@@ -222,6 +229,10 @@ async function main() {
   say('running migrations');
   const migrated = await run(process.execPath, ['packages/db/scripts/migrate.ts']);
   if (!migrated.ok) throw new Problem('The migrations failed, see above.');
+  if (settings.useDocker) {
+    const prepared = await run(process.execPath, ['apps/worker/scripts/prepare-storage.ts']);
+    if (!prepared.ok) throw new Problem('Preparing the photo storage failed, see above.');
+  }
 
   const services = ['api', 'worker'].map(startService);
   const stopped = Promise.race(services.map(failWhenStopped));
