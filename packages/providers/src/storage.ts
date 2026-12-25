@@ -29,16 +29,13 @@ export interface SupabaseStorageOptions {
   url: string;
   /** sb_secret_... It opens every file. On a developer's machine a token of the local server. */
   secretKey: string;
-  bucket: string;
+  /** The largest upload. */
   maxBytes: number;
-  contentTypes: readonly string[];
 }
 
-/** Our one bucket. It is private: what is in it can only be seen through links that we make. */
-export const PHOTO_BUCKET = {
-  bucket: 'photos',
-  contentTypes: ['image/jpeg', 'image/webp', 'image/png'],
-} as const;
+/** Private: what is in it can only be seen through links that we make. */
+const bucket = 'photos';
+export const PHOTO_TYPES = ['image/jpeg', 'image/webp', 'image/png'] as const;
 
 /** The most paths that the server signs in one request, and what it advises for deleting. */
 const PER_REQUEST = 1_000;
@@ -59,7 +56,7 @@ const viewLinksSchema = z.array(
 const listSchema = z.array(z.object({ name: z.string(), created_at: z.iso.datetime() }));
 
 export function createSupabaseStorage(options: SupabaseStorageOptions): PhotoStorage {
-  const { url, secretKey, bucket, maxBytes, contentTypes } = options;
+  const { url, secretKey, maxBytes } = options;
   const headers: Record<string, string> = { apikey: secretKey };
   // The keys of a real project are not tokens, and must not be sent as one.
   if (!secretKey.startsWith('sb_')) headers['authorization'] = `Bearer ${secretKey}`;
@@ -106,7 +103,7 @@ export function createSupabaseStorage(options: SupabaseStorageOptions): PhotoSto
     }
   }
 
-  const rules = { public: false, file_size_limit: maxBytes, allowed_mime_types: contentTypes };
+  const rules = { public: false, file_size_limit: maxBytes, allowed_mime_types: PHOTO_TYPES };
 
   return {
     async prepare() {
@@ -123,7 +120,7 @@ export function createSupabaseStorage(options: SupabaseStorageOptions): PhotoSto
         problems.push('the bucket keeps old versions, so deleted photos stay');
       }
       if (found.file_size_limit !== maxBytes) problems.push('the bucket has another size limit');
-      if (found.allowed_mime_types?.toSorted().join() !== contentTypes.toSorted().join()) {
+      if (found.allowed_mime_types?.toSorted().join() !== PHOTO_TYPES.toSorted().join()) {
         problems.push('the bucket allows other types of files');
       }
       return problems;

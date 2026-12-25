@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
-import { createDatabase } from '@app/db';
-import type { AuthProvider, PayoutProvider } from '@app/providers';
+import { createDatabase, type JobSender } from '@app/db';
+import type { AuthProvider, PayoutProvider, PhotoStorage } from '@app/providers';
 import { fastify, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import {
   jsonSchemaTransform,
@@ -25,6 +25,7 @@ import { importRoutes } from './routes/imports.ts';
 import { inviteRoutes } from './routes/invites.ts';
 import { itemRoutes } from './routes/items.ts';
 import { meRoutes } from './routes/me.ts';
+import { photoRoutes } from './routes/photos.ts';
 import { scanRoutes } from './routes/scan.ts';
 import { sellerRoutes } from './routes/seller.ts';
 
@@ -35,6 +36,8 @@ export interface AppDependencies {
   pool: Pool;
   auth: AuthProvider;
   payouts: PayoutProvider;
+  storage: PhotoStorage;
+  jobs: JobSender;
   /** Serve the API documentation at /documentation. */
   serveDocs: boolean;
 }
@@ -92,14 +95,16 @@ export async function buildApp(deps: AppDependencies) {
 
 /** Everything that clients use. Nothing in here can be reached without passing requireAccess. */
 async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<void> {
-  const { pool, auth, payouts } = deps;
+  const { pool, auth, payouts, storage, jobs, reportError } = deps;
+  const photos = { pool, storage, jobs, reportError };
   const db = createDatabase(pool);
   requireAccess(app, { auth, loadAccount: (userId) => loadAccount(db, userId) });
   await app.register(meRoutes, { pool, auth });
   await app.register(sellerRoutes, { pool, payouts });
   await app.register(inviteRoutes, { pool, auth });
   await app.register(cardRoutes, { pool });
-  await app.register(itemRoutes, { pool });
+  await app.register(itemRoutes, photos);
+  await app.register(photoRoutes, photos);
   await app.register(importRoutes, { pool });
   await app.register(scanRoutes, { pool });
   await app.register(adminRoutes, { pool });

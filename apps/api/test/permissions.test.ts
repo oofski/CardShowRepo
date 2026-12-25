@@ -214,6 +214,35 @@ const ROUTES: Record<string, Route> = {
     expected: members(200),
   },
 
+  'POST /v1/items/{itemId}/photos': {
+    params: item,
+    body: { kind: 'front', contentType: 'image/webp', bytes: 1_000 },
+    expected: theseMembers(201),
+  },
+  'POST /v1/items/{itemId}/photos/{photoId}/uploaded': {
+    params: async (scene) => ({
+      itemId: scene.itemId,
+      photoId: await api.addPhoto(scene.itemId, { status: 'waiting', rendering: 0 }),
+    }),
+    body: {},
+    expected: theseMembers(200),
+  },
+  'PATCH /v1/items/{itemId}/photos/{photoId}': {
+    params: async (scene) => ({
+      itemId: scene.itemId,
+      photoId: await api.addPhoto(scene.itemId, { originalType: 'image/jpeg' }),
+    }),
+    body: { corners: null },
+    expected: theseMembers(200),
+  },
+  'DELETE /v1/items/{itemId}/photos/{photoId}': {
+    params: async (scene) => ({
+      itemId: scene.itemId,
+      photoId: await api.addPhoto(scene.itemId),
+    }),
+    expected: theseMembers(204),
+  },
+
   'POST /v1/scan/cert': {
     body: { code: 'https://www.psacard.com/cert/84512277' },
     expected: members(200),

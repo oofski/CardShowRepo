@@ -9,4 +9,4 @@ export {
 export { ProviderUnavailableError } from './errors.ts';
 export type { CertAnswer, CertRecord, GraderProvider } from './graders.ts';
 export { createStubPayoutProvider, type PayoutProvider } from './payouts.ts';
-export { createSupabaseStorage, PHOTO_BUCKET, type PhotoStorage } from './storage.ts';
+export { createSupabaseStorage, PHOTO_TYPES, type PhotoStorage } from './storage.ts';

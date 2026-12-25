@@ -22,6 +22,18 @@ export {
   type Sport,
   SPORTS,
 } from './cards.ts';
+export {
+  type Corners,
+  DEFAULT_STUDIO_SETTINGS,
+  PHOTO_KINDS,
+  PHOTO_STATES,
+  type PhotoChecks,
+  photoKeys,
+  type PhotoKind,
+  type PhotoState,
+  type StudioSettings,
+  uploadKey,
+} from './photos.ts';
 export { BOX_TYPES, type BoxType, cleanUpc, printedUpc } from './sealed.ts';
 export {
   certPage,

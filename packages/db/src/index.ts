@@ -13,6 +13,7 @@ export {
   certLookups,
   graderCalls,
   itemImports,
+  itemPhotos,
   items,
   sealedProducts,
   sellerAccounts,
@@ -20,4 +21,11 @@ export {
   sellerMembers,
   users,
 } from './schema/index.ts';
-export { type JobPayloads, type QueueName, type QueueWorker, startQueueWorker } from './queue.ts';
+export {
+  createJobSender,
+  type JobPayloads,
+  type JobSender,
+  type QueueName,
+  type QueueWorker,
+  startQueueWorker,
+} from './queue.ts';

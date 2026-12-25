@@ -1,62 +1,22 @@
-import {
-  cards,
-  certLookups,
-  createDatabase,
-  createPool,
-  type Database,
-  items,
-  sellerAccounts,
-  users,
-} from '@app/db';
-import { createTestDatabase, type TestDatabase } from '@app/db/testing';
+import { certLookups, type Database, type items } from '@app/db';
 import type { CertAnswer, GraderProvider } from '@app/providers';
 import type { Pool } from 'pg';
-import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, inject, it } from 'vitest';
 
 import { checkCerts } from '../src/certs.ts';
+import { startTestInventory, type TestInventory } from './test-worker.ts';
 
-let database: TestDatabase;
-let pool: Pool;
+let inventory: TestInventory;
 let db: Database;
-let sellerId: string;
-let cardId: string;
+let pool: Pool;
 beforeEach(async () => {
-  database = await createTestDatabase(inject('databaseServerUrl'));
-  pool = createPool(database.config, { applicationName: 'test', onConnectionError: () => {} });
-  db = createDatabase(pool);
-  const ownerUserId = randomUUID();
-  [sellerId, cardId] = [randomUUID(), randomUUID()];
-  await db.insert(users).values({
-    id: ownerUserId,
-    handle: 'seller',
-    displayName: 'S',
-    ageConfirmed: 18,
-    ageConfirmedAt: new Date(),
-  });
-  await db.insert(sellerAccounts).values({ id: sellerId, ownerUserId });
-  await db.insert(cards).values({
-    id: cardId,
-    identityKey: 'x',
-    sport: 'golf',
-    brand: 'B',
-    year: '2001',
-    setName: 'S',
-    insertName: '',
-    cardNumber: '1',
-    variation: '',
-    parallel: '',
-    player: 'P',
-    source: 'test',
-  });
+  inventory = await startTestInventory(inject('databaseServerUrl'));
+  ({ db, pool } = inventory);
 });
-afterEach(async () => {
-  await pool.end();
-  await database.drop();
-});
+afterEach(() => inventory.close());
 
 const addItem = (certNumber: string | null, values: Partial<typeof items.$inferInsert> = {}) =>
-  db.insert(items).values({ sellerId, cardId, grader: 'PSA', certNumber, grade: '9', ...values });
+  inventory.addItem({ certNumber, ...values });
 const NOT_FOUND: CertAnswer = { status: 'not_found', record: null };
 
 /** A grader that notes what it is asked. */
@@ -109,7 +69,7 @@ it('stays under the limit of a day, also with several workers', async () => {
   expect(asked).toHaveLength(5);
   await check(provider, 5);
   expect(asked).toHaveLength(5);
-  await database.query(`update app.grader_calls set day = day - 1`); // the next day
+  await inventory.database.query(`update app.grader_calls set day = day - 1`); // the next day
   await check(provider, 5);
   expect(asked).toHaveLength(10);
   await check(provider, 0);

@@ -1,6 +1,7 @@
 import { createTestDatabase, sendTestJob, type TestDatabase } from '@app/db/testing';
 import { startQueueWorker } from '@app/db';
 import { createLogger } from '@app/observability';
+import { createSupabaseStorage } from '@app/providers';
 import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
 
 import { startWorker } from '../src/worker.ts';
@@ -27,6 +28,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: ignore,
     graders: [],
+    storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   });
   const id = await sendTestJob(database, 'system.heartbeat', {});
   await expect.poll(() => jobById(id), { timeout: 8_000 }).toMatchObject({ state: 'completed' });
@@ -34,6 +36,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
     await database.query('select name, cron, timezone from pgboss.schedule order by name'),
   ).toEqual([
     { name: 'certs.check', cron: '*/15 * * * *', timezone: 'UTC' },
+    { name: 'photos.clean', cron: '17 * * * *', timezone: 'UTC' },
     { name: 'system.heartbeat', cron: '*/5 * * * *', timezone: 'UTC' },
   ]);
   await worker.stop(1_000);

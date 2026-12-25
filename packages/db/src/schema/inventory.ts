@@ -1,4 +1,13 @@
-import { GRADERS, SALE_STATES, VISIBILITIES } from '@app/domain';
+import {
+  type Corners,
+  GRADERS,
+  PHOTO_KINDS,
+  PHOTO_STATES,
+  type PhotoChecks,
+  SALE_STATES,
+  type StudioSettings,
+  VISIBILITIES,
+} from '@app/domain';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -9,6 +18,7 @@ import {
   jsonb,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -102,6 +112,41 @@ export const itemImports = appSchema.table(
     itemCount: integer().notNull(),
   },
   (table) => [index('item_imports_seller_id_file_hash_index').on(table.sellerId, table.fileHash)],
+);
+
+export const itemPhotos = appSchema.table(
+  'item_photos',
+  {
+    ...standardColumns(),
+    itemId: uuid()
+      .notNull()
+      .references(() => items.id, { onDelete: 'cascade' }),
+    kind: text({ enum: PHOTO_KINDS }).notNull(),
+    /** waiting = not uploaded yet. While a new picture is made from a photo, the last one still shows. */
+    status: text({ enum: PHOTO_STATES }).notNull().default('waiting'),
+    /** Why it was rejected. */
+    problem: text(),
+    /** Part of the file names, and higher for each new picture, so that no cache shows an old one. */
+    rendering: integer().notNull().default(0),
+    /** The corners of the slab in the original, as someone has set them. null = find them. */
+    corners: jsonb().$type<Corners>(),
+    /** How someone wants the studio picture. */
+    settings: jsonb().$type<StudioSettings>(),
+    /** What we noticed about the photo. */
+    checks: jsonb().$type<PhotoChecks>(),
+    /** The type of the original. It is kept for slabs only, to make the picture again. */
+    originalType: text(),
+    /** All files of this photo together. */
+    storedBytes: integer().notNull().default(0),
+  },
+  (table) => [
+    index('item_photos_item_id_index').on(table.itemId),
+    uniqueIndex('item_photos_one_per_side')
+      .on(table.itemId, table.kind)
+      .where(sql`${table.kind} in ('front', 'back') and ${table.rendering} > 0`),
+    oneOf('item_photos_kind_check', table.kind, PHOTO_KINDS),
+    oneOf('item_photos_status_check', table.status, PHOTO_STATES),
+  ],
 );
 
 /**

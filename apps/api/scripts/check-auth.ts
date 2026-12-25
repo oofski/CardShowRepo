@@ -5,9 +5,13 @@ import { deepStrictEqual } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 import { businessConfig, loadConfig } from '@app/config';
-import { createPool } from '@app/db';
+import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
-import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
+import {
+  createStubPayoutProvider,
+  createSupabaseAuth,
+  createSupabaseStorage,
+} from '@app/providers';
 import { z } from 'zod';
 
 import { buildApp } from '../src/app.ts';
@@ -77,6 +81,8 @@ const app = await buildApp({
   pool,
   auth,
   payouts: createStubPayoutProvider(),
+  storage: createSupabaseStorage({ ...config.storage, maxBytes: 0 }), // not used here
+  jobs: createJobSender(pool, () => {}),
 });
 const callMe = async (method: 'GET' | 'POST', token: string, body?: object) => {
   const headers = { authorization: `Bearer ${token}` };

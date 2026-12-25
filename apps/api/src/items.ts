@@ -4,6 +4,7 @@ import {
   certLookups,
   type Database,
   items,
+  type JobSender,
   sealedProducts,
   sellerAccounts,
   type Transaction,
@@ -22,9 +23,13 @@ import {
   type Visibility,
   visibilityDenial,
 } from '@app/domain';
+import type { PhotoStorage, ProviderUnavailableError } from '@app/providers';
 import { and, asc, eq, getTableColumns, inArray, ne, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import type { FastifyRequest } from 'fastify';
 
+import { accountOf } from './access.ts';
+import type { Membership } from './accounts.ts';
 import { writeAudit } from './audit.ts';
 import {
   type CardInput,
@@ -39,6 +44,7 @@ import {
   type SealedProductInput,
 } from './catalog.ts';
 import { HttpError, type Problem } from './errors.ts';
+import { itemsWithFront, loadPhotos, type PhotoView, removePhotoFiles } from './photos.ts';
 
 type Reader = Pick<Database, 'select'>;
 export type ItemRow = typeof items.$inferSelect;
@@ -292,6 +298,7 @@ export async function setVisibility(
     .for('update');
   const byId = new Map(rows.map((row) => [row.id, row]));
   let left = await countPublicationsLeft(tx, seller);
+  const fronts = await itemsWithFront(tx, itemIds);
 
   const result: BulkResult = { done: [], refused: [] };
   const changed: ItemRow[] = [];
@@ -305,7 +312,7 @@ export async function setVisibility(
       result.done.push(itemId);
       continue;
     }
-    const denial = visibilityDenial(factsOf(item, seller), visibility);
+    const denial = visibilityDenial(factsOf(item, seller, fronts.has(itemId)), visibility);
     const isNewlyPublished = item.visibility === 'private';
     if (denial !== undefined) result.refused.push({ itemId, reason: denial });
     else if (isNewlyPublished && left < 1) result.refused.push({ itemId, reason: 'plan_limit' });
@@ -339,12 +346,12 @@ export async function setVisibility(
   return result;
 }
 
-function factsOf(item: ItemRow, seller: Seller) {
+function factsOf(item: ItemRow, seller: Seller, hasFrontPhoto: boolean) {
   return {
     saleState: item.saleState,
     isIdentified: isIdentified(item),
     ships: item.ships,
-    hasFrontPhoto: false, // photos come in the next step of M2
+    hasFrontPhoto,
     sellerLevel: seller.ownerLevel,
   };
 }
@@ -385,7 +392,9 @@ export async function changeItem(
   };
   if (changesMore) {
     // Also when only the shipping changes: a listed item must keep what its visibility needs.
-    const denial = listingDenial(factsOf(updated, seller), updated.visibility);
+    const fronts = await itemsWithFront(tx, [itemId]);
+    const facts = factsOf(updated, seller, fronts.has(itemId));
+    const denial = listingDenial(facts, updated.visibility);
     if (denial !== undefined) throw denied(denial);
   }
   const isNewlyPublished = item.visibility === 'private' && updated.visibility !== 'private';
@@ -443,10 +452,16 @@ async function changedProduct(
 }
 
 /** Deletes an item that is not reserved or sold. */
-export async function deleteItem(tx: Transaction, userId: string, itemId: string): Promise<void> {
+export async function deleteItem(
+  tx: Transaction,
+  jobs: JobSender,
+  userId: string,
+  itemId: string,
+): Promise<void> {
   const [item] = await tx.select().from(items).where(eq(items.id, itemId)).for('update');
   if (item === undefined) throw noSuchItem();
   if (item.saleState !== 'available') throw denied('not_available');
+  await removePhotoFiles(tx, jobs, itemId);
   await tx.delete(items).where(eq(items.id, itemId));
   const { sellerId, cardId, sealedProductId, grader, certNumber, visibility } = item;
   await writeAudit(tx, {
@@ -462,13 +477,19 @@ export function noSuchItem(): HttpError {
   return new HttpError(404, 'not_found', 'There is no such item');
 }
 
-/** The seller that an item belongs to. The caller of the route checks who is asking. */
-export async function sellerIdOfItem(db: Reader, itemId: string): Promise<string | undefined> {
+/** For whom the caller works on this item. Someone else's item looks like one that does not exist. */
+export async function membershipForItem(
+  db: Reader,
+  req: FastifyRequest,
+  itemId: string,
+): Promise<Membership> {
   const [item] = await db
     .select({ sellerId: items.sellerId })
     .from(items)
     .where(eq(items.id, itemId));
-  return item?.sellerId;
+  const membership = accountOf(req).memberships.find((one) => one.sellerId === item?.sellerId);
+  if (membership === undefined) throw noSuchItem();
+  return membership;
 }
 
 const otherItems = alias(items, 'other_items');
@@ -549,6 +570,18 @@ export async function loadItem(db: Reader, itemId: string, showCost: boolean): P
   const [item] = await loadItems(db, eq(items.id, itemId), showCost, 1);
   if (item === undefined) throw noSuchItem();
   return item;
+}
+
+/** Adds the photos to items that were loaded. */
+export async function withPhotos(
+  db: Reader,
+  storage: PhotoStorage,
+  views: readonly ItemView[],
+  onUnavailable: (error: ProviderUnavailableError) => void,
+): Promise<(ItemView & { photos: PhotoView[] })[]> {
+  const itemIds = views.map((view) => view.id);
+  const photos = await loadPhotos(db, storage, itemIds, onUnavailable);
+  return views.map((view) => ({ ...view, photos: photos.get(view.id) ?? [] }));
 }
 
 export interface ItemFilter {

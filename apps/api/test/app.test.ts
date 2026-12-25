@@ -4,9 +4,13 @@ import { type AddressInfo, connect } from 'node:net';
 import { Writable } from 'node:stream';
 import { setTimeout } from 'node:timers/promises';
 
-import { createPool } from '@app/db';
+import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
-import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
+import {
+  createStubPayoutProvider,
+  createSupabaseAuth,
+  createSupabaseStorage,
+} from '@app/providers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -19,13 +23,16 @@ let isDatabaseReady: boolean;
 const reportError = vi.fn<(error: unknown, context: unknown) => void>();
 
 /** Nothing listens there. The tests in this file never need a database or a sign-in. */
+const pool = createPool(
+  { url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 },
+  { applicationName: 'test', onConnectionError: () => {} },
+);
 const outside = {
-  pool: createPool(
-    { url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 },
-    { applicationName: 'test', onConnectionError: () => {} },
-  ),
+  pool,
   auth: createSupabaseAuth({ url: 'http://127.0.0.1:1', publishableKey: '' }),
   payouts: createStubPayoutProvider(),
+  storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
+  jobs: createJobSender(pool, () => {}),
 };
 
 beforeEach(async () => {

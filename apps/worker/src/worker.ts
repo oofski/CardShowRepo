@@ -1,20 +1,22 @@
 import { businessConfig, type DatabaseConfig } from '@app/config';
-import { createPool, type QueueWorker, startQueueWorker } from '@app/db';
+import { createJobSender, createPool, type QueueWorker, startQueueWorker } from '@app/db';
 import type { ErrorContext, Logger } from '@app/observability';
-import type { GraderProvider } from '@app/providers';
+import type { GraderProvider, PhotoStorage } from '@app/providers';
 
 import { checkCerts } from './certs.ts';
+import { cleanPhotos, processPhoto, removePhotos } from './photos/process.ts';
 
 export interface WorkerDependencies {
   database: DatabaseConfig;
   logger: Logger;
   reportError: (error: unknown, context: ErrorContext) => void;
   graders: readonly GraderProvider[];
+  storage: PhotoStorage;
 }
 
 /** Connects to the queues and registers every job. */
 export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueWorker, 'stop'>> {
-  const { logger, graders } = deps;
+  const { logger, graders, storage } = deps;
   const worker = await startQueueWorker(deps.database, {
     onQueueError: (code) => logger.error({ code }, 'queue error'),
     onQueueWarning: (type) => logger.warn({ type }, 'queue warning'),
@@ -39,9 +41,18 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   );
   await worker.schedule('certs.check', '*/15 * * * *');
 
+  const jobs = createJobSender(pool, (code) => logger.error({ code }, 'queue error'));
+  await worker.handle('photos.process', ({ photoId }, signal) =>
+    processPhoto({ pool, storage, jobs }, photoId, signal),
+  );
+  await worker.handle('photos.remove', ({ photoIds }) => removePhotos(storage, photoIds));
+  await worker.handle('photos.clean', () => cleanPhotos({ pool, storage }));
+  await worker.schedule('photos.clean', '17 * * * *');
+
   return {
     stop: async (timeoutMs) => {
       await worker.stop(timeoutMs);
+      await jobs.stop();
       await pool.end();
     },
   };

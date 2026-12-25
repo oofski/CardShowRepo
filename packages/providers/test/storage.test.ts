@@ -9,7 +9,7 @@ import {
 } from '../src/index.ts';
 import { type FakeStorage, startFakeStorage } from '../src/testing/index.ts';
 
-const RULES = { bucket: 'photos', maxBytes: 1_000, contentTypes: ['image/jpeg', 'image/webp'] };
+const RULES = { maxBytes: 1_000 };
 let server: FakeStorage;
 let storage: PhotoStorage;
 beforeEach(async () => {
