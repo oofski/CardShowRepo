@@ -1,0 +1,346 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  booths,
+  type Database,
+  items,
+  publicBooths,
+  sellerAccounts,
+  shows,
+  type Transaction,
+  users,
+} from '@app/db';
+import {
+  boothAfter,
+  type BoothEvent,
+  type BoothState,
+  cleanTableNumber,
+  compareTables,
+  COUNTED_SALE_STATES,
+  tablesClash,
+  tablesIn,
+} from '@app/domain';
+import { and, asc, eq, getTableColumns, gt, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
+
+import type { LoadedAccount } from './accounts.ts';
+import { writeAudit } from './audit.ts';
+import { HttpError } from './errors.ts';
+import {
+  badField,
+  loadShow,
+  lockManagedShow,
+  lockShow,
+  publicShow,
+  withLocalDays,
+} from './shows.ts';
+
+type Reader = Pick<Database, 'select' | '$count'>;
+
+const canBeSold = () => inArray(items.saleState, [...COUNTED_SALE_STATES]);
+
+/**
+ * What is at a booth, for a query with items and publicBooths. The count of a booth and every list of its
+ * items use this, so that "132 items" never opens a page with 118. It counts nothing that is private.
+ */
+export function isAtBooth(): SQL | undefined {
+  return and(
+    eq(items.sellerId, publicBooths.sellerId),
+    ne(items.visibility, 'private'),
+    canBeSold(),
+    or(ne(items.visibility, 'next_show'), publicBooths.isNext),
+  );
+}
+
+const sellerView = { handle: users.handle, displayName: users.displayName };
+
+/** The public booths as everyone sees them, by table. */
+async function loadPublicBooths(db: Reader, where: SQL) {
+  const rows = await db
+    .select({
+      id: publicBooths.id,
+      showId: publicBooths.showId,
+      tableNumber: publicBooths.tableNumber,
+      isConfirmed: publicBooths.isConfirmed,
+      seller: sellerView,
+      itemCount: sql<number>`(select count(*)::int from ${items} where ${isAtBooth()})`,
+    })
+    .from(publicBooths)
+    .innerJoin(sellerAccounts, eq(sellerAccounts.id, publicBooths.sellerId))
+    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
+    .where(where);
+  return rows.sort(byTable);
+}
+
+function byTable(
+  a: { tableNumber: string | null; seller: { handle: string } },
+  b: typeof a,
+): number {
+  return (
+    compareTables(a.tableNumber, b.tableNumber) || (a.seller.handle < b.seller.handle ? -1 : 1)
+  );
+}
+
+/** None for a show that is over or cancelled. */
+export async function listBooths(db: Reader, showId: string) {
+  await loadShow(db, showId); // 404 for a show that does not exist
+  return loadPublicBooths(db, eq(publicBooths.showId, showId));
+}
+
+/** The same answer for every booth that is not public, so that nobody learns of an invitation. */
+export async function loadPublicBooth(db: Reader, boothId: string) {
+  const [booth] = await loadPublicBooths(db, eq(publicBooths.id, boothId));
+  if (booth === undefined) throw noSuchBooth();
+  return { ...booth, show: await loadShow(db, booth.showId) };
+}
+
+/** Booths as their seller sees them, the next show first. */
+async function loadSellerBooths(db: Reader, where: SQL | undefined) {
+  const rows = await db
+    .select({
+      id: booths.id,
+      status: booths.status,
+      tableNumber: booths.tableNumber,
+      show: publicShow,
+    })
+    .from(booths)
+    .innerJoin(shows, eq(shows.id, booths.showId))
+    .where(where)
+    .orderBy(asc(shows.startsAt), asc(shows.id));
+  return rows.map(({ show, ...booth }) => ({ ...booth, show: withLocalDays(show) }));
+}
+
+/** Everything at shows that are not over, with invitations and refusals. */
+export async function listSellerBooths(db: Reader, sellerId: string) {
+  const isWaiting = and(
+    eq(items.sellerId, sellerId),
+    eq(items.visibility, 'next_show'),
+    canBeSold(),
+  );
+  const hasShow = (await db.$count(publicBooths, eq(publicBooths.sellerId, sellerId))) > 0;
+  return {
+    booths: await loadSellerBooths(
+      db,
+      and(eq(booths.sellerId, sellerId), gt(shows.endsAt, sql`now()`)),
+    ),
+    itemsWithoutShow: hasShow ? 0 : await db.$count(items, isWaiting),
+  };
+}
+
+export async function loadSellerBooth(db: Reader, boothId: string) {
+  const [booth] = await loadSellerBooths(db, eq(booths.id, boothId));
+  if (booth === undefined) throw noSuchBooth();
+  return booth;
+}
+
+/** The booth of a seller at a show, or how it would begin. */
+type Booth = Pick<typeof booths.$inferSelect, 'id' | 'showId' | 'sellerId' | 'tableNumber'> & {
+  status: BoothState | 'none';
+};
+
+/** The caller has locked the show, so nothing changes between reading a booth and writing it. */
+async function findPlace(tx: Transaction, showId: string, sellerId: string): Promise<Booth> {
+  const [booth] = await tx
+    .select()
+    .from(booths)
+    .where(and(eq(booths.showId, showId), eq(booths.sellerId, sellerId)));
+  return booth ?? { id: randomUUID(), showId, sellerId, tableNumber: null, status: 'none' };
+}
+
+const DENIALS: Record<BoothState, [code: string, message: string]> = {
+  invited: ['not_accepted', 'The seller has not accepted the invitation yet'],
+  claimed: ['already_there', 'This seller is already at the show'],
+  confirmed: ['already_there', 'This seller is already at the show'],
+  refused: ['refused', 'The show has refused this booth'],
+};
+
+/** Every change of a booth goes through here. */
+async function save(
+  tx: Transaction,
+  actorId: string,
+  booth: Booth,
+  event: BoothEvent,
+  tableNumber = booth.tableNumber,
+): Promise<void> {
+  const { id, showId, sellerId } = booth;
+  const status = boothAfter(booth.status, event);
+  if (status === undefined) {
+    throw booth.status === 'none' ? noSuchBooth() : new HttpError(409, ...DENIALS[booth.status]);
+  }
+  if (status === booth.status && tableNumber === booth.tableNumber) return;
+  if (event === 'claimed' || event === 'table_claimed') {
+    await refuseTakenTable(tx, booth, tableNumber);
+  }
+  if (status === 'none') await tx.delete(booths).where(eq(booths.id, id));
+  else if (booth.status === 'none') {
+    await tx.insert(booths).values({ id, showId, sellerId, status, tableNumber });
+  } else await tx.update(booths).set({ status, tableNumber }).where(eq(booths.id, id));
+  await writeAudit(tx, {
+    actorId,
+    action: `booth.${event}`,
+    entity: 'booth',
+    entityId: id,
+    before: { showId, sellerId, status: booth.status, tableNumber: booth.tableNumber },
+    after: { status, tableNumber },
+  });
+}
+
+/** Two sellers can share a table, but only the show can say so. */
+async function refuseTakenTable(tx: Transaction, booth: Booth, tableNumber: string | null) {
+  const confirmed = await tx
+    .select({ tableNumber: publicBooths.tableNumber })
+    .from(publicBooths)
+    .where(
+      and(
+        eq(publicBooths.showId, booth.showId),
+        ne(publicBooths.sellerId, booth.sellerId),
+        publicBooths.isConfirmed,
+      ),
+    );
+  const wanted = tablesIn(tableNumber);
+  if (confirmed.some((other) => tablesClash(tablesIn(other.tableNumber), wanted))) {
+    throw new HttpError(409, 'table_taken', 'The show has given this table to another seller');
+  }
+}
+
+/** null = not known yet, and undefined = the request does not say. */
+function readTable<T extends null | undefined>(typed: string | T): string | T {
+  if (typeof typed !== 'string') return typed;
+  const tableNumber = cleanTableNumber(typed);
+  if (tableNumber === undefined) throw badField('/tableNumber', 'not_a_table');
+  return tableNumber;
+}
+
+/** The seller says that they are at a show. */
+export async function claimBooth(
+  tx: Transaction,
+  actorId: string,
+  { showId, sellerId, tableNumber }: { showId: string; sellerId: string; tableNumber?: TableInput },
+): Promise<string> {
+  await lockShow(tx, showId);
+  const booth = await findPlace(tx, showId, sellerId);
+  await save(tx, actorId, booth, 'claimed', readTable(tableNumber));
+  return booth.id;
+}
+type TableInput = string | null | undefined;
+
+export async function claimTable(
+  tx: Transaction,
+  account: LoadedAccount,
+  boothId: string,
+  typed: string | null,
+): Promise<void> {
+  const booth = await lockOwnBooth(tx, account, boothId);
+  const tableNumber = readTable(typed);
+  if (tableNumber === booth.tableNumber) return; // a confirmed table stays confirmed
+  await save(tx, account.id, booth, 'table_claimed', tableNumber);
+}
+
+/** The seller accepts an invitation, or leaves the show. Leaving also declines an invitation. */
+export async function answerShow(
+  tx: Transaction,
+  account: LoadedAccount,
+  boothId: string,
+  event: 'accepted' | 'left',
+): Promise<void> {
+  await save(tx, account.id, await lockOwnBooth(tx, account, boothId), event);
+}
+
+/** A booth of a seller that the caller works for. Someone else's looks like one that does not exist. */
+async function lockOwnBooth(
+  tx: Transaction,
+  account: LoadedAccount,
+  boothId: string,
+): Promise<Booth> {
+  const find = () => tx.select().from(booths).where(eq(booths.id, boothId));
+  const [place] = await find();
+  if (place === undefined) throw noSuchBooth();
+  if (!account.memberships.some((one) => one.sellerId === place.sellerId)) throw noSuchBooth();
+  await lockShow(tx, place.showId);
+  const [booth] = await find(); // again, because it can have changed while we waited
+  if (booth === undefined) throw noSuchBooth();
+  return booth;
+}
+
+/** The show names a seller. Nobody sees it before the seller accepts. */
+export async function inviteSeller(
+  tx: Transaction,
+  account: LoadedAccount,
+  showId: string,
+  { sellerHandle, tableNumber }: { sellerHandle: string; tableNumber?: TableInput },
+): Promise<string> {
+  await lockManagedShow(tx, account, showId);
+  const [seller] = await tx
+    .select({ id: sellerAccounts.id })
+    .from(sellerAccounts)
+    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
+    .where(and(eq(users.handle, sellerHandle), eq(users.status, 'active')));
+  // One answer for an unknown handle, someone who does not sell and someone who is suspended.
+  if (seller === undefined) throw new HttpError(404, 'not_found', 'There is no such seller');
+  const booth = await findPlace(tx, showId, seller.id);
+  await save(tx, account.id, booth, 'invited', readTable(tableNumber));
+  return booth.id;
+}
+
+export interface BoothDecision {
+  decision?: 'confirm' | 'refuse' | undefined;
+  tableNumber?: TableInput;
+}
+
+/** The show confirms or refuses a booth, or gives it a table. */
+export async function decideBooth(
+  tx: Transaction,
+  account: LoadedAccount,
+  { showId, boothId }: { showId: string; boothId: string },
+  { decision, tableNumber }: BoothDecision,
+): Promise<void> {
+  await lockManagedShow(tx, account, showId);
+  const [booth] = await tx
+    .select(getTableColumns(booths))
+    .from(booths)
+    .innerJoin(sellerAccounts, eq(sellerAccounts.id, booths.sellerId))
+    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
+    .where(and(eq(booths.id, boothId), onRoster(showId)));
+  if (booth === undefined) throw noSuchBooth();
+  const events = { confirm: 'confirmed', refuse: 'refused' } as const;
+  const event = decision === undefined ? 'table_assigned' : events[decision];
+  await save(tx, account.id, booth, event, readTable(tableNumber));
+}
+
+/** A suspended seller is gone here too, as if they had left. Nobody is told why. */
+const onRoster = (showId: string) => and(eq(booths.showId, showId), eq(users.status, 'active'));
+
+/** All booths for those who run the show, in every state. The caller has checked that they do. */
+export async function loadRoster(db: Reader, showId: string) {
+  const rows = await db
+    .select({
+      id: booths.id,
+      status: booths.status,
+      tableNumber: booths.tableNumber,
+      seller: sellerView,
+    })
+    .from(booths)
+    .innerJoin(sellerAccounts, eq(sellerAccounts.id, booths.sellerId))
+    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
+    .where(onRoster(showId));
+  const places = rows
+    .filter((row) => row.status !== 'refused')
+    .map((row) => ({ id: row.id, tables: tablesIn(row.tableNumber) }));
+  const shared = new Set(
+    places
+      .filter((one) =>
+        places.some((other) => other.id !== one.id && tablesClash(one.tables, other.tables)),
+      )
+      .map((one) => one.id),
+  );
+  return rows.sort(byTable).map((row) => ({ ...row, sharesTable: shared.has(row.id) }));
+}
+
+export async function loadRosterBooth(db: Reader, showId: string, boothId: string) {
+  const booth = (await loadRoster(db, showId)).find((one) => one.id === boothId);
+  if (booth === undefined) throw noSuchBooth();
+  return booth;
+}
+
+function noSuchBooth(): HttpError {
+  return new HttpError(404, 'not_found', 'There is no such booth');
+}

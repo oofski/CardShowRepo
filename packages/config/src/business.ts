@@ -62,6 +62,10 @@ export const businessConfigSchema = z.strictObject({
     importRows: z.int().positive(),
     importBytes: z.int().positive(),
   }),
+  shows: z.strictObject({
+    /** More is probably a mistake: a show that comes every month is a show of its own each time. */
+    maxDays: z.int().positive(),
+  }),
 });
 
 export type BusinessConfig = z.infer<typeof businessConfigSchema>;
@@ -108,4 +112,5 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   },
   // Uploads are unlimited (LIST-1). These only keep one request short; a seller can send many.
   inventory: { bulkItems: 500, importRows: 5_000, importBytes: 2 * 1024 * 1024 },
+  shows: { maxDays: 14 },
 });
