@@ -1,6 +1,6 @@
 import { auditLog, cards, items, sellerAccounts } from '@app/db';
-import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { and, eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
@@ -441,6 +441,36 @@ describe('importing an inventory', () => {
       return Promise.race([sent, waited]);
     });
     expect(answer).toBe(200);
+  });
+
+  it('does not read the whole catalog for each row, also when it was tiny a moment ago', async () => {
+    const small = await startTestApi(inject('databaseServerUrl'));
+    const owner = await small.addPerson();
+    await small.addSeller(owner);
+    const add = async (cardNumber: string) => {
+      const card = { sport: 'golf', brand: 'Topps', year: '2024', setName: 'Tiny', cardNumber };
+      const body = { card: { ...card, player: 'P' } };
+      expect((await small.call(owner, 'POST', '/v1/items', body)).statusCode).toBe(201);
+    };
+    // Statistics of a tiny table, and then enough items for Postgres to remember how it looks for a card.
+    await add('1');
+    await small.db.execute(sql`analyze app.cards`);
+    for (let number = 2; number < 12; number += 1) await add(String(number));
+    const lines = Array.from({ length: 1_500 }, (_, n) => `Golf,Topps,2024,Large,${n},P`);
+    const file = ['Sport,Brand,Year,Set,Card #,Player', ...lines].join('\n');
+    expect((await small.call(owner, 'POST', '/v1/items/import', file)).statusCode).toBe(200);
+    const read = await vi.waitFor(
+      async () => {
+        const { rows } = await small.db.execute<{ added: string; read: string }>(sql`
+          select sum(n_tup_ins) as added, sum(seq_tup_read) as read
+          from pg_stat_user_tables where schemaname = 'app' and relname = 'cards'`);
+        if (Number(rows[0]?.added) < 1_500) throw new Error('Not counted yet');
+        return Number(rows[0]?.read);
+      },
+      { timeout: 15_000, interval: 300 },
+    );
+    expect(read).toBeLessThan(100_000); // and not 1,500 x 1,500
+    await small.close();
   });
 
   it('refuses what is not CSV, and what is too large', async () => {

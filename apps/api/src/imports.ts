@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { businessConfig } from '@app/config';
 import { cards, itemImports, type Transaction } from '@app/db';
 import { cardIdentityKey, isSamePlayer, type Sport } from '@app/domain';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { writeAudit } from './audit.ts';
 import {
@@ -86,6 +86,9 @@ export async function importItems(
 
   // Two clicks on the button must not double the inventory.
   await lockSeller(tx, sellerId);
+  // For each item Postgres checks that its card exists, and it can remember how from a moment when there were
+  // hardly any cards. Then it reads the whole table for each row of a large file. This makes it look again.
+  await tx.execute(sql`set local plan_cache_mode = force_custom_plan`);
   const fileHash = createHash('sha256').update(file).digest('hex');
   const isSameFile = and(eq(itemImports.sellerId, sellerId), eq(itemImports.fileHash, fileHash));
   if (!repeat && (await tx.$count(itemImports, isSameFile)) > 0) {

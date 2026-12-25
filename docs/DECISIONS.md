@@ -151,7 +151,7 @@ CAT-3 names brand, year, set, number, variation and parallel. 2026 Topps #AK-1 i
 - Spelling does not matter: capitals, accents, dashes, plurals, and a set name that repeats the year and brand. Words such as "Wave" in the name of a parallel always do. The rule is `cardIdentityKey` in `packages/domain`. A change to it needs a migration.
 - We never guess. When a number exists with another player, the seller is asked. A grade with a word that we do not know is refused, because "AUTHENTIC AUTO 10" is not a 10.
 - What a seller types in, card or box, is only for that seller. As long as it was never published, nobody can find out by trying whether someone else has it. It moves to the catalog for everyone with the first item that is published. If the catalog has another player, or a box with another name, under the number by then, the seller is asked.
-- What no item uses any more is forgotten, so a mistake does not keep a number taken.
+- What no item uses any more is forgotten, so a mistake does not keep a number taken. A large import that meets such cards of the catalog holds up publishing for about a second.
 - A known limit: once a typed card or box was published, anyone who types its number with another player or name can notice that someone still has it, also in a private inventory. Not who.
 - A seller can correct what they typed in, until someone else uses it. After that only a person with access to the database can. M6 should give admins a page for it.
 - A checklist that an admin imports always gets the number. A card that a seller had typed in with another player stays next to it, because maybe the number was wrong and not the name.
