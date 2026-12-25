@@ -4,7 +4,7 @@ export interface Change {
   /** null = the system. */
   actorId: string | null;
   action: string;
-  entity: 'user' | 'seller_account' | 'item';
+  entity: 'user' | 'seller_account' | 'item' | 'show' | 'booth';
   entityId: string;
   /** Only the fields that changed. No contact details, addresses or message texts. */
   before?: Record<string, unknown>;

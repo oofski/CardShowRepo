@@ -10,6 +10,7 @@ export {
   ownedSellerId,
   type SellerRole,
 } from './access.ts';
+export { BOOTH_STATES, type BoothState } from './booths.ts';
 export {
   type CardIdentity,
   cardIdentityKey,

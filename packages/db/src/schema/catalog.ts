@@ -1,6 +1,6 @@
 import { BOX_TYPES, SPORTS } from '@app/domain';
 import { sql } from 'drizzle-orm';
-import { check, index, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 import { sellerAccounts, users } from './accounts.ts';
 import { appSchema } from './app-schema.ts';
@@ -40,6 +40,10 @@ export const cards = appSchema.table(
     variation: text().notNull(),
     parallel: text().notNull(),
     player: text().notNull(),
+    // As the maker or its list says. null = nobody has said. Not part of the identity.
+    /** Signed by hand: on the card, on a sticker or as a cut. Not a printed signature. */
+    isAutograph: boolean(),
+    isRookie: boolean(),
     /** The code in small print on the back of Topps cards. A hint for variations, never a key (CAT-4). */
     makerCode: text(),
     source: source(),
