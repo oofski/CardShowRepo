@@ -1,8 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { businessConfig } from '@app/config';
+import { createSupabaseAuth } from '@app/providers';
+import { fastify } from 'fastify';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
+import { requireAccess } from '../src/access.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
@@ -169,6 +172,13 @@ it('lists every operation of the API', () => {
   );
   const outsideV1 = ['GET /health', 'GET /ready'];
   expect(operations.sort()).toEqual([...Object.keys(ROUTES), ...outsideV1].sort());
+});
+
+it('refuses to start with a route that does not say who may use it', () => {
+  const app = fastify();
+  const auth = createSupabaseAuth({ url: api.auth.url, publishableKey: '' });
+  requireAccess(app, { auth, loadAccount: async () => undefined });
+  expect(() => app.get('/open', async () => 'hello')).toThrow('GET /open does not say who');
 });
 
 describe.each(Object.entries(ROUTES))('%s', (operation, route) => {

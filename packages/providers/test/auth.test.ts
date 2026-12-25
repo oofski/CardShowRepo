@@ -113,6 +113,14 @@ describe('verifyToken', () => {
     );
   });
 
+  it('refuses an algorithm that we have not chosen, even with a key of the provider', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('ES384', { extractable: true });
+    server.keys.push({ ...(await exportJWK(publicKey)), kid: 'key-2', alg: 'ES384', use: 'sig' });
+    const claims = server.claimsFor(server.addUser());
+    const token = await server.sign(claims, { alg: 'ES384', kid: 'key-2' }, privateKey);
+    expect(await outcome(auth.verifyToken(token))).toBe('invalid');
+  });
+
   it.each(['down', 'error', 'html'] as const)(
     'does not blame the caller when the provider is %s, and recovers at once',
     async (mode) => {
