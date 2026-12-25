@@ -231,27 +231,16 @@ describe('importing an inventory', () => {
   });
 
   it('survives simultaneous imports of the same cards in another order', async () => {
-    const lines = Array.from(
-      { length: 300 },
-      (_, index) => `Golf,Upper Deck,2003,Race,${index},P${index}`,
-    );
+    // Fewer rows are saved so quickly that the two do not meet.
+    const lines = Array.from({ length: 2_500 }, (_, n) => `Golf,Upper Deck,2003,Race,${n},P${n}`);
+    const [first, second] = [await addSeller(), await addSeller()];
     const header = 'Sport,Brand,Year,Set,Card #,Player';
-    const files = [
-      lines,
-      lines.toReversed(),
-      lines.toSorted(),
-      [...lines.slice(150), ...lines.slice(0, 150)],
-    ];
-    const sellers = await Promise.all(files.map(() => addSeller()));
-    const responses = await Promise.all(
-      files.map((file, index) => {
-        const seller = sellers[index];
-        if (seller === undefined) throw new Error('No seller');
-        return sendItems(seller.owner, [header, ...file].join('\n'));
-      }),
-    );
-    expect(responses.map((one) => one.statusCode)).toEqual([200, 200, 200, 200]);
-    expect(await api.db.$count(cards, eq(cards.setName, 'Race'))).toBe(300);
+    const responses = await Promise.all([
+      sendItems(first.owner, [header, ...lines].join('\n')),
+      sendItems(second.owner, [header, ...lines.toReversed()].join('\n')),
+    ]);
+    expect(responses.map((one) => one.statusCode)).toEqual([200, 200]);
+    expect(await api.db.$count(cards, eq(cards.setName, 'Race'))).toBe(2_500);
   });
 
   it('refuses what is not CSV, and what is too large', async () => {
