@@ -2,8 +2,8 @@
 
 | Milestone | State |
 | --- | --- |
-| M0 Foundation | Built and reviewed. CI has not run on GitHub yet, so not passed |
-| M1 Accounts | Built and reviewed. CI has not run on GitHub yet, so not passed |
+| M0 Foundation | Passed. [Pull request 1](https://github.com/oofski/CardShowRepo/pull/1) waits to be merged |
+| M1 Accounts | Passed. [Pull request 2](https://github.com/oofski/CardShowRepo/pull/2) waits to be merged, after 1 |
 | M2 to M9 | Not started |
 
 ## M0 Foundation (2026-12-25)
@@ -16,7 +16,7 @@
 
 **Review:** four independent reviewers reported 29 problems. All were fixed except one that the second check refuted (`APP_ENV=local` with a remote database is allowed on purpose).
 
-**Not verified:** the workflow has never run on GitHub, because the repository does not exist yet. macOS, Windows, a real Supabase project and a real Sentry project are untested.
+**Not verified:** macOS, Windows, a real Supabase project and a real Sentry project are untested.
 
 **Open questions:** Q3 to Q16 in [DECISIONS.md](DECISIONS.md). None blocks M1.
 
