@@ -23,6 +23,19 @@ Q1 and Q2 are answered: see D8 and D9.
 | Q21 | What happens to a slab whose number the grader has withdrawn, for example after a theft? | It is flagged for the seller. Nothing is blocked. Nobody sees this before lookups work (Q3) |
 | Q22 | Some slabs have a second grade for the autograph (PSA 9, auto 10). Should buyers see it and bid on it? | It is not stored. The grade is that of the card |
 
+### Needed before a pilot at a show (M3)
+
+| # | Question | Until answered |
+| --- | --- | --- |
+| Q27 | Who may create a show, and who may put a seller at a table? The PRD only says that an organizer sets up a show and assigns booths. If anyone could create one, fake shows would appear. If only organizers could place sellers, no booth would exist until one uses the app | Admins create shows and can name an organizer for each. Sellers add themselves and their table, marked "not confirmed" until the show confirms it. A seller whom the show adds has to accept first |
+| Q28 | May everyone see table numbers before the show begins? The National publishes them. CardShow hides them until the show, which helps against theft | Yes, as soon as the seller has a booth |
+| Q29 | The prototype has "Booth 14 · Ships · Next show" on one item. May an item for the next show also be sold online? | No. Only live items are sold online, after the photo and the payout check (D15) |
+| Q30 | What should "Recommended" put first? | With words: the best match. Then what someone can buy now, and what was listed last (D20) |
+| Q31 | Which cards does the filter "Rookies" show? Beckett only counts the base card. Topps marks every card of a rookie in its lists | Every card that the maker or its list marks, also parallels and inserts. Not the first Bowman cards |
+| Q32 | Someone had a card signed later, and a grader confirmed the signature. Is it under "Autographs"? | No. That belongs to one copy and not to the card, and would need a field of its own |
+| Q33 | Should cards have a team? CollX and the lists of Topps have it. Without it "yankees judge" finds nothing | Not stored. Recommended soon after the pilot |
+| Q34 | The prototype says "Verified seller". What may buyers read about the checks of a seller? | Only whether an item ships, which needs the payout check |
+
 ### Needed before M4 (offers and sales)
 
 | # | Question | Until answered |
@@ -70,6 +83,10 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M2 | What a seller typed in must not show others what they own (D14) | `seller_id` on `cards` and `sealed_products` |
 | M2 | A file that is sent twice must not double an inventory | An `item_imports` table |
 | M2 | Ground rule 4 wants a currency code with every amount. No table has one | `currency` on tables with money, `USD` only |
+| M3 | A list of everything that is for sale has to be fast, and must never contain a private item (D20) | A `listings` table, `search_words` on cards and boxes, and `first_listed_at` on items |
+| M3 | The prototype has filters for autographs and rookies, but nothing stores them | `is_autograph` and `is_rookie` on `cards` |
+| M3 | A show has other hours each day, and moves or is cancelled. Times in UTC need the time zone of the show (D22) | City, region, time zone, days, website, cancellation and version on `shows` |
+| M3 | A seller can say that they are at a show before the show confirms it (Q27) | `status` and `show_agrees` on `booths` |
 | M4 | An accepted online offer is charged like a bid, but only `bids` stores a payment method | `offers.payment_method_ref` |
 | M4 | The fee depends on the shipping amount when the buyer pays it (section 7), but it is not stored | `shipping_cents` on `offers` and `sales` |
 | M4 | DEAL-3 lets buyers appear anonymous in the sales feed, but only `bids` stores that choice | `is_anonymous` on `offers` and `sales` |
@@ -213,3 +230,38 @@ Excel files are refused with advice, because the libraries that read them have k
 | 2.5 seconds, and 0.3 seconds after dragging a corner | About 1 to 2 seconds for a side, and the worker does two at a time. New corners take 2 to 3 seconds on the server, so the app has to draw the first preview itself (M8) |
 
 **Before launch:** try about 50 real photos for each grader, also stacks, sleeves and showcases. Everything here was measured on generated photos.
+
+### D20. Search (2026-12-25)
+
+Three designs were built and measured on 100,000 listings among 500,000 items. We took the one with a table of its own.
+
+- **`listings` has a row for each item that everyone may see.** Triggers in the migration keep it right, whoever changes an item or a card. A private item is never in it. Each page also checks the real item again, so a mistake in a trigger could not show a private one.
+- **Not copied on purpose:** whether a seller is suspended, their level, and which show is their next one. Every search checks these, so a change works at once and needs no locks.
+- **Lock order for M4 to M6:** item, then card or box, then listings. The triggers do the last two.
+- **The page is found in two steps.** First along the index of the order, for a limited number of rows. When that does not fill the page, all matches come from the text index. The plain query was up to 20 times slower for harmless words such as "panini bowman".
+- **The words are made in TypeScript** (`packages/domain/src/search-words.ts`) and stored with the card. A change of the rules needs a migration that writes them again.
+- **Every word has to match, and none is left out quietly.** Capitals, accents, dashes and `#` do not matter. "psa 10" is a grade, "us175" a card number, "/99" a print run. 120 searches that collectors really type are a test.
+- **A typing mistake is corrected only when nothing was found**, only with words that public listings have, and the answer says so. Never a number.
+- **No Postgres extension.** AGENTS.md section 4 names `pg_trgm`. Whole words, unfinished last words and our own correction did the same without it.
+- **"Newest" is the first time that an item was published.** Taking it down and up again does not bring it to the top.
+- With words, the listing with the fewest words that nobody asked for comes first: "gold refractor" gives Gold Refractor before Gold Wave Refractor.
+- Measure again before 500,000 listings.
+
+### D21. What everyone sees of an item (2026-12-25)
+
+- Never: cost, private items or how many there are, the id of the seller or owner, contact details, the plan, a flag such as `duplicate_cert`, when it was added, or the photo before it was straightened. A test puts values that are easy to find into every other column and searches all public answers for them.
+- A seller is their handle and display name. A suspended seller, a private item and an unknown one look the same.
+- **A teaser never tells its price**, nor that it has one: it says "Coming soon", as in the prototype. A price filter and the order by price treat it like "Ask me". The prototype itself gives the price away in five places, for example in the order. Do not copy that in M8.
+- "Ships" is only true for a live item whose seller has passed the payout check now.
+- The certificate number is on the page of one item only. A list would hand out thousands of real numbers for fakes.
+- How long an item has been listed is not shown, because buyers would use it to push the price down. The mark for the next page contains the time, for anyone who looks for it.
+
+### D22. Shows and booths (2026-12-25)
+
+- **Local time goes in, UTC is stored**, with an IANA zone such as America/Chicago. Only Node calculates with zones, because Postgres knows other names. Times that do not exist or exist twice when the clock changes are refused.
+- **A booth is invited, claimed, confirmed or refused.** Everyone sees claimed and confirmed ones. The view `public_booths` is the only place that decides it.
+- **When a show moves to other days, it asks its sellers again.** Nobody is announced for a day that they did not agree to.
+- A confirmed table cannot be claimed by someone else. Only the show can put two sellers at one table. "214-216" is three tables.
+- **Which show is the next one is worked out when someone looks.** No job changes items. It is the first one of the seller that is not over. When two overlap, the item is at both, and the app has to say "ask the seller". Without a show the item says "date not known yet".
+- A show that is cancelled or over cannot be changed, also not by an admin. Shows are never deleted, because sales will point to them.
+- An organizer has rights for one show. They see no private items, costs or contact details.

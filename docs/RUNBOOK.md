@@ -57,6 +57,17 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 - Where a card has several players in rows of their own, one yes is enough. A no counts only when all of its rows say no.
 - The warnings `maybe_autograph` and `maybe_rookie` name rows where only the name of the insert, variation or parallel sounds like one. Nothing is set for them. Look them up and fill in the column.
 
+## Shows
+
+- **Add a show:** an admin calls `POST /v1/shows` with its time zone and local hours. `organizerHandle` names someone who can run this show and no other.
+- **A country changes its rules for the clock:** save the future shows there again with `PATCH /v1/shows/<id>` and the same days. The stored moments come from the old rules.
+- **Two sellers say that they have the same table:** the roster of the show marks both. The organizer confirms one.
+
+## Search
+
+- **An item does not show in the search, but it should:** compare it with `app.listings`. A trigger writes that table with each change of the item. To write one again: `select app.save_listings(array['<item id>']::uuid[])`.
+- **After a change of the rules for words** (`packages/domain/src/search-words.ts`), a migration has to write the words of all cards and boxes again.
+
 ## Accounts
 
 - **Make someone an admin:** they sign up first. Then a person runs this on the database. There is no other way on purpose.
