@@ -1,0 +1,45 @@
+{
+  "name": "card-show-marketplace",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run db:check && npm run openapi:check && npm test",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "db:generate": "npm run generate --workspace @app/db --",
+    "db:check": "npm run check --workspace @app/db",
+    "db:migrate": "node --env-file-if-exists=.env packages/db/scripts/migrate.ts",
+    "openapi": "node apps/api/scripts/openapi.ts",
+    "openapi:check": "node apps/api/scripts/openapi.ts --check"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
+    }
+  },
+  "engines": {
+    "node": ">=26.15.1 <27"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false
+  }
+}

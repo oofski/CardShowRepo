@@ -1,0 +1,23 @@
+# Local development only. The same Postgres major version as Supabase.
+name: card-show-marketplace
+services:
+  postgres:
+    image: postgres:17.12
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: app
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-54329}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -h matters: while it sets up a new volume, the image runs a temporary server on the socket only.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'app']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
+      start_interval: 500ms
+volumes:
+  pgdata:

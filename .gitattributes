@@ -1,0 +1,2 @@
+# The same line endings everywhere. Git for Windows would otherwise change them.
+* text=auto eol=lf

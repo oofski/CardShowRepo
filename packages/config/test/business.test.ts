@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+
+import { businessConfig, businessConfigSchema } from '../src/index.ts';
+
+function withChange(change: (draft: typeof businessConfig) => void): unknown {
+  const draft = structuredClone(businessConfig);
+  change(draft);
+  return draft;
+}
+
+describe('business config', () => {
+  it.each([
+    ['a fractional cent', withChange((c) => (c.processing.fixedCents = 30.5))],
+    ['a negative price', withChange((c) => (c.plans.seller.monthlyPriceCents = -1))],
+    ['a rate written as a fraction', withChange((c) => (c.plans.free.appFeeBps = 0.04))],
+    ['a rate over 100%', withChange((c) => (c.processing.rateBps = 10_001))],
+    ['a window of zero', withChange((c) => (c.windows.bidMinutes = 0))],
+    ['an unknown key', { ...businessConfig, surcharge: 1 }],
+  ])('rejects %s', (_name, value) => {
+    expect(businessConfigSchema.safeParse(value).success).toBe(false);
+  });
+
+  it('charges no app fee on any paid plan', () => {
+    const { free, ...paid } = businessConfig.plans;
+    expect(free.appFeeBps).toBeGreaterThan(0);
+    expect(Object.values(paid).map((plan) => plan.appFeeBps)).toEqual([0, 0, 0]);
+  });
+});

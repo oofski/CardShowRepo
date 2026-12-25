@@ -1,0 +1,45 @@
+# Card Show Marketplace
+
+A marketplace for sports card singles and sealed wax, at card shows and online. The product name is still open.
+
+- What we build: [docs/PRD.md](docs/PRD.md)
+- How we build it, for people and AI agents: [AGENTS.md](AGENTS.md)
+- Where we are: [docs/PROGRESS.md](docs/PROGRESS.md)
+- Decisions and open questions: [docs/DECISIONS.md](docs/DECISIONS.md)
+- Running it: [docs/RUNBOOK.md](docs/RUNBOOK.md)
+
+## Start
+
+You need [Node 26](https://nodejs.org) and [Docker](https://docs.docker.com/get-started/get-docker/), running. Then:
+
+```bash
+npm run dev
+```
+
+This installs the packages, starts Postgres, migrates it, and runs the API and the worker. Both restart when you save a file. The API documentation is at <http://127.0.0.1:3000/documentation>. Ctrl-C stops the services; Postgres keeps running so the next start is quick.
+
+It has been run on Linux only. macOS and Windows are untested.
+
+## Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Everything CI checks except the fresh-clone run. Needs Postgres running |
+| `npm test` | Tests only |
+| `npm run format` | Formats the code |
+| `npm run db:generate -- --name <name>` | Writes a migration after a change in `packages/db/src/schema` |
+| `npm run openapi` | Updates `apps/api/openapi.json` after a change to a route |
+
+## Layout
+
+| Folder | Contents |
+| --- | --- |
+| `apps/api` | HTTP routes |
+| `apps/worker` | Background jobs |
+| `packages/domain` | Pure business rules: fees and state machines |
+| `packages/db` | Schema, migrations, connection pool, job queues |
+| `packages/providers` | Interfaces and adapters for payments, graders and comps |
+| `packages/config` | `env.ts`: settings per environment. `business.ts`: fees, limits, expiry windows, plan prices |
+| `packages/observability` | Logs, error reports, clean exit |
+
+Node runs the TypeScript files directly, so there is no build step. Import with the real extension: `./file.ts`.
