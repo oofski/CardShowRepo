@@ -20,11 +20,12 @@ import {
   tablesClash,
   tablesIn,
 } from '@app/domain';
-import { and, asc, eq, getTableColumns, gt, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gt, inArray, ne, type SQL, sql } from 'drizzle-orm';
 
 import type { LoadedAccount } from './accounts.ts';
 import { writeAudit } from './audit.ts';
 import { HttpError } from './errors.ts';
+import { isAtBooth } from './listings.ts';
 import {
   badField,
   loadShow,
@@ -38,19 +39,6 @@ type Reader = Pick<Database, 'select' | '$count'>;
 
 const canBeSold = () => inArray(items.saleState, [...COUNTED_SALE_STATES]);
 
-/**
- * What is at a booth, for a query with items and publicBooths. The count of a booth and every list of its
- * items use this, so that "132 items" never opens a page with 118. It counts nothing that is private.
- */
-export function isAtBooth(): SQL | undefined {
-  return and(
-    eq(items.sellerId, publicBooths.sellerId),
-    ne(items.visibility, 'private'),
-    canBeSold(),
-    or(ne(items.visibility, 'next_show'), publicBooths.isNext),
-  );
-}
-
 const sellerView = { handle: users.handle, displayName: users.displayName };
 
 /** The public booths as everyone sees them, by table. */
@@ -62,7 +50,7 @@ async function loadPublicBooths(db: Reader, where: SQL) {
       tableNumber: publicBooths.tableNumber,
       isConfirmed: publicBooths.isConfirmed,
       seller: sellerView,
-      itemCount: sql<number>`(select count(*)::int from ${items} where ${isAtBooth()})`,
+      itemCount: sql<number>`(select count(*)::int from app.listings as listing where ${isAtBooth})`,
     })
     .from(publicBooths)
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, publicBooths.sellerId))

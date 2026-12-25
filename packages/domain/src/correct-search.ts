@@ -1,5 +1,8 @@
 import { readWord, type Search } from './read-search.ts';
 
+/** Each is compared with every word there is, and nothing else runs meanwhile. */
+const MOST_CORRECTED = 4;
+
 /**
  * Corrects typing mistakes, but only in words that nobody has: Jokić and Jović are both real. A word that
  * was corrected has correctedTo, and the page has to say so: "Nothing for otani. Showing ohtani".
@@ -8,10 +11,13 @@ import { readWord, type Search } from './read-search.ts';
  * the search. With the words of a private item, a correction would tell that someone has it (LIST-2).
  */
 export function correctSearch(search: Search, words: readonly string[]): Search {
+  let corrected = 0;
   const needs = search.needs.map((need) => {
     const { anyOf, word, start } = need;
     if (word === undefined || words.includes(word)) return need;
     if (start !== undefined && words.some((one) => one.startsWith(start))) return need;
+    if (corrected === MOST_CORRECTED) return need;
+    corrected += 1;
     const close = closeWords(word, words);
     if (close.length === 0) return need;
     // As if someone had typed them: rookie asks for a field.

@@ -3,12 +3,13 @@ import { type Database, itemPhotos, items, type JobSender, type Transaction } fr
 import {
   checkSide,
   type Corners,
+  PHOTO_KINDS,
   photoKeys,
   type PhotoKind,
   type StudioSettings,
 } from '@app/domain';
 import { type PhotoStorage, ProviderUnavailableError } from '@app/providers';
-import { and, asc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, ne } from 'drizzle-orm';
 
 import { writeAudit } from './audit.ts';
 import { HttpError } from './errors.ts';
@@ -251,9 +252,45 @@ export async function loadPhotos(
   }));
 }
 
+export interface PublicPhoto {
+  itemId: string;
+  kind: PhotoKind;
+  large: string;
+  thumbnail: string;
+}
+
+/**
+ * The finished photos of published items, as everyone sees them: the front, the back, and then the others.
+ * None when the storage does not answer.
+ */
+export async function loadPublicPhotos(
+  db: Reader,
+  storage: PhotoStorage,
+  { itemIds, kinds = PHOTO_KINDS }: { itemIds: readonly string[]; kinds?: readonly PhotoKind[] },
+  onUnavailable: (error: ProviderUnavailableError) => void,
+): Promise<PublicPhoto[]> {
+  if (itemIds.length === 0) return [];
+  const { id, itemId, kind, rendering } = itemPhotos;
+  const rows = await db
+    .select({ id, itemId, kind, rendering })
+    .from(itemPhotos)
+    .where(and(inArray(itemId, [...itemIds]), inArray(kind, [...kinds]), gt(rendering, 0)))
+    .orderBy(asc(itemPhotos.createdAt), asc(id));
+  // Without its type nobody asks for the original. It shows what is around the slab, such as a home.
+  const photos = rows.map((row) => ({ ...row, originalType: null }));
+  const links = await makeLinks(storage, photos, onUnavailable);
+  return photos
+    .flatMap((photo) => {
+      const { large, thumbnail } = links.get(photo.id) ?? {};
+      if (large === undefined || thumbnail === undefined) return [];
+      return [{ itemId: photo.itemId, kind: photo.kind, large, thumbnail }];
+    })
+    .sort((a, b) => PHOTO_KINDS.indexOf(a.kind) - PHOTO_KINDS.indexOf(b.kind));
+}
+
 async function makeLinks(
   storage: PhotoStorage,
-  photos: readonly PhotoRow[],
+  photos: readonly Pick<PhotoRow, 'id' | 'rendering' | 'originalType'>[],
   onUnavailable: (error: ProviderUnavailableError) => void,
 ): Promise<Map<string, NonNullable<PhotoView['links']>>> {
   const shown = photos

@@ -216,12 +216,17 @@ function makeRows(size: SampleSize): Record<string, () => Row[]> {
   };
   const makeBooths = (_: unknown, show: number): Row[] => {
     const first = place(size.sellers);
-    return each(Math.min(size.boothsPerShow, size.sellers), (index) => ({
-      show_id: idOf('show', show),
-      seller_id: idOf('seller', (first + index) % size.sellers),
-      table_number: isOneIn(10) ? null : String(index + 1),
-      status: pick(['confirmed', 'claimed', 'invited', 'refused'], 3),
-    }));
+    return each(Math.min(size.boothsPerShow, size.sellers), (index) => {
+      const table_number = isOneIn(10) ? null : String(index + 1);
+      const status = pick(['confirmed', 'claimed', 'invited', 'refused'], 3);
+      return {
+        show_id: idOf('show', show),
+        seller_id: idOf('seller', (first + index) % size.sellers),
+        table_number,
+        status,
+        show_agrees: status !== 'claimed',
+      };
+    });
   };
 
   return {

@@ -66,6 +66,14 @@ export const businessConfigSchema = z.strictObject({
     /** More is probably a mistake: a show that comes every month is a show of its own each time. */
     maxDays: z.int().positive(),
   }),
+  search: z.strictObject({
+    /** More than this are not counted: "1,000+". */
+    countUpTo: z.int().positive(),
+    /** How many listings a search tries in their order, before it collects everything that fits. */
+    walk: z.int().positive(),
+    /** How old the words may be that typing mistakes are corrected with. */
+    knownWordsMinutes: minutes,
+  }),
 });
 
 export type BusinessConfig = z.infer<typeof businessConfigSchema>;
@@ -113,4 +121,5 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   // Uploads are unlimited (LIST-1). These only keep one request short; a seller can send many.
   inventory: { bulkItems: 500, importRows: 5_000, importBytes: 2 * 1024 * 1024 },
   shows: { maxDays: 14 },
+  search: { countUpTo: 1_000, walk: 2_000, knownWordsMinutes: 10 },
 });

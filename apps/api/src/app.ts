@@ -25,6 +25,7 @@ import { healthRoutes } from './routes/health.ts';
 import { importRoutes } from './routes/imports.ts';
 import { inviteRoutes } from './routes/invites.ts';
 import { itemRoutes } from './routes/items.ts';
+import { listingRoutes } from './routes/listings.ts';
 import { meRoutes } from './routes/me.ts';
 import { photoRoutes } from './routes/photos.ts';
 import { scanRoutes } from './routes/scan.ts';
@@ -105,6 +106,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(sellerRoutes, { pool, payouts });
   await app.register(inviteRoutes, { pool, auth });
   await app.register(cardRoutes, { pool });
+  await app.register(listingRoutes, photos);
   await app.register(itemRoutes, photos);
   await app.register(photoRoutes, photos);
   await app.register(importRoutes, { pool });

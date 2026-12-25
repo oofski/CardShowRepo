@@ -30,6 +30,7 @@ It has been run on Linux only. macOS and Windows are untested.
 | `npm run format` | Formats the code |
 | `npm run db:generate -- --name <name>` | Writes a migration after a change in `packages/db/src/schema` |
 | `npm run photos:check` | The same for photos and the local storage server |
+| `npm run db:seed` | Fills an empty local database with made-up sellers, listings and shows |
 | `npm run openapi` | Updates `apps/api/openapi.json` after a change to a route |
 
 ## Layout

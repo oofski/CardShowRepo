@@ -85,6 +85,10 @@ describe('a grade', () => {
     ['sgc 2.5 gd+', 'SGC', '2.5'],
     ['psa 9 mc', 'PSA', '9 MC'],
     ['mint 9', 'PSA', '9'],
+    ['nm-mt 8', 'PSA', '8'],
+    ['nm 7', 'PSA', '7'],
+    ['ex-mt 6', 'SGC', '6'],
+    ['vg-ex 4', 'PSA', '4'],
     ['gem-mint-10', 'PSA', '10'],
     ['altered', 'PSA', 'Authentic Altered'],
     ['authentic', 'PSA', 'Authentic'],
@@ -102,6 +106,7 @@ describe('a grade', () => {
     ['judge black', 'BGS', '10 Black Label'], // asks for a parallel
     ['10', 'PSA', '10'], // the number of a card
     ['mint 9', 'PSA', '8'],
+    ['nm-mt 8', 'PSA', '9'],
   ] as const)('%j does not find %s %s', (typed, grader, grade) => {
     expect(finds(typed, slab(grader, grade))).toBe(false);
   });

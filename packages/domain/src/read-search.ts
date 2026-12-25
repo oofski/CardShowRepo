@@ -94,6 +94,8 @@ const GRADE = String.raw`(10|[1-9](?:\.5)?)(?:\.0)?(?!/ ?\d| of \d)`;
 /** The other words on a label. cleanGrade() knows what they mean. */
 const LABEL =
   '(?:gem|gm|mint|mt|nm|near|ex|excellent|vg|very|good|gd|fair|fr|poor|pr|pristine|pri|perfect|black label|oc|st|pd|mk|mc)';
+/** The words that say a grade without its grader too. */
+const CONDITION = '(?:gem|mint|mt|nm|ex|vg)';
 /** Between the copy and the run. With a space only before it, as in "#99 /50", the run stands alone. */
 const SLASH = '(?:/ ?| / | of )';
 
@@ -147,8 +149,8 @@ const RULES = [
       return slab && orElse([slab], ...anyGrade);
     },
   ),
-  // Also the number MT-5.
-  rule(`(?:gem[ -]?)?(?:mint|mt)[ -]${GRADE}`, ([text, grade = '']) =>
+  // mint 9 and NM-MT 8, as on the label. Also the number MT-5.
+  rule(`(?:${CONDITION}[ /-])*${CONDITION}[ -]${GRADE}`, ([text, grade = '']) =>
     anyOf(`g:${grade}`, numberWord(text)),
   ),
   rule('gem[ -]?(?:mint|mt)', () => anyOf('g:10', 'g:bgs g:9.5', 'g:gem')),

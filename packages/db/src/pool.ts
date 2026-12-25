@@ -33,12 +33,14 @@ export function createPool(database: DatabaseConfig, options: PoolOptions): Pool
     // The client-side limit, for when the server is gone. Longer than statement_timeout, so that a
     // live server cancels the query first.
     query_timeout: STATEMENT_TIMEOUT_MS + 5_000,
+    // No JIT, because it compiles for longer than our queries run: up to five times slower in a search.
     // With a query and not as startup parameters: Supabase's pooler drops those without an error.
     // oxlint-disable-next-line typescript/no-misused-promises -- pg awaits this, @types/pg says void
     onConnect: async (client) => {
       await client.query(
         `select set_config('statement_timeout', $1, false),
-                set_config('idle_in_transaction_session_timeout', $2, false)`,
+                set_config('idle_in_transaction_session_timeout', $2, false),
+                set_config('jit', 'off', false)`,
         [String(STATEMENT_TIMEOUT_MS), String(IDLE_IN_TRANSACTION_TIMEOUT_MS)],
       );
     },

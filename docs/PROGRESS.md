@@ -5,7 +5,8 @@
 | M0 Foundation | Passed. Branch `m0-foundation`, [pull request 1](https://github.com/oofski/CardShowRepo/pull/1) |
 | M1 Accounts | Passed. Branch `m1-accounts`, [pull request 2](https://github.com/oofski/CardShowRepo/pull/2) |
 | M2 Catalog and inventory | Passed, approved by the founder on 2026-12-25. Branch `m2-catalog`, [pull request 3](https://github.com/oofski/CardShowRepo/pull/3) |
-| M3 to M9 | Not started |
+| M3 Search, listings, shows and booths | In review. Branch `m3-browse`, on top of M2 |
+| M4 to M9 | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now.
 
@@ -78,3 +79,31 @@ Each milestone has a branch of its own, on top of the one before. The founder ha
 **Open questions:** Q3, Q6 and Q20 to Q26 in [DECISIONS.md](DECISIONS.md).
 
 **Next:** M3, search, listings, shows and booths.
+
+## M3 Search, listings, shows and booths (2026-12-25)
+
+**Requirements:** the All cards, Booths and Card screens of PRD section 4 as far as they show items, "search results in under one second" and "cost and profit data never reach other users" (section 7), LIST-2, LIST-3 and LIST-6 for buyers, and what an organizer needs to set up a show (section 3).
+
+**What changed:**
+
+- `GET /v1/listings`: search, filters, four orders, pages and a count. `GET /v1/listings/{id}`: one item with all its photos (D20, D21).
+- Search words: "psa10 wemby", "#US-175" and "acuna" find what a collector means. A typing mistake is corrected when nothing was found.
+- Shows and booths: an admin adds a show, an organizer runs it, sellers say where they are, and everyone sees the booths with the number of items (D22, Q27).
+- Items for "the next show" appear at the right booth without a job that changes them.
+- Cards can say that they are an autograph or a rookie card, in forms and in spreadsheets.
+- `GET /v1/cards?q=`: the search box for a seller who holds a card.
+- `npm run db:seed`: made-up data for the local database.
+
+**How it was built:** by agents at the same time, each in its own copy of the code. Another agent reviewed each part, and the mistakes were corrected before the parts were joined.
+
+**Tests added:** with 100,000 listings every search has to answer in under a second. The slowest took about 0.1 seconds. Searches in 150 random combinations have to find the same as a plain query over the real tables. All public answers are searched for private values, and a new column fails a test until it is marked as public or hidden. Changes at the same moment, thousands of them, must not leave one listing wrong.
+
+**Not finished on purpose:** bids, watching, comps and following (M6), offers (M4), the count of bids in the order (M6), screens (M8).
+
+**Not verified:** a hosted Supabase project, and how good the results are with real cards. The names in the test data are made up.
+
+**For M6:** a page where admins correct a card must not change the words of one card twice in a transaction (see the migration). **For M7:** rate limits for searches, and the filters of `/v1/cards` when the catalog has many more than 120,000 cards.
+
+**Open questions:** Q27 to Q34 in [DECISIONS.md](DECISIONS.md).
+
+**Next:** M4, offers, reservations, booth sales and messages.

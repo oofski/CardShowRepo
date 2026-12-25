@@ -57,6 +57,12 @@ describe('a corrected search', () => {
     expect(corrected).toEqual({ ...readSearch(meant).needs[0], word: typed, correctedTo: [meant] });
   });
 
+  it('is only looked for in a few words, because each one takes time', () => {
+    const { needs } = correct('jokik marhs otani prizn marshal rookei');
+    const isCorrected = needs.map(({ correctedTo }) => correctedTo !== undefined);
+    expect(isCorrected).toEqual([true, true, true, true, false, false]);
+  });
+
   it('corrects each part of a word with a dash, and keeps the whole as it was', () => {
     const words = ['gilgeous', 'alexander'];
     const { needs } = correctSearch(readSearch('gilgeous-alexandr'), words);
