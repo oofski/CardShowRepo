@@ -39,7 +39,11 @@ The API checks the first two at every start. It logs `Supabase Auth is not set u
 - **Make someone an admin:** they sign up first. Then a person runs this on the database. There is no other way on purpose.
 
   ```sql
-  update app.users set is_admin = true where handle = '<handle>';
+  with changed as (
+    update app.users set is_admin = true where handle = '<handle>' returning id
+  )
+  insert into app.audit_log (action, entity, entity_id, after)
+  select 'user.admin_granted', 'user', id, '{"isAdmin": true}' from changed;
   ```
 
 - **Lock someone out:** an admin calls `PATCH /v1/admin/users/<handle>` with `{"status": "suspended"}`. It works from their next request, and for the staff of their seller account too. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
