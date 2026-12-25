@@ -119,7 +119,7 @@ People sign up and sign in with Supabase directly. Then `POST /v1/me` creates th
 
 ### D11. Who may do what (2026-12-25)
 
-- Every route under `/v1` names who may use it. The API does not start when one of them does not. `apps/api/test/permissions.test.ts` tries each route as each kind of caller, and fails when a route is missing there.
+- Every route under `/v1` names who may use it. The API does not start when a route inside `v1Routes` (`apps/api/src/app.ts`) does not. A route registered anywhere else skips this check and the sign-in, and only `apps/api/test/permissions.test.ts` notices it: that tries each route as each kind of caller, and fails when a route is missing there.
 - `/v1/seller` is always the seller account that you own. Each person can own one. Opening and managing it needs level 1. Staff cannot manage staff, invites or payouts.
 - Staff of a suspended seller cannot act for that seller.
 - An admin cannot change their own account.

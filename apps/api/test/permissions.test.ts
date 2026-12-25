@@ -200,9 +200,10 @@ async function contents(): Promise<unknown> {
 /** Reads the tree that Fastify prints. It also has routes that are hidden from the documentation. */
 function registeredOperations(): string[] {
   const path: string[] = [];
-  const lines = api.app.printRoutes({ commonPrefix: false }).trimEnd().split('\n');
+  const tree = api.app.printRoutes().replace('(empty root node)', ''); // there with a route '*'
+  const lines = tree.trimEnd().split('\n');
   return lines.flatMap((line) => {
-    const [, indent, part, methods] = /^(.*)[├└]── (\S+)(?: \(([A-Z, ]+)\))?$/.exec(line) ?? [];
+    const [, indent, part, methods] = /^(.*)[├└]── (\S*)(?: \(([A-Z, ]+)\))?$/.exec(line) ?? [];
     if (indent === undefined || part === undefined) throw new Error(`Cannot read: ${line}`);
     path.splice(indent.length / 4, Infinity, part);
     const url = path.join('').replaceAll(/:(\w+)/g, '{$1}');

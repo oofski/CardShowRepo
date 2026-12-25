@@ -32,6 +32,7 @@ Not done yet. When it is created, a person sets this in its dashboard:
 - Signing key: ES256, as the key in use. With the old shared secret (HS256) every sign-in is refused. In a project that still has that secret, "Migrate JWT secret" only adds the new key on standby. "Rotate keys" puts it to use.
 - "Confirm email" and phone confirmation: on. Otherwise verification level 1 proves nothing.
 - Anonymous sign-ins and the OAuth server: off. The Data API: off (decision D3).
+- [Audit logs](https://supabase.com/docs/guides/auth/audit-logs): written to the project database. "Find out who changed something" below needs them.
 
 The API checks the first two at every start. It logs `Supabase Auth is not set up right` and reports it. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once after a change here, and check that `GET /v1/me` does not answer 401.
 

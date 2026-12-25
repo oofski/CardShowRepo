@@ -41,7 +41,7 @@
 
 **Not verified:** a hosted Supabase project and real text messages.
 
-**Review:** four independent reviewers found 18 problems, and a second agent confirmed each one. All are fixed. The most serious: a removed staff member could rejoin through a second open invite.
+**Review:** four independent reviewers found 18 problems, and a second agent confirmed each one. 17 are fixed and one became question Q19. The most serious: a removed staff member could rejoin through a second open invite. Two more reviewers checked the fixes and found three minor problems, which are fixed too.
 
 **For M7:** rate limits must also cover requests with a bad token. During an outage of Supabase each one costs a request and an error report.
 

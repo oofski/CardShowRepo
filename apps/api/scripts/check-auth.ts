@@ -58,9 +58,10 @@ const pool = createPool(config.database, {
   onConnectionError: (code) => process.stderr.write(`${code}\n`),
 });
 async function removeUsers(): Promise<void> {
-  // Also what an earlier run left behind, because the number belongs to one user at a time.
+  // Also what an earlier run left behind, because the number belongs to one user at a time. Each _ is one
+  // character of the random id, so this matches no user that someone made by hand.
   const { rows } = await pool.query<{ id: string }>(
-    `delete from auth.users where email like 'check-%@example.com' returning id`,
+    `delete from auth.users where email like 'check-________-____-____-____-____________@example.com' returning id`,
   );
   const ids = rows.map((row) => row.id);
   await pool.query('delete from app.audit_log where entity_id = any($1)', [ids]);
