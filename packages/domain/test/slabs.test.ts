@@ -90,6 +90,7 @@ describe('a grade', () => {
     ['CGC', 'Gem Mint 10', '10'],
     ['CGC', 'Mint+ 9.5', '9.5'],
     ['CGC', 'Gem Mint 9.5', '9.5 Gem Mint'],
+    ['CGC', 'GM 9.5', '9.5 Gem Mint'],
     ['CGC', 'Perfect 10', '10 Perfect'],
     ['TAG', '9.5', undefined],
     // The number is there, but it is not the grade of the card.

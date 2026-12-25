@@ -69,13 +69,42 @@ describe('reading a file', () => {
     const quote = 'Player,Price\n"Larry" Bird,5\nMike Trout,6';
     expect(problemOf(quote)).toEqual([{ path: '/rows/2', issue: 'wrong_quote' }]);
     const twice = 'Player,Card #,card_number\nx,1,2';
-    expect(problemOf(twice)).toEqual([{ path: '/rows/1', issue: 'duplicate_column' }]);
+    expect(problemOf(twice)).toEqual([{ path: '/rows/1/Card #', issue: 'duplicate_column' }]);
     expect(problemOf('Player\na\nb\nc', 2)).toEqual([{ path: '/file', issue: 'too_many_rows' }]);
+  });
+
+  it.each([
+    ['the last column empty', 'Player,Year,Price,Grade,Notes\nMickey Mantle,1952,$1,234,,'],
+    ['the player last', 'Year,Price,Player\n1989,50,Ken Griffey, Jr.'],
+    ['room behind the header', 'Player,Price,,\nMickey Mantle,$1,234,'],
+  ])('notices a comma without quotes with %s', (_, file) => {
+    expect(problemOf(file)).toEqual([{ path: '/rows/2', issue: 'too_many_cells' }]);
+  });
+
+  it('takes no other currency from a header', () => {
+    for (const header of ['Price (€)', 'Price £']) {
+      const names = new Map([[headerKey(header), 'Price']]);
+      const file = Buffer.from(`${header}\n100`);
+      expect(() => readSpreadsheet(file, names, 10)).toThrow(HttpError);
+    }
+    expect(read('Player,Price ($)\nMike Trout,5').ignoredColumns).toEqual([]);
+  });
+
+  it('names a column without a header when there is something in it', () => {
+    const table = read(',Player,,Price\n1,Mike Trout,500,300\n2,Aaron Judge,,');
+    expect(table.ignoredColumns).toEqual(['column A', 'column C']);
+  });
+
+  it('takes away what programs put around a text', () => {
+    const file = ['Player,Card #', '\u00a0Mike Trout\u200b ,"=""001""' + '"'].join('\n');
+    expect(cellsOf(file)).toEqual([{ Player: 'Mike Trout', 'Card #': '001' }]);
   });
 
   it('is quick with a file that is made to be slow', () => {
     const start = performance.now();
     problemOf(`${' '.repeat(1_000_000)}-,Player\n`);
+    readCents(`1${' '.repeat(1_000_000)}1`);
+    looksLikeDate(' '.repeat(1_000_000));
     expect(performance.now() - start).toBeLessThan(1_000);
   });
 });
@@ -106,7 +135,7 @@ describe('an amount', () => {
 });
 
 it('notices a card number that Excel has turned into a date', () => {
-  for (const text of ['25-Oct', 'Dec-99', '25-Oct-25', '10/25/2025'])
+  for (const text of ['25-Oct', 'Dec-99', '10/25/2025', '25.10.2025', '2025-10-25 00:00:00'])
     expect(looksLikeDate(text)).toBe(true);
   for (const text of ['MAYS-24', 'Marvel-12', 'BCP-12', '10-25', 'RC-JD'])
     expect(looksLikeDate(text)).toBe(false);

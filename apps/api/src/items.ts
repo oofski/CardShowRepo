@@ -1,3 +1,5 @@
+import { createHash, randomUUID } from 'node:crypto';
+
 import { businessConfig, type PlanId } from '@app/config';
 import {
   cards,
@@ -12,10 +14,7 @@ import {
 } from '@app/db';
 import {
   cleanGrade,
-  cleanSerial,
   COUNTED_SALE_STATES,
-  type Grader,
-  cleanCertNumber,
   type ListingDenial,
   listingDenial,
   publicationsLeft,
@@ -31,181 +30,71 @@ import type { FastifyRequest } from 'fastify';
 import { accountOf } from './access.ts';
 import type { Membership } from './accounts.ts';
 import { writeAudit } from './audit.ts';
-import {
-  type CardInput,
-  boxProblems,
-  cleanCard,
-  cleanSealedProduct,
-  findOrCreateCards,
-  findOrCreateSealedProducts,
-  fromSeller,
-  inChunks,
-  playerProblems,
-  type SealedProductInput,
-} from './catalog.ts';
+import { type Author, findCatalogConflicts, inChunks, shareProducts } from './catalog.ts';
 import { HttpError, type Problem } from './errors.ts';
 import { itemsWithFront, loadPhotos, type PhotoView, removePhotoFiles } from './photos.ts';
+import {
+  cleanProduct,
+  PRODUCT_FIELDS,
+  type ProductInput,
+  refuse,
+  resolveProduct,
+} from './products.ts';
 
 type Reader = Pick<Database, 'select'>;
 export type ItemRow = typeof items.$inferSelect;
 
-/** What an item is. Exactly one of the first four, or a slab whose card is not known yet. */
-export interface ProductInput {
-  cardId?: string | undefined;
-  card?: CardInput | undefined;
-  sealedProductId?: string | undefined;
-  sealedProduct?: SealedProductInput | undefined;
-  slab?: SlabInput | null | undefined;
-  serial?: string | null | undefined;
-}
-export interface SlabInput {
-  grader: Grader;
-  certNumber?: string | undefined;
-  grade?: string | undefined;
-}
 export interface TermsInput {
   /** null = "Ask me" */
   priceCents?: number | null | undefined;
   costCents?: number | null | undefined;
   ships?: boolean | undefined;
 }
-export interface Author {
-  sellerId: string;
-  userId: string;
-}
 
-const PRODUCT_FIELDS = ['cardId', 'card', 'sealedProductId', 'sealedProduct'] as const;
-
-/** What a request says about an item, in the form in which we store it. */
-export interface CleanProduct {
-  cardId?: string | undefined;
-  card?: ReturnType<typeof cleanCard> | undefined;
-  sealedProductId?: string | undefined;
-  sealedProduct?: ReturnType<typeof cleanSealedProduct> | undefined;
-  /** What belongs to this one copy. */
-  copy: Pick<ItemRow, 'serial' | 'grader' | 'certNumber' | 'grade'>;
-}
-
-/** Adds what is wrong to problems. The result is only usable when nothing was added. */
-export function cleanProduct(input: ProductInput, problems: Problem[]): CleanProduct {
-  const { cardId, card, sealedProductId, sealedProduct, slab } = input;
-  const given = PRODUCT_FIELDS.filter((field) => input[field] !== undefined);
-  const isSealed = sealedProduct !== undefined || sealedProductId !== undefined;
-  const hasSlab = slab !== undefined && slab !== null;
-  const hasSerial = input.serial !== undefined && input.serial !== null;
-  if (given.length > 1) problems.push({ path: `/${given[1]}`, issue: 'more_than_one_product' });
-  else if (isSealed && hasSlab) problems.push({ path: '/slab', issue: 'only_for_cards' });
-  else if (isSealed && hasSerial) problems.push({ path: '/serial', issue: 'only_for_cards' });
-  // A scanned slab can wait for its card. Anything else needs to be something.
-  else if (given.length === 0 && slab?.certNumber === undefined) {
-    problems.push({ path: '/card', issue: 'required' });
-  }
-
-  const serial = hasSerial ? cleanSerial(input.serial ?? '') : null;
-  if (serial === undefined) problems.push({ path: '/serial', issue: 'not_a_serial' });
-  const certNumber =
-    hasSlab && slab.certNumber !== undefined ? cleanCertNumber(slab.grader, slab.certNumber) : null;
-  if (certNumber === undefined) problems.push({ path: '/slab/certNumber', issue: 'not_a_cert' });
-  const grade = hasSlab && slab.grade !== undefined ? cleanGrade(slab.grader, slab.grade) : null;
-  if (grade === undefined) problems.push({ path: '/slab/grade', issue: 'not_a_grade' });
-  return {
-    cardId,
-    card: card === undefined ? undefined : cleanCard(card, '/card', problems),
-    sealedProductId,
-    sealedProduct:
-      sealedProduct === undefined
-        ? undefined
-        : cleanSealedProduct(sealedProduct, '/sealedProduct', problems),
-    copy: {
-      serial: serial ?? null,
-      grader: hasSlab ? slab.grader : null,
-      certNumber: certNumber ?? null,
-      grade: grade ?? null,
-    },
-  };
-}
-
-/** Finds the card or the box in the catalog, or adds it. */
-async function resolveProduct(
-  tx: Transaction,
-  { cardId, card, sealedProductId, sealedProduct }: CleanProduct,
-  userId: string,
-): Promise<Pick<ItemRow, 'cardId' | 'sealedProductId'>> {
-  const origin = fromSeller(userId);
-  if (cardId !== undefined) {
-    const [found] = await tx.select({ id: cards.id }).from(cards).where(eq(cards.id, cardId));
-    if (found === undefined) refuse([{ path: '/cardId', issue: 'not_found' }]);
-  }
-  if (sealedProductId !== undefined) {
-    const [found] = await tx
-      .select({ id: sealedProducts.id })
-      .from(sealedProducts)
-      .where(eq(sealedProducts.id, sealedProductId));
-    if (found === undefined) refuse([{ path: '/sealedProductId', issue: 'not_found' }]);
-  }
-  if (card !== undefined) {
-    const found = (await findOrCreateCards(tx, [card], origin)).get(card.identityKey);
-    if (found === undefined) throw new Error('The card was not saved');
-    refuse(playerProblems(card, found));
-    return { cardId: found.id, sealedProductId: null };
-  }
-  if (sealedProduct !== undefined) {
-    const [found] = await findOrCreateSealedProducts(tx, [sealedProduct], origin);
-    if (found === undefined) throw new Error('The sealed product was not saved');
-    refuse(boxProblems(found));
-    return { cardId: null, sealedProductId: found.id };
-  }
-  return { cardId: cardId ?? null, sealedProductId: sealedProductId ?? null };
-}
-
-/** Another player or box under the same number is a question for the person, not a mistake in the request. */
-const QUESTIONS = new Set(['other_player', 'other_product']);
-
-function refuse(problems: Problem[]): void {
-  if (problems.length === 0) return;
-  if (problems.some((problem) => QUESTIONS.has(problem.issue))) {
-    throw new HttpError(
-      409,
-      'catalog_conflict',
-      'The catalog has something else under this number. Use the id in details, or add a variation',
-      problems,
-    );
-  }
-  throw new HttpError(400, 'invalid_request', 'The request body is not valid', problems);
+/**
+ * The id of an item that a phone has sent with an id of its own. Nobody can guess it from outside, and
+ * the same id from another seller is another item.
+ */
+function itemIdFor(sellerId: string, clientId: string): string {
+  const hash = createHash('sha256').update(`${sellerId}:${clientId.toLowerCase()}`).digest('hex');
+  const parts = [
+    hash.slice(0, 8),
+    hash.slice(8, 12),
+    `8${hash.slice(13, 16)}`,
+    `a${hash.slice(17, 20)}`,
+  ];
+  return [...parts, hash.slice(20, 32)].join('-');
 }
 
 /**
- * Adds one item, always private (LIST-2). The app may choose the id, so that a phone that was offline can
- * send the same item again: then nothing is added, and isNew is false.
+ * Adds one item, always private (LIST-2). A phone that was offline can send the same item again with the
+ * same id of its own: then nothing is added, and isNew is false.
  */
 export async function addItem(
   tx: Transaction,
-  { sellerId, userId }: Author,
-  input: ProductInput & TermsInput & { id?: string | undefined },
+  author: Author,
+  input: ProductInput & TermsInput & { clientId?: string | undefined },
 ): Promise<{ itemId: string; isNew: boolean }> {
+  const { sellerId } = author;
+  const id = input.clientId === undefined ? randomUUID() : itemIdFor(sellerId, input.clientId);
+  if ((await tx.$count(items, eq(items.id, id))) > 0) return { itemId: id, isNew: false };
   const problems: Problem[] = [];
   const product = cleanProduct(input, problems);
   refuse(problems);
-  const [added] = await tx
+  const added = await tx
     .insert(items)
     .values({
-      ...(input.id === undefined ? {} : { id: input.id }),
+      id,
       sellerId,
       ...product.copy,
-      ...(await resolveProduct(tx, product, userId)),
+      ...(await resolveProduct(tx, product, author)),
       priceCents: input.priceCents ?? null,
       costCents: input.costCents ?? null,
       ships: input.ships ?? true,
     })
-    .onConflictDoNothing({ target: items.id })
+    .onConflictDoNothing({ target: items.id }) // the same request at the same moment
     .returning({ id: items.id });
-  if (added !== undefined) return { itemId: added.id, isNew: true };
-  const [existing] = await tx
-    .select({ sellerId: items.sellerId })
-    .from(items)
-    .where(eq(items.id, input.id ?? ''));
-  if (existing?.sellerId !== sellerId) throw new HttpError(409, 'id_taken', 'Choose another id');
-  return { itemId: input.id ?? '', isNew: false };
+  return { itemId: id, isNew: added.length === 1 };
 }
 
 /** Adds many items at once, in the order of the file. The caller has cleaned them. */
@@ -264,19 +153,21 @@ const isIdentified = (item: ItemRow) =>
   (item.cardId !== null || item.sealedProductId !== null) &&
   (item.grader === null || (item.grade !== null && item.certNumber !== null));
 
-const DENIALS: Record<ListingDenial | 'plan_limit', string> = {
+type Refusal = ListingDenial | 'plan_limit' | 'catalog_conflict';
+const DENIALS: Record<Refusal, string> = {
   not_available: 'This item is reserved or sold',
   not_identified:
     'First say which card this is. A slab also needs its grade and certificate number',
   photo_required: 'An item that you ship needs a photo of the front',
   payouts_required: 'To sell online, first finish the ID and payout check',
+  catalog_conflict: 'The catalog has something else under this number. Open the item to choose',
   plan_limit: 'Your plan does not allow more published items',
 };
 const denied = (reason: keyof typeof DENIALS) => new HttpError(409, reason, DENIALS[reason]);
 
 export interface BulkResult {
   done: string[];
-  refused: { itemId: string; reason: ListingDenial | 'plan_limit' | 'not_found' }[];
+  refused: { itemId: string; reason: Refusal | 'not_found' }[];
 }
 
 /**
@@ -299,6 +190,8 @@ export async function setVisibility(
   const byId = new Map(rows.map((row) => [row.id, row]));
   let left = await countPublicationsLeft(tx, seller);
   const fronts = await itemsWithFront(tx, itemIds);
+  const conflicts =
+    visibility === 'private' ? new Map() : await findCatalogConflicts(tx, sellerId, rows);
 
   const result: BulkResult = { done: [], refused: [] };
   const changed: ItemRow[] = [];
@@ -315,6 +208,7 @@ export async function setVisibility(
     const denial = visibilityDenial(factsOf(item, seller, fronts.has(itemId)), visibility);
     const isNewlyPublished = item.visibility === 'private';
     if (denial !== undefined) result.refused.push({ itemId, reason: denial });
+    else if (conflicts.has(itemId)) result.refused.push({ itemId, reason: 'catalog_conflict' });
     else if (isNewlyPublished && left < 1) result.refused.push({ itemId, reason: 'plan_limit' });
     else {
       if (isNewlyPublished) left -= 1;
@@ -323,6 +217,7 @@ export async function setVisibility(
     }
   }
   if (changed.length === 0) return result;
+  if (visibility !== 'private') await shareProducts(tx, sellerId, changed);
   await tx
     .update(items)
     .set({ visibility, version: sql`${items.version} + 1` })
@@ -362,10 +257,11 @@ export type ItemChange = ProductInput &
 /** Changes an item. The version says which state the person has seen. */
 export async function changeItem(
   tx: Transaction,
-  { sellerId, userId }: Author,
+  author: Author,
   itemId: string,
   { version, visibility, ...change }: ItemChange,
 ): Promise<void> {
+  const { sellerId, userId } = author;
   const seller = await lockSeller(tx, sellerId);
   const [item] = await tx.select().from(items).where(eq(items.id, itemId)).for('update');
   if (item === undefined) throw noSuchItem();
@@ -384,7 +280,7 @@ export async function changeItem(
 
   const updated: ItemRow = {
     ...item,
-    ...(await changedProduct(tx, item, change, userId)),
+    ...(await changedProduct(tx, item, change, author)),
     ...(change.priceCents === undefined ? {} : { priceCents: change.priceCents }),
     ...(costCents === undefined ? {} : { costCents }),
     ...(change.ships === undefined ? {} : { ships: change.ships }),
@@ -397,7 +293,11 @@ export async function changeItem(
     const denial = listingDenial(facts, updated.visibility);
     if (denial !== undefined) throw denied(denial);
   }
-  const isNewlyPublished = item.visibility === 'private' && updated.visibility !== 'private';
+  const isPublished = updated.visibility !== 'private';
+  if (isPublished) {
+    refuse((await findCatalogConflicts(tx, sellerId, [updated])).get(itemId) ?? []);
+  }
+  const isNewlyPublished = item.visibility === 'private' && isPublished;
   if (isNewlyPublished && (await countPublicationsLeft(tx, seller)) < 1) throw denied('plan_limit');
 
   const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...columns } = updated;
@@ -405,6 +305,7 @@ export async function changeItem(
     .update(items)
     .set({ ...columns, version: item.version + 1 })
     .where(eq(items.id, itemId));
+  if (isPublished) await shareProducts(tx, sellerId, [updated]);
   if (updated.visibility !== item.visibility) {
     await writeAudit(tx, {
       actorId: userId,
@@ -422,7 +323,7 @@ async function changedProduct(
   tx: Transaction,
   item: ItemRow,
   change: ProductInput,
-  userId: string,
+  author: Author,
 ): Promise<Partial<ItemRow>> {
   const namesProduct = PRODUCT_FIELDS.some((field) => change[field] !== undefined);
   if (!namesProduct && change.slab === undefined && change.serial === undefined) return {};
@@ -448,7 +349,7 @@ async function changedProduct(
   const problems: Problem[] = [];
   const product = cleanProduct(whole, problems);
   refuse(problems);
-  return { ...product.copy, ...(await resolveProduct(tx, product, userId)) };
+  return { ...product.copy, ...(await resolveProduct(tx, product, author, item)) };
 }
 
 /** Deletes an item that is not reserved or sold. */

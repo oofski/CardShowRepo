@@ -1,5 +1,5 @@
 {
-  "id": "009fb01f-fba8-4d8f-9725-7affedb71978",
+  "id": "e94cd91e-f58c-4b55-b33a-59babb31fc70",
   "prevId": "0c100e01-87b5-423c-b094-3a1ddf59c75e",
   "version": "7",
   "dialect": "postgresql",
@@ -20,7 +20,7 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
-          "default": "now()"
+          "default": "clock_timestamp()"
         },
         "updated_at": {
           "name": "updated_at",
@@ -142,6 +142,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "seller_id": {
+          "name": "seller_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "sport": {
           "name": "sport",
           "type": "text",
@@ -230,9 +236,61 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "cards_one_for_everyone": {
+          "name": "cards_one_for_everyone",
+          "columns": [
+            {
+              "expression": "identity_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"cards\".\"seller_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cards_one_per_seller": {
+          "name": "cards_one_per_seller",
+          "columns": [
+            {
+              "expression": "seller_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "identity_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"cards\".\"seller_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
+        "cards_seller_id_seller_accounts_id_fk": {
+          "name": "cards_seller_id_seller_accounts_id_fk",
+          "tableFrom": "cards",
+          "tableTo": "seller_accounts",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "seller_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "cards_created_by_users_id_fk": {
           "name": "cards_created_by_users_id_fk",
           "tableFrom": "cards",
@@ -249,15 +307,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "cards_identity_key_unique": {
-          "name": "cards_identity_key_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "identity_key"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "cards_sport_check": {
@@ -273,6 +323,143 @@
           "value": "\"app\".\"cards\".\"maker_code\" ~ '^CMP[0-9]{6}$'"
         }
       },
+      "isRLSEnabled": false
+    },
+    "app.cert_lookups": {
+      "name": "cert_lookups",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "grader": {
+          "name": "grader",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cert_number": {
+          "name": "cert_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record": {
+          "name": "record",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "cert_lookups_grader_cert_number_unique": {
+          "name": "cert_lookups_grader_cert_number_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "grader",
+            "cert_number"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "cert_lookups_grader_check": {
+          "name": "cert_lookups_grader_check",
+          "value": "\"app\".\"cert_lookups\".\"grader\" in ('PSA', 'BGS', 'SGC', 'CGC', 'TAG')"
+        },
+        "cert_lookups_status_check": {
+          "name": "cert_lookups_status_check",
+          "value": "\"app\".\"cert_lookups\".\"status\" in ('found', 'not_found', 'inactive')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "app.grader_calls": {
+      "name": "grader_calls",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "grader": {
+          "name": "grader",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "grader_calls_grader_day_unique": {
+          "name": "grader_calls_grader_day_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "grader",
+            "day"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "app.item_imports": {
@@ -382,6 +569,165 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "app.item_photos": {
+      "name": "item_photos",
+      "schema": "app",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'waiting'"
+        },
+        "problem": {
+          "name": "problem",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rendering": {
+          "name": "rendering",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "corners": {
+          "name": "corners",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "settings": {
+          "name": "settings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checks": {
+          "name": "checks",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "original_type": {
+          "name": "original_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stored_bytes": {
+          "name": "stored_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "item_photos_item_id_index": {
+          "name": "item_photos_item_id_index",
+          "columns": [
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "item_photos_one_per_side": {
+          "name": "item_photos_one_per_side",
+          "columns": [
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"item_photos\".\"kind\" in ('front', 'back') and \"app\".\"item_photos\".\"rendering\" > 0",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "item_photos_item_id_items_id_fk": {
+          "name": "item_photos_item_id_items_id_fk",
+          "tableFrom": "item_photos",
+          "tableTo": "items",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "item_photos_kind_check": {
+          "name": "item_photos_kind_check",
+          "value": "\"app\".\"item_photos\".\"kind\" in ('front', 'back', 'other')"
+        },
+        "item_photos_status_check": {
+          "name": "item_photos_status_check",
+          "value": "\"app\".\"item_photos\".\"status\" in ('waiting', 'processing', 'ready', 'rejected')"
+        }
+      },
       "isRLSEnabled": false
     },
     "app.items": {
@@ -721,6 +1067,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "seller_id": {
+          "name": "seller_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "sport": {
           "name": "sport",
           "type": "text",
@@ -764,8 +1116,61 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "sealed_products_one_for_everyone": {
+          "name": "sealed_products_one_for_everyone",
+          "columns": [
+            {
+              "expression": "upc",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"sealed_products\".\"seller_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sealed_products_one_per_seller": {
+          "name": "sealed_products_one_per_seller",
+          "columns": [
+            {
+              "expression": "seller_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "upc",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"app\".\"sealed_products\".\"seller_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
+        "sealed_products_seller_id_seller_accounts_id_fk": {
+          "name": "sealed_products_seller_id_seller_accounts_id_fk",
+          "tableFrom": "sealed_products",
+          "tableTo": "seller_accounts",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "seller_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "sealed_products_created_by_users_id_fk": {
           "name": "sealed_products_created_by_users_id_fk",
           "tableFrom": "sealed_products",
@@ -782,15 +1187,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "sealed_products_upc_unique": {
-          "name": "sealed_products_upc_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "upc"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "sealed_products_upc_check": {

@@ -2,96 +2,36 @@ import { createHash } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
 import { cards, itemImports, type Transaction } from '@app/db';
-import { cleanUpc, GRADERS, isSamePlayer, type Sport } from '@app/domain';
-import { and, eq, inArray } from 'drizzle-orm';
-import { z } from 'zod';
+import { isSamePlayer, type Sport } from '@app/domain';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { writeAudit } from './audit.ts';
 import {
+  type Author,
   boxProblems,
   type CleanCard,
+  compareBoxes,
   findOrCreateCards,
   findOrCreateSealedProducts,
-  fromSeller,
+  findSealedProduct,
+  FROM_SELLER,
   inChunks,
+  isKnownCard,
+  lockCatalog,
   playerProblems,
 } from './catalog.ts';
-import { HttpError, type Problem } from './errors.ts';
+import { HttpError } from './errors.ts';
 import {
-  cardInputSchema,
-  centsSchema,
-  sealedProductInputSchema,
-  slabInputSchema,
-} from './fields.ts';
-import { type Author, type CleanProduct, cleanProduct, insertItems, lockSeller } from './items.ts';
-import {
-  headerKey,
-  looksLikeDate,
-  readCents,
-  readSpreadsheet,
-  type Spreadsheet,
-  type SpreadsheetRow,
-} from './spreadsheet.ts';
-
-/** The headers that we read, first our own and then those of other programs. Capitals do not matter. */
-export const COLUMNS = {
-  sport: ['Sport', 'Category'],
-  brand: ['Brand', 'Manufacturer', 'Card Company', 'Maker'],
-  year: ['Year', 'Card Year', 'Season', 'Year Manufactured'],
-  set: ['Set', 'Set Name', 'Card Set', 'Product Set'],
-  insert: ['Insert', 'Insert Name', 'Insert Set', 'Subset'],
-  cardNumber: ['Card Number', 'Card #', 'Card No', 'Card Num', 'Number', 'No.', '#'],
-  player: ['Player', 'Player Name', 'Subject', 'Player/Athlete', 'Athlete', 'Name'],
-  variation: ['Variation', 'Variant'],
-  parallel: ['Parallel', 'Parallel/Variety', 'Color', 'Refractor'],
-  makerCode: ['Maker Code', 'CMP Code', 'CMP'],
-  serial: ['Serial', 'Serial Number', 'Serial No', 'Numbered'],
-  printRun: ['Print Run', 'Numbered To'],
-  grader: ['Grader', 'Grading Company', 'Grading Co', 'Professional Grader', 'Graded By'],
-  grade: ['Grade', 'Card Grade'],
-  certNumber: [
-    'Cert Number',
-    'Cert',
-    'Cert #',
-    'Cert No',
-    'PSA Cert',
-    'Certification Number',
-    'Certificate Number',
-    'Graded Cert #',
-    'Slab Number',
-  ],
-  condition: ['Condition', 'Card Condition'],
-  upc: ['UPC', 'UPC Code', 'Barcode'],
-  product: ['Product', 'Product Name'],
-  boxType: ['Box Type', 'Product Type'],
-  price: ['Price', 'Asking Price', 'List Price', 'Current Price', 'Sticker Price'],
-  cost: [
-    'Cost',
-    'Purchase Price',
-    'Price Paid',
-    'Paid',
-    'Investment',
-    'Cost Per Item',
-    'My Cost',
-    'Cost Basis',
-  ],
-  quantity: ['Quantity', 'Qty', 'Count', 'Available Quantity'],
-  ships: ['Ships', 'Shipping'],
-} as const satisfies Record<string, readonly string[]>;
-type Column = keyof typeof COLUMNS;
-
-const NAMES: ReadonlyMap<string, Column> = new Map(
-  (Object.entries(COLUMNS) as [Column, readonly string[]][]).flatMap(([column, headers]) =>
-    headers.map((header) => [headerKey(header), column] as const),
-  ),
-);
-
-/** Something that is probably wrong in a cell. The row is imported all the same. */
-export interface Warning {
-  row: number;
-  column: Column;
-  issue: 'looks_like_a_date' | 'zero_restored';
-}
+  type Column,
+  HEADER_NAMES,
+  onlyCard,
+  type Reading,
+  readRow,
+  Report,
+  type Warning,
+} from './import-rows.ts';
+import { insertItems, lockSeller } from './items.ts';
+import { readSpreadsheet, type Spreadsheet } from './spreadsheet.ts';
 
 export interface ImportResult {
   imported: number;
@@ -102,7 +42,7 @@ export interface ImportResult {
 }
 
 const SHOWN_PROBLEMS = 200;
-function refuseRows(problems: Problem[]): void {
+function refuseProblems({ problems }: Report): void {
   if (problems.length === 0) return;
   throw new HttpError(
     400,
@@ -110,150 +50,6 @@ function refuseRows(problems: Problem[]): void {
     `${problems.length} problems. Nothing was imported. Correct the file and send it again`,
     problems.slice(0, SHOWN_PROBLEMS),
   );
-}
-
-/** The same limits as in a form. */
-const rowSchema = z.strictObject({
-  card: cardInputSchema.optional(),
-  sealedProduct: sealedProductInputSchema.optional(),
-  slab: slabInputSchema.nullable(),
-  serial: z.string().max(20).optional(),
-  priceCents: centsSchema.nullable(),
-  costCents: centsSchema.nullable(),
-  ships: z.boolean(),
-  quantity: z.int().min(0),
-});
-
-interface Reading {
-  row: number;
-  product: CleanProduct;
-  priceCents: number | null;
-  costCents: number | null;
-  ships: boolean;
-  quantity: number;
-}
-
-/** Reads one row the way a person would type it into the form. Adds what is wrong to problems. */
-function readRow(
-  { row, cells }: SpreadsheetRow<Column>,
-  defaultSport: string | undefined,
-  problems: Problem[],
-  warnings: Warning[],
-): Reading | undefined {
-  const found: Problem[] = [];
-  const amount = (column: 'price' | 'cost') => {
-    const text = cells[column];
-    const cents = text === undefined ? null : readCents(text);
-    if (cents === undefined) found.push({ path: `/${column}Cents`, issue: 'not_an_amount' });
-    return cents ?? null;
-  };
-  if (cells.cardNumber !== undefined && looksLikeDate(cells.cardNumber)) {
-    warnings.push({ row, column: 'cardNumber', issue: 'looks_like_a_date' });
-  }
-  const upc = restoreZero(cells.upc);
-  if (upc !== cells.upc) warnings.push({ row, column: 'upc', issue: 'zero_restored' });
-
-  const isSealed = [cells.upc, cells.product, cells.boxType].some((cell) => cell !== undefined);
-  const common = {
-    sport: readSport(cells.sport) ?? defaultSport,
-    brand: cells.brand,
-    year: cells.year,
-  };
-  const card = {
-    ...common,
-    setName: cells.set,
-    insertName: cells.insert,
-    cardNumber: cells.cardNumber,
-    variation: cells.variation,
-    parallel: cells.parallel,
-    player: cells.player,
-    makerCode: cells.makerCode,
-  };
-  const { sport: _sport, ...typedCard } = card;
-  const isCard = isSealed
-    ? [cells.player, cells.cardNumber].some((cell) => cell !== undefined)
-    : Object.values(typedCard).some((cell) => cell !== undefined);
-  const input = {
-    card: isCard ? card : undefined,
-    sealedProduct: isSealed
-      ? { ...common, upc, name: cells.product ?? cells.set, boxType: readChoice(cells.boxType) }
-      : undefined,
-    slab: readSlab(cells),
-    serial:
-      cells.serial ??
-      (cells.printRun === undefined ? undefined : `/${cells.printRun.replace(/^(?:\/|SN)/i, '')}`),
-    priceCents: amount('price'),
-    costCents: amount('cost'),
-    ships: readYesOrNo(cells.ships),
-    quantity: cells.quantity === undefined ? 1 : Number(cells.quantity),
-  };
-  const parsed = rowSchema.safeParse(input);
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) {
-      const value = issue.path.reduce<unknown>(
-        (part, key) =>
-          typeof part === 'object' && part !== null ? Reflect.get(part, key) : undefined,
-        input,
-      );
-      found.push({
-        path: `/${issue.path.join('/')}`,
-        issue: value === undefined ? 'required' : issue.code,
-      });
-    }
-  }
-  const {
-    quantity = 0,
-    ships = true,
-    priceCents = null,
-    costCents = null,
-    ...rest
-  } = parsed.data ?? {};
-  // Without a readable row there is nothing more to check.
-  const product = parsed.success ? cleanProduct(rest, found) : undefined;
-  if (quantity > 1 && product?.copy.certNumber) {
-    found.push({ path: '/quantity', issue: 'one_copy_only' });
-  }
-  problems.push(...found.map(({ path, issue }) => ({ path: `/rows/${row}${path}`, issue })));
-  return product === undefined
-    ? undefined
-    : { row, product, quantity, ships, priceCents, costCents };
-}
-
-const readChoice = (text: string | undefined) => text?.toLowerCase().replaceAll(/[\s/-]+/g, '_');
-
-/** "Baseball Cards" is a category at PSA and others. */
-function readSport(text: string | undefined): string | undefined {
-  return readChoice(text)?.replace(/_cards$/, '');
-}
-
-function readYesOrNo(text: string | undefined): unknown {
-  if (text === undefined || /^(?:yes|y|true|1)$/i.test(text)) return true;
-  return /^(?:no|n|false|0)$/i.test(text) ? false : text;
-}
-
-/** Some programs put both in one column: "PSA 10", or "RAW". eBay writes the short name in brackets. */
-function readSlab(cells: SpreadsheetRow<Column>['cells']) {
-  const graderOf = (text: string | undefined) => {
-    const name = (/\(([A-Z]+)\)\s*$/.exec(text ?? '')?.[1] ?? text)?.toUpperCase();
-    return GRADERS.find((grader) => grader === name);
-  };
-  if (cells.grader !== undefined || cells.certNumber !== undefined || cells.grade !== undefined) {
-    return {
-      // An unknown name must give a problem, so it is passed on as it is.
-      grader: graderOf(cells.grader) ?? cells.grader?.slice(0, 100),
-      certNumber: cells.certNumber,
-      grade: cells.grade,
-    };
-  }
-  const grader = GRADERS.find((name) => cells.condition?.toUpperCase().startsWith(`${name} `));
-  if (grader === undefined) return null; // a raw card, whatever its condition
-  return { grader, grade: cells.condition };
-}
-
-/** A spreadsheet drops the zero in front of a UPC. The check digit makes it likely, not certain. */
-function restoreZero(text: string | undefined): string | undefined {
-  if (text === undefined || !/^\d{11}$/.test(text)) return text;
-  return cleanUpc(`0${text}`) === undefined ? text : `0${text}`;
 }
 
 export interface ItemImport {
@@ -269,36 +65,31 @@ export interface ItemImport {
 /** Adds the items in a spreadsheet, all private (LIST-2). All rows or none, so a correction is easy. */
 export async function importItems(
   tx: Transaction,
-  { sellerId, userId }: Author,
+  author: Author,
   { file, sport, repeat, isOwner }: ItemImport,
 ): Promise<ImportResult> {
+  const { sellerId, userId } = author;
   const { importRows } = businessConfig.inventory;
-  const table = readSpreadsheet(file, NAMES, importRows);
+  const table = readSpreadsheet(file, HEADER_NAMES, importRows);
   if (!isOwner && table.rows.some(({ cells }) => cells.cost !== undefined)) {
     throw new HttpError(403, 'owner_only', 'Only the owner of the seller account can set the cost');
   }
-  const problems: Problem[] = [];
-  const warnings: Warning[] = [];
-  const readings = table.rows.flatMap((row) => readRow(row, sport, problems, warnings) ?? []);
-  refuseRows(problems);
+  const report = new Report();
+  const readings = table.rows.flatMap((row) => readRow(row, sport, report) ?? []);
   const total = readings.reduce((sum, { quantity }) => sum + quantity, 0);
-  if (total > importRows) {
-    refuseRows([{ path: '/file', issue: 'too_many_items' }]);
-  }
+  if (total > importRows) report.problems.push({ path: '/file', issue: 'too_many_items' });
+  compareRows(readings, report);
+  refuseProblems(report);
 
   // Two clicks on the button must not double the inventory.
   await lockSeller(tx, sellerId);
   const fileHash = createHash('sha256').update(file).digest('hex');
-  const [earlier] = await tx
-    .select({ id: itemImports.id })
-    .from(itemImports)
-    .where(and(eq(itemImports.sellerId, sellerId), eq(itemImports.fileHash, fileHash)))
-    .limit(1);
-  if (earlier !== undefined && !repeat) {
+  const isSameFile = and(eq(itemImports.sellerId, sellerId), eq(itemImports.fileHash, fileHash));
+  if (!repeat && (await tx.$count(itemImports, isSameFile)) > 0) {
     throw new HttpError(409, 'already_imported', 'This file was imported before. Send repeat=true');
   }
 
-  const rows = await resolveRows(tx, readings, userId);
+  const rows = await resolveRows(tx, readings, author, report);
   await insertItems(
     tx,
     rows.flatMap(({ quantity, ...row }) =>
@@ -316,45 +107,81 @@ export async function importItems(
     entityId: sellerId,
     after: { importId: record?.id, itemCount: total },
   });
-  return { imported: total, ...describe(table), warnings };
+  return { imported: total, ...describe(table, report) };
 }
 
-function describe({ encoding, ignoredColumns, skippedRows }: Spreadsheet<Column>) {
-  return { encoding, ignoredColumns, skippedRows };
+function describe(
+  { encoding, ignoredColumns, skippedRows }: Spreadsheet<Column>,
+  { warnings }: Report,
+) {
+  return { encoding, ignoredColumns, skippedRows, warnings };
+}
+
+/** Finds rows of the file that contradict each other. The later row is the one that is reported. */
+function compareRows(readings: readonly Reading[], report: Report): void {
+  const cardRows = new Map<string, { row: number; player: string }>();
+  for (const { row, product } of readings) {
+    if (product.card === undefined) continue;
+    const { identityKey, player } = product.card;
+    const first = cardRows.get(identityKey);
+    if (first === undefined) cardRows.set(identityKey, { row, player });
+    else if (!isSamePlayer(first, { player })) {
+      const known = `${first.player} (row ${first.row})`;
+      report.addProblems(row, [{ path: '/card/player', issue: 'other_player', known }]);
+    }
+  }
 }
 
 /** Finds or adds all cards and boxes with a few statements, and gives every row its columns. */
-async function resolveRows(tx: Transaction, readings: Reading[], userId: string) {
-  const origin = fromSeller(userId);
-  const problems: Problem[] = [];
-  const report = (row: number, found: Problem[]) =>
-    problems.push(...found.map(({ path, issue }) => ({ path: `/rows/${row}${path}`, issue })));
-
-  const wantedCards = readings.flatMap(({ product }) => product.card ?? []);
-  const foundCards = await findOrCreateCards(tx, wantedCards, origin);
-  const boxes = readings.filter(({ product }) => product.sealedProduct !== undefined);
+async function resolveRows(
+  tx: Transaction,
+  readings: readonly Reading[],
+  author: Author,
+  report: Report,
+) {
+  const foundCards = await findOrCreateCards(
+    tx,
+    readings.flatMap(({ product }) => product.card ?? []),
+    author,
+  );
+  const boxRows = readings.filter(({ product }) => product.sealedProduct !== undefined);
   const foundBoxes = await findOrCreateSealedProducts(
     tx,
-    boxes.flatMap(({ product }) => product.sealedProduct ?? []),
-    origin,
+    boxRows.flatMap(({ product }) => product.sealedProduct ?? []),
+    author,
   );
-  const boxOf = new Map(boxes.map((reading, index) => [reading.row, foundBoxes[index]]));
+  const boxOf = new Map(boxRows.map((reading, index) => [reading.row, foundBoxes[index]]));
 
-  const rows = readings.map(({ row, product, ...terms }) => {
-    const card = product.card === undefined ? undefined : foundCards.get(product.card.identityKey);
+  const rows = [];
+  for (const { row, product, ...terms } of readings) {
+    let { cardId = null, sealedProductId = null } = product;
+    if (cardId !== null && !(await isKnownCard(tx, author.sellerId, cardId))) {
+      report.addProblems(row, [{ path: '/cardId', issue: 'not_found' }]);
+    }
+    if (
+      sealedProductId !== null &&
+      (await findSealedProduct(tx, author.sellerId, { id: sealedProductId })) === undefined
+    ) {
+      report.addProblems(row, [{ path: '/sealedProductId', issue: 'not_found' }]);
+    }
+    const card = product.card && foundCards.get(product.card.identityKey);
     if (product.card !== undefined && card !== undefined) {
-      report(row, playerProblems(product.card, card));
+      report.addProblems(row, playerProblems(product.card, card));
+      cardId = card.id;
     }
     const box = boxOf.get(row);
-    if (box !== undefined) report(row, boxProblems(box));
-    return {
-      ...terms,
-      ...product.copy,
-      cardId: card?.id ?? null,
-      sealedProductId: box?.id ?? null,
-    };
-  });
-  refuseRows(problems);
+    if (product.sealedProduct !== undefined && box !== undefined) {
+      const comparison = compareBoxes(product.sealedProduct, box);
+      if (comparison === 'other_box') report.addProblems(row, boxProblems(box));
+      if (comparison === 'other_name') {
+        // The barcode says which box it is. Everyone words the name in another way.
+        report.warnings.push({ row, column: 'product', issue: 'known_by_another_name' });
+      }
+      sealedProductId = box.id;
+    }
+    rows.push({ ...terms, ...product.copy, cardId, sealedProductId });
+  }
+  refuseProblems(report);
   return rows;
 }
 
@@ -362,13 +189,18 @@ export interface CatalogImportResult extends Omit<ImportResult, 'imported'> {
   added: number;
   /** Cards that a seller had typed in, and that now come from this list. */
   confirmed: number;
-  /** Cards that the catalog knows with another player. They are left as they are. */
+  /** Cards that the catalog had with another player. */
   conflicts: { row: number; cardId: string }[];
+  /** Rows that became one card with several players. */
+  joined: { row: number; withRow: number }[];
 }
 
 /**
- * Adds the cards of a checklist to the catalog. The admin says where the list comes from, and needs the
- * right to use it (ground rule 9, Q6).
+ * Adds the cards of a checklist to the catalog for everyone. The admin says where the list comes from, and
+ * needs the right to use it (ground rule 9, Q6).
+ *
+ * Where a seller has typed in another player under a number, the list gets the number. The card of the
+ * seller stays as it is, next to it: maybe not the name was wrong, but the number.
  */
 export async function importCards(
   tx: Transaction,
@@ -379,78 +211,81 @@ export async function importCards(
     userId,
   }: Pick<ItemImport, 'file' | 'sport'> & { source: string; userId: string },
 ): Promise<CatalogImportResult> {
-  const table = readSpreadsheet(file, NAMES, businessConfig.inventory.importRows);
-  const problems: Problem[] = [];
-  const warnings: Warning[] = [];
-  const listed = new Map<string, { row: number; card: CleanCard }>();
-  for (const { row, cells } of table.rows) {
-    const { product } = readRow({ row, cells: onlyCard(cells) }, sport, problems, warnings) ?? {};
-    const card = product?.card;
-    if (card === undefined) continue;
-    const same = listed.get(card.identityKey);
-    // Checklists give each player of a card with several players a line of their own.
-    if (same === undefined) listed.set(card.identityKey, { row, card });
-    else if (!same.card.player.split(' / ').some((player) => isSamePlayer({ player }, card))) {
-      same.card.player += ` / ${card.player}`;
-    }
-  }
-  refuseRows(problems);
+  const table = readSpreadsheet(file, HEADER_NAMES, businessConfig.inventory.importRows);
+  const report = new Report();
+  const { listed, joined } = joinPlayers(
+    table.rows.flatMap(
+      ({ row, cells }) => readRow({ row, cells: onlyCard(cells) }, sport, report) ?? [],
+    ),
+  );
+  refuseProblems(report);
 
-  const known = new Map<string, { id: string; player: string; source: string }>();
-  for (const chunk of inChunks([...listed.keys()].toSorted())) {
+  await lockCatalog(tx);
+  const keys = [...listed.keys()].toSorted();
+  const known = new Map<string, typeof cards.$inferSelect>();
+  for (const chunk of inChunks(keys)) {
     const rows = await tx
-      .select({ key: cards.identityKey, id: cards.id, player: cards.player, source: cards.source })
+      .select()
       .from(cards)
-      .where(inArray(cards.identityKey, chunk));
-    for (const { key, ...card } of rows) known.set(key, card);
+      .where(and(inArray(cards.identityKey, chunk), isNull(cards.sellerId)));
+    for (const card of rows) known.set(card.identityKey, card);
   }
-  const origin = { source, createdBy: null };
   const conflicts: CatalogImportResult['conflicts'] = [];
-  const confirmed: string[] = [];
+  const fresh: CleanCard[] = [];
+  let confirmed = 0;
   for (const [key, { row, card }] of listed) {
     const existing = known.get(key);
-    if (existing === undefined) continue;
-    if (!isSamePlayer(existing, card)) conflicts.push({ row, cardId: existing.id });
-    else if (existing.source === fromSeller(userId).source) {
-      const { identityKey: _key, ...spelling } = card;
+    if (existing === undefined) {
+      fresh.push(card);
+      continue;
+    }
+    const isThis = eq(cards.id, existing.id);
+    if (!isSamePlayer(existing, card)) {
+      conflicts.push({ row, cardId: existing.id });
+      if (existing.source !== FROM_SELLER) continue; // two lists: a person has to look
       await tx
         .update(cards)
-        .set({ ...spelling, ...origin })
-        .where(eq(cards.id, existing.id));
-      confirmed.push(existing.id);
+        .set({ identityKey: `${key}|${existing.id}` })
+        .where(isThis);
+      fresh.push(card);
+    } else if (existing.source === FROM_SELLER) {
+      const makerCode = card.makerCode ?? existing.makerCode;
+      await tx
+        .update(cards)
+        .set({ ...card, makerCode, source })
+        .where(isThis);
+      confirmed += 1;
     }
   }
-  const fresh = [...listed].filter(([key]) => !known.has(key)).map(([, { card }]) => card);
-  await findOrCreateCards(tx, fresh, origin);
+  for (const chunk of inChunks(fresh)) {
+    await tx.insert(cards).values(chunk.map((card) => ({ ...card, source })));
+  }
   await writeAudit(tx, {
     actorId: userId,
     action: 'catalog.cards_imported',
     entity: 'user',
     entityId: userId,
-    after: { source, added: fresh.length, confirmed: confirmed.length },
+    after: { source, added: fresh.length, confirmed },
   });
-  return {
-    added: fresh.length,
-    confirmed: confirmed.length,
-    conflicts,
-    ...describe(table),
-    warnings,
-  };
+  return { added: fresh.length, confirmed, conflicts, joined, ...describe(table, report) };
 }
 
-const CARD_COLUMNS: Column[] = [
-  'sport',
-  'brand',
-  'year',
-  'set',
-  'insert',
-  'cardNumber',
-  'player',
-  'variation',
-  'parallel',
-  'makerCode',
-];
-const onlyCard = (cells: SpreadsheetRow<Column>['cells']) =>
-  Object.fromEntries(
-    CARD_COLUMNS.flatMap((column) => (cells[column] ? [[column, cells[column]]] : [])),
-  );
+/** Checklists give each player of a card with several players a line of their own. */
+function joinPlayers(readings: readonly Reading[]) {
+  const listed = new Map<string, { row: number; card: CleanCard }>();
+  const joined: CatalogImportResult['joined'] = [];
+  for (const { row, product } of readings) {
+    if (product.card === undefined) continue;
+    const { card } = product;
+    const first = listed.get(card.identityKey);
+    if (first === undefined) {
+      listed.set(card.identityKey, { row, card: { ...card } });
+      continue;
+    }
+    const players = first.card.player.split(' / ');
+    if (players.some((player) => isSamePlayer({ player }, card))) continue;
+    first.card.player = [...players, card.player].join(' / ');
+    joined.push({ row, withRow: first.row });
+  }
+  return { listed, joined };
+}

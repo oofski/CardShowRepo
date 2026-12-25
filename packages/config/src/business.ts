@@ -14,7 +14,7 @@ const minutes = z.int().positive();
 const planSchema = z.strictObject({
   /** null = price agreed per customer. */
   monthlyPriceCents: cents.nullable(),
-  /** null = unlimited. Counts every item that is not private. */
+  /** null = unlimited. Counts what is published and not sold yet. */
   publishedItemLimit: z.int().positive().nullable(),
   /** The app's own fee on an online sale. 0 = the seller pays processing only. */
   appFeeBps: basisPoints,
@@ -53,6 +53,8 @@ export const businessConfigSchema = z.strictObject({
     /** For one item, with its front and back. */
     perItem: z.int().positive(),
     viewLinkMinutes: minutes,
+    /** How long a seller can see why a photo was rejected. */
+    showRejectedMinutes: minutes,
   }),
   inventory: z.strictObject({
     /** How many items one request can publish or take down. */
@@ -98,7 +100,12 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     staffInviteMinutes: 7 * 24 * HOUR,
   },
   certLookupsPerDay: 25,
-  photos: { uploadBytes: 2 * 1024 * 1024, perItem: 10, viewLinkMinutes: HOUR },
+  photos: {
+    uploadBytes: 2 * 1024 * 1024,
+    perItem: 10,
+    viewLinkMinutes: HOUR,
+    showRejectedMinutes: 7 * 24 * HOUR,
+  },
   // Uploads are unlimited (LIST-1). These only keep one request short; a seller can send many.
   inventory: { bulkItems: 500, importRows: 5_000, importBytes: 2 * 1024 * 1024 },
 });

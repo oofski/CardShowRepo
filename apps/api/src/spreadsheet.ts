@@ -8,13 +8,15 @@ type FileProblem =
   | 'empty'
   | 'no_header'
   | 'duplicate_column'
+  | 'other_currency'
   | 'wrong_quote'
   | 'too_many_cells'
   | 'too_many_rows';
 
 /** row is the number that a spreadsheet program shows. */
-function wrongFile(issue: FileProblem, row?: number): HttpError {
-  const path = row === undefined ? '/file' : `/rows/${row}`;
+function wrongFile(issue: FileProblem, row?: number, column?: string): HttpError {
+  const path =
+    row === undefined ? '/file' : `/rows/${row}${column === undefined ? '' : `/${column}`}`;
   return new HttpError(400, 'invalid_file', 'This file cannot be read', [{ path, issue }]);
 }
 
@@ -26,7 +28,7 @@ export interface SpreadsheetRow<Column extends string> {
 export interface Spreadsheet<Column extends string> {
   /** With windows-1252 the letters with accents can be wrong, so show some names to the person. */
   encoding: string;
-  /** Headers that mean nothing to us. What is below them is not imported. */
+  /** Headers that mean nothing to us, or the letter of a column without one. They are not imported. */
   ignoredColumns: string[];
   /** Rows above the header. */
   skippedRows: number;
@@ -75,6 +77,18 @@ export function headerKey(header: string): string {
     .replace(/(?:number){2,}/, 'number');
 }
 
+/** The text of a cell, without what programs put around it: spaces of all kinds, and ="001" for 001. */
+function cleanCell(cell: string): string {
+  const text = cell.replaceAll(/[\u200b-\u200d\u2060\ufeff]/g, '').trim();
+  return /^="[^"]*"$/.test(text) ? text.slice(2, -1).trim() : text;
+}
+
+/** A, B, ... Z, AA */
+function letterOf(index: number): string {
+  const last = String.fromCodePoint(65 + (index % 26));
+  return index < 26 ? last : letterOf(Math.floor(index / 26) - 1) + last;
+}
+
 const SEPARATORS = [',', ';', '\t', '|'];
 /** Some exports start with a title. */
 const HEADER_SEARCH_ROWS = 10;
@@ -115,30 +129,43 @@ export function readSpreadsheet<Column extends string>(
 
   const header = data[best.index] ?? [];
   const columns = new Map<Column, number>();
+  const unnamed: number[] = [];
   const ignoredColumns: string[] = [];
+  let lastNamed = 0;
   for (const [index, cell] of header.entries()) {
     const column = names.get(headerKey(cell));
+    if (cleanCell(cell) === '') unnamed.push(index);
+    else lastNamed = index;
     if (column === undefined) {
-      if (cell.trim() !== '') ignoredColumns.push(cell.trim().slice(0, 100));
-    } else if (columns.has(column)) throw wrongFile('duplicate_column', best.index + 1);
-    else columns.set(column, index);
+      if (cleanCell(cell) !== '') ignoredColumns.push(cleanCell(cell).slice(0, 100));
+      continue;
+    }
+    if (columns.has(column)) throw wrongFile('duplicate_column', best.index + 1, column);
+    // "Price (€)" would otherwise become dollars.
+    if (/(?!\$)\p{Sc}/u.test(cell)) throw wrongFile('other_currency', best.index + 1, column);
+    columns.set(column, index);
   }
 
   const rows: SpreadsheetRow<Column>[] = [];
+  const filledUnnamed = new Set<number>();
   for (const [index, line] of data.entries()) {
     if (index <= best.index || line.every((cell) => cell.trim() === '')) continue;
     if (rows.length === maxRows) throw wrongFile('too_many_rows');
-    // A comma without quotes moves everything after it: $1,234 becomes $1.
-    if (line.slice(header.length).some((cell) => cell.trim() !== '')) {
-      throw wrongFile('too_many_cells', index + 1);
-    }
+    // A comma without quotes moves everything after it: $1,234 becomes $1. The last cells then stand
+    // behind the header, or there is one more of them.
+    const isShifted = line.slice(lastNamed + 1).some((cell) => cell.trim() !== '');
+    if (isShifted || line.length > header.length) throw wrongFile('too_many_cells', index + 1);
     const cells: Partial<Record<Column, string>> = {};
     for (const [column, position] of columns) {
-      const value = line[position]?.trim();
-      if (value !== undefined && value !== '') cells[column] = value;
+      const value = cleanCell(line[position] ?? '');
+      if (value !== '') cells[column] = value;
+    }
+    for (const position of unnamed) {
+      if ((line[position] ?? '').trim() !== '') filledUnnamed.add(position);
     }
     rows.push({ row: index + 1, cells });
   }
+  ignoredColumns.push(...[...filledUnnamed].map((position) => `column ${letterOf(position)}`));
   return { encoding, ignoredColumns, skippedRows: best.index, rows };
 }
 
@@ -147,6 +174,7 @@ export function readSpreadsheet<Column extends string>(
  * can be a thousand or a dollar, and another currency is not ours to convert.
  */
 export function readCents(text: string): number | undefined {
+  if (text.length > 30) return undefined; // the patterns below take very long on a long run of spaces
   let amount = text.trim().replace(/^(?:USD?\s*)?\$\s*|^USD\s*|\s*(?:USD|\$)$/gi, '');
   // Spaces and apostrophes only count between groups of three digits.
   amount = amount.replaceAll(/(?<=\d)[ \u00a0\u202f'](?=\d{3}(?!\d))/g, '');
@@ -162,8 +190,20 @@ export function readCents(text: string): number | undefined {
 
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)';
 const DATE = new RegExp(
-  `^\\d{1,2}[- ]${MONTH}(?:[- ]\\d{2,4})?$|^${MONTH}[- ]\\d{2,4}$|^\\d{1,2}/\\d{1,2}/\\d{2,4}$`,
+  [
+    `\\d{1,2}[- ]${MONTH}(?:[- ]\\d{2,4})?`, // 25-Oct
+    `${MONTH}[- ]\\d{2,4}`, // Dec-99
+    '\\d{1,2}/\\d{1,2}/\\d{2,4}',
+    '\\d{1,2}\\.\\d{1,2}\\.\\d{2,4}',
+    '\\d{4}-\\d{2}-\\d{2}(?:[ T][\\d:.]+Z?)?',
+  ]
+    .map((form) => `^(?:${form})$`)
+    .join('|'),
   'i',
 );
 /** Excel turns the card number 10-25 into 25-Oct. But MAR-10 can be real, so this only warns. */
 export const looksLikeDate = (text: string): boolean => DATE.test(text.trim());
+
+/** What a formula shows when it failed. */
+export const isFormulaError = (text: string): boolean =>
+  /^#(?:N\/A|REF!|VALUE!|NAME\?|DIV\/0!|NUM!|NULL!|SPILL!|CALC!|ERROR!)$/i.test(text);

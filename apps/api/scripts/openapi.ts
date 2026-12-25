@@ -15,10 +15,8 @@ import { renderOpenApi } from '../src/openapi.ts';
 const file = new URL('../openapi.json', import.meta.url);
 // Nothing connects to these: the document only needs the routes.
 const nowhere = 'http://127.0.0.1:1';
-const pool = createPool(
-  { url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 },
-  { applicationName: 'openapi', onConnectionError: () => {} },
-);
+const database = { url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 } as const;
+const pool = createPool(database, { applicationName: 'openapi', onConnectionError: () => {} });
 const app = await buildApp({
   logger: createLogger({ service: 'openapi', level: 'silent', rawErrorMessages: true }),
   reportError: () => {},
@@ -28,7 +26,7 @@ const app = await buildApp({
   auth: createSupabaseAuth({ url: nowhere, publishableKey: '' }),
   payouts: createStubPayoutProvider(),
   storage: createSupabaseStorage({ url: nowhere, secretKey: '', maxBytes: 0 }),
-  jobs: createJobSender(pool, () => {}),
+  jobs: createJobSender(database, () => {}),
 });
 const document = await renderOpenApi(app);
 await app.close();

@@ -1,6 +1,8 @@
+import { businessConfig } from '@app/config';
 import {
   createDatabase,
   type Database,
+  hasNoJob,
   itemPhotos,
   items,
   type JobSender,
@@ -13,7 +15,7 @@ import { and, eq, gt, lt, ne, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 
 import { BadPhotoError, type PhotoProblem } from './decode.ts';
-import type { Pictures } from './pictures.ts';
+import type { PictureRequest, Pictures } from './pictures.ts';
 import { runPictures } from './run.ts';
 
 export interface PhotoDependencies {
@@ -40,7 +42,13 @@ export async function processPhoto(
     .from(itemPhotos)
     .innerJoin(items, eq(items.id, itemPhotos.itemId))
     .where(and(eq(itemPhotos.id, photoId), eq(itemPhotos.status, 'processing')));
-  if (row === undefined) return;
+  if (row === undefined) {
+    // Done already. Or the photo is gone, and an earlier try may have left files.
+    if ((await db.$count(itemPhotos, eq(itemPhotos.id, photoId))) === 0) {
+      await removePhotos(storage, [photoId]);
+    }
+    return;
+  }
   const { photo, grader } = row;
   const old = photoKeys(photoId, photo.rendering);
   const isAgain = photo.originalType !== null;
@@ -52,9 +60,9 @@ export async function processPhoto(
     if (file === 'too_large') throw new BadPhotoError('too_large');
     const slab = grader !== null && photo.kind !== 'other';
     const { corners, settings } = photo;
-    pictures = await runPictures(
+    pictures = await runTwice(
       { file, slab: slab ? { corners, settings: settings ?? DEFAULT_STUDIO_SETTINGS } : null },
-      { timeoutMs: TIMEOUT_MS, signal },
+      signal,
     );
   } catch (error) {
     if (!(error instanceof BadPhotoError)) throw error;
@@ -80,7 +88,7 @@ export async function processPhoto(
     await tx.select({ id: items.id }).from(items).where(eq(items.id, photo.itemId)).for('update');
     const [current] = await tx.select().from(itemPhotos).where(eq(itemPhotos.id, photoId));
     if (current?.status !== 'processing' || current.rendering !== photo.rendering) return false;
-    if (photo.kind !== 'other') await removeOldSide(tx, jobs, photo);
+    if (photo.kind !== 'other' && !(await takePlace(tx, jobs, photo))) return false;
     await tx
       .update(itemPhotos)
       .set({
@@ -98,29 +106,59 @@ export async function processPhoto(
     const replaced = photo.rendering === 0 ? [] : [old.large, old.thumbnail];
     await storage.remove([uploadKey(photoId), ...replaced]);
   } else if ((await db.$count(itemPhotos, eq(itemPhotos.id, photoId))) === 0) {
-    await removePhotos(storage, [photoId]); // someone has deleted it in the meantime
+    await removePhotos(storage, [photoId]); // deleted in the meantime, or a newer one is shown
   }
 }
 
-/** A new front takes the place of the old one. */
-async function removeOldSide(
+/**
+ * A photo process that ends by itself is not the fault of the storage, and trying it for minutes would
+ * keep all other photos waiting. After the second time the file is to blame.
+ */
+async function runTwice(request: PictureRequest, signal: AbortSignal): Promise<Pictures> {
+  const options = { timeoutMs: TIMEOUT_MS, signal };
+  try {
+    return await runPictures(request, options);
+  } catch (error) {
+    if (error instanceof BadPhotoError || signal.aborted) throw error;
+  }
+  try {
+    return await runPictures(request, options);
+  } catch (error) {
+    if (error instanceof BadPhotoError || signal.aborted) throw error;
+    throw new BadPhotoError('failed');
+  }
+}
+
+/**
+ * Lets a new front take the place of the one that shows. When that one is newer, because this job was
+ * late, it is the other way around, and this photo goes. false = it is gone.
+ */
+async function takePlace(
   tx: Transaction,
   jobs: Pick<JobSender, 'send'>,
-  { id, itemId, kind }: typeof itemPhotos.$inferSelect,
-): Promise<void> {
-  const replaced = await tx
-    .delete(itemPhotos)
+  photo: typeof itemPhotos.$inferSelect,
+): Promise<boolean> {
+  const [shown] = await tx
+    .select({
+      id: itemPhotos.id,
+      isNewer: sql<boolean>`${itemPhotos.createdAt} > (
+        select mine.created_at from ${itemPhotos} mine where mine.id = ${photo.id}
+      )`,
+    })
+    .from(itemPhotos)
     .where(
       and(
-        eq(itemPhotos.itemId, itemId),
-        eq(itemPhotos.kind, kind),
-        ne(itemPhotos.id, id),
+        eq(itemPhotos.itemId, photo.itemId),
+        eq(itemPhotos.kind, photo.kind),
+        ne(itemPhotos.id, photo.id),
         gt(itemPhotos.rendering, 0),
       ),
-    )
-    .returning({ id: itemPhotos.id });
-  if (replaced.length === 0) return;
-  await jobs.send(tx, 'photos.remove', { photoIds: replaced.map((photo) => photo.id) });
+    );
+  if (shown === undefined) return true;
+  const loser = shown.isNewer ? photo.id : shown.id;
+  await tx.delete(itemPhotos).where(eq(itemPhotos.id, loser));
+  await jobs.send(tx, 'photos.remove', { photoIds: [loser] });
+  return !shown.isNewer;
 }
 
 /** A photo that already has a picture keeps it. */
@@ -147,12 +185,11 @@ export async function removePhotos(
   }
 }
 
-const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
 /** An upload link is valid for two hours, and an upload that has started can take a little longer. */
-const UPLOAD_MS = 3 * HOUR_MS;
-/** By then all tries of a job are over. */
-const PROCESSING_MS = HOUR_MS / 4;
-const REJECTED_MS = 7 * 24 * HOUR_MS;
+const UPLOAD_MS = 180 * MINUTE_MS;
+/** Longer than a worker takes for one photo. */
+const PROCESSING_MS = 15 * MINUTE_MS;
 
 /**
  * Forgets uploads that nobody finished, and photos whose job has failed for good. Also deletes files that
@@ -165,18 +202,39 @@ export async function cleanPhotos({
   const db = createDatabase(pool);
   const before = (age: number) => lt(itemPhotos.updatedAt, new Date(Date.now() - age));
   await db.delete(itemPhotos).where(and(eq(itemPhotos.status, 'waiting'), before(UPLOAD_MS)));
-  await db.delete(itemPhotos).where(and(eq(itemPhotos.status, 'rejected'), before(REJECTED_MS)));
-  const stuck = await db
-    .select({ id: itemPhotos.id })
-    .from(itemPhotos)
-    .where(and(eq(itemPhotos.status, 'processing'), before(PROCESSING_MS)));
+  // A photo can wait longer than this when many come at once, or while no worker runs.
+  const isStuck = and(
+    eq(itemPhotos.status, 'processing'),
+    before(PROCESSING_MS),
+    hasNoJob('photos.process', 'photoId', itemPhotos.id),
+  );
+  const stuck = await db.select({ id: itemPhotos.id }).from(itemPhotos).where(isStuck);
   for (const { id } of stuck) await reject(db, id, 'failed');
 
+  await cleanUploads(db, storage);
+
+  const rejectedMs = businessConfig.photos.showRejectedMinutes * MINUTE_MS;
+  const isOld = and(eq(itemPhotos.status, 'rejected'), before(rejectedMs));
+  const old = await db.select({ id: itemPhotos.id }).from(itemPhotos).where(isOld);
+  for (const { id } of old) {
+    await removePhotos(storage, [id]); // a try that failed halfway can have left a picture
+    await db.delete(itemPhotos).where(eq(itemPhotos.id, id));
+  }
+}
+
+async function cleanUploads(db: Database, storage: PhotoStorage): Promise<void> {
+  const PAGE = 1_000;
   for (;;) {
-    const files = await storage.list('incoming', 1_000);
+    const files = await storage.list('incoming', PAGE);
     const old = files.filter((file) => file.createdAt.getTime() < Date.now() - UPLOAD_MS);
-    if (old.length === 0) return;
-    await storage.remove(old.map((file) => file.key));
-    if (old.length < files.length || files.length < 1_000) return;
+    // Even now a photo can still be waiting for its turn.
+    const waiting = await db
+      .select({ id: itemPhotos.id })
+      .from(itemPhotos)
+      .where(eq(itemPhotos.status, 'processing'));
+    const needed = new Set(waiting.map((photo) => uploadKey(photo.id)));
+    const useless = old.map((file) => file.key).filter((key) => !needed.has(key));
+    await storage.remove(useless);
+    if (useless.length === 0 || files.length < PAGE) return;
   }
 }

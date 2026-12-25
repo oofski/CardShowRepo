@@ -4,7 +4,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
-import { findPublicCard, listCards } from '../catalog.ts';
+import { findPublicCard, listCards } from '../public-cards.ts';
 import { errorBodySchema, HttpError } from '../errors.ts';
 import { cardSchema, optionalLineSchema } from '../fields.ts';
 
@@ -42,7 +42,11 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
           after: z.uuid().optional(),
           limit: z.coerce.number().int().min(1).max(100).default(50),
         }),
-        response: { 200: z.object({ cards: z.array(cardSchema) }), 400: errorBodySchema },
+        response: {
+          200: z.object({ cards: z.array(cardSchema) }),
+          400: errorBodySchema,
+          500: errorBodySchema,
+        },
       },
     },
     async (req) => ({ cards: await listCards(db, req.query) }),
@@ -56,7 +60,12 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
         summary: 'Show a card',
         tags,
         params: z.object({ cardId: z.uuid() }),
-        response: { 200: cardSchema, 400: errorBodySchema, 404: errorBodySchema },
+        response: {
+          200: cardSchema,
+          400: errorBodySchema,
+          404: errorBodySchema,
+          500: errorBodySchema,
+        },
       },
     },
     async (req) => {

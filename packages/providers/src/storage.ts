@@ -95,7 +95,10 @@ export function createSupabaseStorage(options: SupabaseStorageOptions): PhotoSto
     path: string,
     json?: unknown,
   ): Promise<T> {
-    const response = await send(method, path, json === undefined ? undefined : { json });
+    return read(schema, await send(method, path, json === undefined ? undefined : { json }));
+  }
+
+  async function read<T>(schema: z.ZodType<T>, response: Response | string): Promise<T> {
     try {
       return schema.parse(typeof response === 'string' ? undefined : await response.json());
     } catch (error) {
@@ -113,7 +116,11 @@ export function createSupabaseStorage(options: SupabaseStorageOptions): PhotoSto
     },
 
     async findProblems() {
-      const found = await ask(bucketSchema, 'GET', `/bucket/${bucket}`);
+      const answer = await send('GET', `/bucket/${bucket}`, undefined, 'NoSuchBucket');
+      if (typeof answer === 'string') {
+        return ['the bucket for photos is missing, run npm run storage:prepare'];
+      }
+      const found = await read(bucketSchema, answer);
       const problems: string[] = [];
       if (found.public) problems.push('the bucket is public, so anyone can open every photo');
       if ((found.versioning_status ?? 'DISABLED') !== 'DISABLED') {

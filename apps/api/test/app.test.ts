@@ -23,16 +23,14 @@ let isDatabaseReady: boolean;
 const reportError = vi.fn<(error: unknown, context: unknown) => void>();
 
 /** Nothing listens there. The tests in this file never need a database or a sign-in. */
-const pool = createPool(
-  { url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 },
-  { applicationName: 'test', onConnectionError: () => {} },
-);
+const database = { url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 } as const;
+const pool = createPool(database, { applicationName: 'test', onConnectionError: () => {} });
 const outside = {
   pool,
   auth: createSupabaseAuth({ url: 'http://127.0.0.1:1', publishableKey: '' }),
   payouts: createStubPayoutProvider(),
   storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
-  jobs: createJobSender(pool, () => {}),
+  jobs: createJobSender(database, () => {}),
 };
 
 beforeEach(async () => {

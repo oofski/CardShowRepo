@@ -1,8 +1,8 @@
 import { setTimeout } from 'node:timers/promises';
 
 import type { DatabaseConfig } from '@app/config';
-import { sql } from 'drizzle-orm';
-import type { Client, Pool } from 'pg';
+import { type Column, type SQL, sql } from 'drizzle-orm';
+import type { Client } from 'pg';
 import { type ConstructorOptions, fromDrizzle, type Job, PgBoss, type Queue } from 'pg-boss';
 
 import type { Transaction } from './pool.ts';
@@ -26,8 +26,15 @@ const queues: Record<QueueName, Omit<Queue, 'name' | 'partition'>> = {
   'system.heartbeat': { retryLimit: 0 },
   // One at a time. The schedule repeats it, so a failure needs no retry.
   'certs.check': { policy: 'exclusive', retryLimit: 0 },
-  // A worker that dies in the middle blocks the photo for two minutes, and not for the usual fifteen.
-  'photos.process': { retryLimit: 2, retryDelay: 5, retryBackoff: true, expireInSeconds: 120 },
+  // The tries last for about five minutes, so a short outage of the storage costs no photo. A worker that
+  // dies in the middle blocks the photo for two minutes, and not for the usual fifteen.
+  'photos.process': {
+    retryLimit: 8,
+    retryDelay: 5,
+    retryDelayMax: 60,
+    retryBackoff: true,
+    expireInSeconds: 120,
+  },
   'photos.remove': { retryLimit: 5, retryDelay: 60, retryBackoff: true },
   'photos.clean': { policy: 'exclusive', retryLimit: 0 },
 };
@@ -74,6 +81,31 @@ async function finishIndexBuilds(boss: PgBoss, errors: unknown[]): Promise<void>
   }
 }
 
+function connectionOptions(database: DatabaseConfig) {
+  // pg-boss passes query_timeout on to its pool, but its types do not list it. Without it a connection
+  // that goes silent stops a queue for good, and nothing in the log says so.
+  const options: ConstructorOptions & { query_timeout: number } = {
+    connectionString: database.url,
+    ssl: database.tls,
+    query_timeout: 60_000, // longer than pg-boss's own maintenance
+    migrate: false,
+    openTelemetry: { enabled: false },
+  };
+  return options;
+}
+
+/** Whether no job is waiting, running or about to be repeated for a row, by a field of its payload. */
+export function hasNoJob<N extends QueueName>(
+  queue: N,
+  field: keyof JobPayloads[N] & string,
+  id: Column,
+): SQL {
+  return sql`not exists (
+    select 1 from pgboss.job
+    where name = ${queue} and state in ('created', 'retry', 'active') and data ->> ${field} = ${id}::text
+  )`;
+}
+
 export interface QueueHooks {
   /** A failure inside the queue itself, such as a lost database connection. Receives a code only. */
   onQueueError: (code: string) => void;
@@ -101,17 +133,7 @@ export async function startQueueWorker(
   database: DatabaseConfig,
   hooks: QueueHooks,
 ): Promise<QueueWorker> {
-  // pg-boss passes query_timeout on to its pool, but its types do not list it. Without it a connection
-  // that goes silent stops a queue for good, and nothing in the log says so.
-  const options: ConstructorOptions & { query_timeout: number } = {
-    connectionString: database.url,
-    ssl: database.tls,
-    max: database.poolMax,
-    query_timeout: 60_000, // longer than pg-boss's own maintenance
-    migrate: false,
-    openTelemetry: { enabled: false },
-  };
-  const boss = new PgBoss(options);
+  const boss = new PgBoss({ ...connectionOptions(database), max: database.poolMax });
   boss.on('error', (event) => hooks.onQueueError(codeOf(event)));
   // The data of a warning can hold the values of a query.
   boss.on('warning', ({ data }) => {
@@ -123,7 +145,9 @@ export async function startQueueWorker(
   return {
     async handle(queue, run) {
       type Payload = JobPayloads[typeof queue];
-      await boss.work(queue, { batchSize: 1 }, async (jobs: Job<Payload>[]) => {
+      // Without the second option it waits two seconds after every job, however many there are.
+      const options = { batchSize: 1, burstWhenBatchFull: true };
+      await boss.work(queue, options, async (jobs: Job<Payload>[]) => {
         for (const job of jobs) {
           try {
             await run(job.data, job.signal);
@@ -151,20 +175,25 @@ export interface JobSender {
 }
 
 /**
- * Only sends. Uses the pool of the caller, and neither runs jobs nor maintains the queues. It connects
- * with the first job, so that the API can start while the database is away.
+ * Only sends: it neither runs jobs nor maintains the queues. It connects with the first job, so that the
+ * API can start while the database is away.
+ *
+ * It has a connection of its own. send() is called in a transaction, which holds a connection of the main
+ * pool. If starting needed another one from there, ten first jobs at once would wait for each other.
  */
-export function createJobSender(pool: Pool, onQueueError: (code: string) => void): JobSender {
+export function createJobSender(
+  database: DatabaseConfig,
+  onQueueError: (code: string) => void,
+): JobSender {
   let running: Promise<PgBoss> | undefined;
 
   async function start(): Promise<PgBoss> {
     const boss = new PgBoss({
-      db: { executeSql: (text, values) => pool.query(text, values) },
-      migrate: false,
+      ...connectionOptions(database),
+      max: 1,
       supervise: false,
       schedule: false,
       registerInstance: false,
-      openTelemetry: { enabled: false },
     });
     // It reads the list of queues again every minute. Without a listener a failure ends the process.
     boss.on('error', (event) => onQueueError(codeOf(event)));

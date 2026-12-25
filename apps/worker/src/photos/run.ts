@@ -10,7 +10,10 @@ const child = fileURLToPath(new URL('./child.ts', import.meta.url));
 
 /**
  * Makes the pictures in a process of its own. A crash in the decoder or a file that takes forever then
- * ends that process, and not the other jobs. It gets nothing from our environment, so no keys either.
+ * ends that process, and not the other jobs.
+ *
+ * This does not lock an attacker in. We pass no keys on, but the process runs as the same user, who can
+ * read them from the worker. See question Q16 in docs/DECISIONS.md.
  */
 export async function runPictures(
   request: PictureRequest,

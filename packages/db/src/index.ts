@@ -23,6 +23,7 @@ export {
 } from './schema/index.ts';
 export {
   createJobSender,
+  hasNoJob,
   type JobPayloads,
   type JobSender,
   type QueueName,

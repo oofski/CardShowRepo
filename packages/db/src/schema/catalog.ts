@@ -1,13 +1,19 @@
 import { BOX_TYPES, SPORTS } from '@app/domain';
 import { sql } from 'drizzle-orm';
-import { check, index, text, uuid } from 'drizzle-orm/pg-core';
+import { check, index, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
-import { users } from './accounts.ts';
+import { sellerAccounts, users } from './accounts.ts';
 import { appSchema } from './app-schema.ts';
 import { oneOf, standardColumns } from './columns.ts';
 
 /** Where a record comes from: 'seller' when a seller typed it in, or the name of an imported list. */
 const source = () => text().notNull();
+
+/**
+ * Whose it is while nobody else may know about it: what a seller typed in for a private item. null = in
+ * the catalog for everyone. It gets there from an imported list, or with the first item that is published.
+ */
+const hiddenFor = () => uuid().references(() => sellerAccounts.id);
 
 const sport = () => text({ enum: SPORTS }).notNull();
 
@@ -20,7 +26,8 @@ export const cards = appSchema.table(
   {
     ...standardColumns(),
     /** Two spellings of one card have the same key: see cardIdentityKey() in packages/domain. */
-    identityKey: text().notNull().unique('cards_identity_key_unique'),
+    identityKey: text().notNull(),
+    sellerId: hiddenFor(),
     sport: sport(),
     brand: text().notNull(),
     /** 2023, or 2023-24 for a season. */
@@ -44,6 +51,12 @@ export const cards = appSchema.table(
     check('cards_year_check', sql`${table.year} ~ '^[12][0-9]{3}(-[0-9]{2})?$'`),
     check('cards_maker_code_check', sql`${table.makerCode} ~ '^CMP[0-9]{6}$'`),
     index('cards_maker_code_index').on(table.makerCode),
+    uniqueIndex('cards_one_for_everyone')
+      .on(table.identityKey)
+      .where(sql`${table.sellerId} is null`),
+    uniqueIndex('cards_one_per_seller')
+      .on(table.sellerId, table.identityKey)
+      .where(sql`${table.sellerId} is not null`),
   ],
 );
 
@@ -53,7 +66,8 @@ export const sealedProducts = appSchema.table(
   {
     ...standardColumns(),
     /** 14 digits, with zeros in front (CAT-5). null = an old box without a barcode. */
-    upc: text().unique('sealed_products_upc_unique'),
+    upc: text(),
+    sellerId: hiddenFor(),
     sport: sport(),
     brand: text().notNull(),
     year: text().notNull(),
@@ -63,6 +77,12 @@ export const sealedProducts = appSchema.table(
     createdBy: uuid().references(() => users.id),
   },
   (table) => [
+    uniqueIndex('sealed_products_one_for_everyone')
+      .on(table.upc)
+      .where(sql`${table.sellerId} is null`),
+    uniqueIndex('sealed_products_one_per_seller')
+      .on(table.sellerId, table.upc)
+      .where(sql`${table.sellerId} is not null`),
     check('sealed_products_upc_check', sql`${table.upc} ~ '^[0-9]{14}$'`),
     oneOf('sealed_products_sport_check', table.sport, SPORTS),
     check('sealed_products_year_check', sql`${table.year} ~ '^[12][0-9]{3}(-[0-9]{2})?$'`),

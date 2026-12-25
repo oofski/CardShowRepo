@@ -41,13 +41,13 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   );
   await worker.schedule('certs.check', '*/15 * * * *');
 
-  const jobs = createJobSender(pool, (code) => logger.error({ code }, 'queue error'));
+  const jobs = createJobSender(deps.database, (code) => logger.error({ code }, 'queue error'));
   await worker.handle('photos.process', ({ photoId }, signal) =>
     processPhoto({ pool, storage, jobs }, photoId, signal),
   );
   await worker.handle('photos.remove', ({ photoIds }) => removePhotos(storage, photoIds));
   await worker.handle('photos.clean', () => cleanPhotos({ pool, storage }));
-  await worker.schedule('photos.clean', '17 * * * *');
+  await worker.schedule('photos.clean', '*/5 * * * *');
 
   return {
     stop: async (timeoutMs) => {

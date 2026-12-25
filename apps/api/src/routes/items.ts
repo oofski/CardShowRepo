@@ -123,9 +123,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         description:
           'Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its ' +
           'certificate number can be saved before its card is known. The item is private until it is published. An app that was ' +
-          'offline can choose the id: sending the same id again adds nothing and answers 200.',
+          'offline can send a clientId of its own: the same one again adds nothing and answers 200.',
         tags,
-        body: z.strictObject({ id: z.uuid().optional(), sellerId, ...product, ...terms }),
+        body: z.strictObject({ clientId: z.uuid().optional(), sellerId, ...product, ...terms }),
         response: {
           200: itemSchema,
           201: itemSchema,
@@ -268,6 +268,7 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
                   'photo_required',
                   'payouts_required',
                   'plan_limit',
+                  'catalog_conflict',
                 ]),
               }),
             ),

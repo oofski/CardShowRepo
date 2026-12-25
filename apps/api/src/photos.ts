@@ -24,8 +24,7 @@ async function lockItem(tx: Transaction, itemId: string) {
 /** Makes room for a photo. It shows once it is uploaded and a worker has checked it. */
 export async function addPhoto(
   tx: Transaction,
-  itemId: string,
-  kind: PhotoKind,
+  { id, itemId, kind }: { id: string; itemId: string; kind: PhotoKind },
 ): Promise<PhotoRow> {
   await lockItem(tx, itemId);
   const count = await tx.$count(
@@ -35,7 +34,7 @@ export async function addPhoto(
   if (count >= businessConfig.photos.perItem) {
     throw new HttpError(409, 'too_many_photos', 'This item has as many photos as it can have');
   }
-  const [photo] = await tx.insert(itemPhotos).values({ itemId, kind }).returning();
+  const [photo] = await tx.insert(itemPhotos).values({ id, itemId, kind }).returning();
   if (photo === undefined) throw new Error('The photo was not saved');
   return photo;
 }

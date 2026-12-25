@@ -1,6 +1,6 @@
 import { certLookups, createDatabase, items } from '@app/db';
 import { certPage, cleanUpc, GRADERS, readSlabCode } from '@app/domain';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -88,10 +88,19 @@ export const scanRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
         )
         .orderBy(asc(items.createdAt))
         .limit(20);
+      // We only ask graders about slabs in an inventory. So an answer for a stranger's private slab would
+      // tell that someone has it.
+      const published = and(
+        eq(items.grader, grader),
+        eq(items.certNumber, certNumber),
+        ne(items.visibility, 'private'),
+      );
+      const mayKnow = existing.length > 0 || (await db.$count(items, published)) > 0;
+      const answer = mayKnow ? lookup : undefined;
       return {
         ...slab,
-        check: lookup?.status ?? ('not_checked' as const),
-        record: lookup?.record ? recordSchema.parse(lookup.record) : null,
+        check: answer?.status ?? ('not_checked' as const),
+        record: answer?.record ? recordSchema.parse(answer.record) : null,
         page: certPage(grader, certNumber),
         itemIds: existing.map((item) => item.id),
       };
@@ -106,23 +115,25 @@ export const scanRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
         summary: 'Read the barcode of a sealed box',
         description: 'Send the digits as the scanner gives them. product is null for a new one.',
         tags,
-        body: z.strictObject({ code }),
+        body: z.strictObject({ sellerId, code }),
         response: {
           200: z.object({
             upc: z.string().describe('14 digits'),
             product: sealedProductSchema.nullable(),
           }),
+          404: errorBodySchema,
         },
       },
     },
     async (req) => {
+      const { sellerId: id } = membershipOf(req, req.body.sellerId);
       const upc = cleanUpc(req.body.code);
       if (upc === undefined) {
         throw new HttpError(400, 'not_a_upc', 'This is not the barcode of a product', [
           { path: '/code', issue: 'not_a_upc' },
         ]);
       }
-      return { upc, product: (await findSealedProduct(db, upc)) ?? null };
+      return { upc, product: (await findSealedProduct(db, id, { upc })) ?? null };
     },
   );
 };

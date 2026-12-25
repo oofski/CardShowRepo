@@ -6,6 +6,7 @@ import {
   cleanCardNumber,
   cleanMakerCode,
   cleanSerial,
+  cleanSetName,
   cleanYear,
   isSamePlayer,
 } from '../src/index.ts';
@@ -82,7 +83,8 @@ describe('one card', () => {
     ['dashes', { parallel: 'X-Fractor' }, { parallel: 'Xfractor' }],
     ['capitals', { parallel: 'SuperFractor' }, { parallel: 'superfractor' }],
     ['trademarks', { brand: 'TOPPS®' }, {}],
-    ['the word base', { insertName: 'Base', parallel: 'Base' }, {}],
+    ['the word base', { insertName: 'Base Set', variation: 'Base', parallel: 'Base Cards' }, {}],
+    ['plurals of fractors', { parallel: 'SuperFractors' }, { parallel: 'Superfractor' }],
     ['a season written as one year', { year: '2018' }, { year: '2018-19' }],
     [
       'accents, without a number',
@@ -125,6 +127,22 @@ describe('one card', () => {
   it('notices another player with the same number', () => {
     expect(isSamePlayer(OHTANI, { player: 'SHOHEI  OHTANI' })).toBe(true);
     expect(isSamePlayer({ player: 'Ken Griffey Jr.' }, { player: 'Ken Griffey Sr.' })).toBe(false);
+    expect(isSamePlayer(OHTANI, { player: 'Ohtani, Shohei' })).toBe(true);
+    expect(isSamePlayer({ player: 'Ken Griffey, Jr.' }, { player: 'Ken Griffey Jr.' })).toBe(true);
+    expect(isSamePlayer({ player: 'Griffey, Jr.' }, { player: 'Jr. Griffey' })).toBe(false);
+  });
+
+  it.each([
+    ['2020 Panini Prizm', '2020', 'Panini', 'Prizm'],
+    ['2019-20 Panini Prizm', '2019-20', 'Panini', 'Prizm'],
+    ['Topps Update', '2011', 'topps', 'Update'],
+    ['1989 Upper Deck', '1989', 'Upper Deck', 'Upper Deck'],
+    ['1952 Topps', '1952', 'Topps', 'Topps'],
+    ['Topps', '1952', 'Topps', 'Topps'],
+    ['1987 Topps', '2022', 'Topps', '1987 Topps'], // a design from another year is another set
+    ['Prizm', '2020', 'Panini', 'Prizm'],
+  ])('has one name for the set %j', (setName, year, brand, name) => {
+    expect(cleanSetName(setName, year, brand)).toBe(name);
   });
 });
 

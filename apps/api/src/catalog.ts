@@ -1,31 +1,25 @@
-import {
-  cards,
-  type Database,
-  items,
-  sealedProducts,
-  sellerAccounts,
-  type Transaction,
-  users,
-} from '@app/db';
+import { cards, type Database, items, sealedProducts, type Transaction } from '@app/db';
 import {
   type CardIdentity,
   cardIdentityKey,
   cleanCardNumber,
   cleanMakerCode,
+  cleanSetName,
   cleanUpc,
   cleanYear,
   compareKey,
   isSamePlayer,
 } from '@app/domain';
-import { and, asc, eq, exists, ilike, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
 import type { Problem } from './errors.ts';
 
 type Reader = Pick<Database, 'select'>;
-type NewCard = typeof cards.$inferInsert;
-type NewSealedProduct = typeof sealedProducts.$inferInsert;
-export type CleanCard = Omit<NewCard, 'source'>;
-export type CleanSealedProduct = Omit<NewSealedProduct, 'source'>;
+type CardRow = typeof cards.$inferSelect;
+type SealedProductRow = typeof sealedProducts.$inferSelect;
+type WhoseColumns = 'source' | 'sellerId' | 'createdBy';
+export type CleanCard = Omit<typeof cards.$inferInsert, WhoseColumns>;
+export type CleanSealedProduct = Omit<typeof sealedProducts.$inferInsert, WhoseColumns>;
 
 /** A card as someone types it in. */
 export type CardInput = Pick<CardIdentity, 'sport' | 'brand' | 'year' | 'setName' | 'player'> & {
@@ -36,17 +30,18 @@ export type CardInput = Pick<CardIdentity, 'sport' | 'brand' | 'year' | 'setName
   makerCode?: string | undefined;
 };
 export type SealedProductInput = Pick<
-  NewSealedProduct,
+  CleanSealedProduct,
   'sport' | 'brand' | 'year' | 'name' | 'boxType'
 > & { upc?: string | undefined };
 
-/** Who adds something to the catalog, and where it comes from. */
-export interface Origin {
-  source: string;
-  createdBy: string | null;
+/** The person who does something for a seller. */
+export interface Author {
+  sellerId: string;
+  userId: string;
 }
-const FROM_SELLER = 'seller';
-export const fromSeller = (userId: string): Origin => ({ source: FROM_SELLER, createdBy: userId });
+
+/** The source of what a seller typed in. Everything else comes from a list that an admin imported. */
+export const FROM_SELLER = 'seller';
 
 /** Postgres takes 65,535 values in one statement. */
 const ROWS_PER_STATEMENT = 1_000;
@@ -69,7 +64,7 @@ export function cleanCard(input: CardInput, path: string, problems: Problem[]): 
     sport: input.sport,
     brand: input.brand,
     year: year ?? '',
-    setName: input.setName,
+    setName: cleanSetName(input.setName, year ?? '', input.brand),
     insertName: input.insertName ?? '',
     cardNumber: cleanCardNumber(input.cardNumber ?? ''),
     variation: input.variation ?? '',
@@ -94,175 +89,314 @@ export function cleanSealedProduct(
 }
 
 /**
- * Finds each card by its key, and adds the ones that are new. Two people can do this at the same moment.
+ * Finds each card in the catalog for everyone, or among what this seller typed in before. Adds the rest,
+ * for this seller only: others must not learn from the catalog what someone has at home.
+ *
  * Returns the cards by key. A card can have another player than the one that was asked for: see
- * isSamePlayer().
+ * playerProblems().
  */
 export async function findOrCreateCards(
   tx: Transaction,
   wanted: readonly CleanCard[],
-  origin: Origin,
-): Promise<Map<string, { id: string; player: string }>> {
-  // Sorted, because two transactions that add the same cards in another order would block each other.
+  { sellerId, userId }: Author,
+): Promise<Map<string, Pick<CardRow, 'id' | 'player'>>> {
   const byKey = new Map(wanted.map((card) => [card.identityKey, card]));
-  const keys = [...byKey.keys()].toSorted();
-  const found = new Map<string, { id: string; player: string }>();
-  for (const chunk of inChunks(keys)) {
-    const rows = chunk
-      .flatMap((key) => byKey.get(key) ?? [])
-      .map((card) => ({ ...card, ...origin }));
-    await tx.insert(cards).values(rows).onConflictDoNothing({ target: cards.identityKey });
-    const existing = await tx
-      .select({ key: cards.identityKey, id: cards.id, player: cards.player })
+  const found = new Map<string, Pick<CardRow, 'id' | 'player'>>();
+  const columns = { key: cards.identityKey, id: cards.id, player: cards.player };
+  // Sorted, because two transactions that add the same cards in another order would block each other.
+  for (const chunk of inChunks([...byKey.keys()].toSorted())) {
+    const shared = await tx
+      .select(columns)
       .from(cards)
-      .where(inArray(cards.identityKey, chunk));
-    for (const { key, id, player } of existing) found.set(key, { id, player });
+      .where(and(inArray(cards.identityKey, chunk), isNull(cards.sellerId)));
+    for (const { key, ...card } of shared) found.set(key, card);
+    const missing = chunk.filter((key) => !found.has(key));
+    if (missing.length === 0) continue;
+    const typed = missing.flatMap((key) => byKey.get(key) ?? []);
+    await tx
+      .insert(cards)
+      .values(typed.map((card) => ({ ...card, source: FROM_SELLER, sellerId, createdBy: userId })))
+      .onConflictDoNothing();
+    const own = await tx
+      .select(columns)
+      .from(cards)
+      .where(and(inArray(cards.identityKey, missing), eq(cards.sellerId, sellerId)));
+    for (const { key, ...card } of own) found.set(key, card);
   }
   return found;
 }
 
 /**
- * The same for sealed products, by barcode. Returns one result for each, in the same order. One without a
- * barcode cannot be recognised, so it is always new.
+ * The same for sealed products, by barcode. Returns one for each, in the same order. One without a barcode
+ * cannot be recognised, so it is always new.
  */
 export async function findOrCreateSealedProducts(
   tx: Transaction,
   wanted: readonly CleanSealedProduct[],
-  origin: Origin,
-): Promise<{ id: string; isSame: boolean }[]> {
+  { sellerId, userId }: Author,
+): Promise<SealedProductRow[]> {
+  const own = { source: FROM_SELLER, sellerId, createdBy: userId };
   const byUpc = new Map(wanted.flatMap((product) => (product.upc ? [[product.upc, product]] : [])));
-  const upcs = [...byUpc.keys()].toSorted(); // for the same reason as above
-  const found = new Map<string, typeof sealedProducts.$inferSelect>();
-  for (const chunk of inChunks(upcs)) {
-    const rows = chunk.flatMap((upc) => byUpc.get(upc) ?? []).map((row) => ({ ...row, ...origin }));
+  const found = new Map<string | null, SealedProductRow>();
+  for (const chunk of inChunks([...byUpc.keys()].toSorted())) {
+    const shared = await tx
+      .select()
+      .from(sealedProducts)
+      .where(and(inArray(sealedProducts.upc, chunk), isNull(sealedProducts.sellerId)));
+    for (const product of shared) found.set(product.upc, product);
+    const missing = chunk.filter((upc) => !found.has(upc));
+    if (missing.length === 0) continue;
+    const typed = missing.flatMap((upc) => byUpc.get(upc) ?? []);
     await tx
       .insert(sealedProducts)
-      .values(rows)
-      .onConflictDoNothing({ target: sealedProducts.upc });
+      .values(typed.map((product) => ({ ...product, ...own })))
+      .onConflictDoNothing();
     const existing = await tx
       .select()
       .from(sealedProducts)
-      .where(inArray(sealedProducts.upc, chunk));
-    for (const product of existing) found.set(product.upc ?? '', product);
+      .where(and(inArray(sealedProducts.upc, missing), eq(sealedProducts.sellerId, sellerId)));
+    for (const product of existing) found.set(product.upc, product);
   }
-  const results: { id: string; isSame: boolean }[] = [];
+  const results: SealedProductRow[] = [];
   for (const product of wanted) {
     const existing = product.upc ? found.get(product.upc) : undefined;
-    if (existing === undefined) {
-      const [added] = await tx
-        .insert(sealedProducts)
-        .values({ ...product, ...origin })
-        .returning({ id: sealedProducts.id });
-      if (added === undefined) throw new Error('The sealed product was not saved');
-      results.push({ id: added.id, isSame: true });
-    } else {
-      const isSame =
-        compareKey(existing.name) === compareKey(product.name) &&
-        existing.boxType === product.boxType;
-      results.push({ id: existing.id, isSame });
+    if (existing !== undefined) {
+      results.push(existing);
+      continue;
     }
+    const [added] = await tx
+      .insert(sealedProducts)
+      .values({ ...product, ...own })
+      .returning();
+    if (added === undefined) throw new Error('The sealed product was not saved');
+    results.push(added);
   }
   return results;
 }
 
-export async function findSealedProduct(db: Reader, upc: string) {
-  const [product] = await db.select().from(sealedProducts).where(eq(sealedProducts.upc, upc));
+/** What a seller may use or see: the catalog for everyone, and what they typed in themselves. */
+const visibleTo = (sellerId: string, { sellerId: owner }: typeof cards | typeof sealedProducts) =>
+  or(isNull(owner), eq(owner, sellerId));
+
+export async function isKnownCard(db: Reader, sellerId: string, cardId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: cards.id })
+    .from(cards)
+    .where(and(eq(cards.id, cardId), visibleTo(sellerId, cards)));
+  return rows.length === 1;
+}
+
+export async function findSealedProduct(
+  db: Reader,
+  sellerId: string,
+  by: { id: string } | { upc: string },
+): Promise<SealedProductRow | undefined> {
+  const [product] = await db
+    .select()
+    .from(sealedProducts)
+    .where(
+      and(
+        'id' in by ? eq(sealedProducts.id, by.id) : eq(sealedProducts.upc, by.upc),
+        visibleTo(sellerId, sealedProducts),
+      ),
+    )
+    .orderBy(sql`${sealedProducts.sellerId} nulls first`)
+    .limit(1);
   return product;
 }
 
-/** For the person who adds something that the catalog knows by another name. */
+/** For the person who adds a card whose number the catalog has with another player. */
 export function playerProblems(
   wanted: { player: string },
-  existing: { id: string; player: string },
+  existing: Pick<CardRow, 'id' | 'player'>,
 ): Problem[] {
   if (isSamePlayer(wanted, existing)) return [];
   return [
-    { path: '/card/player', issue: 'other_player' },
+    { path: '/card/player', issue: 'other_player', known: existing.player },
     { path: '/cardId', issue: existing.id },
   ];
 }
 
-export function boxProblems(found: { id: string; isSame: boolean }): Problem[] {
-  if (found.isSame) return [];
+/** Whether a barcode stands for the same box. The name can be worded in many ways, but not the rest. */
+export function compareBoxes(
+  wanted: CleanSealedProduct,
+  existing: SealedProductRow,
+): 'same' | 'other_name' | 'other_box' {
+  const isSameBox =
+    wanted.boxType === existing.boxType &&
+    wanted.sport === existing.sport &&
+    wanted.year.slice(0, 4) === existing.year.slice(0, 4);
+  if (!isSameBox) return 'other_box';
+  const name = ({ brand, name: text }: { brand: string; name: string }) => compareKey(brand + text);
+  return name(wanted) === name(existing) ? 'same' : 'other_name';
+}
+
+export function boxProblems({ id, brand, year, name, boxType }: SealedProductRow): Problem[] {
   return [
-    { path: '/sealedProduct/upc', issue: 'other_product' },
-    { path: '/sealedProductId', issue: found.id },
+    {
+      path: '/sealedProduct/upc',
+      issue: 'other_product',
+      known: `${year} ${brand} ${name} (${boxType})`,
+    },
+    { path: '/sealedProductId', issue: id },
   ];
 }
 
-export interface CardFilter {
-  sport?: CardIdentity['sport'] | undefined;
-  brand?: string | undefined;
-  year?: string | undefined;
-  setName?: string | undefined;
-  cardNumber?: string | undefined;
-  player?: string | undefined;
-  makerCode?: string | undefined;
-  after?: string | undefined;
-  limit: number;
+/**
+ * Lets a seller correct what they typed in, as long as nobody else uses it. For one card this also works
+ * when the player changes. false = it stays as it is.
+ */
+export async function correctCard(
+  tx: Transaction,
+  sellerId: string,
+  cardId: string,
+  card: CleanCard,
+): Promise<boolean> {
+  const [row] = await tx.select().from(cards).where(eq(cards.id, cardId)).for('update');
+  if (row?.source !== FROM_SELLER || row.identityKey !== card.identityKey) return false;
+  const others = and(eq(items.cardId, cardId), ne(items.sellerId, sellerId));
+  if ((await tx.$count(items, others)) > 0) return false;
+  await tx
+    .update(cards)
+    .set({ ...card, makerCode: card.makerCode ?? row.makerCode })
+    .where(eq(cards.id, cardId));
+  return true;
+}
+
+export async function correctSealedProduct(
+  tx: Transaction,
+  sellerId: string,
+  sealedProductId: string,
+  product: CleanSealedProduct,
+): Promise<boolean> {
+  const isThis = eq(sealedProducts.id, sealedProductId);
+  const [row] = await tx.select().from(sealedProducts).where(isThis).for('update');
+  if (row?.source !== FROM_SELLER || row.upc !== (product.upc ?? null)) return false;
+  const others = and(eq(items.sealedProductId, sealedProductId), ne(items.sellerId, sellerId));
+  if ((await tx.$count(items, others)) > 0) return false;
+  await tx.update(sealedProducts).set(product).where(isThis);
+  return true;
+}
+
+/** Any constant. Everything that adds to the catalog for everyone does so one after the other. */
+const CATALOG_LOCK = '5203377145019264';
+export async function lockCatalog(tx: Transaction): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${CATALOG_LOCK}::bigint)`);
+}
+
+export type Product = Pick<typeof items.$inferSelect, 'id' | 'cardId' | 'sealedProductId'>;
+
+/** What this seller typed in, next to what the catalog for everyone has under the same number. */
+interface Hidden {
+  cards: { row: CardRow; shared: CardRow | undefined }[];
+  boxes: { row: SealedProductRow; shared: SealedProductRow | undefined }[];
+}
+
+async function findHidden(
+  tx: Transaction,
+  sellerId: string,
+  products: readonly Product[],
+): Promise<Hidden> {
+  const cardIds = products.flatMap(({ cardId }) => cardId ?? []);
+  const boxIds = products.flatMap(({ sealedProductId }) => sealedProductId ?? []);
+  const hiddenCards = await tx
+    .select()
+    .from(cards)
+    .where(and(inArray(cards.id, cardIds), eq(cards.sellerId, sellerId)));
+  const hiddenBoxes = await tx
+    .select()
+    .from(sealedProducts)
+    .where(and(inArray(sealedProducts.id, boxIds), eq(sealedProducts.sellerId, sellerId)));
+  if (hiddenCards.length + hiddenBoxes.length === 0) return { cards: [], boxes: [] };
+
+  await lockCatalog(tx);
+  const keys = hiddenCards.map((card) => card.identityKey);
+  const sharedCards = await tx
+    .select()
+    .from(cards)
+    .where(and(inArray(cards.identityKey, keys), isNull(cards.sellerId)));
+  const upcs = hiddenBoxes.flatMap((box) => box.upc ?? []);
+  const sharedBoxes = await tx
+    .select()
+    .from(sealedProducts)
+    .where(and(inArray(sealedProducts.upc, upcs), isNull(sealedProducts.sellerId)));
+  return {
+    cards: hiddenCards.map((row) => ({
+      row,
+      shared: sharedCards.find((card) => card.identityKey === row.identityKey),
+    })),
+    boxes: hiddenBoxes.map((row) => ({
+      row,
+      shared: sharedBoxes.find((box) => box.upc === row.upc),
+    })),
+  };
 }
 
 /**
- * The cards that everyone may see. What a seller typed in stays out until an item with it is published:
- * it could give away a private item, and nobody has looked at the text.
+ * Which items cannot be published yet, because the catalog knows another player or box under the number
+ * that the seller typed in. The seller has to say which one it is.
  */
-const isPublicCard = (db: Reader): SQL | undefined =>
-  or(
-    ne(cards.source, FROM_SELLER),
-    exists(
-      db
-        .select({ one: sql`1` })
-        .from(items)
-        .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
-        .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
-        .where(
-          and(
-            eq(items.cardId, cards.id),
-            ne(items.visibility, 'private'),
-            eq(users.status, 'active'),
-          ),
-        ),
-    ),
-  );
+export async function findCatalogConflicts(
+  tx: Transaction,
+  sellerId: string,
+  products: readonly Product[],
+): Promise<Map<string, Problem[]>> {
+  const hidden = await findHidden(tx, sellerId, products);
+  const conflicts = new Map<string, Problem[]>();
+  for (const { id, cardId, sealedProductId } of products) {
+    const card = hidden.cards.find(({ row }) => row.id === cardId);
+    const box = hidden.boxes.find(({ row }) => row.id === sealedProductId);
+    const problems =
+      card?.shared !== undefined
+        ? playerProblems(card.row, card.shared)
+        : box?.shared !== undefined && compareBoxes(box.row, box.shared) === 'other_box'
+          ? boxProblems(box.shared)
+          : [];
+    if (problems.length > 0) conflicts.set(id, problems);
+  }
+  return conflicts;
+}
 
-export async function listCards(db: Reader, filter: CardFilter) {
-  const same = (
-    column: typeof cards.brand | typeof cards.setName | typeof cards.cardNumber,
-    text: string | undefined,
-  ) => (text === undefined ? undefined : sql`lower(${column}) = lower(${text})`);
-  return db
-    .select()
-    .from(cards)
+/**
+ * Moves what the seller typed in for these items to the catalog for everyone, because they are being
+ * published. Call findCatalogConflicts() first. Where the catalog has the card already, all items of the
+ * seller go over to that one.
+ */
+export async function shareProducts(
+  tx: Transaction,
+  sellerId: string,
+  products: readonly Product[],
+): Promise<void> {
+  const hidden = await findHidden(tx, sellerId, products);
+  const newCards = hidden.cards.filter(({ shared }) => shared === undefined);
+  const newBoxes = hidden.boxes.filter(({ shared }) => shared === undefined);
+  await tx
+    .update(cards)
+    .set({ sellerId: null })
     .where(
-      and(
-        isPublicCard(db),
-        filter.sport === undefined ? undefined : eq(cards.sport, filter.sport),
-        filter.makerCode === undefined ? undefined : eq(cards.makerCode, filter.makerCode),
-        // 2018 finds the season 2018-19 too.
-        filter.year === undefined
-          ? undefined
-          : ilike(cards.year, `${withoutWildcards(filter.year)}%`),
-        filter.player === undefined
-          ? undefined
-          : ilike(cards.player, `%${withoutWildcards(filter.player)}%`),
-        same(cards.brand, filter.brand),
-        same(cards.setName, filter.setName),
-        same(cards.cardNumber, filter.cardNumber),
-        filter.after === undefined ? undefined : sql`${cards.id} > ${filter.after}`,
+      inArray(
+        cards.id,
+        newCards.map(({ row }) => row.id),
       ),
-    )
-    .orderBy(asc(cards.id))
-    .limit(filter.limit);
-}
-
-export async function findPublicCard(db: Reader, cardId: string) {
-  const [card] = await db
-    .select()
-    .from(cards)
-    .where(and(eq(cards.id, cardId), isPublicCard(db)));
-  return card;
-}
-
-function withoutWildcards(text: string): string {
-  return text.replaceAll(/[\\%_]/g, String.raw`\$&`);
+    );
+  await tx
+    .update(sealedProducts)
+    .set({ sellerId: null })
+    .where(
+      inArray(
+        sealedProducts.id,
+        newBoxes.map(({ row }) => row.id),
+      ),
+    );
+  for (const { row, shared } of hidden.cards) {
+    if (shared === undefined) continue;
+    await tx.update(items).set({ cardId: shared.id }).where(eq(items.cardId, row.id));
+    await tx.delete(cards).where(eq(cards.id, row.id));
+  }
+  for (const { row, shared } of hidden.boxes) {
+    if (shared === undefined) continue;
+    const { id: sealedProductId } = shared;
+    await tx.update(items).set({ sealedProductId }).where(eq(items.sealedProductId, row.id));
+    await tx.delete(sealedProducts).where(eq(sealedProducts.id, row.id));
+  }
 }

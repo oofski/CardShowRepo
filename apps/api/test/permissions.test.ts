@@ -249,7 +249,7 @@ const ROUTES: Record<string, Route> = {
   },
   'POST /v1/scan/upc': {
     body: { code: '887521124350' },
-    expected: { ...members(200), ownerAndStaff: 200 },
+    expected: members(200),
   },
 
   'POST /v1/items/import': { body: CSV, expected: members(200) },

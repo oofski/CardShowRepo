@@ -16,6 +16,7 @@ export {
   cleanCardNumber,
   cleanMakerCode,
   cleanSerial,
+  cleanSetName,
   cleanYear,
   compareKey,
   isSamePlayer,

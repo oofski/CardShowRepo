@@ -92,7 +92,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     maxBytes: businessConfig.photos.uploadBytes,
   });
   await photoStorage.prepare();
-  const jobs = createJobSender(pool, () => {});
+  const jobs = createJobSender(database.config, () => {});
   const app = await buildApp({
     logger: createLogger({ service: 'api', level: 'silent', rawErrorMessages: false }),
     reportError,

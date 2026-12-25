@@ -36,7 +36,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
     await database.query('select name, cron, timezone from pgboss.schedule order by name'),
   ).toEqual([
     { name: 'certs.check', cron: '*/15 * * * *', timezone: 'UTC' },
-    { name: 'photos.clean', cron: '17 * * * *', timezone: 'UTC' },
+    { name: 'photos.clean', cron: '*/5 * * * *', timezone: 'UTC' },
     { name: 'system.heartbeat', cron: '*/5 * * * *', timezone: 'UTC' },
   ]);
   await worker.stop(1_000);

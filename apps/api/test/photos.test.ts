@@ -140,7 +140,12 @@ describe('looking at photos', () => {
     const list = await api.call(owner, 'GET', '/v1/items');
     expect(list.json()).toMatchObject({ items: [{ id: itemId, photos: [{ links: null }] }] });
     expect(api.reportError).toHaveBeenCalledOnce();
-    expect(errorOf(await request(owner, itemId))).toEqual([503, 'unavailable']);
+    for (let index = 0; index < 11; index += 1) {
+      expect(errorOf(await request(owner, itemId))).toEqual([503, 'unavailable']);
+    }
+    // These tries have not used up the places of the item.
+    api.storage.mode = 'ok';
+    expect((await request(owner, itemId)).statusCode).toBe(201);
   });
 });
 

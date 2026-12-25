@@ -182,9 +182,17 @@ describe('importing an inventory', () => {
     ]);
     const inFile =
       'Sport,Brand,Year,Set,Card #,Player\nBaseball,Bowman,1955,Bowman,1,One\nBaseball,Bowman,1955,Bowman,1,Two';
-    expect(errorOf(await sendItems(owner, inFile))[1]).toMatch(
-      /^\/rows\/[23]\/card\/player other_player$/,
-    );
+    const answer = await sendItems(owner, inFile);
+    expect(errorOf(answer)).toEqual(['invalid_rows', '/rows/3/card/player other_player']);
+    expect(answer.body).toContain('One (row 2)');
+    // The answer to the question can be written into the file.
+    const byId = `Card ID,Price\n${cardId},5`;
+    expect((await sendItems(owner, byId)).statusCode).toBe(200);
+    const hidden = `Card ID\n${await api.addCard({ sellerId: (await addSeller()).sellerId })}`;
+    expect(errorOf(await sendItems(owner, hidden))).toEqual([
+      'invalid_rows',
+      '/rows/2/cardId not_found',
+    ]);
   });
 
   it('does not double the inventory when the button is clicked twice', async () => {
@@ -230,17 +238,90 @@ describe('importing an inventory', () => {
     expect(owner.id).not.toBe(staff.id);
   });
 
-  it('survives simultaneous imports of the same cards in another order', async () => {
-    // Fewer rows are saved so quickly that the two do not meet.
-    const lines = Array.from({ length: 2_500 }, (_, n) => `Golf,Upper Deck,2003,Race,${n},P${n}`);
-    const [first, second] = [await addSeller(), await addSeller()];
-    const header = 'Sport,Brand,Year,Set,Card #,Player';
-    const responses = await Promise.all([
-      sendItems(first.owner, [header, ...lines].join('\n')),
-      sendItems(second.owner, [header, ...lines.toReversed()].join('\n')),
+  it('reads what sellers write in their lists', async () => {
+    const { owner } = await addSeller();
+    // The real columns of Card Ladder, with a brand added.
+    const file = [
+      'Date Purchased,Quantity,Card,Subject,Brand,Year,Set,Variation,Number,Category,Condition,Investment,Graded Cert #',
+      '1/2/2025,1,x,Mike Trout,Topps,2011,2011 Topps Update,Base,US175,Baseball,PSA 10,100,84512277',
+      '1/2/2025,1,x,Mike Trout,Topps,2011,Update,N/A,US175,Baseball,Graded PSA-9,100,',
+      '1/2/2025,1,x,Mike Trout,Topps,2011,Topps Update,,US175,Baseball,NM-MT+,100,',
+    ].join('\n');
+    const response = await sendItems(owner, file);
+    expect(response.json()).toMatchObject({
+      imported: 3,
+      ignoredColumns: ['Date Purchased', 'Card'],
+      warnings: [],
+    });
+    const list = await api.call(owner, 'GET', '/v1/items');
+    const found = list.json<{ items: { card: { id: string; setName: string }; slab: unknown }[] }>()
+      .items;
+    expect(new Set(found.map((item) => item.card.id)).size).toBe(1); // one card in three spellings
+    expect(found[0]?.card.setName).toBe('Update');
+    expect(found.map((item) => item.slab)).toMatchObject([
+      { grader: 'PSA', grade: '10', certNumber: '84512277' },
+      { grader: 'PSA', grade: '9', certNumber: null },
+      null,
     ]);
-    expect(responses.map((one) => one.statusCode)).toEqual([200, 200]);
-    expect(await api.db.$count(cards, eq(cards.setName, 'Race'))).toBe(2_500);
+  });
+
+  it.each<[string, string, string, string]>([
+    ['a grader that we do not know', 'Condition', 'HGA 10', '/condition unknown_grader'],
+    ['a grade that we cannot read', 'Condition', 'BGS 10', '/slab/grade not_a_grade'],
+    ['a formula that failed', 'Card #', '#N/A', '/cardNumber formula_error'],
+    ['two copies of a numbered one', 'Serial', '1/1', '/quantity one_copy_only'],
+  ])('refuses %s', async (_, column, cell, problem) => {
+    const { owner } = await addSeller();
+    const file = `Sport,Brand,Year,Set,Player,Qty,${column}\nGolf,Upper Deck,2001,Golf,A,2,${cell}`;
+    expect(errorOf(await sendItems(owner, file))).toEqual(['invalid_rows', `/rows/2${problem}`]);
+  });
+
+  it.each<[string, string, object]>([
+    ['Price', 'Ask me', { priceCents: null }],
+    ['Grade', 'PSA10', { slab: { grader: 'PSA', grade: '10' } }],
+    ['Grader', 'Raw', { slab: null }],
+    ['Shipping', '0', { ships: true }], // what shipping costs, not whether
+    ['Print Run', 'SN350', { serial: '/350' }],
+    ['Card #', '150.0', { card: { cardNumber: '150' } }],
+  ])('understands %s %s', async (column, cell, expected) => {
+    const { owner } = await addSeller();
+    const file = `Sport,Brand,Year,Set,Player,${column}\nGolf,Upper Deck,2001,Golf,A,${cell}`;
+    expect((await sendItems(owner, file)).statusCode).toBe(200);
+    const list = await api.call(owner, 'GET', '/v1/items');
+    expect(list.json()).toMatchObject({ items: [expected] });
+  });
+
+  it('knows a box by its barcode, and says when the catalog has another name for it', async () => {
+    const seller = await addSeller();
+    const header = 'Sport,Brand,Year,Set,Product,Box Type,UPC';
+    const row = (year: string, set: string) =>
+      `Baseball,Topps,${year},${set},Hobby Box,Hobby,887521124398`;
+    const first = await sendItems(seller.owner, `${header}\n${row('2024', 'Series 1')}`);
+    expect(first.json()).toMatchObject({ warnings: [] });
+    const list = await api.call(seller.owner, 'GET', '/v1/items');
+    const [item] = list.json<{
+      items: { id: string; sealedProduct: { id: string; name: string } }[];
+    }>().items;
+    expect(item?.sealedProduct.name).toBe('Series 1 Hobby Box');
+    await api.call(seller.owner, 'PATCH', `/v1/items/${item?.id}`, {
+      version: 1,
+      visibility: 'teaser',
+    });
+
+    const { owner } = await addSeller();
+    const second = await sendItems(owner, `${header}\n${row('2024', 'Series One')}`);
+    expect(second.json()).toMatchObject({
+      warnings: [{ row: 2, column: 'product', issue: 'known_by_another_name' }],
+    });
+    const wrong = await sendItems(owner, `${header}\n${row('2023', 'Series 1')}`);
+    expect(errorOf(wrong)).toEqual([
+      'invalid_rows',
+      '/rows/2/sealedProduct/upc other_product',
+      `/rows/2/sealedProductId ${item?.sealedProduct.id}`,
+    ]);
+    // The answer to the question can be written into the file.
+    const byId = `Sealed Product ID\n${item?.sealedProduct.id}`;
+    expect((await sendItems(owner, byId)).statusCode).toBe(200);
   });
 
   it('refuses what is not CSV, and what is too large', async () => {
@@ -268,32 +349,58 @@ describe('importing a checklist', () => {
       added: 2,
       confirmed: 0,
       conflicts: [],
+      joined: [{ row: 3, withRow: 2 }],
     });
     const found = await api.call(undefined, 'GET', '/v1/cards?sport=football&player=brady');
     expect(found.json()).toMatchObject({
       cards: [{ player: 'Tom Brady / Drake Maye', insertName: 'Duals', source: 'Test list' }],
     });
+    const log = await api.db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, 'catalog.cards_imported'));
+    expect(log).toMatchObject([{ after: { source: 'Test list', added: 2 } }]);
     // A second time changes nothing.
     expect((await importCards(file)).json()).toMatchObject({ added: 0, confirmed: 0 });
   });
 
   it('takes over what a seller typed in, but never changes who is on a card', async () => {
     const { owner } = await addSeller();
-    const typed =
-      'Sport,Brand,Year,Set,Card #,Player\ntennis,topps,2003,NETPRO,1,serena williams\ntennis,topps,2003,NETPRO,2,Wrong Person';
-    await sendItems(owner, typed);
-    const file = `${HEAD}\nTennis,Topps,2003,NetPro,,1,Serena Williams\nTennis,Topps,2003,NetPro,,2,Roger Federer`;
+    const typed = [
+      'Sport,Brand,Year,Set,Card #,Player,CMP',
+      'tennis,topps,2003,NETPRO,1,serena williams,CMP071002',
+      'tennis,topps,2003,NETPRO,2,Wrong Person,',
+    ];
+    await sendItems(owner, typed.join('\n'));
+    const list = await api.call(owner, 'GET', '/v1/items');
+    const own = list.json<{ items: { id: string; card: { id: string } }[] }>().items;
+    const itemIds = own.map((item) => item.id);
+    await api.call(owner, 'POST', '/v1/items/bulk', { itemIds, visibility: 'teaser' });
+
+    const file = `${HEAD}\nTennis,Topps,2003,NetPro,,2,Roger Federer\nTennis,Topps,2003,NetPro,,1,Serena Williams`;
     const response = await importCards(file);
-    const [wrong] = await api.db.select().from(cards).where(eq(cards.player, 'Wrong Person'));
+    const wrong = own[1]?.card.id;
     expect(response.json()).toMatchObject({
-      added: 0,
+      added: 1,
       confirmed: 1,
-      conflicts: [{ row: 3, cardId: wrong?.id }],
+      conflicts: [{ row: 2, cardId: wrong }],
     });
-    const list = await api.call(undefined, 'GET', '/v1/cards?sport=tennis');
-    expect(list.json()).toMatchObject({
-      cards: [{ player: 'Serena Williams', setName: 'NetPro' }],
-    });
+    const found = await api.call(undefined, 'GET', '/v1/cards?sport=tennis&setName=netpro');
+    const players = found.json<{
+      cards: { id: string; player: string; makerCode: string | null }[];
+    }>().cards;
+    expect(players.map((card) => card.player).toSorted()).toEqual([
+      'Roger Federer',
+      'Serena Williams',
+      'Wrong Person', // the item of the seller keeps what it is
+    ]);
+    expect(players.find((card) => card.player === 'Serena Williams')?.makerCode).toBe('CMP071002');
+    // From now on the number is that of the list.
+    const other = await sendItems(
+      (await addSeller()).owner,
+      `${HEAD}\nTennis,Topps,2003,NetPro,,2,Roger Federer`,
+    );
+    expect(other.statusCode).toBe(200);
   });
 
   it('cannot be passed off as typed in by a seller', async () => {

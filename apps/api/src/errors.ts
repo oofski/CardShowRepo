@@ -14,7 +14,9 @@ export const errorBodySchema = z
       code: z.string(),
       message: z.string(),
       requestId: z.string(),
-      details: z.array(z.object({ path: z.string(), issue: z.string() })).optional(),
+      details: z
+        .array(z.object({ path: z.string(), issue: z.string(), known: z.string().optional() }))
+        .optional(),
     }),
   })
   .meta({ id: 'Error' });
@@ -23,6 +25,8 @@ export const errorBodySchema = z
 export interface Problem {
   path: string;
   issue: string;
+  /** What we have instead, for a question to the person. */
+  known?: string;
 }
 
 /** An expected failure that the caller should see. The message is public: use fixed text. */

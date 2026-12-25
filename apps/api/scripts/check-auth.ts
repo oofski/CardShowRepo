@@ -82,7 +82,7 @@ const app = await buildApp({
   auth,
   payouts: createStubPayoutProvider(),
   storage: createSupabaseStorage({ ...config.storage, maxBytes: 0 }), // not used here
-  jobs: createJobSender(pool, () => {}),
+  jobs: createJobSender(config.database, () => {}),
 });
 const callMe = async (method: 'GET' | 'POST', token: string, body?: object) => {
   const headers = { authorization: `Bearer ${token}` };

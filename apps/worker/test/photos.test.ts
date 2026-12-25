@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { itemPhotos, items, type JobSender } from '@app/db';
+import { sendTestJob } from '@app/db/testing';
 import { createSupabaseStorage, type PhotoStorage } from '@app/providers';
 import { type FakeStorage, startFakeStorage } from '@app/providers/testing';
 import { eq } from 'drizzle-orm';
@@ -8,7 +9,10 @@ import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 
 import { cleanPhotos, processPhoto, removePhotos } from '../src/photos/process.ts';
+import * as pictures from '../src/photos/run.ts';
 import { startTestInventory, type TestInventory } from './test-worker.ts';
+
+vi.mock(import('../src/photos/run.ts'), { spy: true });
 
 let inventory: TestInventory;
 let server: FakeStorage;
@@ -113,6 +117,28 @@ describe('processing a photo', () => {
     expect(await rowOf(id)).toMatchObject({ status: 'ready' });
   });
 
+  it('does not let a photo that is late take the place of a newer one', async () => {
+    const itemId = await inventory.addItem(RAW);
+    const late = await upload(itemId, { createdAt: new Date(Date.now() - 60_000) });
+    const newer = await upload(itemId);
+    await process(newer);
+    await process(late);
+    const left = await inventory.db.select({ id: itemPhotos.id }).from(itemPhotos);
+    expect(left).toEqual([{ id: newer }]);
+    expect(files().every((key) => key.includes(newer))).toBe(true);
+  });
+
+  it('does not overwrite what has changed in the meantime', async () => {
+    const id = await upload(await inventory.addItem(RAW));
+    const running = process(id);
+    await inventory.db
+      .update(itemPhotos)
+      .set({ status: 'ready', rendering: 2 })
+      .where(eq(itemPhotos.id, id));
+    await running;
+    expect(await rowOf(id)).toMatchObject({ status: 'ready', rendering: 2, checks: null });
+  });
+
   it('leaves no files of a photo that is deleted in the meantime', async () => {
     const itemId = await inventory.addItem(RAW);
     const id = await upload(itemId);
@@ -123,6 +149,22 @@ describe('processing a photo', () => {
     expect(await rowOf(id)).toBeUndefined();
     expect(files()).toEqual([]);
   });
+});
+
+it('blames the file when its process ends by itself twice, and not the storage', async () => {
+  const id = await upload(await inventory.addItem(RAW));
+  const run = vi.spyOn(pictures, 'runPictures').mockRejectedValue(new Error('ended with SIGSEGV'));
+  await process(id);
+  expect(run).toHaveBeenCalledTimes(2);
+  run.mockRestore();
+  expect(await rowOf(id)).toMatchObject({ status: 'rejected', problem: 'failed' });
+});
+
+it('takes away what an earlier try has left of a photo that is gone', async () => {
+  const id = randomUUID();
+  await storage.upload(`photos/${id}/1-large.webp`, photo, 'image/webp');
+  await process(id);
+  expect(files()).toEqual([]);
 });
 
 it('deletes all files of a photo, and only of that one', async () => {
@@ -139,28 +181,58 @@ it('deletes all files of a photo, and only of that one', async () => {
   expect(files()).toEqual([`photos/${b}/1-large.webp`]);
 });
 
-it('cleans up after uploads that nobody finished', async () => {
-  const itemId = await inventory.addItem(RAW);
-  const old = new Date(Date.now() - 4 * 3_600_000);
-  const waiting = await upload(itemId, { status: 'waiting', updatedAt: old });
-  const recent = await upload(itemId, { status: 'waiting' });
-  const stuck = await upload(itemId, { updatedAt: old });
-  const stuckAgain = await upload(itemId, { updatedAt: old, rendering: 2 }, null);
-  const orphan = `incoming/${randomUUID()}`; // came after its photo was dealt with
-  await storage.upload(orphan, photo, 'image/jpeg');
-  for (const key of [`incoming/${waiting}`, `incoming/${stuck}`, orphan]) {
-    const file = server.files.get(key);
-    if (file !== undefined) file.createdAt = old;
-  }
-  await cleanPhotos({ pool: inventory.pool, storage });
-  expect(await rowOf(waiting)).toBeUndefined();
-  expect(await rowOf(recent)).toMatchObject({ status: 'waiting' });
-  expect(await rowOf(stuck)).toMatchObject({ status: 'rejected', problem: 'failed' });
-  // It still has the picture that it had.
-  expect(await rowOf(stuckAgain)).toMatchObject({
-    status: 'ready',
-    problem: 'failed',
-    rendering: 2,
+describe('cleaning up', () => {
+  const HOUR = 3_600_000;
+  const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
+  const clean = () => cleanPhotos({ pool: inventory.pool, storage });
+  const makeOld = (...keys: string[]) => {
+    for (const key of keys) {
+      const file = server.files.get(key);
+      if (file !== undefined) file.createdAt = ago(4);
+    }
+  };
+
+  it('forgets uploads that nobody finished', async () => {
+    const itemId = await inventory.addItem(RAW);
+    const waiting = await upload(itemId, { status: 'waiting', updatedAt: ago(4) });
+    const recent = await upload(itemId, { status: 'waiting' });
+    const orphan = `incoming/${randomUUID()}`; // came after its photo was dealt with
+    await storage.upload(orphan, photo, 'image/jpeg');
+    makeOld(`incoming/${waiting}`, orphan);
+    await clean();
+    expect(await rowOf(waiting)).toBeUndefined();
+    expect(await rowOf(recent)).toMatchObject({ status: 'waiting' });
+    expect(files()).toEqual([`incoming/${recent}`]);
   });
-  expect(files()).toEqual([`incoming/${recent}`]);
+
+  it('gives up on a photo only when no job is left for it', async () => {
+    const itemId = await inventory.addItem(RAW);
+    const old = { updatedAt: ago(4) };
+    const [stuck, again, queued] = [
+      await upload(itemId, old),
+      await upload(itemId, { ...old, rendering: 2 }, null),
+      await upload(itemId, old),
+    ];
+    makeOld(`incoming/${stuck}`, `incoming/${queued}`);
+    await sendTestJob(inventory.database, 'photos.process', { photoId: queued });
+    await clean();
+    expect(await rowOf(stuck)).toMatchObject({ status: 'rejected', problem: 'failed' });
+    // It still has the picture that it had.
+    expect(await rowOf(again)).toMatchObject({ status: 'ready', problem: 'failed', rendering: 2 });
+    // Many photos can wait in front of this one.
+    expect(await rowOf(queued)).toMatchObject({ status: 'processing' });
+    expect(files()).toEqual([`incoming/${queued}`]);
+  });
+
+  it('forgets a rejected photo after a week, with what is left of it', async () => {
+    const itemId = await inventory.addItem(RAW);
+    const rejected = { status: 'rejected', problem: 'damaged' } as const;
+    const old = await upload(itemId, { ...rejected, updatedAt: ago(8 * 24) }, null);
+    const recent = await upload(itemId, { ...rejected, updatedAt: ago(6 * 24) }, null);
+    await storage.upload(`photos/${old}/1-large.webp`, photo, 'image/webp');
+    await clean();
+    expect(await rowOf(old)).toBeUndefined();
+    expect(await rowOf(recent)).toBeDefined();
+    expect(files()).toEqual([]);
+  });
 });

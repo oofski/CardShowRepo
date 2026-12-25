@@ -19,22 +19,8 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1798216139104,
+      "when": 1798221401079,
       "tag": "0002_inventory",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1798216592798,
-      "tag": "0003_cert_lookups",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1798217045067,
-      "tag": "0004_item_photos",
       "breakpoints": true
     }
   ]

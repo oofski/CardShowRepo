@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { accountOf, membershipOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
 import { lineSchema } from '../fields.ts';
-import { COLUMNS, importCards, importItems } from '../imports.ts';
+import { COLUMNS, WARNINGS } from '../import-rows.ts';
+import { importCards, importItems } from '../imports.ts';
 
 const file = z
   .instanceof(Buffer)
@@ -24,7 +25,7 @@ const about = {
     z.object({
       row: z.int(),
       column: z.string(),
-      issue: z.enum(['looks_like_a_date', 'zero_restored']),
+      issue: z.enum(WARNINGS),
     }),
   ),
 };
@@ -65,6 +66,8 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           200: z.object({ imported: z.int(), ...about }),
           404: errorBodySchema,
           409: errorBodySchema,
+          413: errorBodySchema,
+          415: errorBodySchema,
         },
       },
     },
@@ -100,9 +103,18 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
             confirmed: z.int().describe('Cards that a seller had typed in'),
             conflicts: z
               .array(z.object({ row: z.int(), cardId: z.uuid() }))
-              .describe('Cards that the catalog has with another player. Left as they are'),
+              .describe(
+                'Cards that the catalog had with another player. They stay next to those of the list',
+              ),
+            joined: z
+              .array(z.object({ row: z.int(), withRow: z.int() }))
+              .describe(
+                'Rows that became one card with several players. Look whether that is right',
+              ),
             ...about,
           }),
+          413: errorBodySchema,
+          415: errorBodySchema,
         },
       },
     },

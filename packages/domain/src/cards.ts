@@ -57,10 +57,7 @@ export function compareKey(name: string): string {
     .replaceAll(/[øłđðßæœı]/g, (letter) => LETTERS[letter] ?? letter)
     .replaceAll('&', ' ')
     .replaceAll(/\band\b/g, ' ')
-    .replaceAll(
-      /\b(refractor|fractor|prizm|foil|parallel|variation|autograph|relic|plate)s\b/g,
-      '$1',
-    )
+    .replaceAll(/\b(\w*fractor|prizm|foil|parallel|variation|autograph|relic|plate)s\b/g, '$1')
     .replaceAll(/[^\p{L}\p{N}\p{M}]/gu, '');
 }
 
@@ -106,7 +103,7 @@ function cardNumberKey(cardNumber: string): string {
  * A change here needs a migration that writes every key again.
  */
 export function cardIdentityKey(card: CardIdentity): string {
-  const orBase = (name: string) => (compareKey(name) === 'base' ? '' : compareKey(name));
+  const orBase = (name: string) => compareKey(name).replace(/^base(?:sets?|cards?)?$/, '');
   return [
     card.sport,
     card.year.slice(0, 4),
@@ -114,13 +111,30 @@ export function cardIdentityKey(card: CardIdentity): string {
     compareKey(card.setName),
     orBase(card.insertName),
     card.cardNumber === '' ? `nno:${compareKey(card.player)}` : cardNumberKey(card.cardNumber),
-    compareKey(card.variation),
+    orBase(card.variation),
     orBase(card.parallel),
   ].join('|');
 }
 
+/** "Ohtani, Shohei" is Shohei Ohtani. "Griffey, Jr." is not: father and son both have cards. */
 export function isSamePlayer(a: { player: string }, b: { player: string }): boolean {
-  return compareKey(a.player) === compareKey(b.player);
+  const key = ({ player }: { player: string }) =>
+    compareKey(player.replace(/^([^,]+),(?!\s*(?:jr|sr|i{2,3}|iv)\b)([^,]+)$/i, '$2 $1'));
+  return key(a) === key(b);
+}
+
+/**
+ * The name of a set without the year and the brand, which many lists repeat: "2020 Panini Prizm" by
+ * Panini is Prizm. The last word stays, because some sets are only called Topps.
+ */
+export function cleanSetName(setName: string, year: string, brand: string): string {
+  const withoutYear = setName.replace(/^\d{4}(?:\s*[-/]\s*\d{2,4})?\s+(?=\S)/, (found) =>
+    cleanYear(found)?.slice(0, 4) === year.slice(0, 4) ? '' : found,
+  );
+  const words = withoutYear.split(' ');
+  const count = brand.trim().split(/\s+/).length;
+  const startsWithBrand = compareKey(words.slice(0, count).join(' ')) === compareKey(brand);
+  return startsWithBrand && words.length > count ? words.slice(count).join(' ') : withoutYear;
 }
 
 /** "CODE#CMP071029" gives CMP071029. Only Topps prints it. A hint for variations, never a key (CAT-4). */

@@ -139,7 +139,8 @@ function readGrade(grader: Grader, words: string[]): string | undefined {
   const name = others.filter((word) => !REPEATS.test(word)).join(' ');
   if (name === '') {
     // Before 2023 a Gem Mint of CGC was a 9.5, which is worth more than a Mint+ 9.5.
-    return number === '9.5' && grader === 'CGC' && others.includes('GEM') ? '9.5 Gem Mint' : number;
+    const isGem = others.includes('GEM') || others.includes('GM');
+    return number === '9.5' && grader === 'CGC' && isGem ? '9.5 Gem Mint' : number;
   }
   if (name === 'PR' || name === 'POOR') return number === '1' ? number : undefined;
   return `${number} ${NAMES[name] ?? name}`;

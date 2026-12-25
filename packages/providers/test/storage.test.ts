@@ -92,6 +92,10 @@ describe('the settings of the bucket', () => {
     expect(await storage.findProblems()).toEqual([
       'the bucket keeps old versions, so deleted photos stay',
     ]);
+    server.bucket = undefined;
+    expect(await storage.findProblems()).toEqual([
+      'the bucket for photos is missing, run npm run storage:prepare',
+    ]);
   });
 });
 

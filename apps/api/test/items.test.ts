@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { auditLog, items, sellerAccounts, users } from '@app/db';
+import { auditLog, cards, items, sellerAccounts, users } from '@app/db';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -78,30 +78,29 @@ describe('adding an item', () => {
     });
   });
 
-  it('finds the card that exists, whatever the spelling, also at the same moment', async () => {
-    const sellers = await Promise.all([addSeller(), addSeller(), addSeller(), addSeller()]);
-    const spellings = ['ANTHONY VOLPE', 'Anthony Volpe', 'anthony  volpe', 'Anthony Volpé'];
+  it('finds the card that this seller has typed in before, whatever the spelling', async () => {
+    const { owner } = await addSeller();
+    const spellings = ['ANTHONY VOLPE', 'Anthony Volpe', 'Volpe, Anthony', 'Anthony Volpé'];
     const responses = await Promise.all(
-      sellers.map(({ owner }, index) =>
-        add(owner, {
-          card: { ...TROUT, year: '2023', cardNumber: '#460', player: spellings[index] },
-        }),
+      spellings.map((player) =>
+        add(owner, { card: { ...TROUT, year: '2023', setName: 'Topps Update', player } }),
       ),
     );
     expect(new Set(responses.map((response) => itemOf(response).card?.id)).size).toBe(1);
   });
 
-  it('asks when the number belongs to another player', async () => {
+  it('asks when the catalog has the number with another player', async () => {
     const { owner } = await addSeller();
-    const first = await add(owner, {
-      card: { ...TROUT, year: '1961', cardNumber: '463', player: 'Jack Fisher' },
+    const typed = { ...TROUT, year: '1961', cardNumber: '463' };
+    const cardId = await api.addCard({
+      identityKey: 'baseball|1961|topps|update||463||',
+      player: 'Jack Fisher',
     });
-    const cardId = itemOf(first).card?.id;
-    const other = { ...TROUT, year: '1961', cardNumber: '463', player: 'Braves Team' };
+    const other = { ...typed, player: 'Braves Team' };
     const refused = await add(owner, { card: other });
     expect(errorOf(refused)).toEqual([409, 'catalog_conflict', 'other_player', cardId]);
-    const added = await add(owner, { card: { ...other, variation: '463B' } });
-    expect(added.statusCode).toBe(201);
+    expect(refused.body).toContain('Jack Fisher'); // so that the person can decide
+    expect((await add(owner, { card: { ...other, variation: '463B' } })).statusCode).toBe(201);
     expect(itemOf(await add(owner, { card: undefined, cardId })).card?.player).toBe('Jack Fisher');
   });
 
@@ -120,8 +119,10 @@ describe('adding an item', () => {
     expect(first.json()).toMatchObject({ card: null, sealedProduct: { upc: '00887521124350' } });
     expect((await addBox({ ...box, name: 'SERIES 1', upc: '0887521124350' })).statusCode).toBe(201);
     const { id } = first.json<{ sealedProduct: { id: string } }>().sealedProduct;
-    const other = await addBox({ ...box, name: 'Chrome' });
-    expect(errorOf(other)).toEqual([409, 'catalog_conflict', 'other_product', id]);
+    for (const wrong of [{ name: 'Chrome' }, { year: '2023' }, { boxType: 'blaster' }]) {
+      const other = await addBox({ ...box, ...wrong });
+      expect(errorOf(other)).toEqual([409, 'catalog_conflict', 'other_product', id]);
+    }
     // Old boxes have no barcode, so two of them are never taken for the same one.
     const { upc: _upc, ...old } = box;
     const [a, b] = [await addBox(old), await addBox(old)];
@@ -163,19 +164,22 @@ describe('adding an item', () => {
     expect(errorOf(await add(owner, body))).toEqual([400, 'invalid_request', ...issues]);
   });
 
-  it('can be repeated with the same id by a phone that was offline', async () => {
+  it('can be sent again by a phone that was offline', async () => {
     const [{ owner, sellerId }, stranger] = [await addSeller(), await addSeller()];
-    const id = randomUUID();
-    const responses = await Promise.all([
-      add(owner, { id }),
-      add(owner, { id }),
-      add(owner, { id }),
-    ]);
+    const clientId = randomUUID();
+    const box = { sport: 'golf', brand: 'Upper Deck', year: '2001', name: 'Old', boxType: 'pack' };
+    const send = (who: Person) => add(who, { clientId, card: undefined, sealedProduct: box });
+    const responses = await Promise.all([send(owner), send(owner), send(owner)]);
     expect(responses.map((one) => one.statusCode).toSorted((a, b) => a - b)).toEqual([
       200, 200, 201,
     ]);
+    expect((await send(owner)).statusCode).toBe(200);
     expect(await api.db.$count(items, eq(items.sellerId, sellerId))).toBe(1);
-    expect(errorOf(await add(stranger.owner, { id }))).toEqual([409, 'id_taken']);
+    // For someone else the same id is another item, and tells nothing about the first.
+    const other = await send(stranger.owner);
+    expect(other.statusCode).toBe(201);
+    expect(itemOf(other).id).not.toBe(itemOf(responses[0] ?? other).id);
+    expect(itemOf(other).id).not.toBe(clientId);
   });
 });
 
@@ -198,6 +202,14 @@ describe('a private item', () => {
     const bulk = await setAll(stranger.owner, [item.id], 'live');
     expect(bulk.json()).toEqual({ done: [], refused: [{ itemId: item.id, reason: 'not_found' }] });
 
+    // Neither can the stranger find out by typing in the same card, or a wrong player for it.
+    const guess = { ...card, player: 'Somebody Else' };
+    for (const typed of [card, guess]) {
+      const other = await addSeller();
+      expect((await add(other.owner, { card: typed })).statusCode).toBe(201);
+    }
+    const byId = await add(stranger.owner, { card: undefined, cardId: item.card?.id });
+    expect(errorOf(byId)).toEqual([400, 'invalid_request', 'not_found']);
     // The card itself would give away that somebody has one.
     const cards = () => api.call(undefined, 'GET', '/v1/cards?player=mantle');
     expect((await cards()).json()).toEqual({ cards: [] });
@@ -236,6 +248,98 @@ describe('a private item', () => {
   });
 });
 
+describe('a card that a seller typed in', () => {
+  const card = (cardNumber: string, player: string) => ({
+    ...TROUT,
+    year: '1999',
+    cardNumber,
+    player,
+  });
+  const teaser = { version: 1, visibility: 'teaser' };
+
+  it('becomes one card for everyone when several sellers publish it at the same moment', async () => {
+    const sellers = await Promise.all([addSeller(), addSeller(), addSeller(), addSeller()]);
+    const added = await Promise.all(
+      sellers.map(async ({ owner }) => ({
+        owner,
+        item: itemOf(await add(owner, { card: card('1', 'Derek Jeter') })),
+      })),
+    );
+    expect(new Set(added.map(({ item }) => item.card?.id)).size).toBe(4);
+    const published = await Promise.all(
+      added.map(({ owner, item }, index) =>
+        index % 2 === 0 ? change(owner, item.id, teaser) : setAll(owner, [item.id], 'teaser'),
+      ),
+    );
+    expect(published.map((one) => one.statusCode)).toEqual([200, 200, 200, 200]);
+    const ids = await Promise.all(
+      sellers.map(async ({ owner }) => {
+        const list = await api.call(owner, 'GET', '/v1/items');
+        return list.json<{ items: ItemBody[] }>().items[0]?.card?.id;
+      }),
+    );
+    expect(new Set(ids).size).toBe(1);
+  });
+
+  it('is a question at publishing when someone else has published another player', async () => {
+    const [first, second] = [await addSeller(), await addSeller()];
+    const typed = [card('2', 'Right Name'), card('2', 'Wrong Name')];
+    const [a, b] = [
+      itemOf(await add(first.owner, { card: typed[0] })),
+      itemOf(await add(second.owner, { card: typed[1] })),
+    ];
+    await change(first.owner, a.id, teaser);
+    const refused = await change(second.owner, b.id, teaser);
+    expect(errorOf(refused)).toEqual([409, 'catalog_conflict', 'other_player', a.card?.id]);
+    const bulk = await setAll(second.owner, [b.id], 'teaser');
+    expect(bulk.json()).toEqual({
+      done: [],
+      refused: [{ itemId: b.id, reason: 'catalog_conflict' }],
+    });
+    const answer = await change(second.owner, b.id, { ...teaser, cardId: a.card?.id });
+    expect(itemOf(answer).card?.player).toBe('Right Name');
+  });
+
+  it('stays private when the plan has no room for the item', async () => {
+    const { owner, sellerId } = await addSeller();
+    const published = { visibility: 'live' } as const;
+    await Promise.all(Array.from({ length: 50 }, () => api.addItem(sellerId, published)));
+    const item = itemOf(await add(owner, { card: card('3', 'Secret Card') }));
+    await setAll(owner, [item.id], 'teaser');
+    const [row] = await api.db
+      .select()
+      .from(cards)
+      .where(eq(cards.id, item.card?.id ?? ''));
+    expect(row?.sellerId).toBe(sellerId);
+  });
+
+  it('can be corrected by the seller, until someone else uses it', async () => {
+    const { owner, sellerId } = await addSeller();
+    const item = itemOf(await add(owner, { card: card('4', 'Mike Truot') }));
+    const right = card('4', 'Mike Trout');
+    const corrected = itemOf(await change(owner, item.id, { version: 1, card: right }));
+    expect(corrected.card).toMatchObject({ id: item.card?.id, player: 'Mike Trout' });
+    await change(owner, item.id, { version: 2, visibility: 'teaser' });
+    const again = { version: 3, card: card('4', 'Michael Trout') };
+    expect(itemOf(await change(owner, item.id, again)).card?.player).toBe('Michael Trout');
+
+    await api.addItem((await addSeller()).sellerId, { cardId: item.card?.id ?? null });
+    const late = await change(owner, item.id, { version: 4, card: right });
+    expect(errorOf(late)).toEqual([409, 'catalog_conflict', 'other_player', item.card?.id]);
+    expect(await api.db.$count(items, eq(items.sellerId, sellerId))).toBe(1);
+  });
+
+  it('keeps a box without a barcode as one box when the form is saved again', async () => {
+    const { owner } = await addSeller();
+    const box = { sport: 'golf', brand: 'Upper Deck', year: '2001', name: 'Wax', boxType: 'pack' };
+    const added = await add(owner, { card: undefined, sealedProduct: box });
+    const idOf = (response: Response) =>
+      response.json<{ sealedProduct: { id: string } }>().sealedProduct.id;
+    const saved = await change(owner, itemOf(added).id, { version: 1, sealedProduct: box });
+    expect(idOf(saved)).toBe(idOf(added));
+  });
+});
+
 describe('changing an item', () => {
   it('needs the version that the person has seen', async () => {
     const { owner } = await addSeller();
@@ -270,6 +374,10 @@ describe('changing an item', () => {
     });
     expect(await logOf(a)).toEqual([step('private', 'teaser'), step('teaser', 'live')]);
     expect(await logOf(b)).toEqual([step('private', 'live')]);
+    // Someone who still has the old version open must not overwrite this.
+    expect(errorOf(await change(owner, b, { version: 1, priceCents: 1 }))[1]).toBe(
+      'version_conflict',
+    );
   });
 
   it('is over once the item is reserved or sold, except for its cost', async () => {
@@ -305,7 +413,35 @@ describe('changing an item', () => {
   });
 });
 
+it('leaves a trace when it is deleted', async () => {
+  const { owner, sellerId } = await addSeller();
+  const id = await api.addItem(sellerId);
+  expect((await api.call(owner, 'DELETE', `/v1/items/${id}`)).statusCode).toBe(204);
+  const log = await api.db.select().from(auditLog).where(eq(auditLog.entityId, id));
+  expect(log).toMatchObject([{ actorId: owner.id, action: 'item.deleted', before: { sellerId } }]);
+});
+
 describe('selling online', () => {
+  it('depends on the check of the owner, also when staff do it', async () => {
+    const { owner, sellerId } = await addSeller('team');
+    const staff = await api.addPerson({}, { verificationLevel: 2 });
+    await api.addStaff(sellerId, staff);
+    const [ready, bare] = [
+      await api.addItem(sellerId, { ships: true }),
+      await api.addItem(sellerId, { ships: true }),
+    ];
+    await api.addPhoto(ready);
+    for (const who of [owner, staff]) {
+      const one = await change(who, ready, { version: 1, visibility: 'live' });
+      expect(errorOf(one)).toEqual([409, 'payouts_required']);
+      expect((await setAll(who, [ready, bare], 'live')).json()).toMatchObject({
+        refused: [{ reason: 'payouts_required' }, { reason: 'photo_required' }],
+      });
+    }
+    await api.db.update(users).set({ verificationLevel: 2 }).where(eq(users.id, owner.id));
+    expect((await setAll(staff, [ready], 'live')).json()).toMatchObject({ done: [ready] });
+  });
+
   it('needs a photo and a checked seller', async () => {
     const { owner } = await addSeller();
     const { id } = itemOf(await add(owner, {}));

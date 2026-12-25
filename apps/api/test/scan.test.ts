@@ -1,4 +1,5 @@
-import { certLookups } from '@app/db';
+import { certLookups, items } from '@app/db';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
@@ -35,7 +36,7 @@ describe('scanning a slab', () => {
       page: 'https://www.psacard.com/cert/84512277',
       itemIds: [],
     });
-    expect((await api.call(owner, 'GET', '/v1/items')).json()).toMatchObject({ items: [] });
+    expect(await api.db.$count(items, eq(items.certNumber, '84512277'))).toBe(0);
   });
 
   it('shows what the grader said, and which own items have the number', async () => {
@@ -47,6 +48,17 @@ describe('scanning a slab', () => {
     await api.addItem(await api.addSeller(stranger), slab('55555555'));
     const response = await scan({ code: '055555555', grader: 'PSA' });
     expect(response.json()).toMatchObject({ check: 'found', record: RECORD, itemIds: [own] });
+  });
+
+  it('does not tell that a stranger has the slab', async () => {
+    const [cert, stranger] = [slab('66666666'), await api.addPerson()];
+    await api.db.insert(certLookups).values({ ...cert, status: 'found', record: RECORD });
+    const id = await api.addItem(await api.addSeller(stranger), cert);
+    const answer = async () =>
+      (await scan({ code: '66666666', grader: 'PSA' })).json<Record<string, unknown>>();
+    expect(await answer()).toMatchObject({ check: 'not_checked', record: null });
+    await api.db.update(items).set({ visibility: 'teaser' }).where(eq(items.id, id));
+    expect(await answer()).toMatchObject({ check: 'found', record: RECORD });
   });
 
   it.each([
@@ -103,6 +115,11 @@ describe('scanning a box', () => {
       boxType: 'hobby_box',
     };
     await api.call(owner, 'POST', '/v1/items', { sealedProduct });
+    // Nobody else learns from it that someone has this box.
+    const stranger = await api.addPerson();
+    await api.addSeller(stranger);
+    const other = await api.call(stranger, 'POST', '/v1/scan/upc', { code: upc });
+    expect(other.json()).toEqual({ upc, product: null });
     expect((await scanBox('8 87521 12435 0')).json()).toMatchObject({
       upc,
       product: sealedProduct,

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { businessConfig } from '@app/config';
 import { createDatabase, type JobSender, withTransaction } from '@app/db';
 import { PHOTO_KINDS, PHOTO_STATES, uploadKey } from '@app/domain';
@@ -124,8 +126,10 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
     async (req, reply) => {
       const { itemId } = req.params;
       await membershipForItem(db, req, itemId);
-      const photo = await withTransaction(pool, (tx) => addPhoto(tx, itemId, req.body.kind));
-      const url = await storage.createUploadLink(uploadKey(photo.id));
+      // The link first: when the storage is down, a try must not take one of the places of the item.
+      const place = { id: randomUUID(), itemId, kind: req.body.kind };
+      const url = await storage.createUploadLink(uploadKey(place.id));
+      const photo = await withTransaction(pool, (tx) => addPhoto(tx, place));
       const headers = { 'content-type': req.body.contentType };
       return reply.code(201).send({
         photo: { ...photo, links: null },

@@ -42,7 +42,7 @@ const storage = createSupabaseStorage({
   ...config.storage,
   maxBytes: businessConfig.photos.uploadBytes,
 });
-const jobs = createJobSender(pool, (code) => logger.error({ code }, 'queue error'));
+const jobs = createJobSender(config.database, (code) => logger.error({ code }, 'queue error'));
 const app = await buildApp({
   logger,
   reportError,

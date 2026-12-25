@@ -39,7 +39,7 @@ The API checks the first two at every start. It logs `Supabase Auth is not set u
 ## Photos
 
 - **First set-up, and after a change of the limits:** run `npm run storage:prepare` with the settings of the environment. It makes the private bucket `photos`. The API checks the bucket at every start and logs `Supabase Storage is not set up right`.
-- **A photo stays on `processing`:** look for `job failed` with the queue `photos.process`. After 15 minutes the photo is marked as failed, and the seller can send it again.
+- **A photo stays on `processing`:** many photos can be waiting in front of it, about two a second are done. Otherwise look for `job failed` with the queue `photos.process`. A photo without a job is marked as failed within 20 minutes. The seller can send another one at any time.
 - **Photos do not show, but the rest works:** Supabase Storage does not answer. The inventory leaves the links out.
 - **Someone's photo has to go at once:** delete it through the API, or delete the folder `photos/<photo id>` in the bucket. A copy in Supabase's CDN can show for about a minute more.
 - **Memory:** a worker needs up to about 600 MB for one photo.
@@ -47,6 +47,8 @@ The API checks the first two at every start. It logs `Supabase Auth is not set u
 ## Add a checklist to the catalog
 
 An admin sends a CSV file to `POST /v1/admin/cards/import?source=<name of the list>`. Try it with `dryRun=true` first. Only use a list that we have the right to use.
+
+The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog. Look at `joined` too: rows that became one card with several players.
 
 ## Accounts
 
