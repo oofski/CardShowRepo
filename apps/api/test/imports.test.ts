@@ -705,6 +705,31 @@ describe('importing a checklist', () => {
       expect(await flagsIn('Lists')).toEqual(expected);
     });
 
+    it('gives each card its own values when a list changes many', async () => {
+      const names = ['1,A', '2,B', '3,C', '4,D', '5,E', '6,F'];
+      await importCards(list('Many', ...names.map((name) => `${name},,`)));
+      const says = ['yes,yes', 'yes,no', 'yes,', 'no,yes', ',yes', 'yes,no'];
+      const second = list('Many', ...names.map((name, index) => `${name},${says[index]}`));
+      expect((await importCards(second)).json()).toMatchObject({ added: 0, updated: 6 });
+      expect(await flagsIn('Many')).toEqual([
+        ['1', true, true],
+        ['2', true, false],
+        ['3', true, null],
+        ['4', false, true],
+        ['5', null, true],
+        ['6', true, false],
+      ]);
+    });
+
+    it('reads the column Flags too', async () => {
+      const file = `${HEAD},Flags\nBoxing,Topps,2024,Marks,,1,A,"RC, AU"\nBoxing,Topps,2024,Marks,,2,B,SN99`;
+      expect((await importCards(file)).json()).toMatchObject({ added: 2, ignoredColumns: [] });
+      expect(await flagsIn('Marks')).toEqual([
+        ['1', true, true],
+        ['2', null, null],
+      ]);
+    });
+
     it('wins over what a seller typed in, but not where a cell is empty', async () => {
       const { owner } = await addSeller();
       await sendItems(owner, list('Typed', '1,A,yes,yes', '2,B,yes,no'));
@@ -738,6 +763,23 @@ describe('importing a checklist', () => {
       ]);
       const twice = await importCards(list('Twice', '1,A,yes,', '1,A,no,'));
       expect(errorOf(twice)).toEqual(['invalid_rows', '/rows/3/card/isAutograph contradicts_row']);
+    });
+
+    it('takes a card with several players for a "no" only when every row says so', async () => {
+      const partly = ['1,A,no,', '1,B,,no', '2,C,,no', '2,D,no,', '3,E,no,no', '3,F,no,no'];
+      await importCards(list('Partly', ...partly));
+      expect(await flagsIn('Partly')).toEqual([
+        ['1', null, null],
+        ['2', null, null],
+        ['3', false, false],
+      ]);
+      await importCards(list('Partly', '1,A / B,yes,yes', '2,C / D,yes,yes'));
+      expect((await importCards(list('Partly', ...partly))).json()).toMatchObject({ updated: 0 });
+      expect(await flagsIn('Partly')).toEqual([
+        ['1', true, true],
+        ['2', true, true],
+        ['3', false, false],
+      ]);
     });
 
     it('changes nothing when it is refused or only tried', async () => {

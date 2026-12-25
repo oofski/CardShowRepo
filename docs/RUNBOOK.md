@@ -54,6 +54,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 - Yes for an autograph means that the maker sells it as signed by hand: on the card, on a sticker or as a cut. Printed signatures ("Facsimile") are a no.
 - Yes for a rookie card means that the maker marks it so, also on parallels and inserts. First Bowman cards are not rookie cards.
+- Where a card has several players in rows of their own, one yes is enough. A no counts only when all of its rows say no.
 - The warnings `maybe_autograph` and `maybe_rookie` name rows where only the name of the insert, variation or parallel sounds like one. Nothing is set for them. Look them up and fill in the column.
 
 ## Accounts

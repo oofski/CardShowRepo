@@ -104,7 +104,9 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
             confirmed: z.int().describe('Cards that a seller had typed in'),
             updated: z
               .int()
-              .describe('Cards of another list that are now marked as autograph or rookie, or not'),
+              .describe(
+                'Cards that came from a list before, with a new value for autograph or rookie',
+              ),
             conflicts: z
               .array(z.object({ row: z.int(), cardId: z.uuid() }))
               .describe(

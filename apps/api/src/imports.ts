@@ -234,7 +234,7 @@ export interface CatalogImportResult extends Omit<ImportResult, 'imported'> {
   added: number;
   /** Cards that a seller had typed in, and that now come from this list. */
   confirmed: number;
-  /** Cards of another list, for which this one says something else about autograph or rookie. */
+  /** Cards that came from a list before, for which this one changed autograph or rookie. */
   updated: number;
   /** Cards that the catalog had with another player. */
   conflicts: { row: number; cardId: string }[];
@@ -356,8 +356,10 @@ function joinPlayers(readings: readonly Reading[], report: Report) {
       joinFlags(first, { row, card }, report);
       continue;
     }
-    // One rookie is enough: lists mark the player, and not the card.
-    for (const flag of CARD_FLAGS) first.card[flag] ||= card[flag];
+    // Lists mark the player, and not the card. So one yes is enough, and a no needs all of them.
+    for (const flag of CARD_FLAGS) {
+      if (card[flag] !== false) first.card[flag] ||= card[flag];
+    }
     const players = first.card.player.split(' / ');
     if (players.some((player) => isSamePlayer({ player }, card))) continue;
     first.card.player = [...players, card.player].join(' / ');

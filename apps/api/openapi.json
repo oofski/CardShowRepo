@@ -5023,7 +5023,7 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
-                      "description": "Cards of another list that are now marked as autograph or rookie, or not"
+                      "description": "Cards that came from a list before, with a new value for autograph or rookie"
                     },
                     "conflicts": {
                       "type": "array",
