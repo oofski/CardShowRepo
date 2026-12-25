@@ -10,11 +10,14 @@ Q1 and Q2 are answered: see D8 and D9.
 
 | # | Question | Until answered |
 | --- | --- | --- |
-| Q3 | LIST-4 aims for 100 slabs in under 10 minutes, but a free PSA account allows [100 lookups a day](https://www.psacard.com/publicapi/documentation) for the whole app. One seller would use it all. PSA sells higher limits on request. Do we ask for a price? | Items are saved at once, and the PSA check waits in a queue |
+| Q3 | May we use the PSA lookup, and at what price? PSA seems to have changed it in 2026: each app needs approval, and new apps get about 25 free lookups a day, not 100 (AGENTS.md section 10). One developer reports that the terms forbid storing results or showing them to others. We could not read the agreement. Ask collectors-apis@collectors.com for the text, the price of higher limits, and written permission. The same company owns SGC | No lookups. Sellers scan or type the number and confirm the card. See D16 |
 | Q4 | LIST-3 [Decided] lets every seller tease items. The plan table [Proposed] lists teasers under the $30 plan. Can free sellers tease? | Yes, because LIST-3 is decided |
 | Q5 | Do teasers and "next show" items count toward the free limit of 50? | Yes. AGENTS.md section 6 says published means anything except private |
 | Q17 | SELL-1 says that only the seller sees cost and profit. Does that include their staff? | No, only the owner |
 | Q6 | Where does the card checklist database come from? (PRD section 11) | CSV import and manual entry, with a source on every record |
+| Q20 | A seller has 12 of the same box. Is that 12 items, which also count 12 times toward the free limit? | Yes. In a spreadsheet the column "Quantity" makes that many items |
+| Q21 | What happens to a slab whose number the grader has withdrawn, for example after a theft? | It is flagged for the seller. Nothing is blocked. Nobody sees this before lookups work (Q3) |
+| Q22 | Some slabs have a second grade for the autograph (PSA 9, auto 10). Should buyers see it and bid on it? | It is not stored. The grade is that of the card |
 
 ### Needed before M4 (offers and sales)
 
@@ -56,7 +59,11 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | --- | --- | --- |
 | M1 | D9 and the Admin area need admins, but no table says who is one | `users.is_admin`, set directly in the database at first |
 | M1 | Section 9 has staff invites, but `seller_members` needs a user who already exists | A `seller_invites` table |
-| M2 | A certificate check must be cached and recorded as "cert found" (section 10), but no table holds the result | A `cert_lookups` table, one row per grader and certificate number |
+| M2 | A certificate check must be cached and recorded as "cert found" (section 10), but no table holds the result | `cert_lookups`, one row per grader and certificate number, and `grader_calls` for the daily limit |
+| M2 | CAT-3 does not tell all cards apart (D14) | `sport` and `insert_name` on `cards`, and `sport` on `sealed_products` |
+| M2 | CAT-4 uses the code on the back of Topps cards as a hint, but no column holds it | `cards.maker_code` |
+| M2 | Photos are checked and made by a worker (docs/SLAB_CAPTURE.md) | Status, corners, settings and checks on `item_photos` |
+| M2 | A file that is sent twice must not double an inventory | An `item_imports` table |
 | M2 | Ground rule 4 wants a currency code with every amount. No table has one | `currency` on tables with money, `USD` only |
 | M4 | An accepted online offer is charged like a bid, but only `bids` stores a payment method | `offers.payment_method_ref` |
 | M4 | The fee depends on the shipping amount when the buyer pays it (section 7), but it is not stored | `shipping_cents` on `offers` and `sales` |
@@ -131,3 +138,39 @@ No email service has been chosen. The owner enters an email address and tells th
 ### D13. A handle cannot be changed (2026-12-25)
 
 Otherwise someone could take over the handle that a trusted seller gave up. We can allow it later, with a rule for old handles.
+
+### D14. A card is also told apart by its sport and insert (2026-12-25)
+
+CAT-3 names brand, year, set, number, variation and parallel. 2026 Topps #AK-1 is a basketball card and a football card, and one number can appear in several inserts of a set. With sport and insert added, 15,710 numbered rows of official Topps checklists had no two cards with the same identity.
+
+- Spelling does not matter: capitals, accents, dashes and plurals. Words such as "Wave" in the name of a parallel always do. The rule is `cardIdentityKey` in `packages/domain`. A change to it needs a migration.
+- We never guess. When a number exists with another player, the seller is asked. A grade with a word that we do not know is refused, because "AUTHENTIC AUTO 10" is not a 10.
+- A card that a seller typed in stays out of the public catalog until an item with it is published. Otherwise it would give away a private item, and show a text that nobody has seen.
+
+### D15. Rules for items (2026-12-25)
+
+- A new item is always private. Publishing is a step of its own (LIST-2).
+- The plan limit counts items that are published and not sold yet. Otherwise a free seller could sell 50 items in a lifetime.
+- `live` together with "ships" means that it is sold online. That needs a photo of the front (LIST-5) and a seller on level 2 (TRUST-2). Nobody can reach level 2 before Stripe is connected in M5. Until then items can be teased, kept for the next show, or be live for the booth only.
+- Staff can do everything with items, except see or set what they cost (Q17).
+- Someone who belongs to several sellers has to name one in each request.
+- A scanned slab can be saved with its number alone. It needs a card and a grade before it is published.
+- Two items with the same certificate are flagged, not blocked. The flag never reveals a private item of someone else.
+- A client can choose the id of a new item, so a phone that was offline can send it twice.
+
+### D16. Certificates (2026-12-25)
+
+There is an interface for graders, a job that checks certificates in the inventory, a store for the answers and a daily limit, but no grader is connected (Q3). When one is, the job starts with everything that is already in the inventory. We never open a scanned link, and "found" never means "authentic" (TRUST-4).
+
+### D17. Import from CSV only, all rows or none (2026-12-25)
+
+Excel files are refused with advice, because the libraries that read them have known security holes or can be made to use gigabytes of memory. A file with a mistake imports nothing and names each wrong cell, so the seller can correct it and send it again. The same file twice needs a confirmation. The columns of Card Ladder and CollX work. Checklists for the catalog go through the same reader, by an admin. We must have the right to use such a list (Q6).
+
+### D18. Photos (2026-12-25)
+
+- The phone uploads straight to Supabase Storage, through a link for one file. Our secret key stays on the server.
+- The bucket is private. Everyone sees photos through links that work for an hour, because an item can become private again. The specification asks for public files that are cached for a year. A year is fine for the browser of someone who has the link, and wrong for everyone.
+- Nobody sees an upload before a worker has checked it. The worker makes new files from bare pixels, so nothing else in the upload survives, such as where it was taken.
+- It decodes each photo in a process of its own. A crash or a file that is made to be slow stops that photo and nothing else.
+- HEIC is refused. In M8 the app must ask the phone for JPEG.
+- sharp needs updates soon after they appear: in 2026 its decoders had three serious holes.

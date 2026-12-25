@@ -20,7 +20,7 @@ export type CertAnswer =
 
 /**
  * One grader that lets us look up certificates. There is none yet: PSA approves each app, and we have not
- * read its terms (question Q20). Everything works without one, and then nothing is checked.
+ * read its terms (question Q3). Everything works without one, and then nothing is checked.
  */
 export interface GraderProvider {
   grader: Grader;

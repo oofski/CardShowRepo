@@ -32,7 +32,7 @@ const worker = await startWorker({
     ...config.storage,
     maxBytes: businessConfig.photos.uploadBytes,
   }),
-  graders: [], // none has allowed it yet (question Q20)
+  graders: [], // none has allowed it yet (question Q3)
 });
 exitOnSignal({ logger, deadlineMs: 8_000, stop: () => worker.stop(6_000) });
 logger.info('worker ready'); // scripts/dev.mjs waits for this line
