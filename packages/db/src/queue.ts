@@ -31,21 +31,25 @@ export async function migrateQueues(client: Client): Promise<void> {
     await boss.createQueue(name, options);
     await boss.updateQueue(name, options); // createQueue ignores the options of a queue that exists
   }
-  await finishIndexBuilds(boss);
+  await finishIndexBuilds(boss, errors);
   await boss.stop({ graceful: false });
   if (errors.length > 0) throw errors[0];
 }
 
-/** A pg-boss upgrade builds its new indexes in the background, and stopping early would leave them out. */
-async function finishIndexBuilds(boss: PgBoss): Promise<void> {
-  for (;;) {
+/**
+ * A pg-boss upgrade builds its new indexes in the background, and stopping early would leave them out.
+ * Stops waiting at the first new error. A build that failed in an earlier run is tried again.
+ */
+async function finishIndexBuilds(boss: PgBoss, errors: unknown[]): Promise<void> {
+  const waitFor = new Set(['pending', 'in_progress', 'failed']);
+  while (errors.length === 0) {
     const states = (await boss.getBamStatus()).map((row) => row.status);
-    if (!states.some((state) => state === 'pending' || state === 'in_progress')) {
-      // Besides 'failed' there is a 'rejected' that its types do not list.
-      if (states.every((state) => state === 'completed')) return;
-      throw new Error('pg-boss could not build an index, see the table pgboss.bam');
+    if (states.every((state) => state === 'completed')) return;
+    // There is also a state 'rejected', which its types do not list and which it never tries again.
+    if (!states.some((state) => waitFor.has(state))) {
+      throw new Error('pg-boss refused to build an index, see the table pgboss.bam');
     }
-    await setTimeout(200);
+    await setTimeout(100);
   }
 }
 
@@ -76,13 +80,12 @@ export async function startQueueWorker(
   database: DatabaseConfig,
   hooks: QueueHooks,
 ): Promise<QueueWorker> {
-  // pg-boss passes these two on to its pool, but its types do not list them. Without them a connection
+  // pg-boss passes query_timeout on to its pool, but its types do not list it. Without it a connection
   // that goes silent stops a queue for good, and nothing in the log says so.
-  const options: ConstructorOptions & { keepAlive: boolean; query_timeout: number } = {
+  const options: ConstructorOptions & { query_timeout: number } = {
     connectionString: database.url,
     ssl: database.tls,
     max: database.poolMax,
-    keepAlive: true,
     query_timeout: 60_000, // longer than pg-boss's own maintenance
     migrate: false,
     openTelemetry: { enabled: false },

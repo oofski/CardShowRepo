@@ -32,7 +32,11 @@ it('waits for the index builds that a pg-boss upgrade leaves for later, and fail
      select 'test', version, 'pending', 'job', 'select 1' from pgboss.version`,
   );
   await upgraded.query('update pgboss.version set bam_on = null'); // else it waits 10 seconds first
-  await expect(runMigrations(upgraded.config)).rejects.toThrow('could not build an index');
+  await expect(runMigrations(upgraded.config)).rejects.toThrow(
+    /does not match a pg-boss migration|refused to build/,
+  );
+  // Also on the next run, which finds the same build.
+  await expect(runMigrations(upgraded.config)).rejects.toThrow('refused to build');
   await upgraded.drop();
 });
 

@@ -12,7 +12,7 @@
 
 **What changed:** `npm run dev` starts everything in a fresh clone. The API has `/health` and `/ready`. The worker runs a heartbeat job. Migrations, settings, logs, error reports and a clean shutdown are in place. CI runs format, lint, types, schema and OpenAPI checks, the tests, and the fresh-clone start.
 
-**Tests added:** 67, on a real Postgres. Each protection was also removed once to see a check fail: 18 of 18 did.
+**Tests added:** 67, on a real Postgres. As a check on the tests, 18 protections were removed one at a time. A check now fails for each of them.
 
 **Review:** four independent reviewers reported 29 problems. All were fixed except one that the second check refuted (`APP_ENV=local` with a remote database is allowed on purpose).
 
