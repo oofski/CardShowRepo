@@ -6,9 +6,22 @@ export {
   type AccessRule,
   type Account,
   type Caller,
+  chooseMembership,
   ownedSellerId,
   type SellerRole,
 } from './access.ts';
+export {
+  COUNTED_SALE_STATES,
+  type ListingDenial,
+  listingDenial,
+  type ListingFacts,
+  publicationsLeft,
+  SALE_STATES,
+  type SaleState,
+  VISIBILITIES,
+  type Visibility,
+  visibilityDenial,
+} from './inventory.ts';
 export {
   type VerificationFacts,
   type VerificationLevel,

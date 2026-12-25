@@ -19,9 +19,9 @@ export type Caller =
       account: Account | undefined;
     };
 
-/** Who may use a route. Staff pass as an account; what they may do for a seller depends on the item. */
+/** Who may use a route. 'seller_member' lets staff in too; the route still checks which seller. */
 export interface AccessRule {
-  who: 'anyone' | 'signed_in' | 'account' | 'seller_owner' | 'admin';
+  who: 'anyone' | 'signed_in' | 'account' | 'seller_member' | 'seller_owner' | 'admin';
   minLevel?: VerificationLevel;
 }
 
@@ -42,10 +42,24 @@ export function accessDenial(rule: AccessRule, caller: Caller): AccessDenial | u
   if (account === undefined) return 'account_required';
   if (rule.who === 'admin' && !account.isAdmin) return 'forbidden';
   if (rule.who === 'seller_owner' && ownedSellerId(account) === undefined) return 'forbidden';
+  if (rule.who === 'seller_member' && account.memberships.length === 0) return 'forbidden';
   if (account.verificationLevel < (rule.minLevel ?? 0)) return 'verification_required';
   return undefined;
 }
 
 export function ownedSellerId(account: Account): string | undefined {
   return account.memberships.find((membership) => membership.role === 'owner')?.sellerId;
+}
+
+/**
+ * The seller that a request is for. Someone who belongs to several must name one. A silent default would
+ * put the items of their employer into their own account.
+ */
+export function chooseMembership<M extends { sellerId: string }>(
+  memberships: readonly M[],
+  sellerId: string | undefined,
+): M | 'seller_required' | 'not_found' {
+  if (sellerId === undefined && memberships.length > 1) return 'seller_required';
+  const wanted = sellerId ?? memberships[0]?.sellerId;
+  return memberships.find((membership) => membership.sellerId === wanted) ?? 'not_found';
 }

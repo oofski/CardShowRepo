@@ -1,0 +1,60 @@
+import type { VerificationLevel } from './verification.ts';
+
+/** Who can see an item. "Published" means everything except private (AGENTS.md section 6). */
+export const VISIBILITIES = ['private', 'teaser', 'next_show', 'live'] as const;
+export type Visibility = (typeof VISIBILITIES)[number];
+
+export const SALE_STATES = [
+  'available',
+  'reserved',
+  'sold',
+  'shipped',
+  'delivered',
+  'completed',
+  'disputed',
+  'refunded',
+] as const;
+export type SaleState = (typeof SALE_STATES)[number];
+
+export interface ListingFacts {
+  saleState: SaleState;
+  /** We know which card or sealed box it is. A scanned slab can be saved before that. */
+  isIdentified: boolean;
+  /** The seller sells it online too, and not only at the booth. */
+  ships: boolean;
+  hasFrontPhoto: boolean;
+  /** The level of the owner of the seller account, also when staff make the change. */
+  sellerLevel: VerificationLevel;
+}
+
+export type ListingDenial =
+  | 'not_available'
+  | 'not_identified'
+  | 'photo_required'
+  | 'payouts_required';
+
+/** Why the seller cannot change the visibility of an item, or undefined when they can. */
+export function visibilityDenial(item: ListingFacts, to: Visibility): ListingDenial | undefined {
+  return item.saleState === 'available' ? listingDenial(item, to) : 'not_available';
+}
+
+/** What an item lacks for a visibility. Also check it when something else about a listed item changes. */
+export function listingDenial(
+  item: Omit<ListingFacts, 'saleState'>,
+  visibility: Visibility,
+): ListingDenial | undefined {
+  if (visibility === 'private') return undefined;
+  if (!item.isIdentified) return 'not_identified';
+  const sellsOnline = visibility === 'live' && item.ships;
+  if (sellsOnline && !item.hasFrontPhoto) return 'photo_required'; // LIST-5
+  if (sellsOnline && item.sellerLevel < 2) return 'payouts_required'; // TRUST-2
+  return undefined;
+}
+
+/** The plan limit counts published items that can still be sold. A sold item no longer takes a place. */
+export const COUNTED_SALE_STATES = ['available', 'reserved'] as const satisfies SaleState[];
+
+/** @param limit null = unlimited */
+export function publicationsLeft(limit: number | null, published: number): number {
+  return limit === null ? Infinity : Math.max(0, limit - published);
+}
