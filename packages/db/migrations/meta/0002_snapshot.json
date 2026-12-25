@@ -1,5 +1,5 @@
 {
-  "id": "1799c0ec-33b2-4214-be7d-feb785ed0fcb",
+  "id": "009fb01f-fba8-4d8f-9725-7affedb71978",
   "prevId": "0c100e01-87b5-423c-b094-3a1ddf59c75e",
   "version": "7",
   "dialect": "postgresql",
@@ -671,13 +671,9 @@
           "name": "items_serial_check",
           "value": "\"app\".\"items\".\"serial\" ~ '^(-?[0-9]{1,6})?/[0-9]{1,6}$'"
         },
-        "items_cert_check": {
-          "name": "items_cert_check",
-          "value": "num_nonnulls(\"app\".\"items\".\"grader\", \"app\".\"items\".\"cert_number\") <> 1"
-        },
-        "items_grade_check": {
-          "name": "items_grade_check",
-          "value": "\"app\".\"items\".\"grade\" is null or \"app\".\"items\".\"grader\" is not null"
+        "items_slab_check": {
+          "name": "items_slab_check",
+          "value": "\"app\".\"items\".\"grader\" is not null or num_nonnulls(\"app\".\"items\".\"cert_number\", \"app\".\"items\".\"grade\") = 0"
         },
         "items_sealed_check": {
           "name": "items_sealed_check",
@@ -685,11 +681,11 @@
         },
         "items_unidentified_check": {
           "name": "items_unidentified_check",
-          "value": "num_nonnulls(\"app\".\"items\".\"card_id\", \"app\".\"items\".\"sealed_product_id\") = 1 or (\"app\".\"items\".\"grader\" is not null and \"app\".\"items\".\"visibility\" = 'private')"
+          "value": "num_nonnulls(\"app\".\"items\".\"card_id\", \"app\".\"items\".\"sealed_product_id\") = 1 or (\"app\".\"items\".\"cert_number\" is not null and \"app\".\"items\".\"visibility\" = 'private')"
         },
-        "items_ungraded_check": {
-          "name": "items_ungraded_check",
-          "value": "\"app\".\"items\".\"grader\" is null or \"app\".\"items\".\"grade\" is not null or \"app\".\"items\".\"visibility\" = 'private'"
+        "items_incomplete_slab_check": {
+          "name": "items_incomplete_slab_check",
+          "value": "\"app\".\"items\".\"grader\" is null or num_nonnulls(\"app\".\"items\".\"cert_number\", \"app\".\"items\".\"grade\") = 2 or \"app\".\"items\".\"visibility\" = 'private'"
         }
       },
       "isRLSEnabled": false

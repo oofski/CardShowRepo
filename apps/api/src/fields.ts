@@ -54,8 +54,8 @@ export const sealedProductInputSchema = z.strictObject({
 
 export const slabInputSchema = z.strictObject({
   grader: z.enum(GRADERS),
-  certNumber: lineSchema(20),
-  grade: optionalLineSchema(40).describe('As on the label. Can be left out until it is known'),
+  certNumber: optionalLineSchema(20),
+  grade: optionalLineSchema(40).describe('As on the label'),
 });
 
 export const cardSchema = z

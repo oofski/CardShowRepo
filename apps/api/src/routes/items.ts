@@ -39,7 +39,11 @@ const itemSchema = z
     card: cardSchema.nullable(),
     sealedProduct: sealedProductSchema.nullable(),
     slab: z
-      .object({ grader: z.enum(GRADERS), certNumber: z.string(), grade: z.string().nullable() })
+      .object({
+        grader: z.enum(GRADERS),
+        certNumber: z.string().nullable(),
+        grade: z.string().nullable(),
+      })
       .nullable(),
     serial: z.string().nullable(),
     priceCents: centsSchema.nullable().describe('null = "Ask me"'),
@@ -99,8 +103,8 @@ export const itemRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
       schema: {
         summary: 'Add an item',
         description:
-          'Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab can be ' +
-          'saved before its card is known. The item is private until it is published. An app that was ' +
+          'Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its ' +
+          'certificate number can be saved before its card is known. The item is private until it is published. An app that was ' +
           'offline can choose the id: sending the same id again adds nothing and answers 200.',
         tags,
         body: z.strictObject({ id: z.uuid().optional(), sellerId, ...product, ...terms }),

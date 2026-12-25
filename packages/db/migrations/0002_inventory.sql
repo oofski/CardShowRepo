@@ -56,11 +56,10 @@ CREATE TABLE "app"."items" (
 	CONSTRAINT "items_one_product_check" CHECK (num_nonnulls("app"."items"."card_id", "app"."items"."sealed_product_id") <= 1),
 	CONSTRAINT "items_grader_check" CHECK ("app"."items"."grader" in ('PSA', 'BGS', 'SGC', 'CGC', 'TAG')),
 	CONSTRAINT "items_serial_check" CHECK ("app"."items"."serial" ~ '^(-?[0-9]{1,6})?/[0-9]{1,6}$'),
-	CONSTRAINT "items_cert_check" CHECK (num_nonnulls("app"."items"."grader", "app"."items"."cert_number") <> 1),
-	CONSTRAINT "items_grade_check" CHECK ("app"."items"."grade" is null or "app"."items"."grader" is not null),
+	CONSTRAINT "items_slab_check" CHECK ("app"."items"."grader" is not null or num_nonnulls("app"."items"."cert_number", "app"."items"."grade") = 0),
 	CONSTRAINT "items_sealed_check" CHECK ("app"."items"."sealed_product_id" is null or num_nonnulls("app"."items"."grader", "app"."items"."serial") = 0),
-	CONSTRAINT "items_unidentified_check" CHECK (num_nonnulls("app"."items"."card_id", "app"."items"."sealed_product_id") = 1 or ("app"."items"."grader" is not null and "app"."items"."visibility" = 'private')),
-	CONSTRAINT "items_ungraded_check" CHECK ("app"."items"."grader" is null or "app"."items"."grade" is not null or "app"."items"."visibility" = 'private')
+	CONSTRAINT "items_unidentified_check" CHECK (num_nonnulls("app"."items"."card_id", "app"."items"."sealed_product_id") = 1 or ("app"."items"."cert_number" is not null and "app"."items"."visibility" = 'private')),
+	CONSTRAINT "items_incomplete_slab_check" CHECK ("app"."items"."grader" is null or num_nonnulls("app"."items"."cert_number", "app"."items"."grade") = 2 or "app"."items"."visibility" = 'private')
 );
 --> statement-breakpoint
 CREATE TABLE "app"."sealed_products" (

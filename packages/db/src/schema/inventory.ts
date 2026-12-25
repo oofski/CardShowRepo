@@ -20,8 +20,8 @@ export const items = appSchema.table(
     /** 12/99, or /99 when only the size of the run is known. */
     serial: text(),
     grader: text({ enum: GRADERS }),
+    // Either can be missing while the item is private: a scan has no grade, and many lists no number.
     certNumber: text(),
-    /** Can be unknown for a slab that was only scanned. */
     grade: text(),
     /** null = "Ask me" (LIST-6). */
     priceCents: integer(),
@@ -56,8 +56,10 @@ export const items = appSchema.table(
     ),
     oneOf('items_grader_check', table.grader, GRADERS),
     check('items_serial_check', sql`${table.serial} ~ '^(-?[0-9]{1,6})?/[0-9]{1,6}$'`),
-    check('items_cert_check', sql`num_nonnulls(${table.grader}, ${table.certNumber}) <> 1`),
-    check('items_grade_check', sql`${table.grade} is null or ${table.grader} is not null`),
+    check(
+      'items_slab_check',
+      sql`${table.grader} is not null or num_nonnulls(${table.certNumber}, ${table.grade}) = 0`,
+    ),
     check(
       'items_sealed_check',
       sql`${table.sealedProductId} is null or num_nonnulls(${table.grader}, ${table.serial}) = 0`,
@@ -65,11 +67,11 @@ export const items = appSchema.table(
     // An item without a card or a box is a scanned slab, and nobody else can see it.
     check(
       'items_unidentified_check',
-      sql`num_nonnulls(${table.cardId}, ${table.sealedProductId}) = 1 or (${table.grader} is not null and ${table.visibility} = 'private')`,
+      sql`num_nonnulls(${table.cardId}, ${table.sealedProductId}) = 1 or (${table.certNumber} is not null and ${table.visibility} = 'private')`,
     ),
     check(
-      'items_ungraded_check',
-      sql`${table.grader} is null or ${table.grade} is not null or ${table.visibility} = 'private'`,
+      'items_incomplete_slab_check',
+      sql`${table.grader} is null or num_nonnulls(${table.certNumber}, ${table.grade}) = 2 or ${table.visibility} = 'private'`,
     ),
   ],
 );

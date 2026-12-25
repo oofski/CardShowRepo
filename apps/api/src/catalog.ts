@@ -24,6 +24,8 @@ import type { Problem } from './errors.ts';
 type Reader = Pick<Database, 'select'>;
 type NewCard = typeof cards.$inferInsert;
 type NewSealedProduct = typeof sealedProducts.$inferInsert;
+export type CleanCard = Omit<NewCard, 'source'>;
+export type CleanSealedProduct = Omit<NewSealedProduct, 'source'>;
 
 /** A card as someone types it in. */
 export type CardInput = Pick<CardIdentity, 'sport' | 'brand' | 'year' | 'setName' | 'player'> & {
@@ -56,11 +58,7 @@ export function inChunks<T>(rows: readonly T[]): T[][] {
 }
 
 /** Adds what is wrong to problems. The result is only usable when nothing was added. */
-export function cleanCard(
-  input: CardInput,
-  path: string,
-  problems: Problem[],
-): Omit<NewCard, 'source'> {
+export function cleanCard(input: CardInput, path: string, problems: Problem[]): CleanCard {
   const year = cleanYear(input.year);
   if (year === undefined) problems.push({ path: `${path}/year`, issue: 'not_a_year' });
   const makerCode = input.makerCode === undefined ? undefined : cleanMakerCode(input.makerCode);
@@ -85,7 +83,7 @@ export function cleanSealedProduct(
   input: SealedProductInput,
   path: string,
   problems: Problem[],
-): Omit<NewSealedProduct, 'source'> {
+): CleanSealedProduct {
   const year = cleanYear(input.year);
   if (year === undefined) problems.push({ path: `${path}/year`, issue: 'not_a_year' });
   const upc = input.upc === undefined ? undefined : cleanUpc(input.upc);
@@ -102,7 +100,7 @@ export function cleanSealedProduct(
  */
 export async function findOrCreateCards(
   tx: Transaction,
-  wanted: readonly Omit<NewCard, 'source'>[],
+  wanted: readonly CleanCard[],
   origin: Origin,
 ): Promise<Map<string, { id: string; player: string }>> {
   // Sorted, because two transactions that add the same cards in another order would block each other.
@@ -123,23 +121,48 @@ export async function findOrCreateCards(
   return found;
 }
 
-/** The same for one sealed product. One without a barcode cannot be recognised, so it is always new. */
-export async function findOrCreateSealedProduct(
+/**
+ * The same for sealed products, by barcode. Returns one result for each, in the same order. One without a
+ * barcode cannot be recognised, so it is always new.
+ */
+export async function findOrCreateSealedProducts(
   tx: Transaction,
-  wanted: Omit<NewSealedProduct, 'source'>,
+  wanted: readonly CleanSealedProduct[],
   origin: Origin,
-): Promise<{ id: string; isSame: boolean }> {
-  const [added] = await tx
-    .insert(sealedProducts)
-    .values({ ...wanted, ...origin })
-    .onConflictDoNothing({ target: sealedProducts.upc })
-    .returning({ id: sealedProducts.id });
-  if (added !== undefined) return { id: added.id, isSame: true };
-  const existing = await findSealedProduct(tx, wanted.upc ?? '');
-  if (existing === undefined) throw new Error('The sealed product was not saved');
-  const isSame =
-    compareKey(existing.name) === compareKey(wanted.name) && existing.boxType === wanted.boxType;
-  return { id: existing.id, isSame };
+): Promise<{ id: string; isSame: boolean }[]> {
+  const byUpc = new Map(wanted.flatMap((product) => (product.upc ? [[product.upc, product]] : [])));
+  const upcs = [...byUpc.keys()].toSorted(); // for the same reason as above
+  const found = new Map<string, typeof sealedProducts.$inferSelect>();
+  for (const chunk of inChunks(upcs)) {
+    const rows = chunk.flatMap((upc) => byUpc.get(upc) ?? []).map((row) => ({ ...row, ...origin }));
+    await tx
+      .insert(sealedProducts)
+      .values(rows)
+      .onConflictDoNothing({ target: sealedProducts.upc });
+    const existing = await tx
+      .select()
+      .from(sealedProducts)
+      .where(inArray(sealedProducts.upc, chunk));
+    for (const product of existing) found.set(product.upc ?? '', product);
+  }
+  const results: { id: string; isSame: boolean }[] = [];
+  for (const product of wanted) {
+    const existing = product.upc ? found.get(product.upc) : undefined;
+    if (existing === undefined) {
+      const [added] = await tx
+        .insert(sealedProducts)
+        .values({ ...product, ...origin })
+        .returning({ id: sealedProducts.id });
+      if (added === undefined) throw new Error('The sealed product was not saved');
+      results.push({ id: added.id, isSame: true });
+    } else {
+      const isSame =
+        compareKey(existing.name) === compareKey(product.name) &&
+        existing.boxType === product.boxType;
+      results.push({ id: existing.id, isSame });
+    }
+  }
+  return results;
 }
 
 export async function findSealedProduct(db: Reader, upc: string) {
@@ -147,7 +170,7 @@ export async function findSealedProduct(db: Reader, upc: string) {
   return product;
 }
 
-/** What the wrong player means for the person who adds the card. */
+/** For the person who adds something that the catalog knows by another name. */
 export function playerProblems(
   wanted: { player: string },
   existing: { id: string; player: string },
@@ -156,6 +179,14 @@ export function playerProblems(
   return [
     { path: '/card/player', issue: 'other_player' },
     { path: '/cardId', issue: existing.id },
+  ];
+}
+
+export function boxProblems(found: { id: string; isSame: boolean }): Problem[] {
+  if (found.isSame) return [];
+  return [
+    { path: '/sealedProduct/upc', issue: 'other_product' },
+    { path: '/sealedProductId', issue: found.id },
   ];
 }
 

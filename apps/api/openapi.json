@@ -234,7 +234,10 @@
                     ]
                   },
                   "certNumber": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "grade": {
                     "type": [
@@ -2033,7 +2036,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab can be saved before its card is known. The item is private until it is published. An app that was offline can choose the id: sending the same id again adds nothing and answers 200.",
+        "description": "Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its certificate number can be saved before its card is known. The item is private until it is published. An app that was offline can choose the id: sending the same id again adds nothing and answers 200.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2242,20 +2245,18 @@
                           },
                           "certNumber": {
                             "type": "string",
-                            "minLength": 1,
                             "maxLength": 20,
                             "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                           },
                           "grade": {
-                            "description": "As on the label. Can be left out until it is known",
+                            "description": "As on the label",
                             "type": "string",
                             "maxLength": 40,
                             "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                           }
                         },
                         "required": [
-                          "grader",
-                          "certNumber"
+                          "grader"
                         ],
                         "additionalProperties": false
                       },
@@ -2865,20 +2866,18 @@
                           },
                           "certNumber": {
                             "type": "string",
-                            "minLength": 1,
                             "maxLength": 20,
                             "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                           },
                           "grade": {
-                            "description": "As on the label. Can be left out until it is known",
+                            "description": "As on the label",
                             "type": "string",
                             "maxLength": 40,
                             "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
                           }
                         },
                         "required": [
-                          "grader",
-                          "certNumber"
+                          "grader"
                         ],
                         "additionalProperties": false
                       },
@@ -3288,6 +3287,459 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/items/import": {
+      "post": {
+        "summary": "Add items from a spreadsheet",
+        "tags": [
+          "Inventory"
+        ],
+        "description": "Send a CSV file, or cells that were copied from a spreadsheet. The header names the columns, in any order: Sport, Brand, Year, Set, Insert, Card Number, Player, Variation, Parallel, Maker Code, Serial, Print Run, Grader, Grade, Cert Number, Condition, UPC, Product, Box Type, Price, Cost, Quantity, Ships. Names that other programs use work too. All rows are imported or none. Everything is private at first.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "description": "The file as it is"
+              }
+            }
+          },
+          "description": "The file as it is"
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "sellerId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "baseball",
+                "basketball",
+                "football",
+                "hockey",
+                "soccer",
+                "golf",
+                "tennis",
+                "boxing",
+                "mma",
+                "wrestling",
+                "racing",
+                "cricket",
+                "multi_sport",
+                "other"
+              ]
+            },
+            "in": "query",
+            "name": "sport",
+            "required": false,
+            "description": "For a list without a column for the sport"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "dryRun",
+            "required": false,
+            "description": "Only check the file, and import nothing"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "repeat",
+            "required": false,
+            "description": "Import a file that was imported before"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "imported": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "encoding": {
+                      "type": "string",
+                      "description": "With windows-1252, look whether names with accents are right"
+                    },
+                    "ignoredColumns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "skippedRows": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Rows above the header"
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "column": {
+                            "type": "string"
+                          },
+                          "issue": {
+                            "type": "string",
+                            "enum": [
+                              "looks_like_a_date",
+                              "zero_restored"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "column",
+                          "issue"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "imported",
+                    "encoding",
+                    "ignoredColumns",
+                    "skippedRows",
+                    "warnings"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/cards/import": {
+      "post": {
+        "summary": "Add a checklist to the catalog",
+        "tags": [
+          "Admin"
+        ],
+        "description": "Only a list that we have the right to use. The columns are those of an item.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "description": "The file as it is"
+              }
+            }
+          },
+          "description": "The file as it is"
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+            },
+            "in": "query",
+            "name": "source",
+            "required": true,
+            "description": "Where the list comes from"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "baseball",
+                "basketball",
+                "football",
+                "hockey",
+                "soccer",
+                "golf",
+                "tennis",
+                "boxing",
+                "mma",
+                "wrestling",
+                "racing",
+                "cricket",
+                "multi_sport",
+                "other"
+              ]
+            },
+            "in": "query",
+            "name": "sport",
+            "required": false,
+            "description": "For a list without a column for the sport"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "dryRun",
+            "required": false,
+            "description": "Only check the file, and import nothing"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "added": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "confirmed": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Cards that a seller had typed in"
+                    },
+                    "conflicts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "cardId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "cardId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Cards that the catalog has with another player. Left as they are"
+                    },
+                    "encoding": {
+                      "type": "string",
+                      "description": "With windows-1252, look whether names with accents are right"
+                    },
+                    "ignoredColumns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "skippedRows": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Rows above the header"
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "column": {
+                            "type": "string"
+                          },
+                          "issue": {
+                            "type": "string",
+                            "enum": [
+                              "looks_like_a_date",
+                              "zero_restored"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "column",
+                          "issue"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "added",
+                    "confirmed",
+                    "conflicts",
+                    "encoding",
+                    "ignoredColumns",
+                    "skippedRows",
+                    "warnings"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "Default Response",
             "content": {
               "application/json": {

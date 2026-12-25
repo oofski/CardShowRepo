@@ -36,7 +36,8 @@ export interface TestApi {
     who: FakeAuthUser | undefined,
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: string,
-    body?: Record<string, unknown>,
+    /** An object is sent as JSON, and a text or a Buffer as CSV. */
+    body?: Record<string, unknown> | string | Buffer,
   ) => Promise<LightMyRequestResponse>;
   /** Writes the account to the database, without the sign-up request. */
   addPerson: (
@@ -110,6 +111,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     call: async (who, method, url, body) => {
       const headers: Record<string, string> =
         who === undefined ? {} : { authorization: `Bearer ${await auth.tokenFor(who)}` };
+      if (typeof body === 'string' || Buffer.isBuffer(body)) headers['content-type'] = 'text/csv';
       const options: InjectOptions = { method, url, headers };
       return app.inject(body === undefined ? options : { ...options, payload: body });
     },

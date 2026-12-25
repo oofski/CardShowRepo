@@ -138,10 +138,12 @@ const theseMembers = (status: number): Expected => ({
 
 interface Route {
   expected: Expected;
-  body?: Record<string, unknown>;
+  body?: Record<string, unknown> | string;
+  query?: string;
   params?: (scene: Scene, caller: Caller) => Promise<Record<string, string>>;
 }
 
+const CSV = 'Sport,Brand,Year,Set,Player\nGolf,Upper Deck,2001,Golf,Tiger Woods';
 const item = async (scene: Scene) => ({ itemId: scene.itemId });
 
 /** Every route of the API. A new one fails the first test until it has a row here. */
@@ -212,6 +214,9 @@ const ROUTES: Record<string, Route> = {
     expected: members(200),
   },
 
+  'POST /v1/items/import': { body: CSV, expected: members(200) },
+  'POST /v1/admin/cards/import': { body: CSV, query: '?source=List', expected: admins(200) },
+
   'GET /v1/admin/users/{handle}': {
     params: async (scene) => ({ handle: scene.bystander.handle }),
     expected: admins(200),
@@ -275,7 +280,7 @@ describe.each(Object.entries(ROUTES))('%s', (operation, route) => {
     const url = path.replaceAll(/\{(\w+)\}/g, (_, name: string) => params[name] ?? '');
     const before = await contents();
 
-    const response = await api.call(caller, method, url, route.body);
+    const response = await api.call(caller, method, url + (route.query ?? ''), route.body);
 
     const { statusCode } = response;
     const refused = statusCode >= 400;

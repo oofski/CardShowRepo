@@ -27,10 +27,11 @@ import { alias } from 'drizzle-orm/pg-core';
 import { writeAudit } from './audit.ts';
 import {
   type CardInput,
+  boxProblems,
   cleanCard,
   cleanSealedProduct,
   findOrCreateCards,
-  findOrCreateSealedProduct,
+  findOrCreateSealedProducts,
   fromSeller,
   inChunks,
   playerProblems,
@@ -47,8 +48,13 @@ export interface ProductInput {
   card?: CardInput | undefined;
   sealedProductId?: string | undefined;
   sealedProduct?: SealedProductInput | undefined;
-  slab?: { grader: Grader; certNumber: string; grade?: string | undefined } | null | undefined;
+  slab?: SlabInput | null | undefined;
   serial?: string | null | undefined;
+}
+export interface SlabInput {
+  grader: Grader;
+  certNumber?: string | undefined;
+  grade?: string | undefined;
 }
 export interface TermsInput {
   /** null = "Ask me" */
@@ -63,85 +69,92 @@ export interface Author {
 
 const PRODUCT_FIELDS = ['cardId', 'card', 'sealedProductId', 'sealedProduct'] as const;
 
-/** The columns for a slab and a serial number. Adds what is wrong to problems. */
-function cleanCopy({ slab, serial }: ProductInput, problems: Problem[]) {
-  const cleanedSerial = serial === null || serial === undefined ? null : cleanSerial(serial);
-  if (cleanedSerial === undefined) problems.push({ path: '/serial', issue: 'not_a_serial' });
-  if (slab === null || slab === undefined) {
-    return { serial: cleanedSerial ?? null, grader: null, certNumber: null, grade: null };
+/** What a request says about an item, in the form in which we store it. */
+export interface CleanProduct {
+  cardId?: string | undefined;
+  card?: ReturnType<typeof cleanCard> | undefined;
+  sealedProductId?: string | undefined;
+  sealedProduct?: ReturnType<typeof cleanSealedProduct> | undefined;
+  /** What belongs to this one copy. */
+  copy: Pick<ItemRow, 'serial' | 'grader' | 'certNumber' | 'grade'>;
+}
+
+/** Adds what is wrong to problems. The result is only usable when nothing was added. */
+export function cleanProduct(input: ProductInput, problems: Problem[]): CleanProduct {
+  const { cardId, card, sealedProductId, sealedProduct, slab } = input;
+  const given = PRODUCT_FIELDS.filter((field) => input[field] !== undefined);
+  const isSealed = sealedProduct !== undefined || sealedProductId !== undefined;
+  const hasSlab = slab !== undefined && slab !== null;
+  const hasSerial = input.serial !== undefined && input.serial !== null;
+  if (given.length > 1) problems.push({ path: `/${given[1]}`, issue: 'more_than_one_product' });
+  else if (isSealed && hasSlab) problems.push({ path: '/slab', issue: 'only_for_cards' });
+  else if (isSealed && hasSerial) problems.push({ path: '/serial', issue: 'only_for_cards' });
+  // A scanned slab can wait for its card. Anything else needs to be something.
+  else if (given.length === 0 && slab?.certNumber === undefined) {
+    problems.push({ path: '/card', issue: 'required' });
   }
-  const certNumber = cleanCertNumber(slab.grader, slab.certNumber);
+
+  const serial = hasSerial ? cleanSerial(input.serial ?? '') : null;
+  if (serial === undefined) problems.push({ path: '/serial', issue: 'not_a_serial' });
+  const certNumber =
+    hasSlab && slab.certNumber !== undefined ? cleanCertNumber(slab.grader, slab.certNumber) : null;
   if (certNumber === undefined) problems.push({ path: '/slab/certNumber', issue: 'not_a_cert' });
-  const grade = slab.grade === undefined ? null : cleanGrade(slab.grader, slab.grade);
+  const grade = hasSlab && slab.grade !== undefined ? cleanGrade(slab.grader, slab.grade) : null;
   if (grade === undefined) problems.push({ path: '/slab/grade', issue: 'not_a_grade' });
   return {
-    serial: cleanedSerial ?? null,
-    grader: slab.grader,
-    certNumber: certNumber ?? null,
-    grade: grade ?? null,
+    cardId,
+    card: card === undefined ? undefined : cleanCard(card, '/card', problems),
+    sealedProductId,
+    sealedProduct:
+      sealedProduct === undefined
+        ? undefined
+        : cleanSealedProduct(sealedProduct, '/sealedProduct', problems),
+    copy: {
+      serial: serial ?? null,
+      grader: hasSlab ? slab.grader : null,
+      certNumber: certNumber ?? null,
+      grade: grade ?? null,
+    },
   };
 }
 
-/** Finds or adds the card or the box in the catalog. Adds what is wrong to problems. */
+/** Finds the card or the box in the catalog, or adds it. */
 async function resolveProduct(
   tx: Transaction,
-  input: ProductInput,
+  { cardId, card, sealedProductId, sealedProduct }: CleanProduct,
   userId: string,
-  problems: Problem[],
-): Promise<{ cardId: string | null; sealedProductId: string | null }> {
-  const none = { cardId: null, sealedProductId: null };
-  if (input.cardId !== undefined) {
-    const [card] = await tx.select({ id: cards.id }).from(cards).where(eq(cards.id, input.cardId));
-    if (card === undefined) problems.push({ path: '/cardId', issue: 'not_found' });
-    return { ...none, cardId: input.cardId };
+): Promise<Pick<ItemRow, 'cardId' | 'sealedProductId'>> {
+  const origin = fromSeller(userId);
+  if (cardId !== undefined) {
+    const [found] = await tx.select({ id: cards.id }).from(cards).where(eq(cards.id, cardId));
+    if (found === undefined) refuse([{ path: '/cardId', issue: 'not_found' }]);
   }
-  if (input.sealedProductId !== undefined) {
-    const [product] = await tx
+  if (sealedProductId !== undefined) {
+    const [found] = await tx
       .select({ id: sealedProducts.id })
       .from(sealedProducts)
-      .where(eq(sealedProducts.id, input.sealedProductId));
-    if (product === undefined) problems.push({ path: '/sealedProductId', issue: 'not_found' });
-    return { ...none, sealedProductId: input.sealedProductId };
+      .where(eq(sealedProducts.id, sealedProductId));
+    if (found === undefined) refuse([{ path: '/sealedProductId', issue: 'not_found' }]);
   }
-  if (input.card !== undefined) {
-    const card = cleanCard(input.card, '/card', problems);
-    if (problems.length > 0) return none;
-    const found = (await findOrCreateCards(tx, [card], fromSeller(userId))).get(card.identityKey);
+  if (card !== undefined) {
+    const found = (await findOrCreateCards(tx, [card], origin)).get(card.identityKey);
     if (found === undefined) throw new Error('The card was not saved');
-    problems.push(...playerProblems(card, found));
-    return { ...none, cardId: found.id };
+    refuse(playerProblems(card, found));
+    return { cardId: found.id, sealedProductId: null };
   }
-  if (input.sealedProduct !== undefined) {
-    const product = cleanSealedProduct(input.sealedProduct, '/sealedProduct', problems);
-    if (problems.length > 0) return none;
-    const found = await findOrCreateSealedProduct(tx, product, fromSeller(userId));
-    if (!found.isSame) {
-      problems.push({ path: '/sealedProduct/upc', issue: 'other_product' });
-      problems.push({ path: '/sealedProductId', issue: found.id });
-    }
-    return { ...none, sealedProductId: found.id };
+  if (sealedProduct !== undefined) {
+    const [found] = await findOrCreateSealedProducts(tx, [sealedProduct], origin);
+    if (found === undefined) throw new Error('The sealed product was not saved');
+    refuse(boxProblems(found));
+    return { cardId: null, sealedProductId: found.id };
   }
-  return none;
-}
-
-/** What a request says about the product as a whole. */
-function productProblems(input: ProductInput): Problem[] {
-  const given = PRODUCT_FIELDS.filter((field) => input[field] !== undefined);
-  if (given.length > 1) return [{ path: `/${given[1]}`, issue: 'more_than_one_product' }];
-  const isSealed = input.sealedProduct !== undefined || input.sealedProductId !== undefined;
-  const hasSlab = input.slab !== undefined && input.slab !== null;
-  const hasSerial = input.serial !== undefined && input.serial !== null;
-  if (isSealed && hasSlab) return [{ path: '/slab', issue: 'only_for_cards' }];
-  if (isSealed && hasSerial) return [{ path: '/serial', issue: 'only_for_cards' }];
-  // A scanned slab can wait for its card. Anything else needs to be something.
-  if (given.length === 0 && !hasSlab) return [{ path: '/card', issue: 'required' }];
-  return [];
+  return { cardId: cardId ?? null, sealedProductId: sealedProductId ?? null };
 }
 
 /** Another player or box under the same number is a question for the person, not a mistake in the request. */
 const QUESTIONS = new Set(['other_player', 'other_product']);
 
-export function refuse(problems: Problem[]): void {
+function refuse(problems: Problem[]): void {
   if (problems.length === 0) return;
   if (problems.some((problem) => QUESTIONS.has(problem.issue))) {
     throw new HttpError(
@@ -163,18 +176,16 @@ export async function addItem(
   { sellerId, userId }: Author,
   input: ProductInput & TermsInput & { id?: string | undefined },
 ): Promise<{ itemId: string; isNew: boolean }> {
-  const problems = productProblems(input);
-  const copy = cleanCopy(input, problems);
-  refuse(problems);
-  const product = await resolveProduct(tx, input, userId, problems);
+  const problems: Problem[] = [];
+  const product = cleanProduct(input, problems);
   refuse(problems);
   const [added] = await tx
     .insert(items)
     .values({
       ...(input.id === undefined ? {} : { id: input.id }),
       sellerId,
-      ...product,
-      ...copy,
+      ...product.copy,
+      ...(await resolveProduct(tx, product, userId)),
       priceCents: input.priceCents ?? null,
       costCents: input.costCents ?? null,
       ships: input.ships ?? true,
@@ -214,7 +225,7 @@ interface Seller {
 }
 
 /** Makes changes to what a seller publishes wait for each other, so that the plan limit holds. */
-async function lockSeller(tx: Transaction, sellerId: string): Promise<Seller> {
+export async function lockSeller(tx: Transaction, sellerId: string): Promise<Seller> {
   const [seller] = await tx
     .select({ plan: sellerAccounts.plan, ownerUserId: sellerAccounts.ownerUserId })
     .from(sellerAccounts)
@@ -244,11 +255,12 @@ async function countPublicationsLeft(tx: Transaction, seller: Seller): Promise<n
 
 const isIdentified = (item: ItemRow) =>
   (item.cardId !== null || item.sealedProductId !== null) &&
-  (item.grader === null || item.grade !== null);
+  (item.grader === null || (item.grade !== null && item.certNumber !== null));
 
 const DENIALS: Record<ListingDenial | 'plan_limit', string> = {
   not_available: 'This item is reserved or sold',
-  not_identified: 'Confirm which card this is, and its grade, first',
+  not_identified:
+    'First say which card this is. A slab also needs its grade and certificate number',
   photo_required: 'An item that you ship needs a photo of the front',
   payouts_required: 'To sell online, first finish the ID and payout check',
   plan_limit: 'Your plan does not allow more published items',
@@ -410,21 +422,23 @@ async function changedProduct(
       ? {}
       : { cardId: item.cardId ?? undefined, sealedProductId: item.sealedProductId ?? undefined }),
     slab:
-      item.grader === null || item.certNumber === null
+      item.grader === null
         ? null
-        : { grader: item.grader, certNumber: item.certNumber, grade: item.grade ?? undefined },
+        : {
+            grader: item.grader,
+            certNumber: item.certNumber ?? undefined,
+            grade: item.grade ?? undefined,
+          },
     serial: item.serial,
   };
   const given = Object.fromEntries(
     Object.entries(change).filter(([, value]) => value !== undefined),
   );
   const whole: ProductInput = { ...kept, ...given };
-  const problems = productProblems(whole);
-  const copy = cleanCopy(whole, problems);
+  const problems: Problem[] = [];
+  const product = cleanProduct(whole, problems);
   refuse(problems);
-  const product = await resolveProduct(tx, whole, userId, problems);
-  refuse(problems);
-  return { ...copy, ...product };
+  return { ...product.copy, ...(await resolveProduct(tx, product, userId)) };
 }
 
 /** Deletes an item that is not reserved or sold. */
@@ -489,7 +503,7 @@ async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, 
     card,
     sealedProduct,
     slab:
-      item.grader === null || item.certNumber === null
+      item.grader === null
         ? null
         : { grader: item.grader, certNumber: item.certNumber, grade: item.grade },
     flags: row.hasDuplicateCert ? ['duplicate_cert' as const] : [],
