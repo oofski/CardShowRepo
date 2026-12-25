@@ -1,0 +1,11 @@
+{
+  "name": "@app/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@app/config": "0.0.0",
+    "@app/db": "0.0.0",
+    "@app/observability": "0.0.0"
+  }
+}

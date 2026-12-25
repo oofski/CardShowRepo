@@ -1,0 +1,134 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "node", "promise", "vitest"],
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": ["**/node_modules/**", ".vitest/**", "coverage/**"],
+  "env": {
+    "es2026": true,
+    "node": true
+  },
+  "rules": {
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        "ignoreVoid": false
+      }
+    ],
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/return-await": ["error", "in-try-catch"],
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      {
+        "considerDefaultExhaustiveForUnions": false,
+        "requireDefaultForNonUnion": true
+      }
+    ],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-enum-comparison": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/prefer-promise-reject-errors": "error",
+    "typescript/use-unknown-in-catch-callback-variable": "error",
+    "typescript/restrict-template-expressions": [
+      "error",
+      {
+        "allowNumber": true
+      }
+    ],
+    "typescript/restrict-plus-operands": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/consistent-type-imports": "error",
+    "import/no-cycle": "error",
+    "eslint/eqeqeq": "error",
+    "eslint/no-console": "error",
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "^(\\.\\./)+([\\w-]+/)+src/",
+            "message": "Import another workspace package by name, never by relative path."
+          },
+          {
+            "regex": "^@app/(api|worker)(/|$)",
+            "message": "Nothing may import an app."
+          },
+          {
+            "regex": "^\\.{1,2}/.*\\.[cm]?js$",
+            "message": "Import the real .ts file. Node does not map .js to .ts; tsc and Vitest do, so only production would crash."
+          }
+        ]
+      }
+    ],
+    "vitest/expect-expect": [
+      "error",
+      {
+        "assertFunctionNames": ["expect", "expectError"]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["scripts/**"],
+      "rules": {
+        "eslint/no-console": "off",
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/restrict-template-expressions": "off",
+        "typescript/use-unknown-in-catch-callback-variable": "off",
+        "eslint/no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["packages/domain/src/**/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^[^.]",
+                "message": "packages/domain is pure: no packages, no node: modules, no I/O."
+              },
+              {
+                "regex": "^(\\.\\./)+([\\w-]+/)+src/",
+                "message": "Import another workspace package by name, never by relative path."
+              },
+              {
+                "regex": "^\\.{1,2}/.*\\.[cm]?js$",
+                "message": "Import the real .ts file. Node does not map .js to .ts; tsc and Vitest do, so only production would crash."
+              }
+            ]
+          }
+        ],
+        "eslint/no-restricted-globals": [
+          "error",
+          "process",
+          "globalThis",
+          "global",
+          "fetch",
+          "Buffer",
+          "setTimeout",
+          "setInterval",
+          "setImmediate"
+        ]
+      }
+    }
+  ]
+}

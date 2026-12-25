@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/typescript/schemas/tsconfig.schema.json",
+  "compilerOptions": {
+    "target": "es2025",
+    "lib": ["es2025", "esnext.collection", "esnext.temporal"],
+    "module": "nodenext",
+    "moduleDetection": "force",
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "skipLibCheck": true
+  },
+  "include": [
+    "apps/*/src",
+    "apps/*/test",
+    "packages/*/src",
+    "packages/*/test",
+    "apps/*/scripts",
+    "packages/*/scripts",
+    "packages/*/*.ts",
+    "test",
+    "*.ts"
+  ]
+}
