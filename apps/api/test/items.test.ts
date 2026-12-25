@@ -329,6 +329,110 @@ describe('a card that a seller typed in', () => {
     expect(await api.db.$count(items, eq(items.sellerId, sellerId))).toBe(1);
   });
 
+  it('does not keep its number once no item has it any more', async () => {
+    const [{ owner }, other] = [await addSeller(), await addSeller()];
+    const remove = async (id: string) =>
+      expect((await api.call(owner, 'DELETE', `/v1/items/${id}`)).statusCode).toBe(204);
+    const wrong = itemOf(await add(owner, { card: card('5', 'By Mistake') }));
+    await remove(wrong.id);
+    const right = await add(owner, { card: card('5', 'Right One') });
+    expect(itemOf(right).card?.player).toBe('Right One');
+    // The same after it was published: others are not held up by it, not when they publish either.
+    const waiting = itemOf(await add(other.owner, { card: card('5', 'Of Somebody Else') }));
+    await change(owner, itemOf(right).id, teaser);
+    await remove(itemOf(right).id);
+    expect((await change(other.owner, waiting.id, teaser)).statusCode).toBe(200);
+  });
+
+  it('is never turned into another player by a correction at the same moment', async () => {
+    for (let round = 0; round < 8; round += 1) {
+      const number = `R${round}`;
+      const [a, b] = [await addSeller(), await addSeller()];
+      const [first, second] = [
+        itemOf(await add(a.owner, { card: card(number, 'Aaron Judge') })),
+        itemOf(await add(b.owner, { card: card(number, 'Aaron Judge') })),
+      ];
+      await change(a.owner, first.id, teaser);
+      const [, published] = await Promise.all([
+        change(a.owner, first.id, { version: 2, card: card(number, 'Juan Soto') }),
+        change(b.owner, second.id, teaser),
+      ]);
+      const now = await api.call(b.owner, 'GET', `/v1/items/${second.id}`);
+      expect([200, 409]).toContain(published.statusCode);
+      expect(itemOf(now).card?.player).toBe('Aaron Judge');
+    }
+  });
+
+  it('can be published and corrected by many at once without a failure', async () => {
+    const sellers = await Promise.all(Array.from({ length: 6 }, () => addSeller()));
+    const numbers = ['M1', 'M2', 'M3', 'M4'];
+    const all = await Promise.all(
+      sellers.map(async ({ owner }) => ({
+        owner,
+        own: await Promise.all(
+          numbers.map(async (number) => itemOf(await add(owner, { card: card(number, 'Same') }))),
+        ),
+      })),
+    );
+    const answers = await Promise.all(
+      all.flatMap(({ owner, own }, index) => {
+        const ids = own.map((item) => item.id);
+        const [one] = own;
+        return [
+          setAll(owner, index % 2 === 0 ? ids : ids.toReversed(), 'teaser'),
+          change(owner, one?.id ?? '', { version: 1, card: card(`N${index}`, 'Same') }),
+          add(owner, { card: undefined, cardId: one?.card?.id }),
+        ];
+      }),
+    );
+    expect(answers.filter((answer) => answer.statusCode >= 500)).toEqual([]);
+  });
+
+  it('takes the other items of the seller along when it is merged, with a new version', async () => {
+    const [first, { owner }] = [await addSeller(), await addSeller()];
+    const [strange, one, two] = [
+      itemOf(await add(first.owner, { card: card('6', 'Both') })),
+      itemOf(await add(owner, { card: card('6', 'Both') })),
+      itemOf(await add(owner, { card: card('6', 'Both') })),
+    ];
+    await change(first.owner, strange.id, teaser);
+    await change(owner, one.id, teaser);
+    const stale = await change(owner, two.id, { version: 1, cardId: two.card?.id });
+    expect(errorOf(stale)).toEqual([409, 'version_conflict']);
+    const now = itemOf(await api.call(owner, 'GET', `/v1/items/${two.id}`));
+    expect(now).toMatchObject({ version: 2, card: { id: strange.card?.id } });
+  });
+
+  it('stays as it is in an item that someone has bought', async () => {
+    const { owner } = await addSeller();
+    const [reserved, free] = [
+      itemOf(await add(owner, { card: card('7', 'Sold As') })),
+      itemOf(await add(owner, { card: card('7', 'Sold As') })),
+    ];
+    await api.db.update(items).set({ saleState: 'reserved' }).where(eq(items.id, reserved.id));
+    const late = await change(owner, free.id, { version: 1, card: card('7', 'Another') });
+    expect(errorOf(late)).toEqual([409, 'catalog_conflict', 'other_player', reserved.card?.id]);
+  });
+
+  it('is a question for a box too, also when only the name differs', async () => {
+    const box = { sport: 'golf', brand: 'Topps', year: '2024', name: 'Series 1', boxType: 'pack' };
+    const upc = '887521124374';
+    const [stranger, { owner }] = [await addSeller(), await addSeller()];
+    const addBox = async (who: Person, change_: object) =>
+      itemOf(await add(who, { card: undefined, sealedProduct: { ...box, upc, ...change_ } }));
+    const strange = await addBox(stranger.owner, { name: 'Empty, call 555-0100' });
+    const own = await addBox(owner, {});
+    await change(stranger.owner, strange.id, teaser);
+    expect(errorOf(await change(owner, own.id, teaser)).slice(0, 3)).toEqual([
+      409,
+      'catalog_conflict',
+      'other_product',
+    ]);
+    expect((await setAll(owner, [own.id], 'teaser')).json()).toMatchObject({
+      refused: [{ reason: 'catalog_conflict' }],
+    });
+  });
+
   it('keeps a box without a barcode as one box when the form is saved again', async () => {
     const { owner } = await addSeller();
     const box = { sport: 'golf', brand: 'Upper Deck', year: '2001', name: 'Wax', boxType: 'pack' };

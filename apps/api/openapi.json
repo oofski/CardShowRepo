@@ -533,14 +533,10 @@
                     "type": "array",
                     "prefixItems": [
                       {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 10000
+                        "type": "number"
                       },
                       {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 10000
+                        "type": "number"
                       }
                     ],
                     "items": false,
@@ -552,14 +548,10 @@
                     "type": "array",
                     "prefixItems": [
                       {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 10000
+                        "type": "number"
                       },
                       {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 10000
+                        "type": "number"
                       }
                     ],
                     "items": false,
@@ -571,14 +563,10 @@
                     "type": "array",
                     "prefixItems": [
                       {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 10000
+                        "type": "number"
                       },
                       {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 10000
+                        "type": "number"
                       }
                     ],
                     "items": false,
@@ -590,14 +578,10 @@
                     "type": "array",
                     "prefixItems": [
                       {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 10000
+                        "type": "number"
                       },
                       {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 10000
+                        "type": "number"
                       }
                     ],
                     "items": false,
@@ -677,14 +661,10 @@
                             "type": "array",
                             "prefixItems": [
                               {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "type": "number"
                               },
                               {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "type": "number"
                               }
                             ],
                             "items": false,
@@ -696,14 +676,10 @@
                             "type": "array",
                             "prefixItems": [
                               {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "type": "number"
                               },
                               {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "type": "number"
                               }
                             ],
                             "items": false,
@@ -715,14 +691,10 @@
                             "type": "array",
                             "prefixItems": [
                               {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "type": "number"
                               },
                               {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "type": "number"
                               }
                             ],
                             "items": false,
@@ -734,14 +706,10 @@
                             "type": "array",
                             "prefixItems": [
                               {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "type": "number"
                               },
                               {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "type": "number"
                               }
                             ],
                             "items": false,
@@ -4172,7 +4140,7 @@
         "tags": [
           "Photos"
         ],
-        "description": "The present picture shows until the new one is ready. corners null: find them.",
+        "description": "The present picture shows until the new one is ready, after a few seconds. Until then another change is refused with photo_busy. corners null: find them.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4789,8 +4757,13 @@
                               "looks_like_a_date",
                               "zero_restored",
                               "maybe_graded",
-                              "known_by_another_name"
+                              "known_by_another_name",
+                              "id_of_another_card"
                             ]
+                          },
+                          "known": {
+                            "description": "What the row becomes, where that is not what it says",
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -5082,8 +5055,13 @@
                               "looks_like_a_date",
                               "zero_restored",
                               "maybe_graded",
-                              "known_by_another_name"
+                              "known_by_another_name",
+                              "id_of_another_card"
                             ]
+                          },
+                          "known": {
+                            "description": "What the row becomes, where that is not what it says",
+                            "type": "string"
                           }
                         },
                         "required": [

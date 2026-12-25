@@ -26,6 +26,7 @@ const about = {
       row: z.int(),
       column: z.string(),
       issue: z.enum(WARNINGS),
+      known: z.string().optional().describe('What the row becomes, where that is not what it says'),
     }),
   ),
 };

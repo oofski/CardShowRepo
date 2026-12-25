@@ -130,7 +130,7 @@ export const psaLabel = (certNumber: string): Shape[] => [
   ...code({ type: 'qrcode', text: `https://www.psacard.com/cert/${certNumber}`, x: 450, y: 5 }),
 ];
 
-/** Grain as a camera adds it. Without it, the artefacts of a JPEG on a flat table look like edges. */
+/** Grain as a camera adds it. */
 export function addGrain({ data }: Raster, strength: number): void {
   let seed = 1;
   const next = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
@@ -141,15 +141,18 @@ export function addGrain({ data }: Raster, strength: number): void {
 }
 
 /** On a brown table, a little soft and grainy like every photo. */
-export async function photograph(shapes: readonly Shape[]): Promise<Raster> {
-  const table = plain(1_500, 2_000, 0x5a4632);
-  draw(table, shapes);
-  const { data, ...raw } = table;
+export async function photograph(
+  shapes: readonly Shape[],
+  { table = 0x5a4632, grain = 6 } = {},
+): Promise<Raster> {
+  const scene = plain(1_500, 2_000, table);
+  draw(scene, shapes);
+  const { data, ...raw } = scene;
   const photo = {
     ...raw,
     data: new Uint8Array(await sharp(data, { raw }).blur(1).raw().toBuffer()),
   };
-  addGrain(photo, 6);
+  if (grain > 0) addGrain(photo, grain);
   return photo;
 }
 

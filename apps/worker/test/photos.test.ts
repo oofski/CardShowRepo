@@ -115,6 +115,38 @@ describe('processing a photo', () => {
     expect(await rowOf(id)).toMatchObject({ corners, checks: { cornerState: 'set' } });
   });
 
+  it('does not look for the slab again when only the backdrop changes', async () => {
+    const itemId = await inventory.addItem({ certNumber: '84512277' });
+    const id = await upload(
+      itemId,
+      {},
+      new Uint8Array(await toJpeg(await photograph(slab(345, 330)))),
+    );
+    await process(id);
+    const checks = (await rowOf(id))?.checks;
+    if (!checks) throw new Error('No checks');
+    // Corners that a new search would not give.
+    const foundCorners = cornersAt(350, 335);
+    const settings = { backdrop: 'white', shadowIntensity: 1, bevelHighlight: true } as const;
+    await inventory.db
+      .update(itemPhotos)
+      .set({ status: 'processing', settings, checks: { ...checks, foundCorners } })
+      .where(eq(itemPhotos.id, id));
+    await process(id);
+    const row = await rowOf(id);
+    expect(row).toMatchObject({ corners: null, checks: { cornerState: 'found', foundCorners } });
+  });
+
+  it('keeps the studio picture when the slab was taken off the item for a moment', async () => {
+    const itemId = await inventory.addItem(RAW);
+    const id = await upload(itemId, { rendering: 1, originalType: 'image/jpeg' }, null);
+    await storage.upload(`photos/${id}/original`, photo, 'image/jpeg');
+    await process(id);
+    const kept = { status: 'ready', rendering: 1, originalType: 'image/jpeg' };
+    expect(await rowOf(id)).toMatchObject(kept);
+    expect(files()).toEqual([`photos/${id}/original`]);
+  });
+
   it('makes no studio picture of other photos of a slab', async () => {
     const itemId = await inventory.addItem({ certNumber: '84512277' });
     const id = await upload(itemId, { kind: 'other' });

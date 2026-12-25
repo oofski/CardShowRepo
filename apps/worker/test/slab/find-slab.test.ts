@@ -1,8 +1,9 @@
 import type { Corners } from '@app/domain';
 import { describe, expect, it } from 'vitest';
 
+import { decodePhoto } from '../../src/photos/decode.ts';
 import { areUsable, findSlab } from '../../src/photos/slab/find-slab.ts';
-import { cornersAt, photograph, type Shape, slab } from './draw.ts';
+import { cornersAt, photograph, psaLabel, type Shape, slab, toJpeg } from './draw.ts';
 
 const AT = [345, 330] as const;
 
@@ -13,6 +14,24 @@ describe('finding the slab', () => {
     for (const [index, [x, y]] of cornersAt(...AT).entries()) {
       const [foundX = 0, foundY = 0] = found?.corners[index] ?? [];
       expect(Math.hypot(foundX - x, foundY - y)).toBeLessThan(4);
+    }
+  });
+
+  // JPEG stores colours in blocks of 16 pixels. Next to a straight slab their border looks like its edge.
+  it.each([
+    [0x5a4632, 345, 330],
+    [0x2f6b3a, 341, 327],
+    [0x7a1f2b, 337, 322],
+    [0x24416b, 352, 336],
+  ])('is not misled by the blocks of a JPEG on the table %i', async (table, x, y) => {
+    const file = await toJpeg(
+      await photograph(slab(x, y, psaLabel('84512277')), { table, grain: 0 }),
+    );
+    const found = await findSlab(await decodePhoto(file));
+    expect(found?.isSure).toBe(true);
+    for (const [index, [atX, atY]] of cornersAt(x, y).entries()) {
+      const [foundX = 0, foundY = 0] = found?.corners[index] ?? [];
+      expect(Math.hypot(foundX - atX, foundY - atY)).toBeLessThan(2);
     }
   });
 

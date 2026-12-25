@@ -28,12 +28,7 @@ export async function readPlate(
   plate: Raster,
 ): Promise<{ numbers: FoundNumber[]; isUpsideDown: boolean }> {
   const codes = await readCodes(plate);
-  // Cards and stickers have codes too. So only a code of this slab, or a link to a slab, tells.
-  const isUpsideDown = codes.some((code) => {
-    const alone: FoundNumber[] = [];
-    add(alone, [code], () => 'slab');
-    return code.y > 1 - LABEL && alone.some((one) => one.grader !== null || isClear(item, [one]));
-  });
+  const isUpsideDown = isLabelAtBottom(item, codes);
   const isOnLabel = ({ y }: Code) => (isUpsideDown ? y > 1 - LABEL : y < LABEL);
   const numbers: FoundNumber[] = [];
   add(numbers, codes, (code) => (isOnLabel(code) ? 'label' : 'slab'));
@@ -46,6 +41,23 @@ export async function readPlate(
     add(numbers, await readCodes(plate, preparation, label), () => 'label');
   }
   return { numbers: trustOwn(item, numbers), isUpsideDown };
+}
+
+/**
+ * Cards and stickers have codes too. So only a link to a slab tells where the label is. Without one it is
+ * the number of the item.
+ */
+function isLabelAtBottom(item: Item, codes: readonly Code[]): boolean {
+  const read = codes.flatMap(({ text, y }) => {
+    const number = readSlabNumber(text);
+    return number === undefined
+      ? []
+      : [{ y, ...number, format: '', place: 'slab' as const, times: 1 }];
+  });
+  const links = read.filter((one) => one.grader !== null);
+  const own = read.filter((one) => item !== null && isSameNumber(item, one));
+  const labels = links.length > 0 ? links : own;
+  return labels.some(({ y }) => y > 1 - LABEL) && !labels.some(({ y }) => y < LABEL);
 }
 
 /**

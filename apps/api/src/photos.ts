@@ -81,10 +81,17 @@ export async function changePicture(
   photoId: string,
   change: PictureChange,
 ): Promise<void> {
-  await lockItem(tx, itemId);
+  const { grader } = await lockItem(tx, itemId);
   const photo = await findPhoto(tx, itemId, photoId);
-  if (photo.originalType === null || photo.status !== 'ready') {
-    throw new HttpError(409, 'not_a_slab', 'Only a finished photo of a slab can be changed');
+  if (photo.status === 'processing') {
+    throw new HttpError(409, 'photo_busy', 'The last change is still being made. Try again soon');
+  }
+  if (photo.originalType === null || grader === null) {
+    throw new HttpError(
+      409,
+      'not_a_slab',
+      'Only the front and back of a slab have a studio picture',
+    );
   }
   await startProcessing(tx, jobs, photo, change);
 }
@@ -139,6 +146,10 @@ async function startProcessing(
     .set({
       status: 'processing',
       ...(corners === undefined ? {} : { corners }),
+      // Without what we found before, the worker looks again.
+      ...(corners === null && photo.checks !== null
+        ? { checks: { ...photo.checks, foundCorners: null } }
+        : {}),
       ...(settings === undefined ? {} : { settings }),
     })
     .where(eq(itemPhotos.id, photo.id));

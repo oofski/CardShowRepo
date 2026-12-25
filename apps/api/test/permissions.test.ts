@@ -146,6 +146,10 @@ interface Route {
 }
 
 const CSV = 'Sport,Brand,Year,Set,Player\nGolf,Upper Deck,2001,Golf,Tiger Woods';
+async function makeSlab(itemId: string): Promise<void> {
+  const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
+  await api.db.update(items).set(slab).where(eq(items.id, itemId));
+}
 const item = async (scene: Scene) => ({ itemId: scene.itemId });
 
 /** Every route of the API. A new one fails the first test until it has a row here. */
@@ -230,17 +234,17 @@ const ROUTES: Record<string, Route> = {
     expected: theseMembers(200),
   },
   'PATCH /v1/items/{itemId}/photos/{photoId}': {
-    params: async (scene) => ({
-      itemId: scene.itemId,
-      photoId: await api.addPhoto(scene.itemId, { originalType: 'image/jpeg' }),
-    }),
+    params: async (scene) => {
+      await makeSlab(scene.itemId);
+      const photoId = await api.addPhoto(scene.itemId, { originalType: 'image/jpeg' });
+      return { itemId: scene.itemId, photoId };
+    },
     body: { corners: null },
     expected: theseMembers(200),
   },
   'POST /v1/items/{itemId}/photos/{photoId}/confirm': {
     params: async (scene) => {
-      const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
-      await api.db.update(items).set(slab).where(eq(items.id, scene.itemId));
+      await makeSlab(scene.itemId);
       const checks = {
         cornerState: 'found',
         foundCorners: null,

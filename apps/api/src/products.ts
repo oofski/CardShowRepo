@@ -12,10 +12,10 @@ import {
   compareBoxes,
   correctCard,
   correctSealedProduct,
+  findBox,
+  findCard,
   findOrCreateCards,
   findOrCreateSealedProducts,
-  findSealedProduct,
-  isKnownCard,
   playerProblems,
   type SealedProductInput,
 } from './catalog.ts';
@@ -102,11 +102,11 @@ export async function resolveProduct(
 ): Promise<ProductIds> {
   const { sellerId } = author;
   if (cardId !== undefined && cardId !== present?.cardId) {
-    if (!(await isKnownCard(tx, sellerId, cardId)))
-      refuse([{ path: '/cardId', issue: 'not_found' }]);
+    const found = await findCard(tx, sellerId, cardId);
+    if (found === undefined) refuse([{ path: '/cardId', issue: 'not_found' }]);
   }
   if (sealedProductId !== undefined && sealedProductId !== present?.sealedProductId) {
-    const found = await findSealedProduct(tx, sellerId, { id: sealedProductId });
+    const found = await findBox(tx, sellerId, sealedProductId);
     if (found === undefined) refuse([{ path: '/sealedProductId', issue: 'not_found' }]);
   }
   if (card !== undefined) {

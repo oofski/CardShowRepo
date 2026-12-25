@@ -34,6 +34,9 @@ import {
 
 const point = z.tuple([z.number().min(0).max(10_000), z.number().min(0).max(10_000)]).readonly();
 const corners = z.tuple([point, point, point, point]).readonly();
+// In an answer without limits: a value that we have stored must never keep an inventory from loading.
+const anyPoint = z.tuple([z.number(), z.number()]).readonly();
+const storedCorners = z.tuple([anyPoint, anyPoint, anyPoint, anyPoint]).readonly();
 const CORNERS =
   'The outer corners of the slab, clockwise from its top left, in pixels of the upright';
 const settings = z.strictObject({
@@ -65,7 +68,7 @@ export const photoSchema = z
       .describe(
         `Valid for ${businessConfig.photos.viewLinkMinutes} minutes. null = nothing to show`,
       ),
-    corners: corners.nullable().describe('As a person has set them. null = we look for them'),
+    corners: storedCorners.nullable().describe('As a person has set them. null = we look for them'),
     settings: settings.nullable(),
     checks: z
       .object({
@@ -75,7 +78,7 @@ export const photoSchema = z
             'set or found: there is a studio picture. unsure or not_found: the pictures show the ' +
               'whole photo. Ask the person to set the corners',
           ),
-        foundCorners: corners
+        foundCorners: storedCorners
           .nullable()
           .describe(`${CORNERS} original. When unsure, a guess to start from`),
         warnings: z
@@ -201,7 +204,8 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       schema: {
         summary: 'Set the corners of a slab, or change its studio picture',
         description:
-          'The present picture shows until the new one is ready. corners null: find them.',
+          'The present picture shows until the new one is ready, after a few seconds. Until then another ' +
+          'change is refused with photo_busy. corners null: find them.',
         tags,
         params: ofPhoto,
         body: z

@@ -270,6 +270,10 @@ describe('importing an inventory', () => {
     ['a grade that we cannot read', 'Condition', 'BGS 10', '/slab/grade not_a_grade'],
     ['a formula that failed', 'Card #', '#N/A', '/cardNumber formula_error'],
     ['two copies of a numbered one', 'Serial', '1/1', '/quantity one_copy_only'],
+    ['more copies than there are', 'Print Run', '1', '/quantity more_than_print_run'],
+    ['a serial number as card number', '#', '12/99', '/cardNumber looks_like_a_serial'],
+    ['only that there is a parallel', 'Refractor', 'Yes', '/parallel needs_a_name'],
+    ['a very long cell', 'Condition', 'x'.repeat(201), '/condition too_big'],
   ])('refuses %s', async (_, column, cell, problem) => {
     const { owner } = await addSeller();
     const file = `Sport,Brand,Year,Set,Player,Qty,${column}\nGolf,Upper Deck,2001,Golf,A,2,${cell}`;
@@ -280,6 +284,8 @@ describe('importing an inventory', () => {
     ['Price', 'Ask me', { priceCents: null }],
     ['Grade', 'PSA10', { slab: { grader: 'PSA', grade: '10' } }],
     ['Grader', 'Raw', { slab: null }],
+    ['Condition', 'Not graded', { slab: null }],
+    ['Refractor', 'No', { card: { parallel: '' } }],
     ['Shipping', '0', { ships: true }], // what shipping costs, not whether
     ['Print Run', 'SN350', { serial: '/350' }],
     ['Card #', '150.0', { card: { cardNumber: '150' } }],
@@ -289,6 +295,77 @@ describe('importing an inventory', () => {
     expect((await sendItems(owner, file)).statusCode).toBe(200);
     const list = await api.call(owner, 'GET', '/v1/items');
     expect(list.json()).toMatchObject({ items: [expected] });
+  });
+
+  it('reads the condition also when the columns for grader and grade are there', async () => {
+    const { owner } = await addSeller();
+    const file = [
+      'Sport,Brand,Year,Set,Player,Grader,Grade,Cert #,Condition',
+      'Golf,Upper Deck,2001,Golf,A,N/A,None,,PSA 10',
+      'Golf,Upper Deck,2001,Golf,A,PSA,,45678901,Gem Mint 10',
+      'Golf,Upper Deck,2001,Golf,A,PSA,,45678902,has 2 marks',
+      'Golf,Upper Deck,2001,Golf,A,,,,KSA 8.5',
+      'Golf,Upper Deck,2001,Golf,A,,,,Near mint',
+    ].join('\n');
+    const maybe = (row: number) => ({ row, column: 'condition', issue: 'maybe_graded' });
+    expect((await sendItems(owner, file)).json()).toMatchObject({ warnings: [maybe(4), maybe(5)] });
+    const list = await api.call(owner, 'GET', '/v1/items');
+    expect(
+      list
+        .json<{ items: { slab: { grade: string } | null }[] }>()
+        .items.map((item) => item.slab?.grade),
+    ).toEqual(['10', '10', null, undefined, undefined]);
+  });
+
+  it('warns when the id in a row is that of another card', async () => {
+    const { owner } = await addSeller();
+    const cardId = await api.addCard({ cardNumber: '77', player: 'Mike Trout' });
+    const header = 'Card ID,Sport,Brand,Year,Set,Card #,Player';
+    const file = [
+      header,
+      `${cardId},Baseball,Topps,2024,Chrome,77,Somebody Else`, // the id answers who it is
+      `${cardId},Baseball,Topps,2024,Chrome,99,Derek Jeter`,
+    ].join('\n');
+    expect((await sendItems(owner, file)).json()).toMatchObject({
+      warnings: [
+        {
+          row: 3,
+          column: 'cardId',
+          issue: 'id_of_another_card',
+          known: '2024 Topps Chrome #77 Mike Trout',
+        },
+      ],
+    });
+  });
+
+  it('refuses two boxes under one barcode, and what does not belong to a box', async () => {
+    const { owner } = await addSeller();
+    const file = [
+      'Sport,Brand,Year,Product,Box Type,UPC,Parallel',
+      'Baseball,Topps,2024,Series 1 Hobby,Hobby,887521124459,',
+      'Baseball,Topps,2024,Dynasty Hobby,Hobby,887521124459,N/A',
+      'Baseball,Topps,2024,Prizm,Blaster,,Pink Ice',
+    ].join('\n');
+    const response = await sendItems(owner, file);
+    expect(errorOf(response).toSorted()).toEqual([
+      '/rows/3/sealedProduct/upc other_product',
+      '/rows/4/parallel only_for_cards',
+      'invalid_rows',
+    ]);
+    expect(response.body).toContain('2024 Topps Series 1 Hobby (hobby_box) (row 2)');
+  });
+
+  it('is not held up by cells that are made to be slow', async () => {
+    const { owner } = await addSeller();
+    const [spaces, mint] = [`"PSA${' '.repeat(100_000)}\nx\ny"`, 'mint '.repeat(20_000)];
+    const start = performance.now();
+    for (const column of ['Condition', 'Grade', 'Price', 'Serial', 'Card #', 'Set', 'Product']) {
+      for (const cell of [spaces, mint]) {
+        const file = `Sport,Brand,Year,Player,${column}\nGolf,Upper Deck,2001,A,${cell}`;
+        expect((await sendItems(owner, file)).statusCode).toBe(400);
+      }
+    }
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 
   it('knows a box by its barcode, and says when the catalog has another name for it', async () => {
@@ -311,7 +388,14 @@ describe('importing an inventory', () => {
     const { owner } = await addSeller();
     const second = await sendItems(owner, `${header}\n${row('2024', 'Series One')}`);
     expect(second.json()).toMatchObject({
-      warnings: [{ row: 2, column: 'product', issue: 'known_by_another_name' }],
+      warnings: [
+        {
+          row: 2,
+          column: 'product',
+          issue: 'known_by_another_name',
+          known: '2024 Topps Series 1 Hobby Box (hobby_box)',
+        },
+      ],
     });
     const wrong = await sendItems(owner, `${header}\n${row('2023', 'Series 1')}`);
     expect(errorOf(wrong)).toEqual([
@@ -395,6 +479,20 @@ describe('importing a checklist', () => {
       'Wrong Person', // the item of the seller keeps what it is
     ]);
     expect(players.find((card) => card.player === 'Serena Williams')?.makerCode).toBe('CMP071002');
+    // The form of that item can still be saved as it shows.
+    const same = {
+      sport: 'tennis',
+      brand: 'topps',
+      year: '2003',
+      setName: 'NETPRO',
+      cardNumber: '2',
+    };
+    const saved = await api.call(owner, 'PATCH', `/v1/items/${own[1]?.id}`, {
+      version: 2,
+      priceCents: 100,
+      card: { ...same, player: 'Wrong Person' },
+    });
+    expect(saved.json()).toMatchObject({ priceCents: 100, card: { player: 'Wrong Person' } });
     // From now on the number is that of the list.
     const other = await sendItems(
       (await addSeller()).owner,

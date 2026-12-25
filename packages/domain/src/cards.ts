@@ -120,7 +120,8 @@ export function cardIdentityKey(card: CardIdentity): string {
 export function isSamePlayer(a: { player: string }, b: { player: string }): boolean {
   const key = ({ player }: { player: string }) =>
     compareKey(player.replace(/^([^,]+),(?!\s*(?:jr|sr|i{2,3}|iv)\b)([^,]+)$/i, '$2 $1'));
-  return key(a) === key(b);
+  // Written as it is, "Mike Trout, Shohei Ohtani" is a card with two players.
+  return key(a) === key(b) || compareKey(a.player) === compareKey(b.player);
 }
 
 /**
@@ -128,13 +129,19 @@ export function isSamePlayer(a: { player: string }, b: { player: string }): bool
  * Panini is Prizm. The last word stays, because some sets are only called Topps.
  */
 export function cleanSetName(setName: string, year: string, brand: string): string {
-  const withoutYear = setName.replace(/^\d{4}(?:\s*[-/]\s*\d{2,4})?\s+(?=\S)/, (found) =>
-    cleanYear(found)?.slice(0, 4) === year.slice(0, 4) ? '' : found,
+  const text = setName.replaceAll(DASHES, '-').trim();
+  const withoutYear = text.replace(
+    /^(\d{4}(?:\s*[-/]\s*\d{2,4})?)(?:\s+-)?\s+(?=\S)/,
+    (found, inName: string) => (cleanYear(inName)?.slice(0, 4) === year.slice(0, 4) ? '' : found),
   );
-  const words = withoutYear.split(' ');
-  const count = brand.trim().split(/\s+/).length;
-  const startsWithBrand = compareKey(words.slice(0, count).join(' ')) === compareKey(brand);
-  return startsWithBrand && words.length > count ? words.slice(count).join(' ') : withoutYear;
+  const words = withoutYear.split(/\s+/);
+  // The brand can have another number of words here: Upper Deck and Upperdeck.
+  for (let count = 1; count < words.length; count += 1) {
+    if (compareKey(words.slice(0, count).join(' ')) === compareKey(brand)) {
+      return words.slice(count).join(' ');
+    }
+  }
+  return words.join(' ');
 }
 
 /** "CODE#CMP071029" gives CMP071029. Only Topps prints it. A hint for variations, never a key (CAT-4). */

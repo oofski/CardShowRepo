@@ -78,6 +78,7 @@ export async function addItem(
   const { sellerId } = author;
   const id = input.clientId === undefined ? randomUUID() : itemIdFor(sellerId, input.clientId);
   if ((await tx.$count(items, eq(items.id, id))) > 0) return { itemId: id, isNew: false };
+  await lockSeller(tx, sellerId); // publishing can move a card to the catalog for everyone meanwhile
   const problems: Problem[] = [];
   const product = cleanProduct(input, problems);
   refuse(problems);

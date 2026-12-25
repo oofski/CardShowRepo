@@ -6,7 +6,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { membershipOf } from '../access.ts';
-import { findSealedProduct } from '../catalog.ts';
+import { findBoxByUpc } from '../catalog.ts';
 import { errorBodySchema, HttpError } from '../errors.ts';
 import { sealedProductSchema } from '../fields.ts';
 import { certCheckSchema } from './items.ts';
@@ -141,7 +141,7 @@ export const scanRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
           { path: '/code', issue: 'not_a_upc' },
         ]);
       }
-      return { upc, product: (await findSealedProduct(db, id, { upc })) ?? null };
+      return { upc, product: (await findBoxByUpc(db, id, upc)) ?? null };
     },
   );
 };

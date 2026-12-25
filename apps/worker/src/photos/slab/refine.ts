@@ -44,7 +44,9 @@ function readStrip(
   };
   const span = inner + outer + 1;
   const strength = new Float32Array(stations * span);
-  const profile = new Float32Array(span * 3);
+  // Brightness, and not the colours: JPEG stores those in blocks of 16 pixels, and the border of a block
+  // next to the slab looks like its edge.
+  const profile = new Float32Array(span);
   for (let s = 0; s < stations; s++) {
     profile.fill(0);
     for (let o = 0; o < span; o++) {
@@ -58,22 +60,16 @@ function readStrip(
         const fy = y - iy;
         const i = (iy * width + ix) * channels;
         const j = i + width * channels;
-        for (let c = 0; c < 3; c++)
-          profile[o * 3 + c]! +=
-            ((data[i + c]! * (1 - fx) + data[i + channels + c]! * fx) * (1 - fy) +
-              (data[j + c]! * (1 - fx) + data[j + channels + c]! * fx) * fy) /
-            along;
+        const light = (p: number) => 0.299 * data[p]! + 0.587 * data[p + 1]! + 0.114 * data[p + 2]!;
+        profile[o]! +=
+          ((light(i) * (1 - fx) + light(i + channels) * fx) * (1 - fy) +
+            (light(j) * (1 - fx) + light(j + channels) * fx) * fy) /
+          along;
       }
     }
     for (let o = 2; o < span - 2; o++) {
-      let best = 0;
-      for (let k = o * 3; k < o * 3 + 3; k++)
-        best = Math.max(
-          best,
-          Math.abs(2 * profile[k + 6]! + profile[k + 3]! - profile[k - 3]! - 2 * profile[k - 6]!) /
-            5,
-        );
-      strength[s * span + o] = best;
+      const slope = 2 * profile[o + 2]! + profile[o + 1]! - profile[o - 1]! - 2 * profile[o - 2]!;
+      strength[s * span + o] = Math.abs(slope) / 5;
     }
   }
   // An edge must stand out from the table, which is the outer end of the strip.

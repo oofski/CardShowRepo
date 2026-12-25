@@ -1,4 +1,11 @@
-import type { Corners, FoundNumber, PhotoChecks, SlabNumber, StudioSettings } from '@app/domain';
+import type {
+  Corners,
+  FoundNumber,
+  PhotoChecks,
+  Point,
+  SlabNumber,
+  StudioSettings,
+} from '@app/domain';
 
 import { decodePhoto, type DecodedPhoto } from './decode.ts';
 import { encode, MOST_BYTES } from './encode.ts';
@@ -16,8 +23,8 @@ export interface PictureRequest {
   slab: {
     /** null when the seller has not given the number yet. */
     number: SlabNumber | null;
-    /** As someone has set them, in pixels of the upright file. null = look for them. */
-    corners: Corners | null;
+    /** In pixels of the upright file. null = look for them. */
+    corners: { state: 'set' | 'found'; corners: Corners } | null;
     settings: StudioSettings;
   } | null;
 }
@@ -32,7 +39,10 @@ export interface Pictures {
   checks: Omit<PhotoChecks, 'numbers'> | null;
 }
 
-/** The pictures come first, and again when the slab was upside down. Reading the numbers can fail. */
+/**
+ * The pictures come first, because reading the numbers can fail. After the numbers they come again when the
+ * slab was upside down.
+ */
 export type Result = { pictures: Pictures } | { numbers: FoundNumber[] };
 
 const LARGE_SIDE = 1_600;
@@ -76,12 +86,12 @@ export async function makePictures(
   const plate = straighten(corners);
   await render(plate, corners);
   const { numbers, isUpsideDown } = await readPlate(slab.number, plate);
+  give({ numbers });
   if (isUpsideDown) {
     const [a, b, c, d] = corners;
     const upright: Corners = [c, d, a, b];
     await render(straighten(upright), upright);
   }
-  give({ numbers });
 }
 
 type Located =
@@ -90,18 +100,26 @@ type Located =
   | { state: 'unsure'; corners: Corners | null }
   | { state: 'not_found'; corners: null };
 
-async function locate(photo: DecodedPhoto, sent: Corners | null): Promise<Located> {
-  if (sent !== null) {
-    const corners = scaleCorners(sent, photo.uploaded, photo);
+async function locate(
+  photo: DecodedPhoto,
+  known: NonNullable<PictureRequest['slab']>['corners'],
+): Promise<Located> {
+  if (known !== null) {
+    const corners = scaleCorners(known.corners, photo.uploaded, photo);
     return areUsable(corners, photo)
-      ? { state: 'set', corners }
+      ? { state: known.state, corners }
       : { state: 'unsure', corners: null };
   }
   const found = await findSlab(photo);
   if (found === undefined) return { state: 'not_found', corners: null };
-  const { isSure, corners } = found;
-  return isSure ? { state: 'found', corners } : { state: 'unsure', corners };
+  if (found.isSure) return { state: 'found', corners: found.corners };
+  // A slab that is cut off has corners outside the photo, where nobody can drag them from.
+  const inside = ([x, y]: Point): Point => [clamp(x, photo.width), clamp(y, photo.height)];
+  const [a, b, c, d] = found.corners;
+  return { state: 'unsure', corners: [inside(a), inside(b), inside(c), inside(d)] };
 }
+
+const clamp = (value: number, most: number) => Math.max(0, Math.min(most, value));
 
 async function studioPictures(plate: Raster, settings: StudioSettings) {
   const picture = await compose(plate, settings);

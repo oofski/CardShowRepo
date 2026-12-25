@@ -54,6 +54,11 @@ export async function processPhoto(
   const { photo, grader, certNumber } = row;
   const old = photoKeys(photoId, photo.rendering);
   const isAgain = photo.originalType !== null;
+  if (isAgain && grader === null) {
+    // The item is no slab any more. Keep the picture and the original, in case that was a mistake.
+    await db.update(itemPhotos).set({ status: 'ready' }).where(eq(itemPhotos.id, photoId));
+    return;
+  }
 
   let made: Made;
   try {
@@ -65,7 +70,7 @@ export async function processPhoto(
         ? null
         : {
             number: certNumber === null ? null : { grader, certNumber },
-            corners: photo.corners,
+            corners: knownCorners(photo),
             settings: photo.settings ?? DEFAULT_STUDIO_SETTINGS,
           };
     made = await runTwice({ file, slab }, signal);
@@ -114,6 +119,14 @@ export async function processPhoto(
   } else if ((await db.$count(itemPhotos, eq(itemPhotos.id, photoId))) === 0) {
     await removePhotos(storage, [photoId]); // deleted in the meantime, or a newer one is shown
   }
+}
+
+/** Only a person who asks for it starts a new search. Another backdrop must not lose the slab. */
+function knownCorners({ corners, checks }: typeof itemPhotos.$inferSelect) {
+  if (corners !== null) return { state: 'set', corners } as const;
+  return checks?.cornerState === 'found' && checks.foundCorners !== null
+    ? ({ state: 'found', corners: checks.foundCorners } as const)
+    : null;
 }
 
 /**

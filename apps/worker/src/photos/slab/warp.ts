@@ -1,5 +1,5 @@
 /* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
-import type { Corners } from '@app/domain';
+import type { Corners, Point } from '@app/domain';
 import { type Raster, rectangleToCorners } from './geometry.ts';
 
 const steps = 256; // positions between two pixels in the filter table
@@ -26,6 +26,30 @@ for (let s = 0; s <= steps; s++) {
  * First along the rows, then along the columns (Catmull and Smith 1980): 16 pixels per result instead of 64.
  */
 export function warp(photo: Raster, corners: Corners, width: number, height: number): Raster {
+  // The two passes only work for a slab that stands. One that lies is read with x and y exchanged.
+  const [topLeft, , , bottomLeft] = corners;
+  const [across, down] = [bottomLeft[0] - topLeft[0], bottomLeft[1] - topLeft[1]];
+  if (Math.abs(across) <= Math.abs(down)) return warpStanding(photo, corners, width, height);
+  const [a, b, c, d] = corners;
+  const turn = ([x, y]: Point): Point => [y, x];
+  return warpStanding(exchange(photo), [turn(a), turn(b), turn(c), turn(d)], width, height);
+}
+
+function exchange({ data, width, height, channels }: Raster): Raster {
+  const result = new Uint8Array(data.length);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const from = (y * width + x) * channels;
+      const to = (x * height + y) * channels;
+      result[to] = data[from]!;
+      result[to + 1] = data[from + 1]!;
+      result[to + 2] = data[from + 2]!;
+    }
+  }
+  return { data: result, width: height, height: width, channels };
+}
+
+function warpStanding(photo: Raster, corners: Corners, width: number, height: number): Raster {
   const [a, b, c, d, e, f, g, h, i] = rectangleToCorners(width, height, corners);
   const { data, width: w, channels: n } = photo;
   // Only the rows of the photo that are needed.

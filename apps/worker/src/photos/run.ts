@@ -41,16 +41,19 @@ export async function runPictures(
     signal,
   });
   let pictures: Pictures | undefined;
-  let numbers: FoundNumber[] = [];
+  let numbers: FoundNumber[] | undefined;
+  let isDone = false;
   let failure: Error | undefined;
   let limit: NodeJS.Timeout | undefined;
   running.on('message', (message) => {
     const answer = message as Answer;
-    if (answer === 'done') return;
-    if ('problem' in answer) failure = new BadPhotoError(answer.problem);
+    if (answer === 'done') isDone = true;
+    else if ('problem' in answer) failure = new BadPhotoError(answer.problem);
     else if ('failure' in answer) failure = new Error(`Photo process: ${answer.failure}`);
-    else if ('numbers' in answer) ({ numbers } = answer);
-    else {
+    else if ('numbers' in answer) {
+      clearTimeout(limit);
+      ({ numbers } = answer);
+    } else {
       ({ pictures } = answer);
       limit ??= setTimeout(() => running.kill('SIGKILL'), NUMBERS_MS);
     }
@@ -59,8 +62,10 @@ export async function runPictures(
   // 'exit' can come before the last message has been read. 'close' does not.
   running.on('close', (code, how) => {
     clearTimeout(limit);
-    // Once the pictures are there, only the numbers can be missing, and then a person compares them.
-    if (pictures !== undefined) resolve({ pictures, numbers });
+    // Without the numbers a person compares them. With them, but without the end, the pictures of a slab
+    // that was upside down are missing, and that is worth another try.
+    const isUsable = isDone || (failure === undefined && numbers === undefined);
+    if (pictures !== undefined && isUsable) resolve({ pictures, numbers: numbers ?? [] });
     else reject(failure ?? new Error(`The photo process ended with ${how ?? code}`));
   });
   running.send(request, (error) => {

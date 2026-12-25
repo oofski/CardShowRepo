@@ -10,7 +10,7 @@ import {
   compareKey,
   isSamePlayer,
 } from '@app/domain';
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, notExists, or, type SQL, sql } from 'drizzle-orm';
 
 import type { Problem } from './errors.ts';
 
@@ -101,6 +101,7 @@ export async function findOrCreateCards(
   { sellerId, userId }: Author,
 ): Promise<Map<string, Pick<CardRow, 'id' | 'player'>>> {
   const byKey = new Map(wanted.map((card) => [card.identityKey, card]));
+  await forgetUnusedCards(tx, visibleTo(sellerId, cards), [...byKey.keys()]);
   const found = new Map<string, Pick<CardRow, 'id' | 'player'>>();
   const columns = { key: cards.identityKey, id: cards.id, player: cards.player };
   // Sorted, because two transactions that add the same cards in another order would block each other.
@@ -108,7 +109,9 @@ export async function findOrCreateCards(
     const shared = await tx
       .select(columns)
       .from(cards)
-      .where(and(inArray(cards.identityKey, chunk), isNull(cards.sellerId)));
+      .where(and(inArray(cards.identityKey, chunk), isNull(cards.sellerId)))
+      .orderBy(cards.identityKey)
+      .for('key share'); // waits for someone who is correcting one of them, and then sees the new text
     for (const { key, ...card } of shared) found.set(key, card);
     const missing = chunk.filter((key) => !found.has(key));
     if (missing.length === 0) continue;
@@ -137,12 +140,15 @@ export async function findOrCreateSealedProducts(
 ): Promise<SealedProductRow[]> {
   const own = { source: FROM_SELLER, sellerId, createdBy: userId };
   const byUpc = new Map(wanted.flatMap((product) => (product.upc ? [[product.upc, product]] : [])));
+  await forgetUnusedBoxes(tx, visibleTo(sellerId, sealedProducts), [...byUpc.keys()]);
   const found = new Map<string | null, SealedProductRow>();
   for (const chunk of inChunks([...byUpc.keys()].toSorted())) {
     const shared = await tx
       .select()
       .from(sealedProducts)
-      .where(and(inArray(sealedProducts.upc, chunk), isNull(sealedProducts.sellerId)));
+      .where(and(inArray(sealedProducts.upc, chunk), isNull(sealedProducts.sellerId)))
+      .orderBy(sealedProducts.upc)
+      .for('key share');
     for (const product of shared) found.set(product.upc, product);
     const missing = chunk.filter((upc) => !found.has(upc));
     if (missing.length === 0) continue;
@@ -174,32 +180,112 @@ export async function findOrCreateSealedProducts(
   return results;
 }
 
+/**
+ * Deletes what sellers typed in and no item uses any more. Otherwise a mistake would keep the number taken
+ * after its item is gone. It is deleted and not changed, because someone may still hold its id.
+ */
+async function forgetUnusedCards(
+  tx: Transaction,
+  whose: SQL | undefined,
+  keys: readonly string[],
+): Promise<void> {
+  for (const chunk of inChunks(keys)) {
+    const isUnused = and(
+      inArray(cards.identityKey, chunk),
+      eq(cards.source, FROM_SELLER),
+      whose,
+      notExists(
+        tx
+          .select({ one: sql`1` })
+          .from(items)
+          .where(eq(items.cardId, cards.id)),
+      ),
+    );
+    const ids = await lockIds(tx, cards, isUnused);
+    // Checked again, because someone can have added an item while we waited for the lock.
+    if (ids.length > 0) await tx.delete(cards).where(and(inArray(cards.id, ids), isUnused));
+  }
+}
+
+async function forgetUnusedBoxes(
+  tx: Transaction,
+  whose: SQL | undefined,
+  upcs: readonly string[],
+): Promise<void> {
+  for (const chunk of inChunks(upcs)) {
+    const isUnused = and(
+      inArray(sealedProducts.upc, chunk),
+      eq(sealedProducts.source, FROM_SELLER),
+      whose,
+      notExists(
+        tx
+          .select({ one: sql`1` })
+          .from(items)
+          .where(eq(items.sealedProductId, sealedProducts.id)),
+      ),
+    );
+    const ids = await lockIds(tx, sealedProducts, isUnused);
+    if (ids.length > 0) {
+      await tx.delete(sealedProducts).where(and(inArray(sealedProducts.id, ids), isUnused));
+    }
+  }
+}
+
+async function lockIds(
+  tx: Transaction,
+  table: typeof cards | typeof sealedProducts,
+  where: SQL | undefined,
+): Promise<string[]> {
+  const rows = await tx
+    .select({ id: table.id })
+    .from(table)
+    .where(where)
+    .orderBy(table.id)
+    .for('update');
+  return rows.map((row) => row.id);
+}
+
 /** What a seller may use or see: the catalog for everyone, and what they typed in themselves. */
 const visibleTo = (sellerId: string, { sellerId: owner }: typeof cards | typeof sealedProducts) =>
   or(isNull(owner), eq(owner, sellerId));
 
-export async function isKnownCard(db: Reader, sellerId: string, cardId: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: cards.id })
+/** The card with this id, if the seller may use it. Nobody can delete it before the transaction ends. */
+export async function findCard(
+  tx: Transaction,
+  sellerId: string,
+  cardId: string,
+): Promise<CardRow | undefined> {
+  const [card] = await tx
+    .select()
     .from(cards)
-    .where(and(eq(cards.id, cardId), visibleTo(sellerId, cards)));
-  return rows.length === 1;
+    .where(and(eq(cards.id, cardId), visibleTo(sellerId, cards)))
+    .for('key share');
+  return card;
 }
 
-export async function findSealedProduct(
+/** The same for a box. */
+export async function findBox(
+  tx: Transaction,
+  sellerId: string,
+  sealedProductId: string,
+): Promise<SealedProductRow | undefined> {
+  const [box] = await tx
+    .select()
+    .from(sealedProducts)
+    .where(and(eq(sealedProducts.id, sealedProductId), visibleTo(sellerId, sealedProducts)))
+    .for('key share');
+  return box;
+}
+
+export async function findBoxByUpc(
   db: Reader,
   sellerId: string,
-  by: { id: string } | { upc: string },
+  upc: string,
 ): Promise<SealedProductRow | undefined> {
   const [product] = await db
     .select()
     .from(sealedProducts)
-    .where(
-      and(
-        'id' in by ? eq(sealedProducts.id, by.id) : eq(sealedProducts.upc, by.upc),
-        visibleTo(sellerId, sealedProducts),
-      ),
-    )
+    .where(and(eq(sealedProducts.upc, upc), visibleTo(sellerId, sealedProducts)))
     .orderBy(sql`${sealedProducts.sellerId} nulls first`)
     .limit(1);
   return product;
@@ -220,7 +306,7 @@ export function playerProblems(
 /** Whether a barcode stands for the same box. The name can be worded in many ways, but not the rest. */
 export function compareBoxes(
   wanted: CleanSealedProduct,
-  existing: SealedProductRow,
+  existing: CleanSealedProduct,
 ): 'same' | 'other_name' | 'other_box' {
   const isSameBox =
     wanted.boxType === existing.boxType &&
@@ -231,20 +317,18 @@ export function compareBoxes(
   return name(wanted) === name(existing) ? 'same' : 'other_name';
 }
 
-export function boxProblems({ id, brand, year, name, boxType }: SealedProductRow): Problem[] {
-  return [
-    {
-      path: '/sealedProduct/upc',
-      issue: 'other_product',
-      known: `${year} ${brand} ${name} (${boxType})`,
-    },
-    { path: '/sealedProductId', issue: id },
-  ];
-}
+export const describeBox = ({ brand, year, name, boxType }: CleanSealedProduct): string =>
+  `${year} ${brand} ${name} (${boxType})`;
+
+export const boxProblems = (known: SealedProductRow): Problem[] => [
+  { path: '/sealedProduct/upc', issue: 'other_product', known: describeBox(known) },
+  { path: '/sealedProductId', issue: known.id },
+];
 
 /**
- * Lets a seller correct what they typed in, as long as nobody else uses it. For one card this also works
- * when the player changes. false = it stays as it is.
+ * Lets a seller correct what they typed in, as long as nobody else uses it and none of their own items with
+ * it is reserved or sold. false = it stays as it is. Only a row that can be corrected is locked, because
+ * others wait for the rest while they hold the catalog.
  */
 export async function correctCard(
   tx: Transaction,
@@ -252,10 +336,20 @@ export async function correctCard(
   cardId: string,
   card: CleanCard,
 ): Promise<boolean> {
-  const [row] = await tx.select().from(cards).where(eq(cards.id, cardId)).for('update');
-  if (row?.source !== FROM_SELLER || row.identityKey !== card.identityKey) return false;
-  const others = and(eq(items.cardId, cardId), ne(items.sellerId, sellerId));
-  if ((await tx.$count(items, others)) > 0) return false;
+  const [present] = await tx.select().from(cards).where(eq(cards.id, cardId));
+  // A checklist has taken the number, and this card stands next to it (see importCards). The form of the
+  // item can still be saved as it is.
+  const isAside = present?.identityKey === `${card.identityKey}|${cardId}`;
+  if (present !== undefined && isAside && isSamePlayer(present, card)) return true;
+  const canChange = and(
+    eq(cards.id, cardId),
+    eq(cards.source, FROM_SELLER),
+    eq(cards.identityKey, card.identityKey),
+  );
+  const [row] = await tx.select().from(cards).where(canChange).for('update');
+  if (row === undefined || (await isUsedElsewhere(tx, sellerId, eq(items.cardId, cardId)))) {
+    return false;
+  }
   await tx
     .update(cards)
     .set({ ...card, makerCode: card.makerCode ?? row.makerCode })
@@ -270,12 +364,26 @@ export async function correctSealedProduct(
   product: CleanSealedProduct,
 ): Promise<boolean> {
   const isThis = eq(sealedProducts.id, sealedProductId);
-  const [row] = await tx.select().from(sealedProducts).where(isThis).for('update');
-  if (row?.source !== FROM_SELLER || row.upc !== (product.upc ?? null)) return false;
-  const others = and(eq(items.sealedProductId, sealedProductId), ne(items.sellerId, sellerId));
-  if ((await tx.$count(items, others)) > 0) return false;
+  const canChange = and(
+    isThis,
+    eq(sealedProducts.source, FROM_SELLER),
+    product.upc ? eq(sealedProducts.upc, product.upc) : isNull(sealedProducts.upc),
+  );
+  const [row] = await tx
+    .select({ id: sealedProducts.id })
+    .from(sealedProducts)
+    .where(canChange)
+    .for('update');
+  const use = eq(items.sealedProductId, sealedProductId);
+  if (row === undefined || (await isUsedElsewhere(tx, sellerId, use))) return false;
   await tx.update(sealedProducts).set(product).where(isThis);
   return true;
+}
+
+/** By another seller, or in an item that someone has bought. */
+async function isUsedElsewhere(tx: Transaction, sellerId: string, use: SQL): Promise<boolean> {
+  const others = or(ne(items.sellerId, sellerId), ne(items.saleState, 'available'));
+  return (await tx.$count(items, and(use, others))) > 0;
 }
 
 /** Any constant. Everything that adds to the catalog for everyone does so one after the other. */
@@ -311,15 +419,22 @@ async function findHidden(
 
   await lockCatalog(tx);
   const keys = hiddenCards.map((card) => card.identityKey);
+  const upcs = hiddenBoxes.flatMap((box) => box.upc ?? []);
+  // Not those of the seller: the item that is being published may not point to its new card yet.
+  await forgetUnusedCards(tx, isNull(cards.sellerId), keys);
+  await forgetUnusedBoxes(tx, isNull(sealedProducts.sellerId), upcs);
   const sharedCards = await tx
     .select()
     .from(cards)
-    .where(and(inArray(cards.identityKey, keys), isNull(cards.sellerId)));
-  const upcs = hiddenBoxes.flatMap((box) => box.upc ?? []);
+    .where(and(inArray(cards.identityKey, keys), isNull(cards.sellerId)))
+    .orderBy(cards.identityKey)
+    .for('key share');
   const sharedBoxes = await tx
     .select()
     .from(sealedProducts)
-    .where(and(inArray(sealedProducts.upc, upcs), isNull(sealedProducts.sellerId)));
+    .where(and(inArray(sealedProducts.upc, upcs), isNull(sealedProducts.sellerId)))
+    .orderBy(sealedProducts.upc)
+    .for('key share');
   return {
     cards: hiddenCards.map((row) => ({
       row,
@@ -349,7 +464,7 @@ export async function findCatalogConflicts(
     const problems =
       card?.shared !== undefined
         ? playerProblems(card.row, card.shared)
-        : box?.shared !== undefined && compareBoxes(box.row, box.shared) === 'other_box'
+        : box?.shared !== undefined && compareBoxes(box.row, box.shared) !== 'same'
           ? boxProblems(box.shared)
           : [];
     if (problems.length > 0) conflicts.set(id, problems);
@@ -368,6 +483,8 @@ export async function shareProducts(
   products: readonly Product[],
 ): Promise<void> {
   const hidden = await findHidden(tx, sellerId, products);
+  // Also for the other items with the same card: someone can have them open.
+  const nextVersion = sql`${items.version} + 1`;
   const newCards = hidden.cards.filter(({ shared }) => shared === undefined);
   const newBoxes = hidden.boxes.filter(({ shared }) => shared === undefined);
   await tx
@@ -390,13 +507,19 @@ export async function shareProducts(
     );
   for (const { row, shared } of hidden.cards) {
     if (shared === undefined) continue;
-    await tx.update(items).set({ cardId: shared.id }).where(eq(items.cardId, row.id));
+    await tx
+      .update(items)
+      .set({ cardId: shared.id, version: nextVersion })
+      .where(eq(items.cardId, row.id));
     await tx.delete(cards).where(eq(cards.id, row.id));
   }
   for (const { row, shared } of hidden.boxes) {
     if (shared === undefined) continue;
     const { id: sealedProductId } = shared;
-    await tx.update(items).set({ sealedProductId }).where(eq(items.sealedProductId, row.id));
+    await tx
+      .update(items)
+      .set({ sealedProductId, version: nextVersion })
+      .where(eq(items.sealedProductId, row.id));
     await tx.delete(sealedProducts).where(eq(sealedProducts.id, row.id));
   }
 }

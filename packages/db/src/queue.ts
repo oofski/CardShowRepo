@@ -35,7 +35,8 @@ const queues: Record<QueueName, Omit<Queue, 'name' | 'partition'>> = {
     retryBackoff: true,
     expireInSeconds: 120,
   },
-  'photos.remove': { retryLimit: 5, retryDelay: 60, retryBackoff: true },
+  // For days, because nobody else knows of these files once the photo is gone.
+  'photos.remove': { retryLimit: 100, retryDelay: 60, retryDelayMax: 3_600, retryBackoff: true },
   'photos.clean': { policy: 'exclusive', retryLimit: 0 },
 };
 

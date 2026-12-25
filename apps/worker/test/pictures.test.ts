@@ -1,6 +1,12 @@
 import { crc32, deflateSync } from 'node:zlib';
 
-import { checkSide, type Corners, DEFAULT_STUDIO_SETTINGS, type FoundNumber } from '@app/domain';
+import {
+  checkSide,
+  type Corners,
+  DEFAULT_STUDIO_SETTINGS,
+  type FoundNumber,
+  type Point,
+} from '@app/domain';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
@@ -224,9 +230,13 @@ describe('refusing files', () => {
 describe('the studio picture of a slab', () => {
   const NUMBER = { grader: 'PSA', certNumber: '84512277' } as const;
   const [x, y] = [345, 330];
-  const request = (file: Buffer, corners: Corners | null = null): PictureRequest => ({
+  const request = (file: Buffer, set: Corners | null = null): PictureRequest => ({
     file,
-    slab: { number: NUMBER, corners, settings: DEFAULT_STUDIO_SETTINGS },
+    slab: {
+      number: NUMBER,
+      corners: set && { state: 'set', corners: set },
+      settings: DEFAULT_STUDIO_SETTINGS,
+    },
   });
   const photo = photograph(slab(x, y, psaLabel(NUMBER.certNumber)));
   /** How far two pictures are apart, looked at from a distance. */
@@ -273,6 +283,27 @@ describe('the studio picture of a slab', () => {
     expect(b.original?.type).toBe('image/webp');
     const again = await make(request(b.original?.file ?? large, b.corners));
     expect(await difference(b.large, again.large)).toBeLessThan(2);
+  });
+
+  it('is made of a slab that lies on its side, when someone sets the corners', async () => {
+    const file = await toJpeg(await photo); // 1500 x 2000
+    const [a, b, c, d] = cornersAt(x, y);
+    const upright = await make(request(file, [a, b, c, d]));
+    for (const angle of [90, 270]) {
+      const place = ([atX, atY]: Point): Point =>
+        angle === 90 ? [2_000 - atY, atX] : [atY, 1_500 - atX];
+      const turned = await sharp(file).rotate(angle).jpeg({ quality: 95 }).toBuffer();
+      const made = await make(request(turned, [place(a), place(b), place(c), place(d)]));
+      expect(await difference(made.large, upright.large)).toBeLessThan(3);
+    }
+  });
+
+  it('gives corners inside the photo to start from, also when the slab is cut off', async () => {
+    const made = await make(request(await toJpeg(await photograph(slab(-40, 330)))));
+    expect(made.checks?.cornerState).not.toBe('found');
+    for (const [atX, atY] of made.checks?.foundCorners ?? []) {
+      expect([atX >= 0 && atX <= 1_500, atY >= 0 && atY <= 2_000]).toEqual([true, true]);
+    }
   });
 
   it('is not made when we are not sure where the slab is', async () => {

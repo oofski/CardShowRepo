@@ -39,7 +39,7 @@ The API checks the first two at every start. It logs `Supabase Auth is not set u
 ## Photos
 
 - **First set-up, and after a change of the limits:** run `npm run storage:prepare` with the settings of the environment. It makes the private bucket `photos`. The API checks the bucket at every start and logs `Supabase Storage is not set up right`.
-- **A photo stays on `processing`:** many photos can be waiting in front of it, about two a second are done. Otherwise look for `job failed` with the queue `photos.process`. A photo without a job is marked as failed within 20 minutes. The seller can send another one at any time.
+- **A photo stays on `processing`:** many photos can be waiting in front of it, a worker does about one a second. Otherwise look for `job failed` with the queue `photos.process`. A photo without a job is marked as failed within 20 minutes. The seller can send another one at any time.
 - **Photos do not show, but the rest works:** Supabase Storage does not answer. The inventory leaves the links out.
 - **Someone's photo has to go at once:** delete it through the API, or delete the folder `photos/<photo id>` in the bucket. A copy in Supabase's CDN can show for about a minute more.
 - **Memory:** a worker does two photos at a time, and needs up to about 600 MB for each.

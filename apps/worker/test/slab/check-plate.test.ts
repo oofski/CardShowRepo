@@ -43,6 +43,25 @@ describe('the numbers on a slab', () => {
     expect(await readPlate(null, picture)).toMatchObject({ isUpsideDown: true });
   });
 
+  it('do not turn the slab because of a sticker', async () => {
+    const sticker = code({ type: 'code128', text: '58001864', x: 200, y: 1_750 });
+    const link = code({ type: 'qrcode', text: LINK, x: 100, y: 1_700, module: 4 });
+    // Before the seller has given a number, and with a second code of the slab at the bottom.
+    for (const shapes of [sticker, link]) {
+      const { isUpsideDown } = await readPlate(null, plate(...onLabel, ...shapes));
+      expect(isUpsideDown).toBe(false);
+    }
+    expect(await readPlate(null, plate(...sticker))).toMatchObject({ isUpsideDown: false });
+  });
+
+  it('turn a slab by its link, and not by a sticker with the same number', async () => {
+    const sticker = code({ type: 'code128', text: ITEM.certNumber, x: 200, y: 1_750 });
+    // The sticker is at the bottom of the slab, so it is at the top of the photo.
+    const { isUpsideDown } = await readPlate(ITEM, turned(plate(...onLabel, ...sticker)));
+    expect(isUpsideDown).toBe(true);
+    expect(await readPlate(ITEM, plate(...sticker))).toMatchObject({ isUpsideDown: true });
+  });
+
   it('come without the other texts in the photo, which can be private', async () => {
     const wifi = code({ type: 'qrcode', text: 'WIFI:S:home;P:secret;;', x: 100, y: 900 });
     const picture = plate(...onLabel, ...wifi);

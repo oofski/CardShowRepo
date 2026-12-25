@@ -1,6 +1,7 @@
-import { cleanUpc, GRADERS, type Sport } from '@app/domain';
+import { cleanGrade, cleanUpc, GRADERS, type Sport } from '@app/domain';
 import { z } from 'zod';
 
+import { type CleanCard, cleanCard } from './catalog.ts';
 import type { Problem } from './errors.ts';
 import {
   cardInputSchema,
@@ -79,11 +80,14 @@ export const WARNINGS = [
   'zero_restored',
   'maybe_graded',
   'known_by_another_name',
+  'id_of_another_card',
 ] as const;
 export interface Warning {
   row: number;
   column: Column;
   issue: (typeof WARNINGS)[number];
+  /** What the row becomes, where that is not what is written in it. */
+  known?: string;
 }
 
 /** What is wrong with the rows of a file, and what may be. */
@@ -98,6 +102,8 @@ export class Report {
     }
   }
 }
+
+const LONGEST_CELL = 200;
 
 /** The same limits as in a form. */
 const rowSchema = z.strictObject({
@@ -115,6 +121,8 @@ const rowSchema = z.strictObject({
 
 export interface Reading {
   row: number;
+  /** What is typed in a row that has the id of a card too. Only for a warning. */
+  typedCard?: CleanCard | undefined;
   product: CleanProduct;
   priceCents: number | null;
   costCents: number | null;
@@ -135,7 +143,12 @@ export function readRow(
   const warn = (column: Column, issue: Warning['issue']) =>
     report.warnings.push({ row, column, issue });
   for (const [column, text] of Object.entries(cells)) {
-    if (isFormulaError(text)) found.push({ path: `/${column}`, issue: 'formula_error' });
+    // The first check, because the patterns after it take very long on a long run of spaces.
+    if (text.length > LONGEST_CELL) found.push({ path: `/${column}`, issue: 'too_big' });
+    else if (isFormulaError(text)) found.push({ path: `/${column}`, issue: 'formula_error' });
+  }
+  if (cells.cardNumber !== undefined && /^#?\d+\s*\/\s*\d+$/.test(cells.cardNumber)) {
+    found.push({ path: '/cardNumber', issue: 'looks_like_a_serial' });
   }
   if (found.length > 0) {
     report.addProblems(row, found);
@@ -155,7 +168,7 @@ export function readRow(
     warn('cardNumber', 'looks_like_a_date');
   }
   const input = {
-    ...readProduct({ ...cells, ...(upc && { upc }) }, defaultSport),
+    ...readProduct({ ...cells, ...(upc && { upc }) }, defaultSport, found),
     slab: readSlab(cells, found, () => warn('condition', 'maybe_graded')),
     serial: cells.serial ?? readPrintRun(cells.printRun),
     priceCents: readAmount('price'),
@@ -183,8 +196,21 @@ export function readRow(
   // Both belong to one copy, except for a serial that only says how many there are.
   const isOneCopy = certNumber !== null || (serial !== null && !serial.startsWith('/'));
   if (quantity > 1 && isOneCopy) found.push({ path: '/quantity', issue: 'one_copy_only' });
+  else if (serial?.startsWith('/') && quantity > Number(serial.slice(1))) {
+    found.push({ path: '/quantity', issue: 'more_than_print_run' });
+  }
   report.addProblems(row, found);
-  return found.length > 0 ? undefined : { row, product, quantity, ships, priceCents, costCents };
+  if (found.length > 0) return undefined;
+  const typedCard = product.cardId === undefined ? undefined : readTypedCard(cells, defaultSport);
+  return { row, product, typedCard, quantity, ships, priceCents, costCents };
+}
+
+/** The card that a row describes next to an id, if it describes one. */
+function readTypedCard(cells: Cells, defaultSport: Sport | undefined): CleanCard | undefined {
+  const { cardId: _cardId, ...others } = cells;
+  const product = readProduct(others, defaultSport, []);
+  const parsed = cardInputSchema.safeParse('card' in product ? product.card : undefined);
+  return parsed.success ? cleanCard(parsed.data, '', []) : undefined;
 }
 
 /** The columns that describe a card. A checklist has no others. */
@@ -205,7 +231,10 @@ export const onlyCard = (cells: Cells): Cells =>
     CARD_COLUMNS.flatMap((column) => (cells[column] ? [[column, cells[column]]] : [])),
   );
 
-function readProduct(cells: Cells, defaultSport: Sport | undefined) {
+/** Columns that hold the name of something. In some lists they only say whether there is one. */
+const NAMING_COLUMNS = ['insert', 'variation', 'parallel'] as const satisfies Column[];
+
+function readProduct(cells: Cells, defaultSport: Sport | undefined, found: Problem[]) {
   // The answer to a question about the catalog, so it counts instead of what is typed in the row.
   if (cells.cardId !== undefined) return { cardId: cells.cardId };
   if (cells.sealedProductId !== undefined) return { sealedProductId: cells.sealedProductId };
@@ -213,6 +242,13 @@ function readProduct(cells: Cells, defaultSport: Sport | undefined) {
   const has = (columns: readonly Column[]) => columns.some((column) => cells[column] !== undefined);
   const isSealed = has(['upc', 'product', 'boxType']);
   const isCard = has(isSealed ? ['player', 'cardNumber'] : CARD_COLUMNS.slice(1));
+  for (const column of NAMING_COLUMNS) {
+    const text = unlessNone(cells[column]);
+    if (text === undefined) continue;
+    if (/^(?:yes|y|true|x)$/i.test(text)) found.push({ path: `/${column}`, issue: 'needs_a_name' });
+    // A box "Prizm Blaster, Pink Ice" is another product than a Prizm Blaster.
+    else if (isSealed && !isCard) found.push({ path: `/${column}`, issue: 'only_for_cards' });
+  }
   const common = {
     sport: readSport(cells.sport) ?? defaultSport,
     brand: cells.brand,
@@ -243,7 +279,7 @@ function readProduct(cells: Cells, defaultSport: Sport | undefined) {
 }
 
 const unlessNone = (text: string | undefined) =>
-  text !== undefined && /^(?:n\/?a|none|-|\?)$/i.test(text) ? undefined : text;
+  text !== undefined && /^(?:n\/?a|none|no|n|false|-|\?)$/i.test(text) ? undefined : text;
 
 const readChoice = (text: string | undefined) => text?.toLowerCase().replaceAll(/[\s/-]+/g, '_');
 
@@ -286,7 +322,8 @@ function restoreZero(text: string | undefined): string | undefined {
   return cleanUpc(`0${text}`) === undefined ? text : `0${text}`;
 }
 
-const RAW = /^(?:raw|ungraded|not graded|none|n\/?a|-)$/i;
+const NOTHING = /^(?:raw|ungraded|not graded|none|n\/?a|-)$/i;
+const RAW_CONDITION = /^(?:raw|ungraded|(?:not|never) graded)\b/i;
 /** Grading companies, also those that we do not take. Some short names are normal words too. */
 const COMPANY =
   /\b(?:PSA|BGS|SGC|CGC|BVG|BCCG|BECKETT|CSG|HGA|GMA)(?![A-Z])|\b(?:TAG|ISA|AGS|ACE)[\s:-]*\d|\bGRADED\b/i;
@@ -303,25 +340,36 @@ function splitGrade(text: string | undefined) {
  * The slab of a row. Many programs put grader and grade in the column for the condition. When that names
  * a grading company and we cannot read it, it is a problem: a PSA 10 must not become a raw card.
  */
-function readSlab(
-  { grader, grade, certNumber, condition }: Cells,
-  found: Problem[],
-  warn: () => void,
-) {
-  const isRaw = [grader, grade].every((cell) => cell === undefined || RAW.test(cell));
-  if (isRaw && (grader ?? grade) !== undefined && certNumber === undefined) return null;
+function readSlab(cells: Cells, found: Problem[], warn: () => void) {
+  const { certNumber } = cells;
+  const [grader, grade] = [cells.grader, cells.grade].map((cell) =>
+    cell !== undefined && NOTHING.test(cell) ? undefined : cell,
+  );
+  const condition =
+    cells.condition !== undefined && RAW_CONDITION.test(cells.condition)
+      ? undefined
+      : cells.condition;
+  const looksGraded = condition !== undefined && /\d/.test(condition);
+
   if (grader === undefined && grade === undefined) {
     if (condition !== undefined && COMPANY.test(condition)) {
       const slab = splitGrade(condition);
-      if (slab === undefined) found.push({ path: '/condition', issue: 'unknown_grader' });
-      return slab === undefined ? null : { ...slab, certNumber };
+      if (slab !== undefined) return { ...slab, certNumber };
+      found.push({ path: '/condition', issue: 'unknown_grader' });
+      return null;
     }
-    if (condition !== undefined && /\b(?:gem|mint|pristine)\b.*\d/i.test(condition)) warn();
-    if (certNumber === undefined) return null;
+    if (looksGraded) warn();
+    // A number without a grader is a problem, unless the row says that the card is raw.
+    return certNumber === undefined ? null : { grader, certNumber, grade };
   }
   const inGrade = grader === undefined ? splitGrade(grade) : undefined;
   if (inGrade !== undefined) return { ...inGrade, certNumber };
   // eBay writes the short name in brackets. An unknown name is passed on, and becomes a problem.
   const name = (/\(([A-Z]+)\)$/.exec(grader ?? '')?.[1] ?? grader)?.toUpperCase();
-  return { grader: GRADERS.find((one) => one === name) ?? grader, certNumber, grade };
+  const known = GRADERS.find((one) => one === name);
+  if (known === undefined || grade !== undefined)
+    return { grader: known ?? grader, certNumber, grade };
+  const isGrade = condition !== undefined && cleanGrade(known, condition) !== undefined;
+  if (looksGraded && !isGrade) warn();
+  return { grader: known, certNumber, grade: isGrade ? condition : undefined };
 }

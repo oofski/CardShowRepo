@@ -1,5 +1,5 @@
 import { auditLog, itemPhotos, items, users } from '@app/db';
-import type { FoundNumber, PhotoChecks } from '@app/domain';
+import type { Corners, FoundNumber, PhotoChecks } from '@app/domain';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -27,12 +27,13 @@ const errorOf = (response: Response) => [
 ];
 
 /** A seller who may sell online, with one item that is not published. */
-async function createScene(): Promise<{ owner: Person; itemId: string }> {
+async function createScene(slab = {}): Promise<{ owner: Person; itemId: string }> {
   const owner = await api.addPerson();
   await api.db.update(users).set({ verificationLevel: 2 }).where(eq(users.id, owner.id));
   const sellerId = await api.addSeller(owner);
-  return { owner, itemId: await api.addItem(sellerId, { ships: true }) };
+  return { owner, itemId: await api.addItem(sellerId, { ships: true, ...slab }) };
 }
+const SLAB = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
 const request = (who: Person, itemId: string, body = {}) =>
   api.call(who, 'POST', `/v1/items/${itemId}/photos`, {
     kind: 'front',
@@ -159,7 +160,7 @@ describe('the studio picture of a slab', () => {
   ];
 
   it('is made again with other corners, and the old one stays until then', async () => {
-    const { owner, itemId } = await createScene();
+    const { owner, itemId } = await createScene(SLAB);
     const id = await api.addPhoto(itemId, { originalType: 'image/jpeg' });
     const url = `/v1/items/${itemId}/photos/${id}`;
     const response = await api.call(owner, 'PATCH', url, { corners });
@@ -170,12 +171,63 @@ describe('the studio picture of a slab', () => {
     // One change at a time.
     expect(errorOf(await api.call(owner, 'PATCH', url, { corners: null }))).toEqual([
       409,
-      'not_a_slab',
+      'photo_busy',
     ]);
   });
 
-  it('does not exist for other photos', async () => {
+  it('is looked for again only when someone asks for it', async () => {
+    const { owner, itemId } = await createScene(SLAB);
+    const found = {
+      cornerState: 'found',
+      foundCorners: corners as unknown as Corners,
+      warnings: [],
+      measured: null,
+      numbers: [],
+    } satisfies PhotoChecks;
+    const checksAfter = async (change: object) => {
+      const id = await api.addPhoto(itemId, {
+        kind: 'other',
+        originalType: 'image/jpeg',
+        checks: found,
+      });
+      await api.call(owner, 'PATCH', `/v1/items/${itemId}/photos/${id}`, { ...change });
+      const [photo] = await api.db.select().from(itemPhotos).where(eq(itemPhotos.id, id));
+      return photo?.checks?.foundCorners;
+    };
+    expect(await checksAfter({ settings: { backdrop: 'white' } })).toEqual(corners);
+    expect(await checksAfter({ corners: null })).toBeNull();
+  });
+
+  it('never keeps the inventory from loading, whatever was found', async () => {
+    const { owner, itemId } = await createScene(SLAB);
+    const outside: Corners = [
+      [312, -55],
+      [1717, 262],
+      [1473, 2381],
+      [32, 12_382],
+    ];
+    const checks = {
+      cornerState: 'unsure',
+      foundCorners: outside,
+      warnings: [],
+      measured: null,
+    } as const;
+    await api.addPhoto(itemId, { checks: { ...checks, warnings: [], numbers: [] } });
+    const list = await api.call(owner, 'GET', '/v1/items');
+    expect(list.json()).toMatchObject({
+      items: [{ photos: [{ checks: { foundCorners: outside } }] }],
+    });
+  });
+
+  it('cannot be changed once the item is no slab', async () => {
     const { owner, itemId } = await createScene();
+    const id = await api.addPhoto(itemId, { originalType: 'image/jpeg' });
+    const url = `/v1/items/${itemId}/photos/${id}`;
+    expect(errorOf(await api.call(owner, 'PATCH', url, { corners }))).toEqual([409, 'not_a_slab']);
+  });
+
+  it('does not exist for other photos', async () => {
+    const { owner, itemId } = await createScene(SLAB);
     const url = `/v1/items/${itemId}/photos/${await api.addPhoto(itemId)}`;
     expect(errorOf(await api.call(owner, 'PATCH', url, { corners }))).toEqual([409, 'not_a_slab']);
     expect((await api.call(owner, 'PATCH', url, {})).statusCode).toBe(400);
@@ -198,9 +250,7 @@ describe('the number in the photo of a slab', () => {
     numbers,
   });
   async function createSlab(...numbers: FoundNumber[]) {
-    const { owner, itemId } = await createScene();
-    const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
-    await api.db.update(items).set(slab).where(eq(items.id, itemId));
+    const { owner, itemId } = await createScene(SLAB);
     const photoId = await api.addPhoto(itemId, {
       originalType: 'image/jpeg',
       checks: checksWith(...numbers),

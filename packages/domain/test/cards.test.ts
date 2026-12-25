@@ -129,6 +129,8 @@ describe('one card', () => {
     expect(isSamePlayer({ player: 'Ken Griffey Jr.' }, { player: 'Ken Griffey Sr.' })).toBe(false);
     expect(isSamePlayer(OHTANI, { player: 'Ohtani, Shohei' })).toBe(true);
     expect(isSamePlayer({ player: 'Ken Griffey, Jr.' }, { player: 'Ken Griffey Jr.' })).toBe(true);
+    const both = { player: 'Mike Trout / Shohei Ohtani' };
+    expect(isSamePlayer(both, { player: 'Mike Trout, Shohei Ohtani' })).toBe(true);
     expect(isSamePlayer({ player: 'Griffey, Jr.' }, { player: 'Jr. Griffey' })).toBe(false);
   });
 
@@ -139,6 +141,11 @@ describe('one card', () => {
     ['1989 Upper Deck', '1989', 'Upper Deck', 'Upper Deck'],
     ['1952 Topps', '1952', 'Topps', 'Topps'],
     ['Topps', '1952', 'Topps', 'Topps'],
+    ['2020\u00a0Panini\u00a0Prizm', '2020', 'Panini', 'Prizm'],
+    ['2020 - Panini Prizm', '2020', 'Panini', 'Prizm'],
+    ['Upper  Deck Series 1', '2023', 'Upperdeck', 'Series 1'],
+    ['O-Pee-Chee Platinum', '2023', 'O Pee Chee', 'Platinum'],
+    ["Bowman's Best", '2023', 'Bowman', "Bowman's Best"],
     ['1987 Topps', '2022', 'Topps', '1987 Topps'], // a design from another year is another set
     ['Prizm', '2020', 'Panini', 'Prizm'],
   ])('has one name for the set %j', (setName, year, brand, name) => {

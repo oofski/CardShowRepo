@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
 import { cards, itemImports, type Transaction } from '@app/db';
-import { isSamePlayer, type Sport } from '@app/domain';
+import { cardIdentityKey, isSamePlayer, type Sport } from '@app/domain';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { writeAudit } from './audit.ts';
@@ -10,13 +10,15 @@ import {
   type Author,
   boxProblems,
   type CleanCard,
+  type CleanSealedProduct,
   compareBoxes,
+  describeBox,
+  findBox,
+  findCard,
   findOrCreateCards,
   findOrCreateSealedProducts,
-  findSealedProduct,
   FROM_SELLER,
   inChunks,
-  isKnownCard,
   lockCatalog,
   playerProblems,
 } from './catalog.ts';
@@ -119,15 +121,25 @@ function describe(
 
 /** Finds rows of the file that contradict each other. The later row is the one that is reported. */
 function compareRows(readings: readonly Reading[], report: Report): void {
-  const cardRows = new Map<string, { row: number; player: string }>();
+  const firstCards = new Map<string, { row: number; card: CleanCard }>();
+  const firstBoxes = new Map<string, { row: number; box: CleanSealedProduct }>();
   for (const { row, product } of readings) {
-    if (product.card === undefined) continue;
-    const { identityKey, player } = product.card;
-    const first = cardRows.get(identityKey);
-    if (first === undefined) cardRows.set(identityKey, { row, player });
-    else if (!isSamePlayer(first, { player })) {
-      const known = `${first.player} (row ${first.row})`;
-      report.addProblems(row, [{ path: '/card/player', issue: 'other_player', known }]);
+    const { card, sealedProduct: box } = product;
+    if (card !== undefined) {
+      const first = firstCards.get(card.identityKey);
+      if (first === undefined) firstCards.set(card.identityKey, { row, card });
+      else if (!isSamePlayer(first.card, card)) {
+        const known = `${first.card.player} (row ${first.row})`;
+        report.addProblems(row, [{ path: '/card/player', issue: 'other_player', known }]);
+      }
+    }
+    if (box?.upc) {
+      const first = firstBoxes.get(box.upc);
+      if (first === undefined) firstBoxes.set(box.upc, { row, box });
+      else if (compareBoxes(box, first.box) !== 'same') {
+        const known = `${describeBox(first.box)} (row ${first.row})`;
+        report.addProblems(row, [{ path: '/sealedProduct/upc', issue: 'other_product', known }]);
+      }
     }
   }
 }
@@ -153,16 +165,23 @@ async function resolveRows(
   const boxOf = new Map(boxRows.map((reading, index) => [reading.row, foundBoxes[index]]));
 
   const rows = [];
-  for (const { row, product, ...terms } of readings) {
+  for (const { row, product, typedCard, ...terms } of readings) {
     let { cardId = null, sealedProductId = null } = product;
-    if (cardId !== null && !(await isKnownCard(tx, author.sellerId, cardId))) {
-      report.addProblems(row, [{ path: '/cardId', issue: 'not_found' }]);
+    if (cardId !== null) {
+      const known = await findCard(tx, author.sellerId, cardId);
+      if (known === undefined) report.addProblems(row, [{ path: '/cardId', issue: 'not_found' }]);
+      // Computed again, because a checklist can have changed the key that is stored.
+      else if (typedCard !== undefined && typedCard.identityKey !== cardIdentityKey(known)) {
+        const name = [known.year, known.brand, known.setName, `#${known.cardNumber}`, known.player];
+        const issue = 'id_of_another_card';
+        report.warnings.push({ row, column: 'cardId', issue, known: name.join(' ') });
+      }
     }
-    if (
-      sealedProductId !== null &&
-      (await findSealedProduct(tx, author.sellerId, { id: sealedProductId })) === undefined
-    ) {
-      report.addProblems(row, [{ path: '/sealedProductId', issue: 'not_found' }]);
+    if (sealedProductId !== null) {
+      const known = await findBox(tx, author.sellerId, sealedProductId);
+      if (known === undefined) {
+        report.addProblems(row, [{ path: '/sealedProductId', issue: 'not_found' }]);
+      }
     }
     const card = product.card && foundCards.get(product.card.identityKey);
     if (product.card !== undefined && card !== undefined) {
@@ -175,7 +194,8 @@ async function resolveRows(
       if (comparison === 'other_box') report.addProblems(row, boxProblems(box));
       if (comparison === 'other_name') {
         // The barcode says which box it is. Everyone words the name in another way.
-        report.warnings.push({ row, column: 'product', issue: 'known_by_another_name' });
+        const issue = 'known_by_another_name';
+        report.warnings.push({ row, column: 'product', issue, known: describeBox(box) });
       }
       sealedProductId = box.id;
     }
@@ -227,7 +247,9 @@ export async function importCards(
     const rows = await tx
       .select()
       .from(cards)
-      .where(and(inArray(cards.identityKey, chunk), isNull(cards.sellerId)));
+      .where(and(inArray(cards.identityKey, chunk), isNull(cards.sellerId)))
+      .orderBy(cards.identityKey)
+      .for('no key update'); // waits for a seller who is correcting one of them
     for (const card of rows) known.set(card.identityKey, card);
   }
   const conflicts: CatalogImportResult['conflicts'] = [];
