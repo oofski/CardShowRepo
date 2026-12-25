@@ -64,7 +64,7 @@ export async function runPictures(
     clearTimeout(limit);
     // Without the numbers a person compares them. With them, but without the end, the pictures of a slab
     // that was upside down are missing, and that is worth another try.
-    const isUsable = isDone || (failure === undefined && numbers === undefined);
+    const isUsable = isDone || numbers === undefined;
     if (pictures !== undefined && isUsable) resolve({ pictures, numbers: numbers ?? [] });
     else reject(failure ?? new Error(`The photo process ended with ${how ?? code}`));
   });

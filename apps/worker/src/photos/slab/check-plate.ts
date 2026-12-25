@@ -26,9 +26,10 @@ const isClear = (item: Item, found: readonly FoundNumber[]) =>
 export async function readPlate(
   item: Item,
   plate: Raster,
+  areCornersSet = false,
 ): Promise<{ numbers: FoundNumber[]; isUpsideDown: boolean }> {
   const codes = await readCodes(plate);
-  const isUpsideDown = isLabelAtBottom(item, codes);
+  const isUpsideDown = isLabelAtBottom(areCornersSet ? null : item, codes);
   const isOnLabel = ({ y }: Code) => (isUpsideDown ? y > 1 - LABEL : y < LABEL);
   const numbers: FoundNumber[] = [];
   add(numbers, codes, (code) => (isOnLabel(code) ? 'label' : 'slab'));
@@ -45,7 +46,7 @@ export async function readPlate(
 
 /**
  * Cards and stickers have codes too. So only a link to a slab tells where the label is. Without one it is
- * the number of the item.
+ * the number of the item, but not when a person has set the corners: it can be on a sticker of theirs.
  */
 function isLabelAtBottom(item: Item, codes: readonly Code[]): boolean {
   const read = codes.flatMap(({ text, y }) => {

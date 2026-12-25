@@ -39,6 +39,13 @@ export async function findSlab(photo: Raster): Promise<FoundSlab | undefined> {
   return judge(photo, pick, width / info.width, height / info.height);
 }
 
+/** How much closer to the middle a corner is than before. */
+function movedInside(before: Corners, after: Corners): number {
+  const middle = [0, 1].map((axis) => before.reduce((sum, point) => sum + point[axis]! / 4, 0));
+  const distance = ([x, y]: Point) => Math.hypot(x - middle[0]!, y - middle[1]!);
+  return Math.max(...before.map((point, index) => distance(point) - distance(after[index]!)));
+}
+
 function judge(photo: Raster, pick: Detection, kx: number, ky: number): FoundSlab {
   const guess = pick.corners.map(([x, y]) => [
     (x + 0.5) * kx,
@@ -98,6 +105,9 @@ function judge(photo: Raster, pick: Detection, kx: number, ky: number): FoundSla
   if (shape.aspect < 1.55 || shape.aspect > 1.74) doubts.push('not the shape of a slab');
   if (Math.abs(shape.skew) > 0.02) doubts.push('not a rectangle');
   if (moved > 0.03 * long) doubts.push('the two passes disagree');
+  // The first pass sees colours. When the second one, which sees brightness only, ends up further inside,
+  // the rim may be as bright as the table.
+  if (movedInside(guess, corners) > 0.005 * long) doubts.push('the rim is as bright as the table');
   if (slabWidth(corners) < smallest) doubts.push('too small in the photo');
   if (doubts.length === 0) {
     // Four good lines can still come from two slabs, a shadow, a sleeve, or a card and the end of its label.

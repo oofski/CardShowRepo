@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { BadPhotoError } from '../src/photos/decode.ts';
 import { makePictures, type PictureRequest, type Pictures } from '../src/photos/pictures.ts';
 import { runPictures } from '../src/photos/run.ts';
-import { cornersAt, photograph, psaLabel, slab, toJpeg } from './slab/draw.ts';
+import { code, cornersAt, photograph, print, psaLabel, slab, toJpeg } from './slab/draw.ts';
 
 /** Everything that comes out of one photo. The last pictures count. */
 async function make(request: PictureRequest) {
@@ -283,6 +283,17 @@ describe('the studio picture of a slab', () => {
     expect(b.original?.type).toBe('image/webp');
     const again = await make(request(b.original?.file ?? large, b.corners));
     expect(await difference(b.large, again.large)).toBeLessThan(2);
+  });
+
+  it('stays upright for a person who sets the corners, whatever a sticker says', async () => {
+    const sticker = [
+      { x: 60, y: 960, width: 428, height: 176, colour: 0xffffff },
+      ...code({ type: 'code128', text: NUMBER.certNumber, x: 100, y: 1_000, module: 4 }),
+    ];
+    const file = await toJpeg(await photograph(slab(x, y, [...print(20, 60, 24), ...sticker])));
+    const made = await make(request(file, cornersAt(x, y)));
+    expect(made).toMatchObject({ rounds: 1, corners: cornersAt(x, y) });
+    expect(checkSide(NUMBER, made.numbers)).toBe('match');
   });
 
   it('is made of a slab that lies on its side, when someone sets the corners', async () => {

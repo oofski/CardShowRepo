@@ -13,6 +13,7 @@ import {
   type CleanSealedProduct,
   compareBoxes,
   describeBox,
+  describeCard,
   findBox,
   findCard,
   findOrCreateCards,
@@ -165,22 +166,24 @@ async function resolveRows(
   const boxOf = new Map(boxRows.map((reading, index) => [reading.row, foundBoxes[index]]));
 
   const rows = [];
-  for (const { row, product, typedCard, ...terms } of readings) {
+  for (const { row, product, typed, ...terms } of readings) {
     let { cardId = null, sealedProductId = null } = product;
     if (cardId !== null) {
       const known = await findCard(tx, author.sellerId, cardId);
       if (known === undefined) report.addProblems(row, [{ path: '/cardId', issue: 'not_found' }]);
       // Computed again, because a checklist can have changed the key that is stored.
-      else if (typedCard !== undefined && typedCard.identityKey !== cardIdentityKey(known)) {
-        const name = [known.year, known.brand, known.setName, `#${known.cardNumber}`, known.player];
+      else if (typed.card !== undefined && typed.card.identityKey !== cardIdentityKey(known)) {
         const issue = 'id_of_another_card';
-        report.warnings.push({ row, column: 'cardId', issue, known: name.join(' ') });
+        report.warnings.push({ row, column: 'cardId', issue, known: describeCard(known) });
       }
     }
     if (sealedProductId !== null) {
       const known = await findBox(tx, author.sellerId, sealedProductId);
       if (known === undefined) {
         report.addProblems(row, [{ path: '/sealedProductId', issue: 'not_found' }]);
+      } else if (typed.upc !== undefined && typed.upc !== known.upc) {
+        const issue = 'id_of_another_box';
+        report.warnings.push({ row, column: 'sealedProductId', issue, known: describeBox(known) });
       }
     }
     const card = product.card && foundCards.get(product.card.identityKey);

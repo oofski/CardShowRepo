@@ -189,21 +189,17 @@ async function forgetUnusedCards(
   whose: SQL | undefined,
   keys: readonly string[],
 ): Promise<void> {
+  const isUsed = tx
+    .select({ one: sql`1` })
+    .from(items)
+    .where(eq(items.cardId, cards.id));
   for (const chunk of inChunks(keys)) {
-    const isUnused = and(
-      inArray(cards.identityKey, chunk),
-      eq(cards.source, FROM_SELLER),
-      whose,
-      notExists(
-        tx
-          .select({ one: sql`1` })
-          .from(items)
-          .where(eq(items.cardId, cards.id)),
-      ),
+    const isKey = inArray(cards.identityKey, chunk);
+    await forgetRows(
+      tx,
+      cards,
+      and(isKey, eq(cards.source, FROM_SELLER), whose, notExists(isUsed)),
     );
-    const ids = await lockIds(tx, cards, isUnused);
-    // Checked again, because someone can have added an item while we waited for the lock.
-    if (ids.length > 0) await tx.delete(cards).where(and(inArray(cards.id, ids), isUnused));
   }
 }
 
@@ -212,37 +208,37 @@ async function forgetUnusedBoxes(
   whose: SQL | undefined,
   upcs: readonly string[],
 ): Promise<void> {
+  const isUsed = tx
+    .select({ one: sql`1` })
+    .from(items)
+    .where(eq(items.sealedProductId, sealedProducts.id));
   for (const chunk of inChunks(upcs)) {
-    const isUnused = and(
-      inArray(sealedProducts.upc, chunk),
-      eq(sealedProducts.source, FROM_SELLER),
-      whose,
-      notExists(
-        tx
-          .select({ one: sql`1` })
-          .from(items)
-          .where(eq(items.sealedProductId, sealedProducts.id)),
-      ),
-    );
-    const ids = await lockIds(tx, sealedProducts, isUnused);
-    if (ids.length > 0) {
-      await tx.delete(sealedProducts).where(and(inArray(sealedProducts.id, ids), isUnused));
-    }
+    const isUpc = inArray(sealedProducts.upc, chunk);
+    const isTyped = eq(sealedProducts.source, FROM_SELLER);
+    await forgetRows(tx, sealedProducts, and(isUpc, isTyped, whose, notExists(isUsed)));
   }
 }
 
-async function lockIds(
+/**
+ * Two rules keep this from blocking others for good. It takes the lock of the catalog before the rows,
+ * like everyone who publishes. And it skips a row that someone holds, because they are about to use it.
+ */
+async function forgetRows(
   tx: Transaction,
   table: typeof cards | typeof sealedProducts,
-  where: SQL | undefined,
-): Promise<string[]> {
+  isUnused: SQL | undefined,
+): Promise<void> {
+  if ((await tx.$count(table, isUnused)) === 0) return; // almost always
+  await lockCatalog(tx);
   const rows = await tx
     .select({ id: table.id })
     .from(table)
-    .where(where)
-    .orderBy(table.id)
-    .for('update');
-  return rows.map((row) => row.id);
+    .where(isUnused)
+    .for('update', { skipLocked: true });
+  if (rows.length === 0) return;
+  const ids = rows.map((row) => row.id);
+  // Checked again: an item can have been saved between the search and the lock.
+  await tx.delete(table).where(and(inArray(table.id, ids), isUnused));
 }
 
 /** What a seller may use or see: the catalog for everyone, and what they typed in themselves. */
@@ -319,6 +315,12 @@ export function compareBoxes(
 
 export const describeBox = ({ brand, year, name, boxType }: CleanSealedProduct): string =>
   `${year} ${brand} ${name} (${boxType})`;
+
+export function describeCard(card: Omit<CardIdentity, 'sport'>): string {
+  const { year, brand, setName, insertName, cardNumber, player, variation, parallel } = card;
+  const kind = [insertName, variation, parallel].filter((name) => name !== '').join(', ');
+  return `${year} ${brand} ${setName} #${cardNumber} ${player} (${kind || 'base'})`;
+}
 
 export const boxProblems = (known: SealedProductRow): Problem[] => [
   { path: '/sealedProduct/upc', issue: 'other_product', known: describeBox(known) },

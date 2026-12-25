@@ -81,6 +81,7 @@ export const WARNINGS = [
   'maybe_graded',
   'known_by_another_name',
   'id_of_another_card',
+  'id_of_another_box',
 ] as const;
 export interface Warning {
   row: number;
@@ -121,8 +122,8 @@ const rowSchema = z.strictObject({
 
 export interface Reading {
   row: number;
-  /** What is typed in a row that has the id of a card too. Only for a warning. */
-  typedCard?: CleanCard | undefined;
+  /** What else a row says that has an id. Only for a warning. */
+  typed: { card?: CleanCard | undefined; upc?: string | undefined };
   product: CleanProduct;
   priceCents: number | null;
   costCents: number | null;
@@ -190,8 +191,8 @@ export function readRow(
     report.addProblems(row, found);
     return undefined;
   }
-  const { quantity, ships, priceCents, costCents, ...typed } = parsed.data;
-  const product = cleanProduct(typed, found);
+  const { quantity, ships, priceCents, costCents, ...rest } = parsed.data;
+  const product = cleanProduct(rest, found);
   const { certNumber, serial } = product.copy;
   // Both belong to one copy, except for a serial that only says how many there are.
   const isOneCopy = certNumber !== null || (serial !== null && !serial.startsWith('/'));
@@ -201,8 +202,11 @@ export function readRow(
   }
   report.addProblems(row, found);
   if (found.length > 0) return undefined;
-  const typedCard = product.cardId === undefined ? undefined : readTypedCard(cells, defaultSport);
-  return { row, product, typedCard, quantity, ships, priceCents, costCents };
+  const typed = {
+    card: product.cardId === undefined ? undefined : readTypedCard(cells, defaultSport),
+    upc: upc === undefined ? undefined : cleanUpc(upc),
+  };
+  return { row, product, typed, quantity, ships, priceCents, costCents };
 }
 
 /** The card that a row describes next to an id, if it describes one. */

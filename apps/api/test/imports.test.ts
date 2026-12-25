@@ -332,7 +332,28 @@ describe('importing an inventory', () => {
           row: 3,
           column: 'cardId',
           issue: 'id_of_another_card',
-          known: '2024 Topps Chrome #77 Mike Trout',
+          known: '2024 Topps Chrome #77 Mike Trout (base)',
+        },
+      ],
+    });
+  });
+
+  it('warns when the id in a row is that of another box', async () => {
+    const { owner } = await addSeller();
+    const header = 'Sealed Product ID,Sport,Brand,Year,Product,Box Type,UPC';
+    const box = 'Baseball,Topps,2024,Series 1,Pack,887521124374';
+    expect((await sendItems(owner, `${header}\n,${box}`)).statusCode).toBe(200);
+    const list = await api.call(owner, 'GET', '/v1/items');
+    const [item] = list.json<{ items: { sealedProduct: { id: string } }[] }>().items;
+    const id = item?.sealedProduct.id;
+    const file = `${header}\n${id},${box}\n${id},Baseball,Topps,2024,Dynasty,Hobby,887521124350`;
+    expect((await sendItems(owner, file)).json()).toMatchObject({
+      warnings: [
+        {
+          row: 3,
+          column: 'sealedProductId',
+          issue: 'id_of_another_box',
+          known: '2024 Topps Series 1 (pack)',
         },
       ],
     });
@@ -406,6 +427,20 @@ describe('importing an inventory', () => {
     // The answer to the question can be written into the file.
     const byId = `Sealed Product ID\n${item?.sealedProduct.id}`;
     expect((await sendItems(owner, byId)).statusCode).toBe(200);
+  });
+
+  it('does not wait for someone who is about to use a card that nobody uses any more', async () => {
+    const identityKey = 'golf|2004|upperdeck|unused||1||';
+    await api.addCard({ identityKey, player: 'Same', source: 'seller' });
+    const { owner } = await addSeller();
+    const answer = await api.db.transaction(async (tx) => {
+      await tx.select().from(cards).where(eq(cards.identityKey, identityKey)).for('key share');
+      const waited = new Promise<'waited'>((resolve) => setTimeout(resolve, 3_000, 'waited'));
+      const file = 'Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2004,Unused,1,Same';
+      const sent = sendItems(owner, file).then((response) => response.statusCode);
+      return Promise.race([sent, waited]);
+    });
+    expect(answer).toBe(200);
   });
 
   it('refuses what is not CSV, and what is too large', async () => {

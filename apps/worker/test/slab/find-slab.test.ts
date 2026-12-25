@@ -57,6 +57,15 @@ describe('finding the slab', () => {
       ],
     ],
     ['a slab that is cut off', slab(345, 800)],
+    [
+      'a rim that is as bright as the table and has another colour',
+      [
+        { x: 345, y: 330, width: 810, height: 1340, radius: 30, colour: 0x474f42 },
+        { x: 361, y: 346, width: 778, height: 1308, radius: 20, colour: 0x8a8a8a, outline: 3 },
+        { x: 415, y: 390, width: 670, height: 200, colour: 0xfafaf6 },
+        { x: 433, y: 725, width: 635, height: 889, radius: 25, colour: 0x284a9c },
+      ],
+    ],
     ['an empty table', []],
   ])('is not sure about %s', async (_, shapes) => {
     const found = await findSlab(await photograph(shapes));

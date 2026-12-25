@@ -344,6 +344,26 @@ describe('a card that a seller typed in', () => {
     expect((await change(other.owner, waiting.id, teaser)).statusCode).toBe(200);
   });
 
+  it('that nobody uses any more never makes two sellers block each other', async () => {
+    for (let round = 0; round < 12; round += 1) {
+      const [author, a, b] = [await addSeller(), await addSeller(), await addSeller()];
+      const [unused, other] = [card(`U${round}`, 'Same'), card(`V${round}`, 'Same')];
+      const [old, moving, waiting] = [
+        itemOf(await add(author.owner, { card: unused })),
+        itemOf(await add(a.owner, { card: other })),
+        itemOf(await add(b.owner, { card: unused })),
+      ];
+      await change(author.owner, old.id, teaser);
+      await api.call(author.owner, 'DELETE', `/v1/items/${old.id}`);
+      await change(a.owner, moving.id, teaser);
+      const answers = await Promise.all([
+        change(a.owner, moving.id, { version: 2, card: unused }),
+        setAll(b.owner, [waiting.id], 'teaser'),
+      ]);
+      expect(answers.map((answer) => answer.statusCode)).toEqual([200, 200]);
+    }
+  });
+
   it('is never turned into another player by a correction at the same moment', async () => {
     for (let round = 0; round < 8; round += 1) {
       const number = `R${round}`;

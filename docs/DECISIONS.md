@@ -150,9 +150,9 @@ CAT-3 names brand, year, set, number, variation and parallel. 2026 Topps #AK-1 i
 
 - Spelling does not matter: capitals, accents, dashes, plurals, and a set name that repeats the year and brand. Words such as "Wave" in the name of a parallel always do. The rule is `cardIdentityKey` in `packages/domain`. A change to it needs a migration.
 - We never guess. When a number exists with another player, the seller is asked. A grade with a word that we do not know is refused, because "AUTHENTIC AUTO 10" is not a 10.
-- What a seller types in, card or box, is only for that seller. Nobody can find out by trying whether someone else has it. It moves to the catalog for everyone with the first item that is published. If the catalog has another player, or a box with another name, under the number by then, the seller is asked.
+- What a seller types in, card or box, is only for that seller. As long as it was never published, nobody can find out by trying whether someone else has it. It moves to the catalog for everyone with the first item that is published. If the catalog has another player, or a box with another name, under the number by then, the seller is asked.
 - What no item uses any more is forgotten, so a mistake does not keep a number taken.
-- A known limit: whoever published a typed card can notice, when a correction is refused, that someone else has it too. Not who.
+- A known limit: once a typed card or box was published, anyone who types its number with another player or name can notice that someone still has it, also in a private inventory. Not who.
 - A seller can correct what they typed in, until someone else uses it. After that only a person with access to the database can. M6 should give admins a page for it.
 - A checklist that an admin imports always gets the number. A card that a seller had typed in with another player stays next to it, because maybe the number was wrong and not the name.
 
@@ -192,7 +192,8 @@ Excel files are refused with advice, because the libraries that read them have k
 
 **How it works.** The front and back of an item with a grader get a studio picture. Raw cards, boxes and other photos stay as they are. The worker finds the four corners, straightens the slab, puts it on the backdrop and reads its codes. It is our own TypeScript with `sharp`, and `zxing-wasm` for the codes. No Python, no neural model and nothing from the internet at run time.
 
-- **Not sure means no picture.** With a stack, a sleeve or a showcase the wrong lines can look like a slab. Then the whole photo shows, and the app has to ask for the corners. In tests on 196 generated photos, most of them such hard cases, 53 were accepted and none was wrong. Of 334 accepted slabs in all our test photos one was wrong: it lay in a tray with round corners.
+- **Not sure means no picture.** With a stack, a sleeve or a showcase the wrong lines can look like a slab. Then the whole photo shows, and the app has to ask for the corners. In tests on 868 generated photos, many of them such hard cases, 333 slabs were accepted. One of them was wrong: it lay in a tray with round corners.
+- **A box can pass for a slab.** In the same tests 3 sealed boxes were accepted, because they have the shape of one. A box has no grader, so it only matters when a seller takes the photo of a box for a slab. They see the picture before they publish.
 - **The number is compared, not read by OCR.** OCR gave a wrong number that looked right in 8.6% of hard cases. The codes on each side are compared with the item. A person can confirm a number that we cannot read, but never one that differs. A match on one side says nothing about the photo of the other side.
 - **Only warnings.** Blur, glare and a small slab give a warning. Nothing is refused, because the limits come from generated photos.
 

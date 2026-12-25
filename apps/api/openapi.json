@@ -4758,7 +4758,8 @@
                               "zero_restored",
                               "maybe_graded",
                               "known_by_another_name",
-                              "id_of_another_card"
+                              "id_of_another_card",
+                              "id_of_another_box"
                             ]
                           },
                           "known": {
@@ -5056,7 +5057,8 @@
                               "zero_restored",
                               "maybe_graded",
                               "known_by_another_name",
-                              "id_of_another_card"
+                              "id_of_another_card",
+                              "id_of_another_box"
                             ]
                           },
                           "known": {

@@ -85,7 +85,7 @@ export async function makePictures(
   const straighten = (at: Corners) => warp(photo, at, plateSize.width, plateSize.height);
   const plate = straighten(corners);
   await render(plate, corners);
-  const { numbers, isUpsideDown } = await readPlate(slab.number, plate);
+  const { numbers, isUpsideDown } = await readPlate(slab.number, plate, state === 'set');
   give({ numbers });
   if (isUpsideDown) {
     const [a, b, c, d] = corners;
