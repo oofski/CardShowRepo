@@ -90,6 +90,14 @@ describe('withTransaction', () => {
     await withTransaction(pool, (tx) => tx.execute(add('after')));
     expect(await notes()).toEqual([{ body: 'after' }]);
   });
+
+  it('does not reuse a connection that is still busy after a timeout', async () => {
+    pool.options.query_timeout = 200; // 20 seconds in createPool()
+    const attempt = withTransaction(pool, (tx) => tx.execute(sql`select pg_sleep(2)`));
+    await expect(attempt).rejects.toThrow('Failed query');
+    await withTransaction(pool, (tx) => tx.execute(add('after')));
+    expect(await notes()).toEqual([{ body: 'after' }]);
+  });
 });
 
 describe('createReadinessCheck', () => {

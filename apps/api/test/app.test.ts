@@ -203,6 +203,8 @@ describe('closing', () => {
 
     const startedAt = performance.now();
     const closed = app.close();
+    // Only now does the client's connection become idle, after close() has looked for idle ones.
+    await expect.poll(() => app.server.listening).toBe(false);
     finish.resolve();
     const [response] = (await responded) as [NodeJS.ReadableStream & { statusCode: number }];
     response.resume();
