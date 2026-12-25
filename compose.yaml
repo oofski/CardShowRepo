@@ -80,5 +80,39 @@ services:
     ports:
       - '127.0.0.1:${MAIL_PORT:-54331}:8025'
 
+  # Supabase Storage, for photos. It is only reachable from this machine, because its key is public.
+  storage:
+    image: supabase/storage-api:v1.112.8
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/app
+      DB_INSTALL_ROLES: 'true'
+      DATABASE_MAX_CONNECTIONS: 5
+      AUTH_JWT_SECRET: local-development-only # signs the upload and view links
+      # The public half of the key of `auth`, so that its tokens and SUPABASE_SECRET_KEY are accepted.
+      JWT_JWKS: >-
+        {"keys":[{"kty":"EC","crv":"P-256","alg":"ES256","kid":"local-development-only",
+        "x":"ORZ0bXLSGscMWAAADJYGfCPQuye32WIX0yH3VIJGxDo",
+        "y":"MhHX96NW00DbiDUEosKJYaUSqWO75tDSHxTiGoACrHc"}]}
+      STORAGE_BACKEND: file
+      STORAGE_S3_BUCKET: local # the name of a folder
+      STORAGE_FILE_BACKEND_PATH: /var/lib/storage
+      UPLOAD_FILE_SIZE_LIMIT: 52428800 # the bucket has a lower one of its own
+      UPLOAD_SIGNED_URL_EXPIRATION_TIME: 7200 # the hosted service uses 2 hours
+    ports:
+      - '127.0.0.1:${STORAGE_PORT:-54332}:5000'
+    volumes:
+      - storage:/var/lib/storage
+    healthcheck:
+      # Not /health, which needs a token. The server listens only after its migrations are done.
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:5000/status']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
+      start_interval: 500ms
+
 volumes:
   pgdata:
+  storage:

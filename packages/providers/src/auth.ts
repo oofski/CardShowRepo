@@ -1,6 +1,8 @@
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 import { z } from 'zod';
 
+import { ProviderUnavailableError } from './errors.ts';
+
 /** Who signed in, according to an access token. */
 export interface AccessToken {
   /** The id in Supabase Auth, and the id of our own account. */
@@ -32,14 +34,6 @@ export class InvalidTokenError extends Error {
   constructor(cause?: unknown) {
     super('invalid access token', { cause });
     this.name = 'InvalidTokenError';
-  }
-}
-
-/** An outside service did not answer as it should. The caller did nothing wrong and can try again. */
-export class ProviderUnavailableError extends Error {
-  constructor(provider: string, cause: unknown) {
-    super(`${provider} cannot be reached or gave an unexpected answer`, { cause });
-    this.name = 'ProviderUnavailableError';
   }
 }
 

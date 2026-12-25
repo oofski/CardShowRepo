@@ -14,7 +14,7 @@ const minutes = z.int().positive();
 const planSchema = z.strictObject({
   /** null = price agreed per customer. */
   monthlyPriceCents: cents.nullable(),
-  /** null = unlimited. Counts every item that is not private. */
+  /** null = unlimited. Counts what is published and not sold yet. */
   publishedItemLimit: z.int().positive().nullable(),
   /** The app's own fee on an online sale. 0 = the seller pays processing only. */
   appFeeBps: basisPoints,
@@ -44,6 +44,23 @@ export const businessConfigSchema = z.strictObject({
     /** Time after delivery to report a problem. The payout waits for it. */
     inspectionMinutes: minutes,
     staffInviteMinutes: minutes,
+  }),
+  /** Our own limit for each grader. The one of PSA is per account, so take it from their portal. */
+  certLookupsPerDay: z.int().nonnegative(),
+  photos: z.strictObject({
+    /** What the app sends after it has made the picture smaller (docs/SLAB_CAPTURE.md). */
+    uploadBytes: z.int().positive(),
+    /** For one item, with its front and back. */
+    perItem: z.int().positive(),
+    viewLinkMinutes: minutes,
+    /** How long a seller can see why a photo was rejected. */
+    showRejectedMinutes: minutes,
+  }),
+  inventory: z.strictObject({
+    /** How many items one request can publish or take down. */
+    bulkItems: z.int().positive(),
+    importRows: z.int().positive(),
+    importBytes: z.int().positive(),
   }),
 });
 
@@ -82,4 +99,13 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     inspectionMinutes: 48 * HOUR, // PAY-2, TRUST-3
     staffInviteMinutes: 7 * 24 * HOUR,
   },
+  certLookupsPerDay: 25,
+  photos: {
+    uploadBytes: 1_800_000,
+    perItem: 10,
+    viewLinkMinutes: HOUR,
+    showRejectedMinutes: 7 * 24 * HOUR,
+  },
+  // Uploads are unlimited (LIST-1). These only keep one request short; a seller can send many.
+  inventory: { bulkItems: 500, importRows: 5_000, importBytes: 2 * 1024 * 1024 },
 });

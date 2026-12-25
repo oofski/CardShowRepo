@@ -1,0 +1,77 @@
+import { createDatabase } from '@app/db';
+import { SPORTS } from '@app/domain';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+
+import { findPublicCard, listCards } from '../public-cards.ts';
+import { errorBodySchema, HttpError } from '../errors.ts';
+import { cardSchema, optionalLineSchema } from '../fields.ts';
+
+const tags = ['Catalog'];
+const anyone = { access: { who: 'anyone' } } as const;
+
+export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
+  const db = createDatabase(pool);
+
+  app.get(
+    '/cards',
+    {
+      config: anyone,
+      schema: {
+        summary: 'Look up cards',
+        description:
+          'The filters narrow each other. A card that a seller typed in only shows once an item with ' +
+          'it is published. For the next page, send the id of the last card as "after".',
+        tags,
+        querystring: z.strictObject({
+          sport: z.enum(SPORTS).optional(),
+          brand: optionalLineSchema(40),
+          year: z
+            .string()
+            .regex(/^\d{4}(-\d{2})?$/)
+            .optional(),
+          setName: optionalLineSchema(80),
+          cardNumber: optionalLineSchema(20),
+          player: optionalLineSchema(80).describe('A part of the name'),
+          makerCode: z
+            .string()
+            .regex(/^CMP\d{6}$/)
+            .optional()
+            .describe('The code on the back of a Topps card. A hint: many cards share one'),
+          after: z.uuid().optional(),
+          limit: z.coerce.number().int().min(1).max(100).default(50),
+        }),
+        response: {
+          200: z.object({ cards: z.array(cardSchema) }),
+          400: errorBodySchema,
+          500: errorBodySchema,
+        },
+      },
+    },
+    async (req) => ({ cards: await listCards(db, req.query) }),
+  );
+
+  app.get(
+    '/cards/:cardId',
+    {
+      config: anyone,
+      schema: {
+        summary: 'Show a card',
+        tags,
+        params: z.object({ cardId: z.uuid() }),
+        response: {
+          200: cardSchema,
+          400: errorBodySchema,
+          404: errorBodySchema,
+          500: errorBodySchema,
+        },
+      },
+    },
+    async (req) => {
+      const card = await findPublicCard(db, req.params.cardId);
+      if (card === undefined) throw new HttpError(404, 'not_found', 'There is no such card');
+      return card;
+    },
+  );
+};

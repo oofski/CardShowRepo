@@ -1,0 +1,319 @@
+import { createHash } from 'node:crypto';
+
+import { businessConfig } from '@app/config';
+import { cards, itemImports, type Transaction } from '@app/db';
+import { cardIdentityKey, isSamePlayer, type Sport } from '@app/domain';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+
+import { writeAudit } from './audit.ts';
+import {
+  type Author,
+  boxProblems,
+  type CleanCard,
+  type CleanSealedProduct,
+  compareBoxes,
+  describeBox,
+  describeCard,
+  findBox,
+  findCard,
+  findOrCreateCards,
+  findOrCreateSealedProducts,
+  FROM_SELLER,
+  inChunks,
+  lockCatalog,
+  playerProblems,
+} from './catalog.ts';
+import { HttpError } from './errors.ts';
+import {
+  type Column,
+  HEADER_NAMES,
+  onlyCard,
+  type Reading,
+  readRow,
+  Report,
+  type Warning,
+} from './import-rows.ts';
+import { insertItems, lockSeller } from './items.ts';
+import { readSpreadsheet, type Spreadsheet } from './spreadsheet.ts';
+
+export interface ImportResult {
+  imported: number;
+  encoding: string;
+  ignoredColumns: string[];
+  skippedRows: number;
+  warnings: Warning[];
+}
+
+const SHOWN_PROBLEMS = 200;
+function refuseProblems({ problems }: Report): void {
+  if (problems.length === 0) return;
+  throw new HttpError(
+    400,
+    'invalid_rows',
+    `${problems.length} problems. Nothing was imported. Correct the file and send it again`,
+    problems.slice(0, SHOWN_PROBLEMS),
+  );
+}
+
+export interface ItemImport {
+  file: Buffer;
+  /** For a list without a column for it. */
+  sport?: Sport | undefined;
+  /** Import a file that was imported before. */
+  repeat: boolean;
+  /** Costs are for the owner only. */
+  isOwner: boolean;
+}
+
+/** Adds the items in a spreadsheet, all private (LIST-2). All rows or none, so a correction is easy. */
+export async function importItems(
+  tx: Transaction,
+  author: Author,
+  { file, sport, repeat, isOwner }: ItemImport,
+): Promise<ImportResult> {
+  const { sellerId, userId } = author;
+  const { importRows } = businessConfig.inventory;
+  const table = readSpreadsheet(file, HEADER_NAMES, importRows);
+  if (!isOwner && table.rows.some(({ cells }) => cells.cost !== undefined)) {
+    throw new HttpError(403, 'owner_only', 'Only the owner of the seller account can set the cost');
+  }
+  const report = new Report();
+  const readings = table.rows.flatMap((row) => readRow(row, sport, report) ?? []);
+  const total = readings.reduce((sum, { quantity }) => sum + quantity, 0);
+  if (total > importRows) report.problems.push({ path: '/file', issue: 'too_many_items' });
+  compareRows(readings, report);
+  refuseProblems(report);
+
+  // Two clicks on the button must not double the inventory.
+  await lockSeller(tx, sellerId);
+  // For each item Postgres checks that its card exists, and it can remember how from a moment when there were
+  // hardly any cards. Then it reads the whole table for each row of a large file. This makes it look again.
+  await tx.execute(sql`set local plan_cache_mode = force_custom_plan`);
+  const fileHash = createHash('sha256').update(file).digest('hex');
+  const isSameFile = and(eq(itemImports.sellerId, sellerId), eq(itemImports.fileHash, fileHash));
+  if (!repeat && (await tx.$count(itemImports, isSameFile)) > 0) {
+    throw new HttpError(409, 'already_imported', 'This file was imported before. Send repeat=true');
+  }
+
+  const rows = await resolveRows(tx, readings, author, report);
+  await insertItems(
+    tx,
+    rows.flatMap(({ quantity, ...row }) =>
+      Array.from({ length: quantity }, () => ({ sellerId, ...row })),
+    ),
+  );
+  const [record] = await tx
+    .insert(itemImports)
+    .values({ sellerId, userId, fileHash, itemCount: total })
+    .returning({ id: itemImports.id });
+  await writeAudit(tx, {
+    actorId: userId,
+    action: 'seller.items_imported',
+    entity: 'seller_account',
+    entityId: sellerId,
+    after: { importId: record?.id, itemCount: total },
+  });
+  return { imported: total, ...describe(table, report) };
+}
+
+function describe(
+  { encoding, ignoredColumns, skippedRows }: Spreadsheet<Column>,
+  { warnings }: Report,
+) {
+  return { encoding, ignoredColumns, skippedRows, warnings };
+}
+
+/** Finds rows of the file that contradict each other. The later row is the one that is reported. */
+function compareRows(readings: readonly Reading[], report: Report): void {
+  const firstCards = new Map<string, { row: number; card: CleanCard }>();
+  const firstBoxes = new Map<string, { row: number; box: CleanSealedProduct }>();
+  for (const { row, product } of readings) {
+    const { card, sealedProduct: box } = product;
+    if (card !== undefined) {
+      const first = firstCards.get(card.identityKey);
+      if (first === undefined) firstCards.set(card.identityKey, { row, card });
+      else if (!isSamePlayer(first.card, card)) {
+        const known = `${first.card.player} (row ${first.row})`;
+        report.addProblems(row, [{ path: '/card/player', issue: 'other_player', known }]);
+      }
+    }
+    if (box?.upc) {
+      const first = firstBoxes.get(box.upc);
+      if (first === undefined) firstBoxes.set(box.upc, { row, box });
+      else if (compareBoxes(box, first.box) !== 'same') {
+        const known = `${describeBox(first.box)} (row ${first.row})`;
+        report.addProblems(row, [{ path: '/sealedProduct/upc', issue: 'other_product', known }]);
+      }
+    }
+  }
+}
+
+/** Finds or adds all cards and boxes with a few statements, and gives every row its columns. */
+async function resolveRows(
+  tx: Transaction,
+  readings: readonly Reading[],
+  author: Author,
+  report: Report,
+) {
+  const foundCards = await findOrCreateCards(
+    tx,
+    readings.flatMap(({ product }) => product.card ?? []),
+    author,
+  );
+  const boxRows = readings.filter(({ product }) => product.sealedProduct !== undefined);
+  const foundBoxes = await findOrCreateSealedProducts(
+    tx,
+    boxRows.flatMap(({ product }) => product.sealedProduct ?? []),
+    author,
+  );
+  const boxOf = new Map(boxRows.map((reading, index) => [reading.row, foundBoxes[index]]));
+
+  const rows = [];
+  for (const { row, product, typed, ...terms } of readings) {
+    let { cardId = null, sealedProductId = null } = product;
+    if (cardId !== null) {
+      const known = await findCard(tx, author.sellerId, cardId);
+      if (known === undefined) report.addProblems(row, [{ path: '/cardId', issue: 'not_found' }]);
+      // Computed again, because a checklist can have changed the key that is stored.
+      else if (typed.card !== undefined && typed.card.identityKey !== cardIdentityKey(known)) {
+        const issue = 'id_of_another_card';
+        report.warnings.push({ row, column: 'cardId', issue, known: describeCard(known) });
+      }
+    }
+    if (sealedProductId !== null) {
+      const known = await findBox(tx, author.sellerId, sealedProductId);
+      if (known === undefined) {
+        report.addProblems(row, [{ path: '/sealedProductId', issue: 'not_found' }]);
+      } else if (typed.upc !== undefined && typed.upc !== known.upc) {
+        const issue = 'id_of_another_box';
+        report.warnings.push({ row, column: 'sealedProductId', issue, known: describeBox(known) });
+      }
+    }
+    const card = product.card && foundCards.get(product.card.identityKey);
+    if (product.card !== undefined && card !== undefined) {
+      report.addProblems(row, playerProblems(product.card, card));
+      cardId = card.id;
+    }
+    const box = boxOf.get(row);
+    if (product.sealedProduct !== undefined && box !== undefined) {
+      const comparison = compareBoxes(product.sealedProduct, box);
+      if (comparison === 'other_box') report.addProblems(row, boxProblems(box));
+      if (comparison === 'other_name') {
+        // The barcode says which box it is. Everyone words the name in another way.
+        const issue = 'known_by_another_name';
+        report.warnings.push({ row, column: 'product', issue, known: describeBox(box) });
+      }
+      sealedProductId = box.id;
+    }
+    rows.push({ ...terms, ...product.copy, cardId, sealedProductId });
+  }
+  refuseProblems(report);
+  return rows;
+}
+
+export interface CatalogImportResult extends Omit<ImportResult, 'imported'> {
+  added: number;
+  /** Cards that a seller had typed in, and that now come from this list. */
+  confirmed: number;
+  /** Cards that the catalog had with another player. */
+  conflicts: { row: number; cardId: string }[];
+  /** Rows that became one card with several players. */
+  joined: { row: number; withRow: number }[];
+}
+
+/**
+ * Adds the cards of a checklist to the catalog for everyone. The admin says where the list comes from, and
+ * needs the right to use it (ground rule 9, Q6).
+ *
+ * Where a seller has typed in another player under a number, the list gets the number. The card of the
+ * seller stays as it is, next to it: maybe not the name was wrong, but the number.
+ */
+export async function importCards(
+  tx: Transaction,
+  {
+    file,
+    sport,
+    source,
+    userId,
+  }: Pick<ItemImport, 'file' | 'sport'> & { source: string; userId: string },
+): Promise<CatalogImportResult> {
+  const table = readSpreadsheet(file, HEADER_NAMES, businessConfig.inventory.importRows);
+  const report = new Report();
+  const { listed, joined } = joinPlayers(
+    table.rows.flatMap(
+      ({ row, cells }) => readRow({ row, cells: onlyCard(cells) }, sport, report) ?? [],
+    ),
+  );
+  refuseProblems(report);
+
+  await lockCatalog(tx);
+  const keys = [...listed.keys()].toSorted();
+  const known = new Map<string, typeof cards.$inferSelect>();
+  for (const chunk of inChunks(keys)) {
+    const rows = await tx
+      .select()
+      .from(cards)
+      .where(and(inArray(cards.identityKey, chunk), isNull(cards.sellerId)))
+      .orderBy(cards.identityKey)
+      .for('no key update'); // waits for a seller who is correcting one of them
+    for (const card of rows) known.set(card.identityKey, card);
+  }
+  const conflicts: CatalogImportResult['conflicts'] = [];
+  const fresh: CleanCard[] = [];
+  let confirmed = 0;
+  for (const [key, { row, card }] of listed) {
+    const existing = known.get(key);
+    if (existing === undefined) {
+      fresh.push(card);
+      continue;
+    }
+    const isThis = eq(cards.id, existing.id);
+    if (!isSamePlayer(existing, card)) {
+      conflicts.push({ row, cardId: existing.id });
+      if (existing.source !== FROM_SELLER) continue; // two lists: a person has to look
+      await tx
+        .update(cards)
+        .set({ identityKey: `${key}|${existing.id}` })
+        .where(isThis);
+      fresh.push(card);
+    } else if (existing.source === FROM_SELLER) {
+      const makerCode = card.makerCode ?? existing.makerCode;
+      await tx
+        .update(cards)
+        .set({ ...card, makerCode, source })
+        .where(isThis);
+      confirmed += 1;
+    }
+  }
+  for (const chunk of inChunks(fresh)) {
+    await tx.insert(cards).values(chunk.map((card) => ({ ...card, source })));
+  }
+  await writeAudit(tx, {
+    actorId: userId,
+    action: 'catalog.cards_imported',
+    entity: 'user',
+    entityId: userId,
+    after: { source, added: fresh.length, confirmed },
+  });
+  return { added: fresh.length, confirmed, conflicts, joined, ...describe(table, report) };
+}
+
+/** Checklists give each player of a card with several players a line of their own. */
+function joinPlayers(readings: readonly Reading[]) {
+  const listed = new Map<string, { row: number; card: CleanCard }>();
+  const joined: CatalogImportResult['joined'] = [];
+  for (const { row, product } of readings) {
+    if (product.card === undefined) continue;
+    const { card } = product;
+    const first = listed.get(card.identityKey);
+    if (first === undefined) {
+      listed.set(card.identityKey, { row, card: { ...card } });
+      continue;
+    }
+    const players = first.card.player.split(' / ');
+    if (players.some((player) => isSamePlayer({ player }, card))) continue;
+    first.card.player = [...players, card.player].join(' / ');
+    joined.push({ row, withRow: first.row });
+  }
+  return { listed, joined };
+}

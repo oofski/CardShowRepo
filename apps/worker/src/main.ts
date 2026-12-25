@@ -1,4 +1,4 @@
-import { loadConfig } from '@app/config';
+import { businessConfig, loadConfig } from '@app/config';
 import {
   createLogger,
   exitOnFatalError,
@@ -6,6 +6,7 @@ import {
   initErrorReporting,
   reportError,
 } from '@app/observability';
+import { createSupabaseStorage } from '@app/providers';
 
 import { startWorker } from './worker.ts';
 
@@ -23,6 +24,15 @@ initErrorReporting({
 });
 exitOnFatalError(logger);
 
-const worker = await startWorker({ database: config.database, logger, reportError });
+const worker = await startWorker({
+  database: config.database,
+  logger,
+  reportError,
+  storage: createSupabaseStorage({
+    ...config.storage,
+    maxBytes: businessConfig.photos.uploadBytes,
+  }),
+  graders: [], // none has allowed it yet (question Q3)
+});
 exitOnSignal({ logger, deadlineMs: 8_000, stop: () => worker.stop(6_000) });
 logger.info('worker ready'); // scripts/dev.mjs waits for this line

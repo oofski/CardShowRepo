@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Account, accessDenial, type AccessRule, type Caller } from '../src/index.ts';
+import {
+  type Account,
+  accessDenial,
+  type AccessRule,
+  type Caller,
+  chooseMembership,
+} from '../src/index.ts';
 
 const USER: Account = {
   id: 'user',
@@ -55,6 +61,7 @@ describe.each<[AccessRule['who'], Expected]>([
   ['signed_in', SIGNED_IN],
   ['account', ACCOUNT],
   ['seller_owner', { ...NOBODY, owner: undefined }],
+  ['seller_member', { ...NOBODY, owner: undefined, staff: undefined }],
   ['admin', { ...NOBODY, admin: undefined }],
 ])('a route for %s', (who, expected) => {
   it.each(Object.entries(CALLERS))('%s', (name, caller) => {
@@ -72,4 +79,25 @@ it('asks for a verification level after the role', () => {
   expect(accessDenial(rule, owner(2))).toBeUndefined();
   expect(accessDenial(rule, owner(3))).toBeUndefined();
   expect(accessDenial(rule, CALLERS.user)).toBe('forbidden');
+});
+
+describe('the seller that a request is for', () => {
+  const own = { sellerId: 'own', role: 'owner' } as const;
+  const job = { sellerId: 'job', role: 'staff' } as const;
+
+  it('can be left out by someone who has only one', () => {
+    expect(chooseMembership([job], undefined)).toBe(job);
+  });
+
+  it('must be named by someone who has several', () => {
+    expect(chooseMembership([job, own], undefined)).toBe('seller_required');
+    expect(chooseMembership([job, own], 'job')).toBe(job);
+    expect(chooseMembership([job, own], 'own')).toBe(own);
+  });
+
+  it('must be one of their own', () => {
+    expect(chooseMembership([job, own], 'other')).toBe('not_found');
+    expect(chooseMembership([job], 'other')).toBe('not_found');
+    expect(chooseMembership([], undefined)).toBe('not_found');
+  });
 });

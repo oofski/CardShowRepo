@@ -1,3 +1,4 @@
+import { BOX_TYPES, GRADERS, SPORTS } from '@app/domain';
 import { z } from 'zod';
 
 // Control characters and characters that turn text around. The database rejects some of them, and others
@@ -21,3 +22,68 @@ export const newHandleSchema = handleSchema.refine(
   (handle) => !RESERVED.has(handle),
   'This handle is reserved',
 );
+
+/** One line of text that may be empty. */
+export const optionalLineSchema = (maxLength: number) =>
+  z.string().trim().max(maxLength).regex(PLAIN).optional();
+
+/** Whole cents, up to ten million dollars. */
+export const centsSchema = z.int().min(0).max(1_000_000_000);
+
+export const cardInputSchema = z.strictObject({
+  sport: z.enum(SPORTS),
+  brand: lineSchema(40).describe('Topps'),
+  year: lineSchema(9).describe('2024, or a season such as 2023-24'),
+  setName: lineSchema(80).describe('Chrome'),
+  insertName: optionalLineSchema(80).describe('Leave it out for the base set'),
+  cardNumber: optionalLineSchema(20).describe('As printed. Leave it out when the card has none'),
+  variation: optionalLineSchema(80).describe('Image Variation'),
+  parallel: optionalLineSchema(80).describe('Gold Refractor'),
+  player: lineSchema(80),
+  makerCode: optionalLineSchema(30).describe('The CMP code on the back of a Topps card'),
+});
+
+export const sealedProductInputSchema = z.strictObject({
+  upc: optionalLineSchema(30).describe('The barcode. Leave it out when the box has none'),
+  sport: z.enum(SPORTS),
+  brand: lineSchema(40),
+  year: lineSchema(9),
+  name: lineSchema(80),
+  boxType: z.enum(BOX_TYPES),
+});
+
+export const slabInputSchema = z.strictObject({
+  grader: z.enum(GRADERS),
+  certNumber: optionalLineSchema(20),
+  grade: optionalLineSchema(40).describe('As on the label'),
+});
+
+export const cardSchema = z
+  .object({
+    id: z.uuid(),
+    sport: z.enum(SPORTS),
+    brand: z.string(),
+    year: z.string(),
+    setName: z.string(),
+    insertName: z.string(),
+    cardNumber: z.string(),
+    variation: z.string(),
+    parallel: z.string(),
+    player: z.string(),
+    makerCode: z.string().nullable(),
+    source: z.string().describe('"seller" when nobody has checked it'),
+  })
+  .meta({ id: 'Card' });
+
+export const sealedProductSchema = z
+  .object({
+    id: z.uuid(),
+    upc: z.string().nullable().describe('14 digits'),
+    sport: z.enum(SPORTS),
+    brand: z.string(),
+    year: z.string(),
+    name: z.string(),
+    boxType: z.enum(BOX_TYPES),
+    source: z.string(),
+  })
+  .meta({ id: 'SealedProduct' });

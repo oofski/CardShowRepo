@@ -18,7 +18,9 @@
     "db:generate": "npm run generate --workspace @app/db --",
     "db:check": "npm run check --workspace @app/db",
     "db:migrate": "node --env-file-if-exists=.env packages/db/scripts/migrate.ts",
+    "storage:prepare": "node --env-file-if-exists=.env apps/worker/scripts/prepare-storage.ts",
     "auth:check": "node --env-file=.env apps/api/scripts/check-auth.ts",
+    "photos:check": "node --env-file=.env apps/worker/scripts/check-photos.ts",
     "openapi": "node apps/api/scripts/openapi.ts",
     "openapi:check": "node apps/api/scripts/openapi.ts --check"
   },

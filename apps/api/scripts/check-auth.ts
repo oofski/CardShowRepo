@@ -1,13 +1,17 @@
 // Signs up on the real local sign-in server and creates an account in our API with that token. The tests
-// use a stand-in for the server (packages/providers/src/testing.ts), so this shows that the two agree.
+// use a stand-in for the server (packages/providers/src/testing), so this shows that the two agree.
 // Needs the containers of `npm run dev`. Cleans up after itself.
 import { deepStrictEqual } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 import { businessConfig, loadConfig } from '@app/config';
-import { createPool } from '@app/db';
+import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
-import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
+import {
+  createStubPayoutProvider,
+  createSupabaseAuth,
+  createSupabaseStorage,
+} from '@app/providers';
 import { z } from 'zod';
 
 import { buildApp } from '../src/app.ts';
@@ -77,6 +81,8 @@ const app = await buildApp({
   pool,
   auth,
   payouts: createStubPayoutProvider(),
+  storage: createSupabaseStorage({ ...config.storage, maxBytes: 0 }), // not used here
+  jobs: createJobSender(config.database, () => {}),
 });
 const callMe = async (method: 'GET' | 'POST', token: string, body?: object) => {
   const headers = { authorization: `Bearer ${token}` };

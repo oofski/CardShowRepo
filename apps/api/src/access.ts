@@ -1,8 +1,14 @@
-import { type AccessDenial, accessDenial, type AccessRule, ownedSellerId } from '@app/domain';
+import {
+  type AccessDenial,
+  accessDenial,
+  type AccessRule,
+  chooseMembership,
+  ownedSellerId,
+} from '@app/domain';
 import type { AccessToken, AuthProvider } from '@app/providers';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import type { LoadedAccount } from './accounts.ts';
+import type { LoadedAccount, Membership } from './accounts.ts';
 import { errorBodySchema, HttpError, signInRequired } from './errors.ts';
 
 declare module 'fastify' {
@@ -92,4 +98,18 @@ export function ownSellerIdOf(req: FastifyRequest): string {
   const sellerId = ownedSellerId(accountOf(req));
   if (sellerId === undefined) throw new Error('This route does not require a seller account');
   return sellerId;
+}
+
+/** The seller that a request is for, on a route for owners and staff. */
+export function membershipOf(req: FastifyRequest, sellerId: string | undefined): Membership {
+  const membership = chooseMembership(accountOf(req).memberships, sellerId);
+  if (membership === 'seller_required') {
+    throw new HttpError(
+      400,
+      'seller_required',
+      'You belong to several sellers. Name one: sellerId',
+    );
+  }
+  if (membership === 'not_found') throw new HttpError(404, 'not_found', 'There is no such seller');
+  return membership;
 }

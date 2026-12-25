@@ -1,7 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { businessConfig } from '@app/config';
+import { items } from '@app/db';
 import { createSupabaseAuth } from '@app/providers';
+import { eq } from 'drizzle-orm';
 import { fastify } from 'fastify';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -24,6 +26,8 @@ interface Scene {
   bystander: Person;
   /** An open invite of the seller to somebody else. */
   inviteId: string;
+  /** A private item of the seller. */
+  itemId: string;
 }
 
 async function createScene(): Promise<Scene> {
@@ -35,7 +39,8 @@ async function createScene(): Promise<Scene> {
   const sellerId = await api.addSeller(owner, SELLER_PLAN);
   await api.addStaff(sellerId, staff);
   const inviteId = await api.addInvite(sellerId, 'somebody@example.com');
-  return { sellerId, owner, staff, bystander, inviteId };
+  const itemId = await api.addItem(sellerId);
+  return { sellerId, owner, staff, bystander, inviteId, itemId };
 }
 
 type Caller = Person | ReturnType<TestApi['auth']['addUser']> | undefined;
@@ -120,12 +125,32 @@ const thisOwner = (status: number): Expected => ({
   ownerAndStaff: '404 not_found',
 });
 const admins = (status: number): Expected => ({ ...nobody, admin: status });
+/** For the inventory of a seller that the caller belongs to. */
+const members = (status: number): Expected => ({
+  ...owners(status),
+  staff: status,
+  ownerAndStaff: '400 seller_required',
+});
+/** For something in the inventory of the seller in the scene. */
+const theseMembers = (status: number): Expected => ({
+  ...members(status),
+  otherOwner: '404 not_found',
+  ownerAndStaff: status, // they are staff there
+});
 
 interface Route {
   expected: Expected;
-  body?: Record<string, unknown>;
+  body?: Record<string, unknown> | string;
+  query?: string;
   params?: (scene: Scene, caller: Caller) => Promise<Record<string, string>>;
 }
+
+const CSV = 'Sport,Brand,Year,Set,Player\nGolf,Upper Deck,2001,Golf,Tiger Woods';
+async function makeSlab(itemId: string): Promise<void> {
+  const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
+  await api.db.update(items).set(slab).where(eq(items.id, itemId));
+}
+const item = async (scene: Scene) => ({ itemId: scene.itemId });
 
 /** Every route of the API. A new one fails the first test until it has a row here. */
 const ROUTES: Record<string, Route> = {
@@ -169,6 +194,90 @@ const ROUTES: Record<string, Route> = {
       ownerAndStaff: '409 already_member',
     },
   },
+
+  'GET /v1/cards': { expected: everyone(200) },
+  'GET /v1/cards/{cardId}': {
+    params: async () => ({ cardId: await api.addCard() }),
+    expected: everyone(200),
+  },
+
+  'GET /v1/items': { expected: members(200) },
+  'POST /v1/items': {
+    body: {
+      card: { sport: 'baseball', brand: 'Topps', year: '2024', setName: 'Topps', player: 'New' },
+    },
+    expected: members(201),
+  },
+  'GET /v1/items/{itemId}': { params: item, expected: theseMembers(200) },
+  'PATCH /v1/items/{itemId}': {
+    params: item,
+    body: { version: 1, visibility: 'next_show' },
+    expected: theseMembers(200),
+  },
+  'DELETE /v1/items/{itemId}': { params: item, expected: theseMembers(204) },
+  'POST /v1/items/bulk': {
+    body: { itemIds: ['00000000-0000-4000-8000-000000000000'], visibility: 'private' },
+    expected: members(200),
+  },
+
+  'POST /v1/items/{itemId}/photos': {
+    params: item,
+    body: { kind: 'front', contentType: 'image/webp', bytes: 1_000 },
+    expected: theseMembers(201),
+  },
+  'POST /v1/items/{itemId}/photos/{photoId}/uploaded': {
+    params: async (scene) => ({
+      itemId: scene.itemId,
+      photoId: await api.addPhoto(scene.itemId, { status: 'waiting', rendering: 0 }),
+    }),
+    body: {},
+    expected: theseMembers(200),
+  },
+  'PATCH /v1/items/{itemId}/photos/{photoId}': {
+    params: async (scene) => {
+      await makeSlab(scene.itemId);
+      const photoId = await api.addPhoto(scene.itemId, { originalType: 'image/jpeg' });
+      return { itemId: scene.itemId, photoId };
+    },
+    body: { corners: null },
+    expected: theseMembers(200),
+  },
+  'POST /v1/items/{itemId}/photos/{photoId}/confirm': {
+    params: async (scene) => {
+      await makeSlab(scene.itemId);
+      const checks = {
+        cornerState: 'found',
+        foundCorners: null,
+        warnings: [],
+        measured: null,
+      } as const;
+      const photoId = await api.addPhoto(scene.itemId, {
+        checks: { ...checks, warnings: [], numbers: [] },
+      });
+      return { itemId: scene.itemId, photoId };
+    },
+    body: { certNumber: '84512277' },
+    expected: theseMembers(200),
+  },
+  'DELETE /v1/items/{itemId}/photos/{photoId}': {
+    params: async (scene) => ({
+      itemId: scene.itemId,
+      photoId: await api.addPhoto(scene.itemId),
+    }),
+    expected: theseMembers(204),
+  },
+
+  'POST /v1/scan/cert': {
+    body: { code: 'https://www.psacard.com/cert/84512277' },
+    expected: members(200),
+  },
+  'POST /v1/scan/upc': {
+    body: { code: '887521124350' },
+    expected: members(200),
+  },
+
+  'POST /v1/items/import': { body: CSV, expected: members(200) },
+  'POST /v1/admin/cards/import': { body: CSV, query: '?source=List', expected: admins(200) },
 
   'GET /v1/admin/users/{handle}': {
     params: async (scene) => ({ handle: scene.bystander.handle }),
@@ -233,7 +342,7 @@ describe.each(Object.entries(ROUTES))('%s', (operation, route) => {
     const url = path.replaceAll(/\{(\w+)\}/g, (_, name: string) => params[name] ?? '');
     const before = await contents();
 
-    const response = await api.call(caller, method, url, route.body);
+    const response = await api.call(caller, method, url + (route.query ?? ''), route.body);
 
     const { statusCode } = response;
     const refused = statusCode >= 400;

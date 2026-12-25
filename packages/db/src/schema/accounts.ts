@@ -121,6 +121,10 @@ export const auditLog = appSchema.table(
   'audit_log',
   {
     ...standardColumns(),
+    /** The moment of the entry. now() is when the transaction began, which can be in another order. */
+    createdAt: moment()
+      .notNull()
+      .default(sql`clock_timestamp()`),
     /** null = the system. */
     actorId: uuid().references(() => users.id),
     action: text().notNull(),

@@ -3,8 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { businessConfig } from '@app/config';
 import {
   createDatabase,
+  createJobSender,
+  cards,
   createPool,
   type Database,
+  itemPhotos,
+  items,
   sellerAccounts,
   sellerInvites,
   sellerMembers,
@@ -12,8 +16,18 @@ import {
 } from '@app/db';
 import { createTestDatabase, type TestDatabase } from '@app/db/testing';
 import { createLogger } from '@app/observability';
-import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
-import { type FakeAuth, type FakeAuthUser, startFakeAuth } from '@app/providers/testing';
+import {
+  createStubPayoutProvider,
+  createSupabaseAuth,
+  createSupabaseStorage,
+} from '@app/providers';
+import {
+  type FakeAuth,
+  type FakeAuthUser,
+  type FakeStorage,
+  startFakeAuth,
+  startFakeStorage,
+} from '@app/providers/testing';
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
 import { type Mock, vi } from 'vitest';
 
@@ -27,6 +41,7 @@ export interface Person extends FakeAuthUser {
 export interface TestApi {
   app: FastifyInstance;
   auth: FakeAuth;
+  storage: FakeStorage;
   db: Database;
   database: TestDatabase;
   reportError: Mock<ReportError>;
@@ -34,7 +49,8 @@ export interface TestApi {
     who: FakeAuthUser | undefined,
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: string,
-    body?: Record<string, unknown>,
+    /** An object is sent as JSON, and a text or a Buffer as CSV. */
+    body?: Record<string, unknown> | string | Buffer,
   ) => Promise<LightMyRequestResponse>;
   /** Writes the account to the database, without the sign-up request. */
   addPerson: (
@@ -51,12 +67,18 @@ export interface TestApi {
     email: string,
     values?: Partial<typeof sellerInvites.$inferInsert>,
   ) => Promise<string>;
+  /** A card from an imported list, unless source says something else. */
+  addCard: (values?: Partial<typeof cards.$inferInsert>) => Promise<string>;
+  /** A raw card that is private and not shipped, so that nothing keeps it from being published. */
+  addItem: (sellerId: string, values?: Partial<typeof items.$inferInsert>) => Promise<string>;
+  /** A photo that a worker has finished. */
+  addPhoto: (itemId: string, values?: Partial<typeof itemPhotos.$inferInsert>) => Promise<string>;
   close: () => Promise<void>;
 }
 
 /** The whole API on a database of its own. Only Supabase Auth and the payout provider are stand-ins. */
 export async function startTestApi(databaseServerUrl: string): Promise<TestApi> {
-  const auth = await startFakeAuth();
+  const [auth, storage] = [await startFakeAuth(), await startFakeStorage()];
   const database = await createTestDatabase(databaseServerUrl);
   const pool = createPool(database.config, {
     applicationName: 'test',
@@ -64,6 +86,13 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
   });
   const db = createDatabase(pool);
   const reportError = vi.fn<ReportError>();
+  const photoStorage = createSupabaseStorage({
+    url: storage.url,
+    secretKey: 'sb_secret_test',
+    maxBytes: businessConfig.photos.uploadBytes,
+  });
+  await photoStorage.prepare();
+  const jobs = createJobSender(database.config, () => {});
   const app = await buildApp({
     logger: createLogger({ service: 'api', level: 'silent', rawErrorMessages: false }),
     reportError,
@@ -72,18 +101,42 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     pool,
     auth: createSupabaseAuth({ url: auth.url, publishableKey: 'test' }),
     payouts: createStubPayoutProvider(),
+    storage: photoStorage,
+    jobs,
   });
   await app.ready();
+
+  const addCard: TestApi['addCard'] = async (values) => {
+    const id = randomUUID();
+    await db.insert(cards).values({
+      id,
+      identityKey: id,
+      sport: 'baseball',
+      brand: 'Topps',
+      year: '2024',
+      setName: 'Chrome',
+      insertName: '',
+      cardNumber: '1',
+      variation: '',
+      parallel: '',
+      player: 'Shohei Ohtani',
+      source: 'test list',
+      ...values,
+    });
+    return id;
+  };
 
   return {
     app,
     auth,
+    storage,
     db,
     database,
     reportError,
     call: async (who, method, url, body) => {
       const headers: Record<string, string> =
         who === undefined ? {} : { authorization: `Bearer ${await auth.tokenFor(who)}` };
+      if (typeof body === 'string' || Buffer.isBuffer(body)) headers['content-type'] = 'text/csv';
       const options: InjectOptions = { method, url, headers };
       return app.inject(body === undefined ? options : { ...options, payload: body });
     },
@@ -121,11 +174,26 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
       await db.insert(sellerInvites).values({ id, sellerId, email, expiresAt, ...values });
       return id;
     },
+    addCard,
+    addItem: async (sellerId, values) => {
+      const id = randomUUID();
+      const cardId = values?.cardId === undefined ? await addCard() : values.cardId;
+      await db.insert(items).values({ id, sellerId, ships: false, ...values, cardId });
+      return id;
+    },
+    addPhoto: async (itemId, values) => {
+      const id = randomUUID();
+      const shown = { status: 'ready', rendering: 1 } as const;
+      await db.insert(itemPhotos).values({ id, itemId, kind: 'front', ...shown, ...values });
+      return id;
+    },
     close: async () => {
       await app.close();
+      await jobs.stop();
       await pool.end();
       await database.drop();
       await auth.close();
+      await storage.close();
     },
   };
 }

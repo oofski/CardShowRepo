@@ -1,0 +1,57 @@
+import type { FoundNumber } from './slab-numbers.ts';
+
+export const PHOTO_KINDS = ['front', 'back', 'other'] as const;
+export type PhotoKind = (typeof PHOTO_KINDS)[number];
+
+export const PHOTO_STATES = ['waiting', 'processing', 'ready', 'rejected'] as const;
+export type PhotoState = (typeof PHOTO_STATES)[number];
+
+/** Clockwise from the top left, in pixels of the upright photo. */
+export type Corners = readonly [Point, Point, Point, Point];
+export type Point = readonly [x: number, y: number];
+
+export const BACKDROPS = ['catalog', 'white'] as const;
+/** docs/SLAB_CAPTURE.md, section 3, step 5. */
+export interface StudioSettings {
+  /** catalog = a soft grey studio. white = what most marketplaces ask for. */
+  backdrop: (typeof BACKDROPS)[number];
+  /** 0 = none, 1 = as in the specification. */
+  shadowIntensity: number;
+  /** A bright line along the edge of the plastic. */
+  bevelHighlight: boolean;
+}
+export const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
+  backdrop: 'catalog',
+  shadowIntensity: 1,
+  bevelHighlight: true,
+};
+
+export const CORNER_STATES = ['set', 'found', 'unsure', 'not_found'] as const;
+export const PHOTO_WARNINGS = ['too_small', 'blurred', 'no_label', 'glare', 'grainy'] as const;
+export type PhotoWarning = (typeof PHOTO_WARNINGS)[number];
+
+/** What the worker has noticed in the photo of a slab. */
+export interface PhotoChecks {
+  /** There is a studio picture only when the corners are set or found. Otherwise a person has to look. */
+  cornerState: (typeof CORNER_STATES)[number];
+  /** When we are unsure, a first guess to start from. */
+  foundCorners: Corners | null;
+  /** The person should take the photo again, but may keep it. */
+  warnings: PhotoWarning[];
+  /** For finding better limits, once there are real photos. Of the straightened slab. */
+  measured: { width: number; blur: number | null; labelGlare: number; cardGlare: number } | null;
+  /** Compare them with the item when they are shown, because its number can change. */
+  numbers: FoundNumber[];
+}
+
+/** Where a new upload goes. Nobody but our worker ever reads it: nothing in it has been checked. */
+export const uploadKey = (photoId: string) => `incoming/${photoId}`;
+
+/** The files of a photo. */
+export const photoKeys = (photoId: string, rendering: number) => ({
+  folder: `photos/${photoId}`,
+  /** The upload without its metadata. It shows everything around the slab, so only the seller sees it. */
+  original: `photos/${photoId}/original`,
+  large: `photos/${photoId}/${rendering}-large.webp`,
+  thumbnail: `photos/${photoId}/${rendering}-thumbnail.webp`,
+});

@@ -1,5 +1,5 @@
-import { loadConfig } from '@app/config';
-import { createPool, createReadinessCheck } from '@app/db';
+import { businessConfig, loadConfig } from '@app/config';
+import { createPool, createReadinessCheck, createJobSender } from '@app/db';
 import {
   createLogger,
   exitOnFatalError,
@@ -7,7 +7,11 @@ import {
   initErrorReporting,
   reportError,
 } from '@app/observability';
-import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
+import {
+  createStubPayoutProvider,
+  createSupabaseAuth,
+  createSupabaseStorage,
+} from '@app/providers';
 
 import { buildApp } from './app.ts';
 
@@ -34,6 +38,11 @@ const pool = createPool(config.database, {
   onConnectionError: (code) => logger.warn({ code }, 'database connection lost'),
 });
 const auth = createSupabaseAuth(config.auth);
+const storage = createSupabaseStorage({
+  ...config.storage,
+  maxBytes: businessConfig.photos.uploadBytes,
+});
+const jobs = createJobSender(config.database, (code) => logger.error({ code }, 'queue error'));
 const app = await buildApp({
   logger,
   reportError,
@@ -42,6 +51,8 @@ const app = await buildApp({
   pool,
   auth,
   payouts: createStubPayoutProvider(),
+  storage,
+  jobs,
 });
 
 await app.listen({ host: config.api.host, port: config.api.port });
@@ -50,17 +61,20 @@ exitOnSignal({
   deadlineMs: 8_000,
   stop: async () => {
     await app.close(); // finishes the requests in progress
+    await jobs.stop();
     await pool.end();
   },
 });
 logger.info('api ready'); // scripts/dev.mjs waits for this line
 
 // Wrong settings at Supabase look like our users' mistakes, so look for them. Not a reason to stop.
-try {
-  for (const problem of await auth.findProblems()) {
-    logger.error({ problem }, 'Supabase Auth is not set up right');
-    reportError(new Error(`Supabase Auth: ${problem}`));
+for (const [name, provider] of Object.entries({ Auth: auth, Storage: storage })) {
+  try {
+    for (const problem of await provider.findProblems()) {
+      logger.error({ problem }, `Supabase ${name} is not set up right`);
+      reportError(new Error(`Supabase ${name}: ${problem}`));
+    }
+  } catch (error) {
+    logger.warn({ err: error }, `could not check the settings of Supabase ${name}`);
   }
-} catch (error) {
-  logger.warn({ err: error }, 'could not check the settings of Supabase Auth');
 }

@@ -20,7 +20,7 @@ M7 adds deploy, rollback, failed payments and disputes.
 
 All settings are environment variables, listed in `packages/config/src/env.ts`. A service with a wrong setting stops at once and names the variable. In staging and production:
 
-- `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `AUTH_URL` and `AUTH_PUBLISHABLE_KEY` are required.
+- `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `AUTH_URL`, `AUTH_PUBLISHABLE_KEY`, `STORAGE_URL` and `SUPABASE_SECRET_KEY` are required. The last one opens everything in the project, so it belongs in the secret store of the host and nowhere else.
 - Until M5 the API does not start with `APP_ENV=production`, because payouts are a stand-in. Staging works.
 - The database connection always uses TLS and checks the certificate. For Supabase, put its certificate in `DATABASE_CA_CERT`.
 - Use Supabase's direct connection, or its session pooler on port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues.
@@ -35,6 +35,20 @@ Not done yet. When it is created, a person sets this in its dashboard:
 - [Audit logs](https://supabase.com/docs/guides/auth/audit-logs): written to the project database. "Find out who changed something" below needs them.
 
 The API checks the first two at every start. It logs `Supabase Auth is not set up right` and reports it. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once after a change here, and check that `GET /v1/me` does not answer 401.
+
+## Photos
+
+- **First set-up, and after a change of the limits:** run `npm run storage:prepare` with the settings of the environment. It makes the private bucket `photos`. The API checks the bucket at every start and logs `Supabase Storage is not set up right`.
+- **A photo stays on `processing`:** many photos can be waiting in front of it, a worker does about one a second. Otherwise look for `job failed` with the queue `photos.process`. A photo without a job is marked as failed within 20 minutes. The seller can send another one at any time.
+- **Photos do not show, but the rest works:** Supabase Storage does not answer. The inventory leaves the links out.
+- **Someone's photo has to go at once:** delete it through the API, or delete the folder `photos/<photo id>` in the bucket. A copy in Supabase's CDN can show for about a minute more.
+- **Memory:** a worker does two photos at a time, and needs up to about 600 MB for each.
+
+## Add a checklist to the catalog
+
+An admin sends a CSV file to `POST /v1/admin/cards/import?source=<name of the list>`. Try it with `dryRun=true` first. Only use a list that we have the right to use.
+
+The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog. Look at `joined` too: rows that became one card with several players.
 
 ## Accounts
 

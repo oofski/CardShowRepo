@@ -1,0 +1,154 @@
+import { businessConfig } from '@app/config';
+import { type Transaction, withTransaction } from '@app/db';
+import { SPORTS } from '@app/domain';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+
+import { accountOf, membershipOf } from '../access.ts';
+import { errorBodySchema } from '../errors.ts';
+import { lineSchema } from '../fields.ts';
+import { COLUMNS, WARNINGS } from '../import-rows.ts';
+import { importCards, importItems } from '../imports.ts';
+
+const file = z
+  .instanceof(Buffer)
+  // zod cannot describe a Buffer in OpenAPI by itself.
+  .meta({ type: 'string', format: 'binary', description: 'The file as it is' });
+const sport = z.enum(SPORTS).optional().describe('For a list without a column for the sport');
+const dryRun = z.stringbool().default(false).describe('Only check the file, and import nothing');
+const about = {
+  encoding: z.string().describe('With windows-1252, look whether names with accents are right'),
+  ignoredColumns: z.array(z.string()),
+  skippedRows: z.int().describe('Rows above the header'),
+  warnings: z.array(
+    z.object({
+      row: z.int(),
+      column: z.string(),
+      issue: z.enum(WARNINGS),
+      known: z.string().optional().describe('What the row becomes, where that is not what it says'),
+    }),
+  ),
+};
+const columnList = Object.values(COLUMNS)
+  .map(([name]) => name)
+  .join(', ');
+
+/** Takes CSV and nothing else, and no other route takes it. */
+export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
+  app.removeAllContentTypeParsers();
+  app.addContentTypeParser(
+    // The last one is what Windows calls a .csv file when Excel is installed.
+    ['text/csv', 'text/tab-separated-values', 'application/vnd.ms-excel'],
+    { parseAs: 'buffer', bodyLimit: businessConfig.inventory.importBytes },
+    (_req, body, done) => done(null, body),
+  );
+
+  app.post(
+    '/items/import',
+    {
+      config: { access: { who: 'seller_member', minLevel: 1 } },
+      schema: {
+        summary: 'Add items from a spreadsheet',
+        description:
+          'Send a CSV file, or cells that were copied from a spreadsheet. The header names the ' +
+          `columns, in any order: ${columnList}. Names that other programs use work too. All rows are ` +
+          'imported or none. Everything is private at first.',
+        tags: ['Inventory'],
+        consumes: ['text/csv'],
+        querystring: z.strictObject({
+          sellerId: z.uuid().optional(),
+          sport,
+          dryRun,
+          repeat: z.stringbool().default(false).describe('Import a file that was imported before'),
+        }),
+        body: file,
+        response: {
+          200: z.object({ imported: z.int(), ...about }),
+          404: errorBodySchema,
+          409: errorBodySchema,
+          413: errorBodySchema,
+          415: errorBodySchema,
+        },
+      },
+    },
+    async (req) => {
+      const { sellerId, role } = membershipOf(req, req.query.sellerId);
+      const author = { sellerId, userId: accountOf(req).id };
+      const { repeat, sport: defaultSport } = req.query;
+      const options = { file: req.body, sport: defaultSport, repeat, isOwner: role === 'owner' };
+      return runOrTry(pool, req.query.dryRun, (tx) => importItems(tx, author, options));
+    },
+  );
+
+  app.post(
+    '/admin/cards/import',
+    {
+      config: { access: { who: 'admin' } },
+      schema: {
+        summary: 'Add a checklist to the catalog',
+        description: 'Only a list that we have the right to use. The columns are those of an item.',
+        tags: ['Admin'],
+        consumes: ['text/csv'],
+        querystring: z.strictObject({
+          source: lineSchema(80)
+            .refine((name) => name.toLowerCase() !== 'seller', 'This name has a meaning of its own')
+            .describe('Where the list comes from'),
+          sport,
+          dryRun,
+        }),
+        body: file,
+        response: {
+          200: z.object({
+            added: z.int(),
+            confirmed: z.int().describe('Cards that a seller had typed in'),
+            conflicts: z
+              .array(z.object({ row: z.int(), cardId: z.uuid() }))
+              .describe(
+                'Cards that the catalog had with another player. They stay next to those of the list',
+              ),
+            joined: z
+              .array(z.object({ row: z.int(), withRow: z.int() }))
+              .describe(
+                'Rows that became one card with several players. Look whether that is right',
+              ),
+            ...about,
+          }),
+          413: errorBodySchema,
+          415: errorBodySchema,
+        },
+      },
+    },
+    async (req) => {
+      const { source, sport: defaultSport } = req.query;
+      const options = { file: req.body, sport: defaultSport, source, userId: accountOf(req).id };
+      return runOrTry(pool, req.query.dryRun, (tx) => importCards(tx, options));
+    },
+  );
+};
+
+class TriedOut<T> extends Error {
+  readonly result: T;
+  constructor(result: T) {
+    super('tried out');
+    this.result = result;
+  }
+}
+
+/** A dry run does everything and takes it back, so it finds exactly what the real one would. */
+async function runOrTry<T>(
+  pool: Pool,
+  isTry: boolean,
+  work: (tx: Transaction) => Promise<T>,
+): Promise<T> {
+  try {
+    return await withTransaction(pool, async (tx) => {
+      const result = await work(tx);
+      if (isTry) throw new TriedOut(result);
+      return result;
+    });
+  } catch (error) {
+    if (error instanceof TriedOut) return error.result as T;
+    throw error;
+  }
+}
