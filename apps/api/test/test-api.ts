@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
 import {
+  booths,
   createDatabase,
   createJobSender,
   cards,
@@ -12,9 +13,11 @@ import {
   sellerAccounts,
   sellerInvites,
   sellerMembers,
+  shows,
   users,
 } from '@app/db';
 import { createTestDatabase, type TestDatabase } from '@app/db/testing';
+import { cardWords, countExtraWords } from '@app/domain';
 import { createLogger } from '@app/observability';
 import {
   createStubPayoutProvider,
@@ -73,8 +76,20 @@ export interface TestApi {
   addItem: (sellerId: string, values?: Partial<typeof items.$inferInsert>) => Promise<string>;
   /** A photo that a worker has finished. */
   addPhoto: (itemId: string, values?: Partial<typeof itemPhotos.$inferInsert>) => Promise<string>;
+  /** One day next week in Chicago, unless values say something else. The days follow from the times. */
+  addShow: (values?: Partial<typeof shows.$inferInsert>) => Promise<string>;
+  /** A booth that everyone sees and the show has not confirmed. */
+  addBooth: (
+    showId: string,
+    sellerId: string,
+    values?: Partial<typeof booths.$inferInsert>,
+  ) => Promise<string>;
+  /** The dates of a show, as its page shows them. */
+  datesOf: (showId: string) => Promise<string[]>;
   close: () => Promise<void>;
 }
+
+export const DAY = 24 * 60 * 60 * 1_000;
 
 /** The whole API on a database of its own. Only Supabase Auth and the payout provider are stand-ins. */
 export async function startTestApi(databaseServerUrl: string): Promise<TestApi> {
@@ -108,9 +123,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
 
   const addCard: TestApi['addCard'] = async (values) => {
     const id = randomUUID();
-    await db.insert(cards).values({
-      id,
-      identityKey: id,
+    const card = {
       sport: 'baseball',
       brand: 'Topps',
       year: '2024',
@@ -122,6 +135,13 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
       player: 'Shohei Ohtani',
       source: 'test list',
       ...values,
+    } as const;
+    await db.insert(cards).values({
+      id,
+      identityKey: id,
+      searchWords: cardWords(card),
+      extraWords: countExtraWords(card),
+      ...card,
     });
     return id;
   };
@@ -186,6 +206,35 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
       const shown = { status: 'ready', rendering: 1 } as const;
       await db.insert(itemPhotos).values({ id, itemId, kind: 'front', ...shown, ...values });
       return id;
+    },
+    addShow: async (values) => {
+      const id = randomUUID();
+      const startsAt = values?.startsAt ?? new Date(Date.now() + 7 * DAY);
+      const endsAt = values?.endsAt ?? new Date(startsAt.getTime() + DAY / 3);
+      await db.insert(shows).values({
+        id,
+        name: 'Test Show',
+        venue: 'Test Hall',
+        city: 'Dallas',
+        region: 'TX',
+        timeZone: 'America/Chicago',
+        days: [{ opensAt: startsAt.toISOString(), closesAt: endsAt.toISOString() }],
+        ...values,
+        startsAt,
+        endsAt,
+      });
+      return id;
+    },
+    addBooth: async (showId, sellerId, values) => {
+      const id = randomUUID();
+      const status = values?.status ?? 'claimed';
+      const showAgrees = status !== 'claimed';
+      await db.insert(booths).values({ id, showId, sellerId, showAgrees, ...values, status });
+      return id;
+    },
+    datesOf: async (showId) => {
+      const response = await app.inject({ method: 'GET', url: `/v1/shows/${showId}` });
+      return response.json<{ days: { date: string }[] }>().days.map((day) => day.date);
     },
     close: async () => {
       await app.close();

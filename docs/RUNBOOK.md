@@ -50,6 +50,25 @@ An admin sends a CSV file to `POST /v1/admin/cards/import?source=<name of the li
 
 The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog. Look at `joined` too: rows that became one card with several players.
 
+The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such as "Auto" and "RC" work too. The list wins: it also changes cards that are in the catalog already, from a seller or from an older list (`confirmed` and `updated`). An empty cell changes nothing. So a list can be sent again after someone has added these columns.
+
+- Yes for an autograph means that the maker sells it as signed by hand: on the card, on a sticker or as a cut. Printed signatures ("Facsimile") are a no.
+- Yes for a rookie card means that the maker marks it so, also on parallels and inserts. First Bowman cards are not rookie cards.
+- Where a card has several players in rows of their own, one yes is enough. A no counts only when all of its rows say no.
+- The warnings `maybe_autograph` and `maybe_rookie` name rows where only the name of the insert, variation or parallel sounds like one. Nothing is set for them. Look them up and fill in the column.
+
+## Shows
+
+- **Add a show:** an admin calls `POST /v1/shows` with its time zone and local hours. `organizerHandle` names someone who can run this show and no other.
+- **A country changes its rules for the clock:** save the future shows there again with `PATCH /v1/shows/<id>` and the same days. The stored moments come from the old rules.
+- **Two sellers say that they have the same table:** the roster of the show marks both. The organizer confirms one.
+
+## Search
+
+- **An item does not show in the search, but it should:** compare it with `app.listings`. A trigger writes that table with each change of the item. To write a listing again: `delete from app.listings where item_id = '<item id>'`, then take the item down and publish it again.
+- **A local database from before M3** has cards without search words, and `npm run db:migrate` refuses it. Start over as below.
+- **After a change of the rules for words** (`packages/domain/src/search-words.ts`), a migration has to write the words of all cards and boxes again.
+
 ## Accounts
 
 - **Make someone an admin:** they sign up first. Then a person runs this on the database. There is no other way on purpose.
@@ -78,6 +97,10 @@ Run `npm run db:migrate` before starting the new version. On production a person
 ## Stop
 
 Both services finish their work on SIGTERM and exit within 8 seconds. Give them at least 10 before killing them.
+
+## Made-up data locally
+
+`npm run db:seed` adds sellers, cards, items, shows and booths to the local database, for someone who wants to look at something. It takes a few seconds. It refuses a database that is not on this computer, and one that has items already. Nothing has a photo, and nobody can sign in as one of these sellers.
 
 ## Start over locally
 

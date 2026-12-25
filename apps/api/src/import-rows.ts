@@ -32,6 +32,9 @@ export const COLUMNS = {
   variation: ['Variation', 'Variant'],
   parallel: ['Parallel', 'Parallel/Variety', 'Color', 'Refractor'],
   makerCode: ['Maker Code', 'CMP Code', 'CMP'],
+  autograph: ['Autograph', 'Auto', 'Autographed'],
+  rookie: ['Rookie', 'RC', 'Rookie Card'],
+  flags: ['Flags'], // of CollX, such as "RC, SN999"
   serial: ['Serial', 'Serial Number', 'Serial No', 'Numbered'],
   printRun: ['Print Run', 'Numbered To'],
   grader: ['Grader', 'Grading Company', 'Grading Co', 'Professional Grader', 'Graded By'],
@@ -79,6 +82,8 @@ export const WARNINGS = [
   'looks_like_a_date',
   'zero_restored',
   'maybe_graded',
+  'maybe_autograph',
+  'maybe_rookie',
   'known_by_another_name',
   'id_of_another_card',
   'id_of_another_box',
@@ -90,6 +95,7 @@ export interface Warning {
   /** What the row becomes, where that is not what is written in it. */
   known?: string;
 }
+type Warn = (column: Column, issue: Warning['issue']) => void;
 
 /** What is wrong with the rows of a file, and what may be. */
 export class Report {
@@ -141,8 +147,7 @@ export function readRow(
   report: Report,
 ): Reading | undefined {
   const found: Problem[] = [];
-  const warn = (column: Column, issue: Warning['issue']) =>
-    report.warnings.push({ row, column, issue });
+  const warn: Warn = (column, issue) => report.warnings.push({ row, column, issue });
   for (const [column, text] of Object.entries(cells)) {
     // The first check, because the patterns after it take very long on a long run of spaces.
     if (text.length > LONGEST_CELL) found.push({ path: `/${column}`, issue: 'too_big' });
@@ -169,12 +174,12 @@ export function readRow(
     warn('cardNumber', 'looks_like_a_date');
   }
   const input = {
-    ...readProduct({ ...cells, ...(upc && { upc }) }, defaultSport, found),
+    ...readProduct({ ...cells, ...(upc && { upc }) }, defaultSport, found, warn),
     slab: readSlab(cells, found, () => warn('condition', 'maybe_graded')),
     serial: cells.serial ?? readPrintRun(cells.printRun),
     priceCents: readAmount('price'),
     costCents: readAmount('cost'),
-    ships: readYesOrNo(cells.ships),
+    ships: readYesOrNo(cells.ships ?? 'yes'),
     quantity: cells.quantity === undefined ? 1 : Number(cells.quantity),
   };
   const parsed = rowSchema.safeParse(input);
@@ -212,14 +217,13 @@ export function readRow(
 /** The card that a row describes next to an id, if it describes one. */
 function readTypedCard(cells: Cells, defaultSport: Sport | undefined): CleanCard | undefined {
   const { cardId: _cardId, ...others } = cells;
-  const product = readProduct(others, defaultSport, []);
+  const product = readProduct(others, defaultSport, [], () => {});
   const parsed = cardInputSchema.safeParse('card' in product ? product.card : undefined);
   return parsed.success ? cleanCard(parsed.data, '', []) : undefined;
 }
 
-/** The columns that describe a card. A checklist has no others. */
+/** The columns that say which card it is. */
 const CARD_COLUMNS = [
-  'sport',
   'brand',
   'year',
   'set',
@@ -230,22 +234,23 @@ const CARD_COLUMNS = [
   'parallel',
   'makerCode',
 ] as const satisfies Column[];
+const CHECKLIST_COLUMNS = ['sport', ...CARD_COLUMNS, 'autograph', 'rookie', 'flags'] as const;
 export const onlyCard = (cells: Cells): Cells =>
   Object.fromEntries(
-    CARD_COLUMNS.flatMap((column) => (cells[column] ? [[column, cells[column]]] : [])),
+    CHECKLIST_COLUMNS.flatMap((column) => (cells[column] ? [[column, cells[column]]] : [])),
   );
 
 /** Columns that hold the name of something. In some lists they only say whether there is one. */
 const NAMING_COLUMNS = ['insert', 'variation', 'parallel'] as const satisfies Column[];
 
-function readProduct(cells: Cells, defaultSport: Sport | undefined, found: Problem[]) {
+function readProduct(cells: Cells, defaultSport: Sport | undefined, found: Problem[], warn: Warn) {
   // The answer to a question about the catalog, so it counts instead of what is typed in the row.
   if (cells.cardId !== undefined) return { cardId: cells.cardId };
   if (cells.sealedProductId !== undefined) return { sealedProductId: cells.sealedProductId };
 
   const has = (columns: readonly Column[]) => columns.some((column) => cells[column] !== undefined);
   const isSealed = has(['upc', 'product', 'boxType']);
-  const isCard = has(isSealed ? ['player', 'cardNumber'] : CARD_COLUMNS.slice(1));
+  const isCard = has(isSealed ? ['player', 'cardNumber'] : CARD_COLUMNS);
   for (const column of NAMING_COLUMNS) {
     const text = unlessNone(cells[column]);
     if (text === undefined) continue;
@@ -269,6 +274,8 @@ function readProduct(cells: Cells, defaultSport: Sport | undefined, found: Probl
         parallel: unlessNone(cells.parallel),
         player: cells.player,
         makerCode: cells.makerCode,
+        isAutograph: readFlag(cells, 'autograph', found, warn),
+        isRookie: readFlag(cells, 'rookie', found, warn),
       },
     }),
     ...(isSealed && {
@@ -280,6 +287,37 @@ function readProduct(cells: Cells, defaultSport: Sport | undefined, found: Probl
       },
     }),
   };
+}
+
+const FLAG_WORDS = {
+  autograph: { mark: 'AU', name: /\b(?:autos?|autograph(?:s|ed)?|signatures?|signed)\b/i },
+  rookie: { mark: 'RC', name: /\b(?:rookies?|rc)\b/i },
+} as const;
+
+/**
+ * Whether the row says that the card is an autograph or a rookie card. A name does not: the signature on
+ * "Facsimile Autographs" is printed, and "Super Rookies" can show old players. So a name only warns.
+ */
+function readFlag(
+  cells: Cells,
+  column: keyof typeof FLAG_WORDS,
+  found: Problem[],
+  warn: Warn,
+): unknown {
+  const { mark, name } = FLAG_WORDS[column];
+  const isMark = (text: string) => text.toUpperCase() === mark;
+  const text = cells[column];
+  // Without the mark the card can still be one: Flags only lists what the program knows.
+  const isFlagged = cells.flags?.split(/[\s,;]+/).some(isMark) ?? false;
+  if (text === undefined) {
+    if (isFlagged) return true;
+    const named = NAMING_COLUMNS.find((one) => name.test(cells[one] ?? ''));
+    if (named !== undefined) warn(named, `maybe_${column}`);
+    return undefined;
+  }
+  const said = isMark(text) ? true : readYesOrNo(text);
+  if (said === false && isFlagged) found.push({ path: `/${column}`, issue: 'contradicts_flags' });
+  return said;
 }
 
 const unlessNone = (text: string | undefined) =>
@@ -311,8 +349,8 @@ function readBoxName({ set, product }: Cells): string | undefined {
   return product.toLowerCase().includes(set.toLowerCase()) ? product : `${set} ${product}`;
 }
 
-function readYesOrNo(text: string | undefined): unknown {
-  if (text === undefined || /^(?:yes|y|true|1)$/i.test(text)) return true;
+function readYesOrNo(text: string): unknown {
+  if (/^(?:yes|y|true|1)$/i.test(text)) return true;
   return /^(?:no|n|false|0)$/i.test(text) ? false : text;
 }
 

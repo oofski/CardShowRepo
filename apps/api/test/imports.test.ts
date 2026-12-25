@@ -274,6 +274,8 @@ describe('importing an inventory', () => {
     ['a serial number as card number', '#', '12/99', '/cardNumber looks_like_a_serial'],
     ['only that there is a parallel', 'Refractor', 'Yes', '/parallel needs_a_name'],
     ['a very long cell', 'Condition', 'x'.repeat(201), '/condition too_big'],
+    ['a word that is not yes or no', 'Autograph', 'maybe', '/card/isAutograph invalid_type'],
+    ['a year in the column for rookies', 'Rookie', '2001', '/card/isRookie invalid_type'],
   ])('refuses %s', async (_, column, cell, problem) => {
     const { owner } = await addSeller();
     const file = `Sport,Brand,Year,Set,Player,Qty,${column}\nGolf,Upper Deck,2001,Golf,A,2,${cell}`;
@@ -289,6 +291,15 @@ describe('importing an inventory', () => {
     ['Shipping', '0', { ships: true }], // what shipping costs, not whether
     ['Print Run', 'SN350', { serial: '/350' }],
     ['Card #', '150.0', { card: { cardNumber: '150' } }],
+    ['Card #', 'WSCA-RC', { card: { isAutograph: null, isRookie: null } }], // Roger Clemens
+    ['Autograph', 'Yes', { card: { isAutograph: true, isRookie: null } }],
+    ['Auto', 'AU', { card: { isAutograph: true, isRookie: null } }],
+    ['C:Autographed', 'No', { card: { isAutograph: false, isRookie: null } }], // eBay
+    ['Rookie', 'n', { card: { isAutograph: null, isRookie: false } }],
+    ['RC', 'rc', { card: { isAutograph: null, isRookie: true } }],
+    ['flags', '"RC, SN999"', { card: { isAutograph: null, isRookie: true } }], // CollX
+    ['flags', '"AU,RC"', { card: { isAutograph: true, isRookie: true } }],
+    ['flags', '"MEM, SN25, AUX, X-RC"', { card: { isAutograph: null, isRookie: null } }],
   ])('understands %s %s', async (column, cell, expected) => {
     const { owner } = await addSeller();
     const file = `Sport,Brand,Year,Set,Player,${column}\nGolf,Upper Deck,2001,Golf,A,${cell}`;
@@ -315,6 +326,97 @@ describe('importing an inventory', () => {
         .json<{ items: { slab: { grade: string } | null }[] }>()
         .items.map((item) => item.slab?.grade),
     ).toEqual(['10', '10', null, undefined, undefined]);
+  });
+
+  it('names two columns that contradict each other, and imports nothing', async () => {
+    const { owner, sellerId } = await addSeller();
+    const file = [
+      'Sport,Brand,Year,Set,Card #,Player,Autograph,Rookie,Flags',
+      'Golf,Upper Deck,2001,Flags,1,A,yes,yes,"RC, AU"',
+      'Golf,Upper Deck,2001,Flags,2,B,no,,AU',
+      'Golf,Upper Deck,2001,Flags,3,C,no,no,RC',
+      'Golf,Upper Deck,2001,Flags,4,D,no,no,SN99', // nothing in Flags means "no"
+    ].join('\n');
+    expect(errorOf(await sendItems(owner, file))).toEqual([
+      'invalid_rows',
+      '/rows/3/autograph contradicts_flags',
+      '/rows/4/rookie contradicts_flags',
+    ]);
+    expect(await countItems(sellerId)).toBe(0);
+    expect(await api.db.$count(cards, eq(cards.setName, 'Flags'))).toBe(0);
+  });
+
+  it('takes what one of several rows says about a card, but not yes and no', async () => {
+    const { owner } = await addSeller();
+    const header = 'Sport,Brand,Year,Set,Card #,Player,Autograph,Rookie';
+    const row = (flags: string) => `Golf,Upper Deck,2001,Several,1,A,${flags}`;
+    const refused = await sendItems(owner, [header, row(','), row('yes,'), row('no,')].join('\n'));
+    expect(errorOf(refused)).toEqual(['invalid_rows', '/rows/4/card/isAutograph contradicts_row']);
+    expect(refused.body).toContain('yes (same card as row 2)');
+    const file = [header, row(','), row('yes,'), row(',no'), row(',')].join('\n');
+    expect((await sendItems(owner, file)).statusCode).toBe(200);
+    const list = await api.call(owner, 'GET', '/v1/items');
+    const card = { isAutograph: true, isRookie: false };
+    expect(list.json()).toMatchObject({ items: [{ card }, { card }, { card }, { card }] });
+  });
+
+  it('only warns when a name sounds like an autograph or a rookie card', async () => {
+    const { owner } = await addSeller();
+    const file = [
+      'Sport,Brand,Year,Set,Card #,Player,Insert,Variation,Parallel,Autograph,Rookie',
+      'Golf,Upper Deck,2001,Names,1,A,Facsimile Autographs,,,,',
+      'Golf,Upper Deck,2001,Names,2,A,Super Rookies,,Gold Signature,,',
+      'Golf,Upper Deck,2001,Names,CO26-RC,A,AutoFocus,Fanatics Authentics,,,',
+      'Golf,Upper Deck,2001,Names,4,A,Rookie Autos,,,yes,no',
+      'Golf,Upper Deck,2001,Names,5,A,Rookie Autos,,,,yes',
+    ].join('\n');
+    const maybe = (row: number, column: string, issue: string) => ({ row, column, issue });
+    expect((await sendItems(owner, file)).json()).toMatchObject({
+      imported: 5,
+      warnings: [
+        maybe(2, 'insert', 'maybe_autograph'),
+        maybe(3, 'parallel', 'maybe_autograph'),
+        maybe(3, 'insert', 'maybe_rookie'),
+        maybe(6, 'insert', 'maybe_autograph'),
+      ],
+    });
+    const list = await api.call(owner, 'GET', '/v1/items');
+    const { items: found } = list.json<{
+      items: { card: { isAutograph: boolean | null; isRookie: boolean | null } }[];
+    }>();
+    expect(found.map(({ card }) => [card.isAutograph, card.isRookie])).toEqual([
+      [null, null],
+      [null, null],
+      [null, null],
+      [true, false],
+      [null, true],
+    ]);
+  });
+
+  it('does not take a slab for a card because a column says that it is no autograph', async () => {
+    const { owner } = await addSeller();
+    const file = 'Grader,Cert,Autograph,Rookie\nPSA,84512277,no,no';
+    expect((await sendItems(owner, file)).statusCode).toBe(200);
+    const list = await api.call(owner, 'GET', '/v1/items');
+    expect(list.json()).toMatchObject({ items: [{ card: null }] });
+  });
+
+  it('does not change what the catalog or the seller has already', async () => {
+    const [{ owner }, other] = [await addSeller(), await addSeller()];
+    const file = (flags: string) =>
+      `Sport,Brand,Year,Set,Card #,Player,Autograph,Rookie\nGolf,Topps,2001,Kept,1,A,${flags}`;
+    await sendItems(owner, file('yes,'));
+    const list = async (who: Person) =>
+      (await api.call(who, 'GET', '/v1/items')).json<{
+        items: { id: string; card: object }[];
+      }>().items;
+    const card = { isAutograph: true, isRookie: null };
+    const [item] = await list(owner);
+    await api.call(owner, 'PATCH', `/v1/items/${item?.id}`, { version: 1, visibility: 'teaser' });
+    for (const who of [owner, other.owner]) {
+      expect((await sendItems(who, file('no,yes'))).json()).toMatchObject({ warnings: [] });
+      for (const one of await list(who)) expect(one.card).toMatchObject(card);
+    }
   });
 
   it('warns when the id in a row is that of another card', async () => {
@@ -564,6 +666,136 @@ describe('importing a checklist', () => {
       `${HEAD}\nTennis,Topps,2003,NetPro,,2,Roger Federer`,
     );
     expect(other.statusCode).toBe(200);
+  });
+
+  describe('that says which cards are autographs and rookie cards', () => {
+    const FLAGGED = 'Sport,Brand,Year,Set,Card #,Player,Auto,Rookie';
+    const list = (setName: string, ...rows: string[]) =>
+      [FLAGGED, ...rows.map((row) => `Boxing,Topps,2024,${setName},${row}`)].join('\n');
+    const flagsIn = async (setName: string) => {
+      const rows = await api.db
+        .select()
+        .from(cards)
+        .where(eq(cards.setName, setName))
+        .orderBy(cards.cardNumber);
+      return rows.map((card) => [card.cardNumber, card.isAutograph, card.isRookie]);
+    };
+
+    it('changes the cards that the catalog has, but not where a cell is empty', async () => {
+      const first = list('Lists', '1,A,yes,no', '2,B,,', '3,C,no,yes');
+      expect((await importCards(first)).json()).toMatchObject({ added: 3, updated: 0 });
+      expect(await flagsIn('Lists')).toEqual([
+        ['1', true, false],
+        ['2', null, null],
+        ['3', false, true],
+      ]);
+      const second = list('Lists', '1,A,,yes', '2,B,no,yes', '3,C,,', '4,D,yes,');
+      expect((await importCards(second)).json()).toMatchObject({ added: 1, updated: 2 });
+      const expected = [
+        ['1', true, true],
+        ['2', false, true],
+        ['3', false, true],
+        ['4', true, null],
+      ];
+      expect(await flagsIn('Lists')).toEqual(expected);
+      expect((await importCards(second)).json()).toMatchObject({ added: 0, updated: 0 });
+      // With another player under a number, a person has to look first.
+      const strange = await importCards(list('Lists', '1,Somebody Else,no,no'));
+      expect(strange.json()).toMatchObject({ updated: 0, conflicts: [{ row: 2 }] });
+      expect(await flagsIn('Lists')).toEqual(expected);
+    });
+
+    it('gives each card its own values when a list changes many', async () => {
+      const names = ['1,A', '2,B', '3,C', '4,D', '5,E', '6,F'];
+      await importCards(list('Many', ...names.map((name) => `${name},,`)));
+      const says = ['yes,yes', 'yes,no', 'yes,', 'no,yes', ',yes', 'yes,no'];
+      const second = list('Many', ...names.map((name, index) => `${name},${says[index]}`));
+      expect((await importCards(second)).json()).toMatchObject({ added: 0, updated: 6 });
+      expect(await flagsIn('Many')).toEqual([
+        ['1', true, true],
+        ['2', true, false],
+        ['3', true, null],
+        ['4', false, true],
+        ['5', null, true],
+        ['6', true, false],
+      ]);
+    });
+
+    it('reads the column Flags too', async () => {
+      const file = `${HEAD},Flags\nBoxing,Topps,2024,Marks,,1,A,"RC, AU"\nBoxing,Topps,2024,Marks,,2,B,SN99`;
+      expect((await importCards(file)).json()).toMatchObject({ added: 2, ignoredColumns: [] });
+      expect(await flagsIn('Marks')).toEqual([
+        ['1', true, true],
+        ['2', null, null],
+      ]);
+    });
+
+    it('wins over what a seller typed in, but not where a cell is empty', async () => {
+      const { owner } = await addSeller();
+      await sendItems(owner, list('Typed', '1,A,yes,yes', '2,B,yes,no'));
+      const own = await api.call(owner, 'GET', '/v1/items');
+      const items_ = own.json<{ items: { id: string }[] }>().items;
+      const itemIds = items_.map((item) => item.id);
+      await api.call(owner, 'POST', '/v1/items/bulk', { itemIds, visibility: 'teaser' });
+      const response = await importCards(list('Typed', '1,A,no,', '2,B,,yes'));
+      expect(response.json()).toMatchObject({ added: 0, confirmed: 2, updated: 0 });
+      const expected = [
+        ['1', false, true],
+        ['2', true, true],
+      ];
+      expect(await flagsIn('Typed')).toEqual(expected);
+      // From now on it is not theirs to correct.
+      const card = { sport: 'boxing', brand: 'Topps', year: '2024', setName: 'Typed' };
+      const late = await api.call(owner, 'PATCH', `/v1/items/${itemIds[0]}`, {
+        version: 2,
+        card: { ...card, cardNumber: '1', player: 'A', isAutograph: true, isRookie: null },
+      });
+      expect(late.statusCode).toBe(200);
+      expect(await flagsIn('Typed')).toEqual(expected);
+    });
+
+    it('takes a card with several players for a rookie card when one of them is one', async () => {
+      const file = list('Duals', '1,A,yes,no', '1,B,yes,yes', '1,A,yes,no', '2,C,,', '2,D,,yes');
+      expect((await importCards(file)).json()).toMatchObject({ added: 2 });
+      expect(await flagsIn('Duals')).toEqual([
+        ['1', true, true],
+        ['2', null, true],
+      ]);
+      const twice = await importCards(list('Twice', '1,A,yes,', '1,A,no,'));
+      expect(errorOf(twice)).toEqual(['invalid_rows', '/rows/3/card/isAutograph contradicts_row']);
+    });
+
+    it('takes a card with several players for a "no" only when every row says so', async () => {
+      const partly = ['1,A,no,', '1,B,,no', '2,C,,no', '2,D,no,', '3,E,no,no', '3,F,no,no'];
+      await importCards(list('Partly', ...partly));
+      expect(await flagsIn('Partly')).toEqual([
+        ['1', null, null],
+        ['2', null, null],
+        ['3', false, false],
+      ]);
+      await importCards(list('Partly', '1,A / B,yes,yes', '2,C / D,yes,yes'));
+      expect((await importCards(list('Partly', ...partly))).json()).toMatchObject({ updated: 0 });
+      expect(await flagsIn('Partly')).toEqual([
+        ['1', true, true],
+        ['2', true, true],
+        ['3', false, false],
+      ]);
+    });
+
+    it('changes nothing when it is refused or only tried', async () => {
+      await importCards(list('Safe', '1,A,,no'));
+      const wrong = await importCards(list('Safe', '1,A,yes,yes', '2,B,perhaps,'));
+      expect(errorOf(wrong)).toEqual(['invalid_rows', '/rows/3/card/isAutograph invalid_type']);
+      const admin = await api.addPerson({}, { isAdmin: true });
+      const tried = await api.call(
+        admin,
+        'POST',
+        '/v1/admin/cards/import?source=Test&dryRun=true',
+        list('Safe', '1,A,yes,yes'),
+      );
+      expect(tried.json()).toMatchObject({ updated: 1 });
+      expect(await flagsIn('Safe')).toEqual([['1', null, false]]);
+    });
   });
 
   it('cannot be passed off as typed in by a seller', async () => {

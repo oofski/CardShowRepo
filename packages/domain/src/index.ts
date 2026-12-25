@@ -10,6 +10,7 @@ export {
   ownedSellerId,
   type SellerRole,
 } from './access.ts';
+export { BOOTH_STATES, boothAfter, type BoothEvent, type BoothState } from './booths.ts';
 export {
   type CardIdentity,
   cardIdentityKey,
@@ -49,6 +50,18 @@ export {
   type SlabNumber,
 } from './slab-numbers.ts';
 export { BOX_TYPES, type BoxType, cleanUpc, printedUpc } from './sealed.ts';
+export { closeWords, correctSearch } from './correct-search.ts';
+export { type Need, readSearch, type Search, toBetterTsQuery, toTsQuery } from './read-search.ts';
+export {
+  boxWords,
+  type CardFacts,
+  cardWords,
+  type Copy,
+  copyWords,
+  countExtraWords,
+  factWords,
+  type SearchableBox,
+} from './search-words.ts';
 export {
   certPage,
   cleanCertNumber,
@@ -71,6 +84,21 @@ export {
   type Visibility,
   visibilityDenial,
 } from './inventory.ts';
+export {
+  cleanTimeZone,
+  localDay,
+  readShowDays,
+  type ShowDay,
+  type ShowDayProblem,
+  type ShowHours,
+} from './show-times.ts';
+export {
+  cleanTableNumber,
+  compareTables,
+  type Tables,
+  tablesClash,
+  tablesIn,
+} from './table-numbers.ts';
 export {
   type VerificationFacts,
   type VerificationLevel,

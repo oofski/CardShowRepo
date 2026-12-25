@@ -1,14 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { businessConfig } from '@app/config';
-import { items } from '@app/db';
+import { items, shows, users } from '@app/db';
 import { createSupabaseAuth } from '@app/providers';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { fastify } from 'fastify';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { requireAccess } from '../src/access.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -28,10 +28,14 @@ interface Scene {
   inviteId: string;
   /** A private item of the seller. */
   itemId: string;
+  showId: string;
+  /** Runs that show and no other. */
+  organizer: Person;
 }
 
 async function createScene(): Promise<Scene> {
-  const [owner, staff, bystander] = await Promise.all([
+  const [owner, staff, bystander, organizer] = await Promise.all([
+    api.addPerson(),
     api.addPerson(),
     api.addPerson(),
     api.addPerson(),
@@ -40,7 +44,8 @@ async function createScene(): Promise<Scene> {
   await api.addStaff(sellerId, staff);
   const inviteId = await api.addInvite(sellerId, 'somebody@example.com');
   const itemId = await api.addItem(sellerId);
-  return { sellerId, owner, staff, bystander, inviteId, itemId };
+  const showId = await api.addShow({ organizerUserId: organizer.id });
+  return { sellerId, owner, staff, bystander, inviteId, itemId, showId, organizer };
 }
 
 type Caller = Person | ReturnType<TestApi['auth']['addUser']> | undefined;
@@ -73,6 +78,20 @@ const ROLES = {
     await api.addSeller(person, SELLER_PLAN);
     return person;
   },
+  organizer: async (scene: Scene): Promise<Caller> => scene.organizer,
+  otherOrganizer: async (): Promise<Caller> => {
+    const person = await api.addPerson();
+    await api.addShow({ organizerUserId: person.id });
+    return person;
+  },
+  suspendedOrganizer: async (scene: Scene): Promise<Caller> => {
+    const person = await api.addPerson({}, SUSPENDED);
+    await api.db
+      .update(shows)
+      .set({ organizerUserId: person.id })
+      .where(eq(shows.id, scene.showId));
+    return person;
+  },
   admin: (): Promise<Caller> => api.addPerson({}, { isAdmin: true }),
   suspendedUser: (): Promise<Caller> => api.addPerson({}, SUSPENDED),
   suspendedOwner: async (): Promise<Caller> => {
@@ -94,9 +113,10 @@ const LOCKED_OUT = {
   anonymous: '401 sign_in_required',
   suspendedUser: '403 account_suspended',
   suspendedOwner: '403 account_suspended',
+  suspendedOrganizer: '403 account_suspended',
   suspendedAdmin: '403 account_suspended',
 };
-const accounts = (status: number): Expected => ({
+const accounts = (status: number | string): Expected => ({
   ...everyone(status),
   ...LOCKED_OUT,
   newcomer: '403 account_required',
@@ -138,6 +158,13 @@ const theseMembers = (status: number): Expected => ({
   ownerAndStaff: status, // they are staff there
 });
 
+/** For something that only those who run the show in the scene may do. */
+const theShow = (status: number): Expected => ({
+  ...accounts('404 not_found'),
+  organizer: status,
+  admin: status,
+});
+
 interface Route {
   expected: Expected;
   body?: Record<string, unknown> | string;
@@ -145,12 +172,21 @@ interface Route {
   params?: (scene: Scene, caller: Caller) => Promise<Record<string, string>>;
 }
 
+/** The show of the scene is on one of these. */
+const NEXT_DATES = Array.from({ length: 10 }, (_, day) =>
+  new Date(Date.now() + day * DAY).toISOString().slice(0, 10),
+);
 const CSV = 'Sport,Brand,Year,Set,Player\nGolf,Upper Deck,2001,Golf,Tiger Woods';
 async function makeSlab(itemId: string): Promise<void> {
   const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
   await api.db.update(items).set(slab).where(eq(items.id, itemId));
 }
 const item = async (scene: Scene) => ({ itemId: scene.itemId });
+const show = async (scene: Scene) => ({ showId: scene.showId });
+const booth = async ({ showId, sellerId }: Scene) => ({
+  showId,
+  boothId: await api.addBooth(showId, sellerId, { tableNumber: '214' }),
+});
 
 /** Every route of the API. A new one fails the first test until it has a row here. */
 const ROUTES: Record<string, Route> = {
@@ -198,6 +234,14 @@ const ROUTES: Record<string, Route> = {
   'GET /v1/cards': { expected: everyone(200) },
   'GET /v1/cards/{cardId}': {
     params: async () => ({ cardId: await api.addCard() }),
+    expected: everyone(200),
+  },
+
+  'GET /v1/listings': { expected: everyone(200) },
+  'GET /v1/listings/{itemId}': {
+    params: async (scene) => ({
+      itemId: await api.addItem(scene.sellerId, { visibility: 'live' }),
+    }),
     expected: everyone(200),
   },
 
@@ -279,6 +323,71 @@ const ROUTES: Record<string, Route> = {
   'POST /v1/items/import': { body: CSV, expected: members(200) },
   'POST /v1/admin/cards/import': { body: CSV, query: '?source=List', expected: admins(200) },
 
+  'GET /v1/shows': { expected: everyone(200) },
+  'GET /v1/shows/{showId}': { params: show, expected: everyone(200) },
+  'GET /v1/shows/{showId}/booths': { params: show, expected: everyone(200) },
+  'GET /v1/booths/{boothId}': { params: booth, expected: everyone(200) },
+
+  'GET /v1/seller/booths': { expected: members(200) },
+  'POST /v1/shows/{showId}/booths': {
+    params: show,
+    body: { tableNumber: '214', dates: NEXT_DATES },
+    expected: members(201),
+  },
+  'PATCH /v1/booths/{boothId}': {
+    params: booth,
+    body: { tableNumber: '215' },
+    expected: theseMembers(200),
+  },
+  'POST /v1/booths/{boothId}/accept': {
+    params: async ({ showId, sellerId }) => ({
+      boothId: await api.addBooth(showId, sellerId, { status: 'invited' }),
+    }),
+    body: { dates: NEXT_DATES },
+    expected: theseMembers(200),
+  },
+  'DELETE /v1/booths/{boothId}': { params: booth, expected: theseMembers(204) },
+
+  'POST /v1/shows': {
+    body: {
+      name: 'New Show',
+      venue: 'Hall',
+      city: 'Dallas',
+      region: 'TX',
+      timeZone: 'America/Chicago',
+      days: [{ date: '2099-01-10', opens: '09:00', closes: '17:00' }],
+    },
+    expected: admins(201),
+  },
+  'PATCH /v1/shows/{showId}': {
+    params: show,
+    body: { version: 1, name: 'New name' },
+    expected: theShow(200),
+  },
+  'GET /v1/shows/{showId}/roster': { params: show, expected: theShow(200) },
+  'POST /v1/shows/{showId}/invitations': {
+    params: async (scene) => {
+      await api.addSeller(scene.bystander);
+      // The body is the same for everyone, so the invited seller has a handle that is known before.
+      await api.db
+        .update(users)
+        .set({ handle: `old_${scene.bystander.handle.slice(-12)}` })
+        .where(eq(users.handle, 'invited_seller'));
+      await api.db
+        .update(users)
+        .set({ handle: 'invited_seller' })
+        .where(eq(users.id, scene.bystander.id));
+      return { showId: scene.showId };
+    },
+    body: { sellerHandle: 'invited_seller' },
+    expected: theShow(201),
+  },
+  'PATCH /v1/shows/{showId}/booths/{boothId}': {
+    params: booth,
+    body: { decision: 'confirm' },
+    expected: theShow(200),
+  },
+
   'GET /v1/admin/users/{handle}': {
     params: async (scene) => ({ handle: scene.bystander.handle }),
     expected: admins(200),
@@ -294,16 +403,16 @@ function codeOf(response: Awaited<ReturnType<TestApi['call']>>): string {
   return response.json<{ error: { code: string } }>().error.code;
 }
 
-/** All rows of all our tables, to see whether a refused request changed any. */
+/** A sum over all rows of all our tables, to see whether a refused request changed any. */
 async function contents(): Promise<unknown> {
-  const tables = await api.database.query(
-    `select table_name from information_schema.tables where table_schema = 'app' order by 1`,
+  const tables = await api.db.execute<{ name: string }>(
+    sql`select table_name as name from information_schema.tables where table_schema = 'app' order by 1`,
   );
-  const names = tables.map((row) => String(row['table_name']));
-  const parts = names.map(
-    (name) => `(select coalesce(json_agg(t order by t.id), '[]') from app.${name} t) as ${name}`,
+  const parts = tables.rows.map(
+    ({ name }) =>
+      `(select md5(string_agg(t::text, '|' order by t::text)) from app.${name} t) as ${name}`,
   );
-  return api.database.query(`select ${parts.join(', ')}`);
+  return (await api.db.execute(sql.raw(`select ${parts.join(', ')}`))).rows;
 }
 
 /** Reads the tree that Fastify prints. It also has routes that are hidden from the documentation. */

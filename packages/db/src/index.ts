@@ -9,16 +9,20 @@ export {
 } from './pool.ts';
 export {
   auditLog,
+  booths,
   cards,
   certLookups,
   graderCalls,
   itemImports,
   itemPhotos,
   items,
+  listings,
+  publicBooths,
   sealedProducts,
   sellerAccounts,
   sellerInvites,
   sellerMembers,
+  shows,
   users,
 } from './schema/index.ts';
 export {

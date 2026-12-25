@@ -3,3 +3,5 @@ export { auditLog, sellerAccounts, sellerInvites, sellerMembers, users } from '.
 export { appSchema } from './app-schema.ts';
 export { cards, sealedProducts } from './catalog.ts';
 export { certLookups, graderCalls, itemImports, itemPhotos, items } from './inventory.ts';
+export { listings } from './listings.ts';
+export { booths, publicBooths, shows } from './shows.ts';

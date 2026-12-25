@@ -19,15 +19,18 @@ import { loadAccount } from './accounts.ts';
 import { handleErrors, type ReportError, sendError } from './errors.ts';
 import { RequestLog } from './request-log.ts';
 import { adminRoutes } from './routes/admin.ts';
+import { boothRoutes } from './routes/booths.ts';
 import { cardRoutes } from './routes/cards.ts';
 import { healthRoutes } from './routes/health.ts';
 import { importRoutes } from './routes/imports.ts';
 import { inviteRoutes } from './routes/invites.ts';
 import { itemRoutes } from './routes/items.ts';
+import { listingRoutes } from './routes/listings.ts';
 import { meRoutes } from './routes/me.ts';
 import { photoRoutes } from './routes/photos.ts';
 import { scanRoutes } from './routes/scan.ts';
 import { sellerRoutes } from './routes/seller.ts';
+import { showRoutes } from './routes/shows.ts';
 
 export interface AppDependencies {
   logger: FastifyBaseLogger;
@@ -103,10 +106,13 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(sellerRoutes, { pool, payouts });
   await app.register(inviteRoutes, { pool, auth });
   await app.register(cardRoutes, { pool });
+  await app.register(listingRoutes, photos);
   await app.register(itemRoutes, photos);
   await app.register(photoRoutes, photos);
   await app.register(importRoutes, { pool });
   await app.register(scanRoutes, { pool });
+  await app.register(showRoutes, { pool });
+  await app.register(boothRoutes, { pool });
   await app.register(adminRoutes, { pool });
 }
 

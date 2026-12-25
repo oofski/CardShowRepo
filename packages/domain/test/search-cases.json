@@ -1,0 +1,764 @@
+[
+  {
+    "query": "ohtani",
+    "mustFind": [
+      "ohtani-update-us1",
+      "ohtani-update-us285-psa10",
+      "ohtani-chrome-refractor-bgs95",
+      "ohtani-2023-chrome-auto"
+    ],
+    "mustNotFind": ["judge-refractor-gold"],
+    "why": "A family name alone is the most common search"
+  },
+  {
+    "query": "shoh",
+    "mustFind": [
+      "ohtani-update-us1",
+      "ohtani-update-us285-psa10",
+      "ohtani-chrome-refractor-bgs95",
+      "ohtani-2023-chrome-auto"
+    ],
+    "mustNotFind": ["judge-refractor-gold"],
+    "why": "The last word may still be unfinished while someone types"
+  },
+  {
+    "query": "Ohtani, Shohei",
+    "mustFind": [
+      "ohtani-update-us1",
+      "ohtani-update-us285-psa10",
+      "ohtani-chrome-refractor-bgs95",
+      "ohtani-2023-chrome-auto"
+    ],
+    "mustNotFind": ["judge-refractor-gold"],
+    "why": "Lists write the family name first"
+  },
+  {
+    "query": "acuna",
+    "mustFind": ["acuna-heritage-175-psa9", "acuna-update-us175"],
+    "mustNotFind": ["ohtani-update-us1"],
+    "why": "Nobody types the ñ"
+  },
+  {
+    "query": "Acuña",
+    "mustFind": ["acuna-heritage-175-psa9", "acuna-update-us175"],
+    "mustNotFind": ["ohtani-update-us1"],
+    "why": "And whoever does must find the same"
+  },
+  {
+    "query": "luka doncic",
+    "mustFind": ["luka-prizm-bgs95"],
+    "mustNotFind": ["jokic-prizm-335"],
+    "why": "č and ć"
+  },
+  {
+    "query": "cj stroud",
+    "mustFind": ["stroud-ticket-auto"],
+    "mustNotFind": [],
+    "why": "Checklists write both C.J. and CJ"
+  },
+  {
+    "query": "C.J. Stroud",
+    "mustFind": ["stroud-ticket-auto"],
+    "mustNotFind": [],
+    "why": "Postgres reads \"C.J\" as the name of a server, so the dots must go before"
+  },
+  {
+    "query": "c j stroud",
+    "mustFind": ["stroud-ticket-auto"],
+    "mustNotFind": [],
+    "why": "Initials with spaces"
+  },
+  {
+    "query": "oneal topps",
+    "mustFind": ["shaq-topps-362"],
+    "mustNotFind": [],
+    "why": "The apostrophe is left out"
+  },
+  {
+    "query": "O’Neal",
+    "mustFind": ["shaq-topps-362"],
+    "mustNotFind": [],
+    "why": "Phones type a curly apostrophe"
+  },
+  {
+    "query": "jamarr chase",
+    "mustFind": ["chase-mosaic"],
+    "mustNotFind": ["keenum-score"],
+    "why": "Ja'Marr in one word"
+  },
+  {
+    "query": "gilgeous alexander",
+    "mustFind": ["sga-select-2018-psa10"],
+    "mustNotFind": [],
+    "why": "Hyphen typed as a space"
+  },
+  {
+    "query": "Gilgeous-Alexander",
+    "mustFind": ["sga-select-2018-psa10"],
+    "mustNotFind": [],
+    "why": "A hyphen in a name is not a minus sign and not a card number"
+  },
+  {
+    "query": "elly de la cruz",
+    "mustFind": ["elly-image-variation-ssp"],
+    "mustNotFind": [],
+    "why": "Short words in names count"
+  },
+  {
+    "query": "will smith",
+    "mustFind": ["will-smith-series2"],
+    "mustNotFind": ["caleb-select-17"],
+    "why": "\"Will\" is a stop word of the English setting of Postgres, which would drop it"
+  },
+  {
+    "query": "don mattingly",
+    "mustFind": ["mattingly-donruss-sgc7"],
+    "mustNotFind": ["judge-refractor-gold"],
+    "why": "\"Don\" is one too"
+  },
+  {
+    "query": "griffey",
+    "mustFind": ["griffey-jr-ud-psa8", "griffey-sr-1981"],
+    "mustNotFind": [],
+    "why": "Father and son both have cards. The buyer did not say which"
+  },
+  {
+    "query": "griffey jr",
+    "mustFind": ["griffey-jr-ud-psa8"],
+    "mustNotFind": ["griffey-sr-1981"],
+    "why": "Now the buyer did"
+  },
+  {
+    "query": "Ken Griffey Junior",
+    "mustFind": ["griffey-jr-ud-psa8"],
+    "mustNotFind": ["griffey-sr-1981"],
+    "why": "Jr. in full"
+  },
+  {
+    "query": "bobby witt",
+    "mustFind": ["witt-jr-bowman-bcp25", "witt-jr-series1-psa10", "witt-father-1987"],
+    "mustNotFind": [],
+    "why": "Most mean the son, but the father has cards too. Show both"
+  },
+  {
+    "query": "bobby witt jr",
+    "mustFind": ["witt-jr-bowman-bcp25", "witt-jr-series1-psa10"],
+    "mustNotFind": ["witt-father-1987"],
+    "why": "Jr. always counts when it is typed"
+  },
+  {
+    "query": "patrick mahomes",
+    "mustFind": ["mahomes-optic-177-psa10"],
+    "mustNotFind": [],
+    "why": "Some lists add II and buyers do not"
+  },
+  {
+    "query": "mj melendez",
+    "mustFind": ["melendez-update-us86"],
+    "mustNotFind": ["jordan-fleer-1986-psa8"],
+    "why": "A nickname (MJ) must not push out the real name"
+  },
+  {
+    "query": "case keenum",
+    "mustFind": ["keenum-score"],
+    "mustNotFind": ["box-select-football-case"],
+    "why": "\"Case\" is also a sealed product"
+  },
+  {
+    "query": "caleb williams",
+    "mustFind": ["caleb-select-17"],
+    "mustNotFind": ["zion-hoops"],
+    "why": "Every word has to match, so Williamson is out"
+  },
+  {
+    "query": "jovic",
+    "mustFind": ["jovic-select-112"],
+    "mustNotFind": ["jokic-prizm-335"],
+    "why": "One letter from Jokić, but a real player. Never correct a word that a listing has"
+  },
+  {
+    "query": "wemby",
+    "mustFind": [
+      "wemby-prizm-base",
+      "wemby-prizm-silver-psa10",
+      "wemby-prizm-silver-psa9",
+      "wemby-optic-2024"
+    ],
+    "mustNotFind": ["zion-hoops"],
+    "why": "Short name of exactly one player"
+  },
+  {
+    "query": "wemby rookie",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["wemby-optic-2024"],
+    "why": "The Optic card is from his second season"
+  },
+  {
+    "query": "sga",
+    "mustFind": ["sga-select-2018-psa10"],
+    "mustNotFind": [],
+    "why": "Initials of exactly one player"
+  },
+  {
+    "query": "prizm victor wembanyama 2023-24 panini",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["wemby-optic-2024"],
+    "why": "The order of the words does not matter"
+  },
+  {
+    "query": "2023-24 Panini Prizm Victor Wembanyama RC #136 PSA 10",
+    "mustFind": ["wemby-prizm-silver-psa10"],
+    "mustNotFind": ["wemby-prizm-silver-psa9", "wemby-prizm-base"],
+    "why": "A whole title pasted from another site"
+  },
+  {
+    "query": "panini prizm wembanyama basketball card",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["box-prizm-basketball-hobby"],
+    "why": "\"card\" says nothing, \"basketball\" is the sport"
+  },
+  {
+    "query": "nba wembanyama prizm",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["mbappe-world-cup"],
+    "why": "The league stands for the sport"
+  },
+  {
+    "query": "wnba caitlin clark",
+    "mustFind": ["clark-prizm-wnba"],
+    "mustNotFind": [],
+    "why": "WNBA is basketball too"
+  },
+  {
+    "query": "cards",
+    "mustFind": ["ohtani-update-us1", "box-bowman-jumbo"],
+    "mustNotFind": [],
+    "why": "Only words that say nothing: show everything, not \"no results\""
+  },
+  {
+    "query": "psa 10",
+    "mustFind": ["ohtani-update-us285-psa10", "wemby-prizm-silver-psa10", "judge-ginter-10-psa10"],
+    "mustNotFind": ["mantle-1952-psa1", "wemby-prizm-silver-psa9", "ohtani-chrome-refractor-bgs95"],
+    "why": "The most common grade. PSA 1 is not the beginning of PSA 10"
+  },
+  {
+    "query": "wembanyama psa10",
+    "mustFind": ["wemby-prizm-silver-psa10"],
+    "mustNotFind": ["wemby-prizm-silver-psa9", "wemby-prizm-base"],
+    "why": "Without a space"
+  },
+  {
+    "query": "wembanyama PSA-10",
+    "mustFind": ["wemby-prizm-silver-psa10"],
+    "mustNotFind": ["wemby-prizm-silver-psa9"],
+    "why": "With a dash"
+  },
+  {
+    "query": "10 psa wembanyama",
+    "mustFind": ["wemby-prizm-silver-psa10"],
+    "mustNotFind": ["wemby-prizm-silver-psa9"],
+    "why": "The other way round"
+  },
+  {
+    "query": "psa gem mint 10 wembanyama",
+    "mustFind": ["wemby-prizm-silver-psa10"],
+    "mustNotFind": ["wemby-prizm-silver-psa9"],
+    "why": "The words of the label"
+  },
+  {
+    "query": "wembanyama gem mint",
+    "mustFind": ["wemby-prizm-silver-psa10"],
+    "mustNotFind": ["wemby-prizm-silver-psa9"],
+    "why": "Gem Mint is a 10, or a 9.5 at Beckett"
+  },
+  {
+    "query": "luka gem mint",
+    "mustFind": ["luka-prizm-bgs95"],
+    "mustNotFind": ["jokic-prizm-335"],
+    "why": "And here it is the BGS 9.5"
+  },
+  {
+    "query": "psa 1",
+    "mustFind": ["mantle-1952-psa1"],
+    "mustNotFind": ["wemby-prizm-silver-psa10"],
+    "why": "The number of a grade is whole"
+  },
+  {
+    "query": "bgs 9.5 luka",
+    "mustFind": ["luka-prizm-bgs95"],
+    "mustNotFind": [],
+    "why": "Half grades"
+  },
+  {
+    "query": "ohtani bgs9.5",
+    "mustFind": ["ohtani-chrome-refractor-bgs95"],
+    "mustNotFind": ["ohtani-update-us285-psa10"],
+    "why": "Half grade without a space"
+  },
+  {
+    "query": "beckett 9.5 ohtani",
+    "mustFind": ["ohtani-chrome-refractor-bgs95"],
+    "mustNotFind": ["ohtani-update-us285-psa10"],
+    "why": "BGS by the name of the company"
+  },
+  {
+    "query": "ohtani psa",
+    "mustFind": ["ohtani-update-us285-psa10"],
+    "mustNotFind": ["ohtani-chrome-refractor-bgs95", "ohtani-update-us1"],
+    "why": "A grader without a grade"
+  },
+  {
+    "query": "graded wembanyama",
+    "mustFind": ["wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["wemby-prizm-base"],
+    "why": "The same as the filter \"graded only\""
+  },
+  {
+    "query": "wembanyama raw prizm",
+    "mustFind": ["wemby-prizm-base"],
+    "mustNotFind": ["wemby-prizm-silver-psa10"],
+    "why": "Raw means not graded"
+  },
+  {
+    "query": "judge #10 psa 10",
+    "mustFind": ["judge-ginter-10-psa10"],
+    "mustNotFind": ["judge-refractor-gold"],
+    "why": "Card number 10 and grade 10 at once"
+  },
+  {
+    "query": "wembanyama -psa",
+    "mustFind": ["wemby-prizm-base", "wemby-optic-2024"],
+    "mustNotFind": ["wemby-prizm-silver-psa10"],
+    "why": "A minus leaves out, as on eBay. If it were ignored, the result would be the opposite"
+  },
+  {
+    "query": "#US175",
+    "mustFind": ["acuna-update-us175"],
+    "mustNotFind": ["acuna-heritage-175-psa9"],
+    "why": "As printed, with #"
+  },
+  {
+    "query": "US-175",
+    "mustFind": ["acuna-update-us175"],
+    "mustNotFind": ["acuna-heritage-175-psa9"],
+    "why": "Postgres reads \"-175\" as a negative number"
+  },
+  {
+    "query": "us 175",
+    "mustFind": ["acuna-update-us175"],
+    "mustNotFind": ["acuna-heritage-175-psa9"],
+    "why": "With a space"
+  },
+  {
+    "query": "acuna no. 175",
+    "mustFind": ["acuna-heritage-175-psa9"],
+    "mustNotFind": ["acuna-update-us175"],
+    "why": "\"No.\" instead of #"
+  },
+  {
+    "query": "acuna 175",
+    "mustFind": ["acuna-heritage-175-psa9"],
+    "mustNotFind": ["acuna-update-us175"],
+    "why": "A number is whole: 175 is not US175"
+  },
+  {
+    "query": "#10",
+    "mustFind": ["judge-ginter-10-psa10"],
+    "mustNotFind": ["ohtani-update-us285-psa10", "mahomes-optic-177-psa10"],
+    "why": "After # it is a card number, never a grade"
+  },
+  {
+    "query": "bcp25",
+    "mustFind": ["witt-jr-bowman-bcp25"],
+    "mustNotFind": [],
+    "why": "BCP-25 without the dash"
+  },
+  {
+    "query": "bcp 25 witt",
+    "mustFind": ["witt-jr-bowman-bcp25"],
+    "mustNotFind": ["witt-jr-series1-psa10"],
+    "why": "BCP-25 with a space"
+  },
+  {
+    "query": "wembanyama 136",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["wemby-optic-2024"],
+    "why": "A bare number is a card number"
+  },
+  {
+    "query": "WSCA-RC",
+    "mustFind": ["clemens-wsca-rc"],
+    "mustNotFind": ["ohtani-update-us1"],
+    "why": "RC as part of a card number"
+  },
+  {
+    "query": "2023-24 prizm",
+    "mustFind": [
+      "wemby-prizm-base",
+      "wemby-prizm-silver-psa10",
+      "wemby-prizm-silver-psa9",
+      "box-prizm-basketball-hobby"
+    ],
+    "mustNotFind": ["wemby-optic-2024", "jokic-prizm-335"],
+    "why": "A season as the maker writes it"
+  },
+  {
+    "query": "23-24 prizm wembanyama",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["wemby-optic-2024"],
+    "why": "Short season"
+  },
+  {
+    "query": "wembanyama 23/24",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["wemby-optic-2024"],
+    "why": "Short season with a slash, as Topps writes 2024/25"
+  },
+  {
+    "query": "2023-2024 prizm wembanyama",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["wemby-optic-2024"],
+    "why": "Long season"
+  },
+  {
+    "query": "2023 prizm wembanyama",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["wemby-optic-2024"],
+    "why": "Many type only the first year"
+  },
+  {
+    "query": "2024 wembanyama",
+    "mustFind": ["wemby-optic-2024"],
+    "mustNotFind": ["wemby-prizm-base"],
+    "why": "Only the first year counts (D14), so 2024 is 2024-25"
+  },
+  {
+    "query": "2018-19 select shai",
+    "mustFind": ["sga-select-2018-psa10"],
+    "mustNotFind": [],
+    "why": "PSA writes 2018 for the season 2018-19, so the card can be stored that way"
+  },
+  {
+    "query": "86 fleer jordan",
+    "mustFind": ["jordan-fleer-1986-psa8"],
+    "mustNotFind": ["melendez-update-us86"],
+    "why": "The usual name of a famous set: two digits can be a year"
+  },
+  {
+    "query": "52 topps mantle",
+    "mustFind": ["mantle-1952-psa1"],
+    "mustNotFind": [],
+    "why": "The same"
+  },
+  {
+    "query": "24/25",
+    "mustFind": ["wemby-optic-2024", "yamal-chrome-24-of-25"],
+    "mustNotFind": ["messi-chrome-23-of-25"],
+    "why": "A season or copy 24 of 25. We cannot know, so show both"
+  },
+  {
+    "query": "judge /99",
+    "mustFind": ["judge-series2-black"],
+    "mustNotFind": ["judge-refractor-gold", "judge-gold-wave"],
+    "why": "/99 is the print run. Card number 99 is not"
+  },
+  {
+    "query": "judge #/50",
+    "mustFind": ["judge-refractor-gold", "judge-gold-wave"],
+    "mustNotFind": ["judge-series2-black"],
+    "why": "Another way to write it"
+  },
+  {
+    "query": "1/1",
+    "mustFind": ["skenes-superfractor-auto"],
+    "mustNotFind": ["ohtani-2023-chrome-auto"],
+    "why": "Only one exists"
+  },
+  {
+    "query": "numbered judge",
+    "mustFind": ["judge-refractor-gold", "judge-gold-wave", "judge-series2-black"],
+    "mustNotFind": ["judge-ginter-10-psa10"],
+    "why": "Any print run"
+  },
+  {
+    "query": "opc gretzky",
+    "mustFind": ["gretzky-opc-sgc4"],
+    "mustNotFind": ["bedard-young-guns-psa10"],
+    "why": "OPC is O-Pee-Chee"
+  },
+  {
+    "query": "o pee chee gretzky",
+    "mustFind": ["gretzky-opc-sgc4"],
+    "mustNotFind": [],
+    "why": "Without dashes"
+  },
+  {
+    "query": "ud griffey",
+    "mustFind": ["griffey-jr-ud-psa8"],
+    "mustNotFind": ["griffey-sr-1981"],
+    "why": "UD is Upper Deck"
+  },
+  {
+    "query": "upperdeck bedard",
+    "mustFind": ["bedard-young-guns-psa10"],
+    "mustNotFind": ["gretzky-opc-sgc4"],
+    "why": "Written as one word"
+  },
+  {
+    "query": "bedard yg",
+    "mustFind": ["bedard-young-guns-psa10"],
+    "mustNotFind": [],
+    "why": "YG is Young Guns"
+  },
+  {
+    "query": "allen and ginter judge",
+    "mustFind": ["judge-ginter-10-psa10"],
+    "mustNotFind": ["judge-refractor-gold"],
+    "why": "& written out"
+  },
+  {
+    "query": "sp authentic mcdavid",
+    "mustFind": ["mcdavid-sp-authentic"],
+    "mustNotFind": ["jeter-sp-1993"],
+    "why": "SP is part of a set name here, not a short print"
+  },
+  {
+    "query": "jeter sp",
+    "mustFind": ["jeter-sp-1993"],
+    "mustNotFind": [],
+    "why": "And here it is the whole name of the set"
+  },
+  {
+    "query": "elly ssp",
+    "mustFind": ["elly-image-variation-ssp"],
+    "mustNotFind": [],
+    "why": "SSP in the variation"
+  },
+  {
+    "query": "topps series 2",
+    "mustFind": ["judge-series2-black", "will-smith-series2"],
+    "mustNotFind": ["witt-jr-series1-psa10"],
+    "why": "The number is part of the set name"
+  },
+  {
+    "query": "judge refractors",
+    "mustFind": ["judge-refractor-gold", "judge-gold-wave"],
+    "mustNotFind": ["judge-series2-black"],
+    "why": "Plural"
+  },
+  {
+    "query": "judge gold refractor",
+    "mustFind": ["judge-refractor-gold"],
+    "mustNotFind": ["judge-series2-black"],
+    "first": "judge-refractor-gold",
+    "why": "Gold Wave Refractor has all the words too, but it is another card, so it comes later"
+  },
+  {
+    "query": "judge gold wave refractor",
+    "mustFind": ["judge-gold-wave"],
+    "mustNotFind": ["judge-refractor-gold"],
+    "why": "Words such as Wave always count (D14)"
+  },
+  {
+    "query": "wembanyama silver prizm",
+    "mustFind": ["wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["wemby-prizm-base"],
+    "why": "The parallel by its short name"
+  },
+  {
+    "query": "xfractor holliday",
+    "mustFind": ["holliday-xfractor"],
+    "mustNotFind": [],
+    "why": "X-Fractor in one word"
+  },
+  {
+    "query": "x fractor holliday",
+    "mustFind": ["holliday-xfractor"],
+    "mustNotFind": [],
+    "why": "In two words"
+  },
+  {
+    "query": "super fractor",
+    "mustFind": ["skenes-superfractor-auto"],
+    "mustNotFind": ["judge-refractor-gold"],
+    "why": "Superfractor in two words"
+  },
+  {
+    "query": "auto",
+    "mustFind": [
+      "ohtani-2023-chrome-auto",
+      "skenes-superfractor-auto",
+      "stroud-ticket-auto",
+      "brunson-members-marks"
+    ],
+    "mustNotFind": ["castle-facsimile", "makar-autofocus"],
+    "why": "Only signed cards. Facsimile is printed, and AutoFocus only starts with auto"
+  },
+  {
+    "query": "ohtani autograph",
+    "mustFind": ["ohtani-2023-chrome-auto"],
+    "mustNotFind": ["ohtani-update-us1"],
+    "why": "The long word"
+  },
+  {
+    "query": "autographed brunson",
+    "mustFind": ["brunson-members-marks"],
+    "mustNotFind": [],
+    "why": "The insert is called \"Marks\", so only the field knows"
+  },
+  {
+    "query": "cam ward auto",
+    "mustFind": ["ward-super-rookies-auto"],
+    "mustNotFind": [],
+    "why": "The insert is called Super Rookies, but Topps does not mark him as a rookie in this set"
+  },
+  {
+    "query": "castle auto",
+    "mustFind": [],
+    "mustNotFind": ["castle-facsimile"],
+    "why": "A printed signature is not an autograph"
+  },
+  {
+    "query": "castle facsimile",
+    "mustFind": ["castle-facsimile"],
+    "mustNotFind": [],
+    "why": "Who looks for it by name finds it"
+  },
+  {
+    "query": "shohei ohtani rookie card",
+    "mustFind": ["ohtani-update-us1", "ohtani-update-us285-psa10", "ohtani-chrome-refractor-bgs95"],
+    "mustNotFind": ["ohtani-2023-chrome-auto"],
+    "why": "\"rookie card\" is RC"
+  },
+  {
+    "query": "ohtani rc 2018",
+    "mustFind": ["ohtani-update-us1", "ohtani-update-us285-psa10", "ohtani-chrome-refractor-bgs95"],
+    "mustNotFind": ["ohtani-2023-chrome-auto"],
+    "why": "RC"
+  },
+  {
+    "query": "clemens rookie",
+    "mustFind": [],
+    "mustNotFind": ["clemens-wsca-rc"],
+    "why": "The RC in WSCA-RC is Roger Clemens"
+  },
+  {
+    "query": "witt jr rc",
+    "mustFind": ["witt-jr-series1-psa10"],
+    "mustNotFind": ["witt-jr-bowman-bcp25"],
+    "why": "A first Bowman card is not a rookie card"
+  },
+  {
+    "query": "1st bowman witt",
+    "mustFind": ["witt-jr-bowman-bcp25"],
+    "mustNotFind": ["witt-jr-series1-psa10"],
+    "why": "But it can be found by its own name"
+  },
+  {
+    "query": "otani",
+    "mustFind": [
+      "ohtani-update-us1",
+      "ohtani-update-us285-psa10",
+      "ohtani-chrome-refractor-bgs95",
+      "ohtani-2023-chrome-auto"
+    ],
+    "mustNotFind": ["judge-refractor-gold"],
+    "why": "One letter missing. No listing has the word, so it may be corrected, and the page says so"
+  },
+  {
+    "query": "wembenyama prizm",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["zion-hoops"],
+    "why": "One wrong letter in a long name"
+  },
+  {
+    "query": "mahommes",
+    "mustFind": ["mahomes-optic-177-psa10"],
+    "mustNotFind": [],
+    "why": "A doubled letter"
+  },
+  {
+    "query": "skeens",
+    "mustFind": ["skenes-superfractor-auto"],
+    "mustNotFind": [],
+    "why": "Two letters swapped"
+  },
+  {
+    "query": "prism wembanyama",
+    "mustFind": ["wemby-prizm-base", "wemby-prizm-silver-psa10", "wemby-prizm-silver-psa9"],
+    "mustNotFind": ["wemby-optic-2024"],
+    "why": "Prizm as it sounds"
+  },
+  {
+    "query": "hobby box",
+    "mustFind": ["box-prizm-basketball-hobby"],
+    "mustNotFind": ["box-topps-series1-blaster", "wemby-prizm-base"],
+    "why": "The type of the box"
+  },
+  {
+    "query": "2024 topps series 1 blaster box",
+    "mustFind": ["box-topps-series1-blaster"],
+    "mustNotFind": ["box-bowman-jumbo"],
+    "why": "A blaster is also called a blaster box"
+  },
+  {
+    "query": "bowman jumbo",
+    "mustFind": ["box-bowman-jumbo"],
+    "mustNotFind": ["witt-jr-bowman-bcp25"],
+    "why": "Without the word box"
+  },
+  {
+    "query": "topps chrome pack",
+    "mustFind": ["box-topps-chrome-pack"],
+    "mustNotFind": ["judge-refractor-gold"],
+    "why": "A pack is not a card from it"
+  },
+  {
+    "query": "box",
+    "mustFind": ["box-prizm-basketball-hobby", "box-topps-series1-blaster", "box-bowman-jumbo"],
+    "mustNotFind": ["box-topps-chrome-pack", "ohtani-update-us1"],
+    "why": "Every type of box, but no packs"
+  },
+  {
+    "query": "sealed wax",
+    "mustFind": [
+      "box-prizm-basketball-hobby",
+      "box-topps-series1-blaster",
+      "box-bowman-jumbo",
+      "box-topps-chrome-pack",
+      "box-select-football-case"
+    ],
+    "mustNotFind": ["wemby-prizm-base"],
+    "why": "Everything that is sealed"
+  },
+  {
+    "query": "ohtani psa 8",
+    "mustFind": [],
+    "mustNotFind": ["ohtani-update-us285-psa10", "griffey-jr-ud-psa8"],
+    "why": "No such listing. Do not quietly show another grade"
+  },
+  {
+    "query": "ohtani 2019",
+    "mustFind": [],
+    "mustNotFind": ["ohtani-update-us1", "zion-hoops"],
+    "why": "Nor another year"
+  },
+  {
+    "query": "zzqxv",
+    "mustFind": [],
+    "mustNotFind": ["ohtani-update-us1"],
+    "why": "Nothing is like it, so there are no results"
+  },
+  {
+    "query": "babe ruth psa 8",
+    "mustFind": [],
+    "mustNotFind": ["griffey-jr-ud-psa8", "jordan-fleer-1986-psa8"],
+    "why": "A player whom nobody has listed. Leaving out his name would show cards that nobody asked for"
+  },
+  {
+    "query": "100% ' | & \\",
+    "mustFind": [],
+    "mustNotFind": ["ohtani-update-us1"],
+    "why": "Signs of the query language are plain text: no error, and % is not \"anything\""
+  }
+]

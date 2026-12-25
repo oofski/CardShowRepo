@@ -1,12 +1,26 @@
 import { cards, type Database, items, sellerAccounts, users } from '@app/db';
-import type { CardIdentity } from '@app/domain';
-import { and, asc, eq, exists, ilike, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
+import { type CardIdentity, readSearch, toBetterTsQuery, toTsQuery } from '@app/domain';
+import {
+  and,
+  arrayContains,
+  eq,
+  exists,
+  gt,
+  ilike,
+  isNull,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import { FROM_SELLER } from './catalog.ts';
 
 type Reader = Pick<Database, 'select'>;
 
 export interface CardFilter {
+  /** Words, as someone types them. */
+  q?: string | undefined;
   sport?: CardIdentity['sport'] | undefined;
   brand?: string | undefined;
   year?: string | undefined;
@@ -41,17 +55,64 @@ const isPublic = (db: Reader): SQL | undefined =>
     ),
   );
 
+/** What only one copy can have: a grade, a serial number, or being raw. */
+const isAboutCopy = (meaning: string) => /^(?:g:|s:|is:(?:raw|graded|numbered)$)/.test(meaning);
+
+/** Each one is looked up in every card that was found. The title of a slab has one or two. */
+const MOST_NAMES = 5;
+
+/**
+ * For someone who types what they see on the card in their hand. A grade or a serial number belongs to their
+ * copy and not to the card, so it leaves no card out. Some of these words can mean the card too, such as
+ * "authentic" for SP Authentic. So a card that has them is a better match.
+ */
+function readCardSearch(typed: string) {
+  const { needs, not } = readSearch(typed);
+  const { card = [], copy = [] } = Object.groupBy(needs, ({ anyOf }) =>
+    anyOf.some(isAboutCopy) ? 'copy' : 'card',
+  );
+  return {
+    words: toTsQuery({ needs: card, not }),
+    better: toBetterTsQuery({ needs: card, not }),
+    /** What each of the words about the copy means as a word of the card. */
+    names: copy
+      .map(({ anyOf }) => anyOf.filter((meaning) => !isAboutCopy(meaning)))
+      .filter((meanings) => meanings.length > 0)
+      .slice(0, MOST_NAMES),
+  };
+}
+
 export async function listCards(db: Reader, filter: CardFilter) {
   const same = (
     column: typeof cards.brand | typeof cards.setName | typeof cards.cardNumber,
     text: string | undefined,
   ) => (text === undefined ? undefined : sql`lower(${column}) = lower(${text})`);
+  const search = filter.q === undefined ? undefined : readCardSearch(filter.q);
+  const has = (query: string) =>
+    sql`app.card_words(${cards.searchWords}, ${cards.isAutograph}, ${cards.isRookie}) @@ ${query}::tsquery`;
+  // In the column and not with has(), which makes all words of the card again for each name.
+  const hasName = (meanings: string[]) =>
+    or(...meanings.map((words) => arrayContains(cards.searchWords, words.split(' '))));
+  const lacks = [
+    ...(search?.better === undefined ? [] : [has(search.better)]),
+    ...(search?.names.map(hasName) ?? []),
+  ].map((wish) => sql`(not ${wish})::int`);
+  const lacksCount = lacks.length === 0 ? [] : [sql`(${sql.join(lacks, sql` + `)})`];
+  // With a search, the card that lacks the least comes first. The id makes the order complete.
+  const place = sql.join(
+    search === undefined ? [cards.id] : [...lacksCount, cards.extraWords, cards.id],
+    sql`, `,
+  );
+  // The place of the last card of the page before. When that card is gone or hidden by now, the list ends:
+  // its place would tell which words it has.
+  const last = sql`select ${place} from ${cards} where ${cards.id} = ${filter.after} and ${isPublic(db)}`;
   return db
     .select()
     .from(cards)
     .where(
       and(
         isPublic(db),
+        search?.words === undefined ? undefined : has(search.words),
         filter.sport === undefined ? undefined : eq(cards.sport, filter.sport),
         filter.makerCode === undefined ? undefined : eq(cards.makerCode, filter.makerCode),
         // 2018 finds the season 2018-19 too.
@@ -62,10 +123,14 @@ export async function listCards(db: Reader, filter: CardFilter) {
         same(cards.brand, filter.brand),
         same(cards.setName, filter.setName),
         same(cards.cardNumber, filter.cardNumber),
-        filter.after === undefined ? undefined : sql`${cards.id} > ${filter.after}`,
+        filter.after === undefined
+          ? undefined
+          : search === undefined
+            ? gt(cards.id, filter.after)
+            : sql`(${place}) > (${last})`,
       ),
     )
-    .orderBy(asc(cards.id))
+    .orderBy(place)
     .limit(filter.limit);
 }
 

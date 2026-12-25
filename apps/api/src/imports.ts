@@ -9,6 +9,7 @@ import { writeAudit } from './audit.ts';
 import {
   type Author,
   boxProblems,
+  CARD_FLAGS,
   type CleanCard,
   type CleanSealedProduct,
   compareBoxes,
@@ -125,7 +126,7 @@ function describe(
 
 /** Finds rows of the file that contradict each other. The later row is the one that is reported. */
 function compareRows(readings: readonly Reading[], report: Report): void {
-  const firstCards = new Map<string, { row: number; card: CleanCard }>();
+  const firstCards = new Map<string, CardRow>();
   const firstBoxes = new Map<string, { row: number; box: CleanSealedProduct }>();
   for (const { row, product } of readings) {
     const { card, sealedProduct: box } = product;
@@ -135,7 +136,7 @@ function compareRows(readings: readonly Reading[], report: Report): void {
       else if (!isSamePlayer(first.card, card)) {
         const known = `${first.card.player} (row ${first.row})`;
         report.addProblems(row, [{ path: '/card/player', issue: 'other_player', known }]);
-      }
+      } else joinFlags(first, { row, card }, report);
     }
     if (box?.upc) {
       const first = firstBoxes.get(box.upc);
@@ -145,6 +146,24 @@ function compareRows(readings: readonly Reading[], report: Report): void {
         report.addProblems(row, [{ path: '/sealedProduct/upc', issue: 'other_product', known }]);
       }
     }
+  }
+}
+
+interface CardRow {
+  row: number;
+  card: CleanCard;
+}
+
+/** Two rows with the same card: what only one of them says counts for both. */
+function joinFlags(first: CardRow, { row, card }: CardRow, report: Report): void {
+  for (const flag of CARD_FLAGS) {
+    const known = first.card[flag] ?? card[flag];
+    if ((card[flag] ?? known) !== known) {
+      const text = `${known === true ? 'yes' : 'no'} (same card as row ${first.row})`;
+      report.addProblems(row, [{ path: `/card/${flag}`, issue: 'contradicts_row', known: text }]);
+    }
+    first.card[flag] = known;
+    card[flag] = known;
   }
 }
 
@@ -215,6 +234,8 @@ export interface CatalogImportResult extends Omit<ImportResult, 'imported'> {
   added: number;
   /** Cards that a seller had typed in, and that now come from this list. */
   confirmed: number;
+  /** Cards that came from a list before, for which this one changed autograph or rookie. */
+  updated: number;
   /** Cards that the catalog had with another player. */
   conflicts: { row: number; cardId: string }[];
   /** Rows that became one card with several players. */
@@ -227,6 +248,9 @@ export interface CatalogImportResult extends Omit<ImportResult, 'imported'> {
  *
  * Where a seller has typed in another player under a number, the list gets the number. The card of the
  * seller stays as it is, next to it: maybe not the name was wrong, but the number.
+ *
+ * What the list says about autographs and rookies counts, also for cards of an older list. An empty cell
+ * changes nothing.
  */
 export async function importCards(
   tx: Transaction,
@@ -243,23 +267,22 @@ export async function importCards(
     table.rows.flatMap(
       ({ row, cells }) => readRow({ row, cells: onlyCard(cells) }, sport, report) ?? [],
     ),
+    report,
   );
   refuseProblems(report);
 
   await lockCatalog(tx);
-  const keys = [...listed.keys()].toSorted();
-  const known = new Map<string, typeof cards.$inferSelect>();
-  for (const chunk of inChunks(keys)) {
-    const rows = await tx
-      .select()
-      .from(cards)
-      .where(and(inArray(cards.identityKey, chunk), isNull(cards.sellerId)))
-      .orderBy(cards.identityKey)
-      .for('no key update'); // waits for a seller who is correcting one of them
-    for (const card of rows) known.set(card.identityKey, card);
-  }
+  // All in one statement, because the triggers of listings lock cards in the order of Postgres too.
+  const rows = await tx
+    .select()
+    .from(cards)
+    .where(and(inArray(cards.identityKey, [...listed.keys()]), isNull(cards.sellerId)))
+    .orderBy(cards.identityKey)
+    .for('no key update'); // waits for a seller who is correcting one of them
+  const known = new Map(rows.map((card) => [card.identityKey, card]));
   const conflicts: CatalogImportResult['conflicts'] = [];
   const fresh: CleanCard[] = [];
+  const flagged: { id: string; card: CleanCard }[] = [];
   let confirmed = 0;
   for (const [key, { row, card }] of listed) {
     const existing = known.get(key);
@@ -283,7 +306,16 @@ export async function importCards(
         .set({ ...card, makerCode, source })
         .where(isThis);
       confirmed += 1;
+    } else if (CARD_FLAGS.some((flag) => (card[flag] ?? existing[flag]) !== existing[flag])) {
+      flagged.push({ id: existing.id, card });
     }
+  }
+  // A list that is sent again with these columns can change all of its cards, so not one by one.
+  const alike = Map.groupBy(flagged, ({ card }) => `${card.isAutograph} ${card.isRookie}`);
+  for (const chunk of [...alike.values()].flatMap(inChunks)) {
+    const { isAutograph, isRookie } = chunk[0]?.card ?? {};
+    const ids = chunk.map(({ id }) => id);
+    await tx.update(cards).set({ isAutograph, isRookie }).where(inArray(cards.id, ids));
   }
   for (const chunk of inChunks(fresh)) {
     await tx.insert(cards).values(chunk.map((card) => ({ ...card, source })));
@@ -293,14 +325,21 @@ export async function importCards(
     action: 'catalog.cards_imported',
     entity: 'user',
     entityId: userId,
-    after: { source, added: fresh.length, confirmed },
+    after: { source, added: fresh.length, confirmed, updated: flagged.length },
   });
-  return { added: fresh.length, confirmed, conflicts, joined, ...describe(table, report) };
+  return {
+    added: fresh.length,
+    confirmed,
+    updated: flagged.length,
+    conflicts,
+    joined,
+    ...describe(table, report),
+  };
 }
 
 /** Checklists give each player of a card with several players a line of their own. */
-function joinPlayers(readings: readonly Reading[]) {
-  const listed = new Map<string, { row: number; card: CleanCard }>();
+function joinPlayers(readings: readonly Reading[], report: Report) {
+  const listed = new Map<string, CardRow>();
   const joined: CatalogImportResult['joined'] = [];
   for (const { row, product } of readings) {
     if (product.card === undefined) continue;
@@ -309,6 +348,14 @@ function joinPlayers(readings: readonly Reading[]) {
     if (first === undefined) {
       listed.set(card.identityKey, { row, card: { ...card } });
       continue;
+    }
+    if (isSamePlayer(first.card, card)) {
+      joinFlags(first, { row, card }, report);
+      continue;
+    }
+    // Lists mark the player, and not the card. So one yes is enough, and a no needs all of them.
+    for (const flag of CARD_FLAGS) {
+      if (card[flag] !== false) first.card[flag] ||= card[flag];
     }
     const players = first.card.player.split(' / ');
     if (players.some((player) => isSamePlayer({ player }, card))) continue;

@@ -25,7 +25,7 @@ import {
 import { sellerAccounts, users } from './accounts.ts';
 import { appSchema } from './app-schema.ts';
 import { cards, sealedProducts } from './catalog.ts';
-import { oneOf, standardColumns } from './columns.ts';
+import { moment, oneOf, standardColumns } from './columns.ts';
 
 export const items = appSchema.table(
   'items',
@@ -54,6 +54,8 @@ export const items = appSchema.table(
     saleState: text({ enum: SALE_STATES }).notNull().default('available'),
     /** Sold online too, and not only at the booth. */
     ships: boolean().notNull().default(true),
+    /** When it was published for the first time. The database sets it, and taking it down keeps it. */
+    firstListedAt: moment(),
     /** Goes up with every change, so that nobody overwrites a change that they have not seen. */
     version: integer().notNull().default(1),
   },

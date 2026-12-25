@@ -1,13 +1,16 @@
 import { cards, type Database, items, sealedProducts, type Transaction } from '@app/db';
 import {
+  boxWords,
   type CardIdentity,
   cardIdentityKey,
+  cardWords,
   cleanCardNumber,
   cleanMakerCode,
   cleanSetName,
   cleanUpc,
   cleanYear,
   compareKey,
+  countExtraWords,
   isSamePlayer,
 } from '@app/domain';
 import { and, eq, inArray, isNotNull, isNull, ne, notExists, or, type SQL, sql } from 'drizzle-orm';
@@ -28,6 +31,8 @@ export type CardInput = Pick<CardIdentity, 'sport' | 'brand' | 'year' | 'setName
   variation?: string | undefined;
   parallel?: string | undefined;
   makerCode?: string | undefined;
+  isAutograph?: boolean | null | undefined;
+  isRookie?: boolean | null | undefined;
 };
 export type SealedProductInput = Pick<
   CleanSealedProduct,
@@ -39,6 +44,9 @@ export interface Author {
   sellerId: string;
   userId: string;
 }
+
+/** What people say about a card. It never tells two cards apart, and a name never proves it. */
+export const CARD_FLAGS = ['isAutograph', 'isRookie'] as const;
 
 /** The source of what a seller typed in. Everything else comes from a list that an admin imported. */
 export const FROM_SELLER = 'seller';
@@ -71,7 +79,16 @@ export function cleanCard(input: CardInput, path: string, problems: Problem[]): 
     parallel: input.parallel ?? '',
     player: input.player,
   };
-  return { ...card, makerCode: makerCode ?? null, identityKey: cardIdentityKey(card) };
+  return {
+    ...card,
+    makerCode: makerCode ?? null,
+    // Not null when it was left out: an update then keeps what the card has.
+    isAutograph: input.isAutograph,
+    isRookie: input.isRookie,
+    identityKey: cardIdentityKey(card),
+    searchWords: cardWords(card),
+    extraWords: countExtraWords(card),
+  };
 }
 
 export function cleanSealedProduct(
@@ -85,7 +102,8 @@ export function cleanSealedProduct(
   if (input.upc !== undefined && upc === undefined) {
     problems.push({ path: `${path}/upc`, issue: 'not_a_upc' });
   }
-  return { ...input, year: year ?? '', upc: upc ?? null };
+  const product = { ...input, year: year ?? '', upc: upc ?? null };
+  return { ...product, searchWords: boxWords(product) };
 }
 
 /**
@@ -344,23 +362,24 @@ export async function correctCard(
   cardId: string,
   card: CleanCard,
 ): Promise<boolean> {
+  // A checklist can have taken the number. Then this card stands next to it with a key of its own (see
+  // importCards), and its form can still be saved.
+  const asideKey = `${card.identityKey}|${cardId}`;
   const [present] = await tx.select().from(cards).where(eq(cards.id, cardId));
-  // A checklist has taken the number, and this card stands next to it (see importCards). The form of the
-  // item can still be saved as it is.
-  const isAside = present?.identityKey === `${card.identityKey}|${cardId}`;
-  if (present !== undefined && isAside && isSamePlayer(present, card)) return true;
+  const isAside = present?.identityKey === asideKey && isSamePlayer(present, card);
+  const identityKey = isAside ? asideKey : card.identityKey;
   const canChange = and(
     eq(cards.id, cardId),
     eq(cards.source, FROM_SELLER),
-    eq(cards.identityKey, card.identityKey),
+    eq(cards.identityKey, identityKey),
   );
   const [row] = await tx.select().from(cards).where(canChange).for('update');
   if (row === undefined || (await isUsedElsewhere(tx, sellerId, eq(items.cardId, cardId)))) {
-    return false;
+    return isAside;
   }
   await tx
     .update(cards)
-    .set({ ...card, makerCode: card.makerCode ?? row.makerCode })
+    .set({ ...card, identityKey, makerCode: card.makerCode ?? row.makerCode })
     .where(eq(cards.id, cardId));
   return true;
 }
@@ -377,13 +396,19 @@ export async function correctSealedProduct(
     eq(sealedProducts.source, FROM_SELLER),
     product.upc ? eq(sealedProducts.upc, product.upc) : isNull(sealedProducts.upc),
   );
+  // A box that stays as it is must not stay locked. Without a barcode the seller gets a new one instead, and
+  // publishing that waits for the lock of the catalog. Someone who has it can be waiting for this box.
+  await tx.execute(sql`savepoint before_box`);
   const [row] = await tx
     .select({ id: sealedProducts.id })
     .from(sealedProducts)
     .where(canChange)
     .for('update');
   const use = eq(items.sealedProductId, sealedProductId);
-  if (row === undefined || (await isUsedElsewhere(tx, sellerId, use))) return false;
+  if (row === undefined || (await isUsedElsewhere(tx, sellerId, use))) {
+    await tx.execute(sql`rollback to savepoint before_box`);
+    return false;
+  }
   await tx.update(sealedProducts).set(product).where(isThis);
   return true;
 }
