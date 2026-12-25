@@ -10,7 +10,7 @@ export function fits({ needs, not }: Search, words: string[]): boolean {
   const has = ({ anyOf, later = [], start }: Need) =>
     [...anyOf, ...later].some((text) => hasAll(words, text)) ||
     (start !== undefined && words.some((word) => word.startsWith(start)));
-  return needs.every(has) && !not.some(has);
+  return needs.every(has) && !not.some((group) => group.every(has));
 }
 
 export const isBetter = ({ needs }: Search, words: string[]) =>

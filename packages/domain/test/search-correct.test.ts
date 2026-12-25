@@ -15,8 +15,14 @@ describe('the words that are close to one', () => {
     ['witz', undefined],
     ['b0wman', undefined], // never something with a digit
     ['2024a', undefined],
+    ['andxrsxn', 'anderson'], // two wrong, and 8 letters
+    ['mxhomxs', undefined], // only 7
+    ['isauto', undefined], // never a word that we made
+    ['bowman', undefined], // b0wman has a digit
   ])('for %j is %j', (typed, meant) => {
-    const words = ['ohtani', 'wembanyama', 'witt', 'bowman', '2024', '2024b', 'g:9.5', 'y:2024'];
+    const words = 'ohtani wembanyama witt b0wman anderson mahomes 2024 2024b g:9.5 is:auto'.split(
+      ' ',
+    );
     expect(closeWords(typed, words)).toEqual(meant === undefined ? [] : [meant]);
   });
 
@@ -34,11 +40,28 @@ describe('a corrected search', () => {
 
   it('has the new word, and says which one it was', () => {
     const { needs } = correct('otani prizm');
-    expect(needs[0]).toEqual({ anyOf: ['ohtani'], word: 'otani', isCorrected: true });
-    expect(needs.map(({ isCorrected = false }) => isCorrected)).toEqual([true, false]);
+    expect(needs[0]).toEqual({ anyOf: ['ohtani'], word: 'otani', correctedTo: ['ohtani'] });
+    expect(needs.map(({ correctedTo }) => correctedTo)).toEqual([['ohtani'], undefined]);
     expect(toTsQuery(correct('otani 10'))).toBe(
       "('ohtani') & ('n:10' | '10' | 'y:1910' | 'y:2010')",
     );
+  });
+
+  it.each([
+    ['rookei', 'rookie'],
+    ['autogrpah', 'autograph'], // never the name of a printed insert
+    ['bekcett', 'beckett'],
+    ['autentic', 'authentic'],
+  ])('asks for the same with %j as with %j', (typed, meant) => {
+    const [corrected] = correctSearch(readSearch(typed), [meant]).needs;
+    expect(corrected).toEqual({ ...readSearch(meant).needs[0], word: typed, correctedTo: [meant] });
+  });
+
+  it('corrects each part of a word with a dash, and keeps the whole as it was', () => {
+    const words = ['gilgeous', 'alexander'];
+    const { needs } = correctSearch(readSearch('gilgeous-alexandr'), words);
+    expect(needs.map(({ correctedTo }) => correctedTo)).toEqual([undefined, ['alexander']]);
+    expect(needs[1]?.anyOf).toEqual(['n:gilgeousalexandr', 'gilgeousalexandr', 'alexander']);
   });
 
   it.each([

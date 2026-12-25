@@ -53,13 +53,17 @@ const PLURAL =
  */
 export function foldText(text: string): string {
   // Phones put an invisible \ufe0f behind ™ and ®.
-  return plainLetters(text.replaceAll(/['’‘‛`´ʻʼ＇]|\ufe0f/g, ''))
-    .toLowerCase() // again, because some signs only now became capitals
-    .replaceAll(DASHES, '-')
-    .replaceAll('&', ' and ')
-    .replaceAll(/[^\p{L}\p{N}\p{M}#/.-]+/gu, ' ')
-    .replaceAll(/(?<=[a-z])[ -]fractor/g, 'fractor')
-    .replaceAll(/\b([a-z])[. ] ?(?=[a-z]\b)/g, '$1');
+  return (
+    plainLetters(text.replaceAll(/['’‘‛`´ʻʼ＇]|\ufe0f/g, ''))
+      .toLowerCase() // again, because some signs only now became capitals
+      .replaceAll(DASHES, '-')
+      .replaceAll('&', ' and ')
+      .replaceAll(/[^\p{L}\p{N}\p{M}#/.-]+/gu, ' ')
+      .replaceAll(/(?<=[a-z])[ -]fractor/g, 'fractor')
+      // The dots first, so that the U stays alone in "Bowman U C.J. Stroud".
+      .replaceAll(/\b([a-z])\. ?(?=[a-z]\b)/g, '$1')
+      .replaceAll(/\b([a-z]) (?=[a-z]\b)/g, '$1')
+  );
 }
 
 /** One word for two that mean the same. undefined = the word says nothing. */
@@ -75,10 +79,14 @@ export function plainWords(text: string): string[] {
   return (text.match(WORDS) ?? []).flatMap((word) => plainWord(word) ?? []);
 }
 
-/** Gilgeous-Alexander also gives gilgeousalexander, because some people write it as one word. */
+/**
+ * Gilgeous-Alexander also gives gilgeousalexander, because some people write it as one word. 50/50 Club also
+ * gives 50/50, because a search reads that as a copy, and two single numbers would fit many other cards.
+ */
 function nameWords(name: string): string[] {
   const text = foldText(name);
-  return [...plainWords(text), ...plainWords(text.replaceAll('-', ''))];
+  const pairs = text.match(/(?<!\d)\d*\/\d+/g) ?? [];
+  return [...plainWords(text), ...plainWords(text.replaceAll('-', '')), ...pairs];
 }
 
 /** Only the first year of a season counts, as in cardIdentityKey(). */

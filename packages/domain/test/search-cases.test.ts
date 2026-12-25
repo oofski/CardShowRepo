@@ -54,15 +54,23 @@ const LISTINGS = (read('search-listings.json') as Row[]).map((row) => {
   const card = { ...EMPTY, ...row };
   const { key, boxName = '', boxType } = row;
   if (boxType !== undefined) {
-    const title = `${card.year} ${card.brand} ${boxName} ${boxType.replace('_', ' ')}`;
-    return { key, title, words: boxWords({ ...card, name: boxName, boxType }), extraWords: 0 };
+    const titles = [`${card.year} ${card.brand} ${boxName} ${boxType.replace('_', ' ')}`];
+    return { key, titles, words: boxWords({ ...card, name: boxName, boxType }), extraWords: 0 };
   }
   const { year, brand, setName, insertName, cardNumber, variation, parallel, player } = card;
   const names = [insertName, variation, parallel].join(' ');
-  const copy = [card.isRookie ? 'RC' : '', card.serial, card.grader, card.grade].join(' ');
+  const rookie = card.isRookie ? 'RC' : '';
+  const slab = [card.grader, card.grade].join(' ');
+  const run = card.serial?.replace(/^\d+/, '') ?? '';
   return {
     key,
-    title: `${year} ${brand} ${setName} ${names} #${cardNumber} ${player} ${copy}`,
+    // Each number once next to each other one, because they can be read as one.
+    titles: [
+      `${year} ${brand} ${setName} ${names} #${cardNumber} ${player} ${rookie} ${card.serial ?? ''} ${slab}`,
+      `${player} ${names} ${slab} ${card.serial ?? ''} ${brand} ${setName} ${slab} #${cardNumber} ${run}`,
+      `${brand} ${setName} ${run} ${player} ${cardNumber} ${run} ${slab} ${year} ${run}`,
+      `${brand} ${setName} ${slab} ${year} ${player} #${cardNumber} ${card.serial ?? ''}`,
+    ],
     words: [...cardWords(card), ...copyWords(card)],
     extraWords: countExtraWords(card),
   };
@@ -106,7 +114,9 @@ describe('a search', () => {
   });
 
   it('finds each listing by its whole title, as pasted from another site', () => {
-    const lost = LISTINGS.filter(({ key, title }) => !find(readSearch(title)).includes(key));
+    const lost = LISTINGS.flatMap(({ key, titles }) =>
+      titles.filter((title) => !find(readSearch(title)).includes(key)),
+    );
     expect(lost).toEqual([]);
   });
 });
