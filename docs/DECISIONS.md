@@ -241,7 +241,8 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **The page is found in two steps.** First along the index of the order, for a limited number of rows. When that does not fill the page, all matches come from the text index. The plain query was up to 20 times slower for harmless words such as "panini bowman".
 - **The words are made in TypeScript** (`packages/domain/src/search-words.ts`) and stored with the card. A change of the rules needs a migration that writes them again.
 - **Every word has to match, and none is left out quietly.** Capitals, accents, dashes and `#` do not matter. "psa 10" is a grade, "us175" a card number, "/99" a print run. 120 searches that collectors really type are a test.
-- **A typing mistake is corrected only when nothing was found**, only with words that public listings have, and the answer says so. Never a number.
+- **A typing mistake is corrected only when nothing was found**, only with words that public listings have, and the answer says so. Never a number. The list of words is up to 10 minutes old, so a correction can still name a word of a listing that was just taken down.
+- **Only the last word may be unfinished.** "steph curry" is still found, because nobody is called Steph. "alex ovechkin" finds nothing once another card has a player called Alex.
 - **No Postgres extension.** AGENTS.md section 4 names `pg_trgm`. Whole words, unfinished last words and our own correction did the same without it.
 - **"Newest" is the first time that an item was published.** Taking it down and up again does not bring it to the top.
 - With words, the listing with the fewest words that nobody asked for comes first: "gold refractor" gives Gold Refractor before Gold Wave Refractor.
@@ -260,7 +261,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 - **Local time goes in, UTC is stored**, with an IANA zone such as America/Chicago. Only Node calculates with zones, because Postgres knows other names. Times that do not exist or exist twice when the clock changes are refused.
 - **A booth is invited, claimed, confirmed or refused.** Everyone sees claimed and confirmed ones. The view `public_booths` is the only place that decides it.
-- **When a show moves to other days, it asks its sellers again.** Nobody is announced for a day that they did not agree to.
+- **When a show moves to other days, it asks its sellers again.** Nobody is announced for a day that they did not agree to. So a seller who joins or accepts sends the dates that their page shows.
 - A confirmed table cannot be claimed by someone else. Only the show can put two sellers at one table. "214-216" is three tables.
 - **Which show is the next one is worked out when someone looks.** No job changes items. It is the first one of the seller that is not over. When two overlap, the item is at both, and the app has to say "ask the seller". Without a show the item says "date not known yet".
 - A show that is cancelled or over cannot be changed, also not by an admin. Shows are never deleted, because sales will point to them.

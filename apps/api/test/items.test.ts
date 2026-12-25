@@ -233,8 +233,8 @@ describe('a private item', () => {
     const { owner, sellerId } = await addSeller('team');
     const staff = await api.addPerson();
     await api.addStaff(sellerId, staff);
-    const item = itemOf(await add(owner, { costCents: 4_321 }));
-    expect(item.costCents).toBe(4_321);
+    const item = itemOf(await add(owner, { costCents: 987_654_321 }));
+    expect(item.costCents).toBe(987_654_321);
     const answers = await Promise.all([
       api.call(staff, 'GET', `/v1/items/${item.id}`),
       api.call(staff, 'GET', '/v1/items'),
@@ -242,14 +242,14 @@ describe('a private item', () => {
     ]);
     for (const answer of answers) {
       expect(answer.statusCode).toBe(200);
-      expect(answer.body).not.toMatch(/cost|4321/i);
+      expect(answer.body).not.toMatch(/cost|987654321/i); // long enough not to be in a random id
     }
     const cost = await change(staff, item.id, { version: 2, costCents: 1 });
     expect(errorOf(cost)).toEqual([403, 'owner_only']);
     expect(errorOf(await add(staff, { costCents: 1 }))).toEqual([403, 'owner_only']);
     // What staff changed has not touched it.
     const after = await api.call(owner, 'GET', `/v1/items/${item.id}`);
-    expect(after.json()).toMatchObject({ costCents: 4_321, priceCents: 9_900 });
+    expect(after.json()).toMatchObject({ costCents: 987_654_321, priceCents: 9_900 });
   });
 });
 
@@ -584,6 +584,22 @@ describe('whether a card is an autograph or a rookie card', () => {
     expect(added.card).toMatchObject({ id: cardId, isAutograph: null, isRookie: false });
     const saved = itemOf(await change(owner, added.id, { version: 1, card: typed }));
     expect(saved.card).toMatchObject({ id: cardId, isAutograph: null, isRookie: false });
+  });
+
+  it('can be corrected in a card whose number a checklist has taken', async () => {
+    const { owner } = await addSeller();
+    const typed = (values = {}) => card('A8', values);
+    const mine = itemOf(await add(owner, { card: typed() }));
+    await change(owner, mine.id, teaser);
+    const admin = await api.addPerson({}, { isAdmin: true });
+    const list = 'Sport,Brand,Year,Set,Card #,Player\nBaseball,Topps,2012,Update,A8,Another Player';
+    const imported = await api.call(admin, 'POST', '/v1/admin/cards/import?source=List', list);
+    expect(imported.json()).toMatchObject({ added: 1 });
+    const body = { version: 2, card: typed({ isRookie: true }) };
+    const saved = itemOf(await change(owner, mine.id, body));
+    expect(saved.card).toMatchObject({ id: mine.card?.id, isRookie: true });
+    const found = await api.call(undefined, 'GET', '/v1/listings?rookie=true&q=a8');
+    expect(found.json()).toMatchObject({ listings: [{ id: mine.id }] });
   });
 
   it('stays as the catalog has it when two sellers publish the same card', async () => {

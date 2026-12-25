@@ -298,6 +298,13 @@ async function askSellersAgain(tx: Transaction, actorId: string, showId: string)
   );
 }
 
+/** The seller agrees to the days on their page. The show can have moved since they opened it. */
+export function refuseUnseenDays(show: ShowRow, seenDates: readonly string[]): void {
+  if (show.days.some((day) => !seenDates.includes(localDay(day, show.timeZone).date))) {
+    throw new HttpError(409, 'show_moved', 'The show has other days by now. Load it again');
+  }
+}
+
 export function badField(path: string, issue: string): HttpError {
   return new HttpError(400, 'invalid_request', 'The request body is not valid', [{ path, issue }]);
 }

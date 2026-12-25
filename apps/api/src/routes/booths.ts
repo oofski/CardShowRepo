@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import { createDatabase, withTransaction } from '@app/db';
 import { BOOTH_STATES } from '@app/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -61,6 +62,15 @@ const rosterBoothSchema = z
     sharesTable: z.boolean().describe('Another seller has named the same table. Some share one'),
   })
   .meta({ id: 'RosterBooth' });
+
+const dates = z
+  .array(z.iso.date())
+  .min(1)
+  .max(businessConfig.shows.maxDays)
+  .describe(
+    'The date of each day that the page of the seller shows. When the show has another day by now, the ' +
+      'answer is show_moved, and the seller has to look again',
+  );
 
 const showParams = z.object({ showId: id });
 const boothParams = z.object({ boothId: id });
@@ -149,14 +159,18 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
           'show has confirmed another seller at this table.',
         tags,
         params: showParams,
-        body: z.strictObject({ sellerId: id.optional(), tableNumber: tableInput.optional() }),
+        body: z.strictObject({
+          sellerId: id.optional(),
+          dates,
+          tableNumber: tableInput.optional(),
+        }),
         response: { 201: sellerBoothSchema, ...refusals },
       },
     },
     async (req, reply) => {
       const { showId } = req.params;
       const { sellerId } = membershipOf(req, req.body.sellerId);
-      const claim = { showId, sellerId, tableNumber: req.body.tableNumber };
+      const claim = { ...req.body, showId, sellerId };
       const booth = await withTransaction(pool, async (tx) =>
         loadSellerBooth(tx, await claimBooth(tx, accountOf(req).id, claim)),
       );
@@ -198,13 +212,14 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
           'seller has got the table by then: leave, and add the booth again with another one.',
         tags,
         params: boothParams,
+        body: z.strictObject({ dates }),
         response: { 200: sellerBoothSchema, ...refusals },
       },
     },
     async (req) => {
       const { boothId } = req.params;
       return withTransaction(pool, async (tx) => {
-        await acceptInvitation(tx, accountOf(req), boothId);
+        await acceptInvitation(tx, accountOf(req), boothId, req.body.dates);
         return loadSellerBooth(tx, boothId);
       });
     },

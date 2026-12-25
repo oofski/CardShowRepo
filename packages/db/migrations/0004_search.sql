@@ -9,13 +9,10 @@ CREATE TABLE "app"."listings" (
 	"recommended_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
-ALTER TABLE "app"."cards" ADD COLUMN "search_words" text[] DEFAULT '{}' NOT NULL;--> statement-breakpoint
-ALTER TABLE "app"."cards" ALTER COLUMN "search_words" DROP DEFAULT;--> statement-breakpoint
-ALTER TABLE "app"."cards" ADD COLUMN "extra_words" smallint DEFAULT 0 NOT NULL;--> statement-breakpoint
-ALTER TABLE "app"."cards" ALTER COLUMN "extra_words" DROP DEFAULT;--> statement-breakpoint
+ALTER TABLE "app"."cards" ADD COLUMN "search_words" text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."cards" ADD COLUMN "extra_words" smallint NOT NULL;--> statement-breakpoint
 ALTER TABLE "app"."items" ADD COLUMN "first_listed_at" timestamp with time zone;--> statement-breakpoint
-ALTER TABLE "app"."sealed_products" ADD COLUMN "search_words" text[] DEFAULT '{}' NOT NULL;--> statement-breakpoint
-ALTER TABLE "app"."sealed_products" ALTER COLUMN "search_words" DROP DEFAULT;--> statement-breakpoint
+ALTER TABLE "app"."sealed_products" ADD COLUMN "search_words" text[] NOT NULL;--> statement-breakpoint
 ALTER TABLE "app"."listings" ADD CONSTRAINT "listings_item_id_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "app"."items"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "listings_words_index" ON "app"."listings" USING gin ("words") WITH (fastupdate=false);--> statement-breakpoint
 CREATE INDEX "listings_seller_id_index" ON "app"."listings" USING btree ("seller_id");--> statement-breakpoint
@@ -160,7 +157,3 @@ CREATE TRIGGER cards_changed AFTER UPDATE ON app.cards FOR EACH ROW
 CREATE TRIGGER sealed_products_changed AFTER UPDATE ON app.sealed_products FOR EACH ROW
   WHEN ((NEW.search_words, NEW.sport, NEW.year) IS DISTINCT FROM (OLD.search_words, OLD.sport, OLD.year))
   EXECUTE FUNCTION app.product_changed();
---> statement-breakpoint
--- Items that were published before this migration. Not created_at: rows of one import differ by a
--- microsecond each, so it would tell how many private items lie between two of them.
-UPDATE app.items SET first_listed_at = now() WHERE visibility <> 'private';

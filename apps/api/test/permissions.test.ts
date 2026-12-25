@@ -8,7 +8,7 @@ import { fastify } from 'fastify';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { requireAccess } from '../src/access.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -172,6 +172,10 @@ interface Route {
   params?: (scene: Scene, caller: Caller) => Promise<Record<string, string>>;
 }
 
+/** The show of the scene is on one of these. */
+const NEXT_DATES = Array.from({ length: 10 }, (_, day) =>
+  new Date(Date.now() + day * DAY).toISOString().slice(0, 10),
+);
 const CSV = 'Sport,Brand,Year,Set,Player\nGolf,Upper Deck,2001,Golf,Tiger Woods';
 async function makeSlab(itemId: string): Promise<void> {
   const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
@@ -327,7 +331,7 @@ const ROUTES: Record<string, Route> = {
   'GET /v1/seller/booths': { expected: members(200) },
   'POST /v1/shows/{showId}/booths': {
     params: show,
-    body: { tableNumber: '214' },
+    body: { tableNumber: '214', dates: NEXT_DATES },
     expected: members(201),
   },
   'PATCH /v1/booths/{boothId}': {
@@ -339,6 +343,7 @@ const ROUTES: Record<string, Route> = {
     params: async ({ showId, sellerId }) => ({
       boothId: await api.addBooth(showId, sellerId, { status: 'invited' }),
     }),
+    body: { dates: NEXT_DATES },
     expected: theseMembers(200),
   },
   'DELETE /v1/booths/{boothId}': { params: booth, expected: theseMembers(204) },

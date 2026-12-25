@@ -4,8 +4,8 @@ import { readWord, type Search } from './read-search.ts';
 const MOST_CORRECTED = 4;
 
 /**
- * Corrects typing mistakes, but only in words that nobody has: Jokić and Jović are both real. A word that
- * was corrected has correctedTo, and the page has to say so: "Nothing for otani. Showing ohtani".
+ * Corrects typing mistakes and shortened names, but only in words that nobody has: Jokić and Jović are both
+ * real. A word that was corrected has correctedTo, and the page has to say so: "Nothing for otani. Showing ohtani".
  *
  * @param words All words of the listings that everyone can see, or at least those that are like the words of
  * the search. With the words of a private item, a correction would tell that someone has it (LIST-2).
@@ -18,7 +18,7 @@ export function correctSearch(search: Search, words: readonly string[]): Search 
     if (start !== undefined && words.some((one) => one.startsWith(start))) return need;
     if (corrected === MOST_CORRECTED) return need;
     corrected += 1;
-    const close = closeWords(word, words);
+    const close = longerWords(word, words) ?? closeWords(word, words);
     if (close.length === 0) return need;
     // As if someone had typed them: rookie asks for a field.
     const meant = close.flatMap((one) => readWord(one, false) ?? []);
@@ -32,6 +32,14 @@ export function correctSearch(search: Search, words: readonly string[]): Search 
   });
   return { ...search, needs };
 }
+
+/** Steph for Stephen. undefined = there are none, or so many that the page could not say what it shows. */
+function longerWords(word: string, words: readonly string[]): string[] | undefined {
+  if (word.length < 3 || !LETTERS.test(word)) return undefined;
+  const longer = words.filter((one) => one.startsWith(word) && LETTERS.test(one));
+  return longer.length > 0 && longer.length <= MOST_LONGER ? longer : undefined;
+}
+const MOST_LONGER = 10;
 
 /**
  * The words that someone can have meant: one mistake from 5 letters on, two from 8 on, and only the nearest

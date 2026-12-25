@@ -86,6 +86,10 @@ describe('a grade', () => {
     ['psa 9 mc', 'PSA', '9 MC'],
     ['mint 9', 'PSA', '9'],
     ['nm-mt 8', 'PSA', '8'],
+    ['near mint 7', 'PSA', '7'],
+    ['near mint-mint 8', 'PSA', '8'],
+    ['excellent 5', 'SGC', '5'],
+    ['very good 3', 'PSA', '3'],
     ['nm 7', 'PSA', '7'],
     ['ex-mt 6', 'SGC', '6'],
     ['vg-ex 4', 'PSA', '4'],
@@ -404,6 +408,16 @@ describe('a minus', () => {
     ['chrome-judge', true],
     ['judge -the', true],
     ['judge –psa', false], // what a phone makes of it
+    ['judge -"psa 9"', false],
+    ['judge -“psa 9”', false],
+    ['judge -"9 psa"', false],
+    ['judge -"psa 10"', true],
+    ['judge -"chrome psa 10"', true], // only what has all of it
+    ['judge -(auto,psa)', false],
+    ['judge -(auto psa)', false],
+    ['judge -(auto, relic)', true],
+    ['judge -"chrome', false], // still being typed
+    ['judge -"" -() -(', true],
   ])('%j finds a PSA 9: %s', (typed, isFound) => {
     expect(finds(typed, judge)).toBe(isFound);
   });
@@ -457,4 +471,18 @@ describe('any text', () => {
     }
     expect(performance.now() - start).toBeLessThan(10_000);
   });
+});
+
+it('puts real short prints before a set that is called SP', () => {
+  const [real, base] = [
+    listing({ variation: 'Short Print' }),
+    listing({ brand: 'Upper Deck', setName: 'SP Authentic' }),
+  ];
+  for (const typed of ['judge short print', 'short prints']) {
+    expect([finds(typed, real), finds(typed, base)]).toEqual([true, true]);
+    expect([isBetter(readSearch(typed), real), isBetter(readSearch(typed), base)]).toEqual([
+      true,
+      false,
+    ]);
+  }
 });

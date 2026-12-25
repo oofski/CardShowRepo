@@ -402,7 +402,8 @@ describe('at the same moment', () => {
         return owner;
       }),
     );
-    const claim = (owner: Person) => api.call(owner, 'POST', `/v1/shows/${id}/booths`, {});
+    const dates = [...(await api.datesOf(id)), SUNDAY]; // sees both, so nobody is refused
+    const claim = (owner: Person) => api.call(owner, 'POST', `/v1/shows/${id}/booths`, { dates });
     const [moved, ...claims] = await Promise.all([
       change(organizer, id, { version: 1, days: [day(SUNDAY)] }),
       ...sellers.map(claim),
@@ -424,8 +425,9 @@ describe('at the same moment', () => {
     const { organizer, id } = await addShowWithOrganizer();
     const owner = await api.addPerson();
     await api.addSeller(owner);
+    const dates = await api.datesOf(id);
     const [claimed, cancelled] = await Promise.all([
-      api.call(owner, 'POST', `/v1/shows/${id}/booths`, {}),
+      api.call(owner, 'POST', `/v1/shows/${id}/booths`, { dates }),
       change(organizer, id, { version: 1, isCancelled: true }),
     ]);
     expect(cancelled.statusCode).toBe(200);

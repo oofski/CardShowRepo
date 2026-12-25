@@ -42,12 +42,18 @@ async function addShow(values?: Parameters<TestApi['addShow']>[0]) {
   return { organizer, showId: await api.addShow({ organizerUserId: organizer.id, ...values }) };
 }
 
-const claim = (who: Person, showId: string, tableNumber?: string | null) =>
-  api.call(who, 'POST', `/v1/shows/${showId}/booths`, { tableNumber });
+const claim = async (who: Person, showId: string, tableNumber?: string | null, dates?: string[]) =>
+  api.call(who, 'POST', `/v1/shows/${showId}/booths`, {
+    tableNumber,
+    dates: dates ?? (await api.datesOf(showId)),
+  });
 const changeTable = (who: Person, boothId: string, tableNumber: string | null) =>
   api.call(who, 'PATCH', `/v1/booths/${boothId}`, { tableNumber });
-const accept = (who: Person, boothId: string) =>
-  api.call(who, 'POST', `/v1/booths/${boothId}/accept`);
+const accept = async (who: Person, boothId: string, dates?: string[]) => {
+  const [booth] = await api.db.select().from(booths).where(eq(booths.id, boothId));
+  const seen = dates ?? (booth === undefined ? ['2099-01-01'] : await api.datesOf(booth.showId));
+  return api.call(who, 'POST', `/v1/booths/${boothId}/accept`, { dates: seen });
+};
 const leave = (who: Person, boothId: string) => api.call(who, 'DELETE', `/v1/booths/${boothId}`);
 const invite = (who: Person, showId: string, sellerHandle: string, tableNumber?: string) =>
   api.call(who, 'POST', `/v1/shows/${showId}/invitations`, { sellerHandle, tableNumber });
@@ -440,6 +446,76 @@ describe('a show that moves to other days', () => {
     const response = await api.call(who, 'PATCH', `/v1/shows/${showId}`, { version, days });
     expect(response.statusCode).toBe(200);
   };
+
+  it('is not joined from a page that shows the old days', async () => {
+    const { organizer, showId } = await addShow();
+    const [asked, late] = [await addSeller(), await addSeller()];
+    const booth = boothOf(await invite(organizer, showId, asked.owner.handle));
+    const setDates = async (version: number, dates: string[]) => {
+      const days = dates.map((date) => ({ date, opens: '09:00', closes: '17:00' }));
+      const changed = await api.call(organizer, 'PATCH', `/v1/shows/${showId}`, { version, days });
+      expect(changed.statusCode).toBe(200);
+    };
+    await setDates(1, ['2099-01-09', '2099-01-11']);
+    const seen = await api.datesOf(showId);
+    await setDates(2, ['2099-01-09', '2099-01-10', '2099-01-11']); // begins and ends as before
+    for (const answer of [
+      await accept(asked.owner, booth.id, seen),
+      await claim(late.owner, showId, null, seen),
+    ]) {
+      expect(codeOf(answer)).toEqual([409, 'show_moved']);
+    }
+    expect(await boothsAt(showId)).toEqual([]);
+
+    const now = await api.datesOf(showId);
+    await setDates(3, ['2099-01-10']); // a day less asks for nothing new
+    expect((await accept(asked.owner, booth.id, now)).statusCode).toBe(200);
+    expect((await claim(late.owner, showId, null, now)).statusCode).toBe(201);
+  });
+
+  it('never shows a booth with days that its seller has not agreed to', async () => {
+    const { organizer, showId } = await addShow();
+    const { owner } = await addSeller();
+    const booth = boothOf(await claim(owner, showId));
+    for (let version = 1; version < 9; version += 1) {
+      const before = await api.datesOf(showId);
+      let isMoving = true;
+      const read = async () => {
+        const seen: string[][] = [];
+        while (isMoving) {
+          const answer = await api.call(undefined, 'GET', `/v1/booths/${booth.id}`);
+          if (answer.statusCode === 404) continue;
+          const { show } = answer.json<{ show: { days: { date: string }[] } }>();
+          seen.push(show.days.map((day) => day.date));
+        }
+        return seen;
+      };
+      const readers = Promise.all([read(), read(), read(), read()]);
+      await move(organizer, showId, version);
+      isMoving = false;
+      for (const dates of (await readers).flat()) expect(dates).toEqual(before);
+      await accept(owner, booth.id);
+    }
+  });
+
+  it('has to confirm a table that only the seller has named', async () => {
+    const { organizer, showId } = await addShow();
+    const { owner } = await addSeller();
+    const booth = boothOf(await claim(owner, showId, '214'));
+    await decide(organizer, showId, booth.id, { decision: 'confirm' });
+    await changeTable(owner, booth.id, '999');
+    await move(organizer, showId, 1);
+    expect((await accept(owner, booth.id)).json()).toMatchObject({ status: 'claimed' });
+  });
+
+  it('confirms a seller by giving them the same table again', async () => {
+    const { organizer, showId } = await addShow();
+    const { owner } = await addSeller();
+    const booth = boothOf(await claim(owner, showId, '214'));
+    await move(organizer, showId, 1);
+    await decide(organizer, showId, booth.id, { tableNumber: '214' });
+    expect((await accept(owner, booth.id)).json()).toMatchObject({ status: 'confirmed' });
+  });
 
   it('does not confirm a seller by that', async () => {
     const { organizer, showId } = await addShow();

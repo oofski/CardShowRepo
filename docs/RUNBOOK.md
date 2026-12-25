@@ -66,6 +66,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 ## Search
 
 - **An item does not show in the search, but it should:** compare it with `app.listings`. A trigger writes that table with each change of the item. To write a listing again: `delete from app.listings where item_id = '<item id>'`, then take the item down and publish it again.
+- **A local database from before M3** has cards without search words, and `npm run db:migrate` refuses it. Start over as below.
 - **After a change of the rules for words** (`packages/domain/src/search-words.ts`), a migration has to write the words of all cards and boxes again.
 
 ## Accounts

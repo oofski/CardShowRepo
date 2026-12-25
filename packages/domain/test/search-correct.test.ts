@@ -57,6 +57,15 @@ describe('a corrected search', () => {
     expect(corrected).toEqual({ ...readSearch(meant).needs[0], word: typed, correctedTo: [meant] });
   });
 
+  it('takes a shortened name for the whole one, when nobody has the short one', () => {
+    const { needs } = correctSearch(readSearch('steph curry'), ['curry', 'stephen', 'stephon']);
+    expect(needs[0]).toMatchObject({ word: 'steph', correctedTo: ['stephen', 'stephon'] });
+    const known = correctSearch(readSearch('steph curry'), ['curry', 'steph', 'stephen']);
+    expect(known.needs[0]?.correctedTo).toBeUndefined();
+    const many = Array.from({ length: 11 }, (_, index) => `mar${'abcdefghijk'[index]}`);
+    expect(correctSearch(readSearch('mar curry'), many).needs[0]?.correctedTo).toBeUndefined();
+  });
+
   it('is only looked for in a few words, because each one takes time', () => {
     const { needs } = correct('jokik marhs otani prizn marshal rookei');
     const isCorrected = needs.map(({ correctedTo }) => correctedTo !== undefined);

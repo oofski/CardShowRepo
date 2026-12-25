@@ -137,7 +137,7 @@ describe('what a listing never tells', () => {
       ...SLAB,
     });
     await add({ visibility: 'next_show', serial: '/50' });
-    await add({ visibility: 'teaser', priceCents: 40_859 });
+    await add({ visibility: 'teaser', priceCents: 408_598_765 });
     await add({ visibility: 'live', saleState: 'reserved', priceCents: 500 });
     const privateId = await api.addItem(sellerId, {
       cardId: await api.addCard({ player: 'Hidden Player', sellerId, source: 'seller' }),
@@ -279,9 +279,10 @@ describe('what a listing never tells', () => {
     expect(found).toEqual([]);
     for (const secret of [
       'idden',
-      '40859',
-      '408.59',
-      '987654',
+      '408598765',
+      '4085987.65',
+      'CMP987654',
+      '987654321',
       '7654321',
       '7/777',
       '8/888',
@@ -304,9 +305,9 @@ describe('what a listing never tells', () => {
       { q: 'teaser player' },
       { priced: 'true' },
       { minPriceCents: 0 },
-      { maxPriceCents: 40_859 },
-      { minPriceCents: 40_859 },
-      { minPriceCents: 40_859, maxPriceCents: 40_859 },
+      { maxPriceCents: 408_598_765 },
+      { minPriceCents: 408_598_765 },
+      { minPriceCents: 408_598_765, maxPriceCents: 408_598_765 },
       { limit: 1 },
       { limit: 2 },
       { limit: 3 },
@@ -322,7 +323,7 @@ describe('what a listing never tells', () => {
       return answers;
     };
     const before = await look();
-    for (const priceCents of [0, 40_859, 1_000_000_000]) {
+    for (const priceCents of [0, 408_598_765, 1_000_000_000]) {
       await api.db.update(items).set({ priceCents }).where(eq(items.id, teaserId));
       expect(await look()).toEqual(before);
     }

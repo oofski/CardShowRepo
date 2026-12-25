@@ -32,6 +32,7 @@ import {
   lockManagedShow,
   lockShow,
   publicShow,
+  refuseUnseenDays,
   withLocalDays,
 } from './shows.ts';
 
@@ -77,8 +78,14 @@ export async function listBooths(db: Reader, showId: string) {
 /** The same answer for every booth that is not public, so that nobody learns of an invitation. */
 export async function loadPublicBooth(db: Reader, boothId: string) {
   const [booth] = await loadPublicBooths(db, eq(publicBooths.id, boothId));
-  if (booth === undefined) throw noSuchBooth();
-  return { ...booth, show: await loadShow(db, booth.showId) };
+  // Through the view again: when the show moves between the two queries, the booth is not public any more.
+  const [show] = await db
+    .select(publicShow)
+    .from(publicBooths)
+    .innerJoin(shows, eq(shows.id, publicBooths.showId))
+    .where(eq(publicBooths.id, boothId));
+  if (booth === undefined || show === undefined) throw noSuchBooth();
+  return { ...booth, show: withLocalDays(show) };
 }
 
 /** Booths as their seller sees them, the next show first. */
@@ -226,13 +233,21 @@ function readTable<T extends null | undefined>(typed: string | T): string | T {
   return tableNumber;
 }
 
+export interface BoothClaim {
+  showId: string;
+  sellerId: string;
+  /** The days of the show that the seller has seen. */
+  dates: readonly string[];
+  tableNumber?: TableInput;
+}
+
 /** The seller says that they are at a show. */
 export async function claimBooth(
   tx: Transaction,
   actorId: string,
-  { showId, sellerId, tableNumber }: { showId: string; sellerId: string; tableNumber?: TableInput },
+  { showId, sellerId, dates, tableNumber }: BoothClaim,
 ): Promise<string> {
-  await lockShow(tx, showId);
+  refuseUnseenDays(await lockShow(tx, showId), dates);
   const booth = await findPlace(tx, showId, sellerId);
   await save(tx, actorId, booth, 'claimed', readTable(tableNumber));
   return booth.id;
@@ -245,7 +260,7 @@ export async function claimTable(
   boothId: string,
   typed: string | null,
 ): Promise<void> {
-  const booth = await lockOwnBooth(tx, account, boothId);
+  const { booth } = await lockOwnBooth(tx, account, boothId);
   const tableNumber = readTable(typed);
   if (tableNumber === booth.tableNumber) return; // a confirmed table stays confirmed
   await save(tx, account.id, booth, 'table_claimed', tableNumber);
@@ -256,8 +271,10 @@ export async function acceptInvitation(
   tx: Transaction,
   account: LoadedAccount,
   boothId: string,
+  seenDates: readonly string[],
 ): Promise<void> {
-  const booth = await lockOwnBooth(tx, account, boothId);
+  const { booth, show } = await lockOwnBooth(tx, account, boothId);
+  refuseUnseenDays(show, seenDates);
   await save(tx, account.id, booth, booth.showAgrees ? 'accepted' : 'claim_renewed');
 }
 
@@ -267,23 +284,20 @@ export async function leaveShow(
   account: LoadedAccount,
   boothId: string,
 ): Promise<void> {
-  await save(tx, account.id, await lockOwnBooth(tx, account, boothId), 'left');
+  const { booth } = await lockOwnBooth(tx, account, boothId);
+  await save(tx, account.id, booth, 'left');
 }
 
 /** A booth of a seller that the caller works for. Someone else's looks like one that does not exist. */
-async function lockOwnBooth(
-  tx: Transaction,
-  account: LoadedAccount,
-  boothId: string,
-): Promise<Booth> {
+async function lockOwnBooth(tx: Transaction, account: LoadedAccount, boothId: string) {
   const find = () => tx.select().from(booths).where(eq(booths.id, boothId));
   const [place] = await find();
   if (place === undefined) throw noSuchBooth();
   if (!account.memberships.some((one) => one.sellerId === place.sellerId)) throw noSuchBooth();
-  await lockShow(tx, place.showId);
+  const show = await lockShow(tx, place.showId);
   const [booth] = await find(); // again, because it can have changed while we waited
   if (booth === undefined) throw noSuchBooth();
-  return booth;
+  return { booth, show };
 }
 
 /** The show names a seller. Nobody sees it before the seller accepts. */

@@ -362,23 +362,24 @@ export async function correctCard(
   cardId: string,
   card: CleanCard,
 ): Promise<boolean> {
+  // A checklist can have taken the number. Then this card stands next to it with a key of its own (see
+  // importCards), and its form can still be saved.
+  const asideKey = `${card.identityKey}|${cardId}`;
   const [present] = await tx.select().from(cards).where(eq(cards.id, cardId));
-  // A checklist has taken the number, and this card stands next to it (see importCards). The form of the
-  // item can still be saved as it is.
-  const isAside = present?.identityKey === `${card.identityKey}|${cardId}`;
-  if (present !== undefined && isAside && isSamePlayer(present, card)) return true;
+  const isAside = present?.identityKey === asideKey && isSamePlayer(present, card);
+  const identityKey = isAside ? asideKey : card.identityKey;
   const canChange = and(
     eq(cards.id, cardId),
     eq(cards.source, FROM_SELLER),
-    eq(cards.identityKey, card.identityKey),
+    eq(cards.identityKey, identityKey),
   );
   const [row] = await tx.select().from(cards).where(canChange).for('update');
   if (row === undefined || (await isUsedElsewhere(tx, sellerId, eq(items.cardId, cardId)))) {
-    return false;
+    return isAside;
   }
   await tx
     .update(cards)
-    .set({ ...card, makerCode: card.makerCode ?? row.makerCode })
+    .set({ ...card, identityKey, makerCode: card.makerCode ?? row.makerCode })
     .where(eq(cards.id, cardId));
   return true;
 }

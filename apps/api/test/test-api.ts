@@ -84,6 +84,8 @@ export interface TestApi {
     sellerId: string,
     values?: Partial<typeof booths.$inferInsert>,
   ) => Promise<string>;
+  /** The dates of a show, as its page shows them. */
+  datesOf: (showId: string) => Promise<string[]>;
   close: () => Promise<void>;
 }
 
@@ -229,6 +231,10 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
       const showAgrees = status !== 'claimed';
       await db.insert(booths).values({ id, showId, sellerId, showAgrees, ...values, status });
       return id;
+    },
+    datesOf: async (showId) => {
+      const response = await app.inject({ method: 'GET', url: `/v1/shows/${showId}` });
+      return response.json<{ days: { date: string }[] }>().days.map((day) => day.date);
     },
     close: async () => {
       await app.close();

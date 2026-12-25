@@ -7833,6 +7833,17 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
+                  "dates": {
+                    "minItems": 1,
+                    "maxItems": 14,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "description": "The date of each day that the page of the seller shows. When the show has another day by now, the answer is show_moved, and the seller has to look again"
+                  },
                   "tableNumber": {
                     "anyOf": [
                       {
@@ -7848,6 +7859,9 @@
                     "description": "As on the sign. null = not known yet"
                   }
                 },
+                "required": [
+                  "dates"
+                ],
                 "additionalProperties": false
               }
             }
@@ -8374,6 +8388,33 @@
           "Booths"
         ],
         "description": "From now on everyone sees the booth, as confirmed. When a show that had not confirmed the booth has moved to other days, it is claimed again. Refused with table_taken when another seller has got the table by then: leave, and add the booth again with another one.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dates": {
+                    "minItems": 1,
+                    "maxItems": 14,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "description": "The date of each day that the page of the seller shows. When the show has another day by now, the answer is show_moved, and the seller has to look again"
+                  }
+                },
+                "required": [
+                  "dates"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "parameters": [
           {
             "schema": {

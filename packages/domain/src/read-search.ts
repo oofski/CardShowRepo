@@ -95,7 +95,7 @@ const GRADE = String.raw`(10|[1-9](?:\.5)?)(?:\.0)?(?!/ ?\d| of \d)`;
 const LABEL =
   '(?:gem|gm|mint|mt|nm|near|ex|excellent|vg|very|good|gd|fair|fr|poor|pr|pristine|pri|perfect|black label|oc|st|pd|mk|mc)';
 /** The words that say a grade without its grader too. */
-const CONDITION = '(?:gem|mint|mt|nm|ex|vg)';
+const CONDITION = '(?:gem|gm|mint|mt|nm|near|ex|excellent|vg|very good)';
 /** Between the copy and the run. With a space only before it, as in "#99 /50", the run stands alone. */
 const SLASH = '(?:/ ?| / | of )';
 
@@ -158,7 +158,8 @@ const RULES = [
   rule('black[ -]label', () => anyOf('g:black g:label', 'black label')),
 
   rule('super[ -]short[ -]prints?', () => SUPER_SHORT_PRINT),
-  rule('short[ -]prints?', () => SHORT_PRINT),
+  // In full it is not the set SP Authentic, which would come first with its base cards.
+  rule('short[ -]prints?', () => ({ ...anyOf('ssp', 'short print'), later: ['sp'] })),
   rule('value[ -]box(?:es)?', () => anyOf('blaster', 'value box')),
   // Printed, so it does not ask for a signed card.
   rule('facsimile[ -]auto(?:graph)?s?', () => anyOf('facsimile autograph', 'facsimile auto')),
@@ -236,22 +237,35 @@ function readNext(text: string): { length: number; found: Need[] } {
 }
 const FIRST_WORD = new RegExp(`^${WORD}`, 'u');
 
+const EXCLUDED = /(?<!\S)[-\u2010-\u2015\u2212](?:["“”]([^"“”]*)["“”]?|\(([^()]*)\)?)/gu;
+
 /**
  * What someone means who types a search. Any text is fine. Every word has to match, in any order and in any
- * field. None is left out quietly, so no results means that there are none.
+ * field, and none is left out quietly. Only the last one may be unfinished.
  */
 export function readSearch(typed: string): Search {
   const needs: Need[] = [];
   const not: Need[][] = [];
   let before = ''; // the word or number that was read last
+  const exclude = (text: string) => {
+    const group = readSearch(`${text} `).needs; // the space says that the last word is finished
+    if (group.length > 0 && not.length < MOST_WORDS) not.push(group);
+  };
+  // -"gold refractor" leaves out what has both, and -(gold,silver) what has one of them.
+  const others = typed
+    .slice(0, MOST_LETTERS)
+    .replaceAll(EXCLUDED, (_, phrase?: string, list?: string) => {
+      for (const text of phrase === undefined ? (list ?? '').split(/[\s,]+/) : [phrase])
+        exclude(text);
+      return ' ';
+    });
   // Cut twice, because one sign can become many letters.
-  let rest = ` ${foldText(typed.slice(0, MOST_LETTERS))}`.slice(0, MOST_LETTERS);
+  let rest = ` ${foldText(others)}`.slice(0, MOST_LETTERS);
   while (rest !== '' && needs.length + not.length < MOST_WORDS) {
     // A minus after a space and right before a word leaves the word out, as on eBay.
     const [excluded, word] = /^ -([^ -][^ ]*)/.exec(rest) ?? [];
     if (excluded !== undefined) {
-      const group = readSearch(`${word} `).needs; // the space says that the word is finished
-      if (group.length > 0) not.push(group);
+      exclude(word ?? '');
       rest = rest.slice(excluded.length);
       continue;
     }
