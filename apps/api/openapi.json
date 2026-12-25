@@ -725,7 +725,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "The outer corners of the slab, clockwise from its top left, in pixels of the upright original. When unsure, a guess to start from"
+                    "description": "The outer corners of the slab, clockwise, in pixels of the upright original, from the top left of the slab. When unsure, a guess to start from, in the order of the photo: let the person turn the slab"
                   },
                   "warnings": {
                     "type": "array",
@@ -3908,7 +3908,7 @@
                 "type": "object",
                 "properties": {
                   "corners": {
-                    "description": "The outer corners of the slab, clockwise from its top left, in pixels of the upright photo that was uploaded",
+                    "description": "The outer corners of the slab, clockwise, in pixels of the upright photo that was uploaded. The first one is the top left of the slab and not of the photo: it decides which way is up. Only a link in a code on the label can still turn the slab",
                     "readOnly": true,
                     "type": "array",
                     "prefixItems": [
@@ -4149,7 +4149,7 @@
                 "type": "object",
                 "properties": {
                   "corners": {
-                    "description": "The outer corners of the slab, clockwise from its top left, in pixels of the upright original",
+                    "description": "The outer corners of the slab, clockwise, in pixels of the upright original. The first one is the top left of the slab and not of the photo: it decides which way is up. Only a link in a code on the label can still turn the slab",
                     "anyOf": [
                       {
                         "readOnly": true,

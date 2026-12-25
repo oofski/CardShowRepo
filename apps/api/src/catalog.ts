@@ -10,7 +10,7 @@ import {
   compareKey,
   isSamePlayer,
 } from '@app/domain';
-import { and, eq, inArray, isNull, ne, notExists, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, notExists, or, type SQL, sql } from 'drizzle-orm';
 
 import type { Problem } from './errors.ts';
 
@@ -220,16 +220,22 @@ async function forgetUnusedBoxes(
 }
 
 /**
- * Two rules keep this from blocking others for good. It takes the lock of the catalog before the rows,
- * like everyone who publishes. And it skips a row that someone holds, because they are about to use it.
+ * Two rules keep this from blocking others for good. Before rows of the catalog for everyone it takes the
+ * lock of the catalog, like everyone who publishes. And it skips a row that someone holds, because they are
+ * about to use it.
+ *
+ * What only this seller sees needs no lock of the catalog. A correction can hold a shared card here that a
+ * publisher waits for. That card is in use, so there is no unused one with its number to lock the catalog for.
  */
 async function forgetRows(
   tx: Transaction,
   table: typeof cards | typeof sealedProducts,
-  isUnused: SQL | undefined,
+  unused: SQL | undefined,
 ): Promise<void> {
-  if ((await tx.$count(table, isUnused)) === 0) return; // almost always
-  await lockCatalog(tx);
+  if ((await tx.$count(table, unused)) === 0) return; // almost always
+  const hasShared = (await tx.$count(table, and(unused, isNull(table.sellerId)))) > 0;
+  if (hasShared) await lockCatalog(tx);
+  const isUnused = hasShared ? unused : and(unused, isNotNull(table.sellerId));
   const rows = await tx
     .select({ id: table.id })
     .from(table)

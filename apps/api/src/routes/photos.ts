@@ -37,8 +37,10 @@ const corners = z.tuple([point, point, point, point]).readonly();
 // In an answer without limits: a value that we have stored must never keep an inventory from loading.
 const anyPoint = z.tuple([z.number(), z.number()]).readonly();
 const storedCorners = z.tuple([anyPoint, anyPoint, anyPoint, anyPoint]).readonly();
-const CORNERS =
-  'The outer corners of the slab, clockwise from its top left, in pixels of the upright';
+const CORNERS = 'The outer corners of the slab, clockwise, in pixels of the upright';
+const FIRST_CORNER =
+  'The first one is the top left of the slab and not of the photo: it decides which way is up. Only a ' +
+  'link in a code on the label can still turn the slab';
 const settings = z.strictObject({
   backdrop: z.enum(BACKDROPS).default(DEFAULT_STUDIO_SETTINGS.backdrop),
   shadowIntensity: z.number().min(0).max(1).default(DEFAULT_STUDIO_SETTINGS.shadowIntensity),
@@ -80,7 +82,10 @@ export const photoSchema = z
           ),
         foundCorners: storedCorners
           .nullable()
-          .describe(`${CORNERS} original. When unsure, a guess to start from`),
+          .describe(
+            `${CORNERS} original, from the top left of the slab. When unsure, a guess to start from, in ` +
+              'the order of the photo: let the person turn the slab',
+          ),
         warnings: z
           .array(z.enum(PHOTO_WARNINGS))
           .describe('Reasons to take the photo again. The person can keep it'),
@@ -183,7 +188,9 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         tags,
         params: ofPhoto,
         body: z.strictObject({
-          corners: corners.optional().describe(`${CORNERS} photo that was uploaded`),
+          corners: corners
+            .optional()
+            .describe(`${CORNERS} photo that was uploaded. ${FIRST_CORNER}`),
           settings: settings.optional(),
         }),
         response: { 200: photoSchema, 404: errorBodySchema, 409: errorBodySchema },
@@ -210,7 +217,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         params: ofPhoto,
         body: z
           .strictObject({
-            corners: corners.nullable().optional().describe(`${CORNERS} original`),
+            corners: corners.nullable().optional().describe(`${CORNERS} original. ${FIRST_CORNER}`),
             settings: settings.optional(),
           })
           .refine((body) => Object.keys(body).length > 0, 'Name at least one change'),

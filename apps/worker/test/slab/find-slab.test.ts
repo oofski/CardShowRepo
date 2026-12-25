@@ -17,6 +17,24 @@ describe('finding the slab', () => {
     }
   });
 
+  it('is not sure when only the top of the rim is as bright as the table', async () => {
+    const [x, y, width, height] = [414, 396, 972, 1_608];
+    const visible = { colour: 0xffffff, opacity: 0.5 };
+    const shapes: Shape[] = [
+      { x, y, width, height, radius: 36, colour: 0x3b4868 },
+      { x: x + 14, y: y + 14, width: 944, height: 1_580, radius: 22, colour: 0x8a8a8a, outline: 4 },
+      { x: x + 84, y: y + 72, width: 804, height: 240, colour: 0xfafaf6 },
+      { x: x + 106, y: y + 474, width: 762, height: 1_067, radius: 30, colour: 0x284a9c },
+      { x: x + 36, y: y + 1_604, width: 900, height: 4, ...visible },
+      { x, y: y + 36, width: 4, height: 1_536, ...visible },
+      { x: x + 968, y: y + 36, width: 4, height: 1_536, ...visible },
+    ];
+    const size = { width: 1_800, height: 2_400 };
+    const photo = await photograph(shapes, { table: 0x2a4a8c, grain: 5, ...size });
+    const found = await findSlab(await decodePhoto(await toJpeg(photo)));
+    expect(found?.isSure).toBe(false);
+  });
+
   // JPEG stores colours in blocks of 16 pixels. Next to a straight slab their border looks like its edge.
   it.each([
     [0x5a4632, 345, 330],

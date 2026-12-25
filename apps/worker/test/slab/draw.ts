@@ -143,9 +143,9 @@ export function addGrain({ data }: Raster, strength: number): void {
 /** On a brown table, a little soft and grainy like every photo. */
 export async function photograph(
   shapes: readonly Shape[],
-  { table = 0x5a4632, grain = 6 } = {},
+  { table = 0x5a4632, grain = 6, width = 1_500, height = 2_000 } = {},
 ): Promise<Raster> {
-  const scene = plain(1_500, 2_000, table);
+  const scene = plain(width, height, table);
   draw(scene, shapes);
   const { data, ...raw } = scene;
   const photo = {

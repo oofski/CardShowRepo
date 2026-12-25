@@ -364,6 +364,24 @@ describe('a card that a seller typed in', () => {
     }
   });
 
+  it('can be refused as a correction while someone else publishes it', async () => {
+    for (let round = 0; round < 12; round += 1) {
+      const [author, a, b] = [await addSeller(), await addSeller(), await addSeller()];
+      const typed = (player: string) => ({ card: card(`W${round}`, player) });
+      const shared = itemOf(await add(author.owner, typed('Same')));
+      const mine = itemOf(await add(a.owner, typed('Smae')));
+      const waiting = itemOf(await add(b.owner, typed('Same')));
+      await change(author.owner, shared.id, teaser);
+      // The answer to the question about the player. What A typed in stays behind without an item.
+      await change(a.owner, mine.id, { version: 1, cardId: shared.card?.id });
+      const answers = await Promise.all([
+        change(a.owner, mine.id, { version: 2, ...typed('Smae') }),
+        setAll(b.owner, [waiting.id], 'teaser'),
+      ]);
+      expect(answers.map((answer) => answer.statusCode)).toEqual([409, 200]);
+    }
+  });
+
   it('is never turned into another player by a correction at the same moment', async () => {
     for (let round = 0; round < 8; round += 1) {
       const number = `R${round}`;

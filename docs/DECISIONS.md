@@ -192,8 +192,9 @@ Excel files are refused with advice, because the libraries that read them have k
 
 **How it works.** The front and back of an item with a grader get a studio picture. Raw cards, boxes and other photos stay as they are. The worker finds the four corners, straightens the slab, puts it on the backdrop and reads its codes. It is our own TypeScript with `sharp`, and `zxing-wasm` for the codes. No Python, no neural model and nothing from the internet at run time.
 
-- **Not sure means no picture.** With a stack, a sleeve or a showcase the wrong lines can look like a slab. Then the whole photo shows, and the app has to ask for the corners. In tests on 868 generated photos, many of them such hard cases, 333 slabs were accepted. One of them was wrong: it lay in a tray with round corners.
+- **Not sure means no picture.** With a stack, a sleeve or a showcase the wrong lines can look like a slab. Then the whole photo shows, and the app has to ask for the corners. In tests on 868 generated photos, many of them such hard cases, 332 slabs were accepted. One of them was wrong: it lay in a tray with round corners.
 - **A box can pass for a slab.** In the same tests 3 sealed boxes were accepted, because they have the shape of one. A box has no grader, so it only matters when a seller takes the photo of a box for a slab. They see the picture before they publish.
+- **Whoever sets the corners says which way is up.** The first corner is the top left of the slab. After that only a link in a code on the label can turn it, because a sticker of the seller can have the same number. So the app needs a button to turn the slab (M8).
 - **The number is compared, not read by OCR.** OCR gave a wrong number that looked right in 8.6% of hard cases. The codes on each side are compared with the item. A person can confirm a number that we cannot read, but never one that differs. A match on one side says nothing about the photo of the other side.
 - **Only warnings.** Blur, glare and a small slab give a warning. Nothing is refused, because the limits come from generated photos.
 

@@ -39,11 +39,20 @@ export async function findSlab(photo: Raster): Promise<FoundSlab | undefined> {
   return judge(photo, pick, width / info.width, height / info.height);
 }
 
-/** How much closer to the middle a corner is than before. */
+/** How far a corner has come closer to the middle, or a whole side has moved inwards. */
 function movedInside(before: Corners, after: Corners): number {
   const middle = [0, 1].map((axis) => before.reduce((sum, point) => sum + point[axis]! / 4, 0));
   const distance = ([x, y]: Point) => Math.hypot(x - middle[0]!, y - middle[1]!);
-  return Math.max(...before.map((point, index) => distance(point) - distance(after[index]!)));
+  const corners = before.map((point, index) => distance(point) - distance(after[index]!));
+  const sides = before.map(([x, y], index) => {
+    const next = (index + 1) % 4;
+    const [dx, dy] = [before[next]![0] - x, before[next]![1] - y];
+    const moved = (axis: 0 | 1) =>
+      (after[index]![axis] + after[next]![axis] - before[index]![axis] - before[next]![axis]) / 2;
+    // For corners in clockwise order (-dy, dx) points into the figure.
+    return (moved(1) * dx - moved(0) * dy) / Math.hypot(dx, dy);
+  });
+  return Math.max(...corners, ...sides);
 }
 
 function judge(photo: Raster, pick: Detection, kx: number, ky: number): FoundSlab {
