@@ -16,7 +16,7 @@ You need [Node 26](https://nodejs.org) and [Docker](https://docs.docker.com/get-
 npm run dev
 ```
 
-This installs the packages, starts Postgres, migrates it, and runs the API and the worker. Both restart when you save a file. The API documentation is at <http://127.0.0.1:3000/documentation>. Ctrl-C stops the services; Postgres keeps running so the next start is quick.
+This installs the packages, starts Postgres and the sign-in server, migrates the database, and runs the API and the worker. Both restart when you save a file. The API documentation is at <http://127.0.0.1:3000/documentation>. Mail that the sign-in server sends is caught at <http://127.0.0.1:54331>. Ctrl-C stops the services; the containers keep running so the next start is quick.
 
 It has been run on Linux only. macOS and Windows are untested.
 
@@ -26,6 +26,7 @@ It has been run on Linux only. macOS and Windows are untested.
 | --- | --- |
 | `npm run check` | Everything CI checks except the fresh-clone run. Needs Postgres running |
 | `npm test` | Tests only |
+| `npm run auth:check` | Signs up on the real local sign-in server. Run it after a change to sign-in. Needs the containers of `npm run dev` |
 | `npm run format` | Formats the code |
 | `npm run db:generate -- --name <name>` | Writes a migration after a change in `packages/db/src/schema` |
 | `npm run openapi` | Updates `apps/api/openapi.json` after a change to a route |
@@ -36,9 +37,9 @@ It has been run on Linux only. macOS and Windows are untested.
 | --- | --- |
 | `apps/api` | HTTP routes |
 | `apps/worker` | Background jobs |
-| `packages/domain` | Pure business rules: fees and state machines |
+| `packages/domain` | Pure business rules: who may do what, verification levels. Later fees and state machines |
 | `packages/db` | Schema, migrations, connection pool, job queues |
-| `packages/providers` | Interfaces and adapters for payments, graders and comps |
+| `packages/providers` | Interfaces and adapters for outside services: sign-in, payouts. Later graders and comps |
 | `packages/config` | `env.ts`: settings per environment. `business.ts`: fees, limits, expiry windows, plan prices |
 | `packages/observability` | Logs, error reports, clean exit |
 

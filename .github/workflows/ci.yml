@@ -60,5 +60,8 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: npm run dev -- --smoke
+      # The smoke run leaves the containers up. The other tests use a stand-in for the sign-in server, and
+      # this shows that the stand-in is like the real one.
+      - run: npm run auth:check
       - if: failure()
         run: docker compose logs --no-color --tail 100

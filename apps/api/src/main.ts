@@ -8,6 +8,8 @@ import {
   reportError,
 } from '@app/observability';
 
+import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
+
 import { buildApp } from './app.ts';
 
 const config = loadConfig(process.env);
@@ -28,11 +30,18 @@ const pool = createPool(config.database, {
   applicationName: 'api',
   onConnectionError: (code) => logger.warn({ code }, 'database connection lost'),
 });
+const isProduction = config.appEnv === 'production';
+// Until Stripe is connected (M5) nobody can be paid out, and production must not pretend otherwise.
+if (isProduction) throw new Error('There is no real payout provider yet');
+const auth = createSupabaseAuth(config.auth);
 const app = await buildApp({
   logger,
   reportError,
   isDatabaseReady: createReadinessCheck(pool),
-  serveDocs: config.appEnv !== 'production',
+  serveDocs: !isProduction,
+  pool,
+  auth,
+  payouts: createStubPayoutProvider(),
 });
 
 await app.listen({ host: config.api.host, port: config.api.port });
@@ -45,3 +54,13 @@ exitOnSignal({
   },
 });
 logger.info('api ready'); // scripts/dev.mjs waits for this line
+
+// Wrong settings at Supabase look like our users' mistakes, so look for them. Not a reason to stop.
+try {
+  for (const problem of await auth.findProblems()) {
+    logger.error({ problem }, 'Supabase Auth is not set up right');
+    reportError(new Error(`Supabase Auth: ${problem}`));
+  }
+} catch (error) {
+  logger.warn({ err: error }, 'could not check the settings of Supabase Auth');
+}

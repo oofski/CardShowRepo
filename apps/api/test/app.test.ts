@@ -4,7 +4,9 @@ import { type AddressInfo, connect } from 'node:net';
 import { Writable } from 'node:stream';
 import { setTimeout } from 'node:timers/promises';
 
+import { createPool } from '@app/db';
 import { createLogger } from '@app/observability';
+import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -15,6 +17,16 @@ let app: Awaited<ReturnType<typeof buildApp>>;
 let logs: string;
 let isDatabaseReady: boolean;
 const reportError = vi.fn<(error: unknown, context: unknown) => void>();
+
+/** Nothing listens there. The tests in this file never need a database or a sign-in. */
+const outside = {
+  pool: createPool(
+    { url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 },
+    { applicationName: 'test', onConnectionError: () => {} },
+  ),
+  auth: createSupabaseAuth({ url: 'http://127.0.0.1:1', publishableKey: '' }),
+  payouts: createStubPayoutProvider(),
+};
 
 beforeEach(async () => {
   logs = '';
@@ -31,6 +43,7 @@ beforeEach(async () => {
     reportError,
     isDatabaseReady: async () => isDatabaseReady,
     serveDocs: true,
+    ...outside,
   });
 });
 afterEach(async () => {
@@ -245,6 +258,7 @@ describe('documentation', () => {
       reportError,
       isDatabaseReady: async () => true,
       serveDocs: false,
+      ...outside,
     });
     expect((await production.inject('/documentation/')).statusCode).toBe(404);
     expect((await production.inject('/documentation/json')).statusCode).toBe(404);

@@ -20,9 +20,31 @@ M7 adds deploy, rollback, failed payments and disputes.
 
 All settings are environment variables, listed in `packages/config/src/env.ts`. A service with a wrong setting stops at once and names the variable. In staging and production:
 
-- `APP_ENV`, `DATABASE_URL` and `SENTRY_DSN` are required.
+- `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `AUTH_URL` and `AUTH_PUBLISHABLE_KEY` are required.
 - The database connection always uses TLS and checks the certificate. For Supabase, put its certificate in `DATABASE_CA_CERT`.
 - Use Supabase's direct connection, or its session pooler on port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues.
+
+## Set up the Supabase project
+
+Not done yet. When it is created, a person sets this in its dashboard:
+
+- Signing key: ES256. With the old shared secret (HS256) every sign-in is refused.
+- "Confirm email" and phone confirmation: on. Otherwise verification level 1 proves nothing.
+- Anonymous sign-ins and the OAuth server: off. The Data API: off (decision D3).
+
+The API checks the first two at every start. It logs `Supabase Auth is not set up right` and reports it.
+
+## Accounts
+
+- **Make someone an admin:** they sign up first. Then a person runs this on the database. There is no other way on purpose.
+
+  ```sql
+  update app.users set is_admin = true where handle = '<handle>';
+  ```
+
+- **Lock someone out:** an admin calls `PATCH /v1/admin/users/<handle>` with `{"status": "suspended"}`. It works from their next request, and for the staff of their seller account too. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
+- **Find out who changed something:** look in the table `app.audit_log`.
+- **Many 503 answers with the code `unavailable`:** Supabase Auth does not answer. People who are signed in can go on for about 10 minutes.
 
 ## Change the database
 

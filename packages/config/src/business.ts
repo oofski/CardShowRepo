@@ -18,10 +18,16 @@ const planSchema = z.strictObject({
   publishedItemLimit: z.int().positive().nullable(),
   /** The app's own fee on an online sale. 0 = the seller pays processing only. */
   appFeeBps: basisPoints,
+  /** Whether the owner can invite staff to sell under the seller account. */
+  staffLogins: z.boolean(),
 });
 
 export const businessConfigSchema = z.strictObject({
   currency: z.literal('USD'),
+  /** Everyone confirms at sign-up that they are at least this old. */
+  minimumAge: z.int().positive(),
+  /** How a seller earns level 3 without an admin. null = only an admin grants it. */
+  trustedLevel: z.strictObject({ completedSales: z.int().positive().nullable() }),
   /** Estimated card processing cost: rate on the whole charge, plus a fixed amount. */
   processing: z.strictObject({ rateBps: basisPoints, fixedCents: cents }),
   plans: z.strictObject({
@@ -37,6 +43,7 @@ export const businessConfigSchema = z.strictObject({
     bidMinutes: minutes,
     /** Time after delivery to report a problem. The payout waits for it. */
     inspectionMinutes: minutes,
+    staffInviteMinutes: minutes,
   }),
 });
 
@@ -47,13 +54,25 @@ const HOUR = 60;
 
 export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   currency: 'USD',
+  minimumAge: 18, // decision D8
+  trustedLevel: { completedSales: null }, // not decided yet, see D9
   processing: { rateBps: 290, fixedCents: 30 }, // PRD section 6: 2.9% + 30 cents
   plans: {
     // PRD section 6. The ids are internal names: the PRD only names plans by price.
-    free: { monthlyPriceCents: 0, publishedItemLimit: 50, appFeeBps: 400 },
-    seller: { monthlyPriceCents: 3_000, publishedItemLimit: null, appFeeBps: 0 },
-    team: { monthlyPriceCents: 10_000, publishedItemLimit: null, appFeeBps: 0 },
-    corporate: { monthlyPriceCents: null, publishedItemLimit: null, appFeeBps: 0 },
+    free: { monthlyPriceCents: 0, publishedItemLimit: 50, appFeeBps: 400, staffLogins: false },
+    seller: {
+      monthlyPriceCents: 3_000,
+      publishedItemLimit: null,
+      appFeeBps: 0,
+      staffLogins: false,
+    },
+    team: { monthlyPriceCents: 10_000, publishedItemLimit: null, appFeeBps: 0, staffLogins: true },
+    corporate: {
+      monthlyPriceCents: null,
+      publishedItemLimit: null,
+      appFeeBps: 0,
+      staffLogins: true,
+    },
   },
   windows: {
     boothOfferMinutes: 30, // DEAL-6
@@ -61,5 +80,6 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     onlineOfferMinutes: 48 * HOUR, // DEAL-7
     bidMinutes: 48 * HOUR, // DEAL-7
     inspectionMinutes: 48 * HOUR, // PAY-2, TRUST-3
+    staffInviteMinutes: 7 * 24 * HOUR,
   },
 });

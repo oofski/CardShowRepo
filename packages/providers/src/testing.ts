@@ -1,0 +1,117 @@
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import { exportJWK, generateKeyPair, type JWK, type JWTPayload, SignJWT } from 'jose';
+
+export interface FakeAuthUser {
+  id: string;
+  /** With the plus. The server leaves it out, as Supabase does. */
+  phone: string | null;
+  phoneConfirmed: boolean;
+  email: string | null;
+  emailConfirmed: boolean;
+}
+
+export interface FakeAuth {
+  url: string;
+  /** What the server does with a request. */
+  mode: 'ok' | 'down' | 'error' | 'html';
+  /** Requests by path. */
+  requests: Record<string, number>;
+  keys: JWK[];
+  settings: { mailer_autoconfirm: boolean; phone_autoconfirm: boolean };
+  /** A user with everything confirmed, unless it says otherwise. Change the object to change the user. */
+  addUser: (values?: Partial<FakeAuthUser>) => FakeAuthUser;
+  /** From here on the provider refuses this user, while their tokens stay valid. */
+  removeUser: (user: FakeAuthUser) => void;
+  claimsFor: (user: FakeAuthUser) => JWTPayload;
+  sign: (claims: JWTPayload, header?: Record<string, unknown>, key?: CryptoKey) => Promise<string>;
+  tokenFor: (user: FakeAuthUser) => Promise<string>;
+  close: () => Promise<void>;
+}
+
+/** Answers like a Supabase Auth server, over HTTP and with really signed tokens. */
+export async function startFakeAuth(): Promise<FakeAuth> {
+  const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true });
+  const users = new Map<string, FakeAuthUser>();
+  let count = 0;
+
+  const server = createServer((req, res) => {
+    const path = new URL(req.url ?? '/', 'http://localhost').pathname.replace('/auth/v1', '');
+    auth.requests[path] = (auth.requests[path] ?? 0) + 1;
+    const answer = (status: number, body: unknown) => {
+      res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    };
+    if (auth.mode === 'down') return void req.socket.destroy();
+    if (auth.mode === 'error') return answer(500, { msg: 'broken' });
+    if (auth.mode === 'html') return void res.writeHead(200).end('<html>');
+    if (path === '/.well-known/jwks.json') return answer(200, { keys: auth.keys });
+    if (path === '/settings') return answer(200, auth.settings);
+    if (path !== '/user') return answer(404, {});
+    const payload = req.headers.authorization?.split('.')[1] ?? '';
+    const { sub } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as JWTPayload;
+    const user = users.get(sub ?? '');
+    if (user === undefined) return answer(403, { error_code: 'user_not_found' });
+    const date = '2026-01-02T03:04:05.678901Z';
+    answer(200, {
+      id: user.id,
+      email: user.email ?? '',
+      phone: user.phone?.slice(1) ?? '',
+      ...(user.emailConfirmed ? { email_confirmed_at: date } : {}),
+      ...(user.phoneConfirmed ? { phone_confirmed_at: date } : {}),
+      user_metadata: { email_verified: true, phone_verified: true },
+    });
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+
+  const auth: FakeAuth = {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/auth/v1`,
+    mode: 'ok',
+    requests: {},
+    keys: [{ ...(await exportJWK(publicKey)), kid: 'key-1', alg: 'ES256', use: 'sig' }],
+    settings: { mailer_autoconfirm: false, phone_autoconfirm: false },
+    addUser: (values) => {
+      count += 1;
+      const user: FakeAuthUser = {
+        id: randomUUID(),
+        email: `person${count}@example.com`,
+        emailConfirmed: true,
+        phone: `+1555555${String(count).padStart(4, '0')}`,
+        phoneConfirmed: true,
+        ...values,
+      };
+      users.set(user.id, user);
+      return user;
+    },
+    removeUser: (user) => void users.delete(user.id),
+    claimsFor: (user) => {
+      const now = Math.floor(Date.now() / 1000);
+      return {
+        iss: auth.url,
+        aud: 'authenticated',
+        sub: user.id,
+        role: 'authenticated',
+        email: user.email ?? '',
+        phone: user.phone?.slice(1) ?? '',
+        is_anonymous: false,
+        user_metadata: { email_verified: true, phone_verified: true, role: 'admin' },
+        iat: now,
+        exp: now + 3_600,
+      };
+    },
+    sign: (claims, header, key) =>
+      new SignJWT(claims)
+        .setProtectedHeader({ alg: 'ES256', kid: 'key-1', typ: 'JWT', ...header })
+        .sign(key ?? privateKey),
+    tokenFor: (user) => auth.sign(auth.claimsFor(user)),
+    close: async () => {
+      server.closeAllConnections();
+      server.close();
+      await once(server, 'close');
+    },
+  };
+  return auth;
+}

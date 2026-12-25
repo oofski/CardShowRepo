@@ -1,4 +1,5 @@
 import type { ErrorContext } from '@app/observability';
+import { InvalidTokenError, ProviderUnavailableError } from '@app/providers';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
@@ -31,6 +32,11 @@ export class HttpError extends Error {
     this.statusCode = statusCode;
     this.code = code;
   }
+}
+
+/** The same answer for a missing, an expired and a forged token. */
+export function signInRequired(): HttpError {
+  return new HttpError(401, 'sign_in_required', 'Sign in first, or sign in again');
 }
 
 /** Fastify's own request errors that deserve a clearer message than "Request rejected". */
@@ -86,6 +92,7 @@ export function handleErrors(app: FastifyInstance, report: ReportError): void {
     if (rejection !== undefined) {
       const { statusCode, code, message } = rejection;
       req.log.info({ code }, 'request rejected');
+      if (statusCode === 401) reply.header('www-authenticate', 'Bearer');
       return sendError(req, reply, statusCode, { code, message });
     }
 
@@ -95,6 +102,12 @@ export function handleErrors(app: FastifyInstance, report: ReportError): void {
       method: req.method,
       route: req.routeOptions.url ?? 'unmatched',
     });
+    if (error instanceof ProviderUnavailableError) {
+      return sendError(req, reply.header('retry-after', '5'), 503, {
+        code: 'unavailable',
+        message: 'A service that we depend on does not answer. Try again in a moment',
+      });
+    }
     return sendError(req, reply, 500, {
       code: 'internal_error',
       message: 'Something went wrong on our side',
@@ -109,6 +122,7 @@ export function handleErrors(app: FastifyInstance, report: ReportError): void {
 function asClientError(
   error: unknown,
 ): { statusCode: number; code: string; message: string } | undefined {
+  if (error instanceof InvalidTokenError) return signInRequired();
   if (error instanceof HttpError) {
     return { statusCode: error.statusCode, code: error.code, message: error.message };
   }

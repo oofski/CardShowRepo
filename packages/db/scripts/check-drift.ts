@@ -39,7 +39,7 @@ const number = last.tag.slice(0, last.tag.indexOf('_'));
 const committed = (await readJson(`meta/${number}_snapshot.json`)) as Snapshot;
 // The round trip drops undefined values, as drizzle-kit does when it writes the file.
 const current = JSON.parse(
-  JSON.stringify(generateDrizzleJson(schema, undefined, ['app'])),
+  JSON.stringify(generateDrizzleJson(schema, undefined, ['app'], 'snake_case')),
 ) as Snapshot;
 if (!isDeepStrictEqual(comparable(committed), comparable(current))) {
   problems.push('src/schema has changes without a migration. Run: npm run db:generate');
