@@ -55,7 +55,7 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 
 ## Deploy
 
-**A person does this, never on the day of a show, and begins with a backup.** The old version runs until the new one answers, so nobody notices. All commands run in the folder of the repository, on `main`, with [Settings](#settings) in the files `production.env` and `backup.env` outside of it.
+**A person does this, never on the day of a show, and begins with a backup.** The old version runs until the new one answers, so nobody notices. All commands run in the folder of the repository, on `main`. The [Settings](#settings) are in the files `production.env` and `backup.env` in the folder above it, where git cannot take them along.
 
 1. **Check** that CI is green for this commit, and read what has changed in `packages/db/migrations` since the last one:
 
@@ -76,7 +76,7 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 
    ```bash
    read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL
-   docker run --rm --env-file production.env -e MIGRATE_DATABASE_URL card-show:$version node packages/db/scripts/migrate.ts; echo $?
+   docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show:$version node packages/db/scripts/migrate.ts; echo $?
    ```
 
    `0` = done. Anything else: stop here, the old version runs on. See [A migration failed](#a-migration-failed).
@@ -122,7 +122,7 @@ npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api
 
 ```bash
 docker build --tag card-show-backup backup   # once for each version
-docker run --rm --env-file backup.env card-show-backup
+docker run --rm --env-file ../backup.env card-show-backup
 ```
 
 It ends with a line such as `backup 2027-03-01T094700Z: 26412032 bytes, 44 tables`. Any other end is an error, and the exit code is not 0. It does not disturb anybody. The host starts it by a schedule, for example at 09:47 UTC, before the shows open in the United States.
@@ -139,7 +139,7 @@ It ends with a line such as `backup 2027-03-01T094700Z: 26412032 bytes, 44 table
 - **Which ones are there:**
 
   ```bash
-  docker run --rm --env-file backup.env card-show-backup bash -c '. ./settings.sh; rclone lsf safe:db'
+  docker run --rm --env-file ../backup.env card-show-backup bash -c '. ./settings.sh; rclone lsf safe:db'
   ```
 
 - **How to notice that it does not run:** a cron monitor in Sentry gives an address. Put it into `BACKUP_PING_URL`, and Sentry writes when a day passes without a backup. Not tried with Sentry.
@@ -156,14 +156,14 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
 3. **Make the bucket for the photos:**
 
    ```bash
-   docker run --rm --env-file production.env card-show:$version node apps/worker/scripts/prepare-storage.ts
+   docker run --rm --env-file ../production.env card-show:$version node apps/worker/scripts/prepare-storage.ts
    ```
 
 4. **Bring everything back.** Without a time it takes the newest backup.
 
    ```bash
-   docker run --rm --env-file backup.env card-show-backup ./restore.sh
-   docker run --rm --env-file backup.env card-show-backup ./restore.sh 2027-03-01T094700Z   # or another one
+   docker run --rm --env-file ../backup.env card-show-backup ./restore.sh
+   docker run --rm --env-file ../backup.env card-show-backup ./restore.sh 2027-03-01T094700Z   # or another one
    ```
 
    It compares all numbers with those of the backup and stops at a difference. Then it lists what does not fit together. `photos that are missing` should be 0, or a few that somebody deleted while the backup ran. If it breaks off while it copies the photos, the database is there already: `./restore.sh photos` goes on.
@@ -282,7 +282,7 @@ docker run --rm card-show:$version setpriv --no-new-privs --landlock-access=fs -
 This is how the two services start. Other hosts call these options read-only disk, dropped capabilities and memory:
 
 ```bash
-options="--detach --restart=unless-stopped --env-file production.env --read-only --cap-drop=ALL --security-opt=no-new-privileges"
+options="--detach --restart=unless-stopped --env-file ../production.env --read-only --cap-drop=ALL --security-opt=no-new-privileges"
 docker run $options --name api-$version --memory=1g --publish 3000:3000 card-show:$version
 docker run $options --name worker-$version --memory=2g card-show:$version node apps/worker/src/main.ts
 docker logs --tail 20 worker-$version
