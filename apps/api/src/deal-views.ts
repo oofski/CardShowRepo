@@ -33,6 +33,7 @@ import { z } from 'zod';
 import type { LoadedAccount } from './accounts.ts';
 import { buyers, isClosed, owners } from './contacts.ts';
 import { centsSchema, idSchema, publicSellerSchema } from './fields.ts';
+import { LINK_TIME } from './photo-links.ts';
 import { loadPublicPhotos } from './photos.ts';
 import { loadRatings, ratingSummarySchema } from './ratings.ts';
 
@@ -60,7 +61,7 @@ export const offerSchema = z
           'unless they hold or bought it',
       ),
     title: z.string().describe('What the item was when the offer was made'),
-    photo: z.string().nullable().describe('The front, small. The link works for an hour'),
+    photo: z.string().nullable().describe(`The front, small. ${LINK_TIME}`),
     channel: z.enum(OFFER_CHANNELS).describe('booth: you meet and pay there. online: it is sent'),
     amountCents: centsSchema.describe('For the item, without shipping'),
     currency: z.literal('USD'),

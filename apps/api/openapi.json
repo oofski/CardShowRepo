@@ -2442,7 +2442,7 @@
                 ]
               },
               "photo": {
-                "description": "The front, small. The link works for an hour",
+                "description": "The front, small. The link works for at least 30 minutes",
                 "type": [
                   "string",
                   "null"
@@ -3452,7 +3452,7 @@
                 "type": "null"
               }
             ],
-            "description": "Valid for 60 minutes. null = nothing to show"
+            "description": "The link works for at least 30 minutes. null = nothing to show"
           },
           "createdAt": {
             "type": "string",
@@ -6002,7 +6002,7 @@
             "description": "What the item was when the offer was made"
           },
           "photo": {
-            "description": "The front, small. The link works for an hour",
+            "description": "The front, small. The link works for at least 30 minutes",
             "type": [
               "string",
               "null"
@@ -6405,7 +6405,7 @@
             "description": "What the item was when the offer was made"
           },
           "photo": {
-            "description": "The front, small. The link works for an hour",
+            "description": "The front, small. The link works for at least 30 minutes",
             "type": [
               "string",
               "null"
@@ -6913,7 +6913,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "The photo of a slab as it was uploaded. Everything around the slab is on it"
+                    "description": "The photo of a slab as it was uploaded. Everything around the slab is on it. null = there is none, or it cannot be shown at the moment"
                   }
                 },
                 "required": [
@@ -6927,7 +6927,7 @@
                 "type": "null"
               }
             ],
-            "description": "Valid for 60 minutes. null = nothing to show"
+            "description": "The link works for at least 30 minutes. null = nothing to show"
           },
           "corners": {
             "anyOf": [
@@ -7633,7 +7633,7 @@
                 ]
               },
               "photo": {
-                "description": "The front, small. The link works for an hour",
+                "description": "The front, small. The link works for at least 30 minutes",
                 "type": [
                   "string",
                   "null"
@@ -7747,7 +7747,7 @@
                 ]
               },
               "photo": {
-                "description": "The front, small. The link works for an hour. null for the buyer once it is refunded or cancelled",
+                "description": "The front, small. The link works for at least 30 minutes. null for the buyer once it is refunded or cancelled",
                 "type": [
                   "string",
                   "null"
@@ -13117,7 +13117,7 @@
         "tags": [
           "Photos"
         ],
-        "description": "Answers with a link. Make the picture smaller on the phone first (2400 pixels on its long side), send it with PUT and the content type, and then call \"uploaded\". A new front or back replaces the old one once it is ready. A 409 is too_many_photos (delete one first) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
+        "description": "Answers with a link. Make the picture smaller on the phone first (2400 pixels on its long side), send it with PUT and the content type, and then call \"uploaded\". A new front or back replaces the old one once it is ready. A 409 is too_many_photos (delete one of this item first), too_many_uploads (200 photos of this seller are not uploaded or not ready yet: use the links that are left, delete photos whose upload has failed, or wait a minute) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13608,7 +13608,7 @@
         "tags": [
           "Photos"
         ],
-        "description": "The present picture shows until the new one is ready, after a few seconds. corners null: find them. A 409 is photo_busy (the last change is still being made: try again after a few seconds), not_a_slab (only the front and back of a slab have a studio picture) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
+        "description": "The present picture shows until the new one is ready, after a few seconds. corners null: find them. A 409 is photo_busy (the last change is still being made: try again after a few seconds), not_a_slab (only the front and back of a slab have a studio picture), too_many_uploads (200 photos of this seller are not uploaded or not ready yet: use the links that are left, delete photos whose upload has failed, or wait a minute) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {

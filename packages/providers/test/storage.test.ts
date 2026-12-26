@@ -66,6 +66,14 @@ it('makes links to look at many files, and none for a file that is gone', async 
   await storage.remove(keys); // again is fine
 });
 
+it('gives up links that take long, because someone waits for the page', async () => {
+  server.mode = 'silent';
+  const keys = Array.from({ length: 3_000 }, (_, index) => `photos/${index}.webp`);
+  const startedAt = performance.now();
+  await expect(storage.createViewLinks(keys, 60)).rejects.toThrow(ProviderUnavailableError);
+  expect(performance.now() - startedAt).toBeLessThan(2_500); // not two seconds for each thousand
+});
+
 it('lists the oldest files of a folder', async () => {
   for (const key of ['incoming/1', 'incoming/2', 'photos/3'])
     await storage.upload(key, file(key), 'image/webp');
