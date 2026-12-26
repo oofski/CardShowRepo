@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import { createDatabase, type Database, notices, type QueueWorker, reports } from '@app/db';
 import { eq, isNull, sql } from 'drizzle-orm';
 
@@ -16,13 +17,14 @@ export async function registerReportJobs(
 /**
  * Puts what looks like a fake or a copied photo into the list of reports (TRUST-4, Q24). An admin looks, and
  * nothing happens by itself. Each item is there once for each reason, for good: what an admin has found fine does
- * not come back. Once a day it also says how much waits for an admin.
+ * not come back. Once a day it also says how much waits for an admin, and each time when one admin did very much.
  */
 export async function findReports(
   { pool, reportError }: Pick<NewsJobDependencies, 'pool' | 'reportError'>,
   now: Date,
 ): Promise<void> {
   const db = createDatabase(pool);
+  await watchAdmins(db, reportError);
   if (now.getUTCHours() === ALARM_HOUR) await raiseAlarm(db, reportError);
   await findSameCerts(db);
   await findPhotosOfOthers(db);
@@ -104,11 +106,56 @@ async function raiseAlarm(
     oldestHours: Math.max(reported?.hours ?? 0, answered?.hours ?? 0),
   };
   if (counts.reports + counts.answers === 0) return;
-  // An error report leaves out the message (D5). Its code stays.
   const code = Object.entries(counts)
     .filter(([, count]) => count > 0)
     .map(([what, count]) => `${what}.${count}`)
     .join('-');
-  const alarm = Object.assign(new Error('Reports wait for an admin'), { name: 'AdminAlarm', code });
-  reportError(alarm, { queue: 'reports.find' });
+  reportError(adminAlarm('Reports wait for an admin', code), { queue: 'reports.find' });
+}
+
+/** An error report leaves out the message (D5). Its code stays. */
+const adminAlarm = (message: string, code: string) =>
+  Object.assign(new Error(message), { name: 'AdminAlarm', code });
+
+/**
+ * One admin did more in an hour than a person who reads does: perhaps somebody else has the account. What they do as
+ * a seller or a buyer does not count, and neither does looking.
+ *
+ * Suspending one person writes many rows, but it is one action: all rows of a transaction have the same updated_at.
+ * Each action looks back for an hour, because the full hour of this job can cut an attack into two harmless halves.
+ */
+async function watchAdmins(
+  db: Database,
+  reportError: NewsJobDependencies['reportError'],
+): Promise<void> {
+  const { rows } = await db.execute<{ adminActions: number; suspensions: number }>(sql`
+    with actions as (
+      select l.actor_id, l.updated_at as done_at,
+        bool_or(l.action = 'user.status_changed' and l.after ->> 'status' = 'suspended') as is_suspension
+      from app.audit_log l
+      join app.users admin on admin.id = l.actor_id and admin.is_admin
+      where l.created_at > now() - interval '2 hours'
+        and (l.entity in ('user', 'notice', 'report', 'rating', 'card', 'dispute', 'show')
+          or l.action in ('item.removed', 'item.put_back', 'seller.plan_granted'))
+        and l.action not in ('report.read', 'dispute.read')
+      group by l.actor_id, l.updated_at
+    ), counted as (
+      select actor_id, done_at, count(*) over hour_before as actions,
+        count(*) filter (where is_suspension) over hour_before as suspensions
+      from actions
+      window hour_before as (partition by actor_id order by done_at
+        range between interval '1 hour' preceding and current row)
+    )
+    select max(actions)::int as "adminActions", max(suspensions)::int as suspensions
+    from counted where done_at > now() - interval '1 hour' group by actor_id`);
+  const { adminActionsPerHour, suspensionsPerHour } = businessConfig.moderation;
+  for (const { adminActions, suspensions } of rows) {
+    const codes = [
+      ...(adminActions > adminActionsPerHour ? [`adminActions.${adminActions}`] : []),
+      ...(suspensions > suspensionsPerHour ? [`suspensions.${suspensions}`] : []),
+    ];
+    for (const code of codes) {
+      reportError(adminAlarm('One admin did very much', code), { queue: 'reports.find' });
+    }
+  }
 }

@@ -137,7 +137,7 @@ it('shows on the account, so that the app can ask for the code', async () => {
   expect(await me(admin)).toMatchObject({ isAdmin: true, hasSecondFactor: false });
   admin.hasSecondFactor = true;
   expect(await me(admin)).toMatchObject({ isAdmin: true, hasSecondFactor: true });
-  const renamed = await api.call(admin, 'PATCH', '/v1/me', { displayName: 'Admin' });
+  const renamed = await api.call(admin, 'PATCH', '/v1/me', { displayName: 'Renamed' });
   expect(renamed.json()).toMatchObject({ isAdmin: true, hasSecondFactor: true });
   // It makes nobody an admin.
   const person = await api.addPerson({ hasSecondFactor: true });

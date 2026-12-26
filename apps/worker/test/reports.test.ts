@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { itemPhotos, type items, notices, reports, sellerAccounts, users } from '@app/db';
+import { businessConfig } from '@app/config';
+import { auditLog, itemPhotos, type items, notices, reports, sellerAccounts, users } from '@app/db';
 import { type FoundNumber, photoKeys } from '@app/domain';
 import { createSupabaseStorage, type PhotoStorage } from '@app/providers';
 import { type FakeStorage, startFakeStorage } from '@app/providers/testing';
@@ -32,7 +33,9 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   reportError.mockClear();
-  await inventory.database.query('truncate app.items, app.reports, app.notices cascade');
+  await inventory.database.query(
+    'truncate app.items, app.reports, app.notices, app.audit_log cascade',
+  );
 });
 afterAll(async () => {
   await server.close();
@@ -271,5 +274,111 @@ describe('the alarm of the day', () => {
     await inventory.db.delete(notices).where(eq(notices.status, 'sent'));
     await find(MORNING);
     expect(reportError.mock.lastCall?.[0]).toMatchObject({ code: 'answers.1-oldestHours.2' });
+  });
+});
+
+describe('an admin who does very much in an hour', () => {
+  const { adminActionsPerHour: ACTIONS, suspensionsPerHour: SUSPENSIONS } =
+    businessConfig.moderation;
+  async function addAdmin(isAdmin = true) {
+    const { ownerId } = await addSeller();
+    // Only a person at the database makes an admin.
+    await inventory.database.query('update app.users set is_admin = $1 where id = $2', [
+      isAdmin,
+      ownerId,
+    ]);
+    return ownerId;
+  }
+  type Row = Partial<typeof auditLog.$inferInsert>;
+  const DECISION: Row = { action: 'report.decided', entity: 'report' };
+  const SUSPENSION: Row = {
+    action: 'user.status_changed',
+    entity: 'user',
+    after: { status: 'suspended' },
+  };
+  /** So many transactions with these rows, one after the other in the minutes from the first number to the second. */
+  const act = async (
+    actorId: string,
+    count: number,
+    rows: Row[] = [DECISION],
+    [from, to] = [50, 1],
+  ) => {
+    const steps = Array.from({ length: count }, (_, index) => {
+      const at = new Date(Date.now() - (from - ((from - to) * index) / count) * 60_000);
+      return rows.map((row) => ({
+        actorId,
+        action: '',
+        entity: '',
+        entityId: randomUUID(),
+        ...row,
+        createdAt: at,
+        updatedAt: at,
+      }));
+    });
+    await inventory.db.insert(auditLog).values(steps.flat());
+  };
+  const codes = async () => {
+    reportError.mockClear();
+    await find();
+    return reportError.mock.calls.map(([error]) => (error as { code: string }).code).toSorted();
+  };
+
+  it('is an alarm with a number and without a name', async () => {
+    const admin = await addAdmin();
+    await act(admin, ACTIONS);
+    expect(await codes()).toEqual([]);
+    await act(admin, 1);
+    expect(await codes()).toEqual([`adminActions.${ACTIONS + 1}`]);
+    const [[alarm, context] = []] = reportError.mock.calls as unknown[][];
+    expect(alarm).toMatchObject({ name: 'AdminAlarm' });
+    expect(context).toEqual({ queue: 'reports.find' });
+    expect(JSON.stringify([alarm, context]) + String(alarm)).not.toContain(admin);
+  });
+
+  it('is one sooner when they suspend people', async () => {
+    const admin = await addAdmin();
+    await act(admin, SUSPENSIONS, [SUSPENSION]);
+    await act(admin, 20, [{ ...SUSPENSION, after: { status: 'active' } }]);
+    expect(await codes()).toEqual([]);
+    await act(admin, 1, [SUSPENSION]);
+    expect(await codes()).toEqual([`suspensions.${SUSPENSIONS + 1}`]);
+    await act(admin, ACTIONS);
+    expect(await codes()).toEqual([
+      `adminActions.${ACTIONS + SUSPENSIONS + 21}`,
+      `suspensions.${SUSPENSIONS + 1}`,
+    ]);
+  });
+
+  it('counts for each admin, and one time for all that belongs to one action', async () => {
+    const [one, two, person] = [await addAdmin(), await addAdmin(), await addAdmin(false)];
+    await act(one, ACTIONS, [DECISION, DECISION, { action: 'notice.sent', entity: 'notice' }]);
+    await act(two, ACTIONS);
+    await act(person, ACTIONS * 2);
+    expect(await codes()).toEqual([]);
+  });
+
+  it('does not count looking, and not what they buy and sell themselves', async () => {
+    const admin = await addAdmin();
+    await act(admin, ACTIONS);
+    for (const row of [
+      { action: 'report.read', entity: 'report' },
+      { action: 'dispute.read', entity: 'dispute' },
+      { action: 'thread.read', entity: 'thread' },
+      { action: 'item.visibility_changed', entity: 'item' },
+      { action: 'sale.created', entity: 'sale' },
+      { action: 'offer.created', entity: 'offer' },
+    ]) {
+      await act(admin, ACTIONS, [row]);
+    }
+    expect(await codes()).toEqual([]);
+  });
+
+  it('is also found when this job runs in the middle of it, and not a second time', async () => {
+    const [half, old] = [await addAdmin(), await addAdmin()];
+    await act(half, ACTIONS + 1, [DECISION], [80, 40]);
+    expect(await codes()).toEqual([`adminActions.${ACTIONS + 1}`]);
+    await act(old, ACTIONS + 1, [DECISION], [100, 61]); // the job before has said so
+    await act(old, 1, [DECISION], [10, 1]);
+    expect(await codes()).toHaveLength(1);
   });
 });

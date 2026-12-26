@@ -192,7 +192,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(wantRoutes, photos);
   await app.register(followRoutes, photos);
   await app.register(noticeRoutes, { pool });
-  await app.register(adminRoutes, { pool, jobs, networkFor });
+  await app.register(adminRoutes, { pool, jobs, reportError, networkFor });
   await app.register(adminReportRoutes, photos);
   await app.register(adminItemRoutes, photos);
   await app.register(adminCardRoutes, { pool, jobs });
