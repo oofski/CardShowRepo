@@ -34,6 +34,7 @@ import type { LoadedAccount } from './accounts.ts';
 import { buyers, isClosed, owners } from './contacts.ts';
 import { centsSchema, publicSellerSchema } from './fields.ts';
 import { loadPublicPhotos } from './photos.ts';
+import { loadRatings, ratingSummarySchema } from './ratings.ts';
 
 type Reader = Pick<Database, 'select'>;
 type Account = Pick<LoadedAccount, 'id' | 'memberships'>;
@@ -47,7 +48,11 @@ export const offerSchema = z
   .object({
     id: z.uuid(),
     you: z.enum(DEAL_SIDES).describe('Which side you are on'),
-    other: personSchema,
+    other: personSchema.extend({
+      rating: ratingSummarySchema
+        .nullable()
+        .describe('How others have rated them, as a seller or as a buyer. null = nobody has yet'),
+    }),
     itemId: z
       .uuid()
       .nullable()
@@ -173,6 +178,7 @@ export async function loadOffers(
         and sales.buyer_id = ${offers.buyerId} and not ${hasEnded})`,
       buyer: { handle: buyers.handle, displayName: buyers.displayName },
       seller: { handle: owners.handle, displayName: owners.displayName },
+      ownerId: sellerAccounts.ownerUserId,
       hold: {
         id: reservations.id,
         expiresAt: reservations.expiresAt,
@@ -204,6 +210,12 @@ export async function loadOffers(
     .leftJoin(threads, and(eq(threads.itemId, offers.itemId), eq(threads.buyerId, offers.buyerId)))
     .where(and(inArray(offers.id, [...offerIds]), isPartOfOffer(account)));
 
+  const sellersOf = rows.filter(({ offer }) => offer.buyerId === account.id);
+  const buyersOf = rows.filter(({ offer }) => offer.buyerId !== account.id);
+  const [ofSellers, ofBuyers] = [
+    await loadRatings(db, [...new Set(sellersOf.map((row) => row.ownerId))], 'seller'),
+    await loadRatings(db, [...new Set(buyersOf.map(({ offer }) => offer.buyerId))], 'buyer'),
+  ];
   const known = new Map(
     rows.map(({ offer, status, ...row }) => {
       // Whoever is both, because they joined the staff later, stays the buyer of their own offer.
@@ -217,7 +229,9 @@ export async function loadOffers(
       const view = {
         id: offer.id,
         you,
-        other: isSeller ? row.buyer : row.seller,
+        other: isSeller
+          ? { ...row.buyer, rating: ofBuyers.get(offer.buyerId) ?? null }
+          : { ...row.seller, rating: ofSellers.get(row.ownerId) ?? null },
         itemId: seesItem ? offer.itemId : null,
         title: offer.itemTitle,
         channel: offer.channel,

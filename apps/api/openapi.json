@@ -2582,8 +2582,32 @@
             "description": "Which side you are on"
           },
           "other": {
-            "description": "The other side: the seller, or the buyer",
-            "$ref": "#/components/schemas/PublicSeller"
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "rating": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RatingSummary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How others have rated them, as a seller or as a buyer. null = nobody has yet"
+              }
+            },
+            "required": [
+              "handle",
+              "displayName",
+              "rating"
+            ],
+            "additionalProperties": false
           },
           "itemId": {
             "anyOf": [
@@ -2946,8 +2970,32 @@
             "description": "Which side you are on"
           },
           "other": {
-            "description": "The other side: the seller, or the buyer",
-            "$ref": "#/components/schemas/PublicSeller"
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "rating": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RatingSummary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How others have rated them, as a seller or as a buyer. null = nobody has yet"
+              }
+            },
+            "required": [
+              "handle",
+              "displayName",
+              "rating"
+            ],
+            "additionalProperties": false
           },
           "itemId": {
             "anyOf": [

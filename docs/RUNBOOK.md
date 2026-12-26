@@ -90,7 +90,7 @@ The API looks at Stripe at every start, and logs and reports what is not set up 
 
 ### Every day
 
-- **Give a buyer the money back in the app, not in the Dashboard.** The app finds out about a refund by hand later, and until then the seller can still ship the card.
+- **Give a buyer the money back in the app, not in the Dashboard.** The app finds out about a refund by hand later, and until then the seller can still ship the card. When a refund by hand fails, do nothing: the app sends its own. Only the alarm `refund_failed` needs you.
 - **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone. More in "Cases at the bank" below. What comes as an alarm is in "Alarms about money".
 - **Give a plan back:** in the Dashboard, refund the payment and cancel the subscription at once. A refund alone does not end the plan.
 
@@ -108,7 +108,7 @@ where m.problem is not null order by m.updated_at desc;
 
 | Code | What to do |
 | --- | --- |
-| `refund_failed` | The refund came back, for example because the card was closed. The buyer has to be paid in another way: write to them, and pay by hand |
+| `refund_failed` | Our refund came back, for example because the card was closed. The buyer has to be paid in another way: write to them, and pay by hand. The sale stays on `refund_pending`, because the app only believes a refund at Stripe, so note in the ticket that it is settled |
 | `refunded_twice` | The buyer has got the money twice, once from us and once by hand. Ask for it back |
 | `partly_refunded` | Somebody gave back a part in the Dashboard. The sale goes on as if nothing had happened. Refund the rest in the app, or settle the part with both by hand |
 | `taken_after_the_end` | The card was charged after the sale had ended. The app gives it back by itself. Look whether it did |

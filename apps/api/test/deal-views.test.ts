@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
-import { blocks, items, reservations, sales, sellerMembers, threads, users } from '@app/db';
+import {
+  blocks,
+  items,
+  ratings,
+  reservations,
+  sales,
+  sellerMembers,
+  threads,
+  users,
+} from '@app/db';
 import { photoKeys } from '@app/domain';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -67,6 +76,40 @@ describe('an offer', () => {
         you: 'seller',
         other: { handle: buyer.handle, displayName: 'The Buyer' },
         isYourTurn: true,
+      });
+    }
+  });
+
+  it('shows how others have rated the other side, in the part that they have here', async () => {
+    const { owner, staff, buyer, stranger, sellerId, itemId } = await createScene();
+    const offerId = await api.addOffer(itemId, { buyerId: buyer.id });
+    const other = async (person: Person) => (await lookOne(person, offerId))?.other;
+    expect(await other(buyer)).toEqual({
+      handle: owner.handle,
+      displayName: 'The Shop',
+      rating: null,
+    });
+
+    /** From a sale of its own. Each side of it is somebody else in the end. */
+    const rate = async (values: Partial<typeof ratings.$inferInsert>) => {
+      const sold = await api.addItem(sellerId, { visibility: 'live' });
+      const { saleId } = await api.addOnlineSale(sold, { buyerId: stranger.id });
+      const row = { saleId, side: 'buyer', raterId: stranger.id, rateeId: owner.id } as const;
+      await api.db.insert(ratings).values({ ...row, stars: 5, visibleAt: new Date(), ...values });
+    };
+    await rate({ stars: 5 });
+    await rate({ stars: 4 });
+    // As a buyer the owner was awful. That is nothing for someone who buys from them.
+    await rate({ side: 'seller', stars: 1 });
+    await rate({ stars: 1, visibleAt: minutes(60) });
+    await rate({ stars: 1, removedAt: new Date() });
+    await rate({ side: 'seller', rateeId: buyer.id, stars: 3 });
+    await rate({ side: 'buyer', rateeId: buyer.id, stars: 1 }); // when they sold something
+    expect(await other(buyer)).toMatchObject({ rating: { average: 4.5, count: 2 } });
+    for (const member of [owner, staff]) {
+      expect(await other(member)).toMatchObject({
+        handle: buyer.handle,
+        rating: { average: 3, count: 1 },
       });
     }
   });
