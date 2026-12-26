@@ -11,6 +11,7 @@ import {
   users,
 } from '@app/db';
 import { createLogger } from '@app/observability';
+import { syncPlan } from '@app/payments';
 import { createSupabaseAuth } from '@app/providers';
 import type { FakeRequest } from '@app/providers/testing';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
@@ -24,6 +25,8 @@ import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
 let api: TestApi;
 let app: FastifyInstance;
 let pool: Pool;
+/** What the job "sellers.sync" does. */
+let sync: (sellerId: string) => Promise<void>;
 let logs = '';
 /** The same API with more connections, and with a log that the last test reads. */
 beforeAll(async () => {
@@ -52,6 +55,8 @@ beforeAll(async () => {
     jobs,
   });
   app.addHook('onClose', () => jobs.stop());
+  const { provider: payments } = api.payments;
+  sync = (sellerId) => syncPlan({ pool, payments, jobs, reportError: api.reportError }, sellerId);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -301,6 +306,24 @@ describe('the page to buy a plan', () => {
     }
   });
 
+  it('is for the first customer when two are made at once with different email addresses', async () => {
+    const { owner, sellerId } = await addSeller();
+    const arrives = Promise.withResolvers<void>();
+    api.payments.disturbNext('createBillingCustomer', arrives.promise);
+    const created = spyOn('createBillingCustomer');
+    const slow = buy(owner);
+    await expect.poll(() => created.mock.calls.length).toBe(1);
+    const email = `${crypto.randomUUID()}@example.com`;
+    await api.db.update(users).set({ email }).where(eq(users.id, owner.id));
+    const fast = await buy(owner);
+    arrives.resolve();
+    expect([(await slow).status, fast.status]).toEqual([200, 201]);
+    expect(urlOf(await slow)).toBe(urlOf(fast));
+    await pay(sellerId);
+    await refresh(owner);
+    expect(await show(owner)).toMatchObject({ plan: 'seller', from: 'subscription' });
+  });
+
   it('of another plan is closed', async () => {
     const { owner, sellerId } = await addSeller();
     await buy(owner, 'seller');
@@ -436,6 +459,7 @@ describe('a smaller plan', () => {
     const cardId = await api.addCard();
     const itemIds = await addItems(sellerId, 52, cardId);
     expect((await publish(owner, itemIds.slice(0, 51))).status).toBe(200);
+    await api.addItem(sellerId, { cardId, visibility: 'live', saleState: 'completed' }); // sold
     await api.payments.provider.cancelSubscription({ subscriptionRef: ref, when: 'now' });
     await refresh(owner);
     expect(await show(owner)).toMatchObject({ plan: 'free', published: { count: 51, limit: 50 } });
@@ -445,7 +469,7 @@ describe('a smaller plan', () => {
     const teaser = { itemIds: itemIds.slice(0, 1), visibility: 'teaser' };
     const moved = await send(owner, 'POST', '/items/bulk', teaser);
     expect(moved.response.json()).toMatchObject({ refused: [] }); // it only changes how it is shown
-    expect(await countPublished(sellerId)).toBe(51);
+    expect(await countPublished(sellerId)).toBe(52);
   });
 
   it.each(['seller', 'free'])(
@@ -551,14 +575,27 @@ describe('a plan from an admin', () => {
     ]);
   });
 
-  it('cannot be bought away: a page from before still works, and the paid plan ends', async () => {
+  it('closes the page from before, so nobody pays for what they have', async () => {
     const admin = await api.addPerson({}, { isAdmin: true });
     const { owner, sellerId } = await addSeller();
     await buy(owner);
     await grant(admin, owner, 'team');
     expect(outcome(await buy(owner))).toBe('409 plan_granted');
+    await sync(sellerId);
+    const { state, providerCheckoutId } = await lastRow(sellerId);
+    expect(state).toBe('ended');
+    expect(await api.payments.payCheckout(providerCheckoutId ?? '')).toBeUndefined();
+    await grant(admin, owner, null);
+    expect(outcome(await buy(owner))).toBe(201);
+  });
+
+  it('ends with the month what was paid before the job came to it', async () => {
+    const admin = await api.addPerson({}, { isAdmin: true });
+    const { owner, sellerId } = await addSeller();
+    await buy(owner);
+    await grant(admin, owner, 'team');
     await pay(sellerId);
-    await refresh(owner);
+    await sync(sellerId);
     const { periodEndsAt, endsAt } = await lastRow(sellerId);
     expect(endsAt).toEqual(periodEndsAt);
     expect(await show(owner)).toMatchObject({ plan: 'team', from: 'granted' });
@@ -594,6 +631,68 @@ describe('a plan from an admin', () => {
       const statuses = answers.map((answer) => answer.status);
       expect(statuses.slice(0, 2)).toEqual([200, 200]);
       for (const one of statuses.slice(2)) expect([200, 403]).toContain(one);
+    }
+  });
+});
+
+describe('a purchase of someone who is suspended', () => {
+  const suspend = (admin: Person, owner: Person) =>
+    send(admin, 'PATCH', `/admin/users/${owner.handle}`, { status: 'suspended' });
+
+  it('is over with the next job, and its page cannot be paid', async () => {
+    const admin = await api.addPerson({}, { isAdmin: true });
+    const { owner, sellerId } = await addSeller();
+    await buy(owner);
+    expect((await suspend(admin, owner)).status).toBe(200);
+    await sync(sellerId);
+    const { state, providerCheckoutId } = await lastRow(sellerId);
+    expect(state).toBe('ended');
+    expect(await api.payments.payCheckout(providerCheckoutId ?? '')).toBeUndefined();
+  });
+
+  it('does not begin when that happens while we wait for the provider', async () => {
+    const admin = await api.addPerson({}, { isAdmin: true });
+    const { owner, sellerId } = await addSeller();
+    const arrives = Promise.withResolvers<void>();
+    api.payments.disturbNext('createBillingCustomer', arrives.promise);
+    const asked = spyOn('createBillingCustomer');
+    const slow = buy(owner);
+    await expect.poll(() => asked.mock.calls.length).toBe(1);
+    await suspend(admin, owner);
+    await sync(sellerId);
+    arrives.resolve();
+    expect(outcome(await slow)).toBe('403 account_suspended');
+    expect(await rowsOf(sellerId)).toEqual([]);
+  });
+
+  it('or who gets a plan at the same moment leaves no page open, 60 rounds', async () => {
+    const admin = await api.addPerson({}, { isAdmin: true });
+    const opened = vi.spyOn(api.payments.provider, 'openCheckout');
+    api.payments.chance.slowMs = 10;
+    try {
+      for (let round = 0; round < 60; round += 1) {
+        const { owner, sellerId } = await addSeller();
+        const decide = async () => {
+          await setTimeout((round % 20) * 4);
+          const path = round % 2 === 0 ? 'users' : 'sellers';
+          const change = round % 2 === 0 ? { status: 'suspended' } : { grantedPlan: 'team' };
+          expect(
+            (await send(admin, 'PATCH', `/admin/${path}/${owner.handle}`, change)).status,
+          ).toBe(200);
+          await sync(sellerId);
+        };
+        await Promise.all([buy(owner), buy(owner), decide()]);
+        const states = (await rowsOf(sellerId)).map(({ state }) => state);
+        expect([round, states.filter((state) => state !== 'ended')]).toEqual([round, []]);
+      }
+      const pages = opened.mock.settledResults.flatMap((result) =>
+        result.type === 'fulfilled' ? [result.value.checkoutRef] : [],
+      );
+      expect(pages.length).toBeGreaterThan(20);
+      const paid = await Promise.all(pages.map((page) => api.payments.payCheckout(page)));
+      expect(paid.filter((ref) => ref !== undefined)).toEqual([]);
+    } finally {
+      api.payments.chance.slowMs = 0;
     }
   });
 });

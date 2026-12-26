@@ -114,7 +114,8 @@ export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
         summary: 'Cancel the plan',
         description:
           'It runs to the end of the month that is paid, or ends now when the last renewal could not be ' +
-          'paid. Items and staff stay. A 409 is no_subscription: there was never one, so show the plan again.',
+          'paid. A page to buy one that is still open is closed. Items and staff stay. A 409 is ' +
+          'no_subscription: there was never one, so show the plan again.',
         tags,
         response: { 200: planSchema, 409: errorBodySchema },
       },

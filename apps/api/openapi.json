@@ -12512,7 +12512,7 @@
         "tags": [
           "Plans"
         ],
-        "description": "It runs to the end of the month that is paid, or ends now when the last renewal could not be paid. Items and staff stay. A 409 is no_subscription: there was never one, so show the plan again.",
+        "description": "It runs to the end of the month that is paid, or ends now when the last renewal could not be paid. A page to buy one that is still open is closed. Items and staff stay. A 409 is no_subscription: there was never one, so show the plan again.",
         "security": [
           {
             "bearerAuth": []
@@ -15172,7 +15172,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "A suspended user is locked out with their next request, and so is the staff of their seller account. A plan that they pay for ends with the month. Only a user on level 2 can be made trusted. Nobody can change themselves.",
+        "description": "A suspended user is locked out with their next request, and so is the staff of their seller account. A plan that they pay for ends with the month, and an open page to buy one is closed. Only a user on level 2 can be made trusted. Nobody can change themselves.",
         "requestBody": {
           "required": true,
           "content": {

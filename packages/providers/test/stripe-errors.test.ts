@@ -141,7 +141,7 @@ describe('the key', () => {
     });
     // Each gets something that fits none of them, because it must not look at it.
     const functions = Object.values(none) as ((nothing: unknown) => unknown)[];
-    expect(functions).toHaveLength(27);
+    expect(functions).toHaveLength(28);
     for (const call of functions) {
       const failure = await failureOf(async () => call({ words: [] }));
       expect(failure).toMatchObject({ name: 'ProviderUnavailableError', cause: { name: 'NoKey' } });

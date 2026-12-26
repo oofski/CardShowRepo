@@ -56,7 +56,7 @@ const TRIES = 20;
  * Asks the provider about a seller and writes down the answer. Two of these can run at once, and the older
  * answer can come last. So whoever finds that another one has written meanwhile asks again.
  *
- * @param work gives false when lockUnchanged() found nothing.
+ * @param work gives false when it has to look again, for example because lockUnchanged() found nothing.
  */
 export async function untilWritten(
   pool: Pool,

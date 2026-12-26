@@ -382,6 +382,7 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
     status: subscription.status,
     periodEndsAt: subscription.periodEndsAt,
     endsAt: subscription.endsAt,
+    isPaid: subscription.isPaid,
   });
 
   function addPayment(payment: Pick<PaymentRecord, 'customerRef' | 'saleId' | 'amountCents'>) {
@@ -502,6 +503,7 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
       status: 'active',
       periodEndsAt: new Date(Date.now() + MONTH),
       endsAt: null,
+      isPaid: false,
     };
     subscriptions.set(subscription.ref, subscription);
     payPlan(subscription);
@@ -509,8 +511,10 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
     return subscription.ref;
   }
 
-  function payPlan({ customerRef, priceCents }: SubscriptionRecord): void {
-    succeed(addPayment({ customerRef, saleId: null, amountCents: priceCents }));
+  function payPlan(subscription: SubscriptionRecord): void {
+    const { customerRef, priceCents: amountCents } = subscription;
+    succeed(addPayment({ customerRef, saleId: null, amountCents }));
+    subscription.isPaid = true;
   }
 
   function endSubscription(subscription: SubscriptionRecord): void {
@@ -525,11 +529,11 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
   }
 
   const provider: PaymentProvider = {
-    // With another email or handle it makes a second account, as the adapter does. A key of the seller alone
-    // would refuse everything after such a change.
-    createSellerAccount: ({ sellerId, email, handle }) =>
+    // With other words it makes a second account, as the adapter does. A key of the seller alone would refuse
+    // everything after such a change.
+    createSellerAccount: ({ sellerId, email, handle, version = 0 }) =>
       ask('createSellerAccount', () =>
-        once(`seller:${sellerId} ${email} ${handle}`, ['createSellerAccount'], () => {
+        once(`seller:${sellerId} ${email} ${handle} ${version}`, ['createSellerAccount'], () => {
           const accountRef = newRef('acct');
           accounts.set(accountRef, { enabled: false, need: 'details', isClosed: false });
           return { accountRef };
@@ -618,6 +622,12 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
           return viewRefund(addRefund(payment, payment.amountCents - payment.refundedCents));
         }),
       ),
+
+    readRefund: (ref) =>
+      ask('readRefund', () => {
+        const refund = refunds.get(ref);
+        return refund && viewRefund(refund);
+      }),
 
     findTransfer: (saleId) =>
       ask('findTransfer', () => {
@@ -840,6 +850,7 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
       if (subscription.endsAt !== null) return endSubscription(subscription);
       // The next period begins with or without the money.
       subscription.periodEndsAt = new Date(subscription.periodEndsAt.getTime() + MONTH);
+      subscription.isPaid = false;
       if (card === 'works') payPlan(subscription);
       const status = card === 'works' ? 'active' : 'past_due';
       fake.changeSubscription(subscriptionRef, { status });

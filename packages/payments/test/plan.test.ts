@@ -1,7 +1,17 @@
 import { sellerAccounts, subscriptions, users, withTransaction } from '@app/db';
 import { ProviderUnavailableError } from '@app/providers';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  inject,
+  it,
+  vi,
+} from 'vitest';
 
 import { endCheckout, syncPlan, updatePlan } from '../src/index.ts';
 import { DAY, startTestSellers, type TestSellers } from './test-sellers.ts';
@@ -13,6 +23,9 @@ beforeAll(async () => {
 afterAll(() => test.close());
 beforeEach(() => {
   test.deps.reportError.mockClear();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const sync = (sellerId: string) => syncPlan(test.deps, sellerId);
@@ -179,6 +192,7 @@ describe('a renewal that fails', () => {
     await failedAgo(subscriptionId, 14);
     await sync(sellerId);
     expect([await planOf(sellerId), await stateOf(sellerId)]).toEqual(['free', 'ended']);
+    expect(reported()).toEqual([]);
   });
 
   it('is forgotten when it is paid on day 13, and the next one counts from its own day', async () => {
@@ -207,6 +221,30 @@ describe('a renewal that fails', () => {
     expect([await planOf(sellerId), await stateOf(sellerId)]).toEqual(['seller', 'active']);
   });
 
+  it.each(['arrives', 'is lost'])(
+    'that is paid while we cancel ends, and a person hears of it: the answer %s',
+    async (answer) => {
+      const { sellerId, customerRef, subscriptionId, ref } = await addPayer();
+      test.fake.endPeriod(ref, 'declined');
+      await sync(sellerId);
+      await failedAgo(subscriptionId, 14);
+      const { provider } = test.fake;
+      const read = provider.readSubscriptions;
+      vi.spyOn(provider, 'readSubscriptions').mockImplementationOnce(async (customer) => {
+        const found = await read(customer);
+        test.fake.retryRenewal(ref);
+        return found;
+      });
+      if (answer === 'is lost') test.fake.disturbNext('cancelSubscription', 'answer_lost');
+      const [first] = await Promise.allSettled([sync(sellerId)]);
+      expect(first.status).toBe(answer === 'is lost' ? 'rejected' : 'fulfilled');
+      await sync(sellerId);
+      expect([await planOf(sellerId), await stateOf(sellerId)]).toEqual(['free', 'ended']);
+      expect(test.fake.money().buyers[customerRef]).toBe(6_000);
+      expect(reported()).toEqual([['PlanProblem', 'paid_and_ended']]);
+    },
+  );
+
   it('ends at once when the owner cancels', async () => {
     const { sellerId, ownerId, ref } = await addPayer();
     test.fake.endPeriod(ref, 'declined');
@@ -217,9 +255,66 @@ describe('a renewal that fails', () => {
 });
 
 describe('a plan that nobody wants any more', () => {
+  const suspend = async (ownerId: string) => {
+    await test.db.update(users).set({ status: 'suspended' }).where(eq(users.id, ownerId));
+  };
+  const grant = async (sellerId: string) => {
+    const isThis = eq(sellerAccounts.id, sellerId);
+    await test.db.update(sellerAccounts).set({ grantedPlan: 'corporate' }).where(isThis);
+  };
+
+  it.each(['is suspended', 'has one from an admin', 'cancels'])(
+    'cannot be bought on a page from before by someone who %s',
+    async (what) => {
+      const { sellerId, ownerId, customerRef, subscriptionId, checkoutRef } = await test.addBuyer();
+      if (what === 'is suspended') await suspend(ownerId);
+      if (what === 'has one from an admin') await grant(sellerId);
+      const cancelledBy = what === 'cancels' ? ownerId : null;
+      await syncPlan(test.deps, sellerId, cancelledBy);
+      expect(await test.fake.payCheckout(checkoutRef)).toBeUndefined();
+      expect([await stateOf(sellerId), test.fake.money().buyers[customerRef]]).toEqual([
+        'ended',
+        0,
+      ]);
+      expect(await test.auditOf(subscriptionId)).toMatchObject([
+        { actorId: cancelledBy, after: { state: 'ended' } },
+      ]);
+    },
+  );
+
+  it('ends with the month when its page was paid a moment before we could close it', async () => {
+    const { sellerId, checkoutRef } = await test.addBuyer();
+    await grant(sellerId);
+    await test.fake.payCheckout(checkoutRef);
+    await sync(sellerId);
+    const [row] = await test.subscriptionsOf(sellerId);
+    expect([row?.state, row?.endsAt]).toEqual(['active', row?.periodEndsAt]);
+  });
+
+  it('has its page closed too when that was made while we looked', async () => {
+    const { sellerId, subscriptionId, checkoutRef } = await test.addBuyer();
+    const savePage = (providerCheckoutId: string | null) =>
+      test.db
+        .update(subscriptions)
+        .set({ providerCheckoutId })
+        .where(eq(subscriptions.id, subscriptionId));
+    await savePage(null); // the provider has made it, and its answer is on the way
+    await grant(sellerId);
+    const arrives = Promise.withResolvers<void>();
+    test.fake.disturbNext('readSubscriptions', arrives.promise);
+    const asked = vi.spyOn(test.fake.provider, 'readSubscriptions');
+    const slow = sync(sellerId);
+    await expect.poll(() => asked.mock.calls.length).toBe(1);
+    await savePage(checkoutRef);
+    arrives.resolve();
+    await slow;
+    expect(await test.fake.payCheckout(checkoutRef)).toBeUndefined();
+    expect(await stateOf(sellerId)).toBe('ended');
+  });
+
   it('of someone who is suspended ends with the paid month', async () => {
     const { sellerId, ownerId } = await addPayer();
-    await test.db.update(users).set({ status: 'suspended' }).where(eq(users.id, ownerId));
+    await suspend(ownerId);
     await sync(sellerId);
     const [row] = await test.subscriptionsOf(sellerId);
     expect([await planOf(sellerId), row?.endsAt]).toEqual(['seller', row?.periodEndsAt]);
@@ -227,10 +322,7 @@ describe('a plan that nobody wants any more', () => {
 
   it('next to one from an admin ends with the paid month, and the larger one counts', async () => {
     const { sellerId, ref } = await addPayer();
-    await test.db
-      .update(sellerAccounts)
-      .set({ grantedPlan: 'corporate' })
-      .where(eq(sellerAccounts.id, sellerId));
+    await grant(sellerId);
     await sync(sellerId);
     const [row] = await test.subscriptionsOf(sellerId);
     expect([await planOf(sellerId), row?.endsAt]).toEqual(['corporate', row?.periodEndsAt]);
@@ -267,6 +359,19 @@ describe('a page to buy a plan', () => {
     expect(await stateOf(sellerId)).toBe('checkout');
     await end(checkoutRef);
     expect(await stateOf(sellerId)).toBe('ended');
+  });
+
+  it('that is paid goes on after its time while the bank has not answered', async () => {
+    const { sellerId, subscriptionId, checkoutRef } = await test.addBuyer();
+    const ref = (await test.fake.payCheckout(checkoutRef)) ?? '';
+    test.fake.changeSubscription(ref, { status: 'incomplete' });
+    await makeOld(subscriptionId);
+    await sync(sellerId);
+    expect(await stateOf(sellerId)).toBe('checkout');
+    test.fake.changeSubscription(ref, { status: 'active' });
+    await sync(sellerId);
+    expect([await planOf(sellerId), await stateOf(sellerId)]).toEqual(['seller', 'active']);
+    expect(reported()).toEqual([]);
   });
 
   it('that was paid at the last moment counts', async () => {

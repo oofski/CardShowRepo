@@ -84,6 +84,24 @@ describe('an event about money', () => {
     expect([steppedSales(), await isDone(eventId)]).toEqual([[saleId], true]);
   });
 
+  it('finds it also when that refund is old and has failed now', async () => {
+    const { saleId, paymentRef } = await money.addSale('refunded', 'refunded');
+    vi.setSystemTime(Date.now() - 45 * 24 * 60 * 60_000);
+    const refundRef = money.fake.refundByHand(paymentRef);
+    vi.useRealTimers();
+    money.fake.finishRefund(refundRef, 'failed');
+    const eventId = await tell('refund', refundRef);
+    expect([steppedSales(), await isDone(eventId)]).toEqual([[saleId], true]);
+  });
+
+  it('leaves a refund of something else alone', async () => {
+    const { customerRef } = await money.fake.provider.createCustomer({ userId: randomUUID() });
+    money.fake.addSubscription({ customerRef, plan: 'seller', priceCents: 3_000 });
+    const refundRef = money.fake.refundByHand(money.fake.payments().at(-1)?.ref ?? '');
+    const eventId = await tell('refund', refundRef);
+    expect([steppedSales(), await isDone(eventId)]).toEqual([[], true]);
+  });
+
   it('hands a chargeback over as it is', async () => {
     const eventId = await tell('chargeback', 'du_1');
     expect(vi.mocked(copyChargeback).mock.calls.map(([, ref]) => ref)).toEqual(['du_1']);

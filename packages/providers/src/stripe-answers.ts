@@ -196,9 +196,12 @@ export function toCheckoutState(status: string | null): Checkout['state'] {
   return state;
 }
 
+/** Needs `latest_invoice` as an object. */
 export function toSubscription(subscription: Stripe.Subscription): ProviderSubscription {
   const [item] = subscription.items.data;
   if (item === undefined) throw unexpected('items');
+  const bill = subscription.latest_invoice;
+  if (typeof bill === 'string') throw unexpected('latest_invoice');
   const periodEndsAt = item.current_period_end;
   const {
     ended_at: endedAt,
@@ -214,6 +217,7 @@ export function toSubscription(subscription: Stripe.Subscription): ProviderSubsc
     status: toSubscriptionStatus(subscription.status),
     periodEndsAt: fromSeconds(periodEndsAt),
     endsAt: endsAt === null ? null : fromSeconds(endsAt),
+    isPaid: bill?.status === 'paid',
   };
 }
 

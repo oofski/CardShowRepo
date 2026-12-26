@@ -653,16 +653,23 @@ describe('costs, profit and expenses', () => {
   const list = async (who: Person) =>
     (await get<{ expenses: Expense[] }>(who, 'expenses')).expenses.map((expense) => expense.id);
 
-  it('of the own account never mix with those of an employer', async () => {
-    const [mine, employer] = [await addShop(), await addShop()];
-    await api.addStaff(employer.sellerId, mine.owner);
-    await addSale(employer.sellerId, { price: PRICE, cost: COST });
-    await spend(employer.owner, { amountCents: SPENT });
-    await addSale(mine.sellerId, { price: 500, cost: 200 });
-    expect(await totals(mine.owner)).toMatchObject(report([1, 500, 200], [0, 0], 0, 300));
-    expect((await bySale(mine.owner)).sales).toHaveLength(1);
-    expect(await list(mine.owner)).toEqual([]);
-  });
+  it.each(['before', 'after'])(
+    'of the own account never mix with those of an employer whom they joined %s it was opened',
+    async (when) => {
+      const [me, employer] = [await api.addPerson(), await addShop()];
+      if (when === 'before') await api.addStaff(employer.sellerId, me);
+      const sellerId = await api.addSeller(me, { plan: 'team' });
+      if (when === 'after') await api.addStaff(employer.sellerId, me);
+      await addSale(employer.sellerId, { price: PRICE, cost: COST });
+      await spend(employer.owner, { amountCents: SPENT });
+      await addSale(sellerId, { price: 500, cost: 200 });
+      const mine = report([1, 500, 200], [0, 0], 0, 300);
+      expect(await totals(me)).toMatchObject(mine);
+      expect((await byShow(me)).withoutShow).toMatchObject(mine);
+      expect((await bySale(me)).sales).toHaveLength(1);
+      expect(await list(me)).toEqual([]);
+    },
+  );
 });
 
 it('never fails', () => {

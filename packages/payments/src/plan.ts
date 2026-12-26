@@ -23,7 +23,8 @@ type Row = typeof subscriptions.$inferSelect;
 
 /**
  * Copies the subscription of a seller, and works out their plan. Before that it cancels what has to end: a
- * plan that was not paid for too long, and one of a seller who is suspended or has a plan from an admin.
+ * plan that was not paid for too long, and one of a seller who is suspended or has a plan from an admin, also
+ * when it is still an open page.
  *
  * @param cancelledBy the owner, who does not want it any more.
  */
@@ -38,19 +39,21 @@ export function syncPlan(
     const customerRef = seen.billingCustomerId;
     if (customerRef === null) return true;
     const rows = await readRows(db, sellerId);
-    // Before the subscriptions are read: a page that is over now can still have been paid a moment ago.
-    const unpaid = await findUnpaid(payments, rows);
-    let found = await payments.readSubscriptions(customerRef);
     const isUnwanted = cancelledBy !== null || (await isPlanUnwanted(db, seen));
+    // Before the subscriptions are read: a page that is over now can still have been paid a moment ago.
+    const unpaid = await findUnpaid(payments, rows, isUnwanted);
+    let found = await payments.readSubscriptions(customerRef);
     if (await cancelWhatEnds(payments, rows, found, isUnwanted)) {
       found = await payments.readSubscriptions(customerRef);
     }
     return withTransaction(pool, async (tx) => {
       if ((await lockUnchanged(tx, seen)) === undefined) return false;
       await copySubscriptions(tx, deps, sellerId, found, cancelledBy);
-      if (unpaid !== undefined) await endCheckout(tx, unpaid.id, unpaid.providerCheckoutId, null);
+      const isOver =
+        unpaid === undefined ||
+        (await endCheckout(tx, unpaid.id, unpaid.providerCheckoutId, cancelledBy));
       await updatePlan(tx, sellerId, cancelledBy);
-      return true;
+      return isOver;
     });
   });
 }
@@ -64,10 +67,17 @@ const isOfRow = (row: Row, { ref, subscriptionId }: ProviderSubscription) =>
     ? row.id === subscriptionId
     : row.providerSubscriptionId === ref;
 
-/** A page whose time is over, and that nobody has paid. Nobody ever got the link of one without a reference. */
-async function findUnpaid(payments: PaymentProvider, rows: Row[]): Promise<Row | undefined> {
+/**
+ * A purchase whose time is over or that nobody wants any more, after its page was closed without a payment.
+ * Nobody ever got the link of a page without a reference.
+ */
+async function findUnpaid(
+  payments: PaymentProvider,
+  rows: Row[],
+  isUnwanted: boolean,
+): Promise<Row | undefined> {
   const row = rows.find(({ state }) => state === 'checkout');
-  if (row === undefined || row.checkoutExpiresAt > new Date()) return undefined;
+  if (row === undefined || (!isUnwanted && row.checkoutExpiresAt > new Date())) return undefined;
   const ref = row.providerCheckoutId;
   return ref === null || (await payments.closeCheckout(ref)) === 'expired' ? row : undefined;
 }
@@ -126,6 +136,8 @@ async function copySubscriptions(
       continue;
     }
     if (one.plan === null && state !== 'ended') report('unknown_price', one); // it keeps its plan
+    // Paid in the same moment in which we ended it, because it was not paid. A person has to refund it.
+    if (row.state === 'past_due' && state === 'ended' && one.isPaid) report('paid_and_ended', one);
     const plan = one.plan ?? row.plan;
     const priceCents = businessConfig.plans[plan].monthlyPriceCents;
     await changeSubscription(tx, row, actorId, {
@@ -166,19 +178,20 @@ async function changeSubscription(
 
 /**
  * Ends a purchase that nobody has paid. The caller holds the seller, and has closed the page of it, if there was
- * one. When it has got a page since, that one is open, and nothing changes.
+ * one. false = it has got a page since. That one is open, so nothing changes.
  */
 export async function endCheckout(
   tx: Transaction,
   subscriptionId: string,
   closedPage: string | null,
   actorId: string | null,
-): Promise<void> {
+): Promise<boolean> {
   const isOpen = and(eq(subscriptions.id, subscriptionId), eq(subscriptions.state, 'checkout'));
   const [row] = await tx.select().from(subscriptions).where(isOpen).for('update');
-  const page = row?.providerCheckoutId ?? null;
-  if (row === undefined || (page !== null && page !== closedPage)) return;
+  if (row === undefined) return true;
+  if (row.providerCheckoutId !== null && row.providerCheckoutId !== closedPage) return false;
   await changeSubscription(tx, row, actorId, { state: 'ended' });
+  return true;
 }
 
 /**

@@ -11,7 +11,8 @@ import {
   writeAudit,
 } from '@app/db';
 import type { GRANTED_PLANS } from '@app/domain';
-import { type PaymentDependencies, updatePlan } from '@app/payments';
+import { type PaymentDependencies, syncPayouts, updatePlan } from '@app/payments';
+import { ProviderRefusedError } from '@app/providers';
 import { and, asc, eq, gt, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 
 import { findByHandle } from './accounts.ts';
@@ -59,36 +60,60 @@ export async function loadSeller(db: Reader, sellerId: string) {
   return found;
 }
 
+const payoutsBlocked = () =>
+  new HttpError(409, 'payouts_blocked', 'We cannot pay you at the moment. Write to us');
+
 /** A page of the provider: the check of the seller, or what they were paid once that is done. */
 export async function startOnboarding(
-  { pool, payments }: PaymentDependencies,
+  deps: PaymentDependencies,
   sellerId: string,
 ): Promise<{ url: string }> {
+  const { pool, payments } = deps;
   const db = createDatabase(pool);
   const { seller, email, handle } = await loadSeller(db, sellerId);
-  if (seller.payoutsNeed === 'support') {
-    throw new HttpError(409, 'payouts_blocked', 'We cannot pay you at the moment. Write to us');
-  }
+  const { enabled, need } = payoutsOf(seller);
+  if (need === 'support') throw payoutsBlocked();
   let accountRef = seller.providerAccountId;
   if (accountRef === null) {
     if (email === null) throw new Error('This needs a confirmed email address');
-    const created = await payments.createSellerAccount({ sellerId, email, handle });
+    const { providerVersion: version } = seller;
+    const created = await payments.createSellerAccount({ sellerId, email, handle, version });
     await db
       .update(sellerAccounts)
-      .set({ providerAccountId: created.accountRef })
+      .set({
+        providerAccountId: created.accountRef,
+        payoutsNeed: null,
+        // An answer about an older account that comes now is not for this one.
+        providerVersion: sql`${sellerAccounts.providerVersion} + 1`,
+      })
       .where(and(eq(sellerAccounts.id, sellerId), isNull(sellerAccounts.providerAccountId)));
     // Another request can have been first, with an account of its own after a change of the email address.
     accountRef = (await loadSeller(db, sellerId)).seller.providerAccountId;
     if (accountRef === null) throw new Error('The account was not saved');
   }
-  const isDone = seller.payoutsEnabled && seller.payoutsNeed === null;
-  return payments.createSellerLink({ accountRef, page: isDone ? 'dashboard' : 'onboarding' });
+  const page = enabled && need === null ? 'dashboard' : 'onboarding';
+  try {
+    return await payments.createSellerLink({ accountRef, page });
+  } catch (error) {
+    if (!(error instanceof ProviderRefusedError)) throw error;
+    // The provider can have closed the account, and we have not heard of it yet.
+    await syncPayouts(deps, sellerId);
+    if ((await loadPayouts(db, sellerId)).need === 'support') throw payoutsBlocked();
+    throw error;
+  }
 }
 
-/** What was copied from the provider last. */
 export async function loadPayouts(db: Reader, sellerId: string) {
-  const { seller } = await loadSeller(db, sellerId);
-  return { enabled: seller.payoutsEnabled, need: seller.payoutsNeed };
+  return payoutsOf((await loadSeller(db, sellerId)).seller);
+}
+
+/**
+ * What was copied from the provider last. Our support takes a closed account away (docs/RUNBOOK.md). Then that
+ * was about the old one, and the seller begins again.
+ */
+function payoutsOf(seller: typeof sellerAccounts.$inferSelect) {
+  const { providerAccountId, payoutsEnabled: enabled, payoutsNeed: need } = seller;
+  return providerAccountId === null ? { enabled: false, need: null } : { enabled, need };
 }
 
 export interface PlanGrant {

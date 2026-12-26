@@ -56,7 +56,8 @@ export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }>
         summary: 'Suspend a user, or grant the trusted level',
         description:
           'A suspended user is locked out with their next request, and so is the staff of their ' +
-          'seller account. A plan that they pay for ends with the month. Only a user on level 2 can be made trusted. Nobody can change themselves.',
+          'seller account. A plan that they pay for ends with the month, and an open page to buy one is ' +
+          'closed. Only a user on level 2 can be made trusted. Nobody can change themselves.',
         tags,
         params,
         body: z

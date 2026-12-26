@@ -44,6 +44,13 @@ async function addSeller(state?: SellerAccountState) {
   return { owner, sellerId, accountRef };
 }
 
+/** What a person of our support does by hand (docs/RUNBOOK.md). */
+const takeAccountAway = (sellerId: string) =>
+  api.db
+    .update(sellerAccounts)
+    .set({ providerAccountId: null })
+    .where(eq(sellerAccounts.id, sellerId));
+
 describe('the check of a seller', () => {
   it('has one account at the provider, however often it starts, and a new link each time', async () => {
     const owner = await api.addPerson();
@@ -110,6 +117,55 @@ describe('the check of a seller', () => {
   it('gives no link when only our support can help', async () => {
     const { owner } = await addSeller({ enabled: false, need: 'support' });
     expect(errorOf(await start(owner))).toEqual([409, 'payouts_blocked']);
+  });
+
+  it('gives no link when the provider has closed the account and we did not know', async () => {
+    const { owner, sellerId, accountRef } = await addSeller(WORKS);
+    api.payments.closeSeller(accountRef);
+    expect(errorOf(await start(owner))).toEqual([409, 'payouts_blocked']);
+    expect(await sellerOf(sellerId)).toMatchObject({
+      payoutsEnabled: false,
+      payoutsNeed: 'support',
+    });
+    expect(api.reportError).not.toHaveBeenCalled();
+  });
+
+  it('starts anew when our support has taken a closed account away, each time', async () => {
+    const { owner, sellerId, accountRef } = await addSeller(WORKS);
+    const accounts = [accountRef];
+    for (const _ of [1, 2]) {
+      api.payments.closeSeller(accounts.at(-1) ?? '');
+      await refresh(owner);
+      expect(errorOf(await start(owner))).toEqual([409, 'payouts_blocked']);
+      await takeAccountAway(sellerId);
+      const waiting = { enabled: false, need: null };
+      expect((await api.call(owner, 'GET', '/v1/seller/onboarding')).json()).toEqual(waiting);
+      const links = vi.spyOn(api.payments.provider, 'createSellerLink').mockClear();
+      expect((await start(owner)).statusCode).toBe(200);
+      const next = (await sellerOf(sellerId)).providerAccountId ?? '';
+      expect((await start(owner)).statusCode).toBe(200); // before anyone has read the new one
+      const link = { accountRef: next, page: 'onboarding' };
+      expect(links.mock.calls).toEqual([[link], [link]]);
+      api.payments.changeSeller(next, WORKS);
+      expect((await refresh(owner)).json()).toMatchObject({ payouts: WORKS });
+      accounts.push(next);
+    }
+    expect(new Set(accounts).size).toBe(3);
+  });
+
+  it('does not copy the end of the old account to the new one', async () => {
+    const { owner, sellerId, accountRef } = await addSeller();
+    api.payments.closeSeller(accountRef);
+    const arrives = Promise.withResolvers<void>();
+    api.payments.disturbNext('readSellerAccount', arrives.promise);
+    const asked = vi.spyOn(api.payments.provider, 'readSellerAccount');
+    const slow = refresh(owner); // is told that it is closed
+    await expect.poll(() => asked.mock.calls.length).toBe(1);
+    await takeAccountAway(sellerId);
+    expect((await start(owner)).statusCode).toBe(200);
+    arrives.resolve();
+    expect((await slow).json()).toMatchObject({ payouts: { enabled: false, need: 'details' } });
+    expect((await start(owner)).statusCode).toBe(200);
   });
 
   it('is not started for someone who has not', async () => {

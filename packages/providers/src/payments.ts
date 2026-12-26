@@ -13,13 +13,15 @@ export interface PaymentProvider {
   // Sellers
 
   /**
-   * Gives the same account when it is called again with the same words. Another email address or handle makes a
-   * second one, so save the first before anything else.
+   * Gives the same account when it is called again with the same words. Another email address, handle or version
+   * makes a second one, so save the first before anything else.
    */
   createSellerAccount: (seller: {
     sellerId: string;
     email: string;
     handle: string;
+    /** Has to change after an account was closed, or that one can come back. */
+    version?: number;
   }) => Promise<{ accountRef: string }>;
   /** A page of the provider. The link works once and for minutes: never store or log it. */
   createSellerLink: (link: {
@@ -62,6 +64,8 @@ export interface PaymentProvider {
   findRefund: (paymentRef: string) => Promise<Refund | undefined>;
   /** All of it, or what is left. */
   refund: (refund: { key: string; paymentRef: string }) => Promise<Refund>;
+  /** undefined = there is none with this id, or it is not for a payment. */
+  readRefund: (ref: string) => Promise<Refund | undefined>;
 
   // The share of the seller
 
@@ -199,6 +203,8 @@ export interface ProviderSubscription {
   periodEndsAt: Date;
   /** null = it goes on. */
   endsAt: Date | null;
+  /** Its last bill. A subscription can be over, and its last month paid. */
+  isPaid: boolean;
 }
 
 export interface ProviderEvent {

@@ -453,7 +453,13 @@ it('answers a seller who has changed their address or handle since the first try
   const seller = { sellerId: 'one', email: 'a@example.com', handle: 'a' };
   const first = await provider.createSellerAccount(seller);
   expect(await provider.createSellerAccount(seller)).toEqual(first);
-  for (const change of [{ email: 'b@example.com' }, { handle: 'b' }, { sellerId: 'two' }]) {
+  const changes = [
+    { email: 'b@example.com' },
+    { handle: 'b' },
+    { sellerId: 'two' },
+    { version: 1 },
+  ];
+  for (const change of changes) {
     const other = await provider.createSellerAccount({ ...seller, ...change });
     expect(other).not.toEqual(first);
   }
@@ -496,7 +502,7 @@ describe('plans', () => {
     const ref = await fake.payCheckout(checkoutRef);
     const { subscriptionId } = request;
     const running = { ref, subscriptionId, plan: 'seller', status: 'active', endsAt: null };
-    expect(await read()).toEqual({ ...running, periodEndsAt: aDate });
+    expect(await read()).toEqual({ ...running, isPaid: true, periodEndsAt: aDate });
     expect(paid()).toBe(3_000);
     expect(await fake.payCheckout(checkoutRef)).toBeUndefined();
     expect(await provider.closeCheckout(checkoutRef)).toBe('complete');
@@ -548,11 +554,11 @@ describe('plans', () => {
     const { periodEndsAt: before = new Date() } = (await read()) ?? {};
     fake.endPeriod(ref, 'declined');
     const late = await read();
-    expect(late?.status).toBe('past_due');
+    expect(late).toMatchObject({ status: 'past_due', isPaid: false });
     expect(late?.periodEndsAt.getTime()).toBeGreaterThan(before.getTime());
     expect(paid()).toBe(3_000);
     fake.retryRenewal(ref);
-    expect(await read()).toMatchObject({ status: 'active' });
+    expect(await read()).toMatchObject({ status: 'active', isPaid: true });
     expect(paid()).toBe(6_000);
     expect(() => fake.retryRenewal(ref)).toThrow('Nothing is left to pay');
 
@@ -561,7 +567,7 @@ describe('plans', () => {
     fake.disturbNext('cancelSubscription', 'answer_lost');
     await expect(cancel('now')).rejects.toThrow(ProviderUnavailableError);
     const ended = await read();
-    expect(ended).toMatchObject({ status: 'ended', endsAt: aDate });
+    expect(ended).toMatchObject({ status: 'ended', endsAt: aDate, isPaid: true });
     fake.takeEvents();
     await cancel('now');
     await cancel('period_end');

@@ -166,7 +166,6 @@ describe('sellers', () => {
   });
 
   it('are 200 at a time, the oldest first', async () => {
-    const [oldest] = [await addAt(ago(9))];
     await money.database.query(
       `with people as (
          insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at)
@@ -175,10 +174,14 @@ describe('sellers', () => {
        insert into app.seller_accounts (owner_user_id, provider_account_id, provider_checked_at)
        select id, 'acct_' || id, now() - interval '2 days' from people`,
     );
+    const oldest = await addAt(ago(9)); // and never first in the table
+    const never = await addAt(null);
     await check();
     const jobs = await synced();
     expect(new Set(jobs.map(({ sellerId }) => sellerId)).size).toBe(200);
-    expect(jobs.filter(({ sellerId }) => sellerId === oldest)).toHaveLength(2);
+    for (const id of [oldest, never]) {
+      expect(jobs.filter(({ sellerId }) => sellerId === id)).toHaveLength(2);
+    }
   });
 });
 

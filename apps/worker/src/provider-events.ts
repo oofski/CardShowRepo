@@ -42,7 +42,7 @@ export async function handleEvent(deps: MoneyJobDependencies, eventId: string): 
 async function lookAgain(
   deps: MoneyJobDependencies,
   db: Database,
-  { about, objectRef, createdAt }: EventRow,
+  { about, objectRef }: EventRow,
 ): Promise<void> {
   switch (about) {
     case 'payment':
@@ -52,7 +52,7 @@ async function lookAgain(
     }
     case 'refund': {
       const saleId =
-        (await findSale(db, objectRef)) ?? (await findSaleOfRefund(deps, db, objectRef, createdAt));
+        (await findSale(db, objectRef)) ?? (await findSaleOfRefund(deps, db, objectRef));
       return saleId === undefined ? undefined : stepSale(deps, saleId);
     }
     case 'chargeback':
@@ -88,9 +88,7 @@ async function findSaleOfRefund(
   { payments }: MoneyJobDependencies,
   db: Database,
   refundRef: string,
-  toldAt: Date,
 ): Promise<string | undefined> {
-  const aDayBefore = new Date(toldAt.getTime() - 24 * 60 * 60_000);
-  const refund = (await payments.listRefunds(aDayBefore)).find(({ ref }) => ref === refundRef);
+  const refund = await payments.readRefund(refundRef);
   return refund && findSale(db, refund.paymentRef);
 }

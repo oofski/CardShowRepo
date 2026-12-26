@@ -6,6 +6,8 @@ import {
   sellerAccounts,
   subscriptions,
   type Transaction,
+  USER_LOCK,
+  users,
   withTransaction,
   writeAudit,
 } from '@app/db';
@@ -101,6 +103,17 @@ async function findOrBegin(
   { sellerId, userId }: Author,
   plan: PaidPlan,
 ): Promise<{ row: SubscriptionRow; isNew: boolean }> {
+  // The owner before the seller. An admin can have suspended them since the request began. With the lock we
+  // either see that, or the job that follows it finds our row and closes its page.
+  const isOwner = eq(users.id, userId);
+  const [owner] = await tx
+    .select({ status: users.status })
+    .from(users)
+    .where(isOwner)
+    .for(USER_LOCK);
+  if (owner?.status !== 'active') {
+    throw new HttpError(403, 'account_suspended', 'This account is suspended');
+  }
   await lockSeller(tx, sellerId);
   const { seller } = await loadSeller(tx, sellerId);
   if (seller.grantedPlan !== null) {
