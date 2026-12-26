@@ -192,9 +192,12 @@ describe('marking an item as sold', () => {
     expect(await itemNow(itemId)).toEqual({ saleState: 'available', visibility, version: 3 });
   });
 
-  it('refuses a second sale and names the first', async () => {
+  it('refuses a second sale and names the one that counts', async () => {
     const { owner, staff, sellerId } = await addShop();
     const itemId = await api.addItem(sellerId);
+    const mistake = saleOf(await sell(owner, itemId));
+    expect(errorOf(await sell(staff, itemId))).toEqual([...ALREADY_SOLD, mistake.id]);
+    await undo(owner, mistake.id);
     const { id } = saleOf(await sell(owner, itemId));
     expect(errorOf(await sell(staff, itemId))).toEqual([...ALREADY_SOLD, id]);
   });
@@ -340,6 +343,14 @@ describe('an item that is on hold', () => {
     expect(second.statusCode).toBe(200);
     expect(second.json()).toEqual(first.json());
     expect(saleOf(second).heldFor?.handle).toBe(holder.handle);
+  });
+
+  it('names the holder only for the sale that ended the hold', async () => {
+    const { owner, holder, itemId } = await addHeld();
+    const mistake = saleOf(await sell(owner, itemId));
+    expect(mistake.heldFor?.handle).toBe(holder.handle);
+    await undo(owner, mistake.id);
+    expect(saleOf(await sell(owner, itemId)).heldFor).toBeNull();
   });
 
   it('closes the open offers of everyone', async () => {
@@ -488,6 +499,7 @@ describe('the show of a sale', () => {
     await api.addBooth(cancelled, sellerId);
     const theirs = await api.addShow();
     await api.addBooth(theirs, other.sellerId);
+    await api.addBooth(await api.addShow(), sellerId); // a booth somewhere else does not help
     for (const showId of [randomUUID(), cancelled, theirs]) {
       expect(errorOf(await sell(owner, itemId, { showId }))).toEqual([409, 'not_at_show']);
     }
@@ -588,20 +600,19 @@ describe('taking back a sale', () => {
     expect(await itemNow(itemId)).toMatchObject({ saleState: 'completed' });
   });
 
+  const limit = businessConfig.plans.free.publishedItemLimit ?? 0;
+  async function addMany(
+    sellerId: string,
+    count: number,
+    values: Partial<typeof items.$inferInsert>,
+  ): Promise<void> {
+    const item = { sellerId, cardId: await api.addCard(), ships: false, ...values };
+    await api.db.insert(items).values(Array.from({ length: count }, () => item));
+  }
+
   it('makes the item private when the plan is full meanwhile, and says so', async () => {
     const { owner, sellerId } = await addShop('free');
-    const limit = businessConfig.plans.free.publishedItemLimit ?? 0;
-    const cardId = await api.addCard();
-    const addMany = (count: number) =>
-      api.db.insert(items).values(
-        Array.from({ length: count }, () => ({
-          sellerId,
-          cardId,
-          ships: false,
-          visibility: 'live' as const,
-        })),
-      );
-    await addMany(limit - 1);
+    await addMany(sellerId, limit - 1, { visibility: 'live' });
     const [published, hidden] = [
       await api.addItem(sellerId, { visibility: 'next_show' }),
       await api.addItem(sellerId),
@@ -610,7 +621,7 @@ describe('taking back a sale', () => {
       saleOf(await sell(owner, published)),
       saleOf(await sell(owner, hidden)),
     ];
-    await addMany(1);
+    await addMany(sellerId, 1, { visibility: 'live' });
     expect((await undo(owner, sale.id)).json()).toMatchObject({
       isPlanFull: true,
       item: { visibility: 'private', saleState: 'available', version: 3 },
@@ -627,6 +638,21 @@ describe('taking back a sale', () => {
     expect(
       await api.db.$count(items, and(eq(items.sellerId, sellerId), eq(items.visibility, 'live'))),
     ).toBe(limit);
+  });
+
+  it.each([
+    ['sold', { visibility: 'live', saleState: 'completed' }],
+    ['private', { visibility: 'private' }],
+  ] as const)('keeps the last place, which a %s item does not take', async (_name, values) => {
+    const { owner, sellerId } = await addShop('free');
+    await addMany(sellerId, limit - 1, { visibility: 'live' });
+    await addMany(sellerId, 1, values); // takes no place
+    const itemId = await api.addItem(sellerId, { visibility: 'live' });
+    const { id } = saleOf(await sell(owner, itemId));
+    expect((await undo(owner, id)).json()).toMatchObject({
+      isPlanFull: false,
+      item: { visibility: 'live', saleState: 'available' },
+    });
   });
 });
 

@@ -401,18 +401,30 @@ describe('an expense', () => {
     expect(JSON.stringify(entries)).not.toContain('Secretname');
   });
 
-  it('that is sent twice is saved once, also at the same moment', async () => {
+  it('that is sent twice is saved once', async () => {
     const { owner, sellerId } = await addShop();
     const body = { clientId: randomUUID() };
-    const sent = await Promise.all(Array.from({ length: 6 }, () => spend(owner, body)));
-    expect(sent.filter((response) => response.statusCode === 201)).toHaveLength(1);
-    expect(sent.filter((response) => response.statusCode === 200)).toHaveLength(5);
+    const first = await spend(owner, body);
     const again = await spend(owner, { ...body, amountCents: 5, showId: randomUUID() });
-    expect([again.statusCode, again.json()]).toEqual([200, sent[0]?.json()]);
+    expect([first.statusCode, again.statusCode]).toEqual([201, 200]);
+    expect(again.json()).toEqual(first.json());
     expect(await api.db.$count(expenses, eq(expenses.sellerId, sellerId))).toBe(1);
     // The same id from another seller is another expense.
     const other = await addShop();
     expect((await spend(other.owner, body)).statusCode).toBe(201);
+  });
+
+  it('that is sent several times at the same moment is saved once', async () => {
+    const { owner, sellerId } = await addShop();
+    // Many rounds, because the requests of one do not always meet.
+    for (let round = 1; round <= 10; round += 1) {
+      const body = { clientId: randomUUID() };
+      const sent = await Promise.all(Array.from({ length: 6 }, () => spend(owner, body)));
+      expect(sent.filter((response) => response.statusCode === 201)).toHaveLength(1);
+      expect(sent.filter((response) => response.statusCode === 200)).toHaveLength(5);
+      expect(new Set(sent.map((response) => response.json<Expense>().id)).size).toBe(1);
+      expect(await api.db.$count(expenses, eq(expenses.sellerId, sellerId))).toBe(round);
+    }
   });
 
   it('belongs to a show of the seller or to none', async () => {
