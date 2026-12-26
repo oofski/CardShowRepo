@@ -2,7 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Card Show Marketplace API",
-    "version": "1.0.0"
+    "version": "1.0.0",
+    "description": "Every refusal has the body Error. The code is for the app, the message can be shown to the person, and requestId is for our support. The description of a route names its own codes. These can come from every route that needs a sign-in:\n\n- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send the request again. When that is refused too, the person has to sign in again.\n- 403 account_required: they are signed in and have no account yet. Send POST /me.\n- 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.\n- 403 verification_required: they are not on the level that the description of the route names. See verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST /seller/onboarding. 3 comes from us.\n- 403 second_factor_required: an admin has signed in without a second factor. Ask for the code, and send the request again with the new access token.\n- 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.\n- 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.\n- 400 invalid_request: details have the path of each wrong field, and what is wrong with it.\n- 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.\n- 503 unavailable: a service behind us does not answer. Wait for the seconds in the header retry-after, and try again.\n- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId."
   },
   "components": {
     "securitySchemes": {
@@ -264,7 +265,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "All about this one thing, also those that are decided, the oldest first"
+            "description": "All about this one thing, 1000 at most: the open ones first, then those that are decided, each the oldest first"
           },
           "now": {
             "anyOf": [
@@ -415,7 +416,8 @@
                               "noticeId": {
                                 "type": "string",
                                 "format": "uuid",
-                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Withdraw it to put this back: POST /admin/notices/{noticeId}/decision"
                               },
                               "reason": {
                                 "type": "string",
@@ -666,16 +668,52 @@
                         "type": "string",
                         "format": "date-time"
                       },
-                      "removedAt": {
+                      "removal": {
                         "anyOf": [
                           {
-                            "type": "string",
-                            "format": "date-time"
+                            "type": "object",
+                            "properties": {
+                              "noticeId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Withdraw it to put this back: POST /admin/notices/{noticeId}/decision"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "scam",
+                                  "fake",
+                                  "stolen",
+                                  "wrong_card",
+                                  "gone",
+                                  "impersonation",
+                                  "abuse",
+                                  "spam",
+                                  "other"
+                                ]
+                              },
+                              "note": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "noticeId",
+                              "reason",
+                              "note",
+                              "at"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "null = nobody has taken it down"
                       },
                       "subject": {
                         "type": "string",
@@ -689,7 +727,7 @@
                       "stars",
                       "comment",
                       "visibleAt",
-                      "removedAt",
+                      "removal",
                       "subject"
                     ],
                     "additionalProperties": false
@@ -878,7 +916,8 @@
                   "noticeId": {
                     "type": "string",
                     "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "Withdraw it to put this back: POST /admin/notices/{noticeId}/decision"
                   },
                   "reason": {
                     "type": "string",
@@ -1081,7 +1120,8 @@
               "rating_removed",
               "warning",
               "suspended"
-            ]
+            ],
+            "description": "What to open next to it. item_removed: GET /admin/items/{itemId} with item.id. rating_removed: nothing, \"rating\" has it. warning and suspended: the case of reportId, or GET /admin/users/{handle} when there is none. Each kind can have a reportId, with what people have reported"
           },
           "reason": {
             "type": "string",
@@ -1128,7 +1168,18 @@
               }
             ]
           },
-          "ratingId": {
+          "rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminRating"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with rating_removed"
+          },
+          "reportId": {
             "anyOf": [
               {
                 "type": "string",
@@ -1138,7 +1189,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "A report that led to it. GET /admin/reports/{reportId} opens the case, also when it is closed. null = an admin did it without deciding a report"
           },
           "person": {
             "$ref": "#/components/schemas/AdminPerson"
@@ -1228,7 +1280,7 @@
           },
           "isYours": {
             "type": "boolean",
-            "description": "You are a part of this case. Then note, answer and the note of the outcome are null, and you cannot decide"
+            "description": "You are a part of this case. Then note, rating, reportId, answer and the note of the outcome are null, and you cannot decide"
           }
         },
         "required": [
@@ -1237,7 +1289,8 @@
           "reason",
           "note",
           "item",
-          "ratingId",
+          "rating",
+          "reportId",
           "person",
           "sentBy",
           "status",
@@ -1306,16 +1359,52 @@
             "type": "string",
             "format": "date-time"
           },
-          "removedAt": {
+          "removal": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date-time"
+                "type": "object",
+                "properties": {
+                  "noticeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "Withdraw it to put this back: POST /admin/notices/{noticeId}/decision"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "scam",
+                      "fake",
+                      "stolen",
+                      "wrong_card",
+                      "gone",
+                      "impersonation",
+                      "abuse",
+                      "spam",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "noticeId",
+                  "reason",
+                  "note",
+                  "at"
+                ],
+                "additionalProperties": false
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "null = nobody has taken it down"
           }
         },
         "required": [
@@ -1325,7 +1414,7 @@
           "stars",
           "comment",
           "visibleAt",
-          "removedAt"
+          "removal"
         ],
         "additionalProperties": false
       },
@@ -3077,7 +3166,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "When we took the item down. The seller is then not paid: once the card is there, a check is opened. null = we have not"
+                "description": "When we took the item down. The seller is then not paid before an admin has decided, and the buyer cannot take a dispute back. When the buyer reports nothing, a check is opened 48 hours after the delivery. null = we have not"
               }
             },
             "required": [
@@ -5596,6 +5685,40 @@
             ],
             "description": "Only with item_removed. null also when the seller has deleted it since"
           },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "stars": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "comment": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "itemTitle": {
+                    "type": "string",
+                    "description": "What was sold"
+                  }
+                },
+                "required": [
+                  "stars",
+                  "comment",
+                  "itemTitle"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with rating_removed: what the person had written, so that they know which one it was"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -5668,6 +5791,7 @@
           "reason",
           "note",
           "item",
+          "rating",
           "createdAt",
           "canAnswer",
           "answer",
@@ -9115,7 +9239,7 @@
         "tags": [
           "Account"
         ],
-        "description": "After signing up with Supabase Auth. Nothing else works before this. The person confirms that they are 18 or older. The handle cannot be changed later.",
+        "description": "After signing up with Supabase Auth. Nothing else works before this. The person confirms that they are 18 or older. The handle cannot be changed later. A 409 is handle_taken (ask for another one) or account_exists (load GET /me, and go on).",
         "requestBody": {
           "required": true,
           "content": {
@@ -9405,7 +9529,7 @@
         "tags": [
           "Seller"
         ],
-        "description": "On the free plan. Needs a confirmed email address and phone number.",
+        "description": "On the free plan. Needs a confirmed email address and phone number. A 409 is seller_exists: they have one already, so load GET /me. The person needs verificationLevel 1 or more.",
         "security": [
           {
             "bearerAuth": []
@@ -9491,7 +9615,7 @@
         "tags": [
           "Seller"
         ],
-        "description": "Gives a page of the payment provider to send the seller to. Once the check is done, it is the one with their payouts. The link works once and for minutes, so ask for a new one with each tap. When they are back, call POST /seller/refresh. A 409 is payouts_blocked: only our support can help.",
+        "description": "Gives a page of the payment provider to send the seller to. Once the check is done, it is the one with their payouts. The link works once and for minutes, so ask for a new one with each tap. When they are back, call POST /seller/refresh. A 409 is payouts_blocked: only our support can help. The person needs verificationLevel 1 or more.",
         "security": [
           {
             "bearerAuth": []
@@ -9585,6 +9709,7 @@
         "tags": [
           "Seller"
         ],
+        "description": "The person needs verificationLevel 1 or more.",
         "security": [
           {
             "bearerAuth": []
@@ -9749,6 +9874,7 @@
         "tags": [
           "Seller"
         ],
+        "description": "The person needs verificationLevel 1 or more.",
         "security": [
           {
             "bearerAuth": []
@@ -9836,7 +9962,7 @@
         "tags": [
           "Seller"
         ],
-        "description": "They lose access with their next request.",
+        "description": "They lose access with their next request. The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -9927,6 +10053,7 @@
         "tags": [
           "Seller"
         ],
+        "description": "The person needs verificationLevel 1 or more.",
         "security": [
           {
             "bearerAuth": []
@@ -10012,7 +10139,7 @@
         "tags": [
           "Seller"
         ],
-        "description": "Needs a plan with staff logins. Whoever confirms this email address, and a phone number, can accept. The app does not send the invite, so tell the person. Inviting them again starts the time anew.",
+        "description": "Needs a plan with staff logins, and is refused with 403 plan_required without one: offer the plans. Whoever confirms this email address, and a phone number, can accept. The app does not send the invite, so tell the person. Inviting them again starts the time anew. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -10109,6 +10236,7 @@
         "tags": [
           "Seller"
         ],
+        "description": "The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -10199,6 +10327,7 @@
         "tags": [
           "Account"
         ],
+        "description": "The person needs verificationLevel 1 or more.",
         "security": [
           {
             "bearerAuth": []
@@ -10286,6 +10415,7 @@
         "tags": [
           "Account"
         ],
+        "description": "A 409 is plan_required (the seller has no plan with staff logins any more: the person has to ask them) or already_member (load GET /me). The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -11048,7 +11178,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its certificate number can be saved before its card is known. The item is private until it is published. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200.",
+        "description": "Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its certificate number can be saved before its card is known. The item is private until it is published. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is catalog_conflict: the catalog has another player or box under this number, and details have its id. Ask the person whether it is that one, and send the id, or else a variation. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11318,7 +11448,7 @@
                     ]
                   },
                   "costCents": {
-                    "description": "Only the owner can set and see it",
+                    "description": "Only the owner can set and see it. From the staff it is refused with 403 owner_only",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -11442,7 +11572,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Newest first. For the next page, send \"next\" as \"after\".",
+        "description": "Newest first. For the next page, send \"next\" as \"after\". The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -11608,6 +11738,7 @@
         "tags": [
           "Inventory"
         ],
+        "description": "The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -11703,7 +11834,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, or another item of this seller with the same certificate. Show \"removal\".",
+        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11967,7 +12098,7 @@
                     ]
                   },
                   "costCents": {
-                    "description": "Only the owner can set and see it",
+                    "description": "Only the owner can set and see it. From the staff it is refused with 403 owner_only",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -12106,7 +12237,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Not possible once it is reserved or sold (not_available), nor once someone has made an offer for it, also when that offer is closed (has_offers). Take it down instead. An item that we have taken down stays too (removed).",
+        "description": "Not possible once it is reserved or sold (not_available), nor once someone has made an offer for it, also when that offer is closed (has_offers). Take it down instead. An item that we have taken down stays too (removed). The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -12207,7 +12338,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Each item is decided on its own, in the order that you send. When the plan is full, the rest is refused with plan_limit. removed: we have taken it down, or another item of this seller with the same certificate.",
+        "description": "Each item is decided on its own, in the order that you send. When the plan is full, the rest is refused with plan_limit. removed: we have taken it down, so show its \"removal\", or that of removedItemId when it is there. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12294,6 +12425,12 @@
                               "plan_limit",
                               "catalog_conflict"
                             ]
+                          },
+                          "removedItemId": {
+                            "description": "Only with removed: another item of this seller with the same certificate, which we have taken down",
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           }
                         },
                         "required": [
@@ -12382,7 +12519,7 @@
         "tags": [
           "Photos"
         ],
-        "description": "Answers with a link. Make the picture smaller on the phone first (2400 pixels on its long side), send it with PUT and the content type, and then call \"uploaded\". A new front or back replaces the old one once it is ready.",
+        "description": "Answers with a link. Make the picture smaller on the phone first (2400 pixels on its long side), send it with PUT and the content type, and then call \"uploaded\". A new front or back replaces the old one once it is ready. A 409 is too_many_photos (delete one first) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12570,7 +12707,7 @@
         "tags": [
           "Photos"
         ],
-        "description": "A worker then checks it and makes the pictures, within seconds. Look at the item again to see the result. The app can send the corners of a slab when it has found them itself.",
+        "description": "A worker then checks it and makes the pictures, within seconds. Look at the item again to see the result. The app can send the corners of a slab when it has found them itself. A 409 is not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12811,7 +12948,7 @@
         "tags": [
           "Photos"
         ],
-        "description": "The present picture shows until the new one is ready, after a few seconds. Until then another change is refused with photo_busy. corners null: find them.",
+        "description": "The present picture shows until the new one is ready, after a few seconds. corners null: find them. A 409 is photo_busy (the last change is still being made: try again after a few seconds), not_a_slab (only the front and back of a slab have a studio picture) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13057,6 +13194,7 @@
         "tags": [
           "Photos"
         ],
+        "description": "A 409 is photo_required (an item that is sold online needs its front: add a new one, which replaces it, or take the item down first) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -13167,7 +13305,7 @@
         "tags": [
           "Photos"
         ],
-        "description": "After a person has compared the number on the label with that of the item. It counts until the photo or the number changes.",
+        "description": "After a person has compared the number on the label with that of the item. It counts until the photo or the number changes. A 409 is version_conflict (the item has another number by now: load it again), cert_differs (the photo shows another number, so one of the two is wrong), not_a_slab or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13306,7 +13444,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Send a CSV file, or cells that were copied from a spreadsheet. The header names the columns, in any order: Card ID, Sealed Product ID, Sport, Brand, Year, Set, Insert, Card Number, Player, Variation, Parallel, Maker Code, Autograph, Rookie, Flags, Serial, Print Run, Grader, Grade, Cert Number, Condition, UPC, Product, Box Type, Price, Cost, Quantity, Ships. Names that other programs use work too. All rows are imported or none. Everything is private at first.",
+        "description": "Send a CSV file, or cells that were copied from a spreadsheet. The header names the columns, in any order: Card ID, Sealed Product ID, Sport, Brand, Year, Set, Insert, Card Number, Player, Variation, Parallel, Maker Code, Autograph, Rookie, Flags, Serial, Print Run, Grader, Grade, Cert Number, Condition, UPC, Product, Box Type, Price, Cost, Quantity, Ships. Names that other programs use work too. All rows are imported or none. Everything is private at first. 400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file). 400 invalid_rows: nothing was imported. Show details, where the path has the row and the column and known has what we have instead, and let the person correct the file. 403 owner_only: the list says what the items have cost, and only the owner can do that. Leave out the column cost. 409 already_imported: ask whether they want all of it twice, and then send it again with repeat=true. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13560,7 +13698,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "Only a list that we have the right to use. The columns are those of an item.",
+        "description": "Only a list that we have the right to use. The columns are those of an item. 400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file). 400 invalid_rows: nothing was imported. Show details, where the path has the row and the column and known has what we have instead, and let the person correct the file.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13851,7 +13989,7 @@
         "tags": [
           "Scan"
         ],
-        "description": "Send the text of the QR code or barcode as it is, or a typed number. A link names its grader. For a bare number, send the grader too.",
+        "description": "Send the text of the QR code or barcode as it is, or a typed number. A link names its grader. For a bare number, send the grader too. A 400 is grader_required (ask which one it is), grader_differs (the code belongs to another grader than the one that you sent: send it without) or not_a_cert (let the person scan it again, or type the number). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -14080,7 +14218,7 @@
         "tags": [
           "Scan"
         ],
-        "description": "Send the digits as the scanner gives them. product is null for a new one.",
+        "description": "Send the digits as the scanner gives them. product is null for a new one. A 400 is not_a_upc: let the person scan it again, or type the digits. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -14554,7 +14692,7 @@
         "tags": [
           "Shows"
         ],
-        "description": "For admins and the organizer of this show. Send the version that you have seen. Fields that you leave out stay as they are. A day that was not there before asks all sellers again: their booths are invitations until they accept. A cancelled show stays cancelled.",
+        "description": "For admins and the organizer of this show. Send the version that you have seen. Fields that you leave out stay as they are. A day that was not there before asks all sellers again: their booths are invitations until they accept. A cancelled show stays cancelled. A 409 is version_conflict (load it again and ask the person), show_cancelled or show_over (nothing about it can change any more). 403 admin_only: leave out organizerHandle, only an admin can send it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -14849,7 +14987,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "Everyone sees it at once, as not confirmed by the show. Refused with table_taken when the show has confirmed another seller at this table.",
+        "description": "Everyone sees it at once, as not confirmed by the show. A 409 is one of table_taken (the show has confirmed another seller at this table: ask for the number again), show_moved (load the show, and ask about its new days), not_accepted (the show has invited them already: offer to accept that), already_there (load GET /seller/booths), refused (the show does not want this seller, and only the show can invite them again), show_cancelled or show_over (nothing about it can change any more). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -15063,7 +15201,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "The show has to confirm the new one again.",
+        "description": "The show has to confirm the new one again. A 409 is one of table_taken (the show has confirmed another seller there), not_accepted (accept the invitation first), refused (the show does not want this seller, and only the show can invite them again), show_cancelled or show_over (nothing about it can change any more). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -15199,6 +15337,7 @@
         "tags": [
           "Booths"
         ],
+        "description": "A 409 is one of refused (the show does not want this seller, and only the show can invite them again), show_cancelled or show_over (nothing about it can change any more). The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -15299,7 +15438,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "Shows that are not over, with open invitations and booths that a show has refused.",
+        "description": "Shows that are not over, with open invitations and booths that a show has refused. The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -15428,7 +15567,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "From now on everyone sees the booth, as confirmed. When a show that had not confirmed the booth has moved to other days, it is claimed again. Refused with table_taken when another seller has got the table by then: leave, and add the booth again with another one.",
+        "description": "From now on everyone sees the booth, as confirmed. When a show that had not confirmed the booth has moved to other days, it is claimed again. A 409 is one of table_taken (another seller has got the table by then: leave, and add the booth again with another one), show_moved (load the show, and ask about its new days), already_there (they have accepted it already), refused (the show does not want this seller, and only the show can invite them again), show_cancelled or show_over (nothing about it can change any more). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -15677,7 +15816,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "For admins and the organizer of this show. Nobody else sees the booth until the seller accepts. This is also how a refused seller can come back, without the table they had. The app does not send a message.",
+        "description": "For admins and the organizer of this show. Nobody else sees the booth until the seller accepts. This is also how a refused seller can come back, without the table they had. The app does not send a message. A 409 is one of already_there (load the roster again), not_accepted (they are invited already), show_cancelled or show_over (nothing about it can change any more).",
         "requestBody": {
           "required": true,
           "content": {
@@ -15819,7 +15958,7 @@
         "tags": [
           "Booths"
         ],
-        "description": "For admins and the organizer of this show. Send the table number that you see when you confirm, because the seller can change it at the same moment. Two sellers can get the same table. A refused seller cannot add themselves again.",
+        "description": "For admins and the organizer of this show. Send the table number that you see when you confirm, because the seller can change it at the same moment. Two sellers can get the same table. A refused seller cannot add themselves again. A 409 is one of not_accepted (the seller has to accept the invitation first), refused (invite the seller again instead), show_cancelled or show_over (nothing about it can change any more).",
         "requestBody": {
           "required": true,
           "content": {
@@ -15971,7 +16110,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "booth: only while the item is at a show that is on. online: only for an item that ships. It holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is required, unknown (list the cards again) or not_at_a_booth. A 409 is one of address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and too_many_offers.",
+        "description": "booth: only while the item is at a show that is on. online: only for an item that ships. It holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is required, unknown (list the cards again) or not_at_a_booth. A 409 is one of address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and too_many_offers. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -16241,7 +16380,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "The item is held for the buyer, and all other offers for it expire. Online this buys the item: the card of the buyer is charged now, so tell a buyer before you send it. Then follow \"sale\". Sending it again changes nothing. A 400 for /paymentMethodId is required (the card of the last offer is gone), unknown, not_at_a_booth or not_for_the_seller. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, address_required (you are the buyer: PUT /me/address first), buyer_not_ready (you are the seller: write to the buyer), too_small and too_large (a card cannot pay this: counter it).",
+        "description": "The item is held for the buyer, and all other offers for it expire. Online this buys the item: the card of the buyer is charged now, so tell a buyer before you send it. Then follow \"sale\". Sending it again changes nothing. A 400 for /paymentMethodId is required (the card of the last offer is gone), unknown, not_at_a_booth or not_for_the_seller. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, address_required (you are the buyer: PUT /me/address first), buyer_not_ready (you are the seller: write to the buyer), too_small and too_large (a card cannot pay this: counter it). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": false,
           "content": {
@@ -16374,7 +16513,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "Closes it for good and makes a new one, with a full new time, that the other side answers. Send all terms: nothing is taken over, also not who pays for shipping. A 400 for /paymentMethodId is the same as when you accept. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, above_price, too_small and too_large.",
+        "description": "Closes it for good and makes a new one, with a full new time, that the other side answers. Send all terms: nothing is taken over, also not who pays for shipping. A 400 for /paymentMethodId is the same as when you accept. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, above_price, too_small and too_large. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -17048,7 +17187,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "A promise to buy one copy for this amount, for 48 hours. When a seller accepts it, the card is charged at once and nobody asks again, so say all of this before you send it: the seller chooses the copy, also one with a low serial number or a weak autograph. That seller learns the name when they accept, and the address after the payment. Everyone else sees the bid from shownFrom on, and the name only when isAnonymous is false. To change an open bid, send all of it with replacesBidId. Other terms make a new bid. The same terms give the old one its full time and this payment method, and answer 200. The same clientId again changes nothing and answers 200. A 400 is /paymentMethodId unknown (list the cards again), /slab required (with a card), /slab not_for_a_box or /slab/grade not_a_grade. A 404 means that not everyone can find the card or box, for example because nobody shows a copy any more: an open bid for it can then only be withdrawn. Or replacesBidId is no bid of yours for the same thing. A 409 is one of bid_open (send the change with its id), bid_closed (the bid to replace is over, perhaps because a seller has accepted it: load it again), mixed_names (your open bids are all with your name or all without it: withdraw the others first. The last one can also be changed with replacesBidId), listed_for_less (someone sells it for this or less: show the listing in details, /itemId), own_item (a seller that you belong to has published one), no_barcode, address_required (PUT /me/address first), too_small and too_large (a card cannot pay this), pay_first (a purchase of yours waits for another card: GET /deals), bids_paused (2 purchases of yours within 30 days were not paid: you can bid again when the older ones are 30 days old), too_many_bids and bids_too_high (withdraw one first).",
+        "description": "A promise to buy one copy for this amount, for 48 hours. When a seller accepts it, the card is charged at once and nobody asks again, so say all of this before you send it: the seller chooses the copy, also one with a low serial number or a weak autograph. That seller learns the name when they accept, and the address after the payment. Everyone else sees the bid from shownFrom on, and the name only when isAnonymous is false. To change an open bid, send all of it with replacesBidId. Other terms make a new bid. The same terms give the old one its full time and this payment method, and answer 200. The same clientId again changes nothing and answers 200. A 400 is /paymentMethodId unknown (list the cards again), /slab required (with a card), /slab not_for_a_box or /slab/grade not_a_grade. A 404 means that not everyone can find the card or box, for example because nobody shows a copy any more: an open bid for it can then only be withdrawn. Or replacesBidId is no bid of yours for the same thing. A 409 is one of bid_open (send the change with its id), bid_closed (the bid to replace is over, perhaps because a seller has accepted it: load it again), mixed_names (your open bids are all with your name or all without it: withdraw the others first. The last one can also be changed with replacesBidId), listed_for_less (someone sells it for this or less: show the listing in details, /itemId), own_item (a seller that you belong to has published one), no_barcode, address_required (PUT /me/address first), too_small and too_large (a card cannot pay this), pay_first (a purchase of yours waits for another card: GET /deals), bids_paused (2 purchases of yours within 30 days were not paid: you can bid again when the older ones are 30 days old), too_many_bids and bids_too_high (withdraw one first). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -17469,7 +17608,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "The card of the bidder is charged at once, and the item is held for them until it is paid: follow \"sale\" in the answer. You pay for shipping. Sending it again changes nothing. A block of yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it to someone else at the table. After 2 of them within 30 days no bid can be accepted until the older ones are 30 days old, so say this first. A sale whose payment has failed does not count, whoever ends it, and ends by itself when the bidder does not pay in time (payBy). When the bidder pays at the table after all, send the id of this offer as offerId to POST /items/{id}/mark-sold: the first 5 of these within 30 days do not count. A 409 is one of other_card (the item is another card or grade), removed (we have taken it down, and it cannot be sold: show its \"removal\", from GET /items/{id}), on_hold (someone has it on hold: take another one, or wait), not_sold_online (publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is refused with removed, we have taken down another item of this seller with the same certificate, and this one cannot be sold either: show what that answer says), above_price (it costs less than the bid: raise its price first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why, and it can also be over already. Try another bid, or load the list again later: the bids change for everyone every 60 minutes, counted from midnight UTC) and bid_closed (it is over: load the bids again).",
+        "description": "The card of the bidder is charged at once, and the item is held for them until it is paid: follow \"sale\" in the answer. You pay for shipping. Sending it again changes nothing. A block of yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it to someone else at the table. After 2 of them within 30 days no bid can be accepted until the older ones are 30 days old, so say this first. A sale whose payment has failed does not count, whoever ends it, and ends by itself when the bidder does not pay in time (payBy). When the bidder pays at the table after all, send the id of this offer as offerId to POST /items/{id}/mark-sold: the first 5 of these within 30 days do not count. A 409 is one of other_card (the item is another card or grade), removed (we have taken it down, and it cannot be sold: show its \"removal\", from GET /items/{id}), on_hold (someone has it on hold: take another one, or wait), not_sold_online (publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is refused with removed, we have taken down another item of this seller with the same certificate, and this one cannot be sold either: show what that answer says), above_price (it costs less than the bid: raise its price first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why, and it can also be over already. Try another bid, or load the list again later: the bids change for everyone every 60 minutes, counted from midnight UTC) and bid_closed (it is over: load the bids again). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -18068,7 +18207,7 @@
         "tags": [
           "Sales"
         ],
-        "description": "The buyer has paid at the table. Also for a private item, and for one that is on hold: the answer then says for whom it was. An app that was offline sends the time of the sale and its own id. The same id again changes nothing and answers 200. A booth sale is final, so ask the person before you send it. A 409 is one of already_sold (its details have the id of the other sale), sold_online (someone has paid for it in the app: ask the person whether this is the right item, and then send it again with cancelsOnlineSale), no_such_offer (send it again without the offer) and no_such_show (send it again without the show).",
+        "description": "The buyer has paid at the table. Also for a private item, and for one that is on hold: the answer then says for whom it was. An app that was offline sends the time of the sale and its own id. The same id again changes nothing and answers 200. A booth sale is final, so ask the person before you send it. A 409 is one of already_sold (its details have the id of the other sale), sold_online (someone has paid for it in the app: ask the person whether this is the right item, and then send it again with cancelsOnlineSale), no_such_offer (send it again without the offer) and no_such_show (send it again without the show). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -19025,7 +19164,7 @@
         "tags": [
           "Sales"
         ],
-        "description": "The buyer has the card: their 48 hours to report a problem begin. When we had assumed it before, they go on, and not_received is not possible any more. Or the seller has the card back: the buyer gets all their money. Ask the person before you send it. A 409 is one of not_shipped (nothing is on its way), dispute_open (the buyer has said that it never came: offer to withdraw that, or to report another problem) and sale_over (load the sale again).",
+        "description": "The buyer has the card: their 48 hours to report a problem begin. When we had assumed it before, they go on, and not_received is not possible any more. Or the seller has the card back: the buyer gets all their money. Ask the person before you send it. A 409 is one of not_shipped (nothing is on its way), dispute_open (most often the buyer has said that it never came: load the sale, and offer to report another problem or to withdraw that, each only while report_problem or withdraw is in \"actions\") and sale_over (load the sale again).",
         "parameters": [
           {
             "schema": {
@@ -19133,7 +19272,7 @@
         "tags": [
           "Account"
         ],
-        "description": "The app sends the card to the payment provider itself, with this secret, and we never see it. Never store or log the secret. After that the card is in the list.",
+        "description": "The app sends the card to the payment provider itself, with this secret, and we never see it. Never store or log the secret. After that the card is in the list. The person needs verificationLevel 1 or more.",
         "security": [
           {
             "bearerAuth": []
@@ -20216,7 +20355,7 @@
         "tags": [
           "Disputes"
         ],
-        "description": "Only the buyer. All is well, and the seller gets the money. This is final, so ask the person first. The same again changes nothing. A 409 is one of not_yours (we are checking this sale ourselves), return_sent (the card has gone back, so only the seller or an admin can end it), dispute_closed (load the sale again) and not_your_turn (you are the seller).",
+        "description": "Only the buyer. All is well, and the seller gets the money. This is final, so ask the person first. The same again changes nothing. A 409 is one of not_yours (we are checking this sale ourselves, so it goes on: load the sale again, and say no more than that), return_sent (the card has gone back, so only the seller or an admin can end it), dispute_closed (load the sale again) and not_your_turn (you are the seller).",
         "parameters": [
           {
             "schema": {
@@ -20695,7 +20834,7 @@
         "tags": [
           "Plans"
         ],
-        "description": "Gives a page of the payment provider to send the seller to, or the same one again (200) while it is open. When they are back, call POST /seller/refresh. A 409 is already_subscribed (show the plan, it is changed on the page of POST /subscriptions/portal), plan_granted (they have one from us, so do not offer any) or other_plan (they chose another one at the same moment, for example on another phone: let them choose again).",
+        "description": "Gives a page of the payment provider to send the seller to, or the same one again (200) while it is open. When they are back, call POST /seller/refresh. A 409 is already_subscribed (show the plan, it is changed on the page of POST /subscriptions/portal), plan_granted (they have one from us, so do not offer any) or other_plan (they chose another one at the same moment, for example on another phone: let them choose again). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -21029,7 +21168,7 @@
         "tags": [
           "Profit"
         ],
-        "description": "Of all time, or of some days or one show. A sale belongs to the day when it happened, an online one to the day when it was paid, and an expense to the day that was typed in. The app does not know what a stamp cost: add it as an expense. One show needs a larger plan than the rest. A 403 with plan_required means that a larger plan has it: show the plans. Nothing is lost until then.",
+        "description": "Of all time, or of some days or one show. A sale belongs to the day when it happened, an online one to the day when it was paid, and an expense to the day that was typed in. The app does not know what a stamp cost: add it as an expense. One show needs a larger plan than the rest. A 403 with plan_required means that a larger plan has it: show the plans. Nothing is lost until then. The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -21327,7 +21466,7 @@
         "tags": [
           "Profit"
         ],
-        "description": "The shows with a sale or an expense, the newest first. withoutShow has all the rest, and is the same on each page, with all online sales. For the next page, send \"next\" as \"after\". A 403 with plan_required means that a larger plan has it: show the plans. Nothing is lost until then.",
+        "description": "The shows with a sale or an expense, the newest first. withoutShow has all the rest, and is the same on each page, with all online sales. For the next page, send \"next\" as \"after\". A 403 with plan_required means that a larger plan has it: show the plans. Nothing is lost until then. The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -21749,7 +21888,7 @@
         "tags": [
           "Profit"
         ],
-        "description": "Newest first, without the expenses and without sales that were refunded. For the next page, send \"next\" as \"after\". One show needs a larger plan than the rest. A 403 with plan_required means that a larger plan has it: show the plans. Nothing is lost until then.",
+        "description": "Newest first, without the expenses and without sales that were refunded. For the next page, send \"next\" as \"after\". One show needs a larger plan than the rest. A 403 with plan_required means that a larger plan has it: show the plans. Nothing is lost until then. The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -22050,7 +22189,7 @@
         "tags": [
           "Profit"
         ],
-        "description": "The newest day first. For the next page, send \"next\" as \"after\".",
+        "description": "The newest day first. For the next page, send \"next\" as \"after\". The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -22175,7 +22314,7 @@
         "tags": [
           "Profit"
         ],
-        "description": "A table, gas and the like. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200, unless the expense was deleted since. A 409 is no_such_show.",
+        "description": "A table, gas and the like. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200, unless the expense was deleted since. A 409 is no_such_show. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -22332,6 +22471,7 @@
         "tags": [
           "Profit"
         ],
+        "description": "The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -22422,7 +22562,7 @@
         "tags": [
           "Messages"
         ],
-        "description": "Only the buyer can begin a conversation, about an item that is public now. There is one for each buyer and item, so a second message lands in the first one. contact_closed: the two cannot write to each other any more. When the item is not public any more, a message that is sent again gets 404 too, although the first one may have arrived. So before you say that it was not sent, look for it in the list of conversations, and not by itemId: for a buyer that finds only public items.",
+        "description": "Only the buyer can begin a conversation, about an item that is public now. There is one for each buyer and item, so a second message lands in the first one. A 409 is own_item (they belong to this seller, so show no button for it) or contact_closed: the two cannot write to each other any more. When the item is not public any more, a message that is sent again gets 404 too, although the first one may have arrived. So before you say that it was not sent, look for it in the list of conversations, and not by itemId: for a buyer that finds only public items. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -22902,7 +23042,7 @@
         "tags": [
           "Messages"
         ],
-        "description": "A message cannot be changed or deleted, and changes no offer. contact_closed: the two cannot write to each other any more.",
+        "description": "A message cannot be changed or deleted, and changes no offer. contact_closed: the two cannot write to each other any more. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -25711,7 +25851,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "Suspending needs a reason and a note, which the person can still read and answer. A suspended user is locked out with their next request, and so is the staff of their seller account. A plan that they pay for ends with the month, and an open page to buy one is closed. Their open bids end for good, and their sales go on. Making them active again takes the notice back. Only a user on level 2 can be made trusted. A 409 is own_account or own_case (it is you, someone you work with, or someone you have reported: another admin has to do it), or level_too_low.",
+        "description": "Suspending needs a reason and a note, which the person can still read and answer. For someone who is suspended already nothing changes, and nothing new is sent. A suspended user is locked out with their next request, and so is the staff of their seller account. A plan that they pay for ends with the month, and an open page to buy one is closed. Their open bids end for good, and their sales go on. Making them active again takes the notice back. Only a user on level 2 can be made trusted. A 409 is own_account or own_case (it is you, someone you work with, or someone you have reported: another admin has to do it), or level_too_low.",
         "requestBody": {
           "required": true,
           "content": {
@@ -26278,7 +26418,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "none: there was nothing to do. remove: takes the item or the rating down. warn: only a notice. suspend: locks the person out. All but none send the person a notice with your reason and note, and never with who has reported them. Only the reports that you name are closed, so one that came in meanwhile stays open. The same again changes nothing. A 409 is already_decided (load the case again), not_removable (a message, a person, or an item that is deleted), or own_case: you have reported it, are reported yourself, work with that person, or are one of the two sides of the conversation or the sale. Another admin has to do it.",
+        "description": "none: there was nothing to do. remove: takes the item or the rating down, like the route for it. warn: only a notice. suspend: locks the person out. All but none send the person a notice with your reason and note, and never with who has reported them. But remove for what is down already, and suspend for someone who is suspended already, only close the reports as right: nothing new is sent, and nobody reads your words. To tell the person something more, use warn. Only the reports that you name are closed, so one that came in meanwhile stays open. The same again changes nothing. A 409 is already_decided (load the case again), not_removable (a message, a person, or an item that is deleted), or own_case: you have reported it, are reported yourself, work with that person, or are one of the two sides of the conversation or the sale. Another admin has to do it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -26290,14 +26430,14 @@
                     "properties": {
                       "reportIds": {
                         "minItems": 1,
-                        "maxItems": 100,
+                        "maxItems": 1000,
                         "type": "array",
                         "items": {
                           "type": "string",
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
-                        "description": "The open reports that the admin has seen, all of this case"
+                        "description": "The open reports that the admin has seen, all of this case. A case never shows more"
                       },
                       "decision": {
                         "type": "string",
@@ -26317,14 +26457,14 @@
                     "properties": {
                       "reportIds": {
                         "minItems": 1,
-                        "maxItems": 100,
+                        "maxItems": 1000,
                         "type": "array",
                         "items": {
                           "type": "string",
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
-                        "description": "The open reports that the admin has seen, all of this case"
+                        "description": "The open reports that the admin has seen, all of this case. A case never shows more"
                       },
                       "decision": {
                         "type": "string",
@@ -26482,7 +26622,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "The oldest answer first. For the next page, send \"next\" as \"after\".",
+        "description": "The oldest answer first. \"kind\" says what to open next to each one: whoever decides needs to see what it is about. For the next page, send \"next\" as \"after\".",
         "parameters": [
           {
             "schema": {
@@ -26865,7 +27005,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "Nobody can find it any more, and its open offers are closed. The seller gets a notice, keeps the item, can correct it and can answer once, but cannot publish it. A hold or a sale goes on, and once the card is delivered an admin decides who gets the money. When it is down already, nothing changes and the answer is 200. A 409 is own_case: it is yours, or you work with the seller, bought it or have reported it, so another admin has to do it.",
+        "description": "Nobody can find it any more, and its open offers are closed. The seller gets a notice, keeps the item, can correct it and can answer once, but cannot publish it. A hold or a sale that runs goes on, but the seller is not paid before an admin has decided, and the buyer cannot take a dispute back. The sale comes to GET /admin/disputes 48 hours after the delivery, unless the buyer reports a problem before that: then it comes there once the seller contests it or has not answered in time. A sale that was completed before, because those 48 hours were over, is not stopped: the seller is paid, and only a refund at Stripe stops that. When it is down already, nothing changes, nothing is sent, and the answer is 200. A 409 is own_case: it is yours, or you work with the seller, bought it or have reported it, so another admin has to do it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -27025,7 +27165,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "It stays private until the seller publishes it, and the notice is taken back. A 409 is not_removed, or own_case: it is yours, or you work with the seller, bought it or have reported it, so another admin has to do it.",
+        "description": "It stays private until the seller publishes it, and the notice is taken back. A 409 is not_removed, already_decided (another admin was first: load the item again), or own_case: it is yours, or you work with the seller, bought it or have reported it, so another admin has to do it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -27162,7 +27302,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "For an insult or personal data, never because it is bad. It counts for nothing any more, and whoever wrote it gets a notice and can answer once. To put it back, withdraw the notice. When it is down already, nothing changes and the answer is 200. A 409 is own_case: you are on one of the two sides of the sale or have reported it, so another admin has to do it.",
+        "description": "For an insult or personal data, never because it is bad. It counts for nothing any more, and whoever wrote it gets a notice and can answer once. To put it back, withdraw the notice, also before they have answered: POST /admin/notices/{noticeId}/decision with removal.noticeId. When it is down already, nothing changes, nothing is sent, and the answer is 200. A 409 is own_case: you are on one of the two sides of the sale or have reported it, so another admin has to do it.",
         "requestBody": {
           "required": true,
           "content": {

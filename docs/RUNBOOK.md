@@ -226,7 +226,7 @@ The error reports with the type `BankCaseAlarm` need a person. Their code says w
 
 An admin sends a CSV file to `POST /v1/admin/cards/import?source=<name of the list>`. Try it with `dryRun=true` first. Only use a list that we have the right to use.
 
-The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog. Look at `joined` too: rows that became one card with several players.
+The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog, and whoever looked for the typed one still does. Look at `joined` too: rows that became one card with several players.
 
 The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such as "Auto" and "RC" work too. The list wins: it also changes cards that are in the catalog already, from a seller or from an older list (`confirmed` and `updated`). An empty cell changes nothing. So a list can be sent again after someone has added these columns.
 
@@ -238,7 +238,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 ## Correct the catalog
 
 - **A card with a mistake:** `GET /v1/admin/cards?state=typed` lists what sellers typed in and nobody has checked. `PATCH /v1/admin/cards/<id>` with the whole card corrects it, or confirms it when nothing is wrong. All open offers and bids for it are closed, for good, unless only capitals or accents change. Wants for it go along.
-- **Two cards that are the same:** `409 same_card` names the other one, and `GET /v1/admin/cards/<id>` shows similar ones. `POST /v1/admin/cards/<wrong one>/join` with `{"intoCardId": "<right one>"}`. Items, bids and wants go over, and the open bids of the wrong one end. Its old link gives the right one, and so does its old name when someone adds an item or a want. The search only knows the right name.
+- **Two cards that are the same:** `409 same_card` names the other one, and `GET /v1/admin/cards/<id>` shows similar ones. `POST /v1/admin/cards/<wrong one>/join` with `{"intoCardId": "<right one>"}`. Items, bids and wants go over, and the open bids of the wrong one end. Its old link gives the right one, and so does its old name when someone adds an item or a want. When the two have another player, that person is asked first. The search only knows the right name.
 - **Take a join back.** Only by hand, and best soon: items that were added since stay with the other card, and so do wants and old bids. Closed bids and offers do not come back. Cards that were joined to this one before come back to it too.
 
   ```sql
@@ -306,7 +306,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 ## Bids and news
 
 - **A seller cannot accept a bid** (`409 accepting_paused`): in the last 30 days they have accepted two bids and then not sold, because they cancelled, did not send the card, or sold it to someone else. Accepting shows them who has bid, so this is on purpose. It ends by itself. A sale whose payment had failed does not count. When the bidder pays at the table, the app has to send the `offerId` with "sold", and then the first five a month do not count either. Offers still work.
-- **A person cannot bid:** they have a payment that failed, or two purchases in 30 days that ended unpaid.
+- **A person cannot bid:** they have a payment that failed, or two purchases in 30 days that ended unpaid. That counts too when the seller ended the sale after the card was declined. It does not when the bank only wanted to ask the buyer, when the buyer paid at the table, or when the money came after all.
 - **The bids on a card look old:** everyone sees them as they were at the last full hour, the sellers too (D31).
 - **Past prices, feed and market page** read the sales themselves. They have no job and no copy. To take an invented sale out everywhere, take its item down.
 - **These jobs catch up by themselves** after the worker was down, and tell nobody twice:
@@ -341,7 +341,7 @@ People report items, messages, persons and ratings, and our own check adds two k
 An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. `GET /v1/admin/overview` says it at any time, with the disputes and the sellers who need us.
 
 1. `GET /v1/admin/reports`: one line for each reported thing, the oldest first. `isYours` means that another admin has to do it.
-2. `GET /v1/admin/reports/<reportId>`: what each person wrote and saw, how often they were right before (`decided` and `upheld`), and the thing as it is now. It is written down who looked. An item that its seller has made private says nothing any more: what people saw is in `listing`.
+2. `GET /v1/admin/reports/<reportId>`: what each person wrote and saw, how often they were right before (`decided` and `upheld`), and the thing as it is now. The open reports come first, 1,000 at most. It is written down who looked. An item that its seller has made private says nothing any more: what people saw is in `listing`.
 3. `GET /v1/admin/reports/<reportId>/conversation`: only for a message, and only when the message alone is not enough. It ends with the last open report. This is written down too.
 4. `POST /v1/admin/reports/<reportId>/decision` with the ids of the reports that you have read:
 
@@ -358,9 +358,9 @@ An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how mu
 
 All but `none` need a reason and a note, which the person reads. When the item or the rating is down already, or the person is locked out, `remove` and `suspend` only close the reports as right, and nobody reads the new note. To say something more, choose `warn`. **Never write that somebody has reported them, or who.** With a message, do not name the conversation: the other side would be the only one it could be. The reporter hears nothing. Several reports of one seller are often one rival.
 
-- **After an item is taken down** nobody finds it, and its open offers are closed. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. Admins see it as it was when it was taken down, and not what the seller has changed since. **A sale that runs goes on.** Once the card is delivered, the seller is not paid: the case comes to "Disputes" with the reason `check`. A buyer who has reported a problem cannot take it back either. **A sale that is completed already is paid,** also when the payout still waits: only a refund at Stripe stops that. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
+- **After an item is taken down** nobody finds it, and its open offers are closed. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. Admins see it as it was when it was taken down, and not what the seller has changed since. **A sale that runs goes on.** The seller is not paid: 48 hours after the delivery the case comes to "Disputes" with the reason `check`, and the list does not have it before that. When the buyer reports a problem it comes earlier, once the seller contests it or does not answer in time, and the buyer cannot take it back. **A sale that is completed already is paid,** also when the payout still waits: only a refund at Stripe stops that. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
 - **Without a report:** `POST /v1/admin/items/<itemId>/removal` and `POST /v1/admin/ratings/<ratingId>/removal`, with `{"reason": "...", "note": "..."}`. Take a rating down for an insult or personal data, never because it is bad.
-- **Answers:** each notice can be answered once, also by someone who is suspended. `GET /v1/admin/notices?status=answered` lists what waits. `POST /v1/admin/notices/<id>/decision` with `{"decision": "keep", "note": "..."}` or `withdraw`. Withdrawing undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. It also works before anyone has answered.
+- **Answers:** each notice can be answered once, also by someone who is suspended. `GET /v1/admin/notices?status=answered` lists what waits, with what each is about: `item`, `rating`, or the case in `reportId`. Without a `reportId` an admin did it without a report. What came in about the person later was not the reason. `POST /v1/admin/notices/<id>/decision` with `{"decision": "keep", "note": "..."}` or `withdraw`. Withdrawing undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. It also works before anyone has answered.
 - **`same_cert`:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both (`otherItemId` in `listing`).
 - **`photo_of_other`:** a photo shows the number of a slab that someone else sells, so it is probably copied. A sticker of a shop on the slab can cause it too.
 - What an admin has decided about these two never comes back for the same item.

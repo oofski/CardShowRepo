@@ -512,6 +512,7 @@ it('keeps every rule while everyone writes at once', { timeout: 80_000 }, async 
     'POST /bids bid_closed',
     'POST /bids/:id/accept done',
     'POST /bids/:id/accept bid_closed',
+    'POST /bids/:id/accept bidder_not_ready',
     'POST /bids/:id/withdraw done',
     'POST /items/:id/offers done',
     'POST /items/bulk done',

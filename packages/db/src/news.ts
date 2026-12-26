@@ -58,9 +58,9 @@ async function write(tx: Transaction, kind: NewsKind, rows: NewsRow[]): Promise<
 
 async function membersOf(tx: Transaction, sellerIds: string[]) {
   if (sellerIds.length === 0) return new Map<string, never[]>();
-  const { sellerId, userId, role } = sellerMembers;
+  const { sellerId, userId } = sellerMembers;
   const rows = await tx
-    .select({ sellerId, userId, role })
+    .select({ sellerId, userId })
     .from(sellerMembers)
     .where(inArray(sellerId, sellerIds));
   return Map.groupBy(rows, (row) => row.sellerId);
