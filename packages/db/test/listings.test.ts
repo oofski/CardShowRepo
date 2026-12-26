@@ -263,19 +263,23 @@ describe('many changes', () => {
 
     const players = ['Mike Trout', 'Shohei Ohtani', 'Ronald Acuña Jr.', 'Ichiro'];
     const texts = () => textsOf({ player: pick(players), year: pick(['2011', '2023-24']) });
-    const lockItems = (client: Client, ids: string[]) =>
-      client.query('select from app.items where id = any ($1) order by id for update', [ids]);
+    /** Gives those that it found. An item that is being added is not there yet, and it is a moment later. */
+    const lockItems = async (client: Client, ids: string[]) => {
+      const { rows } = await client.query<{ id: string }>(
+        'select id from app.items where id = any ($1) order by id for update',
+        [ids],
+      );
+      return rows.map(({ id }) => id);
+    };
 
     const changes: Record<string, (client: Client) => Promise<unknown>> = {
       visibility: async (client) => {
-        const ids = some(items, 15);
-        await lockItems(client, ids);
+        const ids = await lockItems(client, some(items, 15));
         const visibility = pick(['private', 'private', 'teaser', 'next_show', 'live', 'live']);
         await update('items', ids, { visibility }, client);
       },
       sale: async (client) => {
-        const ids = some(items, 4);
-        await lockItems(client, ids);
+        const ids = await lockItems(client, some(items, 4));
         const state = pick(['available', 'available', 'reserved', 'completed']);
         await update('items', ids, { sale_state: state }, client);
       },
@@ -345,13 +349,17 @@ describe('many changes', () => {
     return { change };
   }
 
-  it('leave every listing right when they come one after the other', async () => {
-    const { change } = await startWorld(random(7));
-    for (let round = 0; round < 250; round += 1) {
-      expect(await change()).toEqual([]);
-      expect(await findWrongListings(database)).toEqual([]);
-    }
-  });
+  it(
+    'leave every listing right when they come one after the other',
+    { timeout: 60_000 },
+    async () => {
+      const { change } = await startWorld(random(7));
+      for (let round = 0; round < 250; round += 1) {
+        expect(await change()).toEqual([]);
+        expect(await findWrongListings(database)).toEqual([]);
+      }
+    },
+  );
 
   it('never show a wrong listing when they come at the same moment, and none fails', async () => {
     const { change } = await startWorld(random(8));

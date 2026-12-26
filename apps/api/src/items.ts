@@ -1,16 +1,22 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { businessConfig, type PlanId } from '@app/config';
 import {
   cards,
   certLookups,
+  closeOffers,
   type Database,
   items,
   type JobSender,
+  lockItem,
+  lockItems,
+  offers,
+  saleStateNow,
   sealedProducts,
   sellerAccounts,
   type Transaction,
   users,
+  writeAudit,
 } from '@app/db';
 import {
   cleanGrade,
@@ -23,15 +29,17 @@ import {
   visibilityDenial,
 } from '@app/domain';
 import type { PhotoStorage, ProviderUnavailableError } from '@app/providers';
-import { and, asc, eq, getTableColumns, inArray, ne, type SQL, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyRequest } from 'fastify';
 
 import { accountOf } from './access.ts';
 import type { Membership } from './accounts.ts';
-import { writeAudit } from './audit.ts';
 import { type Author, findCatalogConflicts, inChunks, shareProducts } from './catalog.ts';
+import { closeMistakenOffers, closeUnfitOffers, describeItems } from './deals.ts';
 import { HttpError, type Problem } from './errors.ts';
+import { idFor } from './ids.ts';
+import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 import { itemsWithFront, loadPhotos, type PhotoView, removePhotoFiles } from './photos.ts';
 import {
   cleanProduct,
@@ -52,21 +60,6 @@ export interface TermsInput {
 }
 
 /**
- * The id of an item that a phone has sent with an id of its own. Nobody can guess it from outside, and
- * the same id from another seller is another item.
- */
-function itemIdFor(sellerId: string, clientId: string): string {
-  const hash = createHash('sha256').update(`${sellerId}:${clientId.toLowerCase()}`).digest('hex');
-  const parts = [
-    hash.slice(0, 8),
-    hash.slice(8, 12),
-    `8${hash.slice(13, 16)}`,
-    `a${hash.slice(17, 20)}`,
-  ];
-  return [...parts, hash.slice(20, 32)].join('-');
-}
-
-/**
  * Adds one item, always private (LIST-2). A phone that was offline can send the same item again with the
  * same id of its own: then nothing is added, and isNew is false.
  */
@@ -76,7 +69,7 @@ export async function addItem(
   input: ProductInput & TermsInput & { clientId?: string | undefined },
 ): Promise<{ itemId: string; isNew: boolean }> {
   const { sellerId } = author;
-  const id = input.clientId === undefined ? randomUUID() : itemIdFor(sellerId, input.clientId);
+  const id = input.clientId === undefined ? randomUUID() : idFor(sellerId, input.clientId);
   if ((await tx.$count(items, eq(items.id, id))) > 0) return { itemId: id, isNew: false };
   await lockSeller(tx, sellerId); // publishing can move a card to the catalog for everyone meanwhile
   const problems: Problem[] = [];
@@ -136,6 +129,7 @@ export async function lockSeller(tx: Transaction, sellerId: string): Promise<Sel
   return { id: sellerId, plan: seller.plan, ownerLevel: owner?.level ?? 0 };
 }
 
+/** The caller holds the seller, so nobody else publishes meanwhile. */
 async function countPublicationsLeft(tx: Transaction, seller: Seller): Promise<number> {
   const limit = businessConfig.plans[seller.plan].publishedItemLimit;
   if (limit === null) return publicationsLeft(null, 0);
@@ -155,7 +149,7 @@ const isIdentified = (item: ItemRow) =>
   (item.grader === null || (item.grade !== null && item.certNumber !== null));
 
 type Refusal = ListingDenial | 'plan_limit' | 'catalog_conflict';
-const DENIALS: Record<Refusal, string> = {
+const DENIALS: Record<Refusal | 'has_offers', string> = {
   not_available: 'This item is reserved or sold',
   not_identified:
     'First say which card this is. A slab also needs its grade and certificate number',
@@ -163,6 +157,7 @@ const DENIALS: Record<Refusal, string> = {
   payouts_required: 'To sell online, first finish the ID and payout check',
   catalog_conflict: 'The catalog has something else under this number. Open the item to choose',
   plan_limit: 'Your plan does not allow more published items',
+  has_offers: 'Someone has made an offer for this item. Take it down instead',
 };
 const denied = (reason: keyof typeof DENIALS) => new HttpError(409, reason, DENIALS[reason]);
 
@@ -182,12 +177,10 @@ export async function setVisibility(
   visibility: Visibility,
 ): Promise<BulkResult> {
   const seller = await lockSeller(tx, sellerId);
-  const rows = await tx
-    .select()
-    .from(items)
-    .where(and(eq(items.sellerId, sellerId), inArray(items.id, [...itemIds])))
-    .orderBy(asc(items.id)) // always the same order, so that two of these cannot block each other
-    .for('update');
+  const rows = await lockItems(
+    tx,
+    and(eq(items.sellerId, sellerId), inArray(items.id, [...itemIds])),
+  );
   const byId = new Map(rows.map((row) => [row.id, row]));
   let left = await countPublicationsLeft(tx, seller);
   const fronts = await itemsWithFront(tx, itemIds);
@@ -228,6 +221,11 @@ export async function setVisibility(
         changed.map((item) => item.id),
       ),
     );
+  await closeUnfitOffers(
+    tx,
+    userId,
+    changed.map((item) => item.id),
+  );
   await writeAudit(
     tx,
     changed.map((item) => ({
@@ -264,7 +262,8 @@ export async function changeItem(
 ): Promise<void> {
   const { sellerId, userId } = author;
   const seller = await lockSeller(tx, sellerId);
-  const [item] = await tx.select().from(items).where(eq(items.id, itemId)).for('update');
+  const copies = await lockCopies(tx, sellerId, itemId, change);
+  const item = copies.find((copy) => copy.id === itemId);
   if (item === undefined) throw noSuchItem();
   if (item.version !== version) {
     throw new HttpError(
@@ -279,6 +278,10 @@ export async function changeItem(
     visibility !== undefined || Object.values(rest).some((value) => value !== undefined);
   if (isSold && changesMore) throw denied('not_available'); // what it cost can still be filled in
 
+  const before = await describeItems(
+    tx,
+    copies.map((copy) => copy.id),
+  );
   const updated: ItemRow = {
     ...item,
     ...(await changedProduct(tx, item, change, author)),
@@ -307,6 +310,14 @@ export async function changeItem(
     .set({ ...columns, version: item.version + 1 })
     .where(eq(items.id, itemId));
   if (isPublished) await shareProducts(tx, sellerId, [updated]);
+  if (updated.certNumber !== item.certNumber) {
+    // The same card in another slab.
+    await closeOffers(tx, userId, eq(offers.itemId, itemId), 'item_changed');
+  }
+  if (changesMore) {
+    await closeMistakenOffers(tx, userId, before);
+    await closeUnfitOffers(tx, userId, [itemId]);
+  }
   if (updated.visibility !== item.visibility) {
     await writeAudit(tx, {
       actorId: userId,
@@ -317,6 +328,25 @@ export async function changeItem(
       after: { visibility: updated.visibility },
     });
   }
+}
+
+/**
+ * Locks an item for a change. All copies of what a seller has typed in have one text, so a correction makes
+ * each of them something else, and whoever accepts an offer for one has to wait for it. All in one lock, in
+ * the order that everyone uses.
+ */
+function lockCopies(
+  tx: Transaction,
+  sellerId: string,
+  itemId: string,
+  { card, sealedProduct }: ProductInput,
+): Promise<ItemRow[]> {
+  const isThis = eq(items.id, itemId);
+  if (card === undefined && sealedProduct === undefined) return lockItems(tx, isThis);
+  const isOfThis = (product: typeof items.cardId | typeof items.sealedProductId) =>
+    sql`${product} = ${tx.select({ product }).from(items).where(isThis)}`;
+  const isCopy = or(isOfThis(items.cardId), isOfThis(items.sealedProductId));
+  return lockItems(tx, or(isThis, and(eq(items.sellerId, sellerId), isCopy)));
 }
 
 /** The columns that say what the item is, or nothing when the change does not mention them. */
@@ -360,9 +390,11 @@ export async function deleteItem(
   userId: string,
   itemId: string,
 ): Promise<void> {
-  const [item] = await tx.select().from(items).where(eq(items.id, itemId)).for('update');
+  const item = await lockItem(tx, itemId);
   if (item === undefined) throw noSuchItem();
   if (item.saleState !== 'available') throw denied('not_available');
+  // The buyer must still find what they offered, and what was said about it.
+  if ((await tx.$count(offers, eq(offers.itemId, itemId))) > 0) throw denied('has_offers');
   await removePhotoFiles(tx, jobs, itemId);
   await tx.delete(items).where(eq(items.id, itemId));
   const { sellerId, cardId, sealedProductId, grader, certNumber, visibility } = item;
@@ -432,12 +464,12 @@ function flagsOf(
 async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, limit: number) {
   const rows = await db
     .select({
-      item: getTableColumns(items),
+      item: { ...getTableColumns(items), saleState: saleStateNow },
       card: cards,
       sealedProduct: sealedProducts,
       hasDuplicateCert,
       lookup: certLookups,
-      microseconds: sql<string>`(extract(epoch from ${items.createdAt}) * 1000000)::bigint::text`,
+      microseconds: microsecondsOf(items.createdAt),
     })
     .from(items)
     .leftJoin(cards, eq(cards.id, items.cardId))
@@ -498,6 +530,7 @@ export async function withPhotos(
 export interface ItemFilter {
   sellerId: string;
   visibility?: Visibility | undefined;
+  isSold?: boolean | undefined;
   after?: string | undefined;
   limit: number;
 }
@@ -505,39 +538,22 @@ export interface ItemFilter {
 /** A page of the inventory, newest first. */
 export async function listItems(
   db: Reader,
-  { sellerId, visibility, after, limit }: ItemFilter,
+  { sellerId, visibility, isSold, after, limit }: ItemFilter,
   showCost: boolean,
 ): Promise<{ items: ItemView[]; next: string | null }> {
-  const place = after === undefined ? undefined : readCursor(after);
   const page = await loadItems(
     db,
     and(
       eq(items.sellerId, sellerId),
       visibility === undefined ? undefined : eq(items.visibility, visibility),
-      place === undefined
+      isSold === undefined
         ? undefined
-        : sql`(${items.createdAt}, ${items.id}) < (timestamptz 'epoch' + ${place.microseconds}::bigint * interval '1 microsecond', ${place.id}::uuid)`,
+        : (isSold ? notInArray : inArray)(items.saleState, [...COUNTED_SALE_STATES]),
+      comesAfter(items.createdAt, items.id, after),
     ),
     showCost,
     limit + 1,
   );
-  const last = page.length > limit ? page[limit - 1] : undefined;
-  return { items: page.slice(0, limit), next: last === undefined ? null : writeCursor(last) };
-}
-
-/** Where a page ended. With microseconds, because a Date only has milliseconds. */
-function writeCursor(item: ItemView): string {
-  return Buffer.from(`${item.microseconds}|${item.id}`).toString('base64url');
-}
-
-const CURSOR = /^(\d{1,16})\|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
-
-function readCursor(cursor: string): { microseconds: string; id: string } {
-  const [, microseconds, id] = CURSOR.exec(Buffer.from(cursor, 'base64url').toString()) ?? [];
-  if (microseconds === undefined || id === undefined) {
-    throw new HttpError(400, 'invalid_request', 'The request querystring is not valid', [
-      { path: '/after', issue: 'not_a_cursor' },
-    ]);
-  }
-  return { microseconds, id };
+  const { rows, next } = cutPage(page, limit, (item) => item);
+  return { items: rows, next };
 }

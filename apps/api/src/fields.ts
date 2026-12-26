@@ -9,6 +9,20 @@ const PLAIN = /^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]*$/u;
 export const lineSchema = (maxLength: number) =>
   z.string().trim().min(1).max(maxLength).regex(PLAIN);
 
+// The same with line breaks and tabs.
+const TEXT = /^(?:[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]|[\n\t])*$/u;
+// Neither blank nor invisible. DI is what a font does not draw, such as the Hangul filler, which is a letter.
+const VISIBLE = /[^\p{DI}\p{Cc}\p{Cf}\p{Z}\u2800]/u;
+
+/** What a person wrote, on one line or several. It is plain text: whoever shows it must not read it as HTML. */
+export const textSchema = (maxLength: number) =>
+  z
+    .string()
+    .overwrite((text) => text.replaceAll('\r\n', '\n').trim())
+    .max(maxLength)
+    .regex(TEXT)
+    .regex(VISIBLE);
+
 /** Stored and compared in lower case, as Supabase Auth does. */
 export const emailSchema = z.email().max(254).toLowerCase();
 

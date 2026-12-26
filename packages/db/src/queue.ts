@@ -18,6 +18,8 @@ export interface JobPayloads {
   'photos.remove': { photoIds: string[] };
   /** Cleans up after uploads that nobody finished. */
   'photos.clean': Record<string, never>;
+  /** Writes down which offers and holds are over. */
+  'deals.expire': Record<string, never>;
 }
 export type QueueName = keyof JobPayloads;
 
@@ -38,6 +40,7 @@ const queues: Record<QueueName, Omit<Queue, 'name' | 'partition'>> = {
   // For days, because nobody else knows of these files once the photo is gone.
   'photos.remove': { retryLimit: 100, retryDelay: 60, retryDelayMax: 3_600, retryBackoff: true },
   'photos.clean': { policy: 'exclusive', retryLimit: 0 },
+  'deals.expire': { policy: 'exclusive', retryLimit: 0 },
 };
 
 /** Creates or updates pg-boss's own tables and our queues. Part of the migration, so services never do it. */

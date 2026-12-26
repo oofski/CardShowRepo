@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
-import { cards, itemImports, type Transaction } from '@app/db';
+import { cards, itemImports, type Transaction, writeAudit } from '@app/db';
 import { cardIdentityKey, isSamePlayer, type Sport } from '@app/domain';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
-import { writeAudit } from './audit.ts';
 import {
   type Author,
   boxProblems,

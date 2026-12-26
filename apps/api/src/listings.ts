@@ -1,6 +1,7 @@
 import {
   cards,
   type Database,
+  isHeld,
   items,
   listings,
   publicBooths,
@@ -70,7 +71,7 @@ async function readListings(db: Reader, itemIds: readonly string[]) {
       >`case when ${items.visibility} <> 'teaser' then ${items.priceCents} end`,
       currency: items.currency,
       ships: sql<boolean>`${items.visibility} = 'live' and ${items.ships} and ${users.verificationLevel} >= ${SHIPS_FROM_LEVEL}`,
-      isOnHold: sql<boolean>`${items.saleState} = 'reserved'`,
+      isOnHold: isHeld,
       seller: { handle: users.handle, displayName: users.displayName },
       card: {
         id: cards.id,

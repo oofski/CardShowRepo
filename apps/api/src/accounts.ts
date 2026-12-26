@@ -1,10 +1,16 @@
 import { businessConfig } from '@app/config';
-import { type Database, sellerAccounts, sellerMembers, type Transaction, users } from '@app/db';
+import {
+  type Database,
+  sellerAccounts,
+  sellerMembers,
+  type Transaction,
+  users,
+  writeAudit,
+} from '@app/db';
 import { type Account, verificationLevel } from '@app/domain';
 import type { ConfirmedContacts } from '@app/providers';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
-import { writeAudit } from './audit.ts';
 import { HttpError } from './errors.ts';
 
 type Reader = Pick<Database, 'select'>;

@@ -45,6 +45,15 @@ export const businessConfigSchema = z.strictObject({
     inspectionMinutes: minutes,
     staffInviteMinutes: minutes,
   }),
+  /** How many open offers one buyer can have, on all items together. */
+  openOffersPerBuyer: z.int().positive(),
+  /** How old a booth sale can be when a phone sends it. More is probably a wrong year. */
+  boothSaleMostDaysAgo: z.int().positive(),
+  messages: z.strictObject({
+    /** In characters. */
+    maxLength: z.int().positive(),
+    reportNoteLength: z.int().positive(),
+  }),
   /** Our own limit for each grader. The one of PSA is per account, so take it from their portal. */
   certLookupsPerDay: z.int().nonnegative(),
   photos: z.strictObject({
@@ -111,6 +120,9 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     inspectionMinutes: 48 * HOUR, // PAY-2, TRUST-3
     staffInviteMinutes: 7 * 24 * HOUR,
   },
+  openOffersPerBuyer: 25,
+  boothSaleMostDaysAgo: 400,
+  messages: { maxLength: 2_000, reportNoteLength: 1_000 },
   certLookupsPerDay: 25,
   photos: {
     uploadBytes: 1_800_000,

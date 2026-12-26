@@ -1,4 +1,4 @@
-import { auditLog, itemPhotos, items, users } from '@app/db';
+import { auditLog, itemPhotos, users } from '@app/db';
 import type { Corners, FoundNumber, PhotoChecks } from '@app/domain';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -94,7 +94,7 @@ describe('adding a photo', () => {
 
   it('is over once the item is reserved', async () => {
     const { owner, itemId } = await createScene();
-    await api.db.update(items).set({ saleState: 'reserved' }).where(eq(items.id, itemId));
+    await api.holdItem(itemId);
     expect(errorOf(await request(owner, itemId))).toEqual([409, 'not_available']);
   });
 });

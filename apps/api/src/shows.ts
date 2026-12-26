@@ -1,12 +1,19 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { booths, type Database, publicBooths, shows, type Transaction, users } from '@app/db';
+import {
+  booths,
+  type Database,
+  publicBooths,
+  shows,
+  type Transaction,
+  users,
+  writeAudit,
+} from '@app/db';
 import { boothAfter, cleanTimeZone, localDay, readShowDays, type ShowDay } from '@app/domain';
 import { and, asc, eq, getTableColumns, gt, inArray, sql } from 'drizzle-orm';
 
 import { type LoadedAccount, findByHandle } from './accounts.ts';
-import { writeAudit } from './audit.ts';
-import { HttpError } from './errors.ts';
+import { badField, HttpError } from './errors.ts';
 import { refuse } from './products.ts';
 
 type Reader = Pick<Database, 'select'>;
@@ -303,10 +310,6 @@ export function refuseUnseenDays(show: ShowRow, seenDates: readonly string[]): v
   if (show.days.some((day) => !seenDates.includes(localDay(day, show.timeZone).date))) {
     throw new HttpError(409, 'show_moved', 'The show has other days by now. Load it again');
   }
-}
-
-export function badField(path: string, issue: string): HttpError {
-  return new HttpError(400, 'invalid_request', 'The request body is not valid', [{ path, issue }]);
 }
 
 function noSuchShow(): HttpError {
