@@ -1,5 +1,6 @@
 import { shows } from '@app/db';
 import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
 
 import type { Person, TestApi } from './test-api.ts';
 
@@ -178,4 +179,19 @@ export interface Route {
   body?: Record<string, unknown> | string | ((scene: Scene) => Promise<Record<string, unknown>>);
   query?: string;
   params?: (scene: Scene, caller: Caller) => Promise<Record<string, string>>;
+}
+
+/** Reads the tree that Fastify prints. It also has routes that are hidden from the documentation. */
+export function operationsOf(app: FastifyInstance): string[] {
+  const path: string[] = [];
+  const tree = app.printRoutes().replace('(empty root node)', ''); // there with a route '*'
+  const lines = tree.trimEnd().split('\n');
+  return lines.flatMap((line) => {
+    const [, indent, part, methods] = /^(.*)[├└]── (\S*)(?: \(([A-Z, ]+)\))?$/.exec(line) ?? [];
+    if (indent === undefined || part === undefined) throw new Error(`Cannot read: ${line}`);
+    path.splice(indent.length / 4, Infinity, part);
+    const url = path.join('').replaceAll(/:(\w+)/g, '{$1}');
+    const names = methods?.split(', ').filter((method) => method !== 'HEAD') ?? [];
+    return names.map((method) => `${method} ${url}`);
+  });
 }

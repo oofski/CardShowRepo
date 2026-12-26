@@ -137,7 +137,13 @@ export async function startTestApi(
   {
     adminsNeedSecondFactor = false,
     connections = 5,
-  }: { adminsNeedSecondFactor?: boolean; connections?: number } = {},
+    logs,
+  }: {
+    adminsNeedSecondFactor?: boolean;
+    connections?: number;
+    /** Gets every line that the API logs, as in production. */
+    logs?: string[];
+  } = {},
 ): Promise<TestApi> {
   const [auth, storage] = [await startFakeAuth(), await startFakeStorage()];
   const database = await createTestDatabase(databaseServerUrl);
@@ -156,7 +162,10 @@ export async function startTestApi(
   await photoStorage.prepare();
   const jobs = createJobSender(database.config, () => {});
   const app = await buildApp({
-    logger: createLogger({ service: 'api', level: 'silent', rawErrorMessages: false }),
+    logger: createLogger(
+      { service: 'api', level: logs === undefined ? 'silent' : 'trace', rawErrorMessages: false },
+      logs && { write: (line) => void logs.push(line) },
+    ),
     reportError,
     isDatabaseReady: () => Promise.resolve(true),
     serveDocs: false,
