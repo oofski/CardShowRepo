@@ -1,6 +1,15 @@
-import { type Database, notices, tell, type Transaction, writeAudit } from '@app/db';
+import {
+  type Database,
+  notices,
+  offers,
+  ratings,
+  sales,
+  tell,
+  type Transaction,
+  writeAudit,
+} from '@app/db';
 import { noticeAfter, type NoticeEvent, type NoticeKind, type ReportReason } from '@app/domain';
-import { and, desc, eq, getTableColumns, ne, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, ne, type SQL, sql } from 'drizzle-orm';
 
 import { conflict } from './aftercare.ts';
 import { HttpError } from './errors.ts';
@@ -93,32 +102,29 @@ export async function answerNotice(
   userId: string,
   noticeId: string,
   answer: string,
-): Promise<NoticeRow> {
+): Promise<void> {
   const isTheirs = and(eq(notices.id, noticeId), eq(notices.userId, userId));
   const notice = await lockNotice(tx, isTheirs);
   if (notice === undefined) throw noSuchNotice();
-  if (notice.answer === answer) return notice;
+  if (notice.answer === answer) return;
   if (notice.status === 'withdrawn') {
     throw conflict('notice_over', 'We have taken this back. It needs no answer');
   }
   const status = noticeAfter(notice.status, 'answered');
   if (status === undefined) throw conflict('already_answered', 'You have answered this already');
-  const [answered] = await tx
+  await tx
     .update(notices)
     .set({ status, answer, answeredAt: sql`now()` })
-    .where(isTheirs)
-    .returning();
-  if (answered === undefined) throw new Error('The answer was not saved');
+    .where(isTheirs);
   await writeAudit(tx, {
     actorId: userId,
     action: 'notice.answered',
     entity: 'notice',
     entityId: noticeId,
   });
-  return answered;
 }
 
-/** A notice as the person reads it. They never learn which admin it was. */
+/** What the person and an admin read of a notice. The person never learns which admin it was. */
 export function viewNotice(notice: NoticeRow) {
   const { id, kind, reason, note, itemId, about, createdAt, status } = notice;
   const { answer, answeredAt, decidedAt, decisionNote } = notice;
@@ -136,15 +142,41 @@ export function viewNotice(notice: NoticeRow) {
   };
 }
 
+/** Notices as the person reads them: with the rating of theirs that one is about. */
+async function readNotices(db: Reader, where: SQL | undefined, limit: number) {
+  const { createdAt, id } = notices;
+  const rows = await db
+    .select({
+      notice: notices,
+      rating: { stars: ratings.stars, comment: ratings.comment },
+      itemTitle: offers.itemTitle,
+      microseconds: microsecondsOf(createdAt),
+    })
+    .from(notices)
+    .leftJoin(ratings, eq(ratings.id, notices.ratingId))
+    .leftJoin(sales, eq(sales.id, ratings.saleId))
+    .leftJoin(offers, eq(offers.id, sales.offerId))
+    .where(where)
+    .orderBy(desc(createdAt), desc(id))
+    .limit(limit);
+  return rows.map(({ notice, rating, itemTitle, microseconds }) => ({
+    ...viewNotice(notice),
+    rating: rating === null || itemTitle === null ? null : { ...rating, itemTitle },
+    microseconds,
+  }));
+}
+
+/** The caller has checked whose it is. */
+export async function loadNotice(db: Reader, noticeId: string) {
+  const [notice] = await readNotices(db, eq(notices.id, noticeId), 1);
+  if (notice === undefined) throw noSuchNotice();
+  return notice;
+}
+
 /** What we have told this person, the newest first. */
 export async function listNotices(db: Reader, userId: string, { after, limit }: Page) {
   const { createdAt, id } = notices;
-  const found = await db
-    .select({ ...getTableColumns(notices), microseconds: microsecondsOf(createdAt) })
-    .from(notices)
-    .where(and(eq(notices.userId, userId), comesAfter(createdAt, id, after)))
-    .orderBy(desc(createdAt), desc(id))
-    .limit(limit + 1);
-  const { rows, next } = cutPage(found, limit, (row) => row);
-  return { notices: rows.map(viewNotice), next };
+  const where = and(eq(notices.userId, userId), comesAfter(createdAt, id, after));
+  const { rows, next } = cutPage(await readNotices(db, where, limit + 1), limit, (row) => row);
+  return { notices: rows, next };
 }

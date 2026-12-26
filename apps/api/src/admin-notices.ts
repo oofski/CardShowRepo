@@ -4,11 +4,12 @@ import { and, asc, desc, eq, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
+import { adminRatingSchema, loadAdminRatings } from './admin-items.ts';
 import { publicSellerSchema } from './fields.ts';
 import { adminPerson, adminPersonSchema, isOwnCase, ownCase } from './moderation.ts';
 import { noSuchNotice, viewNotice } from './notices.ts';
 
-type Reader = Pick<Database, 'select'>;
+type Reader = Pick<Database, 'select' | '$count'>;
 
 /** For a query with notices. One that comes from a report belongs to whoever is a part of that report too. */
 const isOwnNotice = (adminId: string) => {
@@ -26,15 +27,37 @@ const isOwnNotice = (adminId: string) => {
     where closed.notice_id = notices.id and ${isOwnCase(adminId, report)}))`;
 };
 
-/** A notice as an admin sees it: with whom it is for, and who has sent and decided it. */
+/**
+ * For a query with notices. Only a report that was closed in the transaction that sent the notice has led to it, and
+ * both have the time of that transaction. One that is closed later, about something that was done already, names the
+ * same notice, and can be about anything.
+ */
+const reportId = sql<string | null>`(select closed.id from app.reports closed
+  where closed.notice_id = notices.id and closed.closed_at = notices.created_at
+  order by closed.created_at, closed.id limit 1)`;
+
+/** A notice as an admin sees it: with whom it is for, who has sent and decided it, and what it is about. */
 export const adminNoticeSchema = z
   .object({
     id: z.uuid(),
-    kind: z.enum(NOTICE_KINDS),
+    kind: z
+      .enum(NOTICE_KINDS)
+      .describe(
+        'What to open next to it. item_removed: GET /admin/items/{itemId} with item.id. rating_removed: ' +
+          'nothing, "rating" has it. warning and suspended: the case of reportId, or GET /admin/users/{handle} ' +
+          'when there is none. Each kind can have a reportId, with what people have reported',
+      ),
     reason: z.enum(REPORT_REASONS),
     note: z.string().nullable(),
     item: z.object({ id: z.uuid(), title: z.string() }).nullable(),
-    ratingId: z.uuid().nullable(),
+    rating: adminRatingSchema.nullable().describe('Only with rating_removed'),
+    reportId: z
+      .uuid()
+      .nullable()
+      .describe(
+        'A report that led to it. GET /admin/reports/{reportId} opens the case, also when it is closed. ' +
+          'null = an admin did it without deciding a report',
+      ),
     person: adminPersonSchema,
     sentBy: publicSellerSchema,
     status: z
@@ -53,7 +76,8 @@ export const adminNoticeSchema = z
     isYours: z
       .boolean()
       .describe(
-        'You are a part of this case. Then note, answer and the note of the outcome are null, and you cannot decide',
+        'You are a part of this case. Then note, rating, reportId, answer and the note of the outcome are null, ' +
+          'and you cannot decide',
       ),
   })
   .meta({ id: 'AdminNotice' });
@@ -72,6 +96,7 @@ async function readNotices(
       person: adminPerson,
       sentBy: { handle: senders.handle, displayName: senders.displayName },
       by: { handle: deciders.handle, displayName: deciders.displayName },
+      reportId,
       isYours: isOwnNotice(adminId),
     })
     .from(notices)
@@ -81,11 +106,14 @@ async function readNotices(
     .where(where)
     .orderBy(...orderBy)
     .limit(limit);
-  return rows.map(({ notice, person, sentBy, by, isYours }) => {
+  const ratingIds = rows.flatMap(({ notice: { ratingId } }) => (ratingId === null ? [] : ratingId));
+  const rated = await loadAdminRatings(db, ratingIds);
+  return rows.map(({ notice, person, sentBy, by, isYours, ...about }) => {
     const { canAnswer: _canAnswer, note, answer, outcome, ...view } = viewNotice(notice);
     return {
       ...view,
-      ratingId: notice.ratingId,
+      rating: isYours ? null : (rated.get(notice.ratingId ?? '') ?? null),
+      reportId: isYours ? null : about.reportId,
       status: notice.status,
       person,
       sentBy,

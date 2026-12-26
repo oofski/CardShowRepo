@@ -85,8 +85,9 @@ export const messageRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, 
         summary: 'Write to a seller about an item',
         description:
           'Only the buyer can begin a conversation, about an item that is public now. There is one for ' +
-          'each buyer and item, so a second message lands in the first one. contact_closed: the two ' +
-          'cannot write to each other any more. When the item is not public any more, a message that is ' +
+          'each buyer and item, so a second message lands in the first one. A 409 is own_item (they belong to ' +
+          'this seller, so show no button for it) or contact_closed: the two cannot write to each other any ' +
+          'more. When the item is not public any more, a message that is ' +
           'sent again gets 404 too, although the first one may have arrived. So before you say that it was ' +
           'not sent, look for it in the list of conversations, and not by itemId: for a buyer that finds ' +
           'only public items.',

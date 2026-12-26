@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import { createDatabase, withTransaction } from '@app/db';
 import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -26,6 +27,7 @@ import type { PhotoRouteOptions } from './photos.ts';
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
+const INSPECTION_HOURS = businessConfig.windows.inspectionMinutes / 60;
 const params = z.object({ itemId: z.uuid().toLowerCase() });
 const OWN_CASE =
   'own_case: it is yours, or you work with the seller, bought it or have reported it, so another admin has to ' +
@@ -84,9 +86,13 @@ export const adminItemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Take an item down',
         description:
           'Nobody can find it any more, and its open offers are closed. The seller gets a notice, keeps the item, ' +
-          'can correct it and can answer once, but cannot publish it. A hold or a sale goes on, and once the card ' +
-          'is delivered an admin decides who gets the money. When it is down already, nothing changes and the ' +
-          `answer is 200. A 409 is ${OWN_CASE}.`,
+          'can correct it and can answer once, but cannot publish it. A hold or a sale that runs goes on, but the ' +
+          'seller is not paid before an admin has decided, and the buyer cannot take a dispute back. The sale comes ' +
+          `to GET /admin/disputes ${INSPECTION_HOURS} hours after the delivery, unless the buyer reports a problem ` +
+          'before that: then it comes there once the seller contests it or has not answered in time. A sale that ' +
+          `was completed before, because those ${INSPECTION_HOURS} hours were over, is not stopped: the seller is ` +
+          'paid, and only a refund at Stripe stops that. When it is down already, nothing changes, nothing is sent, ' +
+          `and the answer is 200. A 409 is ${OWN_CASE}.`,
         tags,
         params,
         body: z.strictObject(wordsSchema),
@@ -117,7 +123,7 @@ export const adminItemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Put an item back',
         description:
           'It stays private until the seller publishes it, and the notice is taken back. A 409 is not_removed, ' +
-          `or ${OWN_CASE}.`,
+          `already_decided (another admin was first: load the item again), or ${OWN_CASE}.`,
         tags,
         params,
         body: z.strictObject({ note: outcomeNoteSchema }),
@@ -143,8 +149,9 @@ export const adminItemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Take a rating down',
         description:
           'For an insult or personal data, never because it is bad. It counts for nothing any more, and whoever ' +
-          'wrote it gets a notice and can answer once. To put it back, withdraw the notice. When it is down ' +
-          'already, nothing changes and the answer is 200. A 409 is own_case: you are on one of the two sides of ' +
+          'wrote it gets a notice and can answer once. To put it back, withdraw the notice, also before they have ' +
+          'answered: POST /admin/notices/{noticeId}/decision with removal.noticeId. When it is down already, ' +
+          'nothing changes, nothing is sent, and the answer is 200. A 409 is own_case: you are on one of the two sides of ' +
           'the sale or have reported it, so another admin has to do it.',
         tags,
         params: z.object({ ratingId: z.uuid().toLowerCase() }),

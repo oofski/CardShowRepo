@@ -9,6 +9,7 @@ import { fastify } from 'fastify';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { requireAccess } from '../src/access.ts';
+import { renderOpenApi } from '../src/openapi.ts';
 import { rows as adminRows } from './permission-rows/admin.ts';
 import { rows as aftercareRows } from './permission-rows/aftercare.ts';
 import { rows as bidRows } from './permission-rows/bids.ts';
@@ -443,6 +444,19 @@ async function contents(): Promise<unknown> {
 it('has a row for every route of the API', () => {
   const outsideV1 = ['GET /health', 'GET /ready'];
   expect(operationsOf(api.app).sort()).toEqual([...Object.keys(ROUTES), ...outsideV1].sort());
+});
+
+it('names the level that a route needs in its description, and only there', async () => {
+  const { paths } = JSON.parse(await renderOpenApi(api.app)) as {
+    paths: Record<string, Record<string, { description?: string }>>;
+  };
+  const wrong = Object.entries(ROUTES).filter(([operation, { expected }]) => {
+    const [method = '', path = ''] = operation.split(' ');
+    const { description = '' } = paths[path]?.[method.toLowerCase()] ?? {};
+    const isNeeded = expected.unverifiedOwner === '403 verification_required';
+    return description.split('verificationLevel 1').length !== (isNeeded ? 2 : 1);
+  });
+  expect(wrong.map(([operation]) => operation)).toEqual([]);
 });
 
 it('refuses to start with a route that does not say who may use it', () => {

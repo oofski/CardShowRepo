@@ -125,7 +125,9 @@ export const showRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
         description:
           'For admins and the organizer of this show. Send the version that you have seen. Fields that ' +
           'you leave out stay as they are. A day that was not there before asks all sellers again: ' +
-          'their booths are invitations until they accept. A cancelled show stays cancelled.',
+          'their booths are invitations until they accept. A cancelled show stays cancelled. A 409 is ' +
+          'version_conflict (load it again and ask the person), show_cancelled or show_over (nothing about it ' +
+          'can change any more). 403 admin_only: leave out organizerHandle, only an admin can send it.',
         tags,
         params,
         body: z.strictObject({

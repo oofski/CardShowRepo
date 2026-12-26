@@ -34,6 +34,11 @@ const columnList = Object.values(COLUMNS)
   .map(([name]) => name)
   .join(', ');
 
+const FILE_REFUSALS =
+  '400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file). 400 invalid_rows: ' +
+  'nothing was imported. Show details, where the path has the row and the column and known has what we have ' +
+  'instead, and let the person correct the file.';
+
 /** Takes CSV and nothing else, and no other route takes it. */
 export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   app.removeAllContentTypeParsers();
@@ -53,7 +58,10 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
         description:
           'Send a CSV file, or cells that were copied from a spreadsheet. The header names the ' +
           `columns, in any order: ${columnList}. Names that other programs use work too. All rows are ` +
-          'imported or none. Everything is private at first.',
+          'imported or none. Everything is private at first. ' +
+          `${FILE_REFUSALS} 403 owner_only: the list says what the items have cost, and only the owner can do ` +
+          'that. Leave out the column cost. 409 already_imported: ask whether they want all of it twice, and ' +
+          'then send it again with repeat=true.',
         tags: ['Inventory'],
         consumes: ['text/csv'],
         querystring: z.strictObject({
@@ -87,7 +95,9 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
       config: { access: { who: 'admin' } },
       schema: {
         summary: 'Add a checklist to the catalog',
-        description: 'Only a list that we have the right to use. The columns are those of an item.',
+        description:
+          'Only a list that we have the right to use. The columns are those of an item. ' +
+          FILE_REFUSALS,
         tags: ['Admin'],
         consumes: ['text/csv'],
         querystring: z.strictObject({

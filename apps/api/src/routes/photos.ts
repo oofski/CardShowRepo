@@ -104,6 +104,7 @@ export const photoSchema = z
   })
   .meta({ id: 'Photo' });
 
+const NOT_AVAILABLE = 'not_available (the item is reserved or sold, so its photos stay)';
 const tags = ['Photos'];
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
 const ofItem = z.object({ itemId: z.uuid() });
@@ -139,7 +140,8 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         description:
           'Answers with a link. Make the picture smaller on the phone first (2400 pixels on its long ' +
           'side), send it with PUT and the content type, and then call "uploaded". A new front or ' +
-          'back replaces the old one once it is ready.',
+          'back replaces the old one once it is ready. A 409 is too_many_photos (delete one first) or ' +
+          `${NOT_AVAILABLE}.`,
         tags,
         params: ofItem,
         body: z.strictObject({
@@ -184,7 +186,8 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Say that a photo is uploaded',
         description:
           'A worker then checks it and makes the pictures, within seconds. Look at the item again to ' +
-          'see the result. The app can send the corners of a slab when it has found them itself.',
+          'see the result. The app can send the corners of a slab when it has found them itself. A 409 is ' +
+          `${NOT_AVAILABLE}.`,
         tags,
         params: ofPhoto,
         body: z.strictObject({
@@ -211,8 +214,9 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       schema: {
         summary: 'Set the corners of a slab, or change its studio picture',
         description:
-          'The present picture shows until the new one is ready, after a few seconds. Until then another ' +
-          'change is refused with photo_busy. corners null: find them.',
+          'The present picture shows until the new one is ready, after a few seconds. corners null: find them. A ' +
+          '409 is photo_busy (the last change is still being made: try again after a few seconds), not_a_slab ' +
+          `(only the front and back of a slab have a studio picture) or ${NOT_AVAILABLE}.`,
         tags,
         params: ofPhoto,
         body: z
@@ -240,7 +244,9 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Confirm the certificate number in a photo',
         description:
           'After a person has compared the number on the label with that of the item. It counts until ' +
-          'the photo or the number changes.',
+          'the photo or the number changes. A 409 is version_conflict (the item has another number by now: load ' +
+          'it again), cert_differs (the photo shows another number, so one of the two is wrong), not_a_slab or ' +
+          `${NOT_AVAILABLE}.`,
         tags,
         params: ofPhoto,
         body: z.strictObject({
@@ -266,6 +272,9 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       config: member,
       schema: {
         summary: 'Delete a photo',
+        description:
+          'A 409 is photo_required (an item that is sold online needs its front: add a new one, which replaces ' +
+          `it, or take the item down first) or ${NOT_AVAILABLE}.`,
         tags,
         params: ofPhoto,
         response: { 204: z.null(), 404: errorBodySchema, 409: errorBodySchema },

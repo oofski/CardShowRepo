@@ -1,10 +1,13 @@
+import { randomUUID } from 'node:crypto';
+
 import { sales, users } from '@app/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
 import { bidTools } from '../apps/api/test/bids-scene.ts';
 import { type Person, startTestApi, type TestApi } from '../apps/api/test/test-api.ts';
-import { NUMBER } from '../apps/api/test/test-deals.ts';
+import { dealTools, NUMBER, type SaleBody } from '../apps/api/test/test-deals.ts';
+import { findReports } from '../apps/worker/src/reports.ts';
 import { type QuickWorker, startQuickWorker } from './quick-worker.ts';
 
 // The work of an admin together with the jobs, through the real routes. Only Stripe, Supabase and the clock are
@@ -43,6 +46,20 @@ async function settle(): Promise<void> {
   }
 }
 
+/** The time that a sale waits for is over. */
+async function passTime(saleId: string): Promise<void> {
+  await api.db.update(sales).set({ dueAt: new Date() }).where(eq(sales.id, saleId));
+  await worker.run('sales.advance', {});
+  await settle();
+}
+
+/** The hourly job, and never at the hour of its daily alarm, whenever this test runs. */
+const findFakes = () =>
+  findReports(
+    { pool: worker.pool, reportError: api.reportError },
+    new Date('2026-12-26T03:17:00Z'),
+  );
+
 interface Line {
   reportId: string;
   title: string | null;
@@ -68,9 +85,9 @@ it('an item that was sold from a bid is reported, found, taken down and decided 
     { itemId },
   );
   // It is on hold, and everyone still sees it. Once it is paid it is gone, and the case stays.
-  await worker.run('reports.find', {});
+  await findFakes();
   await settle();
-  await worker.run('reports.find', {});
+  await findFakes();
   const listFor = async (who: Person) =>
     (await send<{ cases: Line[] }>(who, 'GET', '/admin/reports')).cases;
   const title = '2024 Topps Chrome #1 Zebedee Quokka (base) PSA 10';
@@ -110,10 +127,11 @@ it('an item that was sold from a bid is reported, found, taken down and decided 
   const parcel = { carrier: 'ups', trackingNumber: NUMBER };
   await send(shop.owner, 'POST', `/sales/${sale.id}/shipment`, parcel);
   await send(bidder.person, 'POST', `/sales/${sale.id}/received`);
-  await api.db.update(sales).set({ dueAt: new Date() }).where(eq(sales.id, sale.id));
-  await worker.run('sales.advance', {});
+  const listWaiting = () => send<{ disputes: { id: string }[] }>(admin, 'GET', '/admin/disputes');
   await settle();
-  const { disputes } = await send<{ disputes: { id: string }[] }>(admin, 'GET', '/admin/disputes');
+  expect(await listWaiting()).toMatchObject({ disputes: [] }); // the buyer can still report a problem
+  await passTime(sale.id);
+  const { disputes } = await listWaiting();
   expect(disputes).toMatchObject([{ saleId: sale.id, title, reason: 'check' }]);
   const url = `/admin/disputes/${disputes[0]?.id}`;
   expect(await send(admin, 'GET', url)).toMatchObject({
@@ -126,7 +144,97 @@ it('an item that was sold from a bid is reported, found, taken down and decided 
   await settle();
   const [over] = await api.db.select().from(sales).where(eq(sales.id, sale.id));
   expect([over?.state, over?.paymentState]).toEqual(['refunded', 'refunded']);
-  await worker.run('reports.find', {});
+  await findFakes();
   expect(await listFor(admin)).toEqual([]);
   expect(api.reportError).not.toHaveBeenCalled();
+});
+
+/** The buyer has the card, says that it is a fake, and has heard from the seller. Then we take it down. */
+async function takeDownInDispute(answer?: 'contest' | 'return') {
+  const tools = bidTools(api);
+  const { provider } = api.payments;
+  const account = { email: 'seller@example.com', handle: 'seller' };
+  const { accountRef } = await provider.createSellerAccount({ sellerId: randomUUID(), ...account });
+  api.payments.changeSeller(accountRef, { enabled: true, need: null });
+  const shop = await tools.addShop({ providerAccountId: accountRef, payoutsEnabled: true });
+  await api.addAddress(shop.owner.id);
+  const cardId = await api.addCard();
+  const itemId = await tools.addCopy(shop.sellerId, cardId);
+  const bidder = await tools.addBidder();
+  const { owner } = shop;
+  const { person: buyer } = bidder;
+
+  const { id: bidId } = await tools.addBid(bidder, cardId);
+  const { sale } = await send<{ sale: { id: string } }>(owner, 'POST', `/bids/${bidId}/accept`, {
+    itemId,
+  });
+  await settle();
+  const url = `/sales/${sale.id}`;
+  const ship = (who: Person) =>
+    send(who, 'POST', `${url}/shipment`, { carrier: 'ups', trackingNumber: NUMBER });
+  await ship(owner);
+  await send(buyer, 'POST', `${url}/received`);
+  await dealTools(api).addPhotoOf({ saleId: sale.id }, buyer);
+  const fake = { reason: 'fake', note: 'The label is wrong' };
+  const { dispute } = await send<SaleBody>(buyer, 'POST', `${url}/dispute`, fake);
+  const disputeId = dispute?.id ?? '';
+  if (answer !== undefined) {
+    await send(owner, 'POST', `/disputes/${disputeId}/answer`, { answer, note: 'It is real' });
+  }
+  const words = { reason: 'fake', note: 'The label is not real' };
+  await send(admin, 'POST', `/admin/items/${itemId}/removal`, words);
+
+  const [found] = await api.db.select().from(users).where(eq(users.id, buyer.id));
+  /** Where the sale is, and what the two have paid and received. */
+  const now = async () => {
+    const { state, paymentState } = await send<SaleBody>(owner, 'GET', url);
+    const { buyers, sellers } = api.payments.money();
+    const [paid, received] = [buyers[found?.providerCustomerId ?? ''], sellers[accountRef]];
+    return `${state}/${paymentState}, ${paid ?? 0} paid, ${received ?? 0} received`;
+  };
+  return { owner, buyer, saleId: sale.id, disputeId, url, ship, now };
+}
+const HELD = 'disputed/paid, 10000 paid, 0 received';
+
+it.each([
+  ['the seller has not answered', undefined, 'refund'],
+  ['the seller says that it is real', 'contest', 'complete'],
+  ['the buyer never sends it back', 'return', 'refund'],
+] as const)(
+  'only an admin pays the seller for a card that we have taken down: %s',
+  async (_, answer, decision) => {
+    const { buyer, saleId, disputeId, url, now } = await takeDownInDispute(answer);
+    expect((await send<SaleBody>(buyer, 'GET', url)).actions).not.toContain('withdraw');
+    const refused = await send(buyer, 'POST', `/disputes/${disputeId}/withdraw`, undefined, 409);
+    expect(refused).toMatchObject({ error: { code: 'not_yours' } });
+    for (let times = 0; times < 3; times += 1) {
+      await passTime(saleId);
+      expect(await now()).toBe(HELD);
+    }
+    const { disputes } = await send<{ disputes: object[] }>(admin, 'GET', '/admin/disputes');
+    expect(disputes).toMatchObject([{ id: disputeId, saleId, reason: 'fake' }]);
+    const words = { decision, note: 'We have looked at it' };
+    await send(admin, 'POST', `/admin/disputes/${disputeId}/decision`, words);
+    await settle();
+    expect(await now()).toBe(
+      decision === 'refund'
+        ? 'refunded/refunded, 0 paid, 0 received'
+        : 'completed/paid_out, 10000 paid, 9600 received',
+    );
+    expect(api.reportError).not.toHaveBeenCalled();
+  },
+);
+
+it('the buyer gets the money when a card that we have taken down comes back', async () => {
+  const { owner, buyer, url, ship, now } = await takeDownInDispute('return');
+  await ship(buyer);
+  expect(await now()).toBe(HELD);
+  await send(owner, 'POST', `${url}/received`);
+  await settle();
+  expect(await now()).toBe('refunded/refunded, 0 paid, 0 received');
+  // Nor does the clock need the seller for that.
+  const silent = await takeDownInDispute('return');
+  await silent.ship(silent.buyer);
+  await passTime(silent.saleId);
+  expect(await silent.now()).toBe('refunded/refunded, 0 paid, 0 received');
 });

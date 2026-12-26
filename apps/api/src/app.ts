@@ -17,6 +17,7 @@ import type { Pool } from 'pg';
 import { requireAccess } from './access.ts';
 import { loadAccount } from './accounts.ts';
 import { handleErrors, type ReportError, sendError } from './errors.ts';
+import { DESCRIPTION } from './openapi.ts';
 import { RequestLog } from './request-log.ts';
 import { adminDisputeRoutes } from './routes/admin-disputes.ts';
 import { adminCardRoutes } from './routes/admin-cards.ts';
@@ -98,7 +99,11 @@ export async function buildApp(deps: AppDependencies) {
   await app.register(swagger, {
     openapi: {
       openapi: '3.1.0',
-      info: { title: 'Card Show Marketplace API', version: '1.0.0' },
+      info: {
+        title: 'Card Show Marketplace API',
+        version: '1.0.0',
+        description: DESCRIPTION,
+      },
       components: {
         securitySchemes: {
           bearerAuth: {

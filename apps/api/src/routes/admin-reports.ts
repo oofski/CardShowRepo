@@ -18,6 +18,7 @@ import {
   findCase,
   listCases,
   loadCase,
+  MOST_REPORTS,
   readConversation,
   reportCaseSchema,
   writeDownCase,
@@ -142,8 +143,10 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
   const reportIds = z
     .array(z.uuid().toLowerCase())
     .min(1)
-    .max(100)
-    .describe('The open reports that the admin has seen, all of this case');
+    .max(MOST_REPORTS)
+    .describe(
+      'The open reports that the admin has seen, all of this case. A case never shows more',
+    );
   app.post(
     '/admin/reports/:reportId/decision',
     {
@@ -151,9 +154,11 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
       schema: {
         summary: 'Decide a case',
         description:
-          'none: there was nothing to do. remove: takes the item or the rating down. warn: only a notice. suspend: ' +
-          'locks the person out. All but none send the person a notice with your reason and note, and never with ' +
-          'who has reported them. Only the reports that you name are closed, so one that came in meanwhile stays ' +
+          'none: there was nothing to do. remove: takes the item or the rating down, like the route for it. warn: ' +
+          'only a notice. suspend: locks the person out. All but none send the person a notice with your reason ' +
+          'and note, and never with who has reported them. But remove for what is down already, and suspend for ' +
+          'someone who is suspended already, only close the reports as right: nothing new is sent, and nobody ' +
+          'reads your words. To tell the person something more, use warn. Only the reports that you name are closed, so one that came in meanwhile stays ' +
           'open. The same again changes nothing. A 409 is already_decided (load the case again), not_removable (a ' +
           `message, a person, or an item that is deleted), or ${OWN_CASE}.`,
         tags,
@@ -186,7 +191,9 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
       config: admin,
       schema: {
         summary: 'List the answers that wait for a decision',
-        description: 'The oldest answer first. For the next page, send "next" as "after".',
+        description:
+          'The oldest answer first. "kind" says what to open next to each one: whoever decides needs to see what ' +
+          'it is about. For the next page, send "next" as "after".',
         tags,
         querystring: page.extend({ status: z.literal('answered').default('answered') }),
         response: {
