@@ -290,6 +290,19 @@ describe('refunds', () => {
     expect([paidByBuyer(), fake.money().us]).toEqual([0, 0]);
   });
 
+  it('counts parts together, so that a buyer never misses one', async () => {
+    const [{ paymentRef }, other] = [await pay(), await pay()];
+    const byHand = fake.refundByHand(paymentRef, 1_000);
+    await provider.refund({ key: 'a', paymentRef }); // the rest
+    fake.finishRefund(byHand, 'failed');
+    const failed = { ref: byHand, paymentRef, status: 'failed' };
+    expect(await provider.findRefund(paymentRef)).toEqual(failed);
+
+    const small = fake.refundByHand(other.paymentRef, 1_000);
+    fake.finishRefund(small, 'failed');
+    expect(await provider.findRefund(other.paymentRef)).toBeUndefined(); // nobody tried it all yet
+  });
+
   it('gives back the rest when someone gave back a part by hand', async () => {
     const [{ paymentRef, paidByBuyer }, other] = [await pay(), await pay()];
     const byHand = fake.refundByHand(paymentRef, 1_000);
@@ -301,18 +314,8 @@ describe('refunds', () => {
     expect(paidByBuyer()).toBe(0);
     expect((await giveBack('b')).ref).toBe(ref);
     expect(await provider.findRefund(other.paymentRef)).toBeUndefined();
-    // Both parts count: the buyer has everything back only when both have arrived.
-    fake.finishRefund(byHand, 'failed');
-    expect(await provider.findRefund(paymentRef)).toEqual({
-      ref: byHand,
-      paymentRef,
-      status: 'failed',
-    });
-    const smallOne = fake.refundByHand(other.paymentRef, 1_000);
-    fake.finishRefund(smallOne, 'failed');
-    expect(await provider.findRefund(other.paymentRef)).toBeUndefined(); // nobody tried the whole yet
     const listed = await provider.listRefunds(new Date(Date.now() - HOUR));
-    expect(listed.map((refund) => refund.ref)).toEqual([smallOne, ref, byHand]);
+    expect(listed.map((refund) => refund.ref)).toEqual([ref, byHand]);
     expect(() => fake.refundByHand(paymentRef)).toThrow('charge_already_refunded');
   });
 });
