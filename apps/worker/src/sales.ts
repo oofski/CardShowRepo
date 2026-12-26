@@ -11,12 +11,19 @@ import {
   type QueueWorker,
   sales,
   shipments,
+  tell,
   type Transaction,
   users,
   withTransaction,
   writeAudit,
 } from '@app/db';
-import { disputeAfter, type DisputeEvent, type SaleChange } from '@app/domain';
+import {
+  DEAL_SIDES,
+  dealNews,
+  disputeAfter,
+  type DisputeEvent,
+  type SaleChange,
+} from '@app/domain';
 import { and, asc, eq, isNull, lte, sql } from 'drizzle-orm';
 
 import type { MoneyJobDependencies } from './worker.ts';
@@ -135,6 +142,9 @@ async function advanceDispute(
       .update(sales)
       .set({ dueAt: sql`now() + make_interval(mins => ${windows.adminReminderMinutes})` })
       .where(eq(sales.id, saleId));
+    if (event === null) return; // it only waits for longer
+    const about = { kind: 'dispute', groupId: saleId, refId: saleId, by: null } as const;
+    await tell(tx, dealNews(about, DEAL_SIDES, locked.sale));
   };
 
   switch (dispute.status) {

@@ -1,0 +1,437 @@
+import { businessConfig } from '@app/config';
+import {
+  blocks,
+  follows,
+  items,
+  listings,
+  lockItem,
+  notifications,
+  users,
+  withTransaction,
+} from '@app/db';
+import { and, eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+
+import { type Person, startTestApi, type TestApi } from '../apps/api/test/test-api.ts';
+import { type QuickWorker, startQuickWorker } from './quick-worker.ts';
+
+// What people follow, through the real routes and the real jobs.
+
+let api: TestApi;
+let worker: QuickWorker;
+beforeAll(async () => {
+  api = await startTestApi(inject('databaseServerUrl'));
+  worker = await startQuickWorker(api, [], 30);
+});
+afterAll(async () => {
+  await worker.stop();
+  await api.close();
+});
+
+type ItemValues = Partial<typeof items.$inferInsert>;
+type Body = Record<string, unknown>;
+interface Follow {
+  id: string;
+  itemId: string | null;
+  sellerHandle: string | null;
+  showId: string | null;
+}
+interface Followed {
+  id: string;
+  itemTitle: string | null;
+  listing: { id: string; price: { cents: number | null } } | null;
+  seller: { handle: string } | null;
+  show: { id: string; boothCount: number; days: unknown[] } | null;
+}
+
+async function send<T>(
+  who: Person,
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+  body?: Body,
+  status = 200,
+) {
+  const response = await api.call(who, method, `/v1${path}`, body);
+  expect(`${response.statusCode} ${response.statusCode === status ? '' : response.body}`).toBe(
+    `${status} `,
+  );
+  expect(response.headers['cache-control']).toBe('no-store');
+  return (response.body === '' ? undefined : response.json()) as T;
+}
+const follow = (who: Person, body: Body, status = 201) =>
+  send<Follow>(who, 'POST', '/follows', body, status);
+const list = async (who: Person, what: string, query = '') =>
+  send<{ follows: Followed[]; next: string | null }>(who, 'GET', `/follows?what=${what}${query}`);
+const newsOf = async (who: Person) => {
+  const rows = await api.db.select().from(notifications).where(eq(notifications.userId, who.id));
+  return rows.map(({ kind, count, refId }) => ({ kind, count, refId }));
+};
+const change = (itemId: string, values: ItemValues) =>
+  api.db.update(items).set(values).where(eq(items.id, itemId));
+const tell = (...itemIds: string[]) => worker.run('listings.changed', { itemIds });
+
+async function createScene(values: ItemValues = {}) {
+  const [owner, reader] = [await api.addPerson(), await api.addPerson()];
+  const sellerId = await api.addSeller(owner);
+  const item = { visibility: 'live', priceCents: 500, ...values } as const;
+  const itemId = await api.addItem(sellerId, item);
+  return { owner, sellerId, reader, itemId };
+}
+const suspend = (who: Person) =>
+  api.db.update(users).set({ status: 'suspended' }).where(eq(users.id, who.id));
+const block = (who: Person, whom: Person) =>
+  api.db.insert(blocks).values({ blockerId: who.id, blockedId: whom.id });
+
+describe('an item', () => {
+  it('is news when it costs less than ever, and only then', async () => {
+    const { reader, itemId } = await createScene();
+    await follow(reader, { itemId });
+    const steps: [ItemValues, number][] = [
+      [{ priceCents: 500 }, 0],
+      [{ priceCents: 700 }, 0],
+      [{ priceCents: 500 }, 0],
+      [{ priceCents: 499 }, 1],
+      [{ priceCents: 600 }, 1],
+      [{ priceCents: 499 }, 1],
+      [{ visibility: 'teaser', priceCents: 100 }, 1], // nobody may learn this price
+      [{ visibility: 'live', priceCents: null }, 1],
+      [{ priceCents: 400 }, 2],
+      [{ visibility: 'private', priceCents: 300 }, 2],
+    ];
+    for (const [values, count] of steps) {
+      await change(itemId, values);
+      await tell(itemId);
+      await tell(itemId);
+      const news = count === 0 ? [] : [{ kind: 'item_cheaper', count, refId: itemId }];
+      expect([values, await newsOf(reader)]).toEqual([values, news]);
+    }
+  });
+
+  it('is news with its first price, when it had none', async () => {
+    for (const values of [
+      { priceCents: null },
+      { visibility: 'teaser', priceCents: 200 },
+    ] as const) {
+      const { reader, itemId } = await createScene(values);
+      await follow(reader, { itemId });
+      const [saved] = await api.db.select().from(follows).where(eq(follows.itemId, itemId));
+      expect(saved?.lowPriceCents).toBeNull();
+      await change(itemId, { visibility: 'live', priceCents: 900 });
+      await tell(itemId);
+      expect(await newsOf(reader)).toEqual([{ kind: 'item_cheaper', count: 1, refId: itemId }]);
+    }
+  });
+
+  it('is none for someone who has blocked the seller, works there now or is suspended', async () => {
+    const [blocker, blocked, staff, out] = [
+      await createScene(),
+      await createScene(),
+      await createScene(),
+      await createScene(),
+    ];
+    for (const { reader, itemId } of [blocker, blocked, staff, out])
+      await follow(reader, { itemId });
+    await block(blocker.reader, blocker.owner);
+    await block(blocked.owner, blocked.reader);
+    await api.addStaff(staff.sellerId, staff.reader);
+    await suspend(out.reader);
+    for (const { itemId } of [blocker, blocked, staff, out]) {
+      await change(itemId, { priceCents: 100 });
+      await tell(itemId);
+    }
+    const counts = [blocker, blocked, staff, out].map(({ reader }) => newsOf(reader));
+    // Whoever is blocked hears of it like everyone else, or the silence would tell them.
+    expect((await Promise.all(counts)).map((news) => news.length)).toEqual([0, 1, 0, 0]);
+  });
+
+  it('gets cheaper at the moment when someone follows it: they know the price, or are told', async () => {
+    const { sellerId } = await createScene();
+    await Promise.all(
+      Array.from({ length: 100 }, async (_, index) => {
+        const reader = await api.addPerson();
+        const itemId = await api.addItem(sellerId, { visibility: 'live', priceCents: 500 });
+        const lower = async () => {
+          await change(itemId, { priceCents: 400 });
+          await tell(itemId);
+        };
+        const both = [follow(reader, { itemId }), lower()];
+        await Promise.all(index % 2 === 0 ? both : both.toReversed());
+        const [saved] = await api.db.select().from(follows).where(eq(follows.itemId, itemId));
+        expect(saved?.lowPriceCents).toBe(400);
+      }),
+    );
+  });
+
+  it('has the price that a seller is changing at this moment, and not the old one', async () => {
+    const { reader, itemId } = await createScene();
+    let request: Promise<Follow> | undefined;
+    const isWaiting = async () => {
+      const [row] = await api.database.query(
+        `select count(*)::int as count from pg_stat_activity
+         where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      return row?.['count'];
+    };
+    await withTransaction(worker.pool, async (tx) => {
+      await lockItem(tx, itemId); // as everyone who changes one
+      await tx.update(items).set({ priceCents: 400 }).where(eq(items.id, itemId));
+      request = follow(reader, { itemId });
+      await expect.poll(isWaiting, { timeout: 5_000 }).toBe(1);
+    });
+    await request;
+    const [saved] = await api.db.select().from(follows).where(eq(follows.itemId, itemId));
+    expect(saved?.lowPriceCents).toBe(400);
+  });
+
+  it('is told once, also by twenty jobs at once', async () => {
+    const { sellerId } = await createScene();
+    const itemIds = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        api.addItem(sellerId, { visibility: 'live', priceCents: 500 }),
+      ),
+    );
+    const people = await Promise.all(Array.from({ length: 5 }, () => api.addPerson()));
+    for (const reader of people) for (const itemId of itemIds) await follow(reader, { itemId });
+    await api.db.update(items).set({ priceCents: 300 }).where(eq(items.sellerId, sellerId));
+    await Promise.all(
+      Array.from({ length: 20 }, () => tell(...itemIds.toSorted(() => Math.random() - 0.5))),
+    );
+    for (const reader of people) {
+      const news = await newsOf(reader);
+      expect(news).toHaveLength(itemIds.length);
+      expect(new Set(news.map(({ count }) => count))).toEqual(new Set([1]));
+    }
+  });
+});
+
+describe('a seller', () => {
+  const published = (itemId: string, minutesAgo: number) =>
+    api.db
+      .update(listings)
+      .set({ listedAt: sql`now() - make_interval(mins => ${minutesAgo})` })
+      .where(eq(listings.itemId, itemId));
+  const followedSince = (sellerId: string, hoursAgo: number) =>
+    api.db
+      .update(follows)
+      .set({ toldUntil: sql`now() - make_interval(hours => ${hoursAgo})` })
+      .where(eq(follows.sellerId, sellerId));
+  const run = () => worker.run('follows.tell', {});
+
+  it('is news once an hour, with the number of new cards', async () => {
+    const { owner, sellerId, reader, itemId } = await createScene();
+    await published(itemId, 60);
+    const { handle: sellerHandle } = owner;
+    expect(await follow(reader, { sellerHandle })).toMatchObject({ sellerHandle, itemId: null });
+    await run();
+    expect(await newsOf(reader)).toEqual([]); // it was there before
+
+    await followedSince(sellerId, 2);
+    const fresh = [await api.addItem(sellerId, { visibility: 'live' }), itemId];
+    for (const id of fresh) await published(id, 30);
+    const last = await api.addItem(sellerId, { visibility: 'teaser' });
+    await published(last, 3); // someone could still be publishing with this time
+    await Promise.all([run(), run()]);
+    const news = { kind: 'seller_listed', refId: sellerId };
+    expect(await newsOf(reader)).toEqual([{ ...news, count: 2 }]);
+    await run();
+    expect(await newsOf(reader)).toEqual([{ ...news, count: 2 }]);
+
+    await published(last, 5);
+    await run();
+    expect(await newsOf(reader)).toEqual([{ ...news, count: 3 }]);
+    const { notifications: shown } = await send<{ notifications: object[] }>(
+      reader,
+      'GET',
+      '/notifications',
+    );
+    expect(shown).toMatchObject([
+      {
+        text: 'A seller that you follow has new cards',
+        title: 'Test Person',
+        opens: { what: 'seller', id: owner.handle },
+        as: null,
+        sellerId: null,
+      },
+    ]);
+  });
+
+  it('tells nothing old after a worker was away, and nothing about whom they have blocked', async () => {
+    const [old, blocked, more] = [await createScene(), await createScene(), await createScene()];
+    for (const { owner, sellerId, reader, itemId } of [old, blocked, more]) {
+      await follow(reader, { sellerHandle: owner.handle });
+      await followedSince(sellerId, 24 * 9);
+      await published(itemId, 60 * 40);
+    }
+    await published(old.itemId, 60 * 49);
+    await block(blocked.reader, blocked.owner);
+    await run();
+    const counts = [old, blocked, more].map(async ({ reader }) => (await newsOf(reader)).length);
+    expect(await Promise.all(counts)).toEqual([0, 0, 1]);
+  });
+
+  it('with more followers than one step takes is told to all of them', async () => {
+    const { sellerId, itemId } = await createScene();
+    await api.db.execute(sql`
+      insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at)
+      select md5('fan' || n)::uuid, 'fan_' || n, 'Fan', 18, now() from generate_series(1, 2500) n`);
+    await api.db.execute(sql`
+      insert into app.follows (user_id, seller_id, told_until)
+      select id, ${sellerId}, now() - interval '1 hour' from app.users where handle like 'fan\\_%'`);
+    await published(itemId, 10);
+    await run();
+    const isIt = and(eq(notifications.groupId, sellerId), eq(notifications.count, 1));
+    expect(await api.db.$count(notifications, isIt)).toBe(2_500);
+  });
+});
+
+describe('what someone follows', () => {
+  it('is a list for each kind, and one of all ids', async () => {
+    const { owner, reader, itemId } = await createScene();
+    const showId = await api.addShow();
+    const mine = [
+      await follow(reader, { itemId }),
+      await follow(reader, { sellerHandle: owner.handle }),
+      await follow(reader, { showId }),
+    ];
+    for (const { id: _id, ...body } of mine) {
+      const [[field, value]] = Object.entries(body).filter(([, one]) => one !== null) as [
+        [string, string],
+      ];
+      const again = await follow(reader, { [field]: value }, 200);
+      expect(mine).toContainEqual(again);
+    }
+    const { follows: ids } = await send<{ follows: Follow[] }>(reader, 'GET', '/follows/ids');
+    expect(ids).toEqual(mine.toReversed());
+
+    const [cards, sellers, shows] = [
+      await list(reader, 'items'),
+      await list(reader, 'sellers'),
+      await list(reader, 'shows'),
+    ];
+    const nothing = { itemTitle: null, listing: null, seller: null, show: null };
+    expect(cards.follows).toMatchObject([
+      {
+        ...nothing,
+        itemTitle: '2024 Topps Chrome #1 Shohei Ohtani (base)',
+        listing: { id: itemId },
+      },
+    ]);
+    expect(sellers.follows).toMatchObject([{ ...nothing, seller: { handle: owner.handle } }]);
+    expect(shows.follows).toMatchObject([{ ...nothing, show: { id: showId, boothCount: 0 } }]);
+
+    await change(itemId, { visibility: 'private', priceCents: 1 });
+    expect((await list(reader, 'items')).follows).toMatchObject([
+      { itemTitle: '2024 Topps Chrome #1 Shohei Ohtani (base)', listing: null },
+    ]);
+    for (const { id } of mine) {
+      await send(await api.addPerson(), 'DELETE', `/follows/${id}`, undefined, 404);
+      await send(reader, 'DELETE', `/follows/${id}`, undefined, 204);
+      await send(reader, 'DELETE', `/follows/${id}`, undefined, 404);
+    }
+    expect((await send<{ follows: Follow[] }>(reader, 'GET', '/follows/ids')).follows).toEqual([]);
+  });
+
+  it('has nothing of a seller who is blocked or suspended', async () => {
+    const [blocked, blocking, out] = [
+      await createScene(),
+      await createScene(),
+      await createScene(),
+    ];
+    const reader = await api.addPerson();
+    for (const { owner, itemId } of [blocked, blocking, out]) {
+      await follow(reader, { itemId });
+      await follow(reader, { sellerHandle: owner.handle });
+    }
+    await block(reader, blocked.owner);
+    await block(blocking.owner, reader);
+    await suspend(out.owner);
+    const { follows: sellers } = await list(reader, 'sellers');
+    expect(sellers.map(({ seller }) => seller?.handle)).toEqual([blocking.owner.handle]);
+    const { follows: found } = await list(reader, 'items');
+    // The item of a suspended seller looks like one that was taken down.
+    expect(found.map(({ listing }) => listing?.id ?? null)).toEqual([null, blocking.itemId]);
+    const { follows: ids } = await send<{ follows: Follow[] }>(reader, 'GET', '/follows/ids');
+    const handles = ids.flatMap(({ sellerHandle }) => sellerHandle ?? []);
+    expect(handles.toSorted()).toEqual([blocked.owner.handle, blocking.owner.handle].toSorted());
+    expect(ids.filter((one) => Object.values(one).filter(Boolean).length !== 2)).toEqual([]);
+  });
+
+  it('is refused when it is their own, or when it is not there for everyone', async () => {
+    const { owner, sellerId, reader } = await createScene();
+    const staff = await api.addPerson();
+    await api.addStaff(sellerId, staff);
+    const itemId = await api.addItem(sellerId, { visibility: 'live' });
+    const own = { error: { code: 'own_item' } };
+    for (const person of [owner, staff]) {
+      expect(await follow(person, { itemId }, 409)).toMatchObject(own);
+      expect(await follow(person, { sellerHandle: owner.handle }, 409)).toMatchObject(own);
+    }
+    const hidden = await api.addItem(sellerId);
+    const sold = await api.addItem(sellerId, { visibility: 'live', saleState: 'completed' });
+    const missing = crypto.randomUUID();
+    const answers = [
+      await follow(reader, { itemId: hidden }, 404),
+      await follow(owner, { itemId: hidden }, 404),
+      await follow(reader, { itemId: sold }, 404),
+      await follow(reader, { itemId: missing }, 404),
+    ].map((answer) => JSON.stringify(answer).replace(/"requestId":"[^"]*"/, ''));
+    expect(new Set(answers).size).toBe(1);
+    await follow(owner, { sellerHandle: reader.handle }, 404); // they do not sell
+    await follow(reader, { showId: missing }, 404);
+    await suspend(owner);
+    await follow(reader, { sellerHandle: owner.handle }, 404);
+    await follow(reader, { itemId }, 404);
+    for (const body of [{}, { itemId, showId: missing }]) await follow(reader, body, 400);
+  });
+
+  it('is limited, also for ten requests at once', async () => {
+    const { reader, sellerId } = await createScene();
+    const { perPerson } = businessConfig.follows;
+    const [known] = await api.db.select().from(items).where(eq(items.sellerId, sellerId));
+    const itemIds = Array.from({ length: perPerson + 9 }, () => crypto.randomUUID());
+    const values = { sellerId, cardId: known?.cardId ?? null, visibility: 'live' } as const;
+    await api.db.insert(items).values(itemIds.map((id) => ({ id, ...values })));
+    const followed = itemIds.slice(0, perPerson - 1);
+    const mine = { userId: reader.id, itemTitle: 'A card' };
+    await api.db.insert(follows).values(followed.map((itemId) => ({ ...mine, itemId })));
+    const tries = await Promise.all(
+      itemIds
+        .slice(perPerson - 1)
+        .map((itemId) => api.call(reader, 'POST', '/v1/follows', { itemId })),
+    );
+    const refused = tries.filter(({ statusCode }) => statusCode !== 201);
+    expect(refused).toHaveLength(9);
+    for (const answer of refused) {
+      expect(answer.json()).toMatchObject({ error: { code: 'too_many_follows' } });
+    }
+    let [seen, next] = [0, '' as string | null];
+    while (next !== null) {
+      const after = next === '' ? '' : `&after=${next}`;
+      const page = await list(reader, 'items', `&limit=100${after}`);
+      seen += page.follows.length;
+      ({ next } = page);
+    }
+    expect(seen).toBe(perPerson);
+  });
+
+  it('goes with an item that the seller deletes, also while someone follows it', async () => {
+    const { owner, sellerId } = await createScene();
+    const people = await Promise.all(Array.from({ length: 20 }, () => api.addPerson()));
+    await Promise.all(
+      people.map(async (reader) => {
+        const itemId = await api.addItem(sellerId, { visibility: 'live' });
+        const [followed, deleted] = await Promise.all([
+          api.call(reader, 'POST', '/v1/follows', { itemId }),
+          api.call(owner, 'DELETE', `/v1/items/${itemId}`),
+        ]);
+        expect(deleted.statusCode).toBe(204);
+        expect([201, 404]).toContain(followed.statusCode);
+        expect(await api.db.$count(follows, eq(follows.itemId, itemId))).toBe(0);
+      }),
+    );
+  });
+});
+
+it('has made no mistake that someone would have to look at', () => {
+  expect(api.reportError).not.toHaveBeenCalled();
+});

@@ -15,10 +15,12 @@ import {
   sales,
   sellerAccounts,
   sellerMembers,
+  tell,
   type Transaction,
   writeAudit,
 } from '@app/db';
 import {
+  dealNews,
   type DealSide,
   mayAnswer,
   offerAfter,
@@ -503,7 +505,7 @@ const newId = (account: LoadedAccount, about: string, clientId: string | undefin
 const isSaved = async (db: Pick<Database, '$count'>, offerId: string) =>
   (await db.$count(offers, eq(offers.id, offerId))) > 0;
 
-/** The caller holds the item, and has checked that the offer fits. */
+/** The other side learns of it. The caller holds the item, and has checked that the offer fits. */
 async function insertOffer(
   tx: Transaction,
   actorId: string,
@@ -512,6 +514,9 @@ async function insertOffer(
   await tx.insert(offers).values({ ...offer, expiresAt: inMinutes(OFFER_MINUTES[offer.channel]) });
   const { id, itemTitle: _itemTitle, paymentMethodRef: _paymentMethodRef, ...after } = offer;
   await writeAudit(tx, { actorId, action: 'offer.created', entity: 'offer', entityId: id, after });
+  const kind = offer.parentOfferId ? 'offer_countered' : 'offer_received';
+  const about = { kind, groupId: offer.itemId, refId: id, by: actorId } as const;
+  await tell(tx, dealNews(about, [offer.madeBy === 'buyer' ? 'seller' : 'buyer'], offer));
 }
 
 /** The same as offerStatus = 'open', in a form that has an index. */
