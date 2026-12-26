@@ -9,7 +9,8 @@
 | M4 Offers, booth sales, messages, profit and loss | Passed. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
-| M7 to M9 | Not started |
+| M7 Harden | In progress. Branch `m7-harden` |
+| M8 and M9 | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
 

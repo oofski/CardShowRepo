@@ -104,12 +104,32 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q73 | Should want lists and price alerts work for sealed boxes too? PRD section 2 names sealed wax as the best case for bids, and boxes can be bid on | No, only for cards. A box also has no list of past sales, only the last one and the number |
 | Q72 | Should followers of a show also hear when its hours or its hall change? | No, only of a new day and when it is cancelled. The sellers there hear the same |
 
+### Needed before the app runs for real (M7)
+
+| # | Question | What the code does until then |
+| --- | --- | --- |
+| Q16 | Where do the API and the worker run? It costs money. It also decides how we see the address of a caller, whether the process that decodes photos can be locked in, and how fast a sale is: a write asks the database up to 29 times, so both belong in one region | One image that runs on any host for containers. `CLIENT_ADDRESS` has no default when deployed, so nothing starts before somebody has chosen it |
+| Q74 | Which plan of Supabase for the pilot? Free is paused after 7 quiet days, has no backups, and its 1 GB holds the photos of about 1,150 slabs | Both work. Pro is recommended before the first real seller |
+| Q75 | Where do the backups go, and which two people have their password? It should be another company than Supabase. Without the password nobody can read a backup | The script writes encrypted files to a place that must be named, and does not run without a password |
+| Q76 | Which service sends the codes by text message and email, and how much may they cost a day? The mail that Supabase brings along sends 2 an hour | At most 300 text messages and 300 emails an hour, text messages only to US numbers |
+| Q77 | May the sign-up ask for a check against bots, such as Cloudflare Turnstile? Without one a single person can use up our text messages of an hour, and nobody else at the show can sign up. It needs one more account | No. It is a switch at Supabase, and M8 has to show it. Recommended before the first show |
+| Q78 | Who is called when the site is down at a show, and who may put a new version out? | The founder, as the only person |
+| Q79 | How many people come to the first show, and how many shows are on one weekend in the first year? | 300 visitors and 40 sellers at the first one, 20 shows with 6,000 visitors on a weekend. All sizes and the load test follow from these numbers |
+| Q80 | Which plan do sellers have while nobody can buy one? Someone with 200 slabs reaches the 50 of the free plan on the first morning | Free. An admin gives the $30 plan to those who need more |
+| Q81 | How much may be lost in a crash, and how long do we keep backups? Losing only two minutes costs about $100 a month more at Supabase. What people have deleted stays in the backups for as long (with Q45, Q55) | One backup a day, one an hour on show days, kept for 30 days |
+| Q82 | Are the limits right (D35)? Too low annoys good buyers, too high helps spam | 20 new conversations an hour and 60 a day, 60 offers an hour, 30 messages a minute, and more in `business.ts` |
+| Q83 | Is a phone number alone enough to sign in? Whoever gets the number of someone else then has the account, and Supabase has no switch against it | Yes, AGENTS.md section 4 names sign-in by email and phone |
+| Q84 | How often do admins type their code? | Every 12 hours |
+| Q85 | Which words may nobody have in their name? The name of the product is missing until it exists (Q15) | admin, administrator, moderator, official, staff, support, help desk, verified, stripe, paypal. "Official Rookies" is refused too |
+| Q86 | When payments come, are the items from before sold online too? | No. They stay for the booth until the seller switches shipping on. Nobody has asked these sellers, and online listings need photos (LIST-5) |
+| Q87 | May the worker run on a host that cannot lock the photo process in? | Yes, with a report at each start. Otherwise there would be no photos at all |
+| Q88 | How does someone delete their account? Some state laws give people that right, but sales and disputes point to the person. A question for the lawyer, with Q45 and Q55 | Only by hand. The app has no way |
+
 ### Any time
 
 | # | Question |
 | --- | --- |
 | Q15 | Product name, budget, team size, launch date (PRD section 11). The code uses the neutral name `@app` |
-| Q16 | Where will the API and worker run? Needed for M7. The process that decodes photos should then run without the keys of the worker, for example as a service of its own. Today a hole in the decoder would open them |
 | Q59 | TRUST-5 asks for more than ratings: response time and no-show history. Neither is built. In which milestone, or not at all? A no-show is a hold that nobody picked up, and the seller can end one too, so it needs a rule for who is to blame |
 | Q18 | Must admins sign in with a second factor? Supabase supports it. Built as yes, outside a developer's machine (D34) |
 
@@ -479,3 +499,38 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - Our own check finds two sellers with the same certificate, and photos that show the number of another slab (TRUST-4, Q24). Pictures are not compared: two honest copies of a card look as alike as a copied photo.
 - Admins can correct and join cards. Whoever has an old link gets the other card, also while the join is being saved. So does whoever adds an item or a want with the old name, unless the admin says that there is a card with that name too: then the name is free for it. When the two have another player, whoever types the old name is asked first. The search only knows the right name. Boxes can only be corrected with SQL, and not joined. To take a join back needs SQL (RUNBOOK).
 - **Known limits:** when a seller has published one slab twice and only one of the two is taken down, the other stays up. A seller who hears of trouble can give the item another certificate number before we take it down: then that one is blocked. A photo that they delete is gone for us too.
+
+### D35. Limits (2026-12-26)
+
+- **Everyone who is signed in is counted for themselves, everyone else by their address.** A whole hall can be behind one address, so someone who floods us there takes something from strangers around them, and nothing from people who are signed in. IPv6 counts by network (/64), because each connection has more addresses than we can count.
+- 15 kinds of requests have a second limit for the person, such as offers, messages, scans and new conversations. All numbers are in `business.ts` (Q82). A limit fills up again evenly: "60 an hour" allows 60 at once and then one a minute.
+- Nothing is counted for a seller, an item or a conversation. Such a refusal would tell one side what the other one does.
+- **The counters live in the memory of each process.** In the database they would make every request slower. Two processes let twice as much pass. What has to hold exactly, such as 25 open offers, is a rule of its own and counted in the database.
+- Searches take turns: only four run at once, and only two for one caller. Without that, a few people with many searches take every connection to the database, and nobody can sell.
+- When too many people wait for the database, reads are refused and writes are not. The answer says when to ask again. The app can send every write again, because of its `clientId`.
+- Wrong passwords and codes are counted by Supabase and not by us, for each address. Their defaults would lock a full hall out, so we set our own (`supabase/config.toml`).
+- **Photos have no limit for a day**, because LIST-1 says that uploads are unlimited. A seller can have 200 under way at once.
+- **Known limit:** one person with bad intentions can stop searches for people in the same hall who are not signed in.
+
+### D36. Without payments (founder, 2026-12-26)
+
+- Payments come last, so the app has to run without them: `PAYMENTS=off`. Production only starts that way, and without any key of Stripe, until a person allows real payments (Q12).
+- Then nobody can save a card, bid, buy a plan, begin the payout check, or sell online. Offers at the table, holds, booth sales, messages, want lists, search and photos work. Refused requests get `payments_off`, and `GET /v1/settings` tells the app what to hide.
+- New items do not ship at first, because nobody could publish them otherwise (Q86).
+- With a key and payments off, nothing new begins and everything that has begun runs to its end.
+- The limits of the plans count as they are. An admin can give a seller a plan (Q80).
+
+### D37. Who may do what in the database, and what the server can do (2026-12-26)
+
+- **The API and the worker sign in as `app_service`.** It reads and writes our tables. It cannot change them, read the passwords of Supabase, change or erase the history (`audit_log`), or make anyone an admin. Only the migration has the owner of the tables, and its address never reaches the API or the worker.
+- The process that decodes photos can read neither the keys of the worker nor files outside the program. It can still open connections, but has nothing to sign in with.
+- An admin signs in with a second factor every 12 hours (Q84), and one who signs out has no rights any more at once. When an admin is suspended, or one does a lot in an hour, there is an alarm.
+- Two handles that look the same cannot exist, such as `dallas_cards` and `da11as_cards`. Names cannot pretend to be us (Q85).
+- Backups hold the database and the photos, are encrypted, and go to another company (Q75). CI brings one back each time and looks whether people can sign in and see their photos.
+- After a restore every running sale gets three more days. The clock would otherwise give the money back for parcels that are on their way, because their numbers were typed in after the backup.
+- **Known limits:** whoever steals the session of a phone can add a number of their own to that account, and the owner only gets an email. Whoever takes over an old phone number has the account (Q83). Everyone can see which table has which cards at what price.
+
+### D38. The contract of the API (2026-12-26)
+
+- `apps/api/contract.json` is the frozen copy of version 1.0.0. CI compares each change with it and refuses what would break an app that people have on their phones: a field or a route that goes, a new required field, a new code where the app expects a fixed list.
+- From now on the API only grows. A person can allow a break, and then it needs a new version.

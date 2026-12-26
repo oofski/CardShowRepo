@@ -1,6 +1,6 @@
 # What only the founder can do
 
-As of 2026-12-26, for M0 to M6. The builder keeps this list up to date. The numbers Q1 to Q73 lead to the full question in [DECISIONS.md](DECISIONS.md).
+As of 2026-12-26, for M0 to M7. The builder keeps this list up to date. The numbers Q1 to Q88 lead to the full question in [DECISIONS.md](DECISIONS.md).
 
 ## 1. To do
 
@@ -11,9 +11,11 @@ As of 2026-12-26, for M0 to M6. The builder keeps this list up to date. The numb
 | Soon | [ ] Take about 50 photos of real slabs for each grader, with a phone and in normal light. The cutting out of slabs has only been tried on drawn ones (Q25) | M2 | Nothing |
 | Soon | [ ] Find a lawyer and a tax adviser: sales tax, who carries which loss, terms with sellers, how long data is kept (Q12, Q45, Q53, Q54, Q55) | M4, M5, M9 | Yes |
 | Before a pilot | [ ] Choose how people hear of an offer while the app is closed: push, text message or email (Q41). **The biggest risk for the pilot** | M4 | Yes |
-| Before a pilot | [ ] Make a Supabase project (database, sign-in, photos) and choose a service for the codes by text message | M1 | Free at first, text messages cost |
+| Before a pilot | [ ] Make a Supabase project (database, sign-in, photos), choose its plan (Q74), and a service for the codes by text message and email (Q76) | M1, M7 | $25 a month for Pro, which is recommended, and each text message |
 | Before a pilot | [ ] Make a Sentry project, where error reports arrive | M0 | Free at first |
 | Before a pilot | [ ] Decide where the API and the worker run (Q16) | M7 | Yes |
+| Before a pilot | [ ] Choose a place for the backups, and two people who have their password (Q75) | M7 | A few dollars a month |
+| Before a pilot | [ ] Say who is called when the site is down at a show (Q78) | M7 | |
 | Before a pilot | [ ] Find a show and a few sellers who try it, and ask them about bundles and trades (Q46) | M4 | |
 | Before the website | [ ] Product name, domain, budget, launch date (Q15) | M9 | |
 | When you are ready for payments | [ ] Set up Stripe for tests. The account exists since 2026-12-26. Steps 2 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once) are left, above all Connect, which pays the sellers. Then say so, and a secure form for the test key opens. Never paste a key into a chat | M5 | Nothing |
@@ -102,7 +104,19 @@ Only say something when you want it to be different.
 | Q72 | Do followers of a show hear when its hours or its hall change? | No, only of a new day and when it is cancelled |
 | Q73 | Do want lists and price alerts work for sealed boxes? | No, only for cards |
 
-## 5. Before launch, from M6
+| **M7** | **Running it for real** | |
+| Q77 | May the sign-up ask for a check against bots? Otherwise one person can use up our text messages, and nobody can sign up for an hour | No. **Recommended before the first show**. It needs one more account, free at first |
+| Q79 | How many people come to the first show, and how many shows are on a weekend in the first year? | 300 visitors with 40 sellers, and 20 shows with 6,000 visitors |
+| Q80 | Which plan do sellers have while nobody can buy one? | Free, with 50 cards. You or another admin give the $30 plan to those who need more |
+| Q81 | How much may be lost in a crash, and how long do we keep backups? | Up to a day, and up to an hour on show days. Kept for 30 days |
+| Q82 | Are the limits right, above all 20 new conversations an hour and 60 a day? | These, all in one file |
+| Q83 | Is a phone number alone enough to sign in? | Yes |
+| Q84 | How often do admins type their code? | Every 12 hours |
+| Q85 | Which words may nobody have in their name? | admin, moderator, official, staff, support, verified, Stripe, PayPal and similar ones |
+| Q86 | When payments come, are the items from before sold online too? | No, only when the seller switches shipping on |
+| Q87 | May the app run on a host that cannot lock the photo process in? | Yes, with a warning |
+
+## 5. Before launch, from M6 and M7
 
 | # | Question |
 | --- | --- |
@@ -110,3 +124,4 @@ Only say something when you want it to be different.
 | Q67 | The terms for sellers have to say that the price of each online sale is public |
 | Q68 | Ask the lawyer about the INFORM Consumers Act: must we collect and show more about sellers with many sales? |
 | Q18 | Admins need a second factor to sign in, and there have to be two admins, because nobody decides about their own case. Please look in the dashboard of Supabase whether the second factor is free in your plan: nobody has confirmed it |
+| Q88 | Ask the lawyer how people can delete their account, and what we have to keep. Today it only works by hand |
