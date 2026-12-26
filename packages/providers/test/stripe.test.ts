@@ -75,12 +75,12 @@ describe('a payment', () => {
   });
 
   it.each([
-    ['nobody has tried yet', intent(), 'unconfirmed', null],
+    ['nobody has tried yet', intent(), 'unconfirmed', SECRET],
     [
       'with a card, but not tried',
       intent({ status: 'requires_confirmation' }),
       'unconfirmed',
-      null,
+      SECRET,
     ],
     ['at the bank', intent({ status: 'processing' }), 'pending', null],
     ['with a question of the bank', intent({ status: 'requires_action' }), 'confirm', SECRET],

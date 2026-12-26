@@ -111,11 +111,12 @@ it('a problem that is reported when the 48 hours end stops the payout, or comes 
     await clock();
     const state = await stateOf(saleId);
     const reports = answers.filter((_, index) => index % 2 === 0).toSorted();
-    expect([state, reports]).toEqual(
-      answers.includes('201')
-        ? ['disputed/paid', ['200', '201']]
-        : ['completed/payout_pending', ['409 too_late', '409 too_late']],
-    );
+    const isReported = answers.includes('201');
+    expect(state).toBe(isReported ? 'disputed/paid' : 'completed/payout_pending');
+    // The later one can be the first that locks the sale, and is too late. The earlier one still counts.
+    expect(
+      isReported ? ['200, 201', '201, 409 too_late'] : ['409 too_late, 409 too_late'],
+    ).toContain(reports.join(', '));
     return state;
   });
   expect(ends).toEqual(['completed/payout_pending', 'disputed/paid']);

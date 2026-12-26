@@ -173,7 +173,9 @@ export async function listRatings(
         isVisible,
         after === undefined
           ? undefined
-          : sql`(${visibleAt}, ${id}) < (select last.visible_at, last.id from app.ratings last where last.id = ${after})`,
+          : // Only a place in this list. With one of another seller the answer would tell which is older.
+            sql`(${visibleAt}, ${id}) < (select last.visible_at, last.id from app.ratings last
+              where last.id = ${after} and last.ratee_id = ${seller.userId} and last.side = 'buyer')`,
       ),
     )
     .orderBy(desc(visibleAt), desc(id))

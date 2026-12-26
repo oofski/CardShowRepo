@@ -210,6 +210,18 @@ describe('what everyone reads about a seller', () => {
     }
   });
 
+  it('cannot be compared with the list of another seller, which would tell the day', async () => {
+    const [mine, other] = [await api.addPerson(), await api.addPerson()];
+    const [mySeller, otherSeller] = [await api.addSeller(mine), await api.addSeller(other)];
+    for (const day of [10, 20]) {
+      await addVisible(mine, mySeller, 5, new Date(Date.UTC(2026, 2, day)));
+    }
+    await addVisible(other, otherSeller, 3, new Date(Date.UTC(2026, 2, 15)));
+    const { next } = (await read(mine, '?limit=1')).json<PublicRatings>();
+    expect((await read(mine, `?after=${next}`)).json<PublicRatings>().ratings).toHaveLength(1);
+    expect((await read(other, `?after=${next}`)).json<PublicRatings>().ratings).toEqual([]);
+  });
+
   it('is on the page of a listing, and a rating as a buyer is not', async () => {
     const owner = await api.addPerson({}, { displayName: 'Buys and sells' });
     const sellerId = await api.addSeller(owner);

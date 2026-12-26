@@ -260,19 +260,37 @@ describe('a payment that fails', () => {
     expect(await test.stateOf(saleId)).toBe('sold/paid, item sold');
   });
 
-  it('is not stuck when the provider refuses it before any bank is asked', async () => {
-    const no = new ProviderRefusedError('Test', 'some_word');
-    for (const request of ['createPayment', 'confirmPayment'] as const) {
+  const no = new ProviderRefusedError('Test', 'some_word');
+
+  it('ends at once when the provider refuses to make it, because no other card would help', async () => {
+    const saleId = await test.addSale();
+    vi.spyOn(test.payments.provider, 'createPayment').mockRejectedValue(no);
+    await step(saleId);
+    await step(saleId);
+    expect(await test.stateOf(saleId)).toBe('cancelled/cancelled, item available');
+    expect(reported()).toEqual(['some_word']);
+  });
+
+  it('can be paid with another card when the provider refuses to try this one', async () => {
+    for (const isPaid of [true, false]) {
       const saleId = await test.addSale();
-      vi.spyOn(test.payments.provider, request).mockRejectedValue(no);
+      const refuse = vi.spyOn(test.payments.provider, 'confirmPayment').mockRejectedValue(no);
       await step(saleId);
       await step(saleId);
+      expect(refuse).toHaveBeenCalledTimes(1);
+      refuse.mockRestore();
       expect(await test.stateOf(saleId)).toBe('reserved/failed, item reserved');
       expect(await rowOf(saleId, 'charge')).toEqual(['waiting', 1, 'some_word']);
       expect(reported()).toEqual(['some_word']);
-      await test.endTime(saleId);
+      const { ref } = paymentOf(saleId);
+      const secret = { status: 'unconfirmed', clientSecret: `${ref}_secret` };
+      expect(await readPaymentOf(test.deps, saleId)).toMatchObject(secret);
+      if (isPaid) await test.payments.finishAsBuyer(ref);
+      else await test.endTime(saleId);
       await step(saleId);
-      expect(await test.stateOf(saleId)).toBe('cancelled/cancelled, item available');
+      expect(await test.stateOf(saleId)).toBe(
+        isPaid ? 'sold/paid, item sold' : 'cancelled/cancelled, item available',
+      );
       test.reportError.mockClear();
     }
   });
@@ -542,6 +560,14 @@ describe('money that someone gave back by hand', () => {
     expect(await test.stateOf(saleId)).toBe('completed/payout_pending, item completed');
     expect(await moneyOf(saleId)).toEqual({ paid: PRICE - 1_000, seller: 0 });
     expect(reported()).toEqual(['partly_refunded']);
+
+    // Only a person knows what the seller should get now. When they have sent it, the sale is over.
+    const { chargeRef } = paymentOf(saleId);
+    const byHand = { key: 'by hand', saleId, chargeRef: chargeRef ?? '', amountCents: 9_000 };
+    await test.payments.provider.transfer({ ...byHand, accountRef: test.seller.accountRef });
+    await step(saleId);
+    expect(await test.stateOf(saleId)).toBe('completed/paid_out, item completed');
+    expect(await moneyOf(saleId)).toEqual({ paid: PRICE - 1_000, seller: 9_000 });
   });
 });
 
@@ -564,6 +590,19 @@ describe('the share of the seller', () => {
       expect(await test.stateOf(saleId)).toBe('completed/paid_out, item completed');
       expect(await moneyOf(saleId)).toEqual({ paid: PRICE, seller: 10_100 });
     }
+  });
+
+  it('is found after a lost answer, also when something would be in the way of a new one', async () => {
+    for (const change of ['a part went back', 'the seller cannot be paid any more']) {
+      const saleId = await addPayout();
+      test.payments.disturbNext('transfer', 'answer_lost');
+      await expect(step(saleId)).rejects.toThrow(ProviderUnavailableError);
+      if (change === 'a part went back') test.payments.refundByHand(paymentOf(saleId).ref, 1_000);
+      else await setPayouts(false);
+      await step(saleId);
+      expect(await test.stateOf(saleId), change).toBe('completed/paid_out, item completed');
+    }
+    await setPayouts(true);
   });
 
   it('waits until the seller can be paid', async () => {

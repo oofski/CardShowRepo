@@ -36,7 +36,10 @@ export async function stepCharge(
   let payment = await payments.readPayment(paymentRef);
   if (paymentState === 'processing' && payment.status === 'unconfirmed') {
     const request = { key: `${charge.id}:confirm`, paymentRef, cardRef };
-    const answer = await askToCharge(deps, saleId, () => payments.confirmPayment(request));
+    // This card, and perhaps not another one. So the buyer has a day.
+    const answer = await askToCharge(deps, saleId, 'not_paid', () =>
+      payments.confirmPayment(request),
+    );
     if (answer === undefined) return undefined;
     payment = answer;
   }
@@ -60,7 +63,8 @@ async function preparePayment(
   if (sale.paymentState === 'processing') {
     if (customerRef === null) throw new Error('The buyer has no cards');
     const request = { key: `${id}:create`, saleId: sale.id, customerRef, amountCents };
-    made = await askToCharge(deps, sale.id, () => deps.payments.createPayment(request));
+    // Without a payment there is nothing that another card could pay.
+    made = await askToCharge(deps, sale.id, 'given_up', () => deps.payments.createPayment(request));
     if (made === undefined) return false;
   }
   return withTransaction(deps.pool, async (tx) => {
@@ -80,12 +84,13 @@ async function preparePayment(
 }
 
 /**
- * undefined = the provider refuses to try it at all. That is a no like that of a bank: the buyer has a day, and
- * the item is not held for ever. A lost answer says nothing, and is thrown.
+ * undefined = the provider refuses to do it at all, and the item is not held for ever. A lost answer says
+ * nothing, and is thrown.
  */
 async function askToCharge<T>(
   deps: PaymentDependencies,
   saleId: string,
+  afterNo: 'not_paid' | 'given_up',
   ask: () => Promise<T>,
 ): Promise<T | undefined> {
   try {
@@ -94,7 +99,7 @@ async function askToCharge<T>(
     if (!(error instanceof ProviderRefusedError)) throw error;
     await withTransaction(deps.pool, async (tx) => {
       const locked = await lockThis(tx, saleId);
-      await moveSale(tx, deps.jobs, { ...locked, change: 'not_paid', actorId: null });
+      await moveSale(tx, deps.jobs, { ...locked, change: afterNo, actorId: null });
     });
     await tellOnce(deps, saleId, 'charge', error.code);
     return undefined;

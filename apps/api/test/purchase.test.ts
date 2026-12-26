@@ -418,14 +418,19 @@ describe('paying', () => {
     const { saleId, offerId } = await buy(scene);
     // The worker has not begun.
     expect(good<Paid>(await pay(buyer, saleId))).toMatchObject({
-      sale: { paymentState: 'processing' },
+      sale: { paymentState: 'processing', actions: ['cancel', 'add_photo'] },
       clientSecret: null,
     });
     await steps.step(saleId);
     const failed = good<Paid>(await pay(buyer, saleId));
     const [payment] = paymentsOf(saleId);
     expect(failed).toMatchObject({
-      sale: { state: 'reserved', paymentState: 'failed', paymentProblem },
+      sale: {
+        state: 'reserved',
+        paymentState: 'failed',
+        paymentProblem,
+        actions: ['pay', 'cancel', 'add_photo'],
+      },
       clientSecret: `${payment?.ref}_secret`,
     });
     const seen = good<OfferView>(await get(buyer, `/offers/${offerId}`));
@@ -452,7 +457,12 @@ describe('paying', () => {
     for (let count = 0; count < 2; count += 1) {
       const paid = good<Paid>(await pay(buyer, saleId));
       expect(paid).toMatchObject({
-        sale: { state: 'sold', paymentState: 'paid', paymentProblem: null },
+        sale: {
+          state: 'sold',
+          paymentState: 'paid',
+          paymentProblem: null,
+          actions: ['add_photo'],
+        },
         clientSecret: null,
       });
     }

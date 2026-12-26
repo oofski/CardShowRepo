@@ -61,6 +61,28 @@ it('gives a link for one upload, and starts one job when it is done', async () =
   expect(jobs).toEqual([{ name: 'evidence.process', data: { evidenceId: photo.id } }]);
 });
 
+it('counts only when the file has arrived', async () => {
+  const { buyer, saleId } = await deals.addDeal('delivered');
+  const { photo, upload } = (await add(buyer, saleId)).json<Added>();
+  const uploaded = () => deals.post(buyer, `/sales/${saleId}/evidence/${photo.id}/uploaded`);
+  const report = () => deals.post(buyer, `/sales/${saleId}/dispute`, { reason: 'fake', note: 'x' });
+  expect(codeOf(await uploaded())).toBe('409 not_uploaded');
+  expect(codeOf(await report())).toBe('409 photo_required');
+  expect(await photosOf(buyer, saleId)).toMatchObject([{ status: 'waiting' }]);
+
+  const { method, headers } = upload;
+  await fetch(upload.url, { method, headers, body: 'a picture' });
+  api.storage.mode = 'down';
+  expect(codeOf(await uploaded())).toBe('503 unavailable');
+  api.storage.mode = 'ok';
+  expect(codeOf(await uploaded())).toBe('200');
+  // The worker takes the file away. The same request again after a lost answer is still right.
+  await finish(photo.id);
+  api.storage.files.delete(`incoming/${photo.id}`);
+  expect((await uploaded()).json()).toMatchObject({ status: 'ready' });
+  expect(codeOf(await report())).toBe('201');
+});
+
 it('stops at ten for each side, without those that were rejected, also all at once', async () => {
   const { buyer, owner, staff, saleId } = await deals.addDeal('shipped');
   await deals.addPhotoOf({ saleId }, buyer, { status: 'rejected' });

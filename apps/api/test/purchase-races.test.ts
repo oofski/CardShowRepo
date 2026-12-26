@@ -186,15 +186,17 @@ it('whoever pays in the last second has the card, or nothing was taken', async (
       .set({ dueAt: new Date(0) })
       .where(eq(sales.id, saleId));
     const path = `/sales/${saleId}/pay`;
-    await chance(
-      () => steps.step(saleId),
-      async () => {
-        const paymentRef = (await send(buyer, path)).body.clientSecret?.replace('_secret', '');
-        if (paymentRef === undefined) return;
-        await api.payments.finishAsBuyer(paymentRef);
-        await send(buyer, path);
-      },
-    );
+    const clock = () => steps.step(saleId);
+    const pay = async () => {
+      const paymentRef = (await send(buyer, path)).body.clientSecret?.replace('_secret', '');
+      if (paymentRef === undefined) return;
+      await api.payments.finishAsBuyer(paymentRef);
+      await send(buyer, path);
+    };
+    // On a busy machine the buyer never wins the race, so the first two rounds are none.
+    if (round === 0) await clock().then(pay);
+    else if (round === 1) await pay().then(clock);
+    else await chance(clock, pay);
     outcomes.push(await settle(saleId));
   }
   expect(Object.keys(count(outcomes)).toSorted()).toEqual([

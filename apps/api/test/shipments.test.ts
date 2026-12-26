@@ -159,6 +159,7 @@ describe('sending a card', () => {
     const refused = await deals.post(taken.owner, `/sales/${taken.saleId}/shipment`, parcel);
     expect(codeOf(refused)).toBe('409 payment_disputed');
     expect(await parcelsOf(taken.saleId)).toEqual([]);
+    expect((await deals.look(asked.owner, asked.saleId)).isBankDisputeOpen).toBe(true);
     const sent = await deals.post(asked.owner, `/sales/${asked.saleId}/shipment`, parcel);
     expect(codeOf(sent)).toBe('201');
   });

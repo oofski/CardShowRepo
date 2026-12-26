@@ -55,7 +55,9 @@ export const paymentContract: ContractCheck[] = [
     name: 'makes a payment without charging it',
     async run(provider, helpers) {
       const { id, paymentRef } = await preparePayment(provider, helpers, 'make');
-      deepEqual(await provider.readPayment(paymentRef), {
+      const { clientSecret, ...payment } = await provider.readPayment(paymentRef);
+      ok(clientSecret, 'the buyer cannot pay it when we may not try');
+      deepEqual(payment, {
         ref: paymentRef,
         saleId: id,
         amountCents: PRICE,
@@ -63,7 +65,6 @@ export const paymentContract: ContractCheck[] = [
         refundedCents: 0,
         chargeRef: null,
         status: 'unconfirmed',
-        clientSecret: null,
       });
     },
   },

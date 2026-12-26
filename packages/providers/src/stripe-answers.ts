@@ -41,9 +41,11 @@ export function toPayment(intent: Stripe.PaymentIntent): Payment {
     // A card that was refused leaves a charge as well, but there is no money in it.
     chargeRef: status === 'paid' ? (charge?.id ?? null) : null,
     status,
-    clientSecret: status === 'declined' || status === 'confirm' ? intent.client_secret : null,
+    clientSecret: CAN_BE_PAID.has(status) ? intent.client_secret : null,
   };
 }
+
+const CAN_BE_PAID = new Set<Payment['status']>(['unconfirmed', 'declined', 'confirm']);
 
 function toPaymentStatus(intent: Stripe.PaymentIntent): Payment['status'] {
   switch (intent.status) {

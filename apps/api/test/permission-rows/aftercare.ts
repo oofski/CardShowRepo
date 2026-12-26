@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { disputeEvidence, disputes } from '@app/db';
+import { uploadKey } from '@app/domain';
 
 import {
   accounts,
@@ -46,6 +47,8 @@ const addPhoto = async (scene: Scene) => {
   const evidenceId = randomUUID();
   const mine = { saleId, userId: scene.bystander.id, side: 'buyer' } as const;
   await scene.api.db.insert(disputeEvidence).values({ id: evidenceId, ...mine });
+  const file = { body: Buffer.from('x'), contentType: 'image/webp', createdAt: new Date() };
+  scene.api.storage.files.set(uploadKey(evidenceId), file);
   return { saleId, evidenceId };
 };
 

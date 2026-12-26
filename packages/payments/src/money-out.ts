@@ -42,13 +42,22 @@ export async function giveBack(
   await (isOld ? noteNo(deps, row, 'refund_failed') : noteRefund(deps, row, refund));
 }
 
-/** Pays the seller their share. It waits until they can be paid. */
+/**
+ * Pays the seller their share. It waits until they can be paid. When someone has given a part back by hand, only a
+ * person knows what the seller should get, so it waits for a transfer by hand or for the rest to go back too.
+ */
 export async function payOut(
   deps: PaymentDependencies,
-  { sale }: ReadSale,
+  { sale, moves }: ReadSale,
   { chargeRef, refundedCents }: Payment,
 ): Promise<void> {
   const { payments } = deps;
+  // One whose answer was lost, or that a person has made. Then it does not matter what is in the way now.
+  const found = await payments.findTransfer(sale.id);
+  if (found !== undefined && moves.transfer !== undefined) {
+    await noteTransfer(deps, moves.transfer, found);
+    return;
+  }
   if (chargeRef === null || refundedCents > 0) return;
   const [seller] = await createDatabase(deps.pool)
     .select({ ref: sellerAccounts.providerAccountId, isEnabled: sellerAccounts.payoutsEnabled })
@@ -59,9 +68,7 @@ export async function payOut(
   const row = await begin(deps, sale.id, 'transfer');
   if (row === undefined) return;
   const request = { saleId: sale.id, accountRef, chargeRef, amountCents: row.amountCents };
-  const transfer =
-    (await payments.findTransfer(sale.id)) ??
-    (await ask(deps, row, (key) => payments.transfer({ key, ...request })));
+  const transfer = await ask(deps, row, (key) => payments.transfer({ key, ...request }));
   if (transfer !== undefined) await noteTransfer(deps, row, transfer);
 }
 

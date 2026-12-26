@@ -182,6 +182,7 @@ export const adminDisputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
         const { dispute, ...deal } = await lockDeal(tx, saleId);
         if (dispute === undefined) throw new Error('The dispute is gone');
         await decideDispute(tx, jobs, { ...deal, dispute }, adminId, req.body);
+        await writeDown(tx, adminId, req.params.disputeId); // the answer shows the whole case
       });
       return show(req, saleId);
     },

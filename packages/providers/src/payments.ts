@@ -145,7 +145,7 @@ export interface Payment {
    * declined: refused, and the buyer can pay in another way. confirm: the bank wants to ask the buyer.
    */
   status: 'unconfirmed' | 'pending' | 'declined' | 'confirm' | 'paid' | 'cancelled';
-  /** For the buyer to finish it, only while it is declined or confirm. Never store or log it. */
+  /** For the buyer to finish it, only while it is unconfirmed, declined or confirm. Never store or log it. */
   clientSecret: string | null;
 }
 

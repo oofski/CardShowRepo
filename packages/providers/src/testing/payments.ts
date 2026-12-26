@@ -348,7 +348,7 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
     refundedCents: payment.refundedCents,
     chargeRef: payment.chargeRef,
     status: payment.status,
-    clientSecret: ['declined', 'confirm'].includes(payment.status) ? `${payment.ref}_secret` : null,
+    clientSecret: canStillBePaid(payment) ? `${payment.ref}_secret` : null,
   });
   const viewRefund = ({ ref, paymentRef, status }: RefundRecord): Refund => ({
     ref,

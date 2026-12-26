@@ -14924,7 +14924,7 @@
         "tags": [
           "Disputes"
         ],
-        "description": "Only whoever has added it. A worker then checks it, within seconds. Look at the sale again to see the result. A 409 is sale_over: the photo is not needed any more.",
+        "description": "Only whoever has added it. A worker then checks it, within seconds. Look at the sale again to see the result. A 409 is one of not_uploaded (send the file again, with the same link) and sale_over: the photo is not needed any more.",
         "parameters": [
           {
             "schema": {

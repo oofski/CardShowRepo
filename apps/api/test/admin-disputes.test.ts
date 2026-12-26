@@ -168,8 +168,12 @@ describe('a decision', () => {
       expect(JSON.stringify(dispute)).not.toContain(admin.handle);
     }
 
-    const [entries, rows] = [await api.db.$count(auditLog), await api.db.select().from(disputes)];
+    const isLook = and(eq(auditLog.action, 'dispute.read'), eq(auditLog.entityId, deal.disputeId));
+    const looks = await api.db.$count(auditLog, isLook);
+    // It shows the whole case again, so it is written down like any other look at it.
     expect(codeOf(await decide(deal.disputeId, decision, admin, 'Again'))).toBe('200');
+    expect(await api.db.$count(auditLog, isLook)).toBe(looks + 1);
+    const [entries, rows] = [await api.db.$count(auditLog), await api.db.select().from(disputes)];
     const other = await api.addPerson({}, { isAdmin: true });
     for (const [who, what] of [
       [other, decision],

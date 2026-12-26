@@ -149,7 +149,7 @@ async function buy(card?: FakeCard) {
     return { buyer: buyers[customerRef] ?? 0, seller: sellers[accountRef] ?? 0 };
   };
   const stateOf = async () => {
-    const { state, paymentState } = await look();
+    const { state, paymentState } = await look(owner); // a buyer never learns about payouts
     const [row] = await api.db.select().from(items).where(eq(items.id, item.id));
     return `${state}/${paymentState}, item ${row?.saleState ?? '?'}`;
   };

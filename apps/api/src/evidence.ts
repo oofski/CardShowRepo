@@ -68,7 +68,7 @@ export async function finishEvidence(
   jobs: JobSender,
   deal: Locked,
   userId: string,
-  evidenceId: string,
+  { evidenceId, isThere }: { evidenceId: string; isThere: boolean },
 ): Promise<void> {
   const isTheirs = and(
     eq(disputeEvidence.id, evidenceId),
@@ -80,6 +80,8 @@ export async function finishEvidence(
   if (photo.status !== 'waiting') return;
   const refusal = refuseEvidence(deal);
   if (refusal !== undefined) throw refusal;
+  // From here on it counts as a photo for a dispute, so the word of the app is not enough.
+  if (!isThere) throw conflict('not_uploaded', 'The photo has not arrived');
   await tx.update(disputeEvidence).set({ status: 'processing' }).where(isTheirs);
   await jobs.send(tx, 'evidence.process', { evidenceId });
 }

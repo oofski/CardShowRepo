@@ -121,7 +121,8 @@ export const disputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         summary: 'Say that a photo for a dispute is uploaded',
         description:
           'Only whoever has added it. A worker then checks it, within seconds. Look at the sale again to ' +
-          'see the result. A 409 is sale_over: the photo is not needed any more.',
+          'see the result. A 409 is one of not_uploaded (send the file again, with the same link) and ' +
+          'sale_over: the photo is not needed any more.',
         tags,
         params: ofPhoto,
         response: { 200: evidenceSchema, 404: errorBodySchema, 409: errorBodySchema },
@@ -131,8 +132,10 @@ export const disputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       const { saleId, evidenceId } = req.params;
       const { id } = accountOf(req);
       await findSide(db, accountOf(req), saleId);
+      const key = uploadKey(evidenceId);
+      const isThere = (await storage.createViewLinks([key], 60)).has(key); // none for a file that is missing
       await withTransaction(pool, async (tx) =>
-        finishEvidence(tx, jobs, await lockDeal(tx, saleId), id, evidenceId),
+        finishEvidence(tx, jobs, await lockDeal(tx, saleId), id, { evidenceId, isThere }),
       );
       const { onUnavailable } = viewsFor(req);
       const isThis = eq(disputeEvidence.id, evidenceId);

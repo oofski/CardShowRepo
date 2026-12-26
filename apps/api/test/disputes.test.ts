@@ -401,7 +401,10 @@ it('a dispute that does not exist and one of others are the same', async () => {
   expect(await ask(disputeId)).toEqual(await ask(randomUUID()));
 });
 
-/** Every action that the page of a sale names, as a request. Paying and cancelling are tested with theirs. */
+/**
+ * Every action that the page of a sale names, as a request. Paying is tested with the purchase: its route also
+ * says 200 while there is nothing to do.
+ */
 const REQUESTS: Record<string, [path: 'sale' | 'dispute', string, Record<string, unknown>?]> = {
   ship: ['sale', 'shipment', { carrier: 'ups', trackingNumber: '1ZXX3150YW44070023' }],
   confirm_received: ['sale', 'received'],
@@ -413,6 +416,7 @@ const REQUESTS: Record<string, [path: 'sale' | 'dispute', string, Record<string,
   contest: ['dispute', 'answer', { answer: 'contest', note: 'z' }],
   withdraw: ['dispute', 'withdraw'],
   rate: ['sale', 'rating', { stars: 5 }],
+  cancel: ['sale', 'cancel'],
 };
 
 it('names an action exactly when its route takes it', async () => {
@@ -464,7 +468,8 @@ it('names an action exactly when its route takes it', async () => {
           response.statusCode === 200 &&
           ((action === 'confirm_received' && side === 'buyer' && name !== 'lost') ||
             (action === 'report_not_received' && name === 'lost') ||
-            (action === 'take_back' && name === 'went back'));
+            (action === 'take_back' && name === 'went back') ||
+            (action === 'cancel' && ['refunded', 'cancelled'].includes(name)));
         if (response.statusCode < 400) taken += 1;
         if (response.statusCode < 400 !== isNamed && !isAgain) {
           wrong.push(`${name}, ${side}, ${action}: ${isNamed} but ${codeOf(response)}`);
