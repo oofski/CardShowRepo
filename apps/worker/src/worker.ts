@@ -67,7 +67,8 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   );
   if (!(await createSchemaCheck(pool)())) {
     await pool.end();
-    throw new Error('The database is older than this version. Run the migration first');
+    const problem = new Error('The database is older than this version. Run the migration first');
+    throw Object.assign(problem, { code: 'migration_missing' }); // a log in production has no message
   }
 
   // Only here. What a job reports itself, such as money, is reported once and never again, so none may be lost.
