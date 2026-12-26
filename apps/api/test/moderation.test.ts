@@ -1,7 +1,18 @@
 import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
-import { auditLog, items, notices, notifications, offers, ratings, reports, users } from '@app/db';
+import {
+  auditLog,
+  bids,
+  items,
+  notices,
+  notifications,
+  offers,
+  ratings,
+  reports,
+  sales,
+  users,
+} from '@app/db';
 import { findWrongListings } from '@app/db/testing';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -56,6 +67,11 @@ const rowOf = async (itemId: string) => {
   const [row] = await api.db.select().from(items).where(eq(items.id, itemId));
   if (row === undefined) throw new Error('No item');
   return row;
+};
+/** How often the person was told about a notice since they have read their news. */
+const newsAbout = async (noticeId: string) => {
+  const isIt = and(eq(notifications.kind, 'notice'), eq(notifications.refId, noticeId));
+  return (await api.db.select().from(notifications).where(isIt)).map(({ count }) => count);
 };
 const offerOf = async (offerId: string) => {
   const [offer] = await api.db.select().from(offers).where(eq(offers.id, offerId));
@@ -511,6 +527,7 @@ describe('a notice', () => {
 
   it('stays when an admin keeps it, and the person reads why', async () => {
     const { owner, itemId, noticeId } = await addNotice();
+    expect(await newsAbout(noticeId)).toEqual([1]);
     expect(codeOf(await decide(noticeId, 'keep'))).toBe('409 not_answered');
     await answer(owner, noticeId);
     const waiting = await api.call(admin, 'GET', '/v1/admin/notices?status=answered&limit=100');
@@ -524,6 +541,7 @@ describe('a notice', () => {
     });
     const kept = await decide(noticeId, 'keep');
     expect(kept.json()).toMatchObject({ status: 'kept', outcome: { kept: true } });
+    expect(await newsAbout(noticeId)).toEqual([2]);
     const entries = await api.db.$count(auditLog);
     expect(codeOf(await decide(noticeId, 'keep', 'Other words'))).toBe('200');
     expect(await api.db.$count(auditLog)).toBe(entries);
@@ -537,9 +555,11 @@ describe('a notice', () => {
     // Someone can change their mind for the good of the person, and only for that.
     expect(codeOf(await decide(noticeId, 'withdraw', 'You were right', other))).toBe('200');
     expect((await rowOf(itemId)).removedAt).toBeNull();
+    expect(await newsAbout(noticeId)).toEqual([3]);
     expect(codeOf(await decide(noticeId, 'withdraw', 'Again', other))).toBe('200');
     expect(codeOf(await decide(noticeId, 'withdraw'))).toBe('409 already_decided');
     expect(codeOf(await decide(noticeId, 'keep', 'No', other))).toBe('409 already_decided');
+    expect(await newsAbout(noticeId)).toEqual([3]);
     expect(codeOf(await decide(randomUUID(), 'keep'))).toBe('404 not_found');
   });
 
@@ -596,6 +616,15 @@ describe('a notice', () => {
     for (const decision of ['keep', 'withdraw']) {
       expect(codeOf(await decide(noticeId, decision, 'Mine', staff))).toBe('409 own_case');
     }
+    // Nor why it was decided, which can repeat what the person has answered.
+    await decide(noticeId, 'keep', 'We have asked your staff');
+    const page = await api.call(staff, 'GET', `/v1/admin/users/${owner.handle}`);
+    expect(page.json()).toMatchObject({
+      notices: [{ id: noticeId, isYours: true, note: null, answer: null, outcome: { note: null } }],
+    });
+    for (const text of [WORDS.note, 'My staff', 'your staff']) {
+      expect(page.body).not.toContain(text);
+    }
     await api.db.update(users).set({ isAdmin: false }).where(eq(users.id, staff.id));
   });
 });
@@ -639,8 +668,10 @@ describe('a rating', () => {
   });
 
   it('is nothing to decide for the two sides of the sale', async () => {
-    const { owner, staff, buyer, ratingId } = await addRated();
-    for (const who of [owner, staff, buyer]) {
+    const { owner, staff, buyer, saleId, ratingId } = await addRated();
+    const seller = await api.addPerson(); // who has sold it, and has left since
+    await api.db.update(sales).set({ soldBy: seller.id }).where(eq(sales.id, saleId));
+    for (const who of [owner, staff, buyer, seller]) {
       await api.db.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
       expect(codeOf(await takeDown(ratingId, who))).toBe('409 own_case');
     }
@@ -674,6 +705,43 @@ describe('a suspended person', () => {
     expect(codeOf(await moderate(owner, SUSPEND))).toBe('200');
     expect(codeOf(await decide(notice?.id ?? '', 'withdraw', 'Again'))).toBe('200');
     expect(codeOf(await api.call(owner, 'GET', '/v1/me'))).toBe('403 account_suspended');
+  });
+
+  it('has no open bid from that moment on, and gets none back', async () => {
+    const [person, other] = [await api.addPerson(), await api.addPerson()];
+    const isTheirs = eq(bids.buyerId, person.id);
+    const stateOf = async () =>
+      (await api.db.select().from(bids).where(isTheirs)).map(
+        ({ status, endedBecause }) => `${status} ${endedBecause}`,
+      );
+    await api.addBid({ buyerId: person.id });
+    await api.addBid({ buyerId: person.id, isAnonymous: false });
+    const bidOfOther = await api.addBid({ buyerId: other.id });
+    const report = { handle: person.handle, reason: 'scam' };
+    for (const way of ['on their page', 'as the decision about a report']) {
+      if (way === 'on their page') await moderate(person, SUSPEND);
+      else {
+        await api.addBid({ buyerId: person.id });
+        const { id } = (await api.call(other, 'POST', '/v1/reports', report)).json<{
+          id: string;
+        }>();
+        const { status: _status, ...words } = SUSPEND;
+        const decision = { reportIds: [id], decision: 'suspend', ...words };
+        await api.call(admin, 'POST', `/v1/admin/reports/${id}/decision`, decision);
+      }
+      expect([way, new Set(await stateOf())]).toEqual([way, new Set(['expired suspended'])]);
+      expect(codeOf(await moderate(person, { status: 'active' }))).toBe('200');
+      expect(new Set(await stateOf())).toEqual(new Set(['expired suspended']));
+    }
+    expect(await stateOf()).toHaveLength(3);
+    const [untouched] = await api.db.select().from(bids).where(eq(bids.id, bidOfOther));
+    expect(untouched?.status).toBe('open');
+    // They hear why they were suspended, and nothing about each bid.
+    const news = await api.db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, person.id));
+    expect(new Set(news.map(({ kind }) => kind))).toEqual(new Set(['notice']));
   });
 
   it('is told when an admin lets them in on their page', async () => {

@@ -69,8 +69,8 @@ export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }>
         description:
           'Suspending needs a reason and a note, which the person can still read and answer. A suspended user is ' +
           'locked out with their next request, and so is the staff of their seller account. A plan that they pay ' +
-          'for ends with the month, and an open page to buy one is closed. Their sales go on. Making them active ' +
-          'again takes the notice back. Only a user on level 2 can be made trusted. A 409 is own_account or ' +
+          'for ends with the month, and an open page to buy one is closed. Their open bids end for good, and ' +
+          'their sales go on. Making them active again takes the notice back. Only a user on level 2 can be made trusted. A 409 is own_account or ' +
           'own_case (it is you, someone you work with, or someone you have reported: another admin has to do it), ' +
           'or level_too_low.',
         tags,

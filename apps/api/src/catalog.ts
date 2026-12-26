@@ -337,12 +337,13 @@ export async function findCard(
 }
 
 /**
- * Looks a second time when a query with isCard() and a lock finds nothing. It may have waited for an admin who
- * joined the card to another one at this moment. Only a query that begins after that can see the join.
+ * Looks again when a query with isCard() and a lock finds nothing. It may have waited for an admin who joined the card
+ * to another one at this moment. Only a query that begins after that can see the join. The other one can go to a third
+ * one just then, so it looks three times.
  */
 export const againIfJoined = async (
   find: () => Promise<CardRow | undefined>,
-): Promise<CardRow | undefined> => (await find()) ?? (await find());
+): Promise<CardRow | undefined> => (await find()) ?? (await find()) ?? (await find());
 
 /** The same for a box. */
 export async function findBox(

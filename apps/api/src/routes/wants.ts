@@ -105,7 +105,8 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
         description:
           'Name cardId, or type the card: it does not have to be in the catalog. With a price it is a price ' +
           'alert. You learn once of each item that fits, when it is published or gets cheap enough. ' +
-          'What fits already is in "offered", and is no news. other_player: the catalog has another player ' +
+          'What fits already is in "offered", and is no news. A card that was joined to another one is saved as ' +
+          'the other one, also when you type its old name. other_player: the catalog has another player ' +
           'under this number. Show the player in details and ask, then send that cardId, or correct the ' +
           `number. too_many_wants: there can be ${businessConfig.wants.perPerson}, so take one away first. A ` +
           '400 for /grader is only_for_a_slab or required, for /grade not_a_grade, and for /card/year ' +

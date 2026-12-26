@@ -539,9 +539,15 @@ describe('the conversation of a reported message', () => {
       messages: [{ number: 1 }],
       isMore: false,
     });
+    // As far as the database can count.
+    expect((await read('?before=2147483647')).messages).toHaveLength(2);
+    for (const before of ['0', '2147483648', '99999999999999999999']) {
+      const refused = await get(`/${id}/conversation?before=${before}`);
+      expect(codeOf(refused)).toBe('400 invalid_request');
+    }
     const isRead = and(eq(auditLog.action, 'thread.read'), eq(auditLog.entityId, threadId));
     expect(await api.db.select().from(auditLog).where(isRead)).toMatchObject(
-      Array.from({ length: 3 }, () => ({ actorId: admin.id, after: { reportId: id } })),
+      Array.from({ length: 4 }, () => ({ actorId: admin.id, after: { reportId: id } })),
     );
     // A second report about the same message lets them see up to there.
     expect(await report(owner, { messageId: first })).toBeDefined();

@@ -184,7 +184,7 @@ A buyer reports a card, and the seller has 3 days to answer. When the two do not
 
 - **"It never came":** open `trackingUrl`, the public page of the carrier. Compare the town and the day with `sentTo`. Delivered there speaks for the seller, no scan at all for the buyer. The seller can have mistyped the number, and can still correct it in the app: give them a day to look. `shipments` keeps each number, and `replacedAt` says when it was corrected. A new number that only came after the dispute was opened needs a closer look.
 - **What came back is wrong** (`answer` is `contest` after a return): `refund` or `complete`. A second return is not possible.
-- **The reason is `check`:** the 48 hours are over, and one of the two is suspended or we have taken the item down. See `status` of `buyer` and `seller`, and the notices of the seller in `GET /v1/admin/users/<handle>`. The buyer has not complained, perhaps because they do not know. Decide who should have the money. Both sides only read that we look at it, so do not write more in the note.
+- **The reason is `check`:** the 48 hours are over, and one of the two is suspended or we have taken the item down. See `status` of `buyer` and `seller`, and `itemRemovedAt` of the sale. `GET /v1/admin/items/<itemId>` then says why. The buyer has not complained, perhaps because they do not know. Decide who should have the money. Both sides only read that we look at it, so do not write more in the note.
 - **`address_required`:** the seller has no address for a return. Ask them to add one, or choose another decision.
 - **`own_deal`:** another admin has to do it. That is why there are two ("Accounts" below).
 
@@ -307,7 +307,7 @@ People report items, messages, persons and ratings, and our own check adds two k
 An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. `GET /v1/admin/overview` says it at any time, with the disputes and the sellers who need us.
 
 1. `GET /v1/admin/reports`: one line for each reported thing, the oldest first. `isYours` means that another admin has to do it.
-2. `GET /v1/admin/reports/<reportId>`: what each person wrote and saw, how often they were right before (`decided` and `upheld`), and the thing as it is now. It is written down who looked.
+2. `GET /v1/admin/reports/<reportId>`: what each person wrote and saw, how often they were right before (`decided` and `upheld`), and the thing as it is now. It is written down who looked. An item that its seller has made private says nothing any more: what people saw is in `listing`.
 3. `GET /v1/admin/reports/<reportId>/conversation`: only for a message, and only when the message alone is not enough. It ends with the last open report. This is written down too.
 4. `POST /v1/admin/reports/<reportId>/decision` with the ids of the reports that you have read:
 
@@ -324,7 +324,7 @@ An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how mu
 
 All but `none` need a reason and a note, which the person reads. **Never write that somebody has reported them, or who.** With a message, do not name the conversation: the other side would be the only one it could be. The reporter hears nothing. Several reports of one seller are often one rival.
 
-- **After an item is taken down** nobody finds it, and its open offers are closed. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. **A sale that runs goes on.** Once the card is delivered, the seller is not paid: the case comes to "Disputes" with the reason `check`. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
+- **After an item is taken down** nobody finds it, and its open offers are closed. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. Admins see it as it was when it was taken down, and not what the seller has changed since. **A sale that runs goes on.** Once the card is delivered, the seller is not paid: the case comes to "Disputes" with the reason `check`. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
 - **Without a report:** `POST /v1/admin/items/<itemId>/removal` and `POST /v1/admin/ratings/<ratingId>/removal`, with `{"reason": "...", "note": "..."}`. Take a rating down for an insult or personal data, never because it is bad.
 - **Answers:** each notice can be answered once, also by someone who is suspended. `GET /v1/admin/notices?status=answered` lists what waits. `POST /v1/admin/notices/<id>/decision` with `{"decision": "keep", "note": "..."}` or `withdraw`. Withdrawing undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. It also works before anyone has answered.
 - **`same_cert`:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both (`otherItemId` in `listing`).

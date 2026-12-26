@@ -289,6 +289,10 @@ describe('joining two cards', () => {
       anotherPlayer: await addWant(bidder.id, { ...old, player: 'Annika Sorenstam' }),
     };
 
+    // Publishing it has sent one already.
+    const told = async () =>
+      (await jobsOf('listings.changed')).filter((ids) => ids.includes(itemId)).length;
+    const toldBefore = await told();
     const joined = await join(cardId, into.cardId);
     expect([codeOf(joined), joined.headers['cache-control']]).toEqual(['200', 'no-store']);
     expect(joined.json()).toMatchObject({
@@ -340,6 +344,7 @@ describe('joining two cards', () => {
     });
     const moves = entry?.before?.['itemIds'] as string[] | undefined;
     expect(moves?.toSorted()).toEqual([itemId, hidden].toSorted());
+    expect(await told()).toBe(toldBefore + 1);
     expect(await jobsOf('listings.changed')).toContainEqual([itemId]);
     const entries = JSON.stringify(await api.db.select().from(auditLog));
     for (const id of Object.values(wants)) expect(entries).not.toContain(id);

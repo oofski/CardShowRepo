@@ -1,7 +1,20 @@
-import { type Database, items, ratings, reports, sales, sellerAccounts, users } from '@app/db';
+import {
+  auditLog,
+  cards,
+  type Database,
+  items,
+  notices,
+  ratings,
+  reports,
+  sales,
+  sealedProducts,
+  sellerAccounts,
+  users,
+} from '@app/db';
 import {
   cleanCertNumber,
   DEAL_SIDES,
+  type Grader,
   GRADERS,
   PHOTO_KINDS,
   REPORT_REASONS,
@@ -11,11 +24,13 @@ import {
 import { and, asc, desc, eq, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
+import { describeBox, describeCard } from './catalog.ts';
 import type { ViewDependencies } from './deal-views.ts';
-import { describeItems } from './deals.ts';
+import { describeItems, loadTitle } from './deals.ts';
 import { cardSchema, centsSchema, sealedProductSchema } from './fields.ts';
 import { type ItemView, ITEM_FLAGS, loadItem, noSuchItem, withPhotos } from './items.ts';
 import { adminPerson, adminPersonSchema, findListedItem, noSuchRating } from './moderation.ts';
+import { isRemovalNotice } from './notices.ts';
 import { CERT_CHECKS, type PhotoView } from './photos.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
@@ -48,7 +63,9 @@ export const adminItemSchema = z
       })
       .nullable(),
     serial: z.string().nullable(),
-    priceCents: centsSchema.nullable().describe('null = "Ask me", or a teaser'),
+    priceCents: centsSchema
+      .nullable()
+      .describe('Only with visibility next_show and live. null there = "Ask me"'),
     currency: z.literal('USD'),
     ships: z.boolean(),
     visibility: z.enum(VISIBILITIES),
@@ -89,6 +106,7 @@ export async function loadAdminItem(
   const loaded = await loadItem(db, itemId, false);
   const [item] = await withPhotos(db, storage, [loaded], onUnavailable);
   if (item === undefined) throw noSuchItem();
+  const seen = await readSeen(db, item);
   const [owner] = await db.select(adminPerson).from(users).where(eq(users.id, listed.personId));
   if (owner === undefined) throw new Error('An item without an owner');
   const [sale] = await db
@@ -100,25 +118,92 @@ export async function loadAdminItem(
   const isAboutIt = and(eq(reports.subject, 'item'), eq(reports.subjectId, itemId));
   return {
     ...item,
-    title: (await describeItems(db, [itemId])).get(itemId)?.title ?? null,
+    ...seen,
     owner,
-    priceCents: item.visibility === 'teaser' ? null : item.priceCents,
+    priceCents: ['next_show', 'live'].includes(item.visibility) ? item.priceCents : null,
     // Another item with this number can be a private one, and then nobody is told (D34).
-    flags: item.flags.filter((flag) => flag !== 'duplicate_cert'),
+    flags: seen.flags.filter((flag) => flag !== 'duplicate_cert'),
     // Without the original, which shows what is around the slab, such as a home.
-    photos: item.photos.flatMap(({ id, kind, links, certCheck }) =>
+    photos: seen.photos.flatMap(({ id, kind, links, certCheck }) =>
       links === null ? [] : { id, kind, large: links.large, thumbnail: links.thumbnail, certCheck },
     ),
-    sameCert: await findSameCerts(db, item),
+    sameCert: await findSameCerts(db, itemId, seen),
     saleId: sale?.id ?? null,
     earlierReports: await db.$count(reports, isAboutIt),
   };
 }
 
+type Item = ItemView & { photos: PhotoView[] };
+type Seen = Pick<Item, 'card' | 'sealedProduct' | 'serial' | 'flags' | 'photos'> & {
+  title: string | null;
+  slab: Pick<NonNullable<Item['slab']>, 'grader' | 'certNumber' | 'grade'> | null;
+};
+const NOTHING: Seen = {
+  title: null,
+  card: null,
+  sealedProduct: null,
+  slab: null,
+  serial: null,
+  flags: [],
+  photos: [],
+};
+
+/** What everyone sees of an item, or saw when it was taken down. Nobody has seen what its seller does in private. */
+async function readSeen(db: Reader, item: Item): Promise<Seen> {
+  if (item.visibility !== 'private') {
+    return { ...item, title: (await loadTitle(db, item.id)) ?? null };
+  }
+  const down = await findTakenDown(db, item.id);
+  if (down === undefined || down.visibility === 'private') return NOTHING;
+  const { title, card, sealedProduct, serial, grader, certNumber, grade } = down;
+  const isAsThen = (text: string) => title?.startsWith(text) === true;
+  const seen = {
+    title,
+    // Its seller can have corrected the text since, when nobody else has this card.
+    card: card !== null && isAsThen(describeCard(card)) ? card : null,
+    sealedProduct:
+      sealedProduct !== null && isAsThen(describeBox(sealedProduct)) ? sealedProduct : null,
+    serial,
+    slab: grader === null ? null : { grader, certNumber, grade },
+  };
+  const photos = item.photos.filter(({ createdAt }) => createdAt <= down.at);
+  const isSameSlab =
+    grader === item.grader && certNumber === item.certNumber && grade === item.grade;
+  if (isSameSlab) return { ...seen, photos, flags: item.flags };
+  // The checks are about the slab that it is now.
+  return { ...seen, photos: photos.map((photo) => ({ ...photo, certCheck: null })), flags: [] };
+}
+
+/** What an item was when it was taken down. Its owner can have made another card of it since. */
+async function findTakenDown(db: Reader, itemId: string) {
+  const { entity, entityId, action, before, after, createdAt } = auditLog;
+  const [found] = await db
+    .select({
+      at: createdAt,
+      visibility: sql<string>`${before} ->> 'visibility'`,
+      title: notices.about,
+      card: cards,
+      sealedProduct: sealedProducts,
+      serial: sql<string | null>`${after} ->> 'serial'`,
+      grader: sql<Grader | null>`${after} ->> 'grader'`,
+      certNumber: sql<string | null>`${after} ->> 'certNumber'`,
+      grade: sql<string | null>`${after} ->> 'grade'`,
+    })
+    .from(auditLog)
+    .innerJoin(notices, and(eq(notices.itemId, entityId), isRemovalNotice))
+    .leftJoin(cards, sql`${cards.id} = (${after} ->> 'cardId')::uuid`)
+    .leftJoin(sealedProducts, sql`${sealedProducts.id} = (${after} ->> 'sealedProductId')::uuid`)
+    .where(and(eq(entity, 'item'), eq(entityId, itemId), eq(action, 'item.removed')))
+    .orderBy(desc(createdAt))
+    .limit(1);
+  return found;
+}
+
 /** Published items with the number of this one, or with one that was read in its photos: a copied photo has it. */
 async function findSameCerts(
   db: Reader,
-  { id, slab, photos }: ItemView & { photos: PhotoView[] },
+  id: string,
+  { slab, photos }: Pick<Seen, 'slab' | 'photos'>,
 ): Promise<z.input<typeof sameCertsSchema>> {
   const seen = photos.flatMap(({ checks }) => checks?.numbers ?? []);
   const slabs = [

@@ -53,7 +53,7 @@ export const adminNoticeSchema = z
     isYours: z
       .boolean()
       .describe(
-        'You are a part of this case. Then note and answer are null, and you cannot decide',
+        'You are a part of this case. Then note, answer and the note of the outcome are null, and you cannot decide',
       ),
   })
   .meta({ id: 'AdminNotice' });
@@ -91,7 +91,7 @@ async function readNotices(
       sentBy,
       note: isYours ? null : note,
       answer: isYours ? null : answer,
-      outcome: outcome && { ...outcome, by },
+      outcome: outcome && { ...outcome, note: isYours ? null : outcome.note, by },
       isYours,
     };
   });

@@ -86,7 +86,7 @@ export const noticeRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           'outcome. The same text again changes nothing. A 409 is already_answered, or notice_over: we have ' +
           'taken it back. Load the notices again after either.',
         tags,
-        params: z.object({ noticeId: z.uuid() }),
+        params: z.object({ noticeId: z.uuid().toLowerCase() }),
         body: z.strictObject({ text: textSchema(businessConfig.moderation.answerLength) }),
         response: { 200: noticeSchema, 404: errorBodySchema, 409: errorBodySchema },
       },

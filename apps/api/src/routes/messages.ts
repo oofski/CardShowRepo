@@ -60,7 +60,7 @@ const draft = {
     .optional()
     .describe('An id of your own. The same one again adds nothing, and answers 200'),
 };
-const MAX_NUMBER = 2_147_483_647; // what the database can compare
+export const MAX_NUMBER = 2_147_483_647; // what the database can compare
 const number = z.coerce.number().int().min(0).max(MAX_NUMBER).optional();
 const limitOf = (usual: number) => z.coerce.number().int().min(1).max(100).default(usual);
 

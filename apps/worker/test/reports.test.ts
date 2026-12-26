@@ -173,6 +173,11 @@ describe('a photo with the number of another slab', () => {
       { grader: 'PSA', certNumber: '123456789', read: { grader: null, number: '0123456789' } },
       { grader: 'BGS', certNumber: '0012345678', read: { grader: null, number: '12345678' } },
       { grader: 'CGC', certNumber: '4012345678', read: { grader: 'CGC', number: '4012345678' } },
+      { grader: 'TAG', certNumber: 'Y1267951', read: { grader: null, number: 'Y1267951' } },
+      { grader: 'SGC', certNumber: '1234567', read: { grader: null, number: '1234567' } },
+      // We store the last three digits behind a hyphen, whether the code has one or not.
+      { grader: 'SGC', certNumber: '1234567-890', read: { grader: null, number: '1234567-890' } },
+      { grader: 'SGC', certNumber: '2234567-890', read: { grader: null, number: '2234567890' } },
     ] as const;
     const stolen = [];
     for (const [index, { grader, certNumber, read }] of slabs.entries()) {

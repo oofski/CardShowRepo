@@ -162,12 +162,17 @@ export async function removeItem(
     entity: 'item',
     entityId: itemId,
     before: { visibility: item.visibility },
-    // The number too: nobody can publish this slab again, whatever they write into the item later.
+    // What it was too, whatever its owner writes into it later: nobody can publish this slab again, and an admin
+    // still sees what everyone saw.
     after: {
       visibility: 'private',
       reason: words.reason,
+      cardId: item.cardId,
+      sealedProductId: item.sealedProductId,
       grader: item.grader,
       certNumber: item.certNumber,
+      grade: item.grade,
+      serial: item.serial,
     },
   });
   const about = await loadTitle(tx, itemId);

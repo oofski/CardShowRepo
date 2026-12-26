@@ -54,8 +54,9 @@ async function findSameCerts(db: Database): Promise<void> {
  * A photo shows the number of a slab that someone else sells: it is probably their photo. Pictures are not compared,
  * because two honest copies of one card look as alike as a copy of a photo.
  *
- * A bare number is stored as the code has it. The graders print some with zeros in front, see cleanCertNumber(). So
- * each number is tried in every form, one to a row: with a list in the join, 100,000 listings took too long.
+ * A bare number is stored as the code has it. The graders print some with zeros in front, and SGC without the hyphen
+ * that we store, see cleanCertNumber(). So each number is tried in every form, one to a row: with a list in the join,
+ * 100,000 listings took too long.
  */
 async function findPhotosOfOthers(db: Database): Promise<void> {
   await db.execute(sql`with ${shown}, seen as (
@@ -67,7 +68,8 @@ async function findPhotosOfOthers(db: Database): Promise<void> {
       cross join lateral ltrim(found.number, '0') as short
       cross join lateral unnest(array[found.number, short,
         lpad(short, greatest(length(short), 8), '0'),
-        lpad(found.number, greatest(length(found.number), 10), '0')]) as form)
+        lpad(found.number, greatest(length(found.number), 10), '0'),
+        regexp_replace(found.number, '^(\\d{7})(\\d{3})$', '\\1-\\2')]) as form)
     insert into app.reports (subject, subject_id, reported_user_id, reason, listing)
     select distinct on (mine.id) 'item', mine.id, mine.owner_id, 'photo_of_other',
       jsonb_build_object('otherItemId', other.id)

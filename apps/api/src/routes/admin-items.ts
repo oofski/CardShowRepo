@@ -26,7 +26,7 @@ import type { PhotoRouteOptions } from './photos.ts';
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
-const params = z.object({ itemId: z.uuid() });
+const params = z.object({ itemId: z.uuid().toLowerCase() });
 const OWN_CASE =
   'own_case: it is yours, or you work with the seller, bought it or have reported it, so another admin has to ' +
   'do it';
@@ -59,8 +59,11 @@ export const adminItemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       schema: {
         summary: 'Look at an item',
         description:
-          'Also one that was public once and is private, sold or taken down now. One that never was is 404. A ' +
-          `409 is ${OWN_CASE}.`,
+          'Also one that was public once and is private, sold or taken down now. One that never was is 404. When ' +
+          'its seller has made it private, all that it is stays private too: title, card, sealedProduct, slab, ' +
+          'serial and price are null, and photos, flags and sameCert are empty. What people saw is in the ' +
+          '"listing" of each report. One that we have taken down shows what it was at that moment, whatever the ' +
+          `seller has changed since. A 409 is ${OWN_CASE}.`,
         tags,
         params,
         response: { 200: adminItemSchema, 404: errorBodySchema, 409: errorBodySchema },
@@ -144,7 +147,7 @@ export const adminItemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'already, nothing changes and the answer is 200. A 409 is own_case: you are on one of the two sides of ' +
           'the sale or have reported it, so another admin has to do it.',
         tags,
-        params: z.object({ ratingId: z.uuid() }),
+        params: z.object({ ratingId: z.uuid().toLowerCase() }),
         body: z.strictObject(wordsSchema),
         response: {
           200: adminRatingSchema,

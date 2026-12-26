@@ -112,10 +112,10 @@ export const safetyRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
         tags: ['Reports'],
         body: z
           .strictObject({
-            itemId: z.uuid().optional(),
-            messageId: z.uuid().optional(),
+            itemId: z.uuid().toLowerCase().optional(),
+            messageId: z.uuid().toLowerCase().optional(),
             handle: handleSchema.optional(),
-            ratingId: z.uuid().optional(),
+            ratingId: z.uuid().toLowerCase().optional(),
             reason: z.enum(REPORT_REASONS),
             note: textSchema(businessConfig.messages.reportNoteLength)
               .optional()

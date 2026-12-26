@@ -62,6 +62,10 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
       config: anyone,
       schema: {
         summary: 'Show a card',
+        description:
+          'When a card was joined to another one that is the same, its id gives the other one. The id in the ' +
+          'answer is then not the one that you have sent: use that of the answer from there on, also in other ' +
+          'requests.',
         tags,
         params: z.object({ cardId: z.uuid() }),
         response: {
