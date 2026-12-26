@@ -10,10 +10,11 @@ import {
   type SaleRow,
   sales,
   shipments,
+  tell,
   type Transaction,
   writeAudit,
 } from '@app/db';
-import type { DealSide, SaleChange } from '@app/domain';
+import { DEAL_SIDES, dealNews, type DealSide, type SaleChange } from '@app/domain';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 
@@ -102,7 +103,7 @@ export async function moveDeal(
   }
 }
 
-/** Changes a dispute without ending it. It then waits for someone else, for this long. */
+/** Changes a dispute without ending it. It then waits for someone else, for this long, and they learn of it. */
 export async function moveDispute(
   tx: Transaction,
   deal: DisputedDeal,
@@ -115,6 +116,8 @@ export async function moveDispute(
     .update(sales)
     .set({ dueAt: sql`now() + make_interval(mins => ${minutes})` })
     .where(eq(sales.id, deal.sale.id));
+  const about = { kind: 'dispute', groupId: deal.sale.id, refId: deal.sale.id } as const;
+  await tell(tx, dealNews({ ...about, by: actorId }, DEAL_SIDES, deal.sale));
 }
 
 export async function closeDispute(

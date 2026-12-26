@@ -163,12 +163,15 @@ export {
 } from './table-numbers.ts';
 export {
   addressNews,
+  dealNews,
+  HOLD_NEWS,
   type News,
   NEWS,
   NEWS_KINDS,
   NEWS_TARGETS,
   type NewsKind,
   type NewsRow,
+  newsSide,
   newsTarget,
   type NewsTarget,
   SALE_NEWS,

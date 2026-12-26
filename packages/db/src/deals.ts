@@ -1,7 +1,16 @@
-import type { ExpiredBecause, OfferEvent, OfferState, SaleState } from '@app/domain';
+import {
+  dealNews,
+  type ExpiredBecause,
+  HOLD_NEWS,
+  type News,
+  type OfferEvent,
+  type OfferState,
+  type SaleState,
+} from '@app/domain';
 import { and, asc, eq, inArray, isNull, lte, type SQL, sql } from 'drizzle-orm';
 
 import { writeAudit } from './audit.ts';
+import { tell } from './news.ts';
 import type { Transaction } from './pool.ts';
 import { items, offers, reservations } from './schema/index.ts';
 
@@ -107,6 +116,10 @@ async function settle(tx: Transaction, itemIds: string[]): Promise<boolean> {
       after: { saleState: 'available', reservationId: hold.id, reason: 'expired' },
     })),
   );
+  await tellOfHolds(
+    tx,
+    ended.map((hold) => hold.id),
+  );
   return true;
 }
 
@@ -133,7 +146,7 @@ export async function endOffers(
     .update(offers)
     .set(end)
     .where(and(eq(offers.status, 'open'), where))
-    .returning({ id: offers.id });
+    .returning();
   await writeAudit(
     tx,
     ended.map(({ id }) => ({
@@ -145,7 +158,28 @@ export async function endOffers(
       after: { ...end },
     })),
   );
+  // Other locks can follow after this. That is safe: whoever writes news about this item has to hold it first.
+  await tell(
+    tx,
+    ended.flatMap((offer) => newsOfEnd(offer, actorId)),
+  );
   return ended.map(({ id }) => id);
+}
+
+/** None of one that was taken back, or countered: the counteroffer is news itself. */
+function newsOfEnd(offer: typeof offers.$inferSelect, by: string | null): News[] {
+  const about = { groupId: offer.itemId, refId: offer.id, by };
+  switch (offer.status) {
+    case 'accepted':
+    case 'declined':
+      return dealNews({ kind: `offer_${offer.status}`, ...about }, [offer.madeBy], offer);
+    case 'expired':
+      return dealNews({ kind: 'offer_ended', ...about }, ['buyer'], offer);
+    case 'countered':
+    case 'withdrawn':
+    case 'open':
+      return [];
+  }
 }
 
 /**
@@ -169,5 +203,23 @@ export async function endHold(
     .set({ releasedAt: sql`now()`, releaseReason: reasonFor(hold) })
     .where(eq(reservations.id, hold.id))
     .returning();
+  // One without a time belongs to an online sale.
+  if (hold.expiresAt !== null) await tellOfHolds(tx, [hold.id]);
   return ended;
+}
+
+async function tellOfHolds(tx: Transaction, holdIds: string[]): Promise<void> {
+  const ended = await tx
+    .select({ hold: reservations, sellerId: items.sellerId })
+    .from(reservations)
+    .innerJoin(items, eq(items.id, reservations.itemId))
+    .where(inArray(reservations.id, holdIds));
+  await tell(
+    tx,
+    ended.flatMap(({ hold: { itemId, offerId, buyerId, releaseReason }, sellerId }) => {
+      const about = { kind: 'hold_ended', groupId: itemId, refId: offerId, by: null } as const;
+      const sides = releaseReason === null ? [] : HOLD_NEWS[releaseReason];
+      return dealNews(about, sides, { sellerId, buyerId });
+    }),
+  );
 }

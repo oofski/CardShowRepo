@@ -1,5 +1,5 @@
 import type { SellerRole } from './access.ts';
-import type { DealSide } from './offers.ts';
+import type { DealSide, ReleaseReason } from './offers.ts';
 import type { SaleChange } from './sales.ts';
 
 export const NEWS_KINDS = [
@@ -171,6 +171,19 @@ export const SALE_NEWS: Readonly<
   transferred: null,
 };
 
+/**
+ * Whom the end of a hold at a booth is news for. Whoever has ended it knows, and so does whoever has bought the
+ * item. The hold of an online sale is part of the sale, which tells it.
+ */
+export const HOLD_NEWS: Readonly<Record<ReleaseReason, readonly DealSide[]>> = {
+  expired: ['buyer', 'seller'],
+  cancelled_by_buyer: ['seller'],
+  cancelled_by_seller: ['buyer'],
+  sold_to_other: ['buyer'],
+  sold: [],
+  payment_failed: [],
+};
+
 export type News = {
   kind: NewsKind;
   /** Unread news of one kind about one thing is one row. The writer has locked it, or only one job writes. */
@@ -191,6 +204,27 @@ export type News = {
       evenOwn?: boolean;
     }
 );
+
+/** News for these sides of a deal. addressNews() leaves out the one that has done it. */
+export const dealNews = (
+  about: Pick<News, 'kind' | 'groupId' | 'refId' | 'by'>,
+  sides: readonly DealSide[],
+  /** Of a sale at a booth nobody has to know the buyer. */
+  { sellerId, buyerId }: { sellerId: string; buyerId: string | null },
+): News[] =>
+  sides.flatMap((side): News[] => {
+    if (side === 'seller') return [{ ...about, to: 'seller', sellerId, butNot: buyerId }];
+    return buyerId === null ? [] : [{ ...about, to: 'person', userId: buyerId }];
+  });
+
+/**
+ * On which side of a deal someone reads news, or null when it is about no deal. Whoever works for a seller is
+ * told for the seller.
+ */
+export function newsSide(kind: NewsKind, sellerId: string | null): DealSide | null {
+  if (sellerId !== null) return 'seller';
+  return ['offer', 'sale', 'thread', 'bids'].includes(NEWS[kind].opens) ? 'buyer' : null;
+}
 
 export interface NewsRow {
   userId: string;

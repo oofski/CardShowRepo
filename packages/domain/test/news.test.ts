@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   addressNews,
+  DEAL_SIDES,
+  dealNews,
+  HOLD_NEWS,
   type News,
   NEWS,
   NEWS_KINDS,
+  newsSide,
   newsTarget,
+  RELEASE_REASONS,
   SALE_CHANGES,
   SALE_NEWS,
 } from '../src/index.ts';
@@ -67,6 +72,57 @@ describe('who is told', () => {
       ['b', 'y', '1', 1],
     ]);
     expect(rows[0]).toMatchObject({ kind: 'message_received', sellerId: null });
+  });
+});
+
+describe('news for the sides of a deal', () => {
+  const deal = { sellerId: 'shop', buyerId: 'the buyer' };
+
+  it('is for the buyer, for the seller, or for both without the one who has done it', () => {
+    const readersOf = (by: string | null, sides = DEAL_SIDES as readonly ('buyer' | 'seller')[]) =>
+      readers(...dealNews({ ...about, by }, sides, deal)).toSorted();
+    expect(readersOf(null)).toEqual(['owner', 'staff', 'the buyer']);
+    expect(readersOf('staff')).toEqual(['the buyer']);
+    expect(readersOf('the buyer')).toEqual(['owner', 'staff']);
+    expect(readersOf(null, ['buyer'])).toEqual(['the buyer']);
+    expect(readersOf('the buyer', ['buyer'])).toEqual([]);
+  });
+
+  it('is only for the seller when nobody knows who has bought it', () => {
+    expect(readers(...dealNews(about, DEAL_SIDES, { ...deal, buyerId: null }))).toEqual([
+      'owner',
+      'staff',
+    ]);
+  });
+
+  it('says for whom someone is told', () => {
+    expect([newsSide('sale_paid', 'shop'), newsSide('sale_paid', null)]).toEqual([
+      'seller',
+      'buyer',
+    ]);
+    const aboutNoDeal = NEWS_KINDS.filter((kind) => newsSide(kind, null) === null);
+    expect(aboutNoDeal.toSorted()).toEqual([
+      'bid_received',
+      'booth_changed',
+      'item_cheaper',
+      'notice',
+      'seller_listed',
+      'show_changed',
+      'staff_invited',
+      'want_offered',
+    ]);
+  });
+
+  it('of a hold is for whoever has not ended it, and never for whoever has bought the item', () => {
+    const told = RELEASE_REASONS.map((reason) => [reason, HOLD_NEWS[reason].join()]);
+    expect(Object.fromEntries(told)).toEqual({
+      expired: 'buyer,seller',
+      cancelled_by_buyer: 'seller',
+      cancelled_by_seller: 'buyer',
+      sold_to_other: 'buyer',
+      sold: '',
+      payment_failed: '', // of an online sale, which tells it
+    });
   });
 });
 

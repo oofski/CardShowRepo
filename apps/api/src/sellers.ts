@@ -6,6 +6,7 @@ import {
   sellerAccounts,
   sellerInvites,
   sellerMembers,
+  tell,
   type Transaction,
   users,
   writeAudit,
@@ -13,7 +14,7 @@ import {
 import type { GRANTED_PLANS } from '@app/domain';
 import { type PaymentDependencies, syncPayouts, updatePlan } from '@app/payments';
 import { ProviderRefusedError } from '@app/providers';
-import { and, asc, eq, gt, inArray, isNull, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
 
 import { findByHandle } from './accounts.ts';
 import { HttpError } from './errors.ts';
@@ -240,6 +241,16 @@ export async function inviteStaff(
     entityId: sellerId,
     after: { inviteId: invite.id },
   });
+  // The answer says nothing about it: the seller does not learn whether this address has an account.
+  const invited = await tx
+    .select({ userId: users.id })
+    .from(users)
+    .where(and(sql`lower(${users.email}) = ${email}`, isNotNull(users.emailConfirmedAt)));
+  const about = { kind: 'staff_invited', groupId: invite.id, refId: invite.id } as const;
+  await tell(
+    tx,
+    invited.map(({ userId }) => ({ ...about, by: actorId, to: 'person', userId }) as const),
+  );
   return invite;
 }
 

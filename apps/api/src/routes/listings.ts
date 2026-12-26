@@ -22,7 +22,7 @@ const links = { large: z.string(), thumbnail: z.string() };
 const slab = z.object({ grader: z.enum(GRADERS), grade: z.string().nullable() });
 
 // What stands here is public. AGENTS.md section 9 lists what never is.
-const listingSchema = z
+export const listingSchema = z
   .object({
     id: z.uuid(),
     visibility: z

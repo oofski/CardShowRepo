@@ -75,3 +75,4 @@ export {
   type QueueWorker,
   startQueueWorker,
 } from './queue.ts';
+export { mayHearOf, offeredItems, rememberMatches } from './wants.ts';
