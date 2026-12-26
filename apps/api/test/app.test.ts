@@ -7,11 +7,11 @@ import { setTimeout } from 'node:timers/promises';
 import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
 import {
-  createNoPayments,
   createStubPayoutProvider,
   createSupabaseAuth,
   createSupabaseStorage,
 } from '@app/providers';
+import { createFakePayments } from '@app/providers/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -30,7 +30,7 @@ const outside = {
   pool,
   auth: createSupabaseAuth({ url: 'http://127.0.0.1:1', publishableKey: '' }),
   payouts: createStubPayoutProvider(),
-  payments: createNoPayments(),
+  payments: createFakePayments().provider,
   storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   jobs: createJobSender(database, () => {}),
 };

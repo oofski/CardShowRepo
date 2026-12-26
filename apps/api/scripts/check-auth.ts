@@ -8,11 +8,11 @@ import { businessConfig, loadConfig } from '@app/config';
 import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
 import {
-  createNoPayments,
   createStubPayoutProvider,
   createSupabaseAuth,
   createSupabaseStorage,
 } from '@app/providers';
+import { createFakePayments } from '@app/providers/testing';
 import { z } from 'zod';
 
 import { buildApp } from '../src/app.ts';
@@ -82,7 +82,7 @@ const app = await buildApp({
   pool,
   auth,
   payouts: createStubPayoutProvider(),
-  payments: createNoPayments(),
+  payments: createFakePayments().provider,
   storage: createSupabaseStorage({ ...config.storage, maxBytes: 0 }), // not used here
   jobs: createJobSender(config.database, () => {}),
 });

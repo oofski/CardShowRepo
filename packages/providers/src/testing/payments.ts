@@ -20,6 +20,7 @@ import type {
   SellerAccountState,
   Transfer,
 } from '../payments.ts';
+import { STRIPE_EVENTS } from '../stripe-events.ts';
 
 /**
  * What a card does when it is charged. needsBuyer: the bank wants to ask the buyer, so it only works with
@@ -211,28 +212,8 @@ const MONTH = 30 * DAY;
 const US = 'us';
 const DISPUTED = 'disputed';
 
-/** The names of Stripe. We do not use other events, such as v1.customer.created. */
-const EVENTS: Record<string, ProviderEvent['about']> = {
-  'v1.payment_intent.processing': 'payment',
-  'v1.payment_intent.payment_failed': 'payment',
-  'v1.payment_intent.succeeded': 'payment',
-  'v1.payment_intent.canceled': 'payment',
-  'v1.refund.created': 'refund',
-  'v1.refund.updated': 'refund',
-  'v1.refund.failed': 'refund',
-  'v1.transfer.created': 'transfer',
-  'v1.transfer.reversed': 'transfer',
-  'v1.charge.dispute.created': 'chargeback',
-  'v1.charge.dispute.updated': 'chargeback',
-  'v1.charge.dispute.closed': 'chargeback',
-  'v2.core.account[configuration.recipient].capability_status_updated': 'seller_account',
-  'v2.core.account.closed': 'seller_account',
-  'v1.checkout.session.completed': 'subscription',
-  'v1.checkout.session.expired': 'subscription',
-  'v1.customer.subscription.created': 'subscription',
-  'v1.customer.subscription.updated': 'subscription',
-  'v1.customer.subscription.deleted': 'subscription',
-};
+/** The same list as for Stripe. It says nothing about others, such as v1.customer.created. */
+const EVENTS = new Map<string, ProviderEvent['about']>(Object.entries(STRIPE_EVENTS));
 
 function unavailable(message: string): ProviderUnavailableError {
   return new ProviderUnavailableError('The fake', new Error(message));
@@ -618,11 +599,17 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
       }),
     findRefund: (paymentRef) =>
       ask('findRefund', () => {
-        // Someone gave back a part by hand, and the rest still has to follow.
-        const { refundedCents = 0, amountCents = 0 } = payments.get(paymentRef) ?? {};
-        if (refundedCents > 0 && refundedCents < amountCents) return undefined;
-        const [refund] = newest(refunds, (one) => one.paymentRef === paymentRef);
-        return refund && viewRefund(refund);
+        // The same rule as toWholeRefund() for Stripe: a part that someone gave back by hand only counts
+        // together with the rest.
+        const all = newest(refunds, (one) => one.paymentRef === paymentRef);
+        const working = all.filter((refund) => refund.status !== 'failed');
+        const amountCents = payments.get(paymentRef)?.amountCents ?? 0;
+        const left = working.reduce((rest, refund) => rest - refund.amountCents, amountCents);
+        const found =
+          left > 0
+            ? all.find((refund) => refund.status === 'failed' && refund.amountCents >= left)
+            : (working.find((refund) => refund.status === 'pending') ?? working[0]);
+        return found && viewRefund(found);
       }),
     refund: ({ key, paymentRef }) =>
       ask('refund', () =>
@@ -736,7 +723,7 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
       const body = Buffer.from(rawBody).toString();
       if (signature !== signEvent(body).signature) throw new InvalidSignatureError();
       const { id, type, ref } = JSON.parse(body) as Omit<ProviderEvent, 'about'>; // signed by us
-      const about = EVENTS[type];
+      const about = EVENTS.get(type);
       return about === undefined ? null : { id, type, about, ref };
     },
     findProblems: () => ask('findProblems', () => [...fake.problems]),

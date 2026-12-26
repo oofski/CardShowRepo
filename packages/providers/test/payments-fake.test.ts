@@ -301,6 +301,16 @@ describe('refunds', () => {
     expect(paidByBuyer()).toBe(0);
     expect((await giveBack('b')).ref).toBe(ref);
     expect(await provider.findRefund(other.paymentRef)).toBeUndefined();
+    // Both parts count: the buyer has everything back only when both have arrived.
+    fake.finishRefund(byHand, 'failed');
+    expect(await provider.findRefund(paymentRef)).toEqual({
+      ref: byHand,
+      paymentRef,
+      status: 'failed',
+    });
+    const smallOne = fake.refundByHand(other.paymentRef, 1_000);
+    fake.finishRefund(smallOne, 'failed');
+    expect(await provider.findRefund(other.paymentRef)).toBeUndefined(); // nobody tried the whole yet
     const listed = await provider.listRefunds(new Date(Date.now() - HOUR));
     expect(listed.map((refund) => refund.ref)).toEqual([ref, byHand]);
     expect(() => fake.refundByHand(paymentRef)).toThrow('charge_already_refunded');
@@ -627,14 +637,14 @@ describe('events', () => {
     const { accountRef } = await addSeller();
     const refundRef = fake.refundByHand(paymentRef, 1_000);
     const transfer = { key: 'a', saleId, accountRef, chargeRef, amountCents: 5_000 };
-    const { ref: transferRef } = await provider.transfer(transfer);
+    await provider.transfer(transfer);
     const chargebackRef = fake.openChargeback(paymentRef);
     const checkout = await openCheckout();
     const subscriptionRef = await fake.payCheckout(checkout.checkoutRef);
 
     const events = fake.takeEvents();
     const read = readEvents(events);
-    // The first is about the customer, which we do not use.
+    // The first is about the customer. We do not use that one, or the one about our own transfer.
     expect(events[0]?.body.toString()).toContain(customerRef);
     expect(read[0]).toBeNull();
     const told = read.flatMap((event) => (event === null ? [] : [[event.about, event.ref]]));
@@ -643,7 +653,6 @@ describe('events', () => {
       ['seller_account', accountRef],
       ['refund', refundRef],
       ['refund', refundRef],
-      ['transfer', transferRef],
       ['chargeback', chargebackRef],
       ['payment', fake.payments().at(-1)?.ref],
       ['subscription', subscriptionRef],
@@ -681,7 +690,7 @@ describe('events', () => {
 
     const told = readEvents(fake.takeEvents());
     expect(told.map((event) => event && [event.type, event.about, event.ref])).toEqual([
-      ['v1.payment_intent.processing', 'payment', open.paymentRef],
+      null, // it is processing, which nobody has to know
       ['v1.payment_intent.payment_failed', 'payment', open.paymentRef],
       ['v1.payment_intent.canceled', 'payment', open.paymentRef],
       ['v1.transfer.reversed', 'transfer', transferRef],

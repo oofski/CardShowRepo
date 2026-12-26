@@ -4,7 +4,8 @@ import { Writable } from 'node:stream';
 import { businessConfig } from '@app/config';
 import { createJobSender, createPool, items, messages, threads, users } from '@app/db';
 import { createLogger } from '@app/observability';
-import { createNoPayments, createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
+import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
+import { createFakePayments } from '@app/providers/testing';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -736,7 +737,7 @@ describe('a text and a note', () => {
       pool,
       auth: createSupabaseAuth({ url: api.auth.url, publishableKey: 'test' }),
       payouts: createStubPayoutProvider(),
-      payments: createNoPayments(),
+      payments: createFakePayments().provider,
       storage: api.photoStorage,
       jobs,
     });

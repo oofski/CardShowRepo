@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { auditLog, items, offers, reservations, users } from '@app/db';
 import { sendTestJob } from '@app/db/testing';
 import { createLogger } from '@app/observability';
-import { createNoPayments, createSupabaseStorage } from '@app/providers';
+import { createSupabaseStorage } from '@app/providers';
+import { createFakePayments } from '@app/providers/testing';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
@@ -55,7 +56,7 @@ it('writes down what is over, and leaves the rest alone', async () => {
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: () => {},
     graders: [],
-    payments: createNoPayments(),
+    payments: createFakePayments().provider,
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   });
   await sendTestJob(database, 'deals.expire', {});

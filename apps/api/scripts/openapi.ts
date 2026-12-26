@@ -4,11 +4,11 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
 import {
-  createNoPayments,
   createStubPayoutProvider,
   createSupabaseAuth,
   createSupabaseStorage,
 } from '@app/providers';
+import { createFakePayments } from '@app/providers/testing';
 
 import { buildApp } from '../src/app.ts';
 import { renderOpenApi } from '../src/openapi.ts';
@@ -26,7 +26,7 @@ const app = await buildApp({
   pool,
   auth: createSupabaseAuth({ url: nowhere, publishableKey: '' }),
   payouts: createStubPayoutProvider(),
-  payments: createNoPayments(),
+  payments: createFakePayments().provider,
   storage: createSupabaseStorage({ url: nowhere, secretKey: '', maxBytes: 0 }),
   jobs: createJobSender(database, () => {}),
 });

@@ -1,0 +1,1128 @@
+{
+  "payment_intent": {
+    "amount": 1099,
+    "amount_capturable": 0,
+    "amount_details": {
+      "tip": {}
+    },
+    "amount_received": 0,
+    "application": null,
+    "application_fee_amount": null,
+    "automatic_payment_methods": {
+      "enabled": true
+    },
+    "canceled_at": 1234567890,
+    "cancellation_reason": null,
+    "capture_method": "automatic",
+    "client_secret": "pi_1PgafyB7WZ01zgkWSjxsAJo3_secret_Dm43xiq1k0ywrRRjDoi8y1gkM",
+    "confirmation_method": "automatic",
+    "created": 1234567890,
+    "currency": "usd",
+    "customer": null,
+    "description": null,
+    "id": "pi_1PgafyB7WZ01zgkWSjxsAJo3",
+    "last_payment_error": {
+      "type": "idempotency_error"
+    },
+    "latest_charge": null,
+    "livemode": false,
+    "metadata": {},
+    "next_action": {
+      "type": "type"
+    },
+    "object": "payment_intent",
+    "on_behalf_of": null,
+    "payment_method": null,
+    "payment_method_configuration_details": {
+      "id": "obj_123",
+      "parent": null
+    },
+    "payment_method_options": {},
+    "payment_method_types": ["card"],
+    "processing": {
+      "type": "card"
+    },
+    "receipt_email": null,
+    "review": null,
+    "setup_future_usage": null,
+    "shipping": {},
+    "statement_descriptor": null,
+    "statement_descriptor_suffix": null,
+    "status": "requires_payment_method",
+    "transfer_data": {
+      "destination": {
+        "id": "obj_123",
+        "object": "account"
+      }
+    },
+    "transfer_group": null,
+    "source": null,
+    "excluded_payment_method_types": null,
+    "customer_account": null,
+    "managed_payments": {
+      "enabled": true
+    },
+    "allowed_payment_method_types": null,
+    "payment_record": null
+  },
+  "charge": {
+    "amount": 100,
+    "amount_captured": 0,
+    "amount_refunded": 0,
+    "application": null,
+    "application_fee": null,
+    "application_fee_amount": null,
+    "balance_transaction": "txn_1PgaxNB7WZ01zgkWEV3TLf40",
+    "billing_details": {
+      "address": {
+        "city": null,
+        "country": null,
+        "line1": null,
+        "line2": null,
+        "postal_code": null,
+        "state": null
+      },
+      "email": null,
+      "name": "Jenny Rosen",
+      "phone": null,
+      "tax_id": null
+    },
+    "calculated_statement_descriptor": null,
+    "captured": false,
+    "created": 1234567890,
+    "currency": "usd",
+    "customer": null,
+    "description": "My First Test Charge (created for API docs)",
+    "disputed": false,
+    "failure_balance_transaction": null,
+    "failure_code": null,
+    "failure_message": null,
+    "fraud_details": {},
+    "id": "ch_1PgafuB7WZ01zgkWXYmPNZs8",
+    "livemode": false,
+    "metadata": {},
+    "object": "charge",
+    "on_behalf_of": null,
+    "outcome": {
+      "advice_code": null,
+      "network_advice_code": null,
+      "network_decline_code": null,
+      "network_status": null,
+      "reason": null,
+      "seller_message": null,
+      "type": "type"
+    },
+    "paid": true,
+    "payment_intent": null,
+    "payment_method": "card_1PgaftB7WZ01zgkWm3waTcFp",
+    "payment_method_details": {
+      "card": {
+        "amount_authorized": null,
+        "brand": "visa",
+        "checks": {
+          "address_line1_check": null,
+          "address_postal_code_check": null,
+          "cvc_check": "pass"
+        },
+        "country": "US",
+        "exp_month": 8,
+        "exp_year": 2030,
+        "extended_authorization": {
+          "status": "disabled"
+        },
+        "fingerprint": "AOB934RVNwzk6xtn",
+        "funding": "credit",
+        "incremental_authorization": {
+          "status": "unavailable"
+        },
+        "installments": {
+          "plan": {
+            "count": null,
+            "interval": null,
+            "type": "fixed_count"
+          }
+        },
+        "last4": "4242",
+        "mandate": null,
+        "multicapture": {
+          "status": "unavailable"
+        },
+        "network": "visa",
+        "network_token": {
+          "used": false
+        },
+        "overcapture": {
+          "maximum_amount_capturable": 100,
+          "status": "unavailable"
+        },
+        "three_d_secure": {
+          "authentication_flow": null,
+          "electronic_commerce_indicator": null,
+          "exemption_indicator": null,
+          "result": null,
+          "result_reason": null,
+          "transaction_id": null,
+          "version": null
+        },
+        "wallet": {
+          "dynamic_last4": null,
+          "type": "link"
+        },
+        "authorization_code": null,
+        "regulated_status": null,
+        "network_transaction_id": null,
+        "transaction_link_id": null,
+        "electronic_commerce_indicator": null
+      },
+      "type": "card"
+    },
+    "receipt_email": null,
+    "receipt_number": null,
+    "receipt_url": "https://sangeekp-15t6ai--dashboard-dev.dev.stripe.me/receipts/payment/CAcaFwoVYWNjdF8xUGdhZlRCN1daMDF6Z2tXKI_ei7UGMgZv2S_KfiY6LCJrxC7awazgQA9I88krZKw5uuCkZ5Nup2tomEtAbSpdfzjVZHO3ZYP5KFZP",
+    "refunded": false,
+    "refunds": {
+      "data": [],
+      "has_more": false,
+      "object": "list",
+      "url": "/v1/charges/ch_1PgafuB7WZ01zgkWXYmPNZs8/refunds"
+    },
+    "review": null,
+    "shipping": {},
+    "source_transfer": null,
+    "statement_descriptor": null,
+    "statement_descriptor_suffix": null,
+    "status": "succeeded",
+    "transfer_data": {
+      "amount": null,
+      "destination": {
+        "id": "obj_123",
+        "object": "account"
+      }
+    },
+    "transfer_group": null,
+    "source": {
+      "allow_redisplay": null,
+      "amount": null,
+      "client_secret": "client_secret",
+      "created": 1028554472,
+      "currency": null,
+      "flow": "flow",
+      "id": "obj_123",
+      "livemode": true,
+      "metadata": null,
+      "object": "source",
+      "owner": {
+        "address": {
+          "city": null,
+          "country": null,
+          "line1": null,
+          "line2": null,
+          "postal_code": null,
+          "state": null
+        },
+        "email": null,
+        "name": null,
+        "phone": null,
+        "verified_address": {
+          "city": null,
+          "country": null,
+          "line1": null,
+          "line2": null,
+          "postal_code": null,
+          "state": null
+        },
+        "verified_email": null,
+        "verified_name": null,
+        "verified_phone": null
+      },
+      "statement_descriptor": null,
+      "status": "status",
+      "type": "ach_credit_transfer",
+      "usage": null
+    }
+  },
+  "refund": {
+    "amount": 100,
+    "balance_transaction": null,
+    "charge": "ch_1PgafuB7WZ01zgkWXYmPNZs8",
+    "created": 1234567890,
+    "currency": "usd",
+    "destination_details": {
+      "card": {
+        "type": "reversal"
+      },
+      "type": "card"
+    },
+    "id": "re_1Pgc72B7WZ01zgkWqPvrRrPE",
+    "metadata": {},
+    "object": "refund",
+    "payment_intent": null,
+    "reason": null,
+    "receipt_number": null,
+    "source_transfer_reversal": null,
+    "status": "succeeded",
+    "transfer_reversal": null,
+    "customer": null,
+    "customer_account": null,
+    "payment_method": null,
+    "application": null
+  },
+  "transfer": {
+    "amount": 1100,
+    "amount_reversed": 0,
+    "balance_transaction": "txn_1PgaxNB7WZ01zgkWEV3TLf40",
+    "created": 1234567890,
+    "currency": "usd",
+    "description": null,
+    "destination": "acct_1PgafTB7WZ01zgkW",
+    "destination_payment": "py_QXhWZR8SdWquhf",
+    "id": "tr_1Pgc7BB7WZ01zgkWVJfE40RX",
+    "livemode": false,
+    "metadata": {},
+    "object": "transfer",
+    "reversals": {
+      "data": [],
+      "has_more": false,
+      "object": "list",
+      "url": "/v1/transfers/tr_1Pgc7BB7WZ01zgkWVJfE40RX/reversals"
+    },
+    "reversed": false,
+    "source_transaction": null,
+    "source_type": "card",
+    "transfer_group": null
+  },
+  "transfer_reversal": {
+    "amount": 1100,
+    "balance_transaction": null,
+    "created": 1234567890,
+    "currency": "usd",
+    "destination_payment_refund": null,
+    "id": "trr_1Pgc7BB7WZ01zgkWsU61ufNC",
+    "metadata": {},
+    "object": "transfer_reversal",
+    "source_refund": null,
+    "transfer": "tr_1Pgc7BB7WZ01zgkWVJfE40RX"
+  },
+  "dispute": {
+    "amount": 1000,
+    "balance_transactions": [],
+    "charge": "ch_1PgafuB7WZ01zgkWXYmPNZs8",
+    "created": 1234567890,
+    "currency": "usd",
+    "evidence": {
+      "access_activity_log": null,
+      "billing_address": null,
+      "cancellation_policy": null,
+      "cancellation_policy_disclosure": null,
+      "cancellation_rebuttal": null,
+      "customer_communication": null,
+      "customer_email_address": null,
+      "customer_name": null,
+      "customer_purchase_ip": null,
+      "customer_signature": null,
+      "duplicate_charge_documentation": null,
+      "duplicate_charge_explanation": null,
+      "duplicate_charge_id": null,
+      "product_description": null,
+      "receipt": null,
+      "refund_policy": null,
+      "refund_policy_disclosure": null,
+      "refund_refusal_explanation": null,
+      "service_date": null,
+      "service_documentation": null,
+      "shipping_address": null,
+      "shipping_carrier": null,
+      "shipping_date": null,
+      "shipping_documentation": null,
+      "shipping_tracking_number": null,
+      "uncategorized_file": null,
+      "uncategorized_text": null,
+      "enhanced_evidence": {},
+      "appeal": {}
+    },
+    "evidence_details": {
+      "due_by": 1723679999,
+      "has_evidence": false,
+      "past_due": false,
+      "submission_count": 0,
+      "enhanced_eligibility": {},
+      "submission_method": "not_submitted"
+    },
+    "id": "dp_1Pgc71B7WZ01zgkWMevJiAUx",
+    "is_charge_refundable": true,
+    "livemode": false,
+    "metadata": {},
+    "object": "dispute",
+    "payment_intent": null,
+    "payment_method_details": {
+      "card": {
+        "brand": "visa",
+        "case_type": "inquiry",
+        "network_reason_code": "10.4",
+        "network": "visa"
+      },
+      "type": "card"
+    },
+    "reason": "general",
+    "status": "warning_needs_response",
+    "enhanced_eligibility_types": ["visa_compelling_evidence_3"],
+    "intended_submission_method": null
+  },
+  "checkout.session": {
+    "after_expiration": {
+      "recovery": {
+        "allow_promotion_codes": true,
+        "enabled": true,
+        "expires_at": null,
+        "url": null
+      }
+    },
+    "allow_promotion_codes": null,
+    "amount_subtotal": null,
+    "amount_total": null,
+    "automatic_tax": {
+      "enabled": false,
+      "liability": {
+        "type": "account"
+      },
+      "status": null,
+      "provider": null
+    },
+    "billing_address_collection": null,
+    "cancel_url": "https://example.com/cancel",
+    "client_reference_id": null,
+    "client_secret": null,
+    "consent": {
+      "promotions": null,
+      "terms_of_service": null
+    },
+    "consent_collection": {
+      "payment_method_reuse_agreement": {
+        "position": "hidden"
+      },
+      "promotions": null,
+      "terms_of_service": null
+    },
+    "created": 1234567890,
+    "currency": null,
+    "custom_fields": [],
+    "custom_text": {
+      "after_submit": {
+        "message": "message"
+      },
+      "shipping_address": {
+        "message": "message"
+      },
+      "submit": {
+        "message": "message"
+      },
+      "terms_of_service_acceptance": {
+        "message": "message"
+      }
+    },
+    "customer": null,
+    "customer_creation": null,
+    "customer_details": {
+      "address": {
+        "city": null,
+        "country": null,
+        "line1": null,
+        "line2": null,
+        "postal_code": null,
+        "state": null
+      },
+      "email": "example@example.com",
+      "name": null,
+      "phone": null,
+      "tax_exempt": "none",
+      "tax_ids": null,
+      "business_name": null,
+      "individual_name": null
+    },
+    "customer_email": null,
+    "expires_at": 1234567890,
+    "id": "cs_test_a1YS1URlnyQCN5fUUduORoQ7Pw41PJqDWkIVQCpJPqkfIhd6tVY8XB1OLY",
+    "invoice": null,
+    "invoice_creation": {
+      "enabled": true,
+      "invoice_data": {
+        "account_tax_ids": null,
+        "custom_fields": null,
+        "description": null,
+        "footer": null,
+        "issuer": {
+          "type": "account"
+        },
+        "metadata": null,
+        "rendering_options": {
+          "amount_tax_display": null,
+          "template": null
+        }
+      }
+    },
+    "livemode": false,
+    "locale": null,
+    "metadata": {},
+    "mode": "payment",
+    "object": "checkout.session",
+    "payment_intent": "pi_1PgafyB7WZ01zgkWSjxsAJo3",
+    "payment_link": null,
+    "payment_method_collection": null,
+    "payment_method_configuration_details": {
+      "id": "obj_123",
+      "parent": null
+    },
+    "payment_method_options": {},
+    "payment_method_types": ["card"],
+    "payment_status": "unpaid",
+    "phone_number_collection": {
+      "enabled": false
+    },
+    "recovered_from": null,
+    "saved_payment_method_options": {
+      "allow_redisplay_filters": null,
+      "payment_method_remove": null,
+      "payment_method_save": null
+    },
+    "setup_intent": null,
+    "shipping_address_collection": {
+      "allowed_countries": ["SC"]
+    },
+    "shipping_cost": {
+      "amount_subtotal": 1555417355,
+      "amount_tax": 1424534716,
+      "amount_total": 1117121693,
+      "shipping_rate": null
+    },
+    "shipping_options": [],
+    "status": "open",
+    "submit_type": null,
+    "subscription": null,
+    "success_url": "https://example.com/success",
+    "total_details": {
+      "amount_discount": 406046392,
+      "amount_shipping": null,
+      "amount_tax": 1424534716
+    },
+    "ui_mode": null,
+    "url": "https://checkout.stripe.com/pay/c/cs_test_a1YS1URlnyQCN5fUUduORoQ7Pw41PJqDWkIVQCpJPqkfIhd6tVY8XB1OLY",
+    "adaptive_pricing": {
+      "enabled": true
+    },
+    "discounts": null,
+    "collected_information": {
+      "shipping_details": {
+        "address": {
+          "city": null,
+          "country": null,
+          "line1": null,
+          "line2": null,
+          "postal_code": null,
+          "state": null
+        },
+        "name": "name"
+      },
+      "business_name": null,
+      "individual_name": null
+    },
+    "permissions": {
+      "update_shipping_details": null
+    },
+    "wallet_options": {},
+    "origin_context": null,
+    "currency_conversion": {
+      "amount_subtotal": 1555417355,
+      "amount_total": 1117121693,
+      "fx_rate": "291452898",
+      "source_currency": "usd"
+    },
+    "customer_account": null,
+    "integration_identifier": null,
+    "managed_payments": {
+      "enabled": true
+    },
+    "allowed_payment_method_types": null
+  },
+  "subscription": {
+    "application": null,
+    "application_fee_percent": null,
+    "automatic_tax": {
+      "enabled": false,
+      "liability": {
+        "type": "account"
+      },
+      "disabled_reason": null
+    },
+    "billing_cycle_anchor": 1234567890,
+    "billing_cycle_anchor_config": {
+      "day_of_month": 1361669285,
+      "hour": null,
+      "minute": null,
+      "month": null,
+      "second": null
+    },
+    "cancel_at": 1234567890,
+    "canceled_at": 1234567890,
+    "cancellation_details": {
+      "comment": null,
+      "feedback": null,
+      "reason": null,
+      "feedback_option": null
+    },
+    "collection_method": "charge_automatically",
+    "created": 1234567890,
+    "currency": "usd",
+    "customer": "cus_QXg1o8vcGmoR32",
+    "days_until_due": null,
+    "default_payment_method": null,
+    "default_source": null,
+    "default_tax_rates": [],
+    "description": null,
+    "discounts": [],
+    "ended_at": 1234567890,
+    "id": "sub_1Pgc6rB7WZ01zgkWNy0Cn5nw",
+    "invoice_settings": {
+      "account_tax_ids": null,
+      "issuer": {
+        "type": "self"
+      },
+      "custom_fields": null,
+      "description": null,
+      "footer": null
+    },
+    "items": {
+      "data": [
+        {
+          "created": 1721954054,
+          "discounts": [],
+          "id": "si_QXhVnC2h0Jczwc",
+          "metadata": {},
+          "object": "subscription_item",
+          "price": {
+            "active": true,
+            "billing_scheme": "per_unit",
+            "created": 1721948530,
+            "currency": "usd",
+            "custom_unit_amount": {
+              "maximum": null,
+              "minimum": null,
+              "preset": null
+            },
+            "id": "price_1PgafmB7WZ01zgkW6dKueIc5",
+            "livemode": false,
+            "lookup_key": null,
+            "metadata": {},
+            "nickname": null,
+            "object": "price",
+            "product": "prod_QXg1hqf4jFNsqG",
+            "recurring": {
+              "interval": "month",
+              "interval_count": 1,
+              "meter": null,
+              "usage_type": "licensed",
+              "trial_period_days": null
+            },
+            "tax_behavior": "unspecified",
+            "tiers_mode": null,
+            "transform_quantity": {
+              "divide_by": 1592560163,
+              "round": "down"
+            },
+            "type": "recurring",
+            "unit_amount": 2000,
+            "unit_amount_decimal": "2000"
+          },
+          "quantity": 1,
+          "subscription": "sub_1Pgc6rB7WZ01zgkWNy0Cn5nw",
+          "tax_rates": [],
+          "plan": {
+            "active": true,
+            "amount": null,
+            "amount_decimal": null,
+            "billing_scheme": "tiered",
+            "created": 1028554472,
+            "currency": "currency",
+            "id": "obj_123",
+            "interval": "month",
+            "interval_count": 797691627,
+            "livemode": true,
+            "metadata": null,
+            "meter": null,
+            "nickname": null,
+            "object": "plan",
+            "product": null,
+            "tiers_mode": null,
+            "transform_usage": {
+              "divide_by": 1592560163,
+              "round": "down"
+            },
+            "trial_period_days": null,
+            "usage_type": "licensed"
+          },
+          "current_period_end": 976287773,
+          "current_period_start": 1896570518,
+          "billing_thresholds": {
+            "usage_gte": null
+          },
+          "current_trial": {
+            "end_date": 1725067410,
+            "start_date": 1573629589,
+            "trial_offer": "trial_offer"
+          }
+        }
+      ],
+      "has_more": false,
+      "object": "list",
+      "url": "/v1/subscription_items?subscription=sub_1Pgc6rB7WZ01zgkWNy0Cn5nw"
+    },
+    "latest_invoice": null,
+    "livemode": false,
+    "metadata": {},
+    "next_pending_invoice_item_invoice": 1234567890,
+    "object": "subscription",
+    "on_behalf_of": null,
+    "pause_collection": {
+      "behavior": "mark_uncollectible",
+      "resumes_at": null
+    },
+    "payment_settings": {
+      "payment_method_options": {
+        "acss_debit": {},
+        "bancontact": {
+          "preferred_language": "fr"
+        },
+        "card": {
+          "network": null,
+          "request_three_d_secure": null
+        },
+        "customer_balance": {
+          "funding_type": null
+        },
+        "konbini": {},
+        "sepa_debit": {},
+        "us_bank_account": {},
+        "payto": {},
+        "pix": {},
+        "upi": {},
+        "billie": {}
+      },
+      "payment_method_types": null,
+      "save_default_payment_method": null
+    },
+    "pending_invoice_item_interval": {
+      "interval": "month",
+      "interval_count": 797691627
+    },
+    "pending_setup_intent": null,
+    "pending_update": {
+      "billing_cycle_anchor": null,
+      "discount": {
+        "checkout_session": null,
+        "customer": null,
+        "end": null,
+        "id": "obj_123",
+        "invoice": null,
+        "invoice_item": null,
+        "object": "discount",
+        "promotion_code": null,
+        "start": 109757538,
+        "subscription": null,
+        "subscription_item": null,
+        "source": {
+          "coupon": null,
+          "type": "coupon"
+        },
+        "customer_account": null
+      },
+      "discounts": [],
+      "expires_at": 833811170,
+      "subscription_items": null,
+      "trial_end": null,
+      "trial_from_plan": null,
+      "metadata": null,
+      "cancel_at_period_end": null
+    },
+    "schedule": null,
+    "start_date": 1234567890,
+    "status": "active",
+    "test_clock": null,
+    "transfer_data": {
+      "amount_percent": null,
+      "destination": {
+        "id": "obj_123",
+        "object": "account"
+      }
+    },
+    "trial_end": 1234567890,
+    "trial_settings": {
+      "end_behavior": {
+        "missing_payment_method": "create_invoice",
+        "billing_cycle_anchor": null
+      }
+    },
+    "trial_start": 1234567890,
+    "cancel_at_period_end": true,
+    "billing_thresholds": {
+      "amount_gte": null,
+      "reset_billing_cycle_anchor": null
+    },
+    "billing_mode": {
+      "type": "classic",
+      "flexible": {}
+    },
+    "customer_account": null,
+    "managed_payments": {
+      "enabled": true
+    },
+    "billing_schedules": [
+      {
+        "applies_to": null,
+        "bill_until": {
+          "computed_timestamp": 2082605468,
+          "duration": {
+            "interval": "month",
+            "interval_count": null
+          },
+          "timestamp": null,
+          "type": "duration"
+        },
+        "key": "key"
+      }
+    ]
+  },
+  "price": {
+    "active": true,
+    "billing_scheme": "per_unit",
+    "created": 1234567890,
+    "currency": "usd",
+    "custom_unit_amount": {
+      "maximum": null,
+      "minimum": null,
+      "preset": null
+    },
+    "id": "price_1PgafmB7WZ01zgkW6dKueIc5",
+    "livemode": false,
+    "lookup_key": null,
+    "metadata": {},
+    "nickname": null,
+    "object": "price",
+    "product": "prod_QXg1hqf4jFNsqG",
+    "recurring": {
+      "interval": "month",
+      "interval_count": 1,
+      "meter": null,
+      "usage_type": "licensed",
+      "trial_period_days": null
+    },
+    "tax_behavior": "unspecified",
+    "tiers_mode": null,
+    "transform_quantity": {
+      "divide_by": 1592560163,
+      "round": "down"
+    },
+    "type": "recurring",
+    "unit_amount": 2000,
+    "unit_amount_decimal": "2000"
+  },
+  "payment_method": {
+    "allow_redisplay": "unspecified",
+    "billing_details": {
+      "address": {
+        "city": "San Francisco",
+        "country": "US",
+        "line1": "1234 Fake Street",
+        "line2": null,
+        "postal_code": "94102",
+        "state": "CA"
+      },
+      "email": "jenny@example.com",
+      "name": null,
+      "phone": "+15555555555",
+      "tax_id": null
+    },
+    "card": {
+      "brand": "visa",
+      "checks": {
+        "address_line1_check": null,
+        "address_postal_code_check": null,
+        "cvc_check": "pass"
+      },
+      "country": "US",
+      "display_brand": "visa",
+      "exp_month": 8,
+      "exp_year": 2030,
+      "fingerprint": "AOB934RVNwzk6xtn",
+      "funding": "credit",
+      "generated_from": {
+        "charge": null,
+        "payment_method_details": {
+          "type": "type"
+        },
+        "setup_attempt": null
+      },
+      "last4": "4242",
+      "networks": {
+        "available": ["visa"],
+        "preferred": null
+      },
+      "three_d_secure_usage": {
+        "supported": true
+      },
+      "wallet": {
+        "dynamic_last4": null,
+        "type": "link"
+      },
+      "regulated_status": null
+    },
+    "created": 1234567890,
+    "customer": null,
+    "id": "pm_1Pgc75B7WZ01zgkWlHVgdEGJ",
+    "livemode": false,
+    "metadata": {
+      "order_id": "123456789"
+    },
+    "object": "payment_method",
+    "type": "card",
+    "customer_account": null
+  },
+  "setup_intent": {
+    "application": null,
+    "automatic_payment_methods": {
+      "enabled": null
+    },
+    "cancellation_reason": null,
+    "client_secret": "seti_1Pgag7B7WZ01zgkWSgwGdb8Z_secret_QXg2AQLdBxJwtY51IkwvUaBVsnCqPSp",
+    "created": 1234567890,
+    "customer": null,
+    "description": null,
+    "flow_directions": null,
+    "id": "seti_1Pgag7B7WZ01zgkWSgwGdb8Z",
+    "last_setup_error": {
+      "type": "idempotency_error"
+    },
+    "latest_attempt": null,
+    "livemode": false,
+    "mandate": null,
+    "metadata": {},
+    "next_action": {
+      "type": "type"
+    },
+    "object": "setup_intent",
+    "on_behalf_of": null,
+    "payment_method": null,
+    "payment_method_configuration_details": {
+      "id": "obj_123",
+      "parent": null
+    },
+    "payment_method_options": {},
+    "payment_method_types": ["card"],
+    "single_use_mandate": null,
+    "status": "requires_payment_method",
+    "usage": "off_session",
+    "excluded_payment_method_types": null,
+    "allowed_payment_method_types": null
+  },
+  "customer": {
+    "address": {
+      "city": null,
+      "country": null,
+      "line1": null,
+      "line2": null,
+      "postal_code": null,
+      "state": null
+    },
+    "balance": 0,
+    "created": 1234567890,
+    "currency": "usd",
+    "default_source": null,
+    "delinquent": false,
+    "description": null,
+    "discount": {
+      "checkout_session": null,
+      "customer": null,
+      "end": null,
+      "id": "obj_123",
+      "invoice": null,
+      "invoice_item": null,
+      "object": "discount",
+      "promotion_code": null,
+      "start": 109757538,
+      "subscription": null,
+      "subscription_item": null,
+      "source": {
+        "coupon": null,
+        "type": "coupon"
+      },
+      "customer_account": null
+    },
+    "email": null,
+    "id": "cus_QXg1o8vcGmoR32",
+    "invoice_prefix": "7FE1103",
+    "invoice_settings": {
+      "custom_fields": null,
+      "default_payment_method": null,
+      "footer": null,
+      "rendering_options": {
+        "amount_tax_display": null,
+        "template": null
+      }
+    },
+    "livemode": false,
+    "metadata": {},
+    "name": null,
+    "next_invoice_sequence": 1,
+    "object": "customer",
+    "phone": null,
+    "preferred_locales": [],
+    "shipping": {},
+    "tax_exempt": "none",
+    "test_clock": null
+  },
+  "billing_portal.configuration": {
+    "active": true,
+    "application": null,
+    "business_profile": {
+      "headline": null,
+      "privacy_policy_url": "https://example.com/privacy",
+      "terms_of_service_url": "https://example.com/terms"
+    },
+    "created": 1234567890,
+    "default_return_url": null,
+    "features": {
+      "customer_update": {
+        "allowed_updates": ["email", "tax_id"],
+        "enabled": true
+      },
+      "invoice_history": {
+        "enabled": true
+      },
+      "payment_method_update": {
+        "enabled": false,
+        "payment_method_configuration": null
+      },
+      "subscription_cancel": {
+        "cancellation_reason": {
+          "enabled": false,
+          "options": [],
+          "feedback_options": null
+        },
+        "enabled": false,
+        "mode": "at_period_end",
+        "proration_behavior": "none"
+      },
+      "subscription_update": {
+        "default_allowed_updates": [],
+        "enabled": false,
+        "proration_behavior": "none",
+        "schedule_at_period_end": {
+          "conditions": [
+            {
+              "type": "decreasing_item_amount"
+            }
+          ]
+        },
+        "trial_update_behavior": "end_trial",
+        "billing_cycle_anchor": null
+      },
+      "subscription_pause": {
+        "duration": {
+          "interval_options": [
+            {
+              "interval": "month",
+              "interval_count": 797691627
+            }
+          ],
+          "type": "indefinite"
+        },
+        "enabled": true
+      }
+    },
+    "id": "bpc_1Pgc70B7WZ01zgkWSnFO04Vt",
+    "is_default": true,
+    "livemode": true,
+    "login_page": {
+      "enabled": false,
+      "url": null
+    },
+    "metadata": null,
+    "object": "billing_portal.configuration",
+    "updated": 1234567890,
+    "name": null
+  },
+  "billing_portal.session": {
+    "configuration": "bpc_1Pgc7HB7WZ01zgkWxH2EPWRX",
+    "created": 1234567890,
+    "customer": "cus_QXg1o8vcGmoR32",
+    "flow": {
+      "after_completion": {
+        "hosted_confirmation": {
+          "custom_message": null
+        },
+        "redirect": {
+          "return_url": "return_url"
+        },
+        "type": "hosted_confirmation"
+      },
+      "subscription_cancel": {
+        "retention": {
+          "coupon_offer": {
+            "coupon": "coupon"
+          },
+          "type": "coupon_offer"
+        },
+        "subscription": "subscription"
+      },
+      "subscription_update": {
+        "subscription": "subscription"
+      },
+      "subscription_update_confirm": {
+        "discounts": null,
+        "items": [
+          {
+            "id": null,
+            "price": null
+          }
+        ],
+        "subscription": "subscription"
+      },
+      "type": "subscription_update",
+      "customer_update": {},
+      "subscription_pause": {
+        "subscription": "subscription"
+      }
+    },
+    "id": "bps_1Pgc7HB7WZ01zgkWNs8s9Auh",
+    "livemode": true,
+    "locale": null,
+    "object": "billing_portal.session",
+    "on_behalf_of": null,
+    "return_url": "https://example.com/account",
+    "url": "https://sangeekp-15t6ai--customer_portal-mydev.dev.stripe.me/session/{SESSION_SECRET}",
+    "customer_account": null
+  },
+  "balance_settings": {
+    "object": "balance_settings",
+    "payments": {
+      "debit_negative_balances": null,
+      "payouts": {
+        "minimum_balance_by_currency": null,
+        "schedule": {
+          "interval": null
+        },
+        "statement_descriptor": null,
+        "status": "disabled",
+        "automatic_transfer_rules_by_currency": null
+      },
+      "settlement_timing": {
+        "delay_days": 1647351405,
+        "start_of_day": {
+          "hour": 3208676,
+          "minutes": 1064901855,
+          "timezone": "timezone"
+        }
+      },
+      "default_settlement_currency": "usd",
+      "settlement_currencies": null
+    }
+  }
+}

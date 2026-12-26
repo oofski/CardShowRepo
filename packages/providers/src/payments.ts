@@ -12,7 +12,10 @@ import type { PaidPlan } from '@app/domain';
 export interface PaymentProvider {
   // Sellers
 
-  /** Gives the same account when it is called again for the same seller. */
+  /**
+   * Gives the same account when it is called again with the same words. Another email address or handle makes a
+   * second one, so save the first before anything else.
+   */
   createSellerAccount: (seller: {
     sellerId: string;
     email: string;
@@ -52,8 +55,12 @@ export interface PaymentProvider {
   readPayment: (paymentRef: string) => Promise<Payment>;
   /** Only "cancelled" in the answer means that it can never succeed. It can be paid already. */
   cancelPayment: (paymentRef: string) => Promise<Payment>;
+  /**
+   * How far all of it has gone back. Someone can have given back a part by hand: then it is undefined until the
+   * rest was tried too.
+   */
   findRefund: (paymentRef: string) => Promise<Refund | undefined>;
-  /** All of it. */
+  /** All of it, or what is left. */
   refund: (refund: { key: string; paymentRef: string }) => Promise<Refund>;
 
   // The share of the seller
@@ -78,7 +85,7 @@ export interface PaymentProvider {
 
   // Plans
 
-  /** Gives the same customer when it is called again for the same seller. Not the one with the cards. */
+  /** Like createSellerAccount(). Not the customer with the cards of the owner. */
   createBillingCustomer: (seller: {
     sellerId: string;
     email: string;
@@ -90,6 +97,7 @@ export interface PaymentProvider {
   /** The page with the card and the invoices, where someone also changes the plan. Never store the link. */
   openPortal: (customerRef: string) => Promise<{ url: string }>;
   readSubscriptions: (customerRef: string) => Promise<ProviderSubscription[]>;
+  /** The same again on one that is over changes nothing. */
   cancelSubscription: (subscription: {
     subscriptionRef: string;
     when: 'period_end' | 'now';

@@ -26,15 +26,16 @@ import { createTestDatabase, type TestDatabase } from '@app/db/testing';
 import { cardWords, countExtraWords } from '@app/domain';
 import { createLogger } from '@app/observability';
 import {
-  createNoPayments,
   createStubPayoutProvider,
   createSupabaseAuth,
   createSupabaseStorage,
   type PhotoStorage,
 } from '@app/providers';
 import {
+  createFakePayments,
   type FakeAuth,
   type FakeAuthUser,
+  type FakePayments,
   type FakeStorage,
   startFakeAuth,
   startFakeStorage,
@@ -57,6 +58,8 @@ export interface TestApi {
   storage: FakeStorage;
   /** What the API uses to read it. */
   photoStorage: PhotoStorage;
+  /** Stands in for Stripe. */
+  payments: FakePayments;
   db: Database;
   database: TestDatabase;
   reportError: Mock<ReportError>;
@@ -135,6 +138,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
   });
   const db = createDatabase(pool);
   const reportError = vi.fn<ReportError>();
+  const payments = createFakePayments();
   const photoStorage = createSupabaseStorage({
     url: storage.url,
     secretKey: 'sb_secret_test',
@@ -150,7 +154,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     pool,
     auth: createSupabaseAuth({ url: auth.url, publishableKey: 'test' }),
     payouts: createStubPayoutProvider(),
-    payments: createNoPayments(),
+    payments: payments.provider,
     storage: photoStorage,
     jobs,
   });
@@ -304,6 +308,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     auth,
     storage,
     photoStorage,
+    payments,
     db,
     database,
     reportError,
