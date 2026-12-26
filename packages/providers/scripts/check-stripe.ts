@@ -17,7 +17,7 @@ if (secretKey === undefined) {
 const options = { secretKey, timeoutMs: 20_000, retries: 2 };
 const client = createStripeClient(options);
 const { plans } = businessConfig;
-const payments = createStripePayments({ ...options, webhookSecret, appUrl, plans });
+const payments = createStripePayments({ ...options, webhookSecret, appUrl, plans, isOn: true });
 
 const helpers: ContractHelpers = {
   // Stripe accepts these names in place of a saved card. The money of the first one is there at once, so

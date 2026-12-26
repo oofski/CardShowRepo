@@ -23,7 +23,11 @@ export interface FakeAuth {
   /** Requests by path. */
   requests: Record<string, number>;
   keys: JWK[];
-  settings: { mailer_autoconfirm: boolean; phone_autoconfirm: boolean };
+  settings: {
+    mailer_autoconfirm: boolean;
+    phone_autoconfirm: boolean;
+    external: { anonymous_users: boolean };
+  };
   /** A user with everything confirmed, unless it says otherwise. Change the object to change the user. */
   addUser: (values?: Partial<FakeAuthUser>) => FakeAuthUser;
   /** From here on the provider refuses this user, while their tokens stay valid. */
@@ -74,7 +78,11 @@ export async function startFakeAuth(): Promise<FakeAuth> {
     mode: 'ok',
     requests: {},
     keys: [{ ...(await exportJWK(publicKey)), kid: 'key-1', alg: 'ES256', use: 'sig' }],
-    settings: { mailer_autoconfirm: false, phone_autoconfirm: false },
+    settings: {
+      mailer_autoconfirm: false,
+      phone_autoconfirm: false,
+      external: { anonymous_users: false },
+    },
     addUser: (values) => {
       count += 1;
       const user: FakeAuthUser = {
@@ -101,6 +109,10 @@ export async function startFakeAuth(): Promise<FakeAuth> {
         phone: user.phone?.slice(1) ?? '',
         is_anonymous: false,
         aal: user.hasSecondFactor ? 'aal2' : 'aal1',
+        amr: [
+          { method: 'password', timestamp: now },
+          ...(user.hasSecondFactor ? [{ method: 'totp', timestamp: now }] : []),
+        ],
         user_metadata: { email_verified: true, phone_verified: true, role: 'admin' },
         iat: now,
         exp: now + 3_600,

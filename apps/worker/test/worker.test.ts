@@ -49,7 +49,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
     { name: 'provider.check', cron: '23 * * * *', timezone: 'UTC' },
     { name: 'reports.find', cron: '17 * * * *', timezone: 'UTC' },
     { name: 'sales.advance', cron: '* * * * *', timezone: 'UTC' },
-    { name: 'system.heartbeat', cron: '*/5 * * * *', timezone: 'UTC' },
+    { name: 'system.heartbeat', cron: '* * * * *', timezone: 'UTC' },
   ]);
   await worker.stop(1_000);
 }, 15_000);

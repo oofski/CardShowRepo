@@ -194,7 +194,8 @@ export async function startQueueWorker(
   database: DatabaseConfig,
   hooks: QueueHooks,
 ): Promise<QueueWorker> {
-  const boss = new PgBoss({ ...connectionOptions(database), max: database.poolMax });
+  // More make nothing faster, and a small database has few connections to give.
+  const boss = new PgBoss({ ...connectionOptions(database), max: 3 });
   boss.on('error', (event) => hooks.onQueueError(codeOf(event)));
   // The data of a warning can hold the values of a query.
   boss.on('warning', ({ data }) => {
@@ -231,7 +232,13 @@ export async function startQueueWorker(
 
 export interface JobSender {
   /** The job exists once the transaction is committed, and not when it is rolled back. */
-  send<N extends QueueName>(tx: Transaction, queue: N, payload: JobPayloads[N]): Promise<void>;
+  send<N extends QueueName>(
+    tx: Transaction,
+    queue: N,
+    payload: JobPayloads[N],
+    /** The highest is first. Without one it is 0. */
+    options?: { priority?: number },
+  ): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -263,7 +270,7 @@ export function createJobSender(
   }
 
   return {
-    async send(tx, queue, payload) {
+    async send(tx, queue, payload, options) {
       running ??= start();
       let boss: PgBoss;
       try {
@@ -272,7 +279,7 @@ export function createJobSender(
         running = undefined; // the next job tries again
         throw error;
       }
-      const id = await boss.send(queue, payload, { db: fromDrizzle(tx, sql) });
+      const id = await boss.send(queue, payload, { ...options, db: fromDrizzle(tx, sql) });
       if (id === null) throw new Error(`The queue ${queue} did not take the job`);
     },
     async stop() {

@@ -4,6 +4,7 @@ import type { PaidPlan } from '@app/domain';
 
 import {
   InvalidSignatureError,
+  PaymentsOffError,
   ProviderRefusedError,
   ProviderUnavailableError,
 } from '../errors.ts';
@@ -37,7 +38,7 @@ const TEST_CARDS = {
 } as const satisfies Record<FakeCard, string>;
 
 /** Everything that is a request. readEvent() works without one. */
-export type FakeRequest = Exclude<keyof PaymentProvider, 'readEvent'>;
+export type FakeRequest = Exclude<keyof PaymentProvider, 'readEvent' | 'isOn' | 'canAsk'>;
 
 /**
  * not_sent: nothing happens. answer_lost: it happens, and the caller does not hear of it. Both throw the same
@@ -73,6 +74,12 @@ export interface FakePayments {
   seed: number;
   /** The numbers behind `chance`, from 0 to 1. A random test takes its own from here too. */
   random: () => number;
+
+  // Payments switched off, as the provider says it
+
+  isOn: boolean;
+  /** false = no key. */
+  canAsk: boolean;
 
   // Trouble
 
@@ -258,7 +265,11 @@ function newest<T>(records: Map<string, T>, fits: (record: T) => boolean): T[] {
  * It does not stop what Stripe may not stop either, such as a transfer of a charge that was refunded. The
  * mistake then shows in money().
  */
-export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): FakePayments {
+export function createFakePayments({
+  seed = randomInt(1, 2 ** 31 - 1),
+  isOn = true,
+  canAsk = true,
+} = {}): FakePayments {
   // Others, such as 0, would give the same number for ever.
   if (!Number.isInteger(seed) || seed < 1 || seed > 2 ** 31 - 2) {
     throw new Error('The seed has to be from 1 to 2147483646');
@@ -319,6 +330,7 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
    * is done before the function returns its promise.
    */
   async function ask<T>(request: FakeRequest, work: () => T): Promise<T> {
+    if (!fake.canAsk) throw new PaymentsOffError();
     const trouble = troubles.get(request)?.shift();
     const { notSent, answerLost, slowMs } = fake.chance;
     const [isNotSent, isAnswerLost] = [random() < notSent, random() < answerLost];
@@ -529,6 +541,13 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
   }
 
   const provider: PaymentProvider = {
+    get isOn() {
+      return fake.isOn;
+    },
+    get canAsk() {
+      return fake.canAsk;
+    },
+
     // With other words it makes a second account, as the adapter does. A key of the seller alone would refuse
     // everything after such a change.
     createSellerAccount: ({ sellerId, email, handle, version = 0 }) =>
@@ -730,6 +749,7 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
       }),
 
     readEvent(rawBody, signature) {
+      if (!fake.canAsk) throw new PaymentsOffError();
       const body = Buffer.from(rawBody).toString();
       if (signature !== signEvent(body).signature) throw new InvalidSignatureError();
       const { id, type, ref } = JSON.parse(body) as Omit<ProviderEvent, 'about'>; // signed by us
@@ -753,6 +773,9 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
     provider,
     seed,
     random,
+
+    isOn,
+    canAsk,
 
     isDown: false,
     chance: { notSent: 0, answerLost: 0, slowMs: 0 },
