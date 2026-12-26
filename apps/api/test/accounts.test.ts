@@ -1,6 +1,6 @@
 import { businessConfig } from '@app/config';
-import { auditLog, users } from '@app/db';
-import { eq } from 'drizzle-orm';
+import { auditLog, notices, users } from '@app/db';
+import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
@@ -49,6 +49,7 @@ describe('creating an account', () => {
       phone: '+12025550101',
       verificationLevel: 1,
       isAdmin: false,
+      hasSecondFactor: false,
       sellers: [],
       createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/) as string,
     });
@@ -192,12 +193,15 @@ describe('signing in', () => {
   });
 });
 
+/** What a person reads when they are suspended. */
+const SUSPEND = { status: 'suspended', reason: 'scam', note: 'You have sold fakes' };
+
 describe('admins', () => {
   it('lock a user out at once, and let them in again', async () => {
     const [admin, person] = [await api.addPerson({}, { isAdmin: true }), await api.addPerson()];
     const url = `/v1/admin/users/${person.handle}`;
     expect((await api.call(person, 'GET', '/v1/me')).statusCode).toBe(200);
-    const suspended = await api.call(admin, 'PATCH', url, { status: 'suspended' });
+    const suspended = await api.call(admin, 'PATCH', url, SUSPEND);
     expect(suspended.json()).toMatchObject({ status: 'suspended' });
     expect(errorOf(await api.call(person, 'GET', '/v1/me'))).toEqual([403, 'account_suspended']);
     await api.call(admin, 'PATCH', url, { status: 'active' });
@@ -211,8 +215,10 @@ describe('admins', () => {
   it('who suspend a seller also end the plan that the seller pays for', async () => {
     const [admin, owner] = [await api.addPerson({}, { isAdmin: true }), await api.addPerson()];
     const [sellerId, buyer] = [await api.addSeller(owner), await api.addPerson()];
-    const change = (person: Person, status: string) =>
-      api.call(admin, 'PATCH', `/v1/admin/users/${person.handle}`, { status });
+    const change = (person: Person, status: string) => {
+      const body = status === 'suspended' ? SUSPEND : { status };
+      return api.call(admin, 'PATCH', `/v1/admin/users/${person.handle}`, body);
+    };
     const jobs = async () => {
       const query = `select data from pgboss.job where name = 'sellers.sync'`;
       return (await api.database.query(query)).map((job) => job['data']);
@@ -247,19 +253,32 @@ describe('admins', () => {
     ]);
   });
 
-  it('can change each other at the same moment', async () => {
+  it('cannot lock each other out at the same moment: one is always left, 50 times', async () => {
     const admins = [
       await api.addPerson({}, { isAdmin: true }),
       await api.addPerson({}, { isAdmin: true }),
     ] as const;
     const suspendAs = (admin: Person, other: Person) =>
-      api.call(admin, 'PATCH', `/v1/admin/users/${other.handle}`, { status: 'suspended' });
-    const responses = await Promise.all([
-      suspendAs(admins[0], admins[1]),
-      suspendAs(admins[1], admins[0]),
-    ]);
-    // The slower one may be locked out already. Neither may run into a deadlock.
-    for (const { statusCode } of responses) expect([200, 403]).toContain(statusCode);
+      api.call(admin, 'PATCH', `/v1/admin/users/${other.handle}`, SUSPEND);
+    const areTheTwo = inArray(users.id, [admins[0].id, admins[1].id]);
+    const answers = new Set<string>();
+    for (let round = 0; round < 50; round += 1) {
+      const responses = await Promise.all([
+        suspendAs(admins[0], admins[1]),
+        suspendAs(admins[1], admins[0]),
+      ]);
+      const outcomes = responses.map((response) =>
+        response.statusCode === 200 ? '200' : errorOf(response).join(' '),
+      );
+      for (const outcome of outcomes) answers.add(outcome);
+      expect(outcomes.filter((outcome) => outcome === '200')).toHaveLength(1);
+      expect(await api.db.$count(users, and(areTheTwo, eq(users.status, 'active')))).toBe(1);
+      await api.db.delete(notices).where(inArray(notices.userId, [admins[0].id, admins[1].id]));
+      await api.db.update(users).set({ status: 'active' }).where(areTheTwo);
+    }
+    // The first when both were let in, and then waited for each other.
+    expect(answers).toContain('403 forbidden');
+    expect(api.reportError).not.toHaveBeenCalled();
   });
 
   it('get an answer for a handle that cannot exist', async () => {

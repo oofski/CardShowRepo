@@ -1,6 +1,6 @@
 import { businessConfig } from '@app/config';
 import { createDatabase, withTransaction } from '@app/db';
-import { REPORT_REASONS } from '@app/domain';
+import { isReasonFor, REPORT_REASONS } from '@app/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -11,7 +11,7 @@ import { blockPerson } from '../contacts.ts';
 import { errorBodySchema } from '../errors.ts';
 import { handleSchema, publicSellerSchema, textSchema } from '../fields.ts';
 import { loadThread } from '../messages.ts';
-import { addReport } from '../reports.ts';
+import { addReport, subjectOf } from '../reports.ts';
 
 const blockSchema = z
   .object({ id: z.uuid(), person: publicSellerSchema, createdAt: z.date() })
@@ -101,26 +101,34 @@ export const safetyRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
     {
       config: account,
       schema: {
-        summary: 'Report an item, a message or a person',
+        summary: 'Report an item, a message, a person or a rating',
         description:
-          'Name one of itemId, messageId and handle: an item that is public, or a message that the other ' +
-          'side wrote to you. Someone reads it, and nothing happens by itself. The reported person is not ' +
-          'told.',
+          'Name one of itemId, messageId, handle and ratingId: an item that is public, a message that the ' +
+          'other side wrote to you, a person, or a rating that is about a seller or about you. An admin looks at ' +
+          'every report, and nothing happens by itself. The reported person is not told, and you do not hear what ' +
+          'came of it: say so once. wrong_card and gone are only for an item, impersonation only for a person. A ' +
+          '409 is own_content (it is yours, or of the seller you work for), or too_many_reports: they can report ' +
+          'more once we have looked at some.',
         tags: ['Reports'],
         body: z
           .strictObject({
             itemId: z.uuid().optional(),
             messageId: z.uuid().optional(),
             handle: handleSchema.optional(),
+            ratingId: z.uuid().optional(),
             reason: z.enum(REPORT_REASONS),
             note: textSchema(businessConfig.messages.reportNoteLength)
               .optional()
               .describe('Required for the reason other'),
           })
           .refine(
-            ({ itemId, messageId, handle }) =>
-              [itemId, messageId, handle].filter((target) => target !== undefined).length === 1,
+            ({ itemId, messageId, handle, ratingId }) =>
+              [itemId, messageId, handle, ratingId].filter((target) => target !== undefined)
+                .length === 1,
           )
+          .refine(({ reason, ...target }) => isReasonFor(reason, subjectOf(target)), {
+            path: ['reason'],
+          })
           .refine(({ reason, note }) => reason !== 'other' || note !== undefined, {
             path: ['note'],
           }),

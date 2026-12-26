@@ -21,6 +21,7 @@ M7 adds deploy, rollback and failed payments.
 All settings are environment variables, listed in `packages/config/src/env.ts`. A service with a wrong setting stops at once and names the variable. In staging and production:
 
 - `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `AUTH_URL`, `AUTH_PUBLISHABLE_KEY`, `STORAGE_URL`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` and `APP_URL` are required. `SUPABASE_SECRET_KEY` opens everything in the project, and the two secrets of Stripe move money. They belong in the secret store of the host and nowhere else.
+- Admins need a second factor. `ADMIN_SECOND_FACTOR=off` switches that off in staging, for as long as the app has no page for the code (M8). Production refuses it.
 - The API and the worker do not start with `APP_ENV=production` until a person allows real payments (Q12). Staging works, with test keys.
 - The database connection always uses TLS and checks the certificate. For Supabase, put its certificate in `DATABASE_CA_CERT`.
 - Use Supabase's direct connection, or its session pooler on port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues.
@@ -156,7 +157,7 @@ stripe transfers create --amount=<cents> --currency=usd --destination=<acct_... 
 | `paid_and_ended` | The seller paid in the moment in which we ended the plan. Refund it |
 | `unknown_price` | The subscription has a price that we do not know. The seller keeps the plan they had. Run `npm run stripe:prepare` |
 
-**Stripe has closed the account of a seller** (`payouts_need` is `support`). Find out why first, in the Dashboard. When they may sell again, take the old account away. Their next `POST /v1/seller/onboarding` makes a new one, and nothing else has to be reset. When a transfer to them has no answer yet (`kind` is `transfer` and `status` is `sending` in `app.money_moves`), wait until a day after its `updated_at`: by then the app has found it, or Stripe has forgotten it.
+**Stripe has closed the account of a seller** (`payouts_need` is `support`). `GET /v1/admin/sellers?show=needs_us` lists them. Find out why first, in the Dashboard. When they may sell again, take the old account away. Their next `POST /v1/seller/onboarding` makes a new one, and nothing else has to be reset. When a transfer to them has no answer yet (`kind` is `transfer` and `status` is `sending` in `app.money_moves`), wait until a day after its `updated_at`: by then the app has found it, or Stripe has forgotten it.
 
 ```sql
 with changed as (
@@ -169,7 +170,7 @@ select 'seller.account_taken_away', 'seller_account', id from changed;
 
 ## Disputes
 
-A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided. Until the admin pages in M6, an admin uses three calls:
+A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided. Until the app has pages for it (M8), an admin uses three calls:
 
 1. `GET /v1/admin/disputes`: what waits, the oldest first.
 2. `GET /v1/admin/disputes/<id>`: the notes and photos of both, the parcels, and any case at the bank. It is written down who opened one. Notes, photos and tracking numbers are private: never copy them into a ticket, a chat or a log.
@@ -183,20 +184,9 @@ A buyer reports a card, and the seller has 3 days to answer. When the two do not
 
 - **"It never came":** open `trackingUrl`, the public page of the carrier. Compare the town and the day with `sentTo`. Delivered there speaks for the seller, no scan at all for the buyer. The seller can have mistyped the number, and can still correct it in the app: give them a day to look. `shipments` keeps each number, and `replacedAt` says when it was corrected. A new number that only came after the dispute was opened needs a closer look.
 - **What came back is wrong** (`answer` is `contest` after a return): `refund` or `complete`. A second return is not possible.
-- **The reason is `check`:** the 48 hours are over and one of the two is suspended, see `status` of `buyer` and `seller`. Nobody has complained, but the suspended one cannot speak. Decide who should have the money. Both sides only read that we look at it, so do not write more in the note.
+- **The reason is `check`:** the 48 hours are over, and one of the two is suspended or we have taken the item down. See `status` of `buyer` and `seller`, and the notices of the seller in `GET /v1/admin/users/<handle>`. The buyer has not complained, perhaps because they do not know. Decide who should have the money. Both sides only read that we look at it, so do not write more in the note.
 - **`address_required`:** the seller has no address for a return. Ask them to add one, or choose another decision.
-- **`own_deal`:** another admin has to do it. With only one admin nobody can, so make a second one ("Accounts" below).
-- **Take down a rating,** for an insult or personal data, never because it is bad:
-
-  ```sql
-  with removed as (
-    update app.ratings set removed_at = now(), updated_at = now()
-    where sale_id = '<sale id>' and side = 'buyer' and removed_at is null returning id
-  )
-  insert into app.audit_log (action, entity, entity_id) select 'rating.removed', 'rating', id from removed;
-  ```
-
-  `side` is who wrote it.
+- **`own_deal`:** another admin has to do it. That is why there are two ("Accounts" below).
 
 ## Cases at the bank
 
@@ -245,6 +235,59 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 - Where a card has several players in rows of their own, one yes is enough. A no counts only when all of its rows say no.
 - The warnings `maybe_autograph` and `maybe_rookie` name rows where only the name of the insert, variation or parallel sounds like one. Nothing is set for them. Look them up and fill in the column.
 
+## Correct the catalog
+
+- **A card with a mistake:** `GET /v1/admin/cards?state=typed` lists what sellers typed in and nobody has checked. `PATCH /v1/admin/cards/<id>` with the whole card corrects it, or confirms it when nothing is wrong. Open offers and bids for it are closed when more than the spelling changes.
+- **Two cards that are the same:** `409 same_card` names the other one, and `GET /v1/admin/cards/<id>` shows similar ones. `POST /v1/admin/cards/<wrong one>/join` with `{"intoCardId": "<right one>"}`. Items, bids and wants go over, the open bids of the wrong one end, and its old link and name give the right one.
+- **Take a join back.** Only by hand, and best soon: items that were added since stay with the other card, and so do wants and old bids. Closed bids and offers do not come back.
+
+  ```sql
+  begin;
+  select id from app.items where card_id = (select into_card_id from app.card_joins where id = '<old card id>')
+    order by id for update;
+  select pg_advisory_xact_lock(5203377145019264);
+  create temporary table undone on commit drop as
+    select j.id, j.into_card_id, l.before as card
+    from app.card_joins j join app.audit_log l on l.entity = 'card' and l.entity_id = j.id
+    where j.id = '<old card id>' and l.action = 'card.joined'
+    order by l.created_at desc limit 1;
+  delete from app.card_joins where id in (select id from undone);
+  insert into app.cards (id, identity_key, sport, brand, year, set_name, insert_name, card_number, variation,
+    parallel, player, maker_code, is_autograph, is_rookie, search_words, extra_words, source, created_by)
+  select id, card ->> 'identityKey', card ->> 'sport', card ->> 'brand', card ->> 'year', card ->> 'setName',
+    card ->> 'insertName', card ->> 'cardNumber', card ->> 'variation', card ->> 'parallel', card ->> 'player',
+    card ->> 'makerCode', (card ->> 'isAutograph')::boolean, (card ->> 'isRookie')::boolean,
+    array(select jsonb_array_elements_text(card -> 'searchWords')), (card ->> 'extraWords')::smallint,
+    case card ->> 'source' when 'seller' then 'admin' else card ->> 'source' end, (card ->> 'createdBy')::uuid
+  from undone;
+  update app.items i set card_id = undone.id, version = version + 1 from undone
+  where i.card_id = undone.into_card_id and undone.card -> 'itemIds' ? i.id::text;
+  insert into app.audit_log (action, entity, entity_id) select 'card.join_undone', 'card', id from undone;
+  commit;
+  ```
+
+- **A box with a mistake,** once other sellers use it (before that the seller can correct it). First let the app make its search words, with all the right values:
+
+  ```bash
+  node -e "import('./packages/domain/src/index.ts').then(({ boxWords }) => console.log('{' + boxWords({
+    sport: 'baseball', brand: 'Topps', year: '2024', name: 'Chrome', boxType: 'hobby_box' }).join(',') + '}'))"
+  ```
+
+  ```sql
+  begin;
+  select id from app.items where sealed_product_id = '<box id>' order by id for update;
+  select pg_advisory_xact_lock(5203377145019264);
+  update app.sealed_products set brand = 'Topps', year = '2024', name = 'Chrome', box_type = 'hobby_box',
+    search_words = '<the line from above>', source = 'admin', updated_at = now()
+  where id = '<box id>';
+  update app.bids set status = 'expired', ended_because = 'card_corrected', ended_at = now(), updated_at = now()
+  where sealed_product_id = '<box id>' and status = 'open';
+  update app.offers set status = 'expired', expired_because = 'item_changed', updated_at = now()
+  where status = 'open' and item_id in (select id from app.items where sealed_product_id = '<box id>');
+  insert into app.audit_log (action, entity, entity_id) values ('box.corrected', 'sealed_product', '<box id>');
+  commit;
+  ```
+
 ## Shows
 
 - **Add a show:** an admin calls `POST /v1/shows` with its time zone and local hours. `organizerHandle` names someone who can run this show and no other.
@@ -259,55 +302,139 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 ## Reports
 
-Until the admin page in M6, someone with access to the database reads them (Q45). Nothing tells them that there is a new one. Notes and messages are private: never copy them into a ticket, a chat or a log. Never tell the reported person who sent the report.
+People report items, messages, persons and ratings, and our own check adds two kinds of cases. Nothing happens by itself: an admin decides. Until the app has pages for it (M8), an admin uses the calls below. Notes, messages and answers are private: never copy them into a ticket, a chat or a log.
 
-- **What is open,** the oldest first. `listing` is what everyone saw of an item when it was reported. `about` is the owner of the seller account, or who wrote the message.
+An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. `GET /v1/admin/overview` says it at any time, with the disputes and the sellers who need us.
+
+1. `GET /v1/admin/reports`: one line for each reported thing, the oldest first. `isYours` means that another admin has to do it.
+2. `GET /v1/admin/reports/<reportId>`: what each person wrote and saw, how often they were right before (`decided` and `upheld`), and the thing as it is now. It is written down who looked.
+3. `GET /v1/admin/reports/<reportId>/conversation`: only for a message, and only when the message alone is not enough. It ends with the last open report. This is written down too.
+4. `POST /v1/admin/reports/<reportId>/decision` with the ids of the reports that you have read:
+
+   ```json
+   { "reportIds": ["..."], "decision": "remove", "reason": "fake", "note": "The font on the label is not the one of PSA." }
+   ```
+
+| Decision | What happens |
+| --- | --- |
+| `none` | Nothing. The reports are closed |
+| `remove` | The item or the rating is taken down |
+| `warn` | The person only gets a notice |
+| `suspend` | The person is locked out, see "Accounts" below |
+
+All but `none` need a reason and a note, which the person reads. **Never write that somebody has reported them, or who.** With a message, do not name the conversation: the other side would be the only one it could be. The reporter hears nothing. Several reports of one seller are often one rival.
+
+- **After an item is taken down** nobody finds it, and its open offers are closed. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. **A sale that runs goes on.** Once the card is delivered, the seller is not paid: the case comes to "Disputes" with the reason `check`. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
+- **Without a report:** `POST /v1/admin/items/<itemId>/removal` and `POST /v1/admin/ratings/<ratingId>/removal`, with `{"reason": "...", "note": "..."}`. Take a rating down for an insult or personal data, never because it is bad.
+- **Answers:** each notice can be answered once, also by someone who is suspended. `GET /v1/admin/notices?status=answered` lists what waits. `POST /v1/admin/notices/<id>/decision` with `{"decision": "keep", "note": "..."}` or `withdraw`. Withdrawing undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. It also works before anyone has answered.
+- **`same_cert`:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both (`otherItemId` in `listing`).
+- **`photo_of_other`:** a photo shows the number of a slab that someone else sells, so it is probably copied. A sticker of a shop on the slab can cause it too.
+- What an admin has decided about these two never comes back for the same item.
+
+## Every week
+
+**Sales between the same two people.** Someone can sell to a friend at a made-up price, and the price shows on the page of the card. This lists who has traded one card three times or more in 90 days. A person looks at it, and the app never does: a rule about pairs would show who the anonymous buyers are. What is clearly made up, take the item down: the sale then disappears from the feed and the prices at once.
+
+```sql
+select seller.handle as seller, buyer.handle as buyer, i.card_id, i.grader, i.grade, count(*) as sales,
+  min(s.charged_cents) as lowest_cents, max(s.charged_cents) as highest_cents, array_agg(i.id) as items
+from app.sales s
+join app.items i on i.id = s.item_id
+join app.seller_accounts a on a.id = s.seller_id
+join app.users seller on seller.id = a.owner_user_id
+join app.users buyer on buyer.id = s.buyer_id
+where s.channel = 'online' and s.state = 'completed' and i.removed_at is null
+  and s.completed_at > now() - interval '90 days'
+group by 1, 2, 3, 4, 5 having count(*) >= 3
+order by sales desc;
+```
+
+The result names anonymous buyers. Do not copy it anywhere.
+
+## Measures of the pilot
+
+PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only they can say. For the other two the period is 90 days, and both are lower bounds.
+
+- **10% of offers become sales.** Each negotiation counts once, with its last offer. An offer that a bid became is not one of them. A sale at the table without an offer in the app is missing.
 
   ```sql
-  select r.id, r.created_at, r.subject, r.reason, r.note, reporter.handle as reporter,
-    person.handle as about, m.body as message, m.thread_id, r.listing
-  from app.reports r
-  join app.users reporter on reporter.id = r.reporter_id
-  join app.users person on person.id = r.reported_user_id
-  left join app.messages m on r.subject = 'message' and m.id = r.subject_id
-  where r.closed_at is null
-  order by r.created_at;
+  select count(*) as negotiations, count(*) filter (where is_sold) as sold,
+    round(100.0 * count(*) filter (where is_sold) / nullif(count(*), 0), 1) as percent
+  from (
+    select exists (
+      select from app.sales s where s.offer_id = o.id and s.state not in ('cancelled', 'refunded')
+    ) as is_sold
+    from app.offers o
+    where o.status not in ('open', 'countered') and o.bid_id is null
+      and o.created_at > now() - interval '90 days'
+  ) ended;
   ```
 
-- **The rest of the conversation,** only when the message alone is not enough to decide, and only for a reported message:
+- **Under 5% of listings are wrongly shown as available.** Found out later: the seller cancelled the online sale, sold the card to someone else or did not send it, a sale at the table reached us more than an hour later, or we took the listing down because the card was gone. Nobody tells us of a card that was sold elsewhere.
 
   ```sql
-  select m.number, writer.handle, m.created_at, m.body
-  from app.messages m join app.users writer on writer.id = m.sender_id
-  where m.thread_id = '<thread_id>' order by m.number;
-  ```
-
-- **What can be done:** suspend the person, see "Lock someone out" below. That takes all their items out of the search, and nobody can write to them. One item or message cannot be removed yet.
-- **Close it** after the decision. The same person can then report the same thing again.
-
-  ```sql
-  with closed as (
-    update app.reports set closed_at = now(), updated_at = now(), decision = 'none'
-    where id = '<report id>' and closed_at is null returning id
+  with shown as (
+    select count(*) as listings from app.items
+    where first_listed_at > now() - interval '90 days' or app.is_listed(visibility, sale_state)
+  ), wrong as (
+    select item_id from app.sales
+    where created_at > now() - interval '90 days' and (
+      ended_because in ('cancelled_by_seller', 'sold_at_booth', 'not_shipped')
+      or (channel = 'booth' and created_at > sold_at + interval '1 hour'))
+    union
+    select item_id from app.notices
+    where created_at > now() - interval '90 days'
+      and kind = 'item_removed' and reason = 'gone' and status <> 'withdrawn'
   )
-  insert into app.audit_log (action, entity, entity_id)
-  select 'report.closed', 'report', id from closed;
+  select listings, (select count(*) from wrong) as wrong,
+    round(100.0 * (select count(*) from wrong) / nullif(listings, 0), 1) as percent
+  from shown;
   ```
 
 ## Accounts
 
-- **Make someone an admin:** they sign up first. Then a person runs this on the database. There is no other way on purpose.
+- **Make someone an admin.** There is no other way on purpose. **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
+
+  1. They sign up like everyone else.
+  2. They add a second factor. This comes first: until there is one, whoever knows the password could add their own. The app has no page for it before M8. Until then these are three requests to Supabase Auth. `$AUTH_URL` is that of the environment, `$KEY` its `AUTH_PUBLISHABLE_KEY`, and `$TOKEN` the access token of a sign-in.
+
+     ```bash
+     ask() { curl -sS "$AUTH_URL$1" -H "apikey: $KEY" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$2"; }
+     ask /factors '{"factor_type": "totp", "friendly_name": "phone"}'
+     ```
+
+     The answer has the `id` of the factor, and a secret under `totp`. They type the secret into an app for such codes, such as Google Authenticator. Nobody else may see it. Then, with a code that the app shows:
+
+     ```bash
+     ask /factors/<factor id>/challenge '{}'
+     ask /factors/<factor id>/verify '{"challenge_id": "<id of the answer before>", "code": "123456"}'
+     ```
+
+     The last answer has a new access token. `GET /v1/me` with it says `"hasSecondFactor": true`. After each new sign-in with the password, the last two requests are needed again.
+  3. A person runs this on the database. It changes nothing for someone without a second factor.
+
+     ```sql
+     with changed as (
+       update app.users set is_admin = true
+       where handle = '<handle>' and exists (
+         select from auth.mfa_factors f where f.user_id = users.id and f.status = 'verified')
+       returning id
+     )
+     insert into app.audit_log (action, entity, entity_id, after)
+     select 'user.admin_granted', 'user', id, '{"isAdmin": true}' from changed;
+     ```
+
+- **403 `second_factor_required`:** an admin has signed in with the password only. Without the code they have no more rights than everyone else.
+- **An admin has lost their phone:** make sure that it is really them. Then `delete from auth.mfa_factors where user_id = '<user id>'` takes the old factor away, and they add a new one. Take their admin rights away until then: `update app.users set is_admin = false where id = '<user id>'`.
+- **Lock someone out:** an admin calls `PATCH /v1/admin/users/<handle>` with `{"status": "suspended", "reason": "scam", "note": "..."}`. The person reads the note and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. **Their sales go on,** and `GET /v1/admin/users/<handle>` lists them with their dates: a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. `{"status": "active"}` lets them in again and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
+- **Find out who changed something:** the table `app.audit_log` has changes of status, level, trust, admins, sellers and staff, what admins did, and who has read a report, a conversation or a dispute. Sign-ins and changes of an email address, phone number or password are in Supabase's own log, `auth.audit_log_entries`.
 
   ```sql
-  with changed as (
-    update app.users set is_admin = true where handle = '<handle>' returning id
-  )
-  insert into app.audit_log (action, entity, entity_id, after)
-  select 'user.admin_granted', 'user', id, '{"isAdmin": true}' from changed;
+  select l.created_at, actor.handle as who, l.action, l.entity, l.entity_id, l.before, l.after
+  from app.audit_log l left join app.users actor on actor.id = l.actor_id
+  where l.entity_id = '<id of the person, item, offer, sale, card or report>' order by l.created_at;
   ```
 
-- **Lock someone out:** an admin calls `PATCH /v1/admin/users/<handle>` with `{"status": "suspended"}`. It works from their next request, and for the staff of their seller account too. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
-- **Find out who changed something:** the table `app.audit_log` has changes of status, level, trust, admins, sellers and staff. Sign-ins and changes of an email address, phone number or password are in Supabase's own log, `auth.audit_log_entries`.
 - **Many 503 answers with the code `unavailable`:** Supabase Auth does not answer. People who are signed in can go on for about 10 minutes.
 
 ## Change the database

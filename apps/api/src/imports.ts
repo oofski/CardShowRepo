@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
-import { cards, itemImports, type Transaction, writeAudit } from '@app/db';
+import { cardJoins, cards, itemImports, type Transaction, writeAudit } from '@app/db';
 import { cardIdentityKey, isSamePlayer, type Sport } from '@app/domain';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
@@ -191,6 +191,7 @@ async function resolveRows(
     let { cardId = null, sealedProductId = null } = product;
     if (cardId !== null) {
       const known = await findCard(tx, author.sellerId, cardId);
+      cardId = known?.id ?? cardId; // another one, when an admin has joined the two
       if (known === undefined) report.addProblems(row, [{ path: '/cardId', issue: 'not_found' }]);
       // Computed again, because a checklist can have changed the key that is stored.
       else if (typed.card !== undefined && typed.card.identityKey !== cardIdentityKey(known)) {
@@ -317,6 +318,9 @@ export async function importCards(
     await tx.update(cards).set({ isAutograph, isRookie }).where(inArray(cards.id, ids));
   }
   for (const chunk of inChunks(fresh)) {
+    // A list knows better than an admin that these are two cards.
+    const keys = chunk.map(({ identityKey }) => identityKey);
+    await tx.delete(cardJoins).where(inArray(cardJoins.identityKey, keys));
     await tx.insert(cards).values(chunk.map((card) => ({ ...card, source })));
   }
   await writeAudit(tx, {

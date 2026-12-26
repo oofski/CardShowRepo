@@ -36,6 +36,7 @@ beforeAll(async () => {
     reportError: api.reportError,
     isDatabaseReady: async () => true,
     serveDocs: false,
+    adminsNeedSecondFactor: false,
     pool,
     auth: createSupabaseAuth({ url: api.auth.url, publishableKey: 'test' }),
     payments: createStripePayments({

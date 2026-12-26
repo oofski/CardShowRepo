@@ -18,10 +18,14 @@ declare module 'fastify' {
   }
 }
 
-const MESSAGES: Record<Exclude<AccessDenial, 'sign_in_required'>, string> = {
+const MESSAGES: Record<
+  Exclude<AccessDenial, 'sign_in_required'> | 'second_factor_required',
+  string
+> = {
   account_required: 'Create an account first',
   account_suspended: 'This account is suspended',
   forbidden: 'You are not allowed to do this',
+  second_factor_required: 'Confirm your sign-in with your second factor first',
   verification_required: 'Your account needs a higher verification level for this',
 };
 
@@ -38,6 +42,7 @@ const signedIn = new WeakMap<FastifyRequest, SignedIn>();
 export interface AccessOptions {
   auth: AuthProvider;
   loadAccount: (userId: string) => Promise<LoadedAccount | undefined>;
+  adminsNeedSecondFactor: boolean;
 }
 
 /**
@@ -72,9 +77,16 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
     const token = /^Bearer +([^ ]+) *$/i.exec(req.headers.authorization ?? '')?.[1];
     if (token === undefined) throw signInRequired();
     const claims = await options.auth.verifyToken(token);
-    const account = await options.loadAccount(claims.userId);
+    let account = await options.loadAccount(claims.userId);
+    if (account?.isAdmin && options.adminsNeedSecondFactor && !claims.hasSecondFactor) {
+      // Like everyone else, on every route: an admin can also change the show of someone else (D34).
+      account = { ...account, isAdmin: false };
+    }
     const denial = accessDenial(access, { signedIn: true, account });
     if (denial === 'sign_in_required') throw signInRequired();
+    if (denial === 'forbidden' && access.who === 'admin' && account?.user.isAdmin) {
+      throw new HttpError(403, 'second_factor_required', MESSAGES.second_factor_required);
+    }
     if (denial !== undefined) throw new HttpError(403, denial, MESSAGES[denial]);
     signedIn.set(req, { token, claims, account });
   });

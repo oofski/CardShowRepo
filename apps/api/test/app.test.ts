@@ -46,6 +46,7 @@ beforeEach(async () => {
     reportError,
     isDatabaseReady: async () => isDatabaseReady,
     serveDocs: true,
+    adminsNeedSecondFactor: false,
     ...outside,
   });
 });
@@ -270,6 +271,7 @@ describe('documentation', () => {
       reportError,
       isDatabaseReady: async () => true,
       serveDocs: false,
+      adminsNeedSecondFactor: false,
       ...outside,
     });
     expect((await production.inject('/documentation/')).statusCode).toBe(404);

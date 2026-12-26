@@ -63,6 +63,8 @@ export interface AppDependencies {
   payments: PaymentProvider;
   storage: PhotoStorage;
   jobs: JobSender;
+  /** Without one an admin has no more rights than everyone else (D34). */
+  adminsNeedSecondFactor: boolean;
   /** Serve the API documentation at /documentation. */
   serveDocs: boolean;
 }
@@ -120,11 +122,15 @@ export async function buildApp(deps: AppDependencies) {
 
 /** Everything that clients use. Nothing in here can be reached without passing requireAccess. */
 async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<void> {
-  const { pool, auth, payments, storage, jobs, reportError } = deps;
+  const { pool, auth, payments, storage, jobs, reportError, adminsNeedSecondFactor } = deps;
   const photos = { pool, storage, jobs, reportError };
   const money = { ...photos, payments };
   const db = createDatabase(pool);
-  requireAccess(app, { auth, loadAccount: (userId) => loadAccount(db, userId) });
+  requireAccess(app, {
+    auth,
+    loadAccount: (userId) => loadAccount(db, userId),
+    adminsNeedSecondFactor,
+  });
   await app.register(meRoutes, { pool, auth });
   await app.register(sellerRoutes, money);
   await app.register(inviteRoutes, { pool, auth });

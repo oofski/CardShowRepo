@@ -24,6 +24,7 @@ const app = await buildApp({
   payments: createFakePayments().provider,
   storage: createSupabaseStorage({ url: nowhere, secretKey: '', maxBytes: 0 }),
   jobs: createJobSender(database, () => {}),
+  adminsNeedSecondFactor: true,
 });
 const document = await renderOpenApi(app);
 await app.close();

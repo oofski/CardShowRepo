@@ -30,7 +30,7 @@ export async function registerProviderCheck(
 
 const DAY = 24 * 60 * 60_000;
 /** In UTC: the morning in the United States. */
-const ALARM_HOUR = 14;
+export const ALARM_HOUR = 14;
 /** How many sellers one run looks at. */
 const SELLERS_AT_ONCE = 200;
 

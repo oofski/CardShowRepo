@@ -1,5 +1,6 @@
 import {
   bids,
+  cardJoins,
   cards,
   closeBidsFor,
   type Database,
@@ -116,6 +117,37 @@ export function cleanSealedProduct(
 }
 
 /**
+ * The cards of the catalog for everyone with these keys. A card that an admin has joined to another one gives the
+ * other one. All in one statement and in one order, because others lock cards too. It waits for someone who is
+ * correcting one of them, and then sees the new text.
+ */
+async function lockShared(tx: Transaction, keys: readonly string[]): Promise<Map<string, CardRow>> {
+  const joins = await tx
+    .select({ key: cardJoins.identityKey, cardId: cardJoins.intoCardId })
+    .from(cardJoins)
+    .where(inArray(cardJoins.identityKey, [...keys]));
+  const isWanted = or(
+    inArray(cards.identityKey, [...keys]),
+    inArray(
+      cards.id,
+      joins.map(({ cardId }) => cardId),
+    ),
+  );
+  const rows = await tx
+    .select()
+    .from(cards)
+    .where(and(isNull(cards.sellerId), isWanted))
+    .orderBy(cards.identityKey)
+    .for('key share');
+  const found = new Map(rows.map((card) => [card.identityKey, card]));
+  for (const { key, cardId } of joins) {
+    const card = rows.find(({ id }) => id === cardId);
+    if (card !== undefined && !found.has(key)) found.set(key, card);
+  }
+  return found;
+}
+
+/**
  * Finds each card in the catalog for everyone, or among what this seller typed in before. Adds the rest,
  * for this seller only: others must not learn from the catalog what someone has at home.
  *
@@ -133,13 +165,7 @@ export async function findOrCreateCards(
   const columns = { key: cards.identityKey, id: cards.id, player: cards.player };
   // Sorted, because two transactions that add the same cards in another order would block each other.
   for (const chunk of inChunks([...byKey.keys()].toSorted())) {
-    const shared = await tx
-      .select(columns)
-      .from(cards)
-      .where(and(inArray(cards.identityKey, chunk), isNull(cards.sellerId)))
-      .orderBy(cards.identityKey)
-      .for('key share'); // waits for someone who is correcting one of them, and then sees the new text
-    for (const { key, ...card } of shared) found.set(key, card);
+    for (const [key, card] of await lockShared(tx, chunk)) found.set(key, card);
     const missing = chunk.filter((key) => !found.has(key));
     if (missing.length === 0) continue;
     const typed = missing.flatMap((key) => byKey.get(key) ?? []);
@@ -290,6 +316,10 @@ async function forgetRows(
 const visibleTo = (sellerId: string, { sellerId: owner }: typeof cards | typeof sealedProducts) =>
   or(isNull(owner), eq(owner, sellerId));
 
+/** The card with this id, or the one that it was joined to. */
+export const isCard = (cardId: string) =>
+  sql`${cards.id} = coalesce((select into_card_id from app.card_joins where id = ${cardId}), ${cardId})`;
+
 /** The card with this id, if the seller may use it. Nobody can delete it before the transaction ends. */
 export async function findCard(
   tx: Transaction,
@@ -299,7 +329,7 @@ export async function findCard(
   const [card] = await tx
     .select()
     .from(cards)
-    .where(and(eq(cards.id, cardId), visibleTo(sellerId, cards)))
+    .where(and(isCard(cardId), visibleTo(sellerId, cards)))
     .for('key share');
   return card;
 }
@@ -334,10 +364,11 @@ export async function findBoxByUpc(
 
 /** For the person who adds a card whose number the catalog has with another player. */
 export function playerProblems(
-  wanted: { player: string },
+  wanted: Pick<CardIdentity, 'player' | 'cardNumber'>,
   existing: Pick<CardRow, 'id' | 'player'>,
 ): Problem[] {
-  if (isSamePlayer(wanted, existing)) return [];
+  // Without a number the player is what it was found by: an admin has joined the two names.
+  if (wanted.cardNumber === '' || isSamePlayer(wanted, existing)) return [];
   return [
     { path: '/card/player', issue: 'other_player', known: existing.player },
     { path: '/cardId', issue: existing.id },
@@ -409,7 +440,7 @@ export async function correctCard(
 }
 
 /** Capitals and accents are only spelling. */
-const isSameText = (a: string, b: string) =>
+export const isSameText = (a: string, b: string) =>
   a.localeCompare(b, 'en', { sensitivity: 'base' }) === 0;
 
 export async function correctSealedProduct(
@@ -483,12 +514,7 @@ async function findHidden(
   // Not those of the seller: the item that is being published may not point to its new card yet.
   await forgetUnusedCards(tx, isNull(cards.sellerId), keys);
   await forgetUnusedBoxes(tx, isNull(sealedProducts.sellerId), upcs);
-  const sharedCards = await tx
-    .select()
-    .from(cards)
-    .where(and(inArray(cards.identityKey, keys), isNull(cards.sellerId)))
-    .orderBy(cards.identityKey)
-    .for('key share');
+  const sharedCards = await lockShared(tx, keys);
   const sharedBoxes = await tx
     .select()
     .from(sealedProducts)
@@ -498,7 +524,7 @@ async function findHidden(
   return {
     cards: hiddenCards.map((row) => ({
       row,
-      shared: sharedCards.find((card) => card.identityKey === row.identityKey),
+      shared: sharedCards.get(row.identityKey),
     })),
     boxes: hiddenBoxes.map((row) => ({
       row,
