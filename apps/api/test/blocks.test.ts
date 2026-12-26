@@ -16,7 +16,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { openThread, refuseIfClosed } from '../src/contacts.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -344,7 +344,9 @@ describe('at the same moment', () => {
 
   it('a new offer and a block leave no open offer', async () => {
     const { owner, sellerId } = await createShop();
-    const seen = new Set<string>();
+    const [startsAt, endsAt] = [new Date(Date.now() - DAY), new Date(Date.now() + DAY)];
+    await api.addBooth(await api.addShow({ startsAt, endsAt }), sellerId);
+    const seen = new Set<unknown>();
     for (let round = 0; round < 60; round += 1) {
       const buyer = await api.addPerson();
       const add = () => api.addItem(sellerId, { visibility: 'live' });
@@ -354,18 +356,20 @@ describe('at the same moment', () => {
         block(round % 2 === 0 ? buyer : owner, threadId),
         ...itemIds.map((itemId, index) =>
           pause((round % 5) * 2 * index) // the request for the block needs some time until it locks
-            .then(() => api.db.transaction((tx) => offer(tx, buyer, itemId, sellerId)))
-            .then(
-              () => 'made',
-              (error: unknown) => (error instanceof Error ? error.message : 'unknown'),
-            ),
+            .then(() =>
+              api.call(buyer, 'POST', `/v1/items/${itemId}/offers`, {
+                channel: 'booth',
+                amountCents: 1_000,
+              }),
+            )
+            .then(outcome),
         ),
       ]);
       expect(blocked.statusCode).toBe(201);
       for (const one of made) seen.add(one);
       expect(await openOffersOf(buyer)).toBe(0);
     }
-    expect([...seen].sort()).toEqual(['You cannot write or make offers here', 'made']);
+    expect(seen).toEqual(new Set([201, 'contact_closed']));
   });
 
   it('a counteroffer that is being made is closed too', async () => {

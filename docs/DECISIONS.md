@@ -298,8 +298,11 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - The hold of an online offer has no end. In M5 the payment decides, and until then either side can end it.
 - An offer cannot be higher than the price (Q37). A teaser takes no offers (Q38), because it does not even say whether it has a price.
 - **An offer closes when it does not fit any more**: the item is taken down or becomes a teaser, is another card or slab, does not ship any more, or costs less than the offer. A higher price closes nothing.
+- Several copies of one card share its text. Correcting it through one copy closes the offers for all of them, also when it only repairs a typing mistake: the code cannot tell "Truot" from another player. Capitals and accents close nothing.
 - An item with an offer cannot be deleted, only taken down. The buyer must still find what they offered.
 - Holds and offers never change `items.version`, so a seller can keep editing a cost.
+- A counteroffer names all its terms again. Without a word about shipping, the seller pays it (DEAL-4).
+- `GET /deals` has the negotiations: `pending` and `closed`. Purchases and sales are in `GET /sales`, which AGENTS.md section 9 does not list. Neither are `GET /offers/{id}` and `POST /reservations/{id}/cancel`.
 
 ### D24. What each side of a deal sees (2026-12-26)
 
@@ -307,24 +310,28 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **Nobody learns of other offers**: not that there are any, not how high, not who. "It went to someone else" is all.
 - Once an item is not public any more, the buyer sees what it was called when they made the offer, without a link or a photo. Someone who holds or bought it still sees it.
 - An offer of someone else and one that does not exist give the same 404.
+- After a block the buyer sees the same as for a suspended seller: the old name of the item and nothing else.
 
 ### D25. Booth sales, profit and loss (2026-12-26)
 
 - **A booth sale always has the price that was paid**, and is never refused because of a hold: the card has left the table. The hold ends, and the person who had it sees that it was sold to someone else (Q7).
 - **It works offline.** The phone sends its own id and the time of the sale. The same one again changes nothing. A time in the future counts as now.
 - Nobody types in who bought it. A sale only has a buyer when it comes from their accepted offer. Otherwise a seller could put purchases, and later ratings, into the account of a stranger.
-- **It can be taken back for 7 days** (`undoBoothSaleMinutes`), by the owner and by staff. This adds the step `completed -> available` to AGENTS.md section 6, for booth sales only (Q35). A wrong price is a sale that is taken back and sent again. When the plan is full meanwhile, the item comes back private.
+- **It can be taken back for 7 days** (`undoBoothSaleMinutes`), by the owner and by staff. This adds the step `completed -> available` to AGENTS.md section 6, for booth sales only. That section says that no other steps are allowed, so **the founder has to agree before this is merged** (Q35). A wrong price is a sale that is taken back and sent again. When the plan is full meanwhile, the item comes back private.
+- `showId` is always in the request, also as null. A guess from the time would be wrong for someone who sells the evening before. It has to be a show at which the seller had a booth.
 - Booth sales have no fee. They do not show in the feed, in comps, or in the trusted level, because a seller can type in any number of them.
 - **Profit** is what the seller got for the items with a known cost, minus that cost, minus the expenses. Sales without a cost are counted next to it. As 0 they would invent a profit.
+- The days of a report are those of the time zone in the request. Expenses have a day and no time.
 - Only the owner sees costs, profit and expenses (Q17). Until plans can be bought, every owner can see the report (Q39).
 
 ### D26. Messages, blocks and reports (2026-12-26)
 
 - **One conversation per buyer and item** (`threads`). Offers, holds and sales have the same two sides, so it is also the one about the deal. AGENTS.md only had `thread_type`, which would put all buyers of a card into one conversation.
 - Only a buyer can start one, with a message or an offer. So sellers cannot write to people who never asked.
+- A first message that is sent again gives 404 once the item is not public any more, although the first one may have arrived. 200 would tell a private item from a deleted one.
 - A message can never be changed or deleted, and never changes a deal.
-- **A block is between two people**, in both directions, and the owner stands for the seller account. It stops messages and offers, and closes the open offers between the two. A hold stays, or a block would be a way out of a deal.
-- **A blocked person is not told.** They get the same answer as for someone who is suspended.
+- **A block is between two people**, in both directions, and the owner stands for the seller account. Staff can block for the seller, and only the owner sees the list and can take one back. It stops messages and offers, and closes the open offers between the two. A hold stays, or a block would be a way out of a deal.
+- **A blocked person is not told.** They get the same answer as for someone who is suspended. Someone who looks for it can still find out, because the page of a listing is public (D21).
 - Making an offer and blocking wait for each other (`lockPair`). Without it an open offer was left in 296 of 300 tries.
 - A report keeps what everyone saw of the item, because the seller can change it. It has no automatic effect. Until M6 someone reads reports in the database, see the RUNBOOK.
 - Text is stored as typed, as plain text. No body and no note is ever in a log, an error, a job or `audit_log`.

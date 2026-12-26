@@ -24,10 +24,9 @@ import {
 import { and, asc, eq, getTableColumns, gt, inArray, ne, type SQL, sql } from 'drizzle-orm';
 
 import type { LoadedAccount } from './accounts.ts';
-import { HttpError } from './errors.ts';
+import { badField, HttpError } from './errors.ts';
 import { isAtBooth } from './listings.ts';
 import {
-  badField,
   loadShow,
   lockManagedShow,
   lockShow,

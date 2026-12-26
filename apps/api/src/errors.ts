@@ -49,6 +49,12 @@ export class HttpError extends Error {
   }
 }
 
+/** For what the schema of a route cannot say. */
+export const badField = (path: string, issue: string) =>
+  new HttpError(400, 'invalid_request', 'The request body is not valid', [{ path, issue }]);
+export const badQuery = (path: string, issue: string) =>
+  new HttpError(400, 'invalid_request', 'The request querystring is not valid', [{ path, issue }]);
+
 /** The same answer for a missing, an expired and a forged token. */
 export function signInRequired(): HttpError {
   return new HttpError(401, 'sign_in_required', 'Sign in first, or sign in again');

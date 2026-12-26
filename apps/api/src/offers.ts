@@ -45,10 +45,10 @@ import type { LoadedAccount } from './accounts.ts';
 import { lockPair, openThread, refuseIfClosed } from './contacts.ts';
 import { isPartOfOffer } from './deal-views.ts';
 import { loadTitle } from './deals.ts';
-import { HttpError } from './errors.ts';
+import { badField, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
 import { isAtBooth, listing, loadListing } from './listings.ts';
-import { badField } from './shows.ts';
+import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 
 type OfferRow = typeof offers.$inferSelect;
 
@@ -409,34 +409,31 @@ export async function findDeals(
     }
   }
 
-  const isAfter = after === undefined ? undefined : comesAfter(after);
-  const places: string[] = [];
+  const found: { id: string; microseconds: string }[] = [];
   let waiting = 0;
   for (const { where, answers } of parts) {
     waiting += await db.$count(offers, and(where, isOpen, eq(offers.madeBy, answers)));
     const pending = findPending(db, where);
     const rows = await db
-      .select({ place: PLACE })
+      .select({ id: offers.id, microseconds: microsecondsOf(offers.createdAt) })
       .from(offers)
       .where(
         and(
           where,
           ne(offers.status, 'countered'),
           tab === 'pending' ? inArray(offers.id, pending) : notInArray(offers.id, pending),
-          isAfter,
+          comesAfter(offers.createdAt, offers.id, after),
         ),
       )
       .orderBy(desc(offers.createdAt), desc(offers.id))
       .limit(limit + 1);
-    places.push(...rows.map((row) => row.place));
+    found.push(...rows);
   }
-  places.sort().reverse();
-  const last = places.length > limit ? places[limit - 1] : undefined;
-  return {
-    offerIds: places.slice(0, limit).map((place) => place.slice(place.indexOf('|') + 1)),
-    waiting,
-    next: last === undefined ? null : Buffer.from(last).toString('base64url'),
-  };
+  // As Postgres sorts them. All these times have the same number of digits.
+  const placeOf = ({ microseconds, id }: (typeof found)[number]) => `${microseconds}|${id}`;
+  found.sort((a, b) => (placeOf(a) < placeOf(b) ? 1 : -1));
+  const { rows, next } = cutPage(found, limit, (offer) => offer);
+  return { offerIds: rows.map(({ id }) => id), waiting, next };
 }
 
 /** What still runs: open offers, and accepted ones whose hold has not ended. See isHeld for the second part. */
@@ -453,21 +450,4 @@ function findPending(db: Reader, where: SQL | undefined) {
       .innerJoin(offers, eq(offers.id, reservations.offerId))
       .where(and(where, holds)),
   );
-}
-
-/**
- * Where an offer stands in the list, as a text that sorts in the same order. With microseconds, because a
- * Date only has milliseconds.
- */
-const PLACE = sql<string>`(extract(epoch from ${offers.createdAt}) * 1000000)::bigint || '|' || ${offers.id}`;
-const CURSOR = /^(\d{16})\|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
-
-function comesAfter(cursor: string): SQL {
-  const [, microseconds, id] = CURSOR.exec(Buffer.from(cursor, 'base64url').toString()) ?? [];
-  if (microseconds === undefined || id === undefined) {
-    throw new HttpError(400, 'invalid_request', 'The request querystring is not valid', [
-      { path: '/after', issue: 'not_a_cursor' },
-    ]);
-  }
-  return sql`(${offers.createdAt}, ${offers.id}) < (timestamptz 'epoch' + ${microseconds}::bigint * interval '1 microsecond', ${id}::uuid)`;
 }

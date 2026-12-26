@@ -2,19 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 
 import { businessConfig } from '@app/config';
-import {
-  auditLog,
-  closeOffers,
-  endOffers,
-  items,
-  lockItem,
-  offers,
-  reservations,
-  sales,
-  type Transaction,
-} from '@app/db';
+import { auditLog, items, reservations, sales } from '@app/db';
 import { findWrongListings } from '@app/db/testing';
-import { COUNTED_SALE_STATES, saleStateAfter } from '@app/domain';
+import { COUNTED_SALE_STATES } from '@app/domain';
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
@@ -103,41 +93,27 @@ it.each(ROUNDS)('one sale that is sent twenty times is saved once (%i)', async (
   expect(await findWrong()).toEqual([]);
 });
 
-/** What accepting an offer does to the item, its hold and its offers. */
-async function accept(tx: Transaction, itemId: string, offerId: string): Promise<boolean> {
-  const item = await lockItem(tx, itemId);
-  const saleState = item && saleStateAfter(item.saleState, 'offer_accepted');
-  if (saleState === undefined) return false;
-  const [accepted] = await endOffers(tx, null, eq(offers.id, offerId), { status: 'accepted' });
-  if (accepted === undefined) return false;
-  const [offer] = await tx.select().from(offers).where(eq(offers.id, offerId));
-  if (offer === undefined) throw new Error('No offer');
-  await closeOffers(tx, null, eq(offers.itemId, itemId), 'other_accepted');
-  const expiresAt = new Date(Date.now() + 60_000);
-  await tx.insert(reservations).values({ itemId, buyerId: offer.buyerId, offerId, expiresAt });
-  await tx.update(items).set({ saleState }).where(eq(items.id, itemId));
-  return true;
-}
-
 it('a sale stands, whether an offer is accepted just before or just after it', async () => {
   const { owner, sellerId } = await addShop();
   const outcomes = { acceptedFirst: 0, soldFirst: 0 };
   for (let round = 0; round < 40; round += 1) {
     const itemId = await api.addItem(sellerId, { visibility: 'live', priceCents: 5_000 });
     const offerIds = await times(4, () => api.addOffer(itemId));
-    const acceptSoon = async (offerId: string) => {
-      await setTimeout(round); // a request has more to do before it gets here
-      return api.db.transaction((tx) => accept(tx, itemId, offerId));
-    };
-    const [accepted, sold] = await Promise.all([
-      Promise.all(offerIds.map(acceptSoon)),
-      times(3, () => sell(owner, itemId)),
-    ]);
+    const acceptAll = () =>
+      Promise.all(
+        offerIds.map((offerId) => api.call(owner, 'POST', `/v1/offers/${offerId}/accept`)),
+      );
+    const sellIt = () => times(3, () => sell(owner, itemId));
+    // Each of them is a little ahead in half of the rounds.
+    const [accepting, selling] =
+      round % 2 === 0
+        ? [acceptAll(), setTimeout(round / 4).then(sellIt)]
+        : [setTimeout(round / 4).then(acceptAll), sellIt()];
+    const sold = await selling;
+    const accepted = (await accepting).filter(({ statusCode }) => statusCode === 200);
     expect(tally(sold)).toEqual({ 201: 1, '409 already_sold': 2 });
     const holds = await api.db.select().from(reservations).where(eq(reservations.itemId, itemId));
-    expect(holds.map((hold) => hold.releaseReason)).toEqual(
-      accepted.filter(Boolean).map(() => 'sold_to_other'),
-    );
+    expect(holds.map((hold) => hold.releaseReason)).toEqual(accepted.map(() => 'sold_to_other'));
     expect(holds.length).toBeLessThanOrEqual(1);
     outcomes[holds.length === 1 ? 'acceptedFirst' : 'soldFirst'] += 1;
   }

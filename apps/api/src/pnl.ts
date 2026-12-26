@@ -21,18 +21,10 @@ import {
 import { and, desc, eq, gte, inArray, lt, lte, type SQL, sql } from 'drizzle-orm';
 
 import type { Author } from './catalog.ts';
-import { HttpError } from './errors.ts';
+import { badQuery, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
-import {
-  badQuery,
-  cutPage,
-  listSales,
-  microsecondsOf,
-  type Page,
-  readCursor,
-  refuseOtherShow,
-  salesOf,
-} from './sales.ts';
+import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
+import { listSales, refuseOtherShow, salesOf } from './sales.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -135,12 +127,7 @@ export async function listShowReports(db: Reader, sellerId: string, { after, lim
   const found = await db
     .select({ id, name, startsAt, endsAt, timeZone, microseconds: microsecondsOf(startsAt) })
     .from(shows)
-    .where(
-      and(
-        inArray(id, showIds),
-        after === undefined ? undefined : sql`(${startsAt}, ${id}) < ${readCursor(after).place}`,
-      ),
-    )
+    .where(and(inArray(id, showIds), comesAfter(startsAt, id, after)))
     .orderBy(desc(startsAt), desc(id))
     .limit(limit + 1);
   const reportOf = (showId: string | null) => profitReport([takings.get(showId) ?? NOTHING]);
@@ -269,15 +256,9 @@ export async function listExpenses(
   sellerId: string,
   { showId, after, limit }: Page & { showId?: string | undefined },
 ) {
-  const { time, id } = after === undefined ? {} : readCursor(after);
   const found = await selectExpenses(
     db,
-    and(
-      readFilter(sellerId, { showId }).spent,
-      time === undefined
-        ? undefined
-        : sql`(${expenses.spentOn}, ${expenses.id}) < ((${time} at time zone 'UTC')::date, ${id}::uuid)`,
-    ),
+    and(readFilter(sellerId, { showId }).spent, comesAfter(expenses.spentOn, expenses.id, after)),
     limit + 1,
   );
   const { rows, next } = cutPage(found, limit, (expense) => expense);

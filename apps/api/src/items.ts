@@ -36,10 +36,11 @@ import type { FastifyRequest } from 'fastify';
 
 import { accountOf } from './access.ts';
 import type { Membership } from './accounts.ts';
-import { closeMistakenOffers, closeUnfitOffers, describeItems } from './deals.ts';
-import { idFor } from './ids.ts';
 import { type Author, findCatalogConflicts, inChunks, shareProducts } from './catalog.ts';
+import { closeMistakenOffers, closeUnfitOffers, describeItems } from './deals.ts';
 import { HttpError, type Problem } from './errors.ts';
+import { idFor } from './ids.ts';
+import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 import { itemsWithFront, loadPhotos, type PhotoView, removePhotoFiles } from './photos.ts';
 import {
   cleanProduct,
@@ -129,7 +130,8 @@ export async function lockSeller(tx: Transaction, sellerId: string): Promise<Sel
   return { id: sellerId, plan: seller.plan, ownerLevel: owner?.level ?? 0 };
 }
 
-async function countPublicationsLeft(tx: Transaction, seller: Seller): Promise<number> {
+/** The caller holds the seller, so nobody else publishes meanwhile. */
+export async function countPublicationsLeft(tx: Transaction, seller: Seller): Promise<number> {
   const limit = businessConfig.plans[seller.plan].publishedItemLimit;
   if (limit === null) return publicationsLeft(null, 0);
   const published = await tx.$count(
@@ -470,7 +472,7 @@ async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, 
       sealedProduct: sealedProducts,
       hasDuplicateCert,
       lookup: certLookups,
-      microseconds: sql<string>`(extract(epoch from ${items.createdAt}) * 1000000)::bigint::text`,
+      microseconds: microsecondsOf(items.createdAt),
     })
     .from(items)
     .leftJoin(cards, eq(cards.id, items.cardId))
@@ -541,36 +543,16 @@ export async function listItems(
   { sellerId, visibility, after, limit }: ItemFilter,
   showCost: boolean,
 ): Promise<{ items: ItemView[]; next: string | null }> {
-  const place = after === undefined ? undefined : readCursor(after);
   const page = await loadItems(
     db,
     and(
       eq(items.sellerId, sellerId),
       visibility === undefined ? undefined : eq(items.visibility, visibility),
-      place === undefined
-        ? undefined
-        : sql`(${items.createdAt}, ${items.id}) < (timestamptz 'epoch' + ${place.microseconds}::bigint * interval '1 microsecond', ${place.id}::uuid)`,
+      comesAfter(items.createdAt, items.id, after),
     ),
     showCost,
     limit + 1,
   );
-  const last = page.length > limit ? page[limit - 1] : undefined;
-  return { items: page.slice(0, limit), next: last === undefined ? null : writeCursor(last) };
-}
-
-/** Where a page ended. With microseconds, because a Date only has milliseconds. */
-function writeCursor(item: ItemView): string {
-  return Buffer.from(`${item.microseconds}|${item.id}`).toString('base64url');
-}
-
-const CURSOR = /^(\d{1,16})\|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
-
-function readCursor(cursor: string): { microseconds: string; id: string } {
-  const [, microseconds, id] = CURSOR.exec(Buffer.from(cursor, 'base64url').toString()) ?? [];
-  if (microseconds === undefined || id === undefined) {
-    throw new HttpError(400, 'invalid_request', 'The request querystring is not valid', [
-      { path: '/after', issue: 'not_a_cursor' },
-    ]);
-  }
-  return { microseconds, id };
+  const { rows, next } = cutPage(page, limit, (item) => item);
+  return { items: rows, next };
 }

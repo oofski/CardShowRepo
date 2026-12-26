@@ -1,7 +1,6 @@
 import { businessConfig } from '@app/config';
 import {
   booths,
-  cards,
   closeOffers,
   type Database,
   endHold,
@@ -10,24 +9,23 @@ import {
   offers,
   reservations,
   sales,
-  sealedProducts,
   sellerAccounts,
   shows,
   type Transaction,
   users,
   writeAudit,
 } from '@app/db';
-import { COUNTED_SALE_STATES, type DealSide, publicationsLeft, saleStateAfter } from '@app/domain';
-import { and, eq, inArray, isNull, ne, type SQL, sql } from 'drizzle-orm';
-import { alias, type PgColumn } from 'drizzle-orm/pg-core';
+import { type DealSide, saleStateAfter } from '@app/domain';
+import { and, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import type { LoadedAccount } from './accounts.ts';
-import { describeBox, describeCard } from './catalog.ts';
 import { loadThumbnails, type ViewDependencies } from './deal-views.ts';
-import { HttpError } from './errors.ts';
+import { describeItems } from './deals.ts';
+import { badField, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
-import { lockSeller, noSuchItem } from './items.ts';
-import { badField } from './shows.ts';
+import { countPublicationsLeft, lockSeller, noSuchItem } from './items.ts';
+import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 
 type Reader = Pick<Database, 'select'>;
 type SaleRow = typeof sales.$inferSelect;
@@ -186,7 +184,7 @@ export async function undoSale(
     throw new HttpError(409, 'not_at_booth', 'Only a sale at the booth can be taken back');
   }
 
-  const isPlanFull = item.visibility !== 'private' && !(await hasPlaceLeft(tx, seller));
+  const isPlanFull = item.visibility !== 'private' && (await countPublicationsLeft(tx, seller)) < 1;
   const after = { saleState, visibility: isPlanFull ? ('private' as const) : item.visibility };
   const undoneAt = new Date();
   await tx.update(sales).set({ undoneAt }).where(eq(sales.id, saleId));
@@ -203,42 +201,16 @@ export async function undoSale(
   return { id: saleId, undoneAt, item: { id, ...changed }, isPlanFull };
 }
 
-/** Whether the plan allows one more published item. The caller holds the seller. */
-async function hasPlaceLeft(
-  tx: Transaction,
-  { id, plan }: Awaited<ReturnType<typeof lockSeller>>,
-): Promise<boolean> {
-  const limit = businessConfig.plans[plan].publishedItemLimit;
-  if (limit === null) return true;
-  const published = await tx.$count(
-    items,
-    and(
-      eq(items.sellerId, id),
-      ne(items.visibility, 'private'),
-      inArray(items.saleState, [...COUNTED_SALE_STATES]),
-    ),
-  );
-  return publicationsLeft(limit, published) > 0;
-}
-
 const noSuchSale = () => new HttpError(404, 'not_found', 'There is no such sale');
 
 const buyers = alias(users, 'buyer');
 const owners = alias(users, 'owner');
-
-export interface Page {
-  after?: string | undefined;
-  limit: number;
-}
 
 /** Sales, the newest first. Staff and buyers read them too, so nothing about costs belongs in here. */
 export async function listSales(db: Reader, where: SQL | undefined, { after, limit }: Page) {
   const rows = await db
     .select({
       sale: sales,
-      copy: { serial: items.serial, grader: items.grader, grade: items.grade },
-      card: cards,
-      box: sealedProducts,
       buyer: { handle: buyers.handle, displayName: buyers.displayName },
       seller: { handle: owners.handle, displayName: owners.displayName },
       show: { id: shows.id, name: shows.name },
@@ -246,40 +218,25 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
     })
     .from(sales)
     .innerJoin(items, eq(items.id, sales.itemId))
-    .leftJoin(cards, eq(cards.id, items.cardId))
-    .leftJoin(sealedProducts, eq(sealedProducts.id, items.sealedProductId))
     .leftJoin(buyers, eq(buyers.id, sales.buyerId))
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, sales.sellerId))
     .innerJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
     .leftJoin(shows, eq(shows.id, sales.showId))
-    .where(
-      and(
-        where,
-        after === undefined
-          ? undefined
-          : sql`(${sales.soldAt}, ${sales.id}) < ${readCursor(after).place}`,
-      ),
-    )
+    .where(and(where, comesAfter(sales.soldAt, sales.id, after)))
     .orderBy(sql`${sales.soldAt} desc`, sql`${sales.id} desc`)
     .limit(limit + 1);
-  const page = rows.map(({ copy, card, box, ...row }) => ({
-    ...row,
-    title: titleOf(copy, card, box),
-  }));
-  return cutPage(page, limit, ({ sale, microseconds }) => ({ id: sale.id, microseconds }));
+  const page = cutPage(rows, limit, ({ sale, microseconds }) => ({ id: sale.id, microseconds }));
+  const known = await describeItems(
+    db,
+    page.rows.map(({ sale }) => sale.itemId),
+  );
+  return {
+    // null = a slab that nobody has named
+    rows: page.rows.map((row) => ({ ...row, title: known.get(row.sale.itemId)?.title ?? null })),
+    next: page.next,
+  };
 }
 type ListedSale = Awaited<ReturnType<typeof listSales>>['rows'][number];
-
-/** The words of loadTitle() in deals.ts, for many items in one query. null = a slab that nobody has named. */
-function titleOf(
-  { serial, grader, grade }: Pick<typeof items.$inferSelect, 'serial' | 'grader' | 'grade'>,
-  card: typeof cards.$inferSelect | null,
-  box: typeof sealedProducts.$inferSelect | null,
-): string | null {
-  if (box !== null) return describeBox(box);
-  if (card === null) return null;
-  return [describeCard(card), serial, grader, grade].filter((part) => part !== null).join(' ');
-}
 
 /** The sales of one side, without those that were taken back. */
 export function salesOf(
@@ -348,41 +305,4 @@ async function findHolder(db: Reader, saleId: string) {
     .innerJoin(users, eq(users.id, reservations.buyerId))
     .where(eq(sales.id, saleId));
   return holder ?? null;
-}
-
-interface Place {
-  id: string;
-  microseconds: string;
-}
-
-/** Of a time or a day. A Date only has milliseconds. */
-export const microsecondsOf = (column: PgColumn) =>
-  sql<string>`(extract(epoch from ${column}) * 1000000)::bigint::text`;
-
-/** One page of rows that were loaded with one more, and where the next one begins. */
-export function cutPage<R>(rows: readonly R[], limit: number, placeOf: (row: R) => Place) {
-  const last = rows.length > limit ? rows[limit - 1] : undefined;
-  return {
-    rows: rows.slice(0, limit),
-    next: last === undefined ? null : writeCursor(placeOf(last)),
-  };
-}
-
-/** Where a page ended, as in the inventory. */
-const writeCursor = ({ microseconds, id }: Place): string =>
-  Buffer.from(`${microseconds}|${id}`).toString('base64url');
-
-const CURSOR = /^(\d{1,16})\|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
-
-export function readCursor(cursor: string) {
-  const [, microseconds, id] = CURSOR.exec(Buffer.from(cursor, 'base64url').toString()) ?? [];
-  if (microseconds === undefined || id === undefined) throw badQuery('/after', 'not_a_cursor');
-  const time = sql`(timestamptz 'epoch' + ${microseconds}::bigint * interval '1 microsecond')`;
-  return { microseconds, id, time, place: sql`(${time}, ${id}::uuid)` };
-}
-
-export function badQuery(path: string, issue: string): HttpError {
-  return new HttpError(400, 'invalid_request', 'The request querystring is not valid', [
-    { path, issue },
-  ]);
 }
