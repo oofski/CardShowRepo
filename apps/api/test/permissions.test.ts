@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { businessConfig } from '@app/config';
-import { items, shows, users } from '@app/db';
+import { blocks, items, messages, shows, threads, users } from '@app/db';
 import { createSupabaseAuth } from '@app/providers';
 import { eq, sql } from 'drizzle-orm';
 import { fastify } from 'fastify';
@@ -58,6 +59,8 @@ const ROLES = {
   newcomer: async (): Promise<Caller> => api.auth.addUser(),
   unverified: (): Promise<Caller> => api.addPerson(UNVERIFIED),
   user: (): Promise<Caller> => api.addPerson(),
+  /** The other side of what the seller in the scene has with a buyer, such as a conversation. */
+  buyer: async (scene: Scene): Promise<Caller> => scene.bystander,
   staff: async (scene: Scene): Promise<Caller> => scene.staff,
   owner: async (scene: Scene): Promise<Caller> => scene.owner,
   otherOwner: async (): Promise<Caller> => {
@@ -167,7 +170,7 @@ const theShow = (status: number): Expected => ({
 
 interface Route {
   expected: Expected;
-  body?: Record<string, unknown> | string;
+  body?: Record<string, unknown> | string | ((scene: Scene) => Promise<Record<string, unknown>>);
   query?: string;
   params?: (scene: Scene, caller: Caller) => Promise<Record<string, string>>;
 }
@@ -188,8 +191,65 @@ const booth = async ({ showId, sellerId }: Scene) => ({
   boothId: await api.addBooth(showId, sellerId, { tableNumber: '214' }),
 });
 
+/** A conversation of the bystander with the seller, who has the last word. */
+async function addThread({ itemId, sellerId, bystander, owner }: Scene) {
+  const threadId = randomUUID();
+  const both = { itemId, sellerId, buyerId: bystander.id, about: 'A card' };
+  await api.db
+    .insert(threads)
+    .values({ id: threadId, ...both, messageCount: 1, lastMessageAt: new Date() });
+  await api.db.insert(messages).values({ threadId, senderId: owner.id, number: 1, body: 'Hello' });
+  return { threadId };
+}
+/** For the two sides of that conversation. Nobody else must see that it exists, also no admin. */
+const bothSides = (status: number): Expected => ({
+  ...accounts('404 not_found'),
+  buyer: status,
+  staff: status,
+  owner: status,
+  ownerAndStaff: status, // they are staff there
+});
+const publicItem = async ({ sellerId }: Scene) => ({
+  itemId: await api.addItem(sellerId, { visibility: 'live' }),
+});
+const ofThisSeller = (answer: string) => ({ staff: answer, owner: answer, ownerAndStaff: answer });
+
+const MESSAGE_ROUTES: Record<string, Route> = {
+  'POST /v1/threads': {
+    body: async (scene) => ({ ...(await publicItem(scene)), body: 'Is it still there?' }),
+    expected: { ...verified(201), ...ofThisSeller('409 own_item') },
+  },
+  'GET /v1/threads': { query: '?side=buying', expected: accounts(200) },
+  'GET /v1/threads/{threadId}/messages': { params: addThread, expected: bothSides(200) },
+  'POST /v1/threads/{threadId}/messages': {
+    params: addThread,
+    body: { body: 'Yes' },
+    expected: {
+      ...bothSides(201),
+      unverified: '403 verification_required',
+      unverifiedOwner: '403 verification_required',
+    },
+  },
+  'POST /v1/blocks': { body: addThread, expected: bothSides(201) },
+  'GET /v1/blocks': { expected: accounts(200) },
+  'DELETE /v1/blocks/{blockId}': {
+    params: async ({ owner, bystander }) => {
+      const blockId = randomUUID();
+      const people = { blockerId: owner.id, blockedId: bystander.id };
+      await api.db.insert(blocks).values({ id: blockId, ...people });
+      return { blockId };
+    },
+    expected: { ...accounts('404 not_found'), owner: 204 }, // staff cannot take back what they did
+  },
+  'POST /v1/reports': {
+    body: async (scene) => ({ ...(await publicItem(scene)), reason: 'fake' }),
+    expected: { ...accounts(201), ...ofThisSeller('409 own_content') },
+  },
+};
+
 /** Every route of the API. A new one fails the first test until it has a row here. */
 const ROUTES: Record<string, Route> = {
+  ...MESSAGE_ROUTES,
   'POST /v1/me': {
     body: { handle: 'new_handle', displayName: 'New', confirmedAge: businessConfig.minimumAge },
     expected: { ...everyone('409 account_exists'), ...LOCKED_OUT, newcomer: 201 },
@@ -449,9 +509,10 @@ describe.each(Object.entries(ROUTES))('%s', (operation, route) => {
     const params = (await route.params?.(scene, caller)) ?? {};
     const [method, path] = operation.split(' ') as ['GET' | 'POST' | 'PATCH' | 'DELETE', string];
     const url = path.replaceAll(/\{(\w+)\}/g, (_, name: string) => params[name] ?? '');
+    const body = typeof route.body === 'function' ? await route.body(scene) : route.body;
     const before = await contents();
 
-    const response = await api.call(caller, method, url + (route.query ?? ''), route.body);
+    const response = await api.call(caller, method, url + (route.query ?? ''), body);
 
     const { statusCode } = response;
     const refused = statusCode >= 400;
