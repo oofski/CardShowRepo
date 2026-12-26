@@ -23,7 +23,9 @@ const BIDS_CHANGE = `the bids change for everyone every ${shownEveryMinutes} min
 /** What the app does about it. */
 const NOT_SOLD_ONLINE =
   'publish it as live, with shipping. When it is that already, the ID and payout check of the seller is ' +
-  'missing: GET /seller/onboarding says what it needs, and only the owner can do it';
+  'missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is ' +
+  'refused with removed, we have taken down another item of this seller with the same certificate, and this ' +
+  'one cannot be sold either: show what that answer says';
 const REMOVED =
   'we have taken it down, and it cannot be sold: show its "removal", from GET /items/{id}';
 const NO_PAGE =

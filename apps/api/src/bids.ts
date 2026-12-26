@@ -19,7 +19,7 @@ import {
 } from '@app/db';
 import { cleanGrade, type Grader } from '@app/domain';
 import type { PaymentProvider } from '@app/providers';
-import { and, eq, gte, inArray, lte, ne, not, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, ne, not, notInArray, or, type SQL, sql } from 'drizzle-orm';
 
 import type { LoadedAccount } from './accounts.ts';
 import { findAddress } from './addresses.ts';
@@ -220,6 +220,8 @@ async function refuseBidder(
         inArray(sales.endedBecause, ['cancelled_by_seller', 'sold_at_booth']),
         endedAfter('paymentProblem', 'declined'),
         not(isPaidAtTable),
+        // They have paid in the end, and the seller was faster. The money goes back.
+        notInArray(sales.paymentState, ['refund_pending', 'refunded']),
       ),
     ),
     sql`${sales.createdAt} > now() - make_interval(days => ${RULES.unpaidDays})`,
