@@ -156,8 +156,6 @@ export const listingRoutes: FastifyPluginAsyncZod<ListingRouteOptions> = async (
               .describe('Nothing for otani. Showing ohtani'),
             next: z.string().nullable(),
           }),
-          400: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },
@@ -182,9 +180,7 @@ export const listingRoutes: FastifyPluginAsyncZod<ListingRouteOptions> = async (
         params: z.object({ itemId: idSchema }),
         response: {
           200: listingPageSchema,
-          400: errorBodySchema,
           404: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },

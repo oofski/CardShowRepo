@@ -45,7 +45,7 @@ const showInput = z.strictObject({
 const params = z.object({ showId: idSchema });
 const tags = ['Shows'];
 const anyone = { access: { who: 'anyone' } } as const;
-const publicErrors = { 400: errorBodySchema, 404: errorBodySchema, 500: errorBodySchema };
+const publicErrors = { 404: errorBodySchema };
 
 export const showRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
@@ -66,8 +66,6 @@ export const showRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
         }),
         response: {
           200: z.object({ shows: z.array(showSchema), next: z.string().nullable() }),
-          400: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },

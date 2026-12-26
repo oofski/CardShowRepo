@@ -53,8 +53,6 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool; searches: Gate }> =
         }),
         response: {
           200: z.object({ cards: z.array(cardSchema) }),
-          400: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },
@@ -77,9 +75,7 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool; searches: Gate }> =
         params: z.object({ cardId: idSchema }),
         response: {
           200: cardSchema,
-          400: errorBodySchema,
           404: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },

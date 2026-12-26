@@ -2,7 +2,6 @@ import { withTransaction } from '@app/db';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { errorBodySchema } from '../errors.ts';
 import { keepEvent, readEvent } from '../webhooks.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
@@ -30,10 +29,6 @@ export const webhookRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         tags: ['Webhooks'],
         response: {
           200: z.object({ received: z.literal(true) }),
-          400: errorBodySchema,
-          413: errorBodySchema,
-          500: errorBodySchema,
-          503: errorBodySchema,
         },
       },
     },

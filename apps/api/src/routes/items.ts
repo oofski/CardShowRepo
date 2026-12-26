@@ -121,6 +121,7 @@ const terms = {
 };
 const params = z.object({ itemId: idSchema });
 const tags = ['Inventory'];
+const OWNER_ONLY = 'A 403 is also owner_only: whoever works there cannot send costCents.';
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
 
 export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
@@ -148,7 +149,7 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'certificate number can be saved before its card is known. The item is private until it is published. An app that was ' +
           'offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is ' +
           'catalog_conflict: the catalog has another player or box under this number, and details have its id. ' +
-          'Ask the person whether it is that one, and send the id, or else a variation.',
+          `Ask the person whether it is that one, and send the id, or else a variation. ${OWNER_ONLY}`,
         tags,
         body: z.strictObject({ clientId: idSchema.optional(), sellerId, ...product, ...terms }),
         response: {
@@ -232,7 +233,7 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its ' +
           'visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, so show ' +
           'its "removal". With details, /itemId is another item of this seller with the same certificate that we ' +
-          'have taken down: load that one, and show its "removal".',
+          `have taken down: load that one, and show its "removal". ${OWNER_ONLY}`,
         tags,
         params,
         body: z.strictObject({

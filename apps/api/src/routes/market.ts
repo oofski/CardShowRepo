@@ -94,7 +94,6 @@ const pageQuery = (usual: number) => ({
   limit: z.coerce.number().int().min(1).max(100).default(usual),
 });
 const next = z.string().nullable();
-const errors = { 400: errorBodySchema, 500: errorBodySchema };
 
 /** What a card is worth: the page of a card or a box, comps, and the feed of sales (DEAL-3, COMP-1). */
 export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
@@ -117,7 +116,7 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           `online and are over count, and none that was refunded. ${OLD_LINK}`,
         tags,
         params: z.object({ cardId: idSchema }),
-        response: { 200: marketSchema, 404: errorBodySchema, ...errors },
+        response: { 200: marketSchema, 404: errorBodySchema },
       },
     },
     async (req) => {
@@ -137,7 +136,7 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           '/listings with the same id as sealedProductId.',
         tags,
         params: z.object({ boxId: idSchema }),
-        response: { 200: marketSchema, 404: errorBodySchema, ...errors },
+        response: { 200: marketSchema, 404: errorBodySchema },
       },
     },
     async (req) => {
@@ -194,7 +193,6 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
             })
             .meta({ id: 'Comps' }),
           404: errorBodySchema,
-          ...errors,
         },
       },
     },
@@ -231,7 +229,6 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
               next,
             })
             .meta({ id: 'Feed' }),
-          ...errors,
         },
       },
     },

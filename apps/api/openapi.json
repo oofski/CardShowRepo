@@ -11556,7 +11556,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its certificate number can be saved before its card is known. The item is private until it is published. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is catalog_conflict: the catalog has another player or box under this number, and details have its id. Ask the person whether it is that one, and send the id, or else a variation. The person needs verificationLevel 1 or more.",
+        "description": "Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its certificate number can be saved before its card is known. The item is private until it is published. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is catalog_conflict: the catalog has another player or box under this number, and details have its id. Ask the person whether it is that one, and send the id, or else a variation. A 403 is also owner_only: whoever works there cannot send costCents. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12265,7 +12265,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". The person needs verificationLevel 1 or more.",
+        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". A 403 is also owner_only: whoever works there cannot send costCents. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {

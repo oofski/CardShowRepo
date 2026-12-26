@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import {
   addresses,
   type Database,
@@ -164,7 +165,8 @@ export const saleDetailSchema = z
     shipTo: parcelAddressSchema
       .nullable()
       .describe(
-        'For the buyer until the sale is over. For the seller from the payment until the 48 hours after ' +
+        'For the buyer until the sale is over. For the seller from the payment until the ' +
+          `${businessConfig.windows.inspectionMinutes / 60} hours after ` +
           'the delivery are over, or there is a dispute',
       ),
     returnTo: parcelAddressSchema

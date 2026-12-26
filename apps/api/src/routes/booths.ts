@@ -78,7 +78,7 @@ const anyone = { access: { who: 'anyone' } } as const;
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
 /** Admins and the organizer of the show. The code behind the route checks which show. */
 const theShow = { access: { who: 'account' } } as const;
-const publicErrors = { 400: errorBodySchema, 404: errorBodySchema, 500: errorBodySchema };
+const publicErrors = { 404: errorBodySchema };
 const refusals = { 404: errorBodySchema, 409: errorBodySchema };
 const OVER = 'show_cancelled or show_over (nothing about it can change any more)';
 const REFUSED =

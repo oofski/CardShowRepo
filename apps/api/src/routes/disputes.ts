@@ -32,6 +32,8 @@ const ofSale = z.object({ saleId: idSchema });
 const ofPhoto = z.object({ saleId: idSchema, evidenceId: idSchema });
 const ofDispute = z.object({ disputeId: idSchema });
 const note = textSchema(businessConfig.disputes.noteLength);
+const ANSWER_DAYS = businessConfig.windows.disputeAnswerMinutes / 60 / 24;
+const INSPECTION_HOURS = businessConfig.windows.inspectionMinutes / 60;
 
 export const disputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
@@ -148,13 +150,13 @@ export const disputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       schema: {
         summary: 'Report a problem with a card',
         description:
-          'Only the buyer, once for each sale. The seller then has 3 days to answer. Every reason but ' +
+          `Only the buyer, once for each sale. The seller then has ${ANSWER_DAYS} days to answer. Every reason but ` +
           'not_received needs a photo that was uploaded before. After not_received the buyer can still ' +
           'send one of the other three, once: the parcel came, and something is wrong with it. The same ' +
           'reason again changes nothing and answers 200. A 409 is one of not_shipped, photo_required (add ' +
           'a photo first), too_early (its details have the time from which not_received is possible), ' +
           'already_received (the buyer has said that it is there: offer the other reasons), dispute_open ' +
-          '(show the one that there is), too_late (the 48 hours or the sale are over) and not_your_turn ' +
+          `(show the one that there is), too_late (the ${INSPECTION_HOURS} hours or the sale are over) and not_your_turn ` +
           '(you are the seller).',
         tags,
         params: ofSale,

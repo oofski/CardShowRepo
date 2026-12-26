@@ -12,6 +12,7 @@ import { findSide, loadSaleDetails, saleDetailSchema } from '../sale-details.ts'
 import type { MoneyRouteOptions } from './money-options.ts';
 
 const tags = ['Ratings'];
+const RATING_DAYS = businessConfig.windows.ratingMinutes / 60 / 24;
 
 export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
@@ -26,7 +27,7 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       schema: {
         summary: 'Rate the other side of a sale',
         description:
-          'After an online sale is completed, for 14 days, once for each side. It shows when both have ' +
+          `After an online sale is completed, for ${RATING_DAYS} days, once for each side. It shows when both have ` +
           'rated or the time is over, and cannot be changed. The same again changes nothing and answers ' +
           '200. A 409 is one of not_online, not_completed, too_late and already_rated (perhaps by someone ' +
           'else who works for the seller). Do not offer it again after any of them, except not_completed.',
@@ -93,9 +94,7 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
             ),
             next: z.string().nullable(),
           }),
-          400: errorBodySchema,
           404: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },
