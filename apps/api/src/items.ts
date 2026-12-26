@@ -29,7 +29,7 @@ import {
   visibilityDenial,
 } from '@app/domain';
 import type { PhotoStorage, ProviderUnavailableError } from '@app/providers';
-import { and, eq, getTableColumns, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyRequest } from 'fastify';
 
@@ -530,6 +530,7 @@ export async function withPhotos(
 export interface ItemFilter {
   sellerId: string;
   visibility?: Visibility | undefined;
+  isSold?: boolean | undefined;
   after?: string | undefined;
   limit: number;
 }
@@ -537,7 +538,7 @@ export interface ItemFilter {
 /** A page of the inventory, newest first. */
 export async function listItems(
   db: Reader,
-  { sellerId, visibility, after, limit }: ItemFilter,
+  { sellerId, visibility, isSold, after, limit }: ItemFilter,
   showCost: boolean,
 ): Promise<{ items: ItemView[]; next: string | null }> {
   const page = await loadItems(
@@ -545,6 +546,9 @@ export async function listItems(
     and(
       eq(items.sellerId, sellerId),
       visibility === undefined ? undefined : eq(items.visibility, visibility),
+      isSold === undefined
+        ? undefined
+        : (isSold ? notInArray : inArray)(items.saleState, [...COUNTED_SALE_STATES]),
       comesAfter(items.createdAt, items.id, after),
     ),
     showCost,

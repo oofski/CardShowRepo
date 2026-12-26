@@ -328,15 +328,13 @@ describe('a new offer', () => {
     expect(new Set(same.map(({ id }) => id)).size).toBe(1);
   });
 
-  it('for two items with one id of the phone is refused, and not an error', async () => {
+  it('for two items with one id of the phone is two offers', async () => {
     const { sellerId } = await createScene();
-    for (let round = 0; round < 5; round += 1) {
-      const clientId = crypto.randomUUID();
-      const two = [await addItem(sellerId), await addItem(sellerId)];
-      const answers = await Promise.all(two.map((id) => offer(buyer, id, { clientId })));
-      const possible = [new Set([200, 201]), new Set([201, 'client_id_used'])];
-      expect(possible).toContainEqual(new Set(statuses(answers)));
-    }
+    const clientId = crypto.randomUUID();
+    const two = [await addItem(sellerId), await addItem(sellerId)];
+    const answers = await Promise.all(two.map((id) => offer(buyer, id, { clientId })));
+    expect(statuses(answers)).toEqual([201, 201]);
+    expect(new Set(answers.map(({ id }) => id)).size).toBe(2);
   });
 
   it('never stays open on an item that is being held for someone else', async () => {

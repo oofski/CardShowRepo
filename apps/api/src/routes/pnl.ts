@@ -198,14 +198,14 @@ export const pnlRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { po
         summary: 'Add an expense',
         description:
           'A table, gas and the like. An app that was offline can send a clientId of its own: the same ' +
-          'one again adds nothing and answers 200.',
+          'one again adds nothing and answers 200, unless the expense was deleted since. A 409 is no_such_show.',
         tags,
         body: z.strictObject({
           clientId: z.uuid().optional(),
           showId: z
             .uuid()
             .nullable()
-            .describe('A show at which the seller has a booth, also when it is over. null = none'),
+            .describe('What it was for, also when that show is over or cancelled. null = no show'),
           spentOn: day.describe('2026-03-07'),
           amountCents: centsSchema.min(1),
           note: lineSchema(200).describe('Table at the show'),

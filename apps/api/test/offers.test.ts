@@ -296,8 +296,13 @@ describe('who cannot make an offer, and what they learn', () => {
     const gone = await createScene();
     await setUser(gone.owner, { status: 'suspended' });
     await block(owner, buyer);
+    // Also with the id of an offer that was saved, or it would find out which of them exist.
+    const clientId = randomUUID();
+    view(await offerFor(buyer, (await createScene()).itemId, { clientId }), 201);
     const answers = await Promise.all(
-      [itemId, sold.itemId, gone.itemId, randomUUID()].map((id) => offerFor(buyer, id)),
+      [{}, { clientId }].flatMap((body) =>
+        [itemId, sold.itemId, gone.itemId, randomUUID()].map((id) => offerFor(buyer, id, body)),
+      ),
     );
     const bodies = answers.map((one) => one.json<{ error: Body }>().error);
     for (const { requestId: _requestId, ...error } of bodies) {
@@ -680,6 +685,10 @@ describe('by the clock, without the job', () => {
       return { itemId, holdId };
     };
     const [offered, changed, bulk] = [await overdue(), await overdue(), await overdue()];
+    const { items: mine } = (await api.call(owner, 'GET', '/v1/items')).json<{ items: Body[] }>();
+    expect(new Set(mine.map((item) => item['saleState']))).toEqual(new Set(['available']));
+    const one = await api.call(owner, 'GET', `/v1/items/${offered.itemId}`);
+    expect(one.json()).toMatchObject({ saleState: 'available' });
     const again = view(await offerFor(stranger, offered.itemId), 201);
     expect(view(await answer(owner, again.id, 'accept')).hold?.isActive).toBe(true);
     // With the version that the seller saw: a hold is not a change of theirs.
@@ -697,6 +706,37 @@ describe('by the clock, without the job', () => {
     const holds = and(eq(reservations.itemId, changed.itemId), isNull(reservations.releasedAt));
     expect(await api.db.$count(reservations, holds)).toBe(0);
   });
+});
+
+describe('who of the seller acted', () => {
+  it('is what the seller sees, and never the buyer', async () => {
+    const { owner, staff, buyer, itemId } = await createScene();
+    const first = view(await offerFor(buyer, itemId, { amountCents: 1_000 }), 201);
+    expect(view(await api.call(owner, 'GET', `/v1/offers/${first.id}`)).handledBy).toBeNull();
+    const second = view(await answer(staff, first.id, 'counter', { amountCents: 3_000 }), 201);
+    const third = view(await answer(buyer, second.id, 'counter', { amountCents: 2_000 }), 201);
+    view(await answer(owner, third.id, 'accept'));
+
+    const turnsFor = async (who: Person) =>
+      (await api.call(who, 'GET', `/v1/offers/${third.id}`)).json<{ turns: OfferView[] }>().turns;
+    expect((await turnsFor(owner)).map((turn) => turn.handledBy?.handle)).toEqual([
+      staff.handle,
+      staff.handle,
+      owner.handle,
+    ]);
+    const seen = await turnsFor(buyer);
+    expect(seen.map((turn) => turn.handledBy)).toEqual([null, null, null]);
+    expect(JSON.stringify(seen)).not.toContain(staff.handle);
+  });
+});
+
+it('shows the seller what the item costs now, and tells the buyer nothing about it', async () => {
+  const { owner, buyer, itemId } = await createScene({ priceCents: 5_000, ships: false });
+  const { id } = view(await offerFor(buyer, itemId), 201);
+  await api.call(owner, 'PATCH', `/v1/items/${itemId}`, { version: 1, priceCents: 7_654_321 });
+  const seen = async (who: Person) => view(await api.call(who, 'GET', `/v1/offers/${id}`));
+  expect((await seen(owner)).askingPriceCents).toBe(7_654_321);
+  expect((await seen(buyer)).askingPriceCents).toBeNull();
 });
 
 describe('a change of the item', () => {
@@ -927,7 +967,7 @@ describe('what the other side and strangers see', () => {
       }
     }
     for (const body of [...toSeller, ...(await read(owner))]) {
-      for (const secret of [...secrets, staff.handle]) expect(body).not.toContain(secret);
+      for (const secret of secrets) expect(body).not.toContain(secret);
     }
     // Whose offer was turned down learns that, and not for whom or for how much.
     const lost = await api.call(stranger, 'GET', `/v1/offers/${rival.id}`);

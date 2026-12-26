@@ -38,12 +38,16 @@ const saleSchema = z
     soldAt: z.date(),
     show: saleShowSchema,
     offerId: z.uuid().nullable().describe('The accepted offer that it comes from'),
+    soldBy: publicSellerSchema
+      .nullable()
+      .describe('Who of the seller sold it. Always null for the buyer'),
   })
   .meta({ id: 'Sale' });
 
 const boothSaleSchema = saleSchema
   .extend({
     heldFor: publicSellerSchema
+      .extend({ threadId: z.uuid().nullable().describe('The conversation with them') })
       .nullable()
       .describe('Someone else had the item on hold, and the sale has ended that. Tell them'),
   })
@@ -76,8 +80,10 @@ export const saleRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         description:
           'The buyer has paid at the table. Also for a private item, and for one that is on hold: the ' +
           'answer then says for whom it was. An app that was offline sends the time of the sale and its ' +
-          'own id. The same id again changes nothing and answers 200. already_sold has the id of the other ' +
-          'sale in its details. A booth sale is final: ask the person before you send it.',
+          'own id. The same id again changes nothing and answers 200. A booth sale is final, so ask the ' +
+          'person before you send it. A 409 is one of already_sold (its details have the id of the other ' +
+          'sale), no_such_offer (send it again without the offer) and no_such_show (send it again without ' +
+          'the show).',
         tags,
         params: z.object({ itemId: z.uuid() }),
         body: z.strictObject({
@@ -86,7 +92,7 @@ export const saleRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           showId: z
             .uuid()
             .nullable()
-            .describe('A show at which the seller has a booth, also when it is over. null = none'),
+            .describe('Where it was sold, also when that show is over. null = not at a show'),
           offerId: z
             .uuid()
             .optional()

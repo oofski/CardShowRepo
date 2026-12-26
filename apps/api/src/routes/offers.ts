@@ -43,6 +43,10 @@ const account = { access: { who: 'account' } } as const;
 /** For everything that can lead to a deal (TRUST-2). */
 const verified = { access: { who: 'account', minLevel: 1 } } as const;
 
+/** Why an answer to an offer is refused. */
+const ANSWERS =
+  'offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online';
+
 export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> = async (
   app,
   { pool, storage, reportError },
@@ -124,7 +128,7 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
         summary: 'Accept an offer',
         description:
           'The item is held for the buyer, and all other offers for it expire. Sending it again changes ' +
-          'nothing.',
+          `nothing. A 409 is one of ${ANSWERS}.`,
         tags,
         params: offerParams,
         response: { 200: offerSchema, ...refusals },
@@ -145,7 +149,8 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
         summary: 'Answer an offer with other terms',
         description:
           'Closes it for good and makes a new one, with a full new time, that the other side answers. Send ' +
-          'all terms: nothing is taken over, also not who pays for shipping.',
+          `all terms: nothing is taken over, also not who pays for shipping. A 409 is one of ${ANSWERS} and ` +
+          'above_price.',
         tags,
         params: offerParams,
         body: z.strictObject(terms),
@@ -170,7 +175,8 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
         config: account,
         schema: {
           summary,
-          description: 'Sending it again changes nothing.',
+          description:
+            'Sending it again changes nothing. A 409 is offer_closed or not_your_turn: load it again.',
           tags,
           params: offerParams,
           response: { 200: offerSchema, ...refusals },
@@ -192,7 +198,7 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
         summary: 'End a hold early',
         description:
           'Either side can. The item is free at once, and offers that closed because of the hold stay ' +
-          'closed. Sending it again changes nothing.',
+          'closed. Sending it again changes nothing. A 409 is hold_over: something else has ended it before.',
         tags,
         params: z.object({ reservationId: id }),
         response: { 200: offerSchema, ...refusals },

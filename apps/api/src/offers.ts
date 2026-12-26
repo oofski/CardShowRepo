@@ -48,6 +48,7 @@ import { loadTitle } from './deals.ts';
 import { badField, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
 import { isAtBooth, listing, loadListing } from './listings.ts';
+import { findPublicItem, noSuchListing } from './messages.ts';
 import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 
 type OfferRow = typeof offers.$inferSelect;
@@ -61,7 +62,6 @@ const REFUSALS = {
   above_price: 'An offer cannot be higher than the price',
   offer_open: 'You already have an open offer for this item',
   too_many_offers: 'You have too many open offers',
-  client_id_used: 'This clientId belongs to another offer',
   offer_closed: 'This offer is not open any more',
   not_your_turn: 'Only the other side can do this',
   hold_over: 'This hold has already ended',
@@ -69,7 +69,7 @@ const REFUSALS = {
 const refused = (code: keyof typeof REFUSALS) => new HttpError(409, code, REFUSALS[code]);
 
 /** The same for what does not exist and for what the caller may not know about. */
-export const noSuch = (what: 'listing' | 'offer' | 'hold') =>
+export const noSuch = (what: 'offer' | 'hold') =>
   new HttpError(404, 'not_found', `There is no such ${what}`);
 
 const { windows } = businessConfig;
@@ -102,17 +102,15 @@ export async function createOffer(
 ): Promise<SentOffer> {
   const { amountCents } = terms;
   const shipping = shippingOf(channel, terms);
-  const [seller] = await tx
-    .select({ ownerId: sellerAccounts.ownerUserId })
-    .from(items)
-    .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
-    .where(eq(items.id, itemId));
-  if (seller === undefined) throw noSuch('listing'); // word for word as for a private one, see loadListing
-  await lockPair(tx, account.id, seller.ownerId, 'shared');
-  const item = await lockItem(tx, itemId);
-  if (item === undefined) throw noSuch('listing');
-  const offerId = newId(account, terms.clientId);
+  const offerId = newId(account, itemId, terms.clientId);
   if (await isSaved(tx, offerId)) return { offerId, isNew: false };
+  // Before anything takes a lock, so that a private item answers as fast as one that does not exist.
+  const found = await findPublicItem(tx, itemId);
+  if (found === undefined) throw noSuchListing();
+  await lockPair(tx, account.id, found.ownerId, 'shared');
+  const item = await lockItem(tx, itemId);
+  if (item === undefined) throw noSuchListing();
+  if (await isSaved(tx, offerId)) return { offerId, isNew: false }; // the same request, while we waited
 
   const { price, isOnHold, ships } = await loadListing(tx, item.id);
   await refuseTheseTwo(tx, account.id, item.sellerId);
@@ -148,7 +146,7 @@ export async function counterOffer(
 ): Promise<SentOffer> {
   const { amountCents } = terms;
   const { offer, item, side } = await lockOffer(tx, account, parentOfferId);
-  const offerId = newId(account, terms.clientId);
+  const offerId = newId(account, parentOfferId, terms.clientId);
   if (await isSaved(tx, offerId)) return { offerId, isNew: false };
 
   const { itemId, sellerId, buyerId, itemTitle, channel } = offer;
@@ -156,7 +154,11 @@ export async function counterOffer(
   refuseAnswer(offer, side, 'countered');
   await refuseDeal(tx, offer);
   if (item.priceCents !== null && amountCents > item.priceCents) throw refused('above_price');
-  await endOffers(tx, account.id, eq(offers.id, parentOfferId), { status: 'countered' });
+  const sellerUserId = side === 'seller' ? { sellerUserId: account.id } : {};
+  await endOffers(tx, account.id, eq(offers.id, parentOfferId), {
+    status: 'countered',
+    ...sellerUserId,
+  });
   await insertOffer(tx, account.id, {
     id: offerId,
     parentOfferId,
@@ -168,6 +170,7 @@ export async function counterOffer(
     amountCents,
     ...shipping,
     madeBy: side,
+    ...sellerUserId,
   });
   return { offerId, isNew: true };
 }
@@ -185,7 +188,10 @@ export async function acceptOffer(
   const saleState = saleStateAfter(item.saleState, 'offer_accepted');
   if (saleState === undefined) throw refused('on_hold');
 
-  await endOffers(tx, account.id, eq(offers.id, offerId), { status: 'accepted' });
+  await endOffers(tx, account.id, eq(offers.id, offerId), {
+    status: 'accepted',
+    ...(side === 'seller' && { sellerUserId: account.id }),
+  });
   await closeOffers(tx, account.id, eq(offers.itemId, item.id), 'other_accepted');
   const { buyerId, channel, amountCents } = offer;
   const reservationId = randomUUID();
@@ -218,7 +224,10 @@ export async function endOffer(
   const { offer, side } = await lockOffer(tx, account, offerId);
   if (isRepeated(offer, side, status)) return;
   refuseAnswer(offer, side, status);
-  await endOffers(tx, account.id, eq(offers.id, offerId), { status });
+  await endOffers(tx, account.id, eq(offers.id, offerId), {
+    status,
+    ...(side === 'seller' && { sellerUserId: account.id }),
+  });
 }
 
 /** Either side ends a hold early. Gives back the offer that it came from. */
@@ -335,8 +344,9 @@ function shippingOf(channel: OfferChannel, { shippingPaidBy, shippingCents }: Te
   return { shippingPaidBy: paidBy, shippingCents: shippingCents ?? 0 };
 }
 
-const newId = (account: LoadedAccount, clientId: string | undefined) =>
-  clientId === undefined ? randomUUID() : idFor(account.id, clientId);
+/** @param about the item, or the offer that this one answers. One id of a phone can be used for each. */
+const newId = (account: LoadedAccount, about: string, clientId: string | undefined) =>
+  clientId === undefined ? randomUUID() : idFor(`${account.id}:${about}`, clientId);
 
 const isSaved = async (tx: Transaction, offerId: string) =>
   (await tx.$count(offers, eq(offers.id, offerId))) > 0;
@@ -347,13 +357,7 @@ async function insertOffer(
   actorId: string,
   offer: Omit<typeof offers.$inferInsert, 'expiresAt'> & { id: string },
 ): Promise<void> {
-  const added = await tx
-    .insert(offers)
-    .values({ ...offer, expiresAt: inMinutes(OFFER_MINUTES[offer.channel]) })
-    .onConflictDoNothing({ target: offers.id })
-    .returning({ id: offers.id });
-  // A phone that uses one id for two items at the same moment. The lock of one item does not see the other.
-  if (added.length === 0) throw refused('client_id_used');
+  await tx.insert(offers).values({ ...offer, expiresAt: inMinutes(OFFER_MINUTES[offer.channel]) });
   const { id, itemTitle: _itemTitle, ...after } = offer;
   await writeAudit(tx, { actorId, action: 'offer.created', entity: 'offer', entityId: id, after });
 }
@@ -439,6 +443,7 @@ export async function findDeals(
 /** What still runs: open offers, and accepted ones whose hold has not ended. See isHeld for the second part. */
 function findPending(db: Reader, where: SQL | undefined) {
   const holds = and(
+    eq(offers.status, 'accepted'), // always so, and only with it Postgres can use the indexes of offers
     isNull(reservations.releasedAt),
     or(isNull(reservations.expiresAt), gt(reservations.expiresAt, sql`now()`)),
   );

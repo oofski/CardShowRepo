@@ -127,7 +127,7 @@ export async function endOffers(
   tx: Transaction,
   actorId: string | null,
   where: SQL | undefined,
-  end: { status: OfferEvent; expiredBecause?: ExpiredBecause },
+  end: { status: OfferEvent; expiredBecause?: ExpiredBecause; sellerUserId?: string },
 ): Promise<string[]> {
   const ended = await tx
     .update(offers)

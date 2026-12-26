@@ -8,6 +8,7 @@ import {
   sales,
   sellerAccounts,
   threads,
+  users,
 } from '@app/db';
 import {
   DEAL_SIDES,
@@ -20,6 +21,7 @@ import {
 } from '@app/domain';
 import type { PhotoStorage } from '@app/providers';
 import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 import type { LoadedAccount } from './accounts.ts';
@@ -29,6 +31,8 @@ import { loadPublicPhotos } from './photos.ts';
 
 type Reader = Pick<Database, 'select'>;
 type Account = Pick<LoadedAccount, 'id' | 'memberships'>;
+
+const staff = alias(users, 'staff');
 
 export const personSchema = publicSellerSchema.describe('The other side: the seller, or the buyer');
 
@@ -71,6 +75,22 @@ export const offerSchema = z
       })
       .nullable()
       .describe('Only of an accepted offer. The item is held for the buyer while it is active'),
+    saleId: z
+      .uuid()
+      .nullable()
+      .describe(
+        'The buyer has bought the item with this offer. Then it does not matter how the hold ended',
+      ),
+    askingPriceCents: centsSchema
+      .nullable()
+      .describe(
+        'What the item costs now. Only for the seller, and null for the buyer or without a price',
+      ),
+    handledBy: publicSellerSchema
+      .nullable()
+      .describe(
+        'Who of the seller made this offer or answered it. Always null for the buyer, and when a block closed it',
+      ),
     threadId: z.uuid().nullable().describe('The conversation about it'),
     createdAt: z.date(),
   })
@@ -110,6 +130,9 @@ export async function loadOffers(
         endedBecause: sql<ReleaseReason | null>`
           case when ${reservations.releasedAt} is null and ${isOver} then 'expired' else ${reservations.releaseReason} end`,
       },
+      saleId: sql<string | null>`case when ${sales.offerId} = ${offers.id} then ${sales.id} end`,
+      askingPriceCents: items.priceCents,
+      handledBy: { handle: staff.handle, displayName: staff.displayName },
       threadId: threads.id,
     })
     .from(offers)
@@ -117,6 +140,7 @@ export async function loadOffers(
     .innerJoin(buyers, eq(buyers.id, offers.buyerId))
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, offers.sellerId))
     .innerJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
+    .leftJoin(staff, eq(staff.id, offers.sellerUserId))
     .leftJoin(reservations, eq(reservations.offerId, offers.id))
     // By item, which has at most one: whoever bought it sees it in all their turns, and it has an index.
     .leftJoin(sales, eq(sales.itemId, offers.itemId))
@@ -124,14 +148,16 @@ export async function loadOffers(
     .where(and(inArray(offers.id, [...offerIds]), isPartOfOffer(account)));
 
   const known = new Map(
-    rows.map(({ offer, status, isListed, isBought, buyer, seller, hold, threadId }) => {
+    rows.map(({ offer, status, ...row }) => {
       // Whoever is both, because they joined the staff later, stays the buyer of their own offer.
       const you: DealSide = offer.buyerId === account.id ? 'buyer' : 'seller';
-      const seesItem = you === 'seller' || isListed || isBought || hold?.isActive === true;
+      const isSeller = you === 'seller';
+      const { hold } = row;
+      const seesItem = isSeller || row.isListed || row.isBought || hold?.isActive === true;
       const view = {
         id: offer.id,
         you,
-        other: you === 'buyer' ? seller : buyer,
+        other: isSeller ? row.buyer : row.seller,
         itemId: seesItem ? offer.itemId : null,
         title: offer.itemTitle,
         channel: offer.channel,
@@ -146,7 +172,10 @@ export async function loadOffers(
         isYourTurn: status === 'open' && offer.madeBy !== you,
         parentOfferId: offer.parentOfferId,
         hold,
-        threadId,
+        saleId: row.saleId,
+        askingPriceCents: isSeller ? row.askingPriceCents : null,
+        handledBy: isSeller ? row.handledBy : null,
+        threadId: row.threadId,
         createdAt: offer.createdAt,
       };
       return [offer.id, view] as const;

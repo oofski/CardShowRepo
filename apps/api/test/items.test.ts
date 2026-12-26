@@ -782,6 +782,23 @@ describe('the plan limit', () => {
 });
 
 describe('the inventory list', () => {
+  it('has what is left, what was sold, or both', async () => {
+    const { owner, sellerId } = await addSeller();
+    const add = (values: Partial<typeof items.$inferInsert>) =>
+      api.addItem(sellerId, { visibility: 'live', ...values });
+    const left = [await add({}), await add({ visibility: 'private' }), await add({})];
+    await api.holdItem(left[2] ?? '');
+    const sold = [await add({ saleState: 'completed' }), await add({ saleState: 'shipped' })];
+    const idsOf = async (query: string) => {
+      const response = await api.call(owner, 'GET', `/v1/items${query}`);
+      return response.json<{ items: ItemBody[] }>().items.map((one) => one.id);
+    };
+    expect((await idsOf('?isSold=false')).toSorted()).toEqual(left.toSorted());
+    expect((await idsOf('?isSold=true')).toSorted()).toEqual(sold.toSorted());
+    expect(await idsOf('')).toHaveLength(5);
+    expect(await idsOf('?isSold=false&visibility=private')).toEqual([left[1]]);
+  });
+
   it('pages through everything once, newest first', async () => {
     const { owner, sellerId } = await addSeller();
     // Several items from the same moment, as after an import.

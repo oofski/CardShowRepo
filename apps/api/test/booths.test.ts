@@ -834,3 +834,29 @@ describe('at the same moment', () => {
     expect(responses.filter((response) => response.statusCode === 409)).toHaveLength(2);
   });
 });
+
+it('lists where a seller has been, so that they can say where they sold something', async () => {
+  const owner = await api.addPerson();
+  const sellerId = await api.addSeller(owner);
+  const show = (from: number, to: number) =>
+    api.addShow({
+      startsAt: new Date(Date.now() + from * DAY),
+      endsAt: new Date(Date.now() + to * DAY),
+    });
+  const [older, last, never, now] = [
+    await show(-30, -29),
+    await show(-3, -2),
+    await show(-10, -9),
+    await show(-1, 1),
+  ];
+  await api.addBooth(older, sellerId, { status: 'confirmed' });
+  await api.addBooth(last, sellerId, { status: 'claimed' });
+  await api.addBooth(never, sellerId, { status: 'invited' });
+  await api.addBooth(now, sellerId);
+  const showsOf = async (query: string) => {
+    const response = await api.call(owner, 'GET', `/v1/seller/booths${query}`);
+    return response.json<{ booths: { show: { id: string } }[] }>().booths.map((one) => one.show.id);
+  };
+  expect(await showsOf('?isOver=true')).toEqual([last, older]);
+  expect(await showsOf('')).toEqual([now]);
+});

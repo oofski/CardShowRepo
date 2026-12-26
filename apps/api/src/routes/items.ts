@@ -155,6 +155,11 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         querystring: z.strictObject({
           sellerId,
           visibility: visibility.optional(),
+          isSold: z
+            .enum(['true', 'false'])
+            .transform((text) => text === 'true')
+            .optional()
+            .describe('Without it the list has the sold items too. false = what is left'),
           after: z.string().max(100).optional(),
           limit: z.coerce.number().int().min(1).max(100).default(50),
         }),
@@ -225,7 +230,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       config: member,
       schema: {
         summary: 'Delete an item',
-        description: 'Not possible once it is reserved or sold.',
+        description:
+          'Not possible once it is reserved or sold (not_available), nor once someone has made an offer for ' +
+          'it, also when that offer is closed (has_offers). Take it down instead.',
         tags,
         params,
         response: { 204: z.null(), 404: errorBodySchema, 409: errorBodySchema },

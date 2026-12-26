@@ -21,7 +21,7 @@ import {
   tablesClash,
   tablesIn,
 } from '@app/domain';
-import { and, asc, eq, getTableColumns, gt, inArray, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gt, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
 
 import type { LoadedAccount } from './accounts.ts';
 import { badField, HttpError } from './errors.ts';
@@ -103,8 +103,19 @@ async function loadSellerBooths(db: Reader, where: SQL | undefined) {
   return rows.map(({ show, ...booth }) => ({ ...booth, show: withLocalDays(show) }));
 }
 
-/** Everything at shows that are not over, with invitations and refusals. */
-export async function listSellerBooths(db: Reader, sellerId: string) {
+/**
+ * Where a seller is next, with invitations and refusals. isOver: where they have been, the last show first.
+ * They need that to say where they sold something.
+ */
+export async function listSellerBooths(db: Reader, sellerId: string, isOver: boolean) {
+  const ofSeller = eq(booths.sellerId, sellerId);
+  const wasThere = inArray(booths.status, ['claimed', 'confirmed']);
+  const found = await loadSellerBooths(
+    db,
+    isOver
+      ? and(ofSeller, wasThere, lte(shows.endsAt, sql`now()`))
+      : and(ofSeller, gt(shows.endsAt, sql`now()`)),
+  );
   const isWaiting = and(
     eq(items.sellerId, sellerId),
     eq(items.visibility, 'next_show'),
@@ -112,10 +123,7 @@ export async function listSellerBooths(db: Reader, sellerId: string) {
   );
   const hasShow = (await db.$count(publicBooths, eq(publicBooths.sellerId, sellerId))) > 0;
   return {
-    booths: await loadSellerBooths(
-      db,
-      and(eq(booths.sellerId, sellerId), gt(shows.endsAt, sql`now()`)),
-    ),
+    booths: isOver ? found.toReversed() : found,
     itemsWithoutShow: hasShow ? 0 : await db.$count(items, isWaiting),
   };
 }

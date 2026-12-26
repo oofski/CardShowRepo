@@ -24,7 +24,7 @@ import type { Author } from './catalog.ts';
 import { badQuery, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
-import { listSales, refuseOtherShow, salesOf } from './sales.ts';
+import { listSales, refuseUnknownShow, salesOf } from './sales.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -183,7 +183,7 @@ export async function addExpense(
   const { showId, spentOn, amountCents } = expense;
   const id = clientId === undefined ? randomUUID() : idFor(sellerId, clientId);
   if ((await tx.$count(expenses, eq(expenses.id, id))) > 0) return { expenseId: id, isNew: false };
-  if (showId !== null) await refuseOtherShow(tx, sellerId, showId);
+  if (showId !== null) await refuseUnknownShow(tx, showId);
   const added = await tx
     .insert(expenses)
     .values({ id, sellerId, ...expense })

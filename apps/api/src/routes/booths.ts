@@ -133,7 +133,13 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
         description:
           'Shows that are not over, with open invitations and booths that a show has refused.',
         tags,
-        querystring: z.strictObject({ sellerId: id.optional() }),
+        querystring: z.strictObject({
+          sellerId: id.optional(),
+          isOver: z
+            .literal('true')
+            .optional()
+            .describe('Where the seller has been instead, the last show first'),
+        }),
         response: {
           200: z.object({
             booths: z.array(sellerBoothSchema),
@@ -145,7 +151,10 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
         },
       },
     },
-    (req) => listSellerBooths(db, membershipOf(req, req.query.sellerId).sellerId),
+    (req) => {
+      const { sellerId } = membershipOf(req, req.query.sellerId);
+      return listSellerBooths(db, sellerId, req.query.isOver === 'true');
+    },
   );
 
   app.post(

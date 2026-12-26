@@ -100,6 +100,7 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M3 | A show has other hours each day, and moves or is cancelled. Times in UTC need the time zone of the show (D22) | City, region, time zone, days, website, cancellation and version on `shows` |
 | M3 | A seller can say that they are at a show before the show confirms it (Q27) | `status` and `show_agrees` on `booths` |
 | M4 | An offer does not say who made it, so a counteroffer has no author and people could accept their own (D23) | `made_by` on `offers` |
+| M4 | Staff can sell at any price, and the owner has to see who did it (Q43) | `seller_user_id` on `offers`, `sold_by` on `sales` |
 | M4 | "Expired" does not say why, and a buyer would think that they were ignored | `expired_because` on `offers`, `release_reason` on `reservations` |
 | M4 | An item can become private or another card while people talk about it (D24) | `item_title` on `offers`, `about` on `threads` |
 | M4 | `source_type` and `source_id` on `reservations` can point to nothing | `offer_id`, and `bid_id` in M6 |
@@ -305,7 +306,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 ### D24. What each side of a deal sees (2026-12-26)
 
-- Every answer with an offer comes from `loadOffers`. The buyer sees the seller and never who of the staff acted. The seller sees the handle and name of the buyer, and nothing else about them.
+- Every answer with an offer comes from `loadOffers`. The buyer sees the seller and never who of the staff acted. The seller's side sees it on each offer (`handledBy`) and each sale (`soldBy`), because staff can sell at any price (Q43). The seller sees the handle and name of the buyer, and nothing else about them.
 - **Nobody learns of other offers**: not that there are any, not how high, not who. "It went to someone else" is all.
 - Once an item is not public any more, the buyer sees what it was called when they made the offer, without a link or a photo. Someone who holds or bought it still sees it.
 - An offer of someone else and one that does not exist give the same 404.
@@ -317,7 +318,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **It works offline.** The phone sends its own id and the time of the sale. The same one again changes nothing. A time in the future counts as now.
 - Nobody types in who bought it. A sale only has a buyer when it comes from their accepted offer. Otherwise a seller could put purchases, and later ratings, into the account of a stranger.
 - **It is final.** AGENTS.md section 6 has no step back from completed, and the founder has confirmed that a sale cannot be taken back, also not when it was a mistake (Q35, 2026-12-26). So the app has to ask before it sends one, and show the item and the price again.
-- `showId` is always in the request, also as null. A guess from the time would be wrong for someone who sells the evening before. It has to be a show at which the seller had a booth.
+- `showId` is always in the request, also as null. A guess from the time would be wrong for someone who sells the evening before. Any show will do, also without a booth: the seller can have left, and the show can have moved or been cancelled, before a phone sends its sales. Only the seller's own books depend on it.
 - Booth sales have no fee. They do not show in the feed, in comps, or in the trusted level, because a seller can type in any number of them.
 - **Profit** is what the seller got for the items with a known cost, minus that cost, minus the expenses. Sales without a cost are counted next to it. As 0 they would invent a profit.
 - The days of a report are those of the time zone in the request. Expenses have a day and no time.

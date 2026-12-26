@@ -1,5 +1,5 @@
 {
-  "id": "27fcf32e-1202-4042-aa73-059a2c135bce",
+  "id": "125ad0cc-59da-4b9d-b609-6deb8df5963e",
   "prevId": "08d88d98-5420-49db-b84e-8c2afe4df954",
   "version": "7",
   "dialect": "postgresql",
@@ -1793,6 +1793,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "seller_user_id": {
+          "name": "seller_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "parent_offer_id": {
           "name": "parent_offer_id",
           "type": "uuid",
@@ -2010,6 +2016,20 @@
           "schemaTo": "app",
           "columnsFrom": [
             "buyer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "offers_seller_user_id_users_id_fk": {
+          "name": "offers_seller_user_id_users_id_fk",
+          "tableFrom": "offers",
+          "tableTo": "users",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "seller_user_id"
           ],
           "columnsTo": [
             "id"
@@ -2465,6 +2485,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "sold_by": {
+          "name": "sold_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "buyer_id": {
           "name": "buyer_id",
           "type": "uuid",
@@ -2582,6 +2608,20 @@
           "schemaTo": "app",
           "columnsFrom": [
             "seller_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_sold_by_users_id_fk": {
+          "name": "sales_sold_by_users_id_fk",
+          "tableFrom": "sales",
+          "tableTo": "users",
+          "schemaTo": "app",
+          "columnsFrom": [
+            "sold_by"
           ],
           "columnsTo": [
             "id"

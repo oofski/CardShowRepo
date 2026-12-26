@@ -50,6 +50,8 @@ export const offers = appSchema.table(
       .notNull()
       .references(() => users.id),
     madeBy: text({ enum: DEAL_SIDES }).notNull(),
+    /** Who of the seller made it or answered it last. The buyer never learns it (D24, Q43). */
+    sellerUserId: uuid().references(() => users.id),
     /** The offer that this one answers. */
     parentOfferId: uuid(),
     /** What it was when the negotiation began. The item can be private or another card later. */
@@ -163,6 +165,10 @@ export const sales = appSchema.table(
     sellerId: uuid()
       .notNull()
       .references(() => sellerAccounts.id),
+    /** Who of the seller sold it. The buyer never learns it (D24, Q43). */
+    soldBy: uuid()
+      .notNull()
+      .references(() => users.id),
     /** null = someone who paid at the table and whom we do not know. */
     buyerId: uuid().references(() => users.id),
     /** The accepted offer of this buyer. */

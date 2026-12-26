@@ -41,6 +41,7 @@ CREATE TABLE "app"."offers" (
 	"seller_id" uuid NOT NULL,
 	"buyer_id" uuid NOT NULL,
 	"made_by" text NOT NULL,
+	"seller_user_id" uuid,
 	"parent_offer_id" uuid,
 	"item_title" text NOT NULL,
 	"channel" text NOT NULL,
@@ -104,6 +105,7 @@ CREATE TABLE "app"."sales" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"item_id" uuid NOT NULL,
 	"seller_id" uuid NOT NULL,
+	"sold_by" uuid NOT NULL,
 	"buyer_id" uuid,
 	"offer_id" uuid,
 	"show_id" uuid,
@@ -138,6 +140,7 @@ ALTER TABLE "app"."messages" ADD CONSTRAINT "messages_sender_id_users_id_fk" FOR
 ALTER TABLE "app"."offers" ADD CONSTRAINT "offers_item_id_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "app"."items"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."offers" ADD CONSTRAINT "offers_seller_id_seller_accounts_id_fk" FOREIGN KEY ("seller_id") REFERENCES "app"."seller_accounts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."offers" ADD CONSTRAINT "offers_buyer_id_users_id_fk" FOREIGN KEY ("buyer_id") REFERENCES "app"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."offers" ADD CONSTRAINT "offers_seller_user_id_users_id_fk" FOREIGN KEY ("seller_user_id") REFERENCES "app"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."offers" ADD CONSTRAINT "offers_parent_offer_id_fk" FOREIGN KEY ("parent_offer_id") REFERENCES "app"."offers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."reports" ADD CONSTRAINT "reports_reporter_id_users_id_fk" FOREIGN KEY ("reporter_id") REFERENCES "app"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."reports" ADD CONSTRAINT "reports_reported_user_id_users_id_fk" FOREIGN KEY ("reported_user_id") REFERENCES "app"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -146,6 +149,7 @@ ALTER TABLE "app"."reservations" ADD CONSTRAINT "reservations_buyer_id_users_id_
 ALTER TABLE "app"."reservations" ADD CONSTRAINT "reservations_offer_id_offers_id_fk" FOREIGN KEY ("offer_id") REFERENCES "app"."offers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."sales" ADD CONSTRAINT "sales_item_id_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "app"."items"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."sales" ADD CONSTRAINT "sales_seller_id_seller_accounts_id_fk" FOREIGN KEY ("seller_id") REFERENCES "app"."seller_accounts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app"."sales" ADD CONSTRAINT "sales_sold_by_users_id_fk" FOREIGN KEY ("sold_by") REFERENCES "app"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."sales" ADD CONSTRAINT "sales_buyer_id_users_id_fk" FOREIGN KEY ("buyer_id") REFERENCES "app"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."sales" ADD CONSTRAINT "sales_offer_id_offers_id_fk" FOREIGN KEY ("offer_id") REFERENCES "app"."offers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app"."sales" ADD CONSTRAINT "sales_show_id_shows_id_fk" FOREIGN KEY ("show_id") REFERENCES "app"."shows"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

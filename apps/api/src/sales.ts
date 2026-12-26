@@ -1,6 +1,5 @@
 import { businessConfig } from '@app/config';
 import {
-  booths,
   closeOffers,
   type Database,
   endHold,
@@ -11,12 +10,13 @@ import {
   sales,
   sellerAccounts,
   shows,
+  threads,
   type Transaction,
   users,
   writeAudit,
 } from '@app/db';
 import { type DealSide, saleStateAfter } from '@app/domain';
-import { and, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
+import { and, eq, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { loadThumbnails, type ViewDependencies } from './deal-views.ts';
@@ -60,7 +60,7 @@ export async function markSold(
   const saleState = saleStateAfter(item.saleState, 'sold_at_booth');
   if (saleState === undefined) throw await alreadySold(tx, item.id);
   const soldAt = readSoldAt(typedTime);
-  if (showId !== null) await refuseOtherShow(tx, item.sellerId, showId);
+  if (showId !== null) await refuseUnknownShow(tx, showId);
   const buyerId = offerId === undefined ? null : await findBuyer(tx, item.id, offerId);
 
   const hold = await endHold(tx, item.id, (held) =>
@@ -71,6 +71,7 @@ export async function markSold(
     id: saleId,
     itemId: item.id,
     sellerId: item.sellerId,
+    soldBy: userId,
     buyerId,
     offerId: offerId ?? null,
     showId,
@@ -108,26 +109,13 @@ function readSoldAt(typed: Date | undefined): Date {
   return new Date(soldAt);
 }
 
-/** Reads the table, because the view of public booths forgets a show that is over. */
-export async function refuseOtherShow(
-  tx: Transaction,
-  sellerId: string,
-  showId: string,
-): Promise<void> {
-  const [booth] = await tx
-    .select({ id: booths.id })
-    .from(booths)
-    .innerJoin(shows, eq(shows.id, booths.showId))
-    .where(
-      and(
-        eq(booths.sellerId, sellerId),
-        eq(booths.showId, showId),
-        inArray(booths.status, ['claimed', 'confirmed']),
-        isNull(shows.cancelledAt),
-      ),
-    );
-  if (booth === undefined) {
-    throw new HttpError(409, 'not_at_show', 'This seller has no booth at this show');
+/**
+ * Any show will do. A booth does not have to be there any more: the seller can have left, and the show can
+ * have moved or been cancelled, before a phone sends what it sold there.
+ */
+export async function refuseUnknownShow(tx: Transaction, showId: string): Promise<void> {
+  if ((await tx.$count(shows, eq(shows.id, showId))) === 0) {
+    throw new HttpError(409, 'no_such_show', 'There is no such show');
   }
 }
 
@@ -147,6 +135,7 @@ const noSuchSale = () => new HttpError(404, 'not_found', 'There is no such sale'
 
 const buyers = alias(users, 'buyer');
 const owners = alias(users, 'owner');
+const staff = alias(users, 'staff');
 
 /** Sales, the newest first. Staff and buyers read them too, so nothing about costs belongs in here. */
 export async function listSales(db: Reader, where: SQL | undefined, { after, limit }: Page) {
@@ -155,6 +144,7 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
       sale: sales,
       buyer: { handle: buyers.handle, displayName: buyers.displayName },
       seller: { handle: owners.handle, displayName: owners.displayName },
+      soldBy: { handle: staff.handle, displayName: staff.displayName },
       show: { id: shows.id, name: shows.name },
       microseconds: microsecondsOf(sales.soldAt),
     })
@@ -163,6 +153,7 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
     .leftJoin(buyers, eq(buyers.id, sales.buyerId))
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, sales.sellerId))
     .innerJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
+    .innerJoin(staff, eq(staff.id, sales.soldBy))
     .leftJoin(shows, eq(shows.id, sales.showId))
     .where(and(where, comesAfter(sales.soldAt, sales.id, after)))
     .orderBy(sql`${sales.soldAt} desc`, sql`${sales.id} desc`)
@@ -201,7 +192,7 @@ export async function viewSales(
     views,
     rows.map(({ sale }) => sale.itemId),
   );
-  return rows.map(({ sale, title, buyer, seller, show }) => ({
+  return rows.map(({ sale, title, buyer, seller, soldBy, show }) => ({
     id: sale.id,
     you,
     item: { id: sale.itemId, title, photo: photos.get(sale.itemId) ?? null },
@@ -211,6 +202,7 @@ export async function viewSales(
     soldAt: sale.soldAt,
     show,
     offerId: sale.offerId,
+    soldBy: you === 'seller' ? soldBy : null,
   }));
 }
 
@@ -231,7 +223,7 @@ export async function loadBoothSale(views: ViewDependencies, saleId: string) {
  */
 async function findHolder(db: Reader, saleId: string) {
   const [holder] = await db
-    .select({ handle: users.handle, displayName: users.displayName })
+    .select({ handle: users.handle, displayName: users.displayName, threadId: threads.id })
     .from(sales)
     .innerJoin(
       reservations,
@@ -242,6 +234,10 @@ async function findHolder(db: Reader, saleId: string) {
       ),
     )
     .innerJoin(users, eq(users.id, reservations.buyerId))
+    .leftJoin(
+      threads,
+      and(eq(threads.itemId, sales.itemId), eq(threads.buyerId, reservations.buyerId)),
+    )
     .where(eq(sales.id, saleId));
   return holder ?? null;
 }

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
-import { auditLog, expenses, sales } from '@app/db';
+import { auditLog, expenses, sales, sellerAccounts } from '@app/db';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
-import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
+import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -51,10 +51,15 @@ async function addSale(
     saleState: 'completed',
   });
   const id = randomUUID();
+  const [seller] = await api.db
+    .select()
+    .from(sellerAccounts)
+    .where(eq(sellerAccounts.id, sellerId));
   await api.db.insert(sales).values({
     id,
     itemId,
     sellerId,
+    soldBy: seller?.ownerUserId ?? '',
     showId: sale.showId ?? null,
     priceCents: sale.price,
     soldAt: new Date(sale.at ?? '2026-03-07T18:00:00Z'),
@@ -417,15 +422,12 @@ describe('an expense', () => {
     }
   });
 
-  it('belongs to a show of the seller or to none', async () => {
-    const [{ owner }, other] = [await addShop(), await addShop()];
-    const showId = await api.addShow({
-      startsAt: new Date(Date.now() - 9 * DAY),
-      endsAt: new Date(Date.now() - 8 * DAY),
-    });
-    await api.addBooth(showId, other.sellerId);
-    expect(errorOf(await spend(owner, { showId }))).toEqual([409, 'not_at_show']);
-    expect((await spend(other.owner, { showId })).statusCode).toBe(201);
+  it('can be for any show, also one that was cancelled or where the seller has no booth', async () => {
+    const { owner } = await addShop();
+    const showId = await api.addShow({ cancelledAt: new Date() });
+    expect((await spend(owner, { showId })).statusCode).toBe(201);
+    const unknown = await spend(owner, { showId: randomUUID() });
+    expect(errorOf(unknown)).toEqual([409, 'no_such_show']);
   });
 
   it.each([

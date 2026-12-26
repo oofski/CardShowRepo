@@ -106,11 +106,11 @@ const COLUMNS: Record<string, string> = {
   booths: 'id show_id table_number status | created_at updated_at seller_id show_agrees',
   // Whether an item is held shows, and nothing else of a deal. The ids are those of public items and shows.
   offers:
-    'item_id | id created_at updated_at seller_id buyer_id made_by parent_offer_id item_title channel amount_cents currency shipping_paid_by shipping_cents status expired_because expires_at',
+    'item_id | id created_at updated_at seller_id buyer_id seller_user_id made_by parent_offer_id item_title channel amount_cents currency shipping_paid_by shipping_cents status expired_because expires_at',
   reservations:
     'item_id | id created_at updated_at buyer_id offer_id expires_at released_at release_reason',
   sales:
-    'show_id | id created_at updated_at item_id seller_id buyer_id offer_id sold_at price_cents currency',
+    'show_id | id created_at updated_at item_id seller_id sold_by buyer_id offer_id sold_at price_cents currency',
   expenses: 'show_id | id created_at updated_at seller_id spent_on amount_cents currency note',
   threads:
     'item_id | id created_at updated_at seller_id buyer_id about message_count last_message_at',
@@ -220,7 +220,7 @@ describe('what a listing never tells', () => {
     const offer = { itemId: live, sellerId, buyerId: buyer.id };
     const terms = { itemTitle: 'hidden title', amountCents: 87_654_321, expiresAt: at(2092) };
     const offerId = await api.addOffer(live, { ...offer, ...terms });
-    const sale = { itemId: soldId, sellerId, buyerId: buyer.id, offerId, showId };
+    const sale = { itemId: soldId, sellerId, soldBy: staff.id, buyerId: buyer.id, offerId, showId };
     await api.db
       .insert(sales)
       .values({ ...sale, id: randomUUID(), soldAt: at(1998), priceCents: 87_654_321 });

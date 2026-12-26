@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
  * the same thing sent twice is saved once, and nobody can take the id of someone else.
  */
 export function idFor(owner: string, clientId: string): string {
-  const hash = createHash('sha256').update(`${owner}:${clientId.toLowerCase()}`).digest('hex');
+  const hash = createHash('sha256').update(`${owner}:${clientId}`.toLowerCase()).digest('hex');
   const parts = [
     hash.slice(0, 8),
     hash.slice(8, 12),

@@ -124,7 +124,14 @@ describe('what a buyer sees of an item', () => {
       await api.addOffer(itemId, { buyerId: buyer.id, status: 'declined' }),
       await api.addOffer(itemId, { buyerId: stranger.id, status: 'accepted' }),
     ];
-    const sale = { itemId, sellerId, buyerId: stranger.id, offerId: theirs, priceCents: 100 };
+    const sale = {
+      itemId,
+      sellerId,
+      soldBy: owner.id,
+      buyerId: stranger.id,
+      offerId: theirs,
+      priceCents: 100,
+    };
     await api.db.insert(sales).values({ ...sale, id: randomUUID(), soldAt: new Date() });
     await api.db.update(items).set({ saleState: 'completed' }).where(eq(items.id, itemId));
     expect(await lookOne(buyer, mine)).toMatchObject({ itemId: null, photo: null });
@@ -138,7 +145,7 @@ describe('what a buyer sees of an item', () => {
   });
 
   it('stays the item for whoever bought it, also in the turns before the last one', async () => {
-    const { buyer, sellerId, itemId } = await createScene();
+    const { owner, buyer, sellerId, itemId } = await createScene();
     const mine = { buyerId: buyer.id };
     const first = await api.addOffer(itemId, { ...mine, status: 'countered' });
     const last = await api.addOffer(itemId, {
@@ -147,11 +154,23 @@ describe('what a buyer sees of an item', () => {
       parentOfferId: first,
       status: 'accepted',
     });
-    const sale = { itemId, sellerId, buyerId: buyer.id, offerId: last, priceCents: 100 };
-    await api.db.insert(sales).values({ ...sale, id: randomUUID(), soldAt: new Date() });
+    const saleId = randomUUID();
+    await api.db.insert(sales).values({
+      id: saleId,
+      itemId,
+      sellerId,
+      soldBy: owner.id,
+      buyerId: buyer.id,
+      offerId: last,
+      priceCents: 100,
+      soldAt: new Date(),
+    });
     await api.db.update(items).set({ saleState: 'completed' }).where(eq(items.id, itemId));
     const seen = { itemId, photo: aLink };
-    expect(await look(buyer, [first, last])).toMatchObject([seen, seen]);
+    expect(await look(buyer, [first, last])).toMatchObject([
+      { ...seen, saleId: null },
+      { ...seen, saleId },
+    ]);
   });
 
   it('is the same after a block as with a suspended seller, unless they hold it', async () => {

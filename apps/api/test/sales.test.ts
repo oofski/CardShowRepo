@@ -37,7 +37,7 @@ interface SaleBody {
   soldAt: string;
   show: { id: string; name: string } | null;
   offerId: string | null;
-  heldFor: { handle: string; displayName: string } | null;
+  heldFor: { handle: string; displayName: string; threadId: string | null } | null;
 }
 const saleOf = (response: Response) => response.json<SaleBody>();
 const errorOf = (response: Response) => {
@@ -135,6 +135,7 @@ describe('marking an item as sold', () => {
       soldAt: sale.soldAt,
       show: { id: showId, name: 'Dallas Card Show' },
       offerId: null,
+      soldBy: { handle: staff.handle, displayName: 'Secret Staff' },
       heldFor: null,
     });
     expect(Date.parse(sale.soldAt)).toBeGreaterThanOrEqual(before);
@@ -289,7 +290,7 @@ describe('an item that is on hold', () => {
     const { owner, holder, itemId, offerId } = await addHeld();
     const response = await sell(owner, itemId, { priceCents: 6_543 });
     expect(response.statusCode).toBe(201);
-    const heldFor = { handle: holder.handle, displayName: 'The Holder' };
+    const heldFor = { handle: holder.handle, displayName: 'The Holder', threadId: null };
     expect(saleOf(response)).toMatchObject({ heldFor, other: null, offerId: null });
 
     const view = await lookAtOffer(holder, offerId);
@@ -301,6 +302,23 @@ describe('an item that is on hold', () => {
     });
     expect(JSON.stringify(view)).not.toContain('6543');
     expect(await list(holder, 'as=buyer')).toEqual({ sales: [], next: null });
+  });
+
+  it('names the conversation with whoever had it on hold, so that the seller can tell them', async () => {
+    const { owner, holder, itemId } = await addHeld();
+    const thread = await api.call(holder, 'POST', '/v1/threads', { itemId, body: 'On my way' });
+    const { id } = thread.json<{ thread: { id: string } }>().thread;
+    expect(saleOf(await sell(owner, itemId)).heldFor?.threadId).toBe(id);
+  });
+
+  it('is bought by a buyer who came late, whatever became of the hold', async () => {
+    const { owner, holder, itemId, offerId } = await addHeld({ expiresAt: daysAgo(1) });
+    expect(await lookAtOffer(holder, offerId)).toMatchObject({ saleId: null });
+    const { id } = saleOf(await sell(owner, itemId, { offerId }));
+    for (const who of [owner, holder]) {
+      const seen = { saleId: id, hold: { endedBecause: 'expired' } };
+      expect(await lookAtOffer(who, offerId)).toMatchObject(seen);
+    }
   });
 
   it('can be sold to a second buyer whose offer was accepted before', async () => {
@@ -466,31 +484,23 @@ describe('a sale that reaches us late', () => {
 });
 
 describe('the show of a sale', () => {
-  it.each([
-    ['claimed', 'completed'],
-    ['confirmed', 'completed'],
-    ['invited', 'available'],
-    ['refused', 'available'],
-  ] as const)('needs a booth there: %s', async (status, saleState) => {
+  it('can be any, also when the seller has left it or it was cancelled before the phone sent this', async () => {
     const { owner, sellerId } = await addShop();
-    const itemId = await api.addItem(sellerId);
-    const showId = await api.addShow();
-    await api.addBooth(showId, sellerId, { status });
-    await sell(owner, itemId, { showId });
-    expect(await itemNow(itemId)).toMatchObject({ saleState });
+    const showId = await api.addShow({ startsAt: daysAgo(1), endsAt: daysAgo(-1) });
+    const boothId = await api.addBooth(showId, sellerId, { status: 'confirmed' });
+    expect((await api.call(owner, 'DELETE', `/v1/booths/${boothId}`)).statusCode).toBe(204);
+    const cancelled = await api.addShow({ cancelledAt: new Date() });
+    for (const id of [showId, cancelled]) {
+      const response = await sell(owner, await api.addItem(sellerId), { showId: id });
+      expect([response.statusCode, saleOf(response).show?.id]).toEqual([201, id]);
+    }
   });
 
-  it('is not one that is unknown, cancelled or only of someone else', async () => {
-    const [{ owner, sellerId }, other] = [await addShop(), await addShop()];
+  it('is not one that nobody knows', async () => {
+    const { owner, sellerId } = await addShop();
     const itemId = await api.addItem(sellerId);
-    const cancelled = await api.addShow({ cancelledAt: new Date() });
-    await api.addBooth(cancelled, sellerId);
-    const theirs = await api.addShow();
-    await api.addBooth(theirs, other.sellerId);
-    await api.addBooth(await api.addShow(), sellerId); // a booth somewhere else does not help
-    for (const showId of [randomUUID(), cancelled, theirs]) {
-      expect(errorOf(await sell(owner, itemId, { showId }))).toEqual([409, 'not_at_show']);
-    }
+    const response = await sell(owner, itemId, { showId: randomUUID() });
+    expect(errorOf(response)).toEqual([409, 'no_such_show']);
     expect(await itemNow(itemId)).toMatchObject({ saleState: 'available', version: 1 });
   });
 });
@@ -517,12 +527,18 @@ describe('the list of sales', () => {
         ...shared,
         you: 'buyer',
         other: { handle: owner.handle, displayName: 'The Shop' },
+        soldBy: null,
       },
     ]);
     for (const who of [owner, staff]) {
       const sold = await list(who, 'as=seller');
       expect(sold.sales).toMatchObject([
-        { ...shared, you: 'seller', other: { handle: buyer.handle, displayName: 'The Buyer' } },
+        {
+          ...shared,
+          you: 'seller',
+          other: { handle: buyer.handle, displayName: 'The Buyer' },
+          soldBy: { handle: staff.handle, displayName: 'Secret Staff' },
+        },
       ]);
       expect(JSON.stringify(sold)).not.toMatch(/77777|cost|profit/i);
     }
@@ -554,6 +570,7 @@ describe('the list of sales', () => {
       id: randomUUID(),
       itemId,
       sellerId,
+      soldBy: owner.id,
       priceCents: index,
       soldAt: index < 5 ? now : later, // five at the same moment
     }));

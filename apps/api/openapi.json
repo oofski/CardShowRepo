@@ -272,10 +272,48 @@
             ],
             "description": "The accepted offer that it comes from"
           },
-          "heldFor": {
+          "soldBy": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/PublicSeller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who of the seller sold it. Always null for the buyer"
+          },
+          "heldFor": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "handle": {
+                    "type": "string"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "threadId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The conversation with them"
+                  }
+                },
+                "required": [
+                  "handle",
+                  "displayName",
+                  "threadId"
+                ],
+                "additionalProperties": false
               },
               {
                 "type": "null"
@@ -294,6 +332,7 @@
           "soldAt",
           "show",
           "offerId",
+          "soldBy",
           "heldFor"
         ],
         "additionalProperties": false
@@ -1947,6 +1986,43 @@
             ],
             "description": "Only of an accepted offer. The item is held for the buyer while it is active"
           },
+          "saleId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The buyer has bought the item with this offer. Then it does not matter how the hold ended"
+          },
+          "askingPriceCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the item costs now. Only for the seller, and null for the buyer or without a price"
+          },
+          "handledBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSeller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who of the seller made this offer or answered it. Always null for the buyer, and when a block closed it"
+          },
           "threadId": {
             "anyOf": [
               {
@@ -1984,6 +2060,9 @@
           "isYourTurn",
           "parentOfferId",
           "hold",
+          "saleId",
+          "askingPriceCents",
+          "handledBy",
           "threadId",
           "createdAt"
         ],
@@ -2186,6 +2265,43 @@
             ],
             "description": "Only of an accepted offer. The item is held for the buyer while it is active"
           },
+          "saleId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The buyer has bought the item with this offer. Then it does not matter how the hold ended"
+          },
+          "askingPriceCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the item costs now. Only for the seller, and null for the buyer or without a price"
+          },
+          "handledBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSeller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who of the seller made this offer or answered it. Always null for the buyer, and when a block closed it"
+          },
           "threadId": {
             "anyOf": [
               {
@@ -2230,6 +2346,9 @@
           "isYourTurn",
           "parentOfferId",
           "hold",
+          "saleId",
+          "askingPriceCents",
+          "handledBy",
           "threadId",
           "createdAt",
           "turns"
@@ -2789,6 +2908,17 @@
               }
             ],
             "description": "The accepted offer that it comes from"
+          },
+          "soldBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSeller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who of the seller sold it. Always null for the buyer"
           }
         },
         "required": [
@@ -2800,7 +2930,8 @@
           "currency",
           "soldAt",
           "show",
-          "offerId"
+          "offerId",
+          "soldBy"
         ],
         "additionalProperties": false
       },
@@ -5429,6 +5560,19 @@
           {
             "schema": {
               "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "in": "query",
+            "name": "isSold",
+            "required": false,
+            "description": "Without it the list has the sold items too. false = what is left"
+          },
+          {
+            "schema": {
+              "type": "string",
               "maxLength": 100
             },
             "in": "query",
@@ -6048,7 +6192,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Not possible once it is reserved or sold.",
+        "description": "Not possible once it is reserved or sold (not_available), nor once someone has made an offer for it, also when that offer is closed (has_offers). Take it down instead.",
         "parameters": [
           {
             "schema": {
@@ -9251,6 +9395,18 @@
             "in": "query",
             "name": "sellerId",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "isOver",
+            "required": false,
+            "description": "Where the seller has been instead, the last show first"
           }
         ],
         "security": [
@@ -10165,7 +10321,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "The item is held for the buyer, and all other offers for it expire. Sending it again changes nothing.",
+        "description": "The item is held for the buyer, and all other offers for it expire. Sending it again changes nothing. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online.",
         "parameters": [
           {
             "schema": {
@@ -10273,7 +10429,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "Closes it for good and makes a new one, with a full new time, that the other side answers. Send all terms: nothing is taken over, also not who pays for shipping.",
+        "description": "Closes it for good and makes a new one, with a full new time, that the other side answers. Send all terms: nothing is taken over, also not who pays for shipping. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online and above_price.",
         "requestBody": {
           "required": true,
           "content": {
@@ -10433,7 +10589,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "Sending it again changes nothing.",
+        "description": "Sending it again changes nothing. A 409 is offer_closed or not_your_turn: load it again.",
         "parameters": [
           {
             "schema": {
@@ -10541,7 +10697,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "Sending it again changes nothing.",
+        "description": "Sending it again changes nothing. A 409 is offer_closed or not_your_turn: load it again.",
         "parameters": [
           {
             "schema": {
@@ -10649,7 +10805,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "Either side can. The item is free at once, and offers that closed because of the hold stay closed. Sending it again changes nothing.",
+        "description": "Either side can. The item is free at once, and offers that closed because of the hold stay closed. Sending it again changes nothing. A 409 is hold_over: something else has ended it before.",
         "parameters": [
           {
             "schema": {
@@ -10928,7 +11084,7 @@
         "tags": [
           "Sales"
         ],
-        "description": "The buyer has paid at the table. Also for a private item, and for one that is on hold: the answer then says for whom it was. An app that was offline sends the time of the sale and its own id. The same id again changes nothing and answers 200. already_sold has the id of the other sale in its details. A booth sale is final: ask the person before you send it.",
+        "description": "The buyer has paid at the table. Also for a private item, and for one that is on hold: the answer then says for whom it was. An app that was offline sends the time of the sale and its own id. The same id again changes nothing and answers 200. A booth sale is final, so ask the person before you send it. A 409 is one of already_sold (its details have the id of the other sale), no_such_offer (send it again without the offer) and no_such_show (send it again without the show).",
         "requestBody": {
           "required": true,
           "content": {
@@ -10959,7 +11115,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "A show at which the seller has a booth, also when it is over. null = none"
+                    "description": "Where it was sold, also when that show is over. null = not at a show"
                   },
                   "offerId": {
                     "description": "The accepted offer of the buyer. The only way to say who bought it",
@@ -12260,7 +12416,7 @@
         "tags": [
           "Profit"
         ],
-        "description": "A table, gas and the like. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200.",
+        "description": "A table, gas and the like. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200, unless the expense was deleted since. A 409 is no_such_show.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12284,7 +12440,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "A show at which the seller has a booth, also when it is over. null = none"
+                    "description": "What it was for, also when that show is over or cancelled. null = no show"
                   },
                   "spentOn": {
                     "type": "string",
