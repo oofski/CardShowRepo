@@ -45,6 +45,10 @@ export interface ImportResult {
   warnings: Warning[];
 }
 
+const LARGEST_FILE = {
+  maxRows: businessConfig.inventory.importRows,
+  maxColumns: businessConfig.inventory.importColumns,
+};
 const SHOWN_PROBLEMS = 200;
 function refuseProblems({ problems }: Report): void {
   if (problems.length === 0) return;
@@ -74,7 +78,7 @@ export async function importItems(
 ): Promise<ImportResult> {
   const { sellerId, userId } = author;
   const { importRows } = businessConfig.inventory;
-  const table = readSpreadsheet(file, HEADER_NAMES, importRows);
+  const table = readSpreadsheet(file, HEADER_NAMES, LARGEST_FILE);
   if (!isOwner && table.rows.some(({ cells }) => cells.cost !== undefined)) {
     throw new HttpError(403, 'owner_only', 'Only the owner of the seller account can set the cost');
   }
@@ -263,7 +267,7 @@ export async function importCards(
     userId,
   }: Pick<ItemImport, 'file' | 'sport'> & { source: string; userId: string },
 ): Promise<CatalogImportResult> {
-  const table = readSpreadsheet(file, HEADER_NAMES, businessConfig.inventory.importRows);
+  const table = readSpreadsheet(file, HEADER_NAMES, LARGEST_FILE);
   const report = new Report();
   const { listed, joined } = joinPlayers(
     table.rows.flatMap(

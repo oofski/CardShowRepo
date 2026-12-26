@@ -16,7 +16,7 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { againIfJoined } from '../src/catalog.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { LOCAL, type Person, startTestApi, type TestApi } from './test-api.ts';
 import { codeOf, times } from './test-deals.ts';
 
 // What others ask for at the moment when an admin joins a card to another one, or when a card gets another name or
@@ -26,7 +26,14 @@ let api: TestApi;
 let admin: Person;
 let pool: Pool;
 beforeAll(async () => {
-  api = await startTestApi(inject('databaseServerUrl'), { connections: 20 });
+  api = await startTestApi(inject('databaseServerUrl'), {
+    connections: 20,
+    // As with several processes: one of them runs only one import at a time.
+    limits: {
+      ...LOCAL.limits,
+      importsAtOnce: { ...LOCAL.limits.importsAtOnce, places: 4, placesEach: 4 },
+    },
+  });
   admin = await api.addPerson({}, { isAdmin: true });
   pool = createPool(api.database.config, { applicationName: 'other', onConnectionError: () => {} });
 });
@@ -94,7 +101,8 @@ const waitFor = (waiting: number) =>
   expect
     .poll(
       async () =>
-        (await api.db.execute(sql`select from pg_stat_activity where ${isWaiting}`)).rows.length,
+        (await api.asOwner.execute(sql`select from pg_stat_activity where ${isWaiting}`)).rows
+          .length,
       { interval: 5, timeout: 5_000 },
     )
     .toBe(waiting);

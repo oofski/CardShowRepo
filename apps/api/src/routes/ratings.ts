@@ -6,22 +6,19 @@ import { z } from 'zod';
 import { accountOf } from '../access.ts';
 import { lockDeal } from '../aftercare.ts';
 import { errorBodySchema } from '../errors.ts';
-import { handleSchema, textSchema } from '../fields.ts';
+import { handleSchema, idSchema, textSchema } from '../fields.ts';
 import { addRating, listRatings } from '../ratings.ts';
 import { findSide, loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
 const tags = ['Ratings'];
+const RATING_DAYS = businessConfig.windows.ratingMinutes / 60 / 24;
 
 export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
   { pool, storage, reportError },
 ) => {
   const db = createDatabase(pool);
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.post(
     '/sales/:saleId/rating',
@@ -30,12 +27,12 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       schema: {
         summary: 'Rate the other side of a sale',
         description:
-          'After an online sale is completed, for 14 days, once for each side. It shows when both have ' +
+          `After an online sale is completed, for ${RATING_DAYS} days, once for each side. It shows when both have ` +
           'rated or the time is over, and cannot be changed. The same again changes nothing and answers ' +
           '200. A 409 is one of not_online, not_completed, too_late and already_rated (perhaps by someone ' +
           'else who works for the seller). Do not offer it again after any of them, except not_completed.',
         tags,
-        params: z.object({ saleId: z.uuid() }),
+        params: z.object({ saleId: idSchema }),
         body: z.strictObject({
           stars: z.int().min(1).max(5),
           comment: textSchema(businessConfig.ratings.commentLength)
@@ -80,7 +77,7 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         tags,
         params: z.object({ handle: handleSchema }),
         querystring: z.strictObject({
-          after: z.uuid().optional(),
+          after: idSchema.optional(),
           limit: z.coerce.number().int().min(1).max(100).default(30),
         }),
         response: {
@@ -89,7 +86,7 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
             count: z.int(),
             ratings: z.array(
               z.object({
-                id: z.uuid().describe('Only to report it. It says nothing about the sale'),
+                id: idSchema.describe('Only to report it. It says nothing about the sale'),
                 stars: z.int(),
                 comment: z.string().nullable(),
                 month: z.string().describe('2026-12'),
@@ -97,9 +94,7 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
             ),
             next: z.string().nullable(),
           }),
-          400: errorBodySchema,
           404: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },

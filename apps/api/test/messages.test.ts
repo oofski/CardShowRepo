@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { buildApp } from '../src/app.ts';
 import { openThread } from '../src/contacts.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { LOCAL, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -727,6 +727,7 @@ describe('a text and a note', () => {
     const pool = createPool(config, { applicationName: 'test', onConnectionError: () => {} });
     const jobs = createJobSender(config, () => {});
     const app = await buildApp({
+      ...LOCAL,
       logger: createLogger(
         { service: 'api', level: 'trace', rawErrorMessages: false },
         destination,
@@ -777,13 +778,15 @@ describe('a text and a note', () => {
     for (const table of ['messages', 'reports']) {
       const rule = sql.identifier('never');
       const name = sql`app.${sql.identifier(table)}`;
-      await api.db.execute(sql`alter table ${name} add constraint ${rule} check (false) not valid`);
+      await api.asOwner.execute(
+        sql`alter table ${name} add constraint ${rule} check (false) not valid`,
+      );
       const failed =
         table === 'messages'
           ? await send(owner, path, { body })
           : await send(owner, '/v1/reports', { handle: buyer.handle, reason: 'spam', note: body });
       expect(failed.statusCode).toBe(500);
-      await api.db.execute(sql`alter table ${name} drop constraint ${rule}`);
+      await api.asOwner.execute(sql`alter table ${name} drop constraint ${rule}`);
     }
     expect((await send(buyer, '/v1/blocks', { threadId: thread.id })).statusCode).toBe(201);
     expect((await send(owner, path, { body })).statusCode).toBe(409);

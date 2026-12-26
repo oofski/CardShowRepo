@@ -74,7 +74,7 @@ let api: TestApi;
 let popularCard: string;
 beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
-  await addSampleData(api.database.config, {
+  await addSampleData(api.database.owner, {
     sellers: 1_000,
     cards: 60_000,
     boxes: 1_500,

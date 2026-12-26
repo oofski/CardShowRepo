@@ -5,11 +5,12 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
-import { accountOf, membershipOf } from '../access.ts';
+import { accountOf, callerOf, membershipOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
-import { lineSchema } from '../fields.ts';
+import { idSchema, lineSchema } from '../fields.ts';
 import { COLUMNS, WARNINGS } from '../import-rows.ts';
 import { importCards, importItems } from '../imports.ts';
+import type { Gate } from '../limits.ts';
 
 const file = z
   .instanceof(Buffer)
@@ -34,13 +35,19 @@ const columnList = Object.values(COLUMNS)
   .map(([name]) => name)
   .join(', ');
 
+const { importRows, importColumns } = businessConfig.inventory;
 const FILE_REFUSALS =
-  '400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file). 400 invalid_rows: ' +
+  '400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file. too_many_rows, ' +
+  `more than ${importRows}: import it in parts. too_many_columns, more than ${importColumns}: delete the columns ` +
+  'without a name). 400 invalid_rows: ' +
   'nothing was imported. Show details, where the path has the row and the column and known has what we have ' +
   'instead, and let the person correct the file.';
 
 /** Takes CSV and nothing else, and no other route takes it. */
-export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
+export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool; imports: Gate }> = async (
+  app,
+  { pool, imports },
+) => {
   app.removeAllContentTypeParsers();
   app.addContentTypeParser(
     // The last one is what Windows calls a .csv file when Excel is installed.
@@ -52,7 +59,7 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
   app.post(
     '/items/import',
     {
-      config: { access: { who: 'seller_member', minLevel: 1 } },
+      config: { access: { who: 'seller_member', minLevel: 1 }, limit: 'imports' },
       schema: {
         summary: 'Add items from a spreadsheet',
         description:
@@ -65,7 +72,7 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
         tags: ['Inventory'],
         consumes: ['text/csv'],
         querystring: z.strictObject({
-          sellerId: z.uuid().optional(),
+          sellerId: idSchema.optional(),
           sport,
           dryRun,
           repeat: z.stringbool().default(false).describe('Import a file that was imported before'),
@@ -75,8 +82,6 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           200: z.object({ imported: z.int(), ...about }),
           404: errorBodySchema,
           409: errorBodySchema,
-          413: errorBodySchema,
-          415: errorBodySchema,
         },
       },
     },
@@ -85,14 +90,16 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
       const author = { sellerId, userId: accountOf(req).id };
       const { repeat, sport: defaultSport } = req.query;
       const options = { file: req.body, sport: defaultSport, repeat, isOwner: role === 'owner' };
-      return runOrTry(pool, req.query.dryRun, (tx) => importItems(tx, author, options));
+      return imports(callerOf(req), () =>
+        runOrTry(pool, req.query.dryRun, (tx) => importItems(tx, author, options)),
+      );
     },
   );
 
   app.post(
     '/admin/cards/import',
     {
-      config: { access: { who: 'admin' } },
+      config: { access: { who: 'admin' }, limit: 'imports' },
       schema: {
         summary: 'Add a checklist to the catalog',
         description:
@@ -118,7 +125,7 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
                 'Cards that came from a list before, with a new value for autograph or rookie',
               ),
             conflicts: z
-              .array(z.object({ row: z.int(), cardId: z.uuid() }))
+              .array(z.object({ row: z.int(), cardId: idSchema }))
               .describe(
                 'Cards that the catalog had with another player. They stay next to those of the list',
               ),
@@ -129,15 +136,15 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
               ),
             ...about,
           }),
-          413: errorBodySchema,
-          415: errorBodySchema,
         },
       },
     },
     async (req) => {
       const { source, sport: defaultSport } = req.query;
       const options = { file: req.body, sport: defaultSport, source, userId: accountOf(req).id };
-      return runOrTry(pool, req.query.dryRun, (tx) => importCards(tx, options));
+      return imports(callerOf(req), () =>
+        runOrTry(pool, req.query.dryRun, (tx) => importCards(tx, options)),
+      );
     },
   );
 };

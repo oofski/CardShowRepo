@@ -1,3 +1,4 @@
+import type { BusinessConfig, LimitedRoute } from '@app/config';
 import {
   type AccessDenial,
   accessDenial,
@@ -5,16 +6,33 @@ import {
   chooseMembership,
   ownedSellerId,
 } from '@app/domain';
-import type { AccessToken, AuthProvider } from '@app/providers';
+import type { AccessToken, AuthProvider, PaymentProvider } from '@app/providers';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { LoadedAccount, Membership } from './accounts.ts';
-import { errorBodySchema, HttpError, signInRequired } from './errors.ts';
+import type { NetworkReader } from './client-address.ts';
+import {
+  BusyError,
+  errorBodySchema,
+  HttpError,
+  paymentsOff,
+  signInRequired,
+  TooManyRequestsError,
+} from './errors.ts';
+import type { Limiter } from './limits.ts';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
     /** Who may use the route. Every route under /v1 must say so. */
     access?: AccessRule;
+    /** A limit of its own, next to the one of the person. none = nobody is counted. */
+    limit?: LimitedRoute | 'none';
+    /** It begins something new that costs money, so it is refused while payments are off. */
+    needsPayments?: true;
+  }
+  interface FastifySchema {
+    /** Who may use the route, for a program that compares two versions of the document. */
+    'x-who'?: string;
   }
 }
 
@@ -44,6 +62,22 @@ export interface AccessOptions {
   auth: AuthProvider;
   loadAccount: (userId: string) => Promise<LoadedAccount | undefined>;
   adminsNeedSecondFactor: boolean;
+  limiter: Limiter;
+  limits: BusinessConfig['limits'];
+  /** The network that a stranger counts for. */
+  networkFor: NetworkReader;
+  payments: Pick<PaymentProvider, 'isOn'>;
+  /** So many wait for the database that it is better to come back later. */
+  isBusy: () => boolean;
+}
+
+/** For whom a request counts. The gate takes turns between them. */
+const callers = new WeakMap<FastifyRequest, string>();
+
+export function callerOf(req: FastifyRequest): string {
+  const caller = callers.get(req);
+  if (caller === undefined) throw new Error('Nobody has counted this request');
+  return caller;
 }
 
 /**
@@ -56,31 +90,68 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
     if (access === undefined) {
       throw new Error(`${String(route.method)} ${route.url} does not say who may use it`);
     }
-    if (access.who === 'anyone') return;
+    const { limit, needsPayments } = route.config ?? {};
     const { minLevel = 0 } = access;
-    const needs = minLevel > 0 && `The person needs verificationLevel ${minLevel} or more.`;
+    const isOpen = access.who === 'anyone';
+    const takesBody = route.method === 'POST' || route.method === 'PUT' || route.method === 'PATCH';
+    const description = [
+      route.schema?.description,
+      minLevel > 0 && `The person needs verificationLevel ${minLevel} or more.`,
+      needsPayments && '409 payments_off: paying online is switched off at the moment.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const refusals = [
+      400,
+      500,
+      503,
+      ...(limit === 'none' ? [] : [429]),
+      ...(takesBody || route.schema?.body !== undefined ? [413, 415] : []),
+      ...(isOpen ? [] : [401, 403]),
+      ...(needsPayments ? [409] : []),
+    ];
     route.schema = {
       ...route.schema,
-      description: [route.schema?.description, needs].filter(Boolean).join(' '),
-      security: [{ bearerAuth: [] }],
+      'x-who': minLevel > 0 ? `${access.who}, level ${minLevel}` : access.who,
+      ...(description !== '' && { description }),
+      ...(!isOpen && { security: [{ bearerAuth: [] }] }),
       response: {
-        400: errorBodySchema,
-        401: errorBodySchema,
-        403: errorBodySchema,
-        500: errorBodySchema,
-        503: errorBodySchema,
+        ...Object.fromEntries(refusals.map((status) => [status, errorBodySchema])),
         ...(route.schema?.response as Record<string, unknown> | undefined),
       },
     };
   });
 
+  /** Counts the request, or refuses it before anything is looked up, so that a refusal tells nothing. */
+  function count(req: FastifyRequest, userId: string | undefined): void {
+    const { limit } = req.routeOptions.config;
+    const { limits, limiter } = options;
+    const network = userId === undefined ? options.networkFor(req) : undefined;
+    const caller = userId ?? `from ${network?.name}`;
+    callers.set(req, caller);
+    if (limit === 'none' || network?.isOurs) return;
+    const counts = [{ key: caller, limits: userId === undefined ? limits.address : limits.person }];
+    if (userId !== undefined && limit !== undefined) {
+      counts.push({ key: `${caller} ${limit}`, limits: limits.routes[limit] });
+    }
+    const seconds = limiter.take(counts);
+    if (seconds > 0) throw new TooManyRequestsError(seconds);
+  }
+
   app.addHook('onRequest', async (req) => {
-    const { access } = req.routeOptions.config;
+    const { access, needsPayments } = req.routeOptions.config;
     if (access === undefined) throw new Error('A route without an access rule was reached');
-    if (access.who === 'anyone') return;
     const token = /^Bearer +([^ ]+) *$/i.exec(req.headers.authorization ?? '')?.[1];
-    if (token === undefined) throw signInRequired();
-    const claims = await options.auth.verifyToken(token);
+    const checked = token === undefined ? undefined : options.auth.verifyToken(token);
+    const person = await checked?.catch(() => undefined);
+    count(req, person?.userId);
+    // A write is somebody at a table who has sold a card. A page can be loaded again.
+    if ((req.method === 'GET' || req.method === 'HEAD') && options.isBusy()) throw new BusyError();
+    // Here the token only said for whom it counts: someone in a crowded hall has a limit of their own.
+    if (access.who === 'anyone') return;
+    if (token === undefined || checked === undefined) throw signInRequired();
+
+    const claims = await checked; // fails when the token is no good
     let account = await options.loadAccount(claims.userId);
     if (account?.isAdmin && options.adminsNeedSecondFactor && !claims.hasSecondFactor) {
       // Like everyone else, on every route: an admin can also change the show of someone else (D34).
@@ -92,6 +163,9 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
       throw new HttpError(403, 'second_factor_required', DENIALS.second_factor_required);
     }
     if (denial !== undefined) throw new HttpError(403, denial, DENIALS[denial]);
+    // A token counts for up to an hour after a sign-out. That is too long for somebody who can do so much.
+    if (account?.isAdmin) await options.auth.checkSession(token);
+    if (needsPayments && !options.payments.isOn) throw paymentsOff();
     signedIn.set(req, { token, claims, account });
   });
 }

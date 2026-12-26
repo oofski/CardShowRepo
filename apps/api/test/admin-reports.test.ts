@@ -151,7 +151,7 @@ describe('the list of reports', () => {
   it('shows an admin that a case is their own, and not what it is about', async () => {
     const { itemId, staff, reporter } = await createScene();
     const id = await report(reporter, { itemId, reason: 'fake' });
-    await api.db.update(users).set({ isAdmin: true }).where(eq(users.id, staff.id));
+    await api.asOwner.update(users).set({ isAdmin: true }).where(eq(users.id, staff.id));
     const { cases } = (await get('', staff)).json<{ cases: CaseLine[] }>();
     expect(cases).toMatchObject([{ reportId: id, isYours: true, reasons: [] }]);
     const overview = await api.call(staff, 'GET', '/v1/admin/overview');
@@ -517,7 +517,7 @@ describe('the answer to a notice', () => {
     });
     expect((await get(`/${id}`, second)).json()).toMatchObject({ now: { subject, ...now } });
     // Whoever is a part of it only sees that there is one.
-    await api.db.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
+    await api.asOwner.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
     const nothing = { reportId: null, rating: null, note: null, answer: null };
     expect(await lineOf(noticeId, who)).toMatchObject({ isYours: true, ...nothing });
   });
@@ -568,7 +568,7 @@ describe('nobody decides about their own case', () => {
       [await report(reporter, { ratingId }), [owner, staff, colleague, buyer, reporter]],
     ];
     const ids = people.map(({ id }) => id);
-    await api.db.update(users).set({ isAdmin: true }).where(inArray(users.id, ids));
+    await api.asOwner.update(users).set({ isAdmin: true }).where(inArray(users.id, ids));
     // The staff of someone who is suspended have no membership any more, but they are not neutral.
     for (const status of ['active', 'suspended'] as const) {
       await api.db.update(users).set({ status }).where(eq(users.id, owner.id));
@@ -606,7 +606,7 @@ describe('nobody decides about their own case', () => {
       listing: { otherItemId },
     });
     const members = [other.owner.id, other.staff.id];
-    await api.db.update(users).set({ isAdmin: true }).where(inArray(users.id, members));
+    await api.asOwner.update(users).set({ isAdmin: true }).where(inArray(users.id, members));
     for (const who of [other.owner, other.staff]) {
       expect(codeOf(await get(`/${id}`, who))).toBe('409 own_case');
     }
@@ -622,7 +622,7 @@ describe('nobody decides about their own case', () => {
     await decide([id], { decision: 'warn', ...WORDS });
     const [notice] = await api.db.select().from(notices).where(eq(notices.userId, owner.id));
     await api.call(owner, 'POST', `/v1/me/notices/${notice?.id}/answer`, { text: 'No' });
-    await api.db.update(users).set({ isAdmin: true }).where(eq(users.id, reporter.id));
+    await api.asOwner.update(users).set({ isAdmin: true }).where(eq(users.id, reporter.id));
     const url = `/v1/admin/notices/${notice?.id}/decision`;
     const body = { decision: 'keep', note: 'Mine' };
     expect(codeOf(await api.call(reporter, 'POST', url, body))).toBe('409 own_case');

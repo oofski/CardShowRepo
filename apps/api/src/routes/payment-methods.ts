@@ -31,14 +31,14 @@ export const paymentMethodRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asy
 ) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/me/payment-methods',
     {
-      config: { access: { who: 'account', minLevel: 1 } },
+      config: {
+        access: { who: 'account', minLevel: 1 },
+        limit: 'newCards',
+        needsPayments: true,
+      },
       schema: {
         summary: 'Begin to save a card',
         description:
@@ -57,7 +57,7 @@ export const paymentMethodRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asy
   app.get(
     '/me/payment-methods',
     {
-      config: account,
+      config: { ...account, limit: 'savedCards' },
       schema: {
         summary: 'List your saved cards',
         tags,
@@ -70,7 +70,7 @@ export const paymentMethodRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asy
   app.delete(
     '/me/payment-methods/:paymentMethodId',
     {
-      config: account,
+      config: { ...account, limit: 'savedCards' },
       schema: {
         summary: 'Remove a saved card',
         description:

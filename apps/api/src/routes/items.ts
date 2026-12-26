@@ -12,6 +12,7 @@ import {
   cardInputSchema,
   cardSchema,
   centsSchema,
+  idSchema,
   sealedProductInputSchema,
   sealedProductSchema,
   slabInputSchema,
@@ -44,8 +45,8 @@ export const certCheckSchema = z
 
 const itemSchema = z
   .object({
-    id: z.uuid(),
-    sellerId: z.uuid(),
+    id: idSchema,
+    sellerId: idSchema,
     card: cardSchema.nullable(),
     sealedProduct: sealedProductSchema.nullable(),
     slab: z
@@ -75,7 +76,7 @@ const itemSchema = z
       ),
     removal: z
       .object({
-        noticeId: z.uuid(),
+        noticeId: idSchema,
         reason: z.enum(REPORT_REASONS),
         note: z.string().describe('From us, as plain text'),
         at: z.date(),
@@ -93,19 +94,17 @@ const itemSchema = z
   })
   .meta({ id: 'Item' });
 
-const sellerId = z
-  .uuid()
+const sellerId = idSchema
   .optional()
   .describe('Required for someone who belongs to several sellers');
 const product = {
-  cardId: z
-    .uuid()
+  cardId: idSchema
     .optional()
     .describe(
       'When this card was joined to another one, the item gets the other one: see card.id in the answer',
     ),
   card: cardInputSchema.optional(),
-  sealedProductId: z.uuid().optional(),
+  sealedProductId: idSchema.optional(),
   sealedProduct: sealedProductInputSchema.optional(),
   slab: slabInputSchema.nullable().optional(),
   serial: z.string().max(20).nullable().optional().describe('12/99, or /99'),
@@ -120,8 +119,9 @@ const terms = {
     ),
   ships: z.boolean().optional(),
 };
-const params = z.object({ itemId: z.uuid() });
+const params = z.object({ itemId: idSchema });
 const tags = ['Inventory'];
+const OWNER_ONLY = 'A 403 is also owner_only: whoever works there cannot send costCents.';
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
 
 export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
@@ -149,9 +149,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'certificate number can be saved before its card is known. The item is private until it is published. An app that was ' +
           'offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is ' +
           'catalog_conflict: the catalog has another player or box under this number, and details have its id. ' +
-          'Ask the person whether it is that one, and send the id, or else a variation.',
+          `Ask the person whether it is that one, and send the id, or else a variation. ${OWNER_ONLY}`,
         tags,
-        body: z.strictObject({ clientId: z.uuid().optional(), sellerId, ...product, ...terms }),
+        body: z.strictObject({ clientId: idSchema.optional(), sellerId, ...product, ...terms }),
         response: {
           200: itemSchema,
           201: itemSchema,
@@ -233,7 +233,7 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its ' +
           'visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, so show ' +
           'its "removal". With details, /itemId is another item of this seller with the same certificate that we ' +
-          'have taken down: load that one, and show its "removal".',
+          `have taken down: load that one, and show its "removal". ${OWNER_ONLY}`,
         tags,
         params,
         body: z.strictObject({
@@ -292,15 +292,15 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         tags,
         body: z.strictObject({
           sellerId,
-          itemIds: z.array(z.uuid()).min(1).max(businessConfig.inventory.bulkItems),
+          itemIds: z.array(idSchema).min(1).max(businessConfig.inventory.bulkItems),
           visibility,
         }),
         response: {
           200: z.object({
-            done: z.array(z.uuid()),
+            done: z.array(idSchema),
             refused: z.array(
               z.object({
-                itemId: z.uuid(),
+                itemId: idSchema,
                 reason: z.enum([
                   'not_found',
                   'not_available',
@@ -311,8 +311,7 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
                   'plan_limit',
                   'catalog_conflict',
                 ]),
-                removedItemId: z
-                  .uuid()
+                removedItemId: idSchema
                   .optional()
                   .describe(
                     'Only with removed: another item of this seller with the same certificate, which we have ' +
@@ -331,9 +330,8 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         sellerId: membershipOf(req, req.body.sellerId).sellerId,
         userId: accountOf(req).id,
       };
-      const unique = [...new Set(itemIds.map((id) => id.toLowerCase()))];
       return withTransaction(pool, (tx) =>
-        setVisibility(tx, jobs, author, unique, req.body.visibility),
+        setVisibility(tx, jobs, author, [...new Set(itemIds)], req.body.visibility),
       );
     },
   );

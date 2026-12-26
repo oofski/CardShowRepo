@@ -30,7 +30,7 @@ import {
   waitForRoomInTheHour,
 } from './bids-scene.ts';
 import { createSteps, type Steps } from './purchase-scene.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { LOCAL, type Person, startTestApi, type TestApi } from './test-api.ts';
 import { times } from './test-deals.ts';
 
 const CONNECTIONS = 30;
@@ -47,6 +47,7 @@ beforeAll(async () => {
   steps = createSteps(api, CONNECTIONS);
   tools = bidTools(api);
   server = await buildApp({
+    ...LOCAL,
     ...steps.deps,
     logger: createLogger({ service: 'api', level: 'silent', rawErrorMessages: false }),
     isDatabaseReady: () => Promise.resolve(true),
@@ -140,7 +141,7 @@ async function atOnce<T>(
 /** Until so many requests wait for a lock. */
 async function waitFor(count: number): Promise<void> {
   const isWaiting = sql`datname = current_database() and wait_event_type = 'Lock'`;
-  const look = () => api.db.execute(sql`select from pg_stat_activity where ${isWaiting}`);
+  const look = () => api.asOwner.execute(sql`select from pg_stat_activity where ${isWaiting}`);
   const options = { interval: 5, timeout: 5_000 };
   await expect.poll(async () => (await look()).rows.length, options).toBeGreaterThanOrEqual(count);
 }

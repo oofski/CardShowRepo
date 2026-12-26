@@ -6,11 +6,12 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
+import { idSchema } from '../fields.ts';
 import { countNews, listNews, readNews } from '../notifications.ts';
 
 const notificationSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     kind: z.enum(NEWS_KINDS),
     text: z
       .string()
@@ -28,7 +29,7 @@ const notificationSchema = z
       .enum(DEAL_SIDES)
       .nullable()
       .describe('Your side of the deal. seller: for sellerId. null = it is about no deal'),
-    sellerId: z.uuid().nullable().describe('The seller that you work for, when it is about them'),
+    sellerId: idSchema.nullable().describe('The seller that you work for, when it is about them'),
     opens: z.object({
       what: z
         .enum(NEWS_TARGETS)
@@ -56,10 +57,6 @@ const account = { access: { who: 'account' } } as const;
 /** What someone should know, in one list. */
 export const notificationRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.get(
     '/notifications',
@@ -100,7 +97,7 @@ export const notificationRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (
         summary: 'Count your unread news',
         description:
           'Cheap enough to ask every half minute while the app is open. Nothing else tells you about an offer ' +
-          'that lasts 30 minutes.',
+          `that lasts ${businessConfig.windows.boothOfferMinutes} minutes.`,
         tags,
         response: {
           200: z.object({
@@ -130,11 +127,11 @@ export const notificationRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (
         body: z.union([
           z.strictObject({
             seen: z
-              .array(z.strictObject({ id: z.uuid(), count: z.int().min(1).max(2_147_483_647) }))
+              .array(z.strictObject({ id: idSchema, count: z.int().min(1).max(2_147_483_647) }))
               .min(1)
               .max(100),
           }),
-          z.strictObject({ about: z.uuid() }),
+          z.strictObject({ about: idSchema }),
           z.strictObject({ all: z.literal(true) }),
         ]),
         response: { 204: z.null() },

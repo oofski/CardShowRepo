@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { buildApp } from '../src/app.ts';
 import { createSteps, giveCard, type Steps } from './purchase-scene.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { LOCAL, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 const CONNECTIONS = 20;
 const PRICE = 10_000;
@@ -26,6 +26,7 @@ beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
   steps = createSteps(api, CONNECTIONS);
   server = await buildApp({
+    ...LOCAL,
     ...steps.deps,
     logger: createLogger({ service: 'api', level: 'silent', rawErrorMessages: false }),
     isDatabaseReady: () => Promise.resolve(true),

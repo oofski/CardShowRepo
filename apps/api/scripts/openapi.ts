@@ -1,6 +1,7 @@
 /** Writes apps/api/openapi.json. With --check, fails if the committed file is out of date instead. */
 import { readFile, writeFile } from 'node:fs/promises';
 
+import { businessConfig } from '@app/config';
 import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
 import { createSupabaseAuth, createSupabaseStorage } from '@app/providers';
@@ -25,6 +26,10 @@ const app = await buildApp({
   storage: createSupabaseStorage({ url: nowhere, secretKey: '', maxBytes: 0 }),
   jobs: createJobSender(database, () => {}),
   adminsNeedSecondFactor: true,
+  limits: businessConfig.limits,
+  clientAddress: { from: 'socket' },
+  isLocal: true,
+  appOrigin: nowhere,
 });
 const document = await renderOpenApi(app);
 await app.close();

@@ -9,7 +9,7 @@ import { accountOf, membershipOf } from '../access.ts';
 import type { ViewDependencies } from '../deal-views.ts';
 import { errorBodySchema } from '../errors.ts';
 import { disputeSchema } from '../disputes.ts';
-import { centsSchema, publicSellerSchema } from '../fields.ts';
+import { centsSchema, idSchema, publicSellerSchema } from '../fields.ts';
 import { membershipForItem } from '../items.ts';
 import { loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
 import {
@@ -25,11 +25,11 @@ import {
 import type { MoneyRouteOptions } from './money-options.ts';
 
 export const soldItemSchema = z.object({
-  id: z.uuid(),
+  id: idSchema,
   title: z.string().nullable().describe('null = a slab that was sold before anyone named its card'),
 });
 export const saleShowSchema = z
-  .object({ id: z.uuid(), name: z.string() })
+  .object({ id: idSchema, name: z.string() })
   .nullable()
   .describe('null = not at a show');
 
@@ -75,7 +75,7 @@ const saleSchema = saleDetailSchema
 const boothSaleSchema = saleSchema
   .extend({
     heldFor: publicSellerSchema
-      .extend({ threadId: z.uuid().nullable().describe('The conversation with them') })
+      .extend({ threadId: idSchema.nullable().describe('The conversation with them') })
       .nullable()
       .describe(
         'Someone else had the item on hold or had paid for it online, and the sale has ended that. Tell them',
@@ -88,7 +88,7 @@ const tags = ['Sales'];
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
 /** Without a level: whoever is in a deal can follow and end it, also after a new email address (D29). */
 const account = { access: { who: 'account' } } as const;
-const saleParams = z.object({ saleId: z.uuid() });
+const saleParams = z.object({ saleId: idSchema });
 const refusals = { 404: errorBodySchema, 409: errorBodySchema };
 
 export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
@@ -100,10 +100,6 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
     db,
     storage,
     onUnavailable: (error) => reportError(error, { requestId: req.id }),
-  });
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
   });
 
   app.post(
@@ -121,16 +117,14 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'item, and then send it again with cancelsOnlineSale), no_such_offer (send it again without the offer) ' +
           'and no_such_show (send it again without the show).',
         tags,
-        params: z.object({ itemId: z.uuid() }),
+        params: z.object({ itemId: idSchema }),
         body: z.strictObject({
-          clientId: z.uuid().describe('A new one for each sale'),
+          clientId: idSchema.describe('A new one for each sale'),
           priceCents: centsSchema.describe('What was paid, which can be 0. Not the asking price'),
-          showId: z
-            .uuid()
+          showId: idSchema
             .nullable()
             .describe('Where it was sold, also when that show is over. null = not at a show'),
-          offerId: z
-            .uuid()
+          offerId: idSchema
             .optional()
             .describe(
               'The accepted offer of the buyer. The only way to say who bought it. An online one only when this ' +
@@ -164,7 +158,7 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app.post(
     '/sales/:saleId/pay',
     {
-      config: account,
+      config: { ...account, limit: 'payments' },
       schema: {
         summary: 'Pay for a purchase whose payment has failed',
         description:
@@ -231,11 +225,10 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         querystring: z
           .strictObject({
             as: z.enum(DEAL_SIDES).describe('buyer: what you bought. seller: what was sold'),
-            sellerId: z
-              .uuid()
+            sellerId: idSchema
               .optional()
               .describe('Only as seller. Required for someone who belongs to several sellers'),
-            showId: z.uuid().optional(),
+            showId: idSchema.optional(),
             open: z
               .literal('true')
               .optional()

@@ -6,6 +6,7 @@ import type { Problem } from './errors.ts';
 import {
   cardInputSchema,
   centsSchema,
+  idSchema,
   sealedProductInputSchema,
   slabInputSchema,
 } from './fields.ts';
@@ -114,9 +115,9 @@ const LONGEST_CELL = 200;
 
 /** The same limits as in a form. */
 const rowSchema = z.strictObject({
-  cardId: z.uuid().optional(),
+  cardId: idSchema.optional(),
   card: cardInputSchema.optional(),
-  sealedProductId: z.uuid().optional(),
+  sealedProductId: idSchema.optional(),
   sealedProduct: sealedProductInputSchema.optional(),
   slab: slabInputSchema.nullable(),
   serial: z.string().max(20).optional(),

@@ -5,6 +5,9 @@ import { z } from 'zod';
 // them, and others make a name look like someone else's.
 const PLAIN = /^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]*$/u;
 
+/** Capitals are the same id. The database and our own comparisons must see one spelling. */
+export const idSchema = z.uuid().toLowerCase();
+
 /** One line of text that a person typed. */
 export const lineSchema = (maxLength: number) =>
   z.string().trim().min(1).max(maxLength).regex(PLAIN);
@@ -84,7 +87,7 @@ export const slabInputSchema = z.strictObject({
 
 export const cardSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     sport: z.enum(SPORTS),
     brand: z.string(),
     year: z.string(),
@@ -103,7 +106,7 @@ export const cardSchema = z
 
 export const sealedProductSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     upc: z.string().nullable().describe('14 digits'),
     sport: z.enum(SPORTS),
     brand: z.string(),
@@ -122,7 +125,7 @@ export const showDaySchema = z.strictObject({
 
 export const showSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     name: z.string(),
     venue: z.string(),
     city: z.string(),

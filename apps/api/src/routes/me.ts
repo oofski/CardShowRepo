@@ -8,11 +8,11 @@ import { z } from 'zod';
 import { accountOf, type SignedIn, signedInOf } from '../access.ts';
 import { createAccount, type LoadedAccount, renameUser, saveContacts } from '../accounts.ts';
 import { errorBodySchema } from '../errors.ts';
-import { newHandleSchema, lineSchema } from '../fields.ts';
+import { idSchema, lineSchema, newHandleSchema } from '../fields.ts';
 
 export const membershipSchema = z
   .object({
-    sellerId: z.uuid(),
+    sellerId: idSchema,
     role: z.enum(['owner', 'staff']),
     plan: z.enum(['free', 'seller', 'team', 'corporate']),
     payoutsEnabled: z.boolean(),
@@ -21,7 +21,7 @@ export const membershipSchema = z
 
 const meSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     handle: z.string(),
     displayName: z.string(),
     email: z.string().nullable().describe('Only when confirmed'),
@@ -63,7 +63,7 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
   app.post(
     '/me',
     {
-      config: { access: { who: 'signed_in' } },
+      config: { access: { who: 'signed_in' }, limit: 'handles' },
       schema: {
         summary: 'Create the account',
         description:

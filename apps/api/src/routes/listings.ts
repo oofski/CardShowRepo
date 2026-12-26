@@ -4,14 +4,17 @@ import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
+import { callerOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
 import {
   cardSchema,
   centsSchema,
   handleSchema,
+  idSchema,
   publicSellerSchema,
   sealedProductSchema,
 } from '../fields.ts';
+import type { Gate } from '../limits.ts';
 import { findListings, LISTING_SORTS, rememberKnownWords } from '../listing-search.ts';
 import { loadListing, loadTiles } from '../listings.ts';
 import { loadPublicPhotos } from '../photos.ts';
@@ -27,7 +30,7 @@ export const publicCardSchema = cardSchema.omit({ makerCode: true, source: true 
 export const publicBoxSchema = sealedProductSchema.omit({ source: true });
 export const listingSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     visibility: z
       .enum(['teaser', 'next_show', 'live'])
       .describe('teaser: coming soon. next_show: at the next show of the seller'),
@@ -46,11 +49,11 @@ export const listingSchema = z
     booths: z
       .array(
         z.object({
-          id: z.uuid(),
+          id: idSchema,
           tableNumber: z.string().nullable().describe('null = not known yet'),
           isConfirmed: z.boolean().describe('false = only the seller says so'),
           show: z.object({
-            id: z.uuid(),
+            id: idSchema,
             name: z.string(),
             startsAt: z.date(),
             endsAt: z.date(),
@@ -88,24 +91,23 @@ const year = z.coerce.number().int().min(1000).max(2999).optional();
 const tags = ['Listings'];
 const anyone = { access: { who: 'anyone' } } as const;
 
-export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> = async (
+interface ListingRouteOptions extends Omit<PhotoRouteOptions, 'jobs'> {
+  searches: Gate;
+}
+
+export const listingRoutes: FastifyPluginAsyncZod<ListingRouteOptions> = async (
   app,
-  { pool, storage, reportError },
+  { pool, storage, reportError, searches },
 ) => {
   const db = createDatabase(pool);
   const knownWords = rememberKnownWords(db);
   const reportFor = (req: FastifyRequest) => (error: unknown) =>
     reportError(error, { requestId: req.id });
 
-  // A copy must not show an item that was taken down, or announce a show that is over.
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/listings',
     {
-      config: anyone,
+      config: { ...anyone, limit: 'searches' },
       schema: {
         summary: 'Search what is for sale',
         description:
@@ -119,8 +121,8 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
         tags,
         querystring: z.strictObject({
           q: z.string().max(200).optional().describe('ohtani chrome refractor psa 10'),
-          cardId: z.uuid().optional(),
-          sealedProductId: z.uuid().optional(),
+          cardId: idSchema.optional(),
+          sealedProductId: idSchema.optional(),
           ...slabQuerySchema,
           sport: z.enum(SPORTS).optional(),
           graded: flag,
@@ -133,8 +135,8 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
           minYear: year,
           maxYear: year,
           seller: handleSchema.optional(),
-          showId: z.uuid().optional(),
-          boothId: z.uuid().optional(),
+          showId: idSchema.optional(),
+          boothId: idSchema.optional(),
           sort: z
             .enum(LISTING_SORTS)
             .default('recommended')
@@ -154,13 +156,15 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
               .describe('Nothing for otani. Showing ohtani'),
             next: z.string().nullable(),
           }),
-          400: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },
     async (req) => {
-      const { itemIds, ...found } = await findListings(db, knownWords, req.query);
+      const { itemIds, ...found } = await searches(
+        callerOf(req),
+        () => findListings(db, knownWords, req.query),
+        req.signal,
+      );
       const listings = await loadTiles({ db, storage, onUnavailable: reportFor(req) }, itemIds);
       return { ...found, listings };
     },
@@ -173,12 +177,10 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
       schema: {
         summary: 'Show a listing',
         tags,
-        params: z.object({ itemId: z.uuid().toLowerCase() }),
+        params: z.object({ itemId: idSchema }),
         response: {
           200: listingPageSchema,
-          400: errorBodySchema,
           404: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },

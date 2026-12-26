@@ -1,5 +1,6 @@
-import type { ErrorContext } from '@app/observability';
-import { InvalidTokenError, ProviderUnavailableError } from '@app/providers';
+import { isDatabaseBusy } from '@app/db';
+import { calm, type ErrorContext } from '@app/observability';
+import { InvalidTokenError, PaymentsOffError, ProviderUnavailableError } from '@app/providers';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors,
@@ -49,6 +50,25 @@ export class HttpError extends Error {
   }
 }
 
+/** The same answer for every limit. How long to wait is no secret. */
+export class TooManyRequestsError extends HttpError {
+  readonly seconds: number;
+
+  constructor(seconds: number) {
+    super(429, 'too_many_requests', 'Too many requests. Wait a moment and try again');
+    this.name = 'TooManyRequestsError';
+    this.seconds = seconds;
+  }
+}
+
+/** Too much runs at the same moment. Nothing was done, and it is nobody's fault, so nobody has to hear of it. */
+export class BusyError extends Error {
+  constructor() {
+    super('Too much at once');
+    this.name = 'BusyError';
+  }
+}
+
 /** For what the schema of a route cannot say. */
 export const badField = (path: string, issue: string) =>
   new HttpError(400, 'invalid_request', 'The request body is not valid', [{ path, issue }]);
@@ -60,6 +80,11 @@ export function signInRequired(): HttpError {
   return new HttpError(401, 'sign_in_required', 'Sign in first, or sign in again');
 }
 
+/** For something new. What has begun goes on to its end while payments are off. */
+export function paymentsOff(): HttpError {
+  return new HttpError(409, 'payments_off', 'Paying online is not possible at the moment');
+}
+
 /** Fastify's own request errors that deserve a clearer message than "Request rejected". */
 const FASTIFY_MESSAGES: Record<string, string> = {
   FST_ERR_CTP_INVALID_JSON_BODY: 'The request body is not valid JSON',
@@ -68,19 +93,27 @@ const FASTIFY_MESSAGES: Record<string, string> = {
   FST_ERR_CTP_INVALID_MEDIA_TYPE: 'This content type is not supported',
 };
 
+/** Held weakly, so nothing has to clean it up. */
+const refusals = new WeakMap<object, string>();
+
+/** The code of the answer, when it is a refusal or a failure. For the log. */
+export const refusalOf = (reply: object): string | undefined => refusals.get(reply);
+
 export function sendError(
   req: Pick<FastifyRequest, 'id'>,
   reply: FastifyReply,
   status: number,
   error: { code: string; message: string; details?: Problem[] | undefined },
 ): FastifyReply {
+  refusals.set(reply, error.code);
   return reply.code(status).send({ error: { ...error, requestId: req.id } });
 }
 
 export type ReportError = (error: unknown, context: ErrorContext) => void;
 
 /** Register before any plugin: a plugin keeps the error handler that existed when it was registered. */
-export function handleErrors(app: FastifyInstance, report: ReportError): void {
+export function handleErrors(app: FastifyInstance, reportError: ReportError): void {
+  const report = calm(reportError); // an outage is one problem, not one for each request
   app.setNotFoundHandler((req, reply) =>
     sendError(req, reply, 404, { code: 'not_found', message: 'Not found' }),
   );
@@ -109,10 +142,17 @@ export function handleErrors(app: FastifyInstance, report: ReportError): void {
       });
     }
 
+    if (error instanceof BusyError) {
+      return sendError(req, reply.header('retry-after', '2'), 503, {
+        code: 'unavailable',
+        message: 'Too many people at the same moment. Try again in a moment',
+      });
+    }
+
     const rejection = asClientError(error);
     if (rejection !== undefined) {
       const { statusCode, code, message, details } = rejection;
-      req.log.info({ code }, 'request rejected');
+      if (error instanceof TooManyRequestsError) reply.header('retry-after', String(error.seconds));
       if (statusCode === 401) reply.header('www-authenticate', 'Bearer');
       return sendError(req, reply, statusCode, { code, message, details });
     }
@@ -123,7 +163,7 @@ export function handleErrors(app: FastifyInstance, report: ReportError): void {
       method: req.method,
       route: req.routeOptions.url ?? 'unmatched',
     });
-    if (error instanceof ProviderUnavailableError) {
+    if (error instanceof ProviderUnavailableError || isDatabaseBusy(error)) {
       return sendError(req, reply.header('retry-after', '5'), 503, {
         code: 'unavailable',
         message: 'A service that we depend on does not answer. Try again in a moment',
@@ -146,6 +186,7 @@ function asClientError(
   | { statusCode: number; code: string; message: string; details?: Problem[] | undefined }
   | undefined {
   if (error instanceof InvalidTokenError) return signInRequired();
+  if (error instanceof PaymentsOffError) return paymentsOff();
   if (error instanceof HttpError) {
     const { statusCode, code, message, details } = error;
     return { statusCode, code, message, details };

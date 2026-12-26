@@ -19,6 +19,7 @@ import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
 import { errorBodySchema, type ReportError } from '../errors.ts';
+import { idSchema } from '../fields.ts';
 import { membershipForItem } from '../items.ts';
 import {
   addPhoto,
@@ -49,7 +50,7 @@ const settings = z.strictObject({
 
 export const photoSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     kind: z.enum(PHOTO_KINDS),
     status: z
       .enum(PHOTO_STATES)
@@ -107,8 +108,8 @@ export const photoSchema = z
 const NOT_AVAILABLE = 'not_available (the item is reserved or sold, so its photos stay)';
 const tags = ['Photos'];
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
-const ofItem = z.object({ itemId: z.uuid() });
-const ofPhoto = z.object({ itemId: z.uuid(), photoId: z.uuid() });
+const ofItem = z.object({ itemId: idSchema });
+const ofPhoto = z.object({ itemId: idSchema, photoId: idSchema });
 
 export interface PhotoRouteOptions {
   pool: Pool;
@@ -134,7 +135,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/items/:itemId/photos',
     {
-      config: member,
+      config: { ...member, limit: 'photos' },
       schema: {
         summary: 'Add a photo',
         description:
@@ -181,7 +182,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/items/:itemId/photos/:photoId/uploaded',
     {
-      config: member,
+      config: { ...member, limit: 'photos' },
       schema: {
         summary: 'Say that a photo is uploaded',
         description:
@@ -210,7 +211,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.patch(
     '/items/:itemId/photos/:photoId',
     {
-      config: member,
+      config: { ...member, limit: 'photos' },
       schema: {
         summary: 'Set the corners of a slab, or change its studio picture',
         description:

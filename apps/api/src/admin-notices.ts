@@ -5,7 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 import { adminRatingSchema, loadAdminRatings } from './admin-items.ts';
-import { publicSellerSchema } from './fields.ts';
+import { idSchema, publicSellerSchema } from './fields.ts';
 import { adminPerson, adminPersonSchema, isOwnCase, ownCase } from './moderation.ts';
 import { noSuchNotice, viewNotice } from './notices.ts';
 
@@ -39,7 +39,7 @@ const reportId = sql<string | null>`(select closed.id from app.reports closed
 /** A notice as an admin sees it: with whom it is for, who has sent and decided it, and what it is about. */
 export const adminNoticeSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     kind: z
       .enum(NOTICE_KINDS)
       .describe(
@@ -49,10 +49,9 @@ export const adminNoticeSchema = z
       ),
     reason: z.enum(REPORT_REASONS),
     note: z.string().nullable(),
-    item: z.object({ id: z.uuid(), title: z.string() }).nullable(),
+    item: z.object({ id: idSchema, title: z.string() }).nullable(),
     rating: adminRatingSchema.nullable().describe('Only with rating_removed'),
-    reportId: z
-      .uuid()
+    reportId: idSchema
       .nullable()
       .describe(
         'A report that led to it. GET /admin/reports/{reportId} opens the case, also when it is closed. ' +

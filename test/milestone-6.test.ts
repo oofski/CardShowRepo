@@ -528,6 +528,16 @@ describe('what a route for bids refuses', () => {
     await expectError('on_hold', accept(again, first));
   });
 
+  it('while payments are off', async () => {
+    const itemId = await copyOf('4');
+    const bidId = await tools.mustBid(secret, bidFor('4'));
+    api.payments.isOn = false;
+    await expectError('payments_off', tools.bid(secret, bidFor('3')));
+    await expectError('payments_off', accept(bidId, itemId));
+    api.payments.isOn = true;
+    await tools.must(secret, 'POST', `/bids/${bidId}/withdraw`);
+  });
+
   it('when a seller reads names and does not sell', async () => {
     const { mustBid, must, addBuyer, addShop, addCopy, settle } = tools;
     shop = await addShop();

@@ -823,7 +823,7 @@ describe('joining two cards', () => {
   it('starts again when an item is added while it waits, and says so when that goes on', async () => {
     const seller = await addSeller();
     const isWaiting = sql`datname = current_database() and wait_event_type = 'Lock'`;
-    const look = () => api.db.execute(sql`select from pg_stat_activity where ${isWaiting}`);
+    const look = () => api.asOwner.execute(sql`select from pg_stat_activity where ${isWaiting}`);
     const waitFor = (waiting: number) =>
       expect.poll(async () => (await look()).rows.length, { interval: 5 }).toBe(waiting);
     /** Everyone who changes the catalog waits for this one, in the order in which they came. */
