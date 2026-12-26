@@ -109,7 +109,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Cards that were joined to this one. Their ids still find it. So do their names for a new item or want, when the old name was a mistake, but never in a search"
+            "description": "Cards that were joined to this one. Their ids still find it. So do their names for a new item or want, until an admin says that there is a card with the old name too, but never in a search"
           }
         },
         "required": [
@@ -27796,7 +27796,7 @@
                     ]
                   },
                   "oldNameExists": {
-                    "description": "Ask \"Is there also a card with the old name?\" true: there is one, such as the base card of a parallel, or the same card of another year. false: there is none, the name was a mistake. When nobody is sure, true is the careful answer: a want that is moved by mistake cannot be brought back. With true all want lists stay as they are. With false whoever looks for the old name looks for this card from then on. Required for another sport, year, brand, set, insert, number, variation or parallel, and for another player of a card without a number. Otherwise the number says which card it is, and the wants go along",
+                    "description": "Ask \"Is there also a card with the old name?\" true: there is one, such as the base card of a parallel, or the same card of another year. false: there is none, the name was a mistake. When nobody is sure, true is the careful answer: a want that is moved by mistake cannot be brought back. true also frees the names of cards that were joined to this one before. With true all want lists stay as they are. With false whoever looks for the old name looks for this card from then on. Required for another sport, year, brand, set, insert, number, variation or parallel, and for another player of a card without a number. Otherwise the number says which card it is, and the wants go along",
                     "type": "boolean"
                   }
                 },
@@ -27934,7 +27934,7 @@
                   },
                   "oldNameExists": {
                     "type": "boolean",
-                    "description": "Ask \"Is there also a card with the old name?\" true: there is one, such as the base card of a parallel, or the same card of another year. false: there is none, the name was a mistake. When nobody is sure, true is the careful answer: a want that is moved by mistake cannot be brought back."
+                    "description": "Ask \"Is there also a card with the old name?\" true: there is one, such as the base card of a parallel, or the same card of another year. false: there is none, the name was a mistake. When nobody is sure, true is the careful answer: a want that is moved by mistake cannot be brought back. true also frees the names of cards that were joined to this one before. When both have the same number and differ in the player at most, as after a list has taken the number of a card, it goes as with false whatever you send: the number says which card it is"
                   }
                 },
                 "required": [

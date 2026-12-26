@@ -15,7 +15,19 @@ import {
   writeAudit,
 } from '@app/db';
 import { type CardIdentity, cardIdentityKey, isSamePlayer } from '@app/domain';
-import { and, asc, desc, eq, inArray, isNull, ne, notInArray, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
@@ -31,7 +43,7 @@ import {
 import { closeMistakenOffers, describeItems } from './deals.ts';
 import { badField, HttpError, type Problem } from './errors.ts';
 import { cardSchema, publicSellerSchema } from './fields.ts';
-import { identityOf, moveWants } from './moving-wants.ts';
+import { identityOf, leaveWants, moveWants } from './moving-wants.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 import { refuse } from './products.ts';
 import { hasCardWords } from './public-cards.ts';
@@ -64,7 +76,7 @@ export const adminCardSchema = z
       .array(z.object({ id: z.uuid(), at: z.date() }))
       .describe(
         'Cards that were joined to this one. Their ids still find it. So do their names for a new item or want, ' +
-          'when the old name was a mistake, but never in a search',
+          'until an admin says that there is a card with the old name too, but never in a search',
       ),
   })
   .meta({ id: 'AdminCard' });
@@ -222,8 +234,8 @@ export async function correctAdminCard(
     const asideKey = `${card.identityKey}|${cardId}`;
     const isAside = present.identityKey === asideKey && isSamePlayer(present, card);
     const identityKey = isAside ? asideKey : card.identityKey;
-    await freeKey(tx, cardId, identityKey);
-    if (isOldNameFree) await freeNames(tx, eq(cardJoins.intoCardId, cardId));
+    const freedNamesOf = await freeKey(tx, cardId, identityKey);
+    if (isOldNameFree) freedNamesOf.push(...(await freeNames(tx, isNameOf(present))));
 
     const before = await describeItems(tx, itemIds);
     const source = present.source === FROM_SELLER ? FROM_ADMIN : present.source;
@@ -237,7 +249,7 @@ export async function correctAdminCard(
       entity: 'card',
       entityId: cardId,
       before: factsOf(present),
-      after: { ...factsOf(values), oldNameExists },
+      after: { ...factsOf(values), oldNameExists, freedNamesOf },
     });
     if (
       present.sport !== values.sport ||
@@ -245,9 +257,10 @@ export async function correctAdminCard(
     ) {
       await closeBidsFor(tx, adminId, { cardId });
     }
+    const found = isOldNameFree ? await leaveWants(tx, present) : [];
     if (!isOldNameFree) await moveWants(tx, present, values);
     await closeMistakenOffers(tx, adminId, before);
-    await tellWantLists(tx, jobs, eq(items.cardId, cardId));
+    await tellWantLists(tx, jobs, inArray(items.cardId, [cardId, ...found]));
   });
 }
 
@@ -264,25 +277,42 @@ type Fact =
   | 'source'
   | 'identityKey';
 
-/** The caller holds the catalog, so nobody else takes the key meanwhile. */
-async function freeKey(tx: Transaction, cardId: string, identityKey: string): Promise<void> {
+/**
+ * The caller holds the catalog, so nobody else takes the key meanwhile.
+ *
+ * @returns the same as freeNames().
+ */
+async function freeKey(tx: Transaction, cardId: string, identityKey: string): Promise<string[]> {
   const isKey = and(eq(cards.identityKey, identityKey), isShared, ne(cards.id, cardId));
   const [other] = await tx.select({ id: cards.id }).from(cards).where(isKey);
   if (other !== undefined) throw sameCard(other.id);
   const isJoin = eq(cardJoins.identityKey, identityKey);
   const [join] = await tx.select().from(cardJoins).where(isJoin);
-  if (join === undefined) return;
+  if (join === undefined) return [];
   if (join.intoCardId !== cardId) throw sameCard(join.intoCardId);
-  await freeNames(tx, isJoin); // the card gets the name that was joined to it
+  return freeNames(tx, isJoin); // the card gets the name that was joined to it
 }
 
-/** The old links still need these rows, but whoever types one of the names gets a card of their own from then on. */
-async function freeNames(tx: Transaction, which: SQL): Promise<void> {
+/**
+ * The joins that stand for the name of this card: of the cards that were joined to it, and of its number. A list can have
+ * taken that, and the card of the list was joined to another one since.
+ */
+const isNameOf = (card: CardRow) =>
+  or(eq(cardJoins.intoCardId, card.id), eq(cardJoins.identityKey, cardIdentityKey(card)));
+
+/**
+ * The old links still need these rows, but whoever types one of the names gets a card of their own from then on.
+ *
+ * @returns the cards that had them. A person needs that to undo it.
+ */
+async function freeNames(tx: Transaction, which: SQL | undefined): Promise<string[]> {
   const end = sql`'|' || ${cardJoins.id}`;
-  await tx
+  const freed = await tx
     .update(cardJoins)
     .set({ identityKey: sql`${cardJoins.identityKey} || ${end}` })
-    .where(and(which, sql`${cardJoins.identityKey} not like '%' || ${end}`));
+    .where(and(which, sql`${cardJoins.identityKey} not like '%' || ${end}`))
+    .returning({ id: cardJoins.id });
+  return freed.map(({ id }) => id);
 }
 
 /** @returns whether the first card is gone already because it was joined to the other one. */
@@ -294,7 +324,8 @@ async function isJoined(db: Reader, cardId: string, intoCardId: string): Promise
 
 /**
  * Joins a card to another one that is the same. Its items and bids go over, and whoever has its old link gets the other
- * card. So does whoever looks for the old name or types it, but only when no other card has that name too.
+ * card. So does whoever looks for the old name or types it, but only when no other card has that name too. With one number
+ * (a list has taken that of the other one, see importCards) no answer changes that: it is one card.
  */
 export async function joinCards(
   pool: Pool,
@@ -310,27 +341,27 @@ export async function joinCards(
     const old = rows.find(({ id }) => id === cardId);
     const into = rows.find(({ id }) => id === intoCardId);
     if (old === undefined || into === undefined) throw noSuchCard();
+    const isOldNameFree = oldNameExists && cardIdentityKey(old) !== cardIdentityKey(into);
     const before = await describeItems(tx, itemIds);
     await tx
       .update(items)
       .set({ cardId: intoCardId, version: sql`${items.version} + 1` })
       .where(eq(items.cardId, cardId));
     await moveBids(tx, adminId, cardId, intoCardId);
-    const hasMoved = !oldNameExists && (await moveWants(tx, old, into));
+    const found = isOldNameFree ? await leaveWants(tx, old) : [];
+    const hasMoved = !isOldNameFree && (await moveWants(tx, old, into));
     await closeMistakenOffers(tx, adminId, before);
 
     if (into.source === FROM_SELLER) {
       // Or it would be forgotten as soon as no item uses it.
       await tx.update(cards).set({ source: FROM_ADMIN }).where(eq(cards.id, intoCardId));
     }
-    // Cards that were joined to this one before: their names stand for its own.
-    const isEarlier = eq(cardJoins.intoCardId, cardId);
-    if (oldNameExists) await freeNames(tx, isEarlier);
-    await tx.update(cardJoins).set({ intoCardId }).where(isEarlier);
-    await tx.delete(cards).where(eq(cards.id, cardId));
     const { identityKey } = old;
     await tx.insert(cardJoins).values({ id: cardId, intoCardId, identityKey, madeBy: adminId });
-    if (oldNameExists) await freeNames(tx, eq(cardJoins.id, cardId));
+    const freedNamesOf = isOldNameFree ? await freeNames(tx, isNameOf(old)) : [];
+    // Cards that were joined to this one before.
+    await tx.update(cardJoins).set({ intoCardId }).where(eq(cardJoins.intoCardId, cardId));
+    await tx.delete(cards).where(eq(cards.id, cardId));
     const { searchWords, extraWords, createdBy } = old;
     await writeAudit(tx, {
       actorId: adminId,
@@ -339,11 +370,11 @@ export async function joinCards(
       entityId: cardId,
       // All that a person needs to undo it (docs/RUNBOOK.md).
       before: { ...factsOf(old), searchWords, extraWords, createdBy, itemIds },
-      after: { intoCardId, oldNameExists },
+      after: { intoCardId, oldNameExists, freedNamesOf },
     });
     // Whoever looked for the old card has not heard of the items that the other one had.
     const isNews = hasMoved ? eq(items.cardId, intoCardId) : inArray(items.id, itemIds);
-    await tellWantLists(tx, jobs, isNews);
+    await tellWantLists(tx, jobs, or(isNews, inArray(items.cardId, found)));
   });
 }
 
@@ -361,7 +392,11 @@ async function moveBids(
 }
 
 /** These items are what somebody else looks for by now. */
-async function tellWantLists(tx: Transaction, jobs: JobSender, which: SQL): Promise<void> {
+async function tellWantLists(
+  tx: Transaction,
+  jobs: JobSender,
+  which: SQL | undefined,
+): Promise<void> {
   const listed = await tx
     .select({ id: items.id })
     .from(items)

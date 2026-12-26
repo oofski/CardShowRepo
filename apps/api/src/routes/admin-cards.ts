@@ -22,7 +22,8 @@ const params = z.object({ cardId: z.uuid().toLowerCase() });
 const OLD_NAME =
   'Ask "Is there also a card with the old name?" true: there is one, such as the base card of a parallel, or the ' +
   'same card of another year. false: there is none, the name was a mistake. When nobody is sure, true is the ' +
-  'careful answer: a want that is moved by mistake cannot be brought back.';
+  'careful answer: a want that is moved by mistake cannot be brought back. true also frees the names of cards that ' +
+  'were joined to this one before.';
 const BUSY = 'busy (people are adding this card at the moment: try again)';
 
 /** Correcting and joining cards of the catalog, for admins. */
@@ -133,7 +134,12 @@ export const adminCardRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSende
         params,
         body: z.strictObject({
           intoCardId: z.uuid().toLowerCase(),
-          oldNameExists: z.boolean().describe(OLD_NAME),
+          oldNameExists: z
+            .boolean()
+            .describe(
+              `${OLD_NAME} When both have the same number and differ in the player at most, as after a list has taken ` +
+                'the number of a card, it goes as with false whatever you send: the number says which card it is',
+            ),
         }),
         response: { 200: adminCardSchema, 404: errorBodySchema, 409: errorBodySchema },
       },

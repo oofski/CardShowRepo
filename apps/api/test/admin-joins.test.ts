@@ -11,7 +11,7 @@ import {
   withTransaction,
 } from '@app/db';
 import { type CardIdentity, cardIdentityKey } from '@app/domain';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
@@ -273,16 +273,18 @@ describe('joins next to people who begin to look for the cards', () => {
     const people = await times(3, () => api.addPerson());
     const [both, byId, typed] = people;
     if (both === undefined || byId === undefined || typed === undefined) throw new Error('None');
+    /** Each of them is the first one now and then. */
+    const soon = (request: Request) => setTimeout(Math.random() * 40).then(request);
     const seen = new Set<string | undefined>();
     for (let round = 0; round < 50; round += 1) {
       const pair = await addPair();
       const { old, oldId, rightId } = pair;
       expect(codeOf(await post(both, '/wants', { cardId: oldId }))).toBe('201');
       const answers = await Promise.all([
-        join(oldId, rightId, true),
+        soon(() => join(oldId, rightId, true)),
         post(both, '/wants', { cardId: rightId }),
-        setTimeout(Math.random() * 40).then(() => post(byId, '/wants', { cardId: oldId })),
-        setTimeout(Math.random() * 40).then(() => post(typed, '/wants', { card: old })),
+        soon(() => post(byId, '/wants', { cardId: oldId })),
+        soon(() => post(typed, '/wants', { card: old })),
       ]);
       expect([round, ...answers.map(codeOf)]).toEqual([round, '200', '201', '201', '201']);
       const wants = await wantsOf(pair);
@@ -477,6 +479,49 @@ describe.each(Object.entries(CHANGES))('when %s', (_name, changeOf) => {
     for (let round = 0; round < 60; round += 4) await times(4, compete);
     expect(api.reportError).not.toHaveBeenCalled();
   }, 60_000);
+});
+
+describe('when a card next to the one of a list becomes the gold one, and there is a base card too', () => {
+  const begin = async () => {
+    const typed = await addTyped();
+    const { old, cardId } = typed;
+    const csv = `Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2001,${old.setName},1,Annika Sorenstam`;
+    await post(admin, '/admin/cards/import?source=List', csv);
+    const isListed = and(eq(cards.identityKey, cardIdentityKey(old)), isNull(cards.sellerId));
+    const [listed] = await api.db.select().from(cards).where(isListed);
+    return {
+      ...typed,
+      listed,
+      turnGold: () => correct(cardId, { ...old, parallel: 'Gold' }, true),
+    };
+  };
+
+  it('a want of the same person for the one of the list that is being saved comes first', async () => {
+    const { old, fan, listed, turnGold } = await begin();
+    // It has the card of the list, and nobody can save a want now.
+    const hold = (tx: Transaction) => tx.execute(sql`lock table app.want_items in share mode`);
+    const answers = await inOrder(hold, [
+      () => post(fan, '/wants', { cardId: listed?.id }),
+      turnGold,
+    ]);
+    expect(answers.map(codeOf)).toEqual(['201', '200']);
+    const players = (await wantsBy(fan)).map(({ card }) => card.player);
+    expect(players.toSorted()).toEqual(['Annika Sorenstam', old.player]);
+    expect(api.reportError).not.toHaveBeenCalled();
+  });
+
+  it('nobody waits for a seller who corrects one with this number that only they see', async () => {
+    const { old, fan, turnGold } = await begin();
+    const sellerId = await api.addSeller(await api.addPerson());
+    const own = await api.addCard({ ...old, identityKey: cardIdentityKey(old), sellerId });
+    // To publish it, they wait for the catalog next, which the admin has.
+    const answer = await withTransaction(pool, async (tx) => {
+      await tx.select().from(cards).where(eq(cards.id, own)).for('update');
+      return turnGold();
+    });
+    expect(codeOf(answer)).toBe('200');
+    expect(await wantsBy(fan)).toEqual([{ productKey: cardIdentityKey(old), card: old }]);
+  });
 });
 
 it('a checklist takes the wants for its cards in the order of the job, which has some of them already', async () => {

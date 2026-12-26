@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { items, type Transaction, wantItems, wantMatches } from '@app/db';
-import { type CardIdentity, isSamePlayer } from '@app/domain';
-import { asc, inArray, sql } from 'drizzle-orm';
+import { cards, items, type Transaction, wantItems, wantMatches } from '@app/db';
+import { type CardIdentity, cardIdentityKey, isSamePlayer } from '@app/domain';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 type NamedCard = CardIdentity & { identityKey: string };
 
@@ -68,6 +68,35 @@ export async function moveWants(
   if (moved.length === 0) return false;
   await tx.update(wantItems).set({ productKey: into.identityKey, card }).where(isOneOf(moved));
   return true;
+}
+
+/**
+ * The other answer: there is a card with the old name too, so the wants for it stay as they are. But when a checklist
+ * had taken the number of the old card, they have a key that no other card can get (see importCards). They get the
+ * number itself, or nobody would tell them of the real card. Not where someone has an entry under that number too: it
+ * can be for the player of the list, and nobody may lose it.
+ *
+ * The caller holds the old card and the catalog, as for moveWants().
+ *
+ * @returns the card that has this number by now, when people look for it who did not before.
+ */
+export async function leaveWants(tx: Transaction, old: NamedCard): Promise<string[]> {
+  const productKey = cardIdentityKey(old);
+  if (old.identityKey === productKey) return [];
+  // Held too, so that nobody can add a want for this one meanwhile.
+  const real = await tx
+    .select({ id: cards.id })
+    .from(cards)
+    .where(and(eq(cards.identityKey, productKey), isNull(cards.sellerId)))
+    .for('no key update');
+  const wants = await lockWants(tx, [old.identityKey, productKey]);
+  const isThere = (want: Want) => want.productKey === productKey;
+  const taken = new Set(wants.filter(isThere).map(slotOf));
+  const left = wants.filter((want) => !isThere(want) && !taken.has(slotOf(want)));
+  if (left.length === 0) return [];
+  const isLeft = isOneOf(left.map(({ id }) => id));
+  await tx.update(wantItems).set({ productKey }).where(isLeft);
+  return real.map(({ id }) => id);
 }
 
 /** As a list, because there can be more than Postgres takes as single values. */

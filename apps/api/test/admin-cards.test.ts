@@ -111,6 +111,9 @@ const wantOf = async (id: string) =>
   (await api.db.select().from(wantItems).where(eq(wantItems.id, id)))[0];
 const auditOf = (cardId: string) =>
   api.db.select().from(auditLog).where(eq(auditLog.entityId, cardId)).orderBy(auditLog.createdAt);
+/** Whose names the last change of this card has freed. */
+const freedBy = async (cardId: string) =>
+  ((await auditOf(cardId)).at(-1)?.after?.['freedNamesOf'] as string[] | undefined)?.toSorted();
 const joinOf = async (cardId: string) =>
   (await api.db.select().from(cardJoins).where(eq(cardJoins.id, cardId)))[0];
 const jobsOf = async (name: string) =>
@@ -573,6 +576,9 @@ describe('joining two cards', () => {
         ? join(two.cardId, goldId, true)
         : correct(two.cardId, { ...gold, oldNameExists: true }));
       expect(codeOf(answer)).toBe('200');
+      // A person needs this to undo it.
+      const freed = how === 'joined' ? [one.cardId, two.cardId] : [one.cardId];
+      expect(await freedBy(two.cardId)).toEqual(freed.toSorted());
       const typed = await Promise.all([misspelled, base].map((card) => typeCard(seller, card)));
       expect(typed.map(({ cardId }) => cardId)).not.toContain(goldId);
       expect([await publicCard(one.cardId), await publicCard(two.cardId)]).toEqual([
@@ -584,6 +590,28 @@ describe('joining two cards', () => {
       expect(codeOf(await correct(goldId, last))).toBe('200');
       const key = `${cardIdentityKey(misspelled)}|${one.cardId}`;
       expect(await joinOf(one.cardId)).toMatchObject({ identityKey: key, intoCardId: goldId });
+      expect(await freedBy(goldId)).toEqual([]);
+    },
+  );
+
+  it.each([true, false])(
+    'keeps the old names when both have one number, whatever is said: %s',
+    async (oldNameExists) => {
+      const seller = await addSeller();
+      const [misspelled, card] = [nextCard({ setName: `Sett ${count}` }), nextCard()];
+      const [one, two] = [await typeCard(seller, misspelled), await typeCard(seller, card)];
+      const csv = `Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2001,${card.setName},1,Tigre Woods`;
+      await api.call(admin, 'POST', '/v1/admin/cards/import?source=Checklist', csv);
+      await join(one.cardId, two.cardId);
+      const isListed = eq(cards.identityKey, cardIdentityKey(card));
+      const [listed] = await api.db.select().from(cards).where(isListed);
+      if (listed === undefined) throw new Error('The list has no card');
+      expect(codeOf(await correct(listed.id, card))).toBe('200');
+      expect(codeOf(await join(two.cardId, listed.id, oldNameExists))).toBe('200');
+      const typed = await Promise.all([misspelled, card].map((name) => typeCard(seller, name)));
+      expect(typed.map(({ cardId }) => cardId)).toEqual([listed.id, listed.id]);
+      const [entry] = await auditOf(two.cardId);
+      expect(entry?.after).toEqual({ intoCardId: listed.id, oldNameExists, freedNamesOf: [] });
     },
   );
 
@@ -703,6 +731,7 @@ describe('joining two cards', () => {
     const [one, two] = [await typeCard(seller, old), await typeCard(seller, right)];
     await join(one.cardId, two.cardId);
     expect(codeOf(await correct(two.cardId, old))).toBe('200');
+    expect(await freedBy(two.cardId)).toEqual([one.cardId]);
     expect(await publicCard(one.cardId)).toBe(two.cardId);
     expect((await typeCard(seller, old, false)).cardId).toBe(two.cardId);
     const third = await typeCard(seller, nextCard());

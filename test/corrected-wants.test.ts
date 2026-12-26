@@ -83,17 +83,30 @@ const matchesOf = async (who: Person) => {
   );
   return matches.map(({ listing }) => listing.id).toSorted();
 };
-/** How many items their news is about, or null. */
-const newsOf = async (who: Person) => {
+/**
+ * How many items the news of each of them is about, or null. The jobs run once for all: of two at the same time, one
+ * finds nothing to do and is back before the other is done.
+ */
+const newsOfAll = async (people: Person[]) => {
   await worker.runAll();
-  const rows = await api.db.select().from(notifications).where(eq(notifications.userId, who.id));
-  return rows.length === 0 ? null : rows.map(({ kind, count }) => `${kind} ${count}`).join();
+  return Promise.all(
+    people.map(async ({ id }) => {
+      const rows = await api.db.select().from(notifications).where(eq(notifications.userId, id));
+      return rows.length === 0 ? null : rows.map(({ kind, count }) => `${kind} ${count}`).join();
+    }),
+  );
 };
+const newsOf = async (who: Person) => (await newsOfAll([who]))[0];
 /** The old name was a mistake, unless oldNameExists says that there is a card with that name too. */
 const correct = (cardId: string, card: CardIdentity, oldNameExists = false) =>
   send(admin, 'PATCH', `/admin/cards/${cardId}`, { ...card, oldNameExists });
 const join = (cardId: string, intoCardId: string, oldNameExists = false) =>
   send(admin, 'POST', `/admin/cards/${cardId}/join`, { intoCardId, oldNameExists });
+/** A checklist has this card. What a seller typed in with another player then stands next to it. */
+const list = ({ cardNumber, player }: CardIdentity) => {
+  const csv = `Sport,Brand,Year,Set,Card #,Player\nBaseball,Topps,2024,Update,${cardNumber},${player}`;
+  return send(admin, 'POST', '/admin/cards/import?source=List', csv);
+};
 /** The seller corrects what they typed in. */
 const edit = async ({ owner }: Shop, itemId: string, change: Body) => {
   const [item] = await api.db.select().from(items).where(eq(items.id, itemId));
@@ -233,9 +246,10 @@ it('a card whose number a checklist takes is still looked for, and so is the car
   const right = await want(other, { card: { ...card, player: 'Mike Trout' } });
   const { itemId, cardId } = await publish(shop, card);
   const mine = await want(fan, { cardId });
-  const csv = `Sport,Brand,Year,Set,Card #,Player\nBaseball,Topps,2024,Update,${card.cardNumber},Mike Trout`;
-  const imported = await send(admin, 'POST', '/admin/cards/import?source=List', csv);
-  expect(imported).toMatchObject({ added: 1, conflicts: [{ cardId }] });
+  expect(await list({ ...card, player: 'Mike Trout' })).toMatchObject({
+    added: 1,
+    conflicts: [{ cardId }],
+  });
   expect(await wantsOf(fan)).toEqual([mine]);
   expect(await matchesOf(fan)).toEqual([itemId]);
 
@@ -308,7 +322,7 @@ describe.each(HOW)(
         goldId === undefined
           ? correct(cardId, gold, oldNameExists)
           : join(cardId, goldId, oldNameExists);
-      expect(await Promise.all([...fans, collector].map(newsOf))).toEqual([
+      expect(await newsOfAll([...fans, collector])).toEqual([
         'want_offered 1',
         'want_offered 1',
         null, // they know it
@@ -331,11 +345,7 @@ describe.each(HOW)(
 
       const next = await publish(await addShop(), base);
       expect(next.cardId).not.toBe(goldId);
-      expect(await Promise.all(fans.map(newsOf))).toEqual([
-        'want_offered 2',
-        'want_offered 2',
-        'want_offered 1',
-      ]);
+      expect(await newsOfAll(fans)).toEqual(['want_offered 2', 'want_offered 2', 'want_offered 1']);
       for (const fan of fans) {
         expect(await wantsOf(fan)).toMatchObject([{ card: base, cardId: next.cardId }]);
         expect(await matchesOf(fan)).toEqual([next.itemId]);
@@ -351,11 +361,11 @@ describe.each(HOW)(
         expect(await wantsOf(fan)).toMatchObject([{ card: gold, cardId: goldId }]);
         expect(await matchesOf(fan)).toContain(itemId);
       }
-      const before = await Promise.all(fans.map(newsOf));
+      const before = await newsOfAll(fans);
       const next = await publish(await addShop(), base);
       // Only after a join the old name leads to the gold card.
       expect(next.cardId === goldId).toBe(how === 'joins');
-      const after = await Promise.all(fans.map(newsOf));
+      const after = await newsOfAll(fans);
       expect(after.map((news, index) => news === before[index])).toEqual(
         fans.map(() => how !== 'joins'),
       );
@@ -407,6 +417,114 @@ it('a card that gets the number of another one takes nobody the want for that on
   expect((await wantsOf(fan)).map((one) => one.card)).toEqual([card, other]);
   await correct(cardId, card, true);
   expect(await wantsOf(fan)).toEqual(before);
+});
+
+/** Two people look for what a seller shows, by its name and by its id. Then a list has another player there. */
+async function standAside(player: string, playerOfList: string) {
+  const [typed, byId] = [await api.addPerson(), await api.addPerson()];
+  const card = newCard({ player });
+  await want(typed, { card });
+  const { itemId, cardId } = await publish(await addShop(), card);
+  await want(byId, { cardId });
+  expect(await list({ ...card, player: playerOfList })).toMatchObject({ conflicts: [{ cardId }] });
+  const { similar } = await send<{ similar: { id: string }[] }>(
+    admin,
+    'GET',
+    `/admin/cards/${cardId}`,
+  );
+  const fans = [typed, byId];
+  expect(await newsOfAll(fans)).toEqual(['want_offered 1', null]);
+  return { card, itemId, cardId, listedId: similar[0]?.id ?? '', fans };
+}
+
+describe('two cards with one number, because a list has taken it', () => {
+  it.each([
+    { wrong: 'the list', player: 'Mike Trout', playerOfList: 'Mike Truot', oldNameExists: true },
+    { wrong: 'the list', player: 'Mike Trout', playerOfList: 'Mike Truot', oldNameExists: false },
+    { wrong: 'the seller', player: 'Mike Truot', playerOfList: 'Mike Trout', oldNameExists: true },
+    { wrong: 'the seller', player: 'Mike Truot', playerOfList: 'Mike Trout', oldNameExists: false },
+  ])(
+    'are one for everybody once they are joined, when $wrong had a mistake and the answer is $oldNameExists',
+    async ({ player, playerOfList, oldNameExists }) => {
+      const { card, itemId, cardId, listedId, fans } = await standAside(player, playerOfList);
+      const other = await publish(await addShop(), { ...card, player: playerOfList });
+      expect(other.cardId).toBe(listedId);
+      const right = { ...card, player: 'Mike Trout' };
+      await correct(listedId, right);
+      await join(cardId, listedId, oldNameExists);
+      expect(await newsOfAll(fans)).toEqual(['want_offered 2', 'want_offered 1']);
+      for (const fan of fans) {
+        const [mine] = await wantsOf(fan);
+        expect(mine).toMatchObject({ card: right, cardId: listedId, offered: { count: 2 } });
+        expect(await matchesOf(fan)).toEqual([itemId, other.itemId].toSorted());
+        expect(await want(fan, { card: right })).toEqual(mine);
+        expect(await wantsOf(fan)).toEqual([mine]);
+      }
+    },
+  );
+});
+
+describe.each(HOW)('a gold parallel next to the card of a list, that an admin %s', (how) => {
+  /** There is a base card too. */
+  async function turnGold(cardId: string, card: CardIdentity) {
+    const gold = { ...card, parallel: 'Gold' };
+    if (how === 'corrects') await correct(cardId, gold, true);
+    else await join(cardId, (await publish(await addShop(), gold)).cardId, true);
+  }
+
+  it.each(['corrected', 'joined'])(
+    'leaves whoever looks for the base card with it, once the one of the list was %s',
+    async (first) => {
+      const { card, cardId, listedId, fans } = await standAside('Mike Trout', 'Aaron Judge');
+      // The list had the wrong number.
+      const judge = newCard({ player: 'Aaron Judge' });
+      if (first === 'corrected') await correct(listedId, judge);
+      else await join(listedId, (await publish(await addShop(), judge)).cardId);
+      await turnGold(cardId, card);
+      for (const fan of fans) {
+        expect(await wantsOf(fan)).toMatchObject([{ card, cardId: null, offered: { count: 0 } }]);
+      }
+      const real = await publish(await addShop(), card);
+      expect(await newsOfAll(fans)).toEqual(['want_offered 2', 'want_offered 1']);
+      for (const fan of fans) {
+        expect(await wantsOf(fan)).toMatchObject([{ card, cardId: real.cardId }]);
+        expect(await matchesOf(fan)).toEqual([real.itemId]);
+      }
+    },
+  );
+
+  it('tells them of the one of the list when that is the base card', async () => {
+    const { card, cardId, listedId, fans } = await standAside('Mike Trout', 'Mike Truot');
+    const real = await publish(await addShop(), { ...card, player: 'Mike Truot' });
+    await correct(listedId, card);
+    expect(await newsOfAll(fans)).toEqual(['want_offered 1', null]);
+    await turnGold(cardId, card);
+    expect(await newsOfAll(fans)).toEqual(['want_offered 2', 'want_offered 1']);
+    for (const fan of fans) {
+      expect(await wantsOf(fan)).toMatchObject([{ card, cardId: listedId }]);
+      expect(await matchesOf(fan)).toEqual([real.itemId]);
+    }
+  });
+
+  it('takes nobody what they look for under the same number', async () => {
+    const { card, cardId, listedId, fans } = await standAside('Mike Trout', 'Aaron Judge');
+    const [both] = fans;
+    if (both === undefined) throw new Error('Nobody');
+    const slab = { copy: 'slab', grader: 'PSA', grade: '10' };
+    await want(both, { cardId, ...slab });
+    const other = await want(both, { cardId: listedId, maxPriceCents: 700 });
+    const before = await wantsOf(both);
+    await turnGold(cardId, card);
+    const nothing = { cardId: null, offered: { count: 0, lowestPriceCents: null } };
+    expect(await wantsOf(both)).toEqual(
+      before.map((one) => (one.id === other.id ? one : { ...one, ...nothing })),
+    );
+    // The list was wrong, and this is the base card.
+    await correct(listedId, card);
+    expect(await wantsOf(both)).toContainEqual(
+      expect.objectContaining({ card, cardId: listedId, grade: '10' }),
+    );
+  });
 });
 
 describe.each(HOW)('a price alert that stays when an admin %s a card', (how) => {
