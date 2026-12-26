@@ -1,15 +1,9 @@
 import { businessConfig } from '@app/config';
-import { bids, type Database, isBidShown } from '@app/db';
-import { and, eq, lte, or, sql } from 'drizzle-orm';
+import { bids, type Database, isBidPublic } from '@app/db';
+import { and, eq, lte, sql } from 'drizzle-orm';
 
 import { buyers } from './contacts.ts';
-
-/**
- * Which bids others see, for a query with bids and buyers: the page of a card and the list for a seller. It asks
- * nothing else about the bidder, and not who is asking. A bid that is missing in one of the two lists, or for
- * one person, would tell who made it. The name of someone who is suspended goes at once.
- */
-export const isBidPublic = and(isBidShown, or(bids.isAnonymous, eq(buyers.status, 'active')));
+import { slabOf } from './slabs.ts';
 
 /** null = anonymous. There is never a number or a colour for them, and nothing that two of their bids share. */
 export const viewBidder = (
@@ -47,7 +41,7 @@ export async function loadPublicBids(
     })
     .from(bids)
     .innerJoin(buyers, eq(buyers.id, bids.buyerId))
-    .where(and(isIt, isBidPublic))
+    .where(and(isIt, isBidPublic(buyers.status)))
     .as('ranked');
   const rows = await db
     .select()
@@ -58,10 +52,9 @@ export async function loadPublicBids(
   return [...groups.values()].flatMap((group) => {
     const [first] = group;
     if (first === undefined) return [];
-    const { grader, grade, count } = first;
     return {
-      slab: grader === null || grade === null ? null : { grader, grade },
-      count,
+      slab: slabOf(first),
+      count: first.count,
       highest: group.map((bid) => ({
         amountCents: bid.amountCents,
         bidder: viewBidder(bid.isAnonymous, bid),

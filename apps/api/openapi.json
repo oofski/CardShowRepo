@@ -1687,7 +1687,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Its page can be 404, when nobody shows a copy any more. Then show the title without a link. The bid can only be withdrawn"
           },
           "sealedProductId": {
             "anyOf": [
@@ -1700,7 +1701,7 @@
                 "type": "null"
               }
             ],
-            "description": "One of the two"
+            "description": "One of the two. Its page can be 404, when nobody shows a copy any more. Then show the title without a link. The bid can only be withdrawn"
           },
           "slab": {
             "anyOf": [
@@ -1846,7 +1847,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Its page can be 404, when nobody shows a copy any more. Then show the title without a link"
           },
           "sealedProductId": {
             "anyOf": [
@@ -1859,7 +1861,7 @@
                 "type": "null"
               }
             ],
-            "description": "One of the two"
+            "description": "One of the two. Its page can be 404, when nobody shows a copy any more. Then show the title without a link"
           },
           "slab": {
             "anyOf": [
@@ -1977,6 +1979,7 @@
                     {
                       "type": "string",
                       "enum": [
+                        "removed",
                         "on_hold",
                         "not_sold_online",
                         "above_price"
@@ -1986,7 +1989,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Why this one cannot be sold to the bid now. on_hold: someone has it on hold. not_sold_online: publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. above_price: it costs less than the bid, so raise its price first"
+                  "description": "Why this one cannot be sold to the bid now. removed: we have taken it down, and it cannot be sold: show its \"removal\", from GET /items/{id}. on_hold: someone has it on hold. not_sold_online: publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is refused with removed, we have taken down another item of this seller with the same certificate, and this one cannot be sold either: show what that answer says. above_price: it costs less than the bid, so raise its price first"
                 }
               },
               "required": [
@@ -5185,7 +5188,7 @@
             "const": "USD"
           },
           "bidsShownAt": {
-            "description": "Bids show as they were then. They change once an hour",
+            "description": "Bids show as they were then. They change every 60 minutes",
             "type": "string",
             "format": "date-time"
           },
@@ -5307,7 +5310,7 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
-                      "description": "In the last year"
+                      "description": "In the last 365 days"
                     },
                     "lastCents": {
                       "anyOf": [
@@ -17045,7 +17048,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "A promise to buy one copy for this amount, for 48 hours. When a seller accepts it, the card is charged at once and nobody asks again, so say all of this before you send it: the seller chooses the copy, also one with a low serial number or a weak autograph. That seller learns the name when they accept, and the address after the payment. Everyone else sees the bid from shownFrom on, and the name only when isAnonymous is false. To change an open bid, send all of it with replacesBidId. Other terms make a new bid. The same terms give the old one its full time and this payment method, and answer 200. The same clientId again changes nothing and answers 200. A 400 is /paymentMethodId unknown (list the cards again), /slab required (with a card), /slab not_for_a_box or /slab/grade not_a_grade. A 404 means that not everyone can find the card or box, or that replacesBidId is no bid of yours for the same thing. A 409 is one of bid_open (send the change with its id), bid_closed (the bid to replace is over, perhaps because a seller has accepted it: load it again), mixed_names (your open bids are all with your name or all without it: change or withdraw the others first), listed_for_less (someone sells it for this or less: show the listing in details, /itemId), own_item (a seller that you belong to has published one), no_barcode, address_required (PUT /me/address first), too_small and too_large (a card cannot pay this), pay_first (a purchase of yours waits for another card: GET /deals), bids_paused (several of your purchases were not paid, so you cannot bid for some weeks), too_many_bids and bids_too_high (withdraw one first).",
+        "description": "A promise to buy one copy for this amount, for 48 hours. When a seller accepts it, the card is charged at once and nobody asks again, so say all of this before you send it: the seller chooses the copy, also one with a low serial number or a weak autograph. That seller learns the name when they accept, and the address after the payment. Everyone else sees the bid from shownFrom on, and the name only when isAnonymous is false. To change an open bid, send all of it with replacesBidId. Other terms make a new bid. The same terms give the old one its full time and this payment method, and answer 200. The same clientId again changes nothing and answers 200. A 400 is /paymentMethodId unknown (list the cards again), /slab required (with a card), /slab not_for_a_box or /slab/grade not_a_grade. A 404 means that not everyone can find the card or box, for example because nobody shows a copy any more: an open bid for it can then only be withdrawn. Or replacesBidId is no bid of yours for the same thing. A 409 is one of bid_open (send the change with its id), bid_closed (the bid to replace is over, perhaps because a seller has accepted it: load it again), mixed_names (your open bids are all with your name or all without it: withdraw the others first. The last one can also be changed with replacesBidId), listed_for_less (someone sells it for this or less: show the listing in details, /itemId), own_item (a seller that you belong to has published one), no_barcode, address_required (PUT /me/address first), too_small and too_large (a card cannot pay this), pay_first (a purchase of yours waits for another card: GET /deals), bids_paused (2 purchases of yours within 30 days were not paid: you can bid again when the older ones are 30 days old), too_many_bids and bids_too_high (withdraw one first).",
         "requestBody": {
           "required": true,
           "content": {
@@ -17358,7 +17361,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "From now on nobody can accept it. Others see it until the next full hour. Sending it again changes nothing. A 409 is bid_closed: load your bids again. A seller has accepted it, its time is up, or a later bid of yours has taken its place and is still open.",
+        "description": "From now on nobody can accept it. Others can still see it: the bids change for everyone every 60 minutes, counted from midnight UTC. Sending it again changes nothing. A 409 is bid_closed: load your bids again. A seller has accepted it, its time is up, or a later bid of yours has taken its place and is still open.",
         "parameters": [
           {
             "schema": {
@@ -17466,7 +17469,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "The card of the bidder is charged at once, and the item is held for them until it is paid: follow \"sale\" in the answer. You pay for shipping. Sending it again changes nothing. A block of yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it to someone else at the table. After 2 of them within 30 days no bid can be accepted until the older ones are 30 days old, so say this first. A sale whose payment has failed does not count, whoever ends it, and ends by itself when the bidder does not pay in time (payBy). When the bidder pays at the table after all, send the id of this offer as offerId to POST /items/{id}/mark-sold: the first 5 of these within 30 days do not count. A 409 is one of other_card (the item is another card or grade), on_hold (someone has it on hold: take another one, or wait), not_sold_online (publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it), above_price (it costs less than the bid: raise its price first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why: try another bid) and bid_closed (load the bids again).",
+        "description": "The card of the bidder is charged at once, and the item is held for them until it is paid: follow \"sale\" in the answer. You pay for shipping. Sending it again changes nothing. A block of yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it to someone else at the table. After 2 of them within 30 days no bid can be accepted until the older ones are 30 days old, so say this first. A sale whose payment has failed does not count, whoever ends it, and ends by itself when the bidder does not pay in time (payBy). When the bidder pays at the table after all, send the id of this offer as offerId to POST /items/{id}/mark-sold: the first 5 of these within 30 days do not count. A 409 is one of other_card (the item is another card or grade), removed (we have taken it down, and it cannot be sold: show its \"removal\", from GET /items/{id}), on_hold (someone has it on hold: take another one, or wait), not_sold_online (publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is refused with removed, we have taken down another item of this seller with the same certificate, and this one cannot be sold either: show what that answer says), above_price (it costs less than the bid: raise its price first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why, and it can also be over already. Try another bid, or load the list again later: the bids change for everyone every 60 minutes, counted from midnight UTC) and bid_closed (it is over: load the bids again).",
         "requestBody": {
           "required": true,
           "content": {
@@ -17595,7 +17598,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "The highest first, for everything that you have not sold, also when it is private. They are the bids of the last full hour, as everyone sees them, so one can be over already. Your own are missing. For the next page, send \"next\" as \"after\".",
+        "description": "The highest first, for everything that you have not sold, also when it is private. They are the bids that everyone sees, so one can be over already: the bids change for everyone every 60 minutes, counted from midnight UTC. Your own are missing. For the next page, send \"next\" as \"after\".",
         "parameters": [
           {
             "schema": {
@@ -18000,7 +18003,7 @@
         "tags": [
           "Market"
         ],
-        "description": "A sale shows once it is completed, about two days after the card has arrived. It is gone at once when the money went back. The days can jump, because the order is that of the completion. It never says who sold it. For the next page, send \"next\" as \"after\". When that sale is not public any more, the page is empty: start again.",
+        "description": "A sale shows once it is completed, about 48 hours after the card has arrived. It is gone at once when the money went back. The days can jump, because the order is that of the completion. It never says who sold it. For the next page, send \"next\" as \"after\". When that sale is not public any more, the page is empty: start again.",
         "parameters": [
           {
             "schema": {

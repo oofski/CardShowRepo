@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { businessConfig } from '@app/config';
 import { items, sealedProducts, users } from '@app/db';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, inject, it } from 'vitest';
 
 import { loadPublicBids } from '../src/public-bids.ts';
+import { waitForRoomInTheHour } from './bids-scene.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
@@ -13,6 +14,7 @@ beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
 });
 afterAll(() => api.close());
+beforeEach(waitForRoomInTheHour, 30_000);
 
 const named = (person: Person) => ({ handle: person.handle, displayName: 'Test Person' });
 
@@ -85,19 +87,32 @@ it('has one group for a sealed box', async () => {
   ]);
 });
 
-it('never makes a new row for someone who types a card with an old bid fail', async () => {
-  const TROUT = {
-    sport: 'baseball',
-    brand: 'Topps',
-    year: '2011',
-    setName: 'Update',
-    cardNumber: 'US175',
-    player: 'Mike Trout',
-  };
+it.each([
+  {
+    card: {
+      sport: 'baseball',
+      brand: 'Topps',
+      year: '2011',
+      setName: 'Update',
+      cardNumber: 'US175',
+      player: 'Mike Trout',
+    },
+  },
+  {
+    sealedProduct: {
+      upc: '887521333332',
+      sport: 'baseball',
+      brand: 'Topps',
+      year: '2024',
+      name: 'Chrome',
+      boxType: 'hobby_box',
+    },
+  },
+])('never makes a new row for someone who types what has an old bid fail: %j', async (product) => {
   const sell = async () => {
     const owner = await api.addPerson({}, { verificationLevel: 2 });
     await api.addSeller(owner);
-    const added = await api.call(owner, 'POST', '/v1/items', { card: TROUT });
+    const added = await api.call(owner, 'POST', '/v1/items', product);
     expect(added.statusCode).toBe(201);
     const { id } = added.json<{ id: string }>();
     const published = await api.call(owner, 'POST', '/v1/items/bulk', {
@@ -109,7 +124,8 @@ it('never makes a new row for someone who types a card with an old bid fail', as
   };
   const { owner, id } = await sell();
   const [item] = await api.db.select().from(items).where(eq(items.id, id));
-  await api.addBid({ cardId: item?.cardId ?? '' });
+  const { cardId = null, sealedProductId = null } = item ?? {};
+  await api.addBid(cardId === null ? { sealedProductId } : { cardId });
   expect((await api.call(owner, 'DELETE', `/v1/items/${id}`)).statusCode).toBe(204);
   await sell();
 });

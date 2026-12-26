@@ -41,7 +41,7 @@ export const bids = appSchema.table(
     /** It can still say open when the time is up: see isBidOpen. */
     status: text({ enum: BID_STATES }).notNull().default('open'),
     endedBecause: text({ enum: BID_ENDED }),
-    /** The same terms again only move this. */
+    /** The same terms again only move this, and replace the payment method. */
     expiresAt: moment().notNull(),
     /** Everyone sees the bids as they were at the last full hour: see isBidShown. */
     endedAt: moment(),

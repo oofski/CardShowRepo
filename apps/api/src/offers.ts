@@ -64,6 +64,7 @@ type OfferRow = typeof offers.$inferSelect;
 const REFUSALS = {
   own_item: 'Nobody can buy from a seller account that they belong to',
   coming_soon: 'This item is not for sale yet',
+  removed: 'We have taken this item down',
   on_hold: 'This item is on hold',
   show_not_on: 'This item is not at a show at the moment',
   not_sold_online: 'This item is not sold online',

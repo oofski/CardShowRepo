@@ -15,12 +15,12 @@ import {
   users,
   writeAudit,
 } from '@app/db';
-import { saleStateAfter } from '@app/domain';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { bidAfter, saleStateAfter } from '@app/domain';
+import { and, eq, inArray, not, sql } from 'drizzle-orm';
 
 import type { LoadedAccount } from './accounts.ts';
 import { findAddress } from './addresses.ts';
-import { BIDS_FROM_LEVEL, hasUnpaid, noSuchBid } from './bids.ts';
+import { BIDS_FROM_LEVEL, endedAfter, hasUnpaid, isPaidAtTable, noSuchBid } from './bids.ts';
 import { buyers, hasBlocked, lockPair, openThread, owners } from './contacts.ts';
 import { loadTitle } from './deals.ts';
 import { noSuchItem } from './items.ts';
@@ -46,25 +46,25 @@ export async function acceptBid(
   const [sold] = await tx.select({ id: offers.id }).from(offers).where(isOfBoth);
   if (sold !== undefined) return sold.id; // the same request again
 
-  // Whether the bid is over comes last. Whoever cannot sell to it anyway can ask again and again, and would
-  // know it before the full hour (D31).
+  // First what the seller can see themselves. What follows says as little as possible (D31).
   if (!fitsBid(item, bid)) throw refused('other_card');
   const saleState = saleStateAfter(item.saleState, 'offer_accepted');
-  if (saleState === undefined) throw refused('on_hold');
-  const refusal = itemRefusal(item, { isOnHold: false, ownerLevel: seller.ownerLevel }, bid);
-  if (refusal !== null) throw refused(refusal);
+  const facts = { isOnHold: saleState === undefined, ownerLevel: seller.ownerLevel };
+  const refusal = itemRefusal(item, facts, bid);
+  if (refusal !== null || saleState === undefined) throw refused(refusal ?? 'on_hold');
   if ((await countGivenUp(tx, seller.id)) >= givenUpLimit) throw refused('accepting_paused');
   const { buyerId, amountCents, paymentMethodRef, expiresAt, isAnonymous } = bid;
   if (buyerId === account.id) throw refused('own_bid');
-  // It is over, and everyone sees that by now. Its bidder is not looked at any more: all old bids of someone who
-  // has not paid for something would change their answer together.
-  if (!isOpen && !isShown) throw refused('bid_closed');
+  // Nobody looks at the bidder of one that is over. Asking is free then, and all bids of someone who has not paid
+  // for something would change their answer together. Nor does it say that it is over before everyone sees it.
+  if (!isOpen) throw refused(isShown ? 'bidder_not_ready' : 'bid_closed');
   // One answer for everything about the bidder. More would tell who they are.
   const shipTo = await findAddress(tx, buyerId);
-  if (shipTo === undefined || !(await isBidderReady(tx, buyerId, isOpen, seller))) {
+  if (shipTo === undefined || !(await isBidderReady(tx, buyerId, seller))) {
     throw refused('bidder_not_ready');
   }
-  if (!isOpen) throw refused('bid_closed');
+  const status = bidAfter(bid.status, 'accepted');
+  if (status === undefined) throw new Error(`A bid that is ${bid.status} cannot be accepted`);
 
   const itemTitle = await loadTitle(tx, itemId);
   if (itemTitle === undefined) throw new Error('A live item has no name');
@@ -88,15 +88,15 @@ export async function acceptBid(
   if (offer === undefined) throw new Error('The offer was not saved');
   await tx
     .update(bids)
-    .set({ status: 'accepted', endedAt: sql`now()` })
+    .set({ status, endedAt: sql`now()` })
     .where(eq(bids.id, bidId));
   await writeAudit(tx, {
     actorId: account.id,
     action: 'bid.accepted',
     entity: 'bid',
     entityId: bidId,
-    before: { status: 'open' },
-    after: { status: 'accepted', itemId, offerId: offer.id },
+    before: { status: bid.status },
+    after: { status, itemId, offerId: offer.id },
   });
   await holdItem(tx, account.id, item, offer, saleState);
   await openThread(tx, { ...two, about: itemTitle });
@@ -159,16 +159,10 @@ async function lockBoth(tx: Transaction, account: LoadedAccount, bidId: string, 
  * difference whether the card was declined or the bank wants to ask the bidder.
  */
 async function countGivenUp(tx: Transaction, sellerId: string): Promise<number> {
-  const isAtTable = sql`exists (select from app.sales booth where booth.item_id = sales.item_id
-    and booth.offer_id = sales.offer_id and booth.channel = 'booth')`;
-  // Each of these reasons has the name of the change that has ended the sale.
-  const wasUnpaid = sql`exists (select from app.audit_log change where change.entity = 'sale'
-    and change.entity_id = sales.id and change.after ->> 'change' = sales.ended_because
-    and change.before ->> 'paymentState' = 'failed')`;
   const [found] = await tx
     .select({
-      atTable: sql<number>`(count(*) filter (where ${isAtTable}))::int`,
-      others: sql<number>`(count(*) filter (where not ${isAtTable}))::int`,
+      atTable: sql<number>`(count(*) filter (where ${isPaidAtTable}))::int`,
+      others: sql<number>`(count(*) filter (where not ${isPaidAtTable}))::int`,
     })
     .from(sales)
     .where(
@@ -177,7 +171,7 @@ async function countGivenUp(tx: Transaction, sellerId: string): Promise<number> 
         inArray(sales.endedBecause, ['cancelled_by_seller', 'sold_at_booth', 'not_shipped']),
         sql`${sales.createdAt} > now() - make_interval(days => ${givenUpDays})`,
         sql`exists (select from app.offers where offers.id = sales.offer_id and offers.bid_id is not null)`,
-        sql`not ${wasUnpaid}`,
+        not(endedAfter('paymentState', 'failed')),
       ),
     );
   const { atTable, others } = found ?? { atTable: 0, others: 0 };
@@ -191,7 +185,6 @@ async function countGivenUp(tx: Transaction, sellerId: string): Promise<number> 
 async function isBidderReady(
   tx: Transaction,
   buyerId: string,
-  isOpen: boolean,
   seller: { id: string; ownerId: string },
 ): Promise<boolean> {
   const worksHere = and(eq(sellerMembers.sellerId, seller.id), eq(sellerMembers.userId, buyerId));
@@ -206,8 +199,7 @@ async function isBidderReady(
     .where(eq(buyers.id, buyerId));
   return (
     bidder !== undefined &&
-    // A suspension has ended the bid, and then the answer is that it is over.
-    (bidder.status === 'active' || !isOpen) &&
+    bidder.status === 'active' &&
     bidder.level >= BIDS_FROM_LEVEL &&
     !bidder.hasBlockedThem &&
     (await tx.$count(sellerMembers, worksHere)) === 0 &&

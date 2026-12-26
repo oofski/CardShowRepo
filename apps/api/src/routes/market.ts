@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import { createDatabase } from '@app/db';
 import { GRADERS } from '@app/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -13,6 +14,8 @@ import { findPublicBox, findPublicCard } from '../public-cards.ts';
 import { readSlabQuery, slabQuerySchema } from '../slabs.ts';
 import { publicBoxSchema, publicCardSchema } from './listings.ts';
 
+const { bids, comps, windows } = businessConfig;
+
 const slabSchema = z
   .object({ grader: z.enum(GRADERS), grade: z.string() })
   .nullable()
@@ -26,7 +29,9 @@ const marketSchema = z
     card: publicCardSchema.nullable(),
     sealedProduct: publicBoxSchema.nullable(),
     currency: z.literal('USD'),
-    bidsShownAt: z.date().describe('Bids show as they were then. They change once an hour'),
+    bidsShownAt: z
+      .date()
+      .describe(`Bids show as they were then. They change every ${bids.shownEveryMinutes} minutes`),
     grades: z
       .array(
         z.object({
@@ -51,7 +56,7 @@ const marketSchema = z
               .describe('The highest first, and only the first few'),
           }),
           sales: z.object({
-            count: z.int().describe('In the last year'),
+            count: z.int().describe(`In the last ${comps.days} days`),
             lastCents: totalCents.nullable(),
             lastSoldOn: soldOn.nullable(),
             typical: z
@@ -211,10 +216,10 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
       schema: {
         summary: 'List what was sold online',
         description:
-          'A sale shows once it is completed, about two days after the card has arrived. It is gone at once ' +
-          'when the money went back. The days can jump, because the order is that of the completion. It ' +
-          'never says who sold it. For the next page, send "next" as "after". When that sale is not public ' +
-          'any more, the page is empty: start again.',
+          `A sale shows once it is completed, about ${windows.inspectionMinutes / 60} hours after the card ` +
+          'has arrived. It is gone at once when the money went back. The days can jump, because the order is ' +
+          'that of the completion. It never says who sold it. For the next page, send "next" as "after". When ' +
+          'that sale is not public any more, the page is empty: start again.',
         tags,
         querystring: z.strictObject(pageQuery(30)),
         response: {

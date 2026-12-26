@@ -2,8 +2,9 @@ import { businessConfig } from '@app/config';
 import { bids, bidsShownAt, type Database, isBidOpen, offers } from '@app/db';
 import { and, desc, eq, type SQL, sql } from 'drizzle-orm';
 
-import { noSuchBid, slabOf } from './bids.ts';
+import { noSuchBid } from './bids.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
+import { slabOf } from './slabs.ts';
 
 type Reader = Pick<Database, 'select'>;
 

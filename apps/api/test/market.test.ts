@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { businessConfig } from '@app/config';
 import { items, listings, reservations, sealedProducts, users } from '@app/db';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, inject, it } from 'vitest';
 
+import { waitForRoomInTheHour } from './bids-scene.ts';
 import { startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
@@ -12,6 +13,7 @@ beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
 });
 afterAll(() => api.close());
+beforeEach(waitForRoomInTheHour, 30_000);
 
 interface Group {
   slab: { grader: string; grade: string } | null;

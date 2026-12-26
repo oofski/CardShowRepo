@@ -13,6 +13,7 @@ import {
   sellerMembers,
   users,
 } from '@app/db';
+import type { FakeCard } from '@app/providers/testing';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
@@ -25,26 +26,32 @@ import {
   SLAB,
   waitForRoomInTheHour,
 } from './bids-scene.ts';
-import { giveCard } from './purchase-scene.ts';
+import { createSteps, giveCard, type Steps } from './purchase-scene.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 import { codeOf, errorOf, minutesFromNow } from './test-deals.ts';
 
 let api: TestApi;
+let steps: Steps;
 let tools: ReturnType<typeof bidTools>;
 let shop: Shop;
 let anna: Bidder;
 let cardId: string;
 beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
+  steps = createSteps(api);
   tools = bidTools(api);
 });
-afterAll(() => api.close());
+afterAll(async () => {
+  await steps.close();
+  await api.close();
+});
 beforeEach(async () => {
   await waitForRoomInTheHour();
   [shop, anna, cardId] = [await tools.addShop(), await tools.addBidder(), await api.addCard()];
 }, 30_000);
 afterEach(() => {
   api.payments.isDown = false;
+  api.payments.areRefundsPending = false;
   tools.throwReported();
 });
 
@@ -228,6 +235,100 @@ describe('a new bid', () => {
     }
     expect(codeOf(await tools.place(anna, cardId))).toBe('409 bids_paused');
   });
+
+  /** The bidder pays with another card after the first one has failed. We hear of it with the next step. */
+  const payLater = async (saleId: string) => {
+    const pay = await tools.post(anna.person, `/sales/${saleId}/pay`);
+    const { clientSecret } = pay.json<{ clientSecret: string }>();
+    await api.payments.finishAsBuyer(clientSecret.split('_secret')[0] ?? '');
+  };
+  type Bought = { saleId: string; itemId: string; offerId: string };
+  const cancelAs = (who: () => Person) => async (bought: Bought) =>
+    codeOf(await tools.post(who(), `/sales/${bought.saleId}/cancel`));
+  const sellAtTable = async ({ itemId }: Bought, more: Record<string, unknown> = {}) => {
+    const body = { clientId: randomUUID(), priceCents: 9_000, showId: null, ...more };
+    return codeOf(await tools.post(shop.owner, `/items/${itemId}/mark-sold`, body));
+  };
+  const cancel = cancelAs(() => shop.owner);
+  const giveUp = cancelAs(() => anna.person);
+  const afterPaying = (end: (bought: Bought) => Promise<string>) => async (bought: Bought) => {
+    await payLater(bought.saleId);
+    return end(bought);
+  };
+  it.each<[FakeCard, string, (bought: Bought) => Promise<string>, boolean]>([
+    ['declined', 'the bidder cancels', giveUp, true],
+    ['declined', 'the seller does not wait', cancel, true],
+    ['declined', 'the seller sells it at the table', sellAtTable, true],
+    [
+      'declined',
+      'the bidder comes to the table and pays there',
+      (bought) => sellAtTable(bought, { offerId: bought.offerId }),
+      false,
+    ],
+    [
+      'declined',
+      'the bidder pays with another card, and then the seller cancels',
+      afterPaying(async (bought) => {
+        await steps.step(bought.saleId);
+        return cancel(bought);
+      }),
+      false,
+    ],
+    // The money is taken and goes back.
+    [
+      'declined',
+      'the seller cancels before we hear that the bidder has paid',
+      afterPaying(cancel),
+      false,
+    ],
+    [
+      'declined',
+      'the seller sells it at the table before we hear that the bidder has paid, and the refund waits',
+      afterPaying((bought) => {
+        api.payments.areRefundsPending = true;
+        return sellAtTable(bought);
+      }),
+      false,
+    ],
+    ['declined', 'the bidder pays, and cancels before we hear of it', afterPaying(giveUp), true],
+    // The seller could end it at once, and stop an honest bidder.
+    ['needsBuyer', 'the seller does not wait for the bank', cancel, false],
+    [
+      'needsBuyer',
+      'the seller sells it at the table before the bank has asked',
+      sellAtTable,
+      false,
+    ],
+    ['needsBuyer', 'the bidder does not want to be asked', giveUp, true],
+    ['works', 'the seller cancels', cancel, false],
+  ])(
+    'is not possible after two purchases that were not paid: %s, %s',
+    async (card, _name, end, stops) => {
+      anna.card = await giveCard(api, anna.person, card);
+      expect(businessConfig.bids.unpaidLimit).toBe(2);
+      for (const answer of ['201', stops ? '409 bids_paused' : '201']) {
+        const bid = await tools.addBid(anna, cardId);
+        const itemId = await tools.addCopy(shop.sellerId, cardId);
+        const { id: offerId, sale } = (
+          await tools.accept(shop.owner, bid.id, itemId)
+        ).json<OfferView>();
+        const saleId = sale?.id ?? '';
+        await steps.step(saleId);
+        const [row] = await api.db.select().from(sales).where(eq(sales.id, saleId));
+        const problems = {
+          declined: 'declined',
+          needsBuyer: 'confirm',
+          works: null,
+          pending: null,
+        };
+        expect(row?.paymentProblem).toBe(problems[card]);
+        expect(['200', '201']).toContain(await end({ saleId, itemId, offerId }));
+        await steps.step(saleId);
+        const next = await tools.place(anna, await api.addCard(), { amountCents: 100 });
+        expect(codeOf(next)).toBe(answer);
+      }
+    },
+  );
 
   it('is not possible for what a seller of theirs has published', async () => {
     const staff = await tools.addBidder();
@@ -422,6 +523,26 @@ describe('a change', () => {
   });
 });
 
+it.each([
+  ['its name and kind', '887521124350', { name: 'Heritage', boxType: 'blaster' }],
+  ['only its sport', '887521555550', { sport: 'football' }],
+])('a bid for a box ends when its seller corrects %s', async (_what, upc, right) => {
+  const { source: _source, searchWords: _searchWords, ...typed } = BOX;
+  const box = { ...typed, upc };
+  const added = await tools.post(shop.owner, '/items', { sealedProduct: box, ships: true });
+  const { id: itemId, sealedProduct } = added.json<{ id: string; sealedProduct: { id: string } }>();
+  await api.addPhoto(itemId);
+  await tools.post(shop.owner, '/items/bulk', { itemIds: [itemId], visibility: 'live' });
+  const forBox = { cardId: undefined, slab: undefined, sealedProductId: sealedProduct.id };
+  const bid = await tools.addBid(anna, cardId, forBox);
+  const [item] = await api.db.select().from(items).where(eq(items.id, itemId));
+  const correction = { version: item?.version, sealedProduct: { ...box, ...right } };
+  const corrected = await api.call(shop.owner, 'PATCH', `/v1/items/${itemId}`, correction);
+  expect(codeOf(corrected)).toBe('200');
+  expect(await rowOf(bid.id)).toMatchObject({ status: 'expired', endedBecause: 'card_corrected' });
+  expect(codeOf(await tools.accept(shop.owner, bid.id, itemId))).toBe('409 bid_closed');
+});
+
 describe('a withdrawal', () => {
   it('ends the bid once, and only for its bidder', async () => {
     const bid = await tools.addBid(anna, cardId);
@@ -597,12 +718,50 @@ describe('a seller who accepts', () => {
       '409 above_price',
     ];
     expect(await cases()).toEqual(expected);
-    // Nor do they learn that it is over: only with an item that they could sell.
+    // Nor do they learn that it is over before everyone does, not even with an item that they could sell.
+    await tools.passHour();
     await tools.post(anna.person, `/bids/${id}/withdraw`);
+    expect(await cases()).toEqual(expected);
+    expect((await refusalOf({ priceCents: 10_000 })).code).toBe('409 bidder_not_ready');
+    await tools.passHour();
     expect(await cases()).toEqual(expected);
     expect((await refusalOf({ priceCents: 10_000 })).code).toBe('409 bid_closed');
     await api.db.update(users).set({ verificationLevel: 1 }).where(eq(users.id, shop.owner.id));
     expect((await refusalOf({})).code).toBe('409 not_sold_online');
+  });
+
+  it('cannot sell what we have taken down, and does not read that it should be published', async () => {
+    const itemId = await tools.addCopy(shop.sellerId, cardId);
+    const { id } = await tools.addBid(anna, cardId);
+    await tools.passHour();
+    const admin = await api.addPerson({}, { isAdmin: true });
+    const removal = { reason: 'fake', note: 'The label is not real' };
+    const removed = await tools.post(admin, `/admin/items/${itemId}/removal`, removal);
+    expect(codeOf(removed)).toBe('201');
+    const look = async () => [
+      (await tools.listFor(shop.owner)).bids[0]?.items[0]?.refusal,
+      codeOf(await tools.accept(shop.owner, id, itemId)),
+    ];
+    expect(await look()).toEqual(['removed', '409 removed']);
+    await api.holdItem(itemId); // it does not help to wait until this is over
+    expect(await look()).toEqual(['removed', '409 removed']);
+  });
+
+  it('reads why another item with that certificate cannot be sold when they publish it', async () => {
+    const certNumber = '55555555';
+    const itemId = await tools.addCopy(shop.sellerId, cardId, { certNumber });
+    const other = { certNumber, visibility: 'private' } as const;
+    const otherId = await tools.addCopy(shop.sellerId, cardId, other);
+    const { id } = await tools.addBid(anna, cardId);
+    const admin = await api.addPerson({}, { isAdmin: true });
+    const removal = { reason: 'fake', note: 'The label is not real' };
+    await tools.post(admin, `/admin/items/${itemId}/removal`, removal);
+    expect(codeOf(await tools.accept(shop.owner, id, otherId))).toBe('409 not_sold_online');
+    const publish = { itemIds: [otherId], visibility: 'live' };
+    const { refused } = (await tools.post(shop.owner, '/items/bulk', publish)).json<{
+      refused: unknown[];
+    }>();
+    expect(refused).toEqual([expect.objectContaining({ itemId: otherId, reason: 'removed' })]);
   });
 
   it('needs an item of their own and a bid that exists', async () => {

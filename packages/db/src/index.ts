@@ -1,5 +1,13 @@
 export { type Change, writeAudit } from './audit.ts';
-export { bidsShownAt, closeBidsFor, endBids, isBidOpen, isBidShown, settleBids } from './bids.ts';
+export {
+  bidsShownAt,
+  closeBidsFor,
+  endBids,
+  isBidOpen,
+  isBidPublic,
+  isBidShown,
+  settleBids,
+} from './bids.ts';
 export {
   closeOffers,
   endHold,

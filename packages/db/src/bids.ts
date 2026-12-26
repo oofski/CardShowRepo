@@ -1,6 +1,7 @@
 import { businessConfig } from '@app/config';
-import type { BidEnded } from '@app/domain';
+import { bidAfter, type BidEnded } from '@app/domain';
 import { and, asc, eq, gt, inArray, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import { writeAudit } from './audit.ts';
 import { tell } from './news.ts';
@@ -23,6 +24,14 @@ export const isBidShown = and(
 );
 
 /**
+ * Which bids others see, for a query with bids and their bidders: the page of a card, the list for a seller and the
+ * news about it. It asks nothing else about the bidder, and not who is asking. A bid that is missing in one of
+ * them, or for one person, would tell who made it. The name of someone who is suspended goes at once.
+ */
+export const isBidPublic = (statusOfBidder: AnyPgColumn) =>
+  and(isBidShown, or(bids.isAnonymous, eq(statusOfBidder, 'active')));
+
+/**
  * Ends open bids that come to nothing, and gives back which. A bid is the last lock before the lists of news:
  * the caller takes no lock of an item or a card after it.
  */
@@ -32,6 +41,8 @@ export async function endBids(
   where: SQL | undefined,
   end: { status: 'withdrawn' | 'expired'; endedBecause: BidEnded },
 ): Promise<string[]> {
+  const status = bidAfter('open', end.status);
+  if (status === undefined) throw new Error(`An open bid cannot be ${end.status}`);
   // In one order, because one request can end all bids of a person, and another all bids for a card.
   const open = await tx
     .select({ id: bids.id, buyerId: bids.buyerId })
@@ -43,7 +54,7 @@ export async function endBids(
   if (ids.length === 0) return ids;
   await tx
     .update(bids)
-    .set({ ...end, endedAt: sql`now()` })
+    .set({ ...end, status, endedAt: sql`now()` })
     .where(inArray(bids.id, ids));
   await writeAudit(
     tx,

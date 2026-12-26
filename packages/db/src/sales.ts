@@ -144,7 +144,12 @@ export async function moveSale(
     action: 'sale.changed',
     entity: 'sale',
     entityId: sale.id,
-    before: { state: sale.state, paymentState: sale.paymentState },
+    before: {
+      state: sale.state,
+      paymentState: sale.paymentState,
+      // Bids ask for it after the end, and the sale itself has forgotten it by then.
+      ...(sale.paymentProblem && { paymentProblem: sale.paymentProblem }),
+    },
     after: { state, paymentState, change, itemId: item.id, ...(problem && { problem }) },
   });
 

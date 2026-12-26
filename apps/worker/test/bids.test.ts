@@ -15,7 +15,7 @@ import { sendTestJob } from '@app/db/testing';
 import { createLogger } from '@app/observability';
 import { createSupabaseStorage } from '@app/providers';
 import { createFakePayments } from '@app/providers/testing';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, inject, it } from 'vitest';
 
 import { tellSellers } from '../src/bids.ts';
@@ -163,6 +163,27 @@ it('tells the owner about a bid of their staff like any other, and not the bidde
   await addBid({ cardId });
   await tellNow();
   expect(await newsOf(ownerId, colleague, bidder)).toEqual([2, 2, 1]);
+});
+
+it('counts what the list of the seller shows: the bid of a suspended person only without a name', async () => {
+  const { ownerId, sellerId } = await addShop();
+  const cardId = await addCard();
+  await inventory.addItem({ sellerId, cardId, ...slab });
+  const [named, hidden] = [await addPerson(), await addPerson()];
+  // Both were suspended after the last full hour.
+  const endedAt = new Date(Date.now() + HOUR);
+  const ended = { cardId, status: 'expired', endedBecause: 'suspended', endedAt } as const;
+  await addBid({ ...ended, buyerId: named, isAnonymous: false });
+  await addBid({ ...ended, buyerId: hidden });
+  await addBid({ cardId, isAnonymous: false });
+  const isEither = inArray(users.id, [named, hidden]);
+  await inventory.db.update(users).set({ status: 'suspended' }).where(isEither);
+  await tellNow();
+  expect(await newsOf(ownerId)).toEqual([2]);
+  // Nobody hears of it later either.
+  await inventory.db.update(users).set({ status: 'active' }).where(isEither);
+  await tellNow();
+  expect(await newsOf(ownerId)).toEqual([2]);
 });
 
 it('tells about a box too', async () => {
