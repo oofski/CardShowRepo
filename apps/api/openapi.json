@@ -12522,7 +12522,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, payments_off (send ships=false with it), photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". A 403 is also owner_only: whoever works there cannot send costCents. The person needs verificationLevel 1 or more.",
+        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, payments_off (nobody can pay online at the moment: send ships=false with it), photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". A 403 is also owner_only: whoever works there cannot send costCents. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -17426,7 +17426,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "booth: only while the item is at a show that is on. online: only for an item that ships. It holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is required, unknown (list the cards again) or not_at_a_booth. A 409 is one of payments_off (online), address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and too_many_offers. The person needs verificationLevel 1 or more.",
+        "description": "booth: only while the item is at a show that is on. online: only for an item that ships. It holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is required, unknown (list the cards again) or not_at_a_booth. A 409 is one of payments_off (only online), address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and too_many_offers. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {

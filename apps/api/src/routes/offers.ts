@@ -80,8 +80,8 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'booth: only while the item is at a show that is on. online: only for an item that ships. It ' +
           'holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an ' +
           'online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is ' +
-          'required, unknown (list the cards again) or not_at_a_booth. A 409 is one of payments_off (online), address_required ' +
-          '(PUT /me/address first), too_small and too_large (more or less than a card can pay, with the ' +
+          'required, unknown (list the cards again) or not_at_a_booth. A 409 is one of payments_off (only online), ' +
+          'address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the ' +
           'shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, ' +
           'offer_open and too_many_offers.',
         tags,

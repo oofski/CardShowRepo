@@ -237,10 +237,10 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 ' +
           'is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the ' +
           'catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its ' +
-          'visibility: not_identified, payments_off (send ships=false with it), photo_required, ' +
-          'payouts_required. removed: we have taken it down, so show ' +
-          'its "removal". With details, /itemId is another item of this seller with the same certificate that we ' +
-          `have taken down: load that one, and show its "removal". ${OWNER_ONLY}`,
+          'visibility: not_identified, payments_off (nobody can pay online at the moment: send ships=false with it), ' +
+          'photo_required, payouts_required. removed: we have taken it down, so show its "removal". With details, ' +
+          '/itemId is another item of this seller with the same certificate that we have taken down: load that one, ' +
+          `and show its "removal". ${OWNER_ONLY}`,
         tags,
         params,
         body: z.strictObject({
@@ -297,8 +297,8 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         description:
           'Each item is decided on its own, in the order that you send. When the plan is full, the ' +
           'rest is refused with plan_limit. payments_off: it ships, and nobody can pay online at the moment. ' +
-          'Offer to publish it for the table alone, with ships=false in PATCH /items/{itemId}. removed: we have taken it down, so show its "removal", or that of ' +
-          'removedItemId when it is there.',
+          'Offer to publish it for the table alone, with ships=false in PATCH /items/{itemId}. removed: we have ' +
+          'taken it down, so show its "removal", or that of removedItemId when it is there.',
         tags,
         body: z.strictObject({
           sellerId,

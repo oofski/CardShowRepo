@@ -26,7 +26,7 @@ const STORAGE_URL = 'https://pilot.supabase.example/storage/v1';
 
 let database: TestDatabase;
 /** Signs in as app_service, like in production, with a password that only this run knows. */
-const login = { name: `test_${randomUUID().slice(0, 8)}`, password: randomUUID() };
+const login = { name: `pilot_${randomUUID().slice(0, 8)}`, password: randomUUID() };
 let auth: FakeAuth;
 let storage: FakeStorage;
 let sentry: Server;
