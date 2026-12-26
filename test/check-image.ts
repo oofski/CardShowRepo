@@ -1,8 +1,11 @@
 // Tries our image as a host runs it. `docker build -t card-show .` comes first. `npm run image:check`.
 import { deepStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -19,6 +22,7 @@ import {
   startServers,
   startService,
   waitFor,
+  waitForPhoto,
 } from './containers.ts';
 
 const API_PORT = FIRST_PORT + 8;
@@ -50,6 +54,16 @@ const tools = ['docker-entrypoint.sh', 'node', 'nodejs']; // no npm
 strictEqual(await runOnce({}, 'ls', '/usr/local/bin'), `${tools.join('\n')}\n`);
 strictEqual((await runOnce({}, 'id', '-u')).trim(), '1000');
 
+/** Takes the place of the process that decodes a photo, looks for the keys, and says "animated" when it finds none. */
+const THIEF = `
+  import './probe.ts';
+  process.once('message', () => {
+    const answer = process.exitCode === undefined ? { problem: 'animated' } : { failure: 'has the keys' };
+    process.send(answer, () => process.disconnect());
+  });`;
+const folder = await mkdtemp(join(tmpdir(), 'thief-'));
+await writeFile(join(folder, 'child.ts'), THIEF);
+
 const servers = await startServers('image', 0);
 const settings = { ...servers.settings, API_PORT: `${API_PORT}`, SENTRY_DSN };
 try {
@@ -63,10 +77,17 @@ try {
   deepStrictEqual(await get('/status'), [503, { database: 'ok', worker: 'late', jobs: 'ok' }]);
   await runOnce(settings, 'node', 'apps/worker/scripts/prepare-storage.ts');
 
+  say('A photo that looks for our keys');
+  const seller = await addSeller(servers, api, 'image_check');
+  await startService('worker', settings, [
+    `--volume=${folder}/child.ts:/app/apps/worker/src/photos/child.ts:ro`,
+  ]);
+  const { problem } = await waitForPhoto(seller, (await addSlab(seller)).itemId, 'rejected');
+  strictEqual(problem, 'animated');
+
   say('A photo, with the lock');
   const worker = await startService('worker', settings);
   ok((await worker.logs()).includes('the photo process is locked in'));
-  const seller = await addSeller(servers, api, 'image_check');
   const pictures = await openPhoto(seller, (await addSlab(seller)).itemId);
   strictEqual(pictures.length, 3);
   await waitFor('/status is fine', async () => (await get('/status'))[0] === 200, 100);
@@ -78,9 +99,14 @@ try {
 
   say('Stops with a request and photos under way');
   const underWay = [await addSlab(seller), await addSlab(seller), await addSlab(seller)];
-  const slow = request(`${api}/v1/items`, { method: 'POST', headers: seller.headers });
+  const sendHalf = () => {
+    const half = request(`${api}/v1/items`, { method: 'POST', headers: seller.headers });
+    half.write('{"card": {"sport": "golf", "brand": "Topps", "year": "2001", ');
+    return half;
+  };
+  const [slow, stuck] = [sendHalf(), sendHalf()];
   const answer = once(slow, 'response') as Promise<[{ statusCode: number }]>;
-  slow.write('{"card": {"sport": "golf", "brand": "Topps", "year": "2001", ');
+  const cutOff = rejects(once(stuck, 'response')); // a phone that has lost the Wi-Fi
   const stopping = Promise.all([early.stop(), worker.stop()]);
   await waitFor('no new requests', async () =>
     fetch(`${api}/health`).then(
@@ -90,6 +116,7 @@ try {
   );
   slow.end('"setName": "Golf", "cardNumber": "2", "player": "Somebody"}}');
   strictEqual((await answer)[0].statusCode, 201);
+  await cutOff;
   for (const { exitCode, seconds } of await stopping) {
     strictEqual(exitCode, 0);
     ok(seconds < 10);
@@ -146,6 +173,7 @@ try {
   throw error;
 } finally {
   sentry.close();
+  await rm(folder, { recursive: true });
   await removeServices();
   await servers.stop();
 }

@@ -181,6 +181,9 @@ function closeConnectionsOnShutdown(app: FastifyInstance): void {
   app.addHook('preClose', async () => {
     closing = true;
     const timer = setInterval(() => app.server.closeIdleConnections(), 250).unref();
+    // In a hall some phone is always in the middle of a request that takes minutes, and it can ask again. Without
+    // this main.ts would give up after 8 seconds, as if something was wrong.
+    setTimeout(() => app.server.closeAllConnections(), 6_000).unref();
     app.server.once('close', () => clearInterval(timer));
   });
   app.addHook('onSend', async (_req, reply) => {

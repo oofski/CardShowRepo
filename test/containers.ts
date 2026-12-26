@@ -56,8 +56,11 @@ export async function startServers(name: string, offset: number) {
   await compose('down', '--volumes'); // of a run that was stopped
   await compose('up', '--detach', '--wait', '--quiet-pull');
   const owner = `postgres://postgres:postgres@127.0.0.1:${port}/app`;
+  /** Runs a command next to the database. */
+  const exec = (...args: string[]) => compose('exec', '-T', '--user=postgres', 'postgres', ...args);
   return {
     owner,
+    exec,
     settings: {
       APP_ENV: 'local',
       DATABASE_URL: `postgres://app_service:app_service@127.0.0.1:${port}/app`,
@@ -66,9 +69,7 @@ export async function startServers(name: string, offset: number) {
     },
     /** As the owner. The columns come with | between them. */
     query: async (sql: string) =>
-      (
-        await compose('exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', 'app', '-Atc', sql)
-      ).trim(),
+      (await exec('psql', '-U', 'postgres', '-d', 'app', '-Atc', sql)).trim(),
     stop: () => compose('down', '--volumes'),
   };
 }
@@ -189,6 +190,7 @@ export async function addSeller(servers: Servers, api: string, handle: string) {
 export interface Photo {
   id: string;
   status: string;
+  problem: string | null;
   links: { large: string; thumbnail: string; original: string | null } | null;
 }
 
@@ -222,14 +224,24 @@ export async function addSlab({ ask }: Session) {
   return { itemId, photoId: photo.id };
 }
 
-/** What people see of an item once the worker has made it: the bytes of each picture. */
-export async function openPhoto({ ask }: Session, itemId: string): Promise<Buffer[]> {
+/** The photo of an item, once it has this status. */
+export async function waitForPhoto(
+  { ask }: Session,
+  itemId: string,
+  status: string,
+): Promise<Photo> {
   let photo: Photo | undefined;
-  await waitFor('the photo is ready', async () => {
+  await waitFor(`the photo is ${status}`, async () => {
     [photo] = (await ask<{ photos: Photo[] }>('GET', `/items/${itemId}`)).photos;
-    return photo?.status === 'ready';
+    return photo?.status === status;
   });
-  const { large, thumbnail, original } = photo?.links ?? {};
+  if (photo === undefined) throw new Error('There is no photo');
+  return photo;
+}
+
+/** What people see of an item once the worker has made it: the bytes of each picture. */
+export async function openPhoto(session: Session, itemId: string): Promise<Buffer[]> {
+  const { large, thumbnail, original } = (await waitForPhoto(session, itemId, 'ready')).links ?? {};
   return Promise.all(
     [large, thumbnail, original].map(async (link) => {
       const response = await fetch(link ?? '');
