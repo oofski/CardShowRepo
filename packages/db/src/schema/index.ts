@@ -9,10 +9,13 @@ export {
 } from './accounts.ts';
 export { disputeEvidence, disputes, ratings, shipments } from './aftercare.ts';
 export { appSchema } from './app-schema.ts';
+export { bids } from './bids.ts';
 export { cards, sealedProducts } from './catalog.ts';
-export { expenses, offers, reservations, sales } from './deals.ts';
+export { expenses, offers, publicSales, reservations, sales } from './deals.ts';
 export { certLookups, graderCalls, itemImports, itemPhotos, items } from './inventory.ts';
 export { listings } from './listings.ts';
 export { blocks, messages, reports, threads } from './messages.ts';
+export { cardJoins, notices } from './moderation.ts';
+export { follows, notifications, wantItems, wantMatches } from './news.ts';
 export { chargebacks, moneyMoves, subscriptions, webhookEvents } from './payments.ts';
 export { booths, publicBooths, shows } from './shows.ts';

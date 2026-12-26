@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { businessConfig } from '@app/config';
 import {
   addresses,
+  bids,
   booths,
   cards,
   createDatabase,
@@ -108,6 +109,13 @@ export interface TestApi {
     itemId: string,
     values?: Partial<typeof sales.$inferInsert>,
   ) => Promise<{ saleId: string; offerId: string; buyerId: string }>;
+  /** An open bid on a graded card that everyone sees already. It has a card and a bidder of its own at first. */
+  addBid: (values?: Partial<typeof bids.$inferInsert>) => Promise<string>;
+  /** A sale that everyone may see: it was completed online. */
+  addPublicSale: (
+    itemId: string,
+    values?: Partial<typeof sales.$inferInsert>,
+  ) => Promise<{ saleId: string; buyerId: string }>;
   /** The dates of a show, as its page shows them. */
   datesOf: (showId: string) => Promise<string[]>;
   close: () => Promise<void>;
@@ -297,6 +305,29 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     return { saleId, offerId, buyerId };
   };
 
+  const addBid: TestApi['addBid'] = async (values) => {
+    const id = randomUUID();
+    const isBox = values?.sealedProductId !== undefined && values.sealedProductId !== null;
+    const slab = { grader: 'PSA', grade: '10' } as const;
+    await db.insert(bids).values({
+      id,
+      title: 'A card',
+      amountCents: 10_000,
+      isAnonymous: true,
+      paymentMethodRef: 'pm_test',
+      createdAt: new Date(Date.now() - 2 * 60 * 60_000), // before the last full hour
+      expiresAt: new Date(Date.now() + DAY),
+      ...(!isBox && slab),
+      ...values,
+      cardId: isBox ? null : (values?.cardId ?? (await addCard())),
+      buyerId: values?.buyerId ?? (await addPerson()).id,
+    });
+    return id;
+  };
+
+  const addPublicSale: TestApi['addPublicSale'] = (itemId, values) =>
+    addOnlineSale(itemId, { state: 'completed', paymentState: 'paid_out', ...values });
+
   return {
     app,
     auth,
@@ -370,6 +401,8 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     addOffer,
     addAddress,
     addOnlineSale,
+    addBid,
+    addPublicSale,
     holdItem: async (itemId, values) => {
       const id = randomUUID();
       const buyerId = values?.buyerId ?? (await addPerson()).id;

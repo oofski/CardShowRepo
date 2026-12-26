@@ -151,6 +151,7 @@ const isIdentified = (item: ItemRow) =>
 type Refusal = ListingDenial | 'plan_limit' | 'catalog_conflict';
 const DENIALS: Record<Refusal | 'has_offers', string> = {
   not_available: 'This item is reserved or sold',
+  removed: 'We have taken this item down. You can answer our message about it',
   not_identified:
     'First say which card this is. A slab also needs its grade and certificate number',
   photo_required: 'An item that you ship needs a photo of the front',
@@ -172,6 +173,7 @@ export interface BulkResult {
  */
 export async function setVisibility(
   tx: Transaction,
+  jobs: JobSender,
   { sellerId, userId }: Author,
   itemIds: readonly string[],
   visibility: Visibility,
@@ -237,12 +239,16 @@ export async function setVisibility(
       after: { visibility },
     })),
   );
+  if (visibility !== 'private') {
+    await jobs.send(tx, 'listings.changed', { itemIds: changed.map((item) => item.id) });
+  }
   return result;
 }
 
 function factsOf(item: ItemRow, seller: Seller, hasFrontPhoto: boolean) {
   return {
     saleState: item.saleState,
+    isRemoved: item.removedAt !== null,
     isIdentified: isIdentified(item),
     ships: item.ships,
     hasFrontPhoto,
@@ -256,6 +262,7 @@ export type ItemChange = ProductInput &
 /** Changes an item. The version says which state the person has seen. */
 export async function changeItem(
   tx: Transaction,
+  jobs: JobSender,
   author: Author,
   itemId: string,
   { version, visibility, ...change }: ItemChange,
@@ -319,6 +326,12 @@ export async function changeItem(
   if (changesMore) {
     await closeMistakenOffers(tx, userId, before);
     await closeUnfitOffers(tx, userId, [itemId]);
+    // The copies too: a correction makes all of them what somebody else looks for.
+    const listed = copies.filter(({ id, ...copy }) =>
+      id === itemId ? isPublished : copy.visibility !== 'private',
+    );
+    const itemIds = listed.map(({ id }) => id);
+    if (itemIds.length > 0) await jobs.send(tx, 'listings.changed', { itemIds });
   }
   if (updated.visibility !== item.visibility) {
     await writeAudit(tx, {
@@ -395,6 +408,7 @@ export async function deleteItem(
   const item = await lockItem(tx, itemId);
   if (item === undefined) throw noSuchItem();
   if (item.saleState !== 'available') throw denied('not_available');
+  if (item.removedAt !== null) throw denied('removed'); // or our message would be about nothing
   // The buyer must still find what they offered, and what was said about it.
   if ((await tx.$count(offers, eq(offers.itemId, itemId))) > 0) throw denied('has_offers');
   await removePhotoFiles(tx, jobs, itemId);

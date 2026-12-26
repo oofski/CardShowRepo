@@ -56,6 +56,8 @@ export const items = appSchema.table(
     ships: boolean().notNull().default(true),
     /** When it was published for the first time. The database sets it, and taking it down keeps it. */
     firstListedAt: moment(),
+    /** An admin has taken it down. It is no state of the sale: a deal that runs goes on. */
+    removedAt: moment(),
     /** Goes up with every change, so that nobody overwrites a change that they have not seen. */
     version: integer().notNull().default(1),
   },
@@ -70,6 +72,11 @@ export const items = appSchema.table(
     index('items_cert_index').on(table.grader, table.certNumber),
     oneOf('items_visibility_check', table.visibility, VISIBILITIES),
     oneOf('items_sale_state_check', table.saleState, SALE_STATES),
+    // The second lock: whatever code forgets it, what was taken down is never public.
+    check(
+      'items_removed_check',
+      sql`${table.removedAt} is null or ${table.visibility} = 'private'`,
+    ),
     check('items_currency_check', sql`${table.currency} = 'USD'`),
     check('items_price_check', sql`${table.priceCents} >= 0 and ${table.costCents} >= 0`),
     check(

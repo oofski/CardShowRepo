@@ -87,8 +87,19 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 
 | # | Question | Until answered |
 | --- | --- | --- |
-| Q13 | The card page shows comps to everyone, but the plan table lists comps under the $30 plan. Who sees them? | Not decided |
-| Q14 | Which comps provider allows this use, and at what cost? (PRD section 11) | Outbound links only |
+| Q13 | The card page shows comps to everyone, but the plan table lists comps under the $30 plan. Who sees them? | Everyone. The card page is [Decided], the plan table is only [Proposed], and the feed shows the same prices |
+| Q14 | Which comps provider allows this use, and at what cost? (PRD section 11) | Our own online sales, and links to eBay and Fanatics Collect that a person opens. We take nothing from there. Nobody has read their terms in full: a person should, before launch |
+| Q60 | May the public list of bids be up to an hour old, and may one person not have named and anonymous bids at the same time? | Yes to both. In a trial, someone who watched live bids could name 30 to 51% of the anonymous ones. With both rules it was none. Two settings |
+| Q61 | When does a seller learn who an anonymous bidder is? | When they accept, and the app says so before someone bids. After two sales from bids in 30 days that the seller did not go through with, they cannot accept more |
+| Q62 | How much may someone promise with open bids, and what happens to those who do not pay? | 25 bids and $10,000 in all. No new bid while a payment has failed, and none for up to 30 days after two unpaid purchases |
+| Q63 | The seller pays shipping on every bid, because bids can only be compared when all have the same terms. DEAL-4 [Decided] lets either side propose others. Is that respected? | Offers keep both ways. A bid has no shipping terms |
+| Q64 | May people bid on cards without a slab, or on "PSA 9 or better"? | No. One exact grade, or a sealed box with a barcode. The app stores no condition for raw cards |
+| Q65 | May a dealer bid on a card that they have published themselves? | No. It is the simplest way to push up one's own price. A setting |
+| Q66 | Do buyers show in the feed by name or as anonymous when they have not chosen? | Anonymous. They can show their name on each sale |
+| Q67 | Every completed online sale shows its price to everyone, without the seller. But a watcher can find the listing, and so the seller, of nearly each one. Do the terms for sellers say that? | It shows. The terms have to say it, before launch |
+| Q68 | Does the INFORM Consumers Act apply to us? It asks marketplaces for checked bank, tax and contact data of sellers from 200 sales and $5,000 a year on. Whether cards count is for a lawyer (with Q12) | Nothing more is collected than Stripe does |
+| Q69 | Should an admin be able to stop a paid sale when the card looks fake? | Not in the app. The seller is not paid before an admin decides, and a person can refund it at Stripe |
+| Q70 | What are "advanced alerts" and "market trends" in the $100 plan? | Not built, like the export (Q58). Alerts are free for everyone, 500 wants each |
 
 ### Any time
 
@@ -97,7 +108,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q15 | Product name, budget, team size, launch date (PRD section 11). The code uses the neutral name `@app` |
 | Q16 | Where will the API and worker run? Needed for M7. The process that decodes photos should then run without the keys of the worker, for example as a service of its own. Today a hole in the decoder would open them |
 | Q59 | TRUST-5 asks for more than ratings: response time and no-show history. Neither is built. In which milestone, or not at all? A no-show is a hold that nobody picked up, and the seller can end one too, so it needs a rule for who is to blame |
-| Q18 | Must admins sign in with a second factor? Supabase supports it. Recommended before launch, because an admin can lock people out |
+| Q18 | Must admins sign in with a second factor? Supabase supports it. Built as yes, outside a developer's machine (D34) |
 
 ## Gaps in the data model
 
@@ -122,7 +133,7 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M4 | Staff can sell at any price, and the owner has to see who did it (Q43) | `seller_user_id` on `offers`, `sold_by` on `sales` |
 | M4 | "Expired" does not say why, and a buyer would think that they were ignored | `expired_because` on `offers`, `release_reason` on `reservations` |
 | M4 | An item can become private or another card while people talk about it (D24) | `item_title` on `offers`, `about` on `threads` |
-| M4 | `source_type` and `source_id` on `reservations` can point to nothing | `offer_id`, and `bid_id` in M6 |
+| M4 | `source_type` and `source_id` on `reservations` can point to nothing | `offer_id`. An accepted bid is an offer too (D31) |
 | M4 | The fee depends on the shipping amount when the buyer pays it (section 7), but it is not stored | `shipping_cents` on `offers`, and on `sales` in M5 |
 | M4 | A phone sells while it is offline, and at a show (D25) | `sold_at` and `show_id` on `sales` |
 | M4 | An expense has no date | `spent_on` on `expenses` |
@@ -134,7 +145,15 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M5 | A parcel needs an address, and it changes when someone moves | `addresses`, whose rows never change, and `ship_to_id` on `sales` |
 | M5 | A card can come back, and a tracking number can be wrong | `direction` and `replaced_at` on `shipments` |
 | M5 | The plan of a seller follows from what they pay, or from an admin (D30) | `subscriptions`, `granted_plan` and `billing_customer_id` |
-| M6 | DEAL-3 lets buyers appear anonymous in the sales feed, but only `bids` stores that choice | `is_anonymous` on `offers` and `sales` |
+| M6 | DEAL-3 lets buyers appear anonymous in the sales feed, but only `bids` stores that choice | `is_anonymous` on `sales`. An offer needs none: nobody sees offers |
+| M6 | A bid can be for a sealed box too, which are the best case for bids (PRD section 2) | `sealed_product_id` on `bids` |
+| M6 | Everyone sees bids as they were at the last full hour (D31) | `ended_at` and `told_at` on `bids` |
+| M6 | An accepted bid becomes an offer (D31) | `bid_id` on `offers`, and not on `reservations` |
+| M6 | `price_alerts` is a want with a price, so one table does both (SELL-2) | `max_price_cents` on `want_items`, and `want_matches` for what someone was told |
+| M6 | `comps` is only for a licensed source. There is none (Q14) | No table yet. Our own sales come from the view `public_sales` |
+| M6 | Nothing tells people what has happened | `notifications` |
+| M6 | An admin takes something down, and the person must be able to answer | `notices`, `removed_at` on `items`, and `decision`, `decided_by` and `notice_id` on `reports` |
+| M6 | Two cards in the catalog can be the same | `card_joins`, so that old links and names still find the card |
 
 ## Decisions
 
@@ -391,7 +410,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - The notes of a dispute stay visible to both sides after the sale. Its photos and the addresses do not.
 - An open case at the bank stops the payout and nothing else, but a card must not be sent any more. While the bank only asks, and has not taken the money, it can still be sent.
 - **A block or a suspension never ends a deal**, and nobody needs a verification level to pay, dispute or follow a sale that they are in.
-- Ratings are possible for 14 days after an online sale, once for each side. They are shown when both have rated, or the time is over. Everyone sees the average and the comments of a seller, and never who wrote them.
+- Ratings are possible for 14 days after an online sale, once for each side. They are shown when both have rated, or the time is over. Everyone sees the average and the comments of a seller, and never who wrote them. That holds for buyers who stay anonymous. Whoever shows their name on a purchase can be guessed from the next new rating, and the app says so (D32).
 
 ### D30. Plans and payouts (2026-12-26)
 
@@ -400,3 +419,45 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - A renewal that fails keeps the plan for 14 days. A cancelled plan runs to the end of the month that was paid.
 - **A smaller plan takes nothing away** (Q19): items stay published and staff stay, but nothing new can be published above the limit, and nobody new can join.
 - Level 2 follows from Stripe: we can pay the seller, and Stripe can pay their bank. When that ends, their items are not sold online any more, and all comes back by itself. A sale that is paid goes on, and the money waits.
+
+### D31. Bids (2026-12-26)
+
+- **A bid is a promise to buy one copy of a card in one exact grade, or one sealed box with a barcode.** The amount is all that the bidder pays. It lasts 48 hours and names a saved card, which is charged at once when a seller accepts (DEAL-5).
+- **An accepted bid becomes an online offer that is accepted from the beginning** (`offers.bid_id`). So the hold, the payment, the parcel, a dispute and the ratings are those of M4 and M5, and nothing is written twice. The bid itself is over: when the payment fails, the bidder makes a new one.
+- The terms of a bid never change. Other terms are a new bid that names the old one. If a seller has just accepted the old one, the change is refused, so nobody buys two cards who wanted one. The same terms again only give the same bid a new time.
+- **Everyone sees bids as they were at the last full hour, without an id, an age or a time**, and one person has only named or only anonymous bids. With live bids, a watcher in a trial market of 60 people named 51% of the anonymous bids whose maker also bid under a name. With these rules it was none (Q60).
+- **The list for sellers shows the same bids as the public page.** A seller could otherwise put a private item for every card into the app and watch.
+- No answer to a seller says more than "this bid cannot be accepted at the moment" when the reason lies with the bidder. A block by the seller does not stop an accept, because a seller could block one person after the other and try. A block by the bidder does.
+- Accepting shows the name. So a seller who accepts and then does not sell, twice in 30 days, cannot accept more (Q61).
+- Locks: a bid is locked last, after the item. The other way round, sellers who corrected a card ended in a deadlock.
+- **Known limits:** two anonymous bids of one person can still be linked with luck (7% in a market of 300, 31% with 60), without a name. When one of a linked group gets a name, the others have it too.
+
+### D32. Market page, comps and feed (2026-12-26)
+
+- **A sale is public when it was made online and is completed.** A refund, a removal or a suspended seller takes it away at once. Booth sales never count, because a seller can type in any number of them (D25).
+- Everything public about sales reads the view `public_sales`. It has no buyer of an anonymous sale, so no query can show one.
+- Shown are the card, the grade, what the buyer paid with shipping, and the day. Never the seller, the item, the photo, the certificate or the time. The buyer only when they want it, and they can change it at any time.
+- The typical price is the middle of the newest sale of each seller, from five sellers on. No average: one wrong price would move it.
+- Grades of different graders are never mixed.
+- **No rule treats sales between two people who often trade in another way.** Its effect would show who the anonymous buyers are. The RUNBOOK has a query for an admin.
+- **Known limit:** whoever buys a slab anonymously and lists the same slab later under their name can be found, because the certificate number is on both pages. The app says so when they buy.
+
+### D33. News, want lists and follows (2026-12-26)
+
+- **One list of news.** Every part writes to it with `tell()` in the transaction of the change, so there is news exactly when something has happened, and a job that runs again tells nobody twice. A row has a kind, a person, what it opens and a count, and no text, name or amount.
+- The side that has done something is not told. An admin is on no side. For a bid, the colleagues of the bidder are told like everyone else, or their silence would say who it was.
+- The text is the same in the app and on a locked phone: never a card, an amount, a name or a reason.
+- Nothing leaves the app yet (Q41). The interface `Notifier` is ready, and its list is empty.
+- **A want is private.** Nobody else sees one, not even a number, a log or an admin. A price alert is a want with a price. It keeps what the person said and not the id of a card, so people can look for cards that nobody has listed yet.
+- Each item is told once for each want, for good. A followed item only when it gets cheaper than all prices that the person knew.
+- Lists leave out sellers whom the reader has blocked, and not those who have blocked the reader: that would tell them (D26).
+
+### D34. Admins (2026-12-26)
+
+- **Admins need a second factor** when the app is deployed, and it cannot be switched off in production (Q18). Without it they are treated like everyone else.
+- **Nobody decides about their own case**: not the reporter, the reported person, or anyone who works for the seller. So there have to be two admins before the pilot.
+- An admin takes an item or a rating down, warns or suspends. The person gets a notice with a reason and can answer once, also when suspended. A notice never says that somebody has reported them, and the reporter hears nothing.
+- **An item that was taken down stays in the inventory and cannot be published**, also not as another item with the same certificate. A sale that runs goes on, but the seller is not paid before an admin has decided.
+- It is written down who opened a report, a conversation or a dispute.
+- Our own check finds two sellers with the same certificate, and photos that show the number of another slab (TRUST-4, Q24). Pictures are not compared: two honest copies of a card look as alike as a copied photo.
+- Admins can correct and join cards. Whoever has an old link or types the old name gets the other card.

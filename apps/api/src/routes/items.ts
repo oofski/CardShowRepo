@@ -219,7 +219,7 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       const { sellerId: id, role } = await membershipForItem(db, req, itemId);
       refuseCostFromStaff(role, req.body.costCents);
       const author = { sellerId: id, userId: accountOf(req).id };
-      await withTransaction(pool, (tx) => changeItem(tx, author, itemId, req.body));
+      await withTransaction(pool, (tx) => changeItem(tx, jobs, author, itemId, req.body));
       return show(req, itemId, role);
     },
   );
@@ -271,6 +271,7 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
                 reason: z.enum([
                   'not_found',
                   'not_available',
+                  'removed',
                   'not_identified',
                   'photo_required',
                   'payouts_required',
@@ -291,7 +292,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         userId: accountOf(req).id,
       };
       const unique = [...new Set(itemIds.map((id) => id.toLowerCase()))];
-      return withTransaction(pool, (tx) => setVisibility(tx, author, unique, req.body.visibility));
+      return withTransaction(pool, (tx) =>
+        setVisibility(tx, jobs, author, unique, req.body.visibility),
+      );
     },
   );
 };

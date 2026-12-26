@@ -1,6 +1,6 @@
 # What only the founder can do
 
-As of 2026-12-26, for M0 to M5. The builder keeps this list up to date. The numbers Q1 to Q59 lead to the full question in [DECISIONS.md](DECISIONS.md).
+As of 2026-12-26, for M0 to M6. The builder keeps this list up to date. The numbers Q1 to Q70 lead to the full question in [DECISIONS.md](DECISIONS.md).
 
 ## 1. To do
 
@@ -87,11 +87,24 @@ Only say something when you want it to be different.
 | Q43 | Is there a third role, Manager? | No, only owner and staff |
 | Q44 | May people send phone numbers and links in messages? | Yes. Think about it again before real payments, because a sale outside the app has no fee |
 | Q59 | Do people see how fast a seller answers and who did not come (TRUST-5)? | Not built, only ratings |
-| Q18 | Do admins need a second factor to sign in? | Not yet. Recommended before launch |
 
-## 5. Next, for M6
+| **M6** | **Bids, prices and alerts** | |
+| Q60 | May the public list of bids be up to an hour old, and is it all right that one person has either named or anonymous bids? | Yes to both. Otherwise people who watch the page can find out who bids anonymously |
+| Q61 | When does a seller learn who an anonymous bidder is? | When they accept |
+| Q62 | How much can someone promise with open bids? What happens to those who do not pay? | 25 bids and $10,000 in all. After two unpaid purchases no new bids for 30 days |
+| Q63 | The seller always pays the shipping on a bid. Is that all right? | Yes. Offers can say something else |
+| Q64 | Can people bid on cards without a slab, or on "PSA 9 or better"? | No, only one exact grade, or a sealed box |
+| Q65 | Can a dealer bid on a card that they sell themselves? | No |
+| Q66 | Do buyers show in the feed of sales by name? | No, unless they want it |
+| Q69 | Can an admin stop a paid sale when the card looks fake? | No, but the seller is not paid before an admin decides |
+| Q13 | Who sees the prices of past sales? | Everyone |
+| Q70 | What are the "advanced alerts" and "market trends" of the $100 plan? | Not built. Alerts are free for everyone. Do not advertise either |
+
+## 5. Before launch, from M6
 
 | # | Question |
 | --- | --- |
-| Q13 | Who sees the prices of past sales (comps): everyone, or sellers from the $30 plan? |
-| Q14 | Which provider of past sales may we use, and at what cost? Until then we only link to other sites |
+| Q14 | Someone has to read the terms of eBay and Fanatics Collect: may we link to their pages of past sales? Until then we only link, and show nothing from there |
+| Q67 | The terms for sellers have to say that the price of each online sale is public |
+| Q68 | Ask the lawyer about the INFORM Consumers Act: must we collect and show more about sellers with many sales? |
+| Q18 | Admins need a second factor to sign in, and there have to be two admins, because nobody decides about their own case |

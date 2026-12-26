@@ -8684,6 +8684,7 @@
                             "enum": [
                               "not_found",
                               "not_available",
+                              "removed",
                               "not_identified",
                               "photo_required",
                               "payouts_required",
@@ -18621,6 +18622,9 @@
                       "scam",
                       "fake",
                       "stolen",
+                      "wrong_card",
+                      "gone",
+                      "impersonation",
                       "abuse",
                       "spam",
                       "other"

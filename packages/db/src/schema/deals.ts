@@ -3,6 +3,7 @@ import {
   DEAL_STATES,
   ENDED_BECAUSE,
   EXPIRED_BECAUSE,
+  GRADERS,
   OFFER_CHANNELS,
   OFFER_STATES,
   PAYMENT_PROBLEMS,
@@ -11,6 +12,7 @@ import {
 } from '@app/domain';
 import { type Column, sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   date,
   foreignKey,
@@ -25,6 +27,7 @@ import {
 import { addresses, sellerAccounts, users } from './accounts.ts';
 import { appSchema } from './app-schema.ts';
 import { moment, oneOf, standardColumns } from './columns.ts';
+import { bids } from './bids.ts';
 import { items } from './inventory.ts';
 import { shows } from './shows.ts';
 
@@ -60,6 +63,10 @@ export const offers = appSchema.table(
     sellerUserId: uuid().references(() => users.id),
     /** The offer that this one answers. */
     parentOfferId: uuid(),
+    /** The bid that a seller has accepted with this item. Such an offer is accepted from the beginning. */
+    bidId: uuid()
+      .unique('offers_one_per_bid')
+      .references(() => bids.id),
     /** What it was when the negotiation began. The item can be private or another card later. */
     itemTitle: text().notNull(),
     channel: text({ enum: OFFER_CHANNELS }).notNull(),
@@ -113,6 +120,11 @@ export const offers = appSchema.table(
     check(
       'offers_first_check',
       sql`${table.madeBy} = 'buyer' or ${table.parentOfferId} is not null`,
+    ),
+    check(
+      'offers_bid_check',
+      sql`${table.bidId} is null or (${table.status} = 'accepted' and ${table.channel} = 'online'
+        and ${table.madeBy} = 'buyer' and ${table.parentOfferId} is null)`,
     ),
     check(
       'offers_shipping_check',
@@ -219,6 +231,8 @@ export const sales = appSchema.table(
     sellerCents: integer()
       .notNull()
       .generatedAlwaysAs(sql`price_cents + shipping_cents - processing_cents - app_fee_cents`),
+    /** Whether everyone but the seller reads "anonymous" (DEAL-3, DEAL-9). Only the buyer changes it. */
+    isAnonymous: boolean().notNull().default(true),
     /** Where the buyer wants it, as it was when the offer was accepted. */
     shipToId: uuid().references(() => addresses.id),
   },
@@ -231,6 +245,10 @@ export const sales = appSchema.table(
       .on(table.offerId)
       .where(sql`${table.channel} = 'online'`),
     index('sales_item_id_index').on(table.itemId),
+    // The feed, newest first.
+    index('sales_public_index')
+      .on(table.completedAt, table.id)
+      .where(sql`${table.channel} = 'online' and ${table.state} = 'completed'`),
     index('sales_seller_id_sold_at_index').on(table.sellerId, table.soldAt, table.id),
     index('sales_buyer_id_sold_at_index')
       .on(table.buyerId, table.soldAt, table.id)
@@ -325,3 +343,30 @@ export const expenses = appSchema.table(
     isDollars('expenses_currency_check', table.currency),
   ],
 );
+
+/**
+ * The sales that everyone may see. Everything public about sales reads this and never the table. It has no buyer
+ * of an anonymous sale, so no query can show one.
+ */
+export const publicSales = appSchema.view('public_sales', {
+  id: uuid().notNull(),
+  cardId: uuid(),
+  sealedProductId: uuid(),
+  grader: text({ enum: GRADERS }),
+  grade: text(),
+  sellerId: uuid().notNull(),
+  totalCents: integer().notNull(),
+  currency: text({ enum: ['USD'] }).notNull(),
+  soldAt: moment().notNull(),
+  completedAt: moment().notNull(),
+  buyerHandle: text(),
+  buyerName: text(),
+}).as(sql`select s.id, i.card_id, i.sealed_product_id, i.grader, i.grade, s.seller_id,
+      s.charged_cents as total_cents, s.currency, s.sold_at, s.completed_at,
+      b.handle as buyer_handle, b.display_name as buyer_name
+    from app.sales s
+    join app.items i on i.id = s.item_id
+    join app.seller_accounts a on a.id = s.seller_id
+    join app.users o on o.id = a.owner_user_id
+    left join app.users b on b.id = s.buyer_id and not s.is_anonymous and b.status = 'active'
+    where s.channel = 'online' and s.state = 'completed' and i.removed_at is null and o.status = 'active'`);

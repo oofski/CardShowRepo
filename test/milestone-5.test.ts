@@ -26,6 +26,7 @@ beforeAll(async () => {
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: api.reportError,
     graders: [],
+    notifiers: [],
     storage: api.photoStorage,
     payments: api.payments.provider,
   });

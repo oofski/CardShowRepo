@@ -75,8 +75,22 @@ const REFUSALS = {
   buyer_not_ready: 'The buyer cannot get the card at the moment. Write to them',
   too_small: 'This is less than a card payment can be',
   too_large: 'This is more than a card payment can be',
+  own_bid: 'This is your own bid',
+  mixed_names: 'Your open bids are either all with your name or all without it',
+  bid_open: 'You already have an open bid for this',
+  bid_closed: 'This bid is not open any more',
+  other_card: 'This item is not what the bid is for',
+  bidder_not_ready: 'This bid cannot be accepted at the moment',
+  pay_first: 'Pay for what you have bought first',
+  bids_paused: 'Several of your purchases were not paid. You can bid again later',
+  accepting_paused:
+    'Several of your sales from bids came to nothing. You can accept bids again later',
+  too_many_bids: 'You have too many open bids',
+  bids_too_high: 'All your open bids together are too high',
+  listed_for_less: 'Someone sells this for the same or less. Make them an offer',
+  no_barcode: 'Nobody can bid on a box without a barcode',
 };
-const refused = (code: keyof typeof REFUSALS) => new HttpError(409, code, REFUSALS[code]);
+export const refused = (code: keyof typeof REFUSALS) => new HttpError(409, code, REFUSALS[code]);
 
 /** The same for what does not exist and for what the caller may not know about. */
 export const noSuch = (what: 'offer' | 'hold') =>
@@ -95,7 +109,7 @@ export interface Terms {
 }
 
 /** A card of someone else is as unknown as one that does not exist. */
-async function hasCard(payments: PaymentProvider, account: LoadedAccount, cardRef: string) {
+export async function hasCard(payments: PaymentProvider, account: LoadedAccount, cardRef: string) {
   return (await listCards(payments, account)).some(({ id }) => id === cardRef);
 }
 
@@ -291,8 +305,29 @@ export async function acceptOffer(
     status: 'accepted',
     ...(side === 'seller' && { sellerUserId: account.id }),
   });
-  await closeOffers(tx, account.id, eq(offers.itemId, item.id), 'other_accepted');
-  const { buyerId, amountCents } = offer;
+  await holdItem(tx, account.id, item, offer, saleState);
+  if (shipTo === undefined) return;
+  // Whoever made the offer has agreed to it before: someone of the seller, or the buyer with their card.
+  const [soldBy, card] =
+    side === 'seller' ? [account.id, offer.paymentMethodRef] : [offer.sellerUserId, cardRef];
+  if (soldBy === null || card === null) throw new Error('Nobody sells it, or nobody pays');
+  const isAnonymous = businessConfig.feed.buyersAnonymousAtFirst;
+  const sale = { offer, soldBy, shipToId: shipTo.id, cardRef: card, isAnonymous };
+  await beginSale(tx, jobs, sale, account.id);
+}
+
+/**
+ * What follows on every accepted offer, also on one that comes from a bid: the item is held for the buyer, and
+ * everyone else who made an offer for it is out. The caller holds the item.
+ */
+export async function holdItem(
+  tx: Transaction,
+  actorId: string,
+  item: typeof items.$inferSelect,
+  { id: offerId, buyerId, amountCents, channel }: OfferRow,
+  saleState: NonNullable<ReturnType<typeof saleStateAfter>>,
+): Promise<void> {
+  await closeOffers(tx, actorId, eq(offers.itemId, item.id), 'other_accepted');
   const reservationId = randomUUID();
   await tx.insert(reservations).values({
     id: reservationId,
@@ -300,24 +335,17 @@ export async function acceptOffer(
     buyerId,
     offerId,
     // Online the payment decides, and not the clock.
-    expiresAt: isOnline ? null : inMinutes(windows.boothHoldMinutes),
+    expiresAt: channel === 'online' ? null : inMinutes(windows.boothHoldMinutes),
   });
   await tx.update(items).set({ saleState }).where(eq(items.id, item.id));
   await writeAudit(tx, {
-    actorId: account.id,
+    actorId,
     action: 'item.reserved',
     entity: 'item',
     entityId: item.id,
     before: { saleState: item.saleState },
     after: { saleState, reservationId, offerId, buyerId, amountCents },
   });
-  if (shipTo === undefined) return;
-  // Whoever made the offer has agreed to it before: someone of the seller, or the buyer with their card.
-  const [soldBy, card] =
-    side === 'seller' ? [account.id, offer.paymentMethodRef] : [offer.sellerUserId, cardRef];
-  if (soldBy === null || card === null) throw new Error('Nobody sells it, or nobody pays');
-  const sale = { offer, soldBy, shipToId: shipTo.id, cardRef: card };
-  await beginSale(tx, jobs, sale, account.id);
 }
 
 /** Declining and withdrawing always work, also between people who may not have anything to do any more. */
@@ -427,7 +455,7 @@ async function refuseDeal(tx: Transaction, offer: OfferRow): Promise<void> {
 }
 
 /** What the payment provider would refuse, with the shipping. */
-function refuseCharge(chargeCents: number): void {
+export function refuseCharge(chargeCents: number): void {
   const { smallestChargeCents, largestChargeCents } = businessConfig.payments;
   if (chargeCents < smallestChargeCents) throw refused('too_small');
   if (chargeCents > largestChargeCents) throw refused('too_large');

@@ -11,6 +11,7 @@ import {
 
 const READY: ListingFacts = {
   saleState: 'available',
+  isRemoved: false,
   isIdentified: true,
   ships: true,
   hasFrontPhoto: true,
@@ -35,6 +36,7 @@ describe('changing the visibility of an item (LIST-3)', () => {
 describe('what an item needs for its visibility', () => {
   const UNREADY: ListingFacts = {
     saleState: 'available',
+    isRemoved: false,
     isIdentified: false,
     ships: true,
     hasFrontPhoto: false,
@@ -47,6 +49,14 @@ describe('what an item needs for its visibility', () => {
 
   it.each(['teaser', 'next_show', 'live'] as const)('is a known card or box for %s', (to) => {
     expect(listingDenial({ ...READY, isIdentified: false }, to)).toBe('not_identified');
+  });
+
+  it.each(['teaser', 'next_show', 'live'] as const)('is a yes of an admin for %s', (to) => {
+    const removed = { ...READY, isRemoved: true };
+    expect([listingDenial(removed, to), listingDenial(removed, 'private')]).toEqual([
+      'removed',
+      undefined,
+    ]);
   });
 
   it('is a photo to sell online (LIST-5)', () => {

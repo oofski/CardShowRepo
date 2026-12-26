@@ -1,5 +1,7 @@
 import {
+  bids,
   cards,
+  closeBidsFor,
   type Database,
   items,
   saleStateNow,
@@ -218,12 +220,16 @@ async function forgetUnusedCards(
     .select({ one: sql`1` })
     .from(items)
     .where(eq(items.cardId, cards.id));
+  const isBidOn = tx
+    .select({ one: sql`1` })
+    .from(bids)
+    .where(eq(bids.cardId, cards.id));
   for (const chunk of inChunks(keys)) {
     const isKey = inArray(cards.identityKey, chunk);
     await forgetRows(
       tx,
       cards,
-      and(isKey, eq(cards.source, FROM_SELLER), whose, notExists(isUsed)),
+      and(isKey, eq(cards.source, FROM_SELLER), whose, notExists(isUsed), notExists(isBidOn)),
     );
   }
 }
@@ -237,10 +243,18 @@ async function forgetUnusedBoxes(
     .select({ one: sql`1` })
     .from(items)
     .where(eq(items.sealedProductId, sealedProducts.id));
+  const isBidOn = tx
+    .select({ one: sql`1` })
+    .from(bids)
+    .where(eq(bids.sealedProductId, sealedProducts.id));
   for (const chunk of inChunks(upcs)) {
     const isUpc = inArray(sealedProducts.upc, chunk);
     const isTyped = eq(sealedProducts.source, FROM_SELLER);
-    await forgetRows(tx, sealedProducts, and(isUpc, isTyped, whose, notExists(isUsed)));
+    await forgetRows(
+      tx,
+      sealedProducts,
+      and(isUpc, isTyped, whose, notExists(isUsed), notExists(isBidOn)),
+    );
   }
 }
 
@@ -365,7 +379,7 @@ export const boxProblems = (known: SealedProductRow): Problem[] => [
  */
 export async function correctCard(
   tx: Transaction,
-  sellerId: string,
+  { sellerId, userId }: Author,
   cardId: string,
   card: CleanCard,
 ): Promise<boolean> {
@@ -388,12 +402,19 @@ export async function correctCard(
     .update(cards)
     .set({ ...card, identityKey, makerCode: card.makerCode ?? row.makerCode })
     .where(eq(cards.id, cardId));
+  if (row.sport !== card.sport || !isSameText(describeCard(row), describeCard(card))) {
+    await closeBidsFor(tx, userId, { cardId });
+  }
   return true;
 }
 
+/** Capitals and accents are only spelling. */
+const isSameText = (a: string, b: string) =>
+  a.localeCompare(b, 'en', { sensitivity: 'base' }) === 0;
+
 export async function correctSealedProduct(
   tx: Transaction,
-  sellerId: string,
+  { sellerId, userId }: Author,
   sealedProductId: string,
   product: CleanSealedProduct,
 ): Promise<boolean> {
@@ -406,17 +427,16 @@ export async function correctSealedProduct(
   // A box that stays as it is must not stay locked. Without a barcode the seller gets a new one instead, and
   // publishing that waits for the lock of the catalog. Someone who has it can be waiting for this box.
   await tx.execute(sql`savepoint before_box`);
-  const [row] = await tx
-    .select({ id: sealedProducts.id })
-    .from(sealedProducts)
-    .where(canChange)
-    .for('update');
+  const [row] = await tx.select().from(sealedProducts).where(canChange).for('update');
   const use = eq(items.sealedProductId, sealedProductId);
   if (row === undefined || (await isUsedElsewhere(tx, sellerId, use))) {
     await tx.execute(sql`rollback to savepoint before_box`);
     return false;
   }
   await tx.update(sealedProducts).set(product).where(isThis);
+  if (row.sport !== product.sport || !isSameText(describeBox(row), describeBox(product))) {
+    await closeBidsFor(tx, userId, { sealedProductId });
+  }
   return true;
 }
 

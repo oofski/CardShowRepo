@@ -33,7 +33,7 @@ export interface CardFilter {
 }
 
 /** What a seller typed in shows only while an item with it is published. */
-const isPublic = (db: Reader): SQL | undefined =>
+export const isPublic = (db: Reader): SQL | undefined =>
   and(
     isNull(cards.sellerId),
     or(

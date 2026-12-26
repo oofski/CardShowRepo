@@ -287,7 +287,7 @@ Until the admin page in M6, someone with access to the database reads them (Q45)
 
   ```sql
   with closed as (
-    update app.reports set closed_at = now(), updated_at = now()
+    update app.reports set closed_at = now(), updated_at = now(), decision = 'none'
     where id = '<report id>' and closed_at is null returning id
   )
   insert into app.audit_log (action, entity, entity_id)

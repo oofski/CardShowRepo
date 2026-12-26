@@ -110,7 +110,7 @@ export async function resolveProduct(
     if (found === undefined) refuse([{ path: '/sealedProductId', issue: 'not_found' }]);
   }
   if (card !== undefined) {
-    if (present?.cardId && (await correctCard(tx, sellerId, present.cardId, card))) return present;
+    if (present?.cardId && (await correctCard(tx, author, present.cardId, card))) return present;
     const found = (await findOrCreateCards(tx, [card], author)).get(card.identityKey);
     if (found === undefined) throw new Error('The card was not saved');
     refuse(playerProblems(card, found));
@@ -118,7 +118,7 @@ export async function resolveProduct(
   }
   if (sealedProduct !== undefined) {
     const old = present?.sealedProductId;
-    if (old && (await correctSealedProduct(tx, sellerId, old, sealedProduct))) return present;
+    if (old && (await correctSealedProduct(tx, author, old, sealedProduct))) return present;
     const [found] = await findOrCreateSealedProducts(tx, [sealedProduct], author);
     if (found === undefined) throw new Error('The sealed product was not saved');
     if (compareBoxes(sealedProduct, found) !== 'same') refuse(boxProblems(found));

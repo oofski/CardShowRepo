@@ -81,6 +81,61 @@ export const businessConfigSchema = z.strictObject({
     }),
   /** How many open offers one buyer can have, on all items together. */
   openOffersPerBuyer: z.int().positive(),
+  feed: z.strictObject({
+    /** Of a purchase from an offer, until the buyer says something else. A bid says it itself. */
+    buyersAnonymousAtFirst: z.boolean(),
+  }),
+  comps: z
+    .strictObject({
+      /** How far back sales count. */
+      days: z.int().positive(),
+      /** The typical price is made of the newest sale of so many sellers at most. */
+      newestSellers: z.int().positive(),
+      /** With fewer sellers there is none, because one of them could make it up. */
+      typicalFromSellers: z.int().positive(),
+      /** Other sites that we link to. We take nothing from them (Q14). */
+      sites: z.array(z.enum(['ebay', 'fanatics_collect'])),
+    })
+    .refine((comps) => comps.typicalFromSellers <= comps.newestSellers, {
+      message: 'There would never be a typical price',
+    }),
+  wants: z.strictObject({ perPerson: z.int().positive() }),
+  follows: z.strictObject({ perPerson: z.int().positive() }),
+  notifications: z.strictObject({
+    keepDays: z.int().positive(),
+    /** Older news never goes to a phone. So a new service does not begin with a year of old news. */
+    sendWithinMinutes: minutes,
+    /** Before the same unread news goes to a phone again. */
+    againAfterMinutes: minutes,
+    alertsAgainAfterMinutes: minutes,
+  }),
+  moderation: z.strictObject({
+    openReportsPerPerson: z.int().positive(),
+    noteLength: z.int().positive(),
+    answerLength: z.int().positive(),
+  }),
+  bids: z.strictObject({
+    /** How many open bids one person can have, and how much they promise with all of them together. */
+    openPerBuyer: z.int().positive(),
+    openCentsPerBuyer: z.int().positive(),
+    /** Whether someone may bid on what their own seller account has published. */
+    onOwnListings: z.boolean(),
+    /** So many purchases that came to nothing before they were paid, in so many days, stop new bids. */
+    unpaidLimit: z.int().positive(),
+    unpaidDays: z.int().positive(),
+    /** Of one grade, on the page of a card. */
+    shownPerGrade: z.int().positive(),
+    /**
+     * Everyone sees the bids as they were at the last full step. With live bids someone who watches the page
+     * could tell which ones belong to one person, and so who is behind the anonymous ones.
+     */
+    shownEveryMinutes: minutes,
+    /** Whether one person may have open bids with and without their name at the same time. */
+    mixedNames: z.boolean(),
+    /** So many sales from bids that a seller has ended, in so many days, stop them from accepting bids. */
+    givenUpLimit: z.int().positive(),
+    givenUpDays: z.int().positive(),
+  }),
   /** How old a booth sale can be when a phone sends it. More is probably a wrong year. */
   boothSaleMostDaysAgo: z.int().positive(),
   payments: z.strictObject({
@@ -201,6 +256,34 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     planPastDueMinutes: 14 * 24 * HOUR,
   },
   openOffersPerBuyer: 25,
+  feed: { buyersAnonymousAtFirst: true },
+  comps: {
+    days: 365,
+    newestSellers: 20,
+    typicalFromSellers: 5,
+    sites: ['ebay', 'fanatics_collect'],
+  },
+  wants: { perPerson: 500 },
+  follows: { perPerson: 500 },
+  notifications: {
+    keepDays: 90,
+    sendWithinMinutes: 60,
+    againAfterMinutes: 15,
+    alertsAgainAfterMinutes: 24 * HOUR,
+  },
+  moderation: { openReportsPerPerson: 20, noteLength: 1_000, answerLength: 1_000 },
+  bids: {
+    openPerBuyer: 25,
+    openCentsPerBuyer: 1_000_000,
+    onOwnListings: false,
+    unpaidLimit: 2,
+    unpaidDays: 30,
+    shownPerGrade: 5,
+    shownEveryMinutes: 60,
+    mixedNames: false,
+    givenUpLimit: 2,
+    givenUpDays: 30,
+  },
   boothSaleMostDaysAgo: 400,
   messages: { maxLength: 2_000, reportNoteLength: 1_000 },
   payments: { smallestChargeCents: 50, largestChargeCents: 99_999_999 },

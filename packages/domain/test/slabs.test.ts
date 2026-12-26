@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { cleanGrade, type Grader, GRADERS, GRADES, readSlabCode } from '../src/index.ts';
+import {
+  cleanGrade,
+  compareSlabs,
+  type Grader,
+  GRADERS,
+  GRADES,
+  readSlabCode,
+} from '../src/index.ts';
 
 describe('the code on a slab', () => {
   it.each<[string, Grader | undefined, Grader, string]>([
@@ -109,4 +116,12 @@ describe('a grade', () => {
   it.each(GRADERS)('of %s can be read back as we store it', (grader) => {
     expect(GRADES[grader].map((grade) => cleanGrade(grader, grade))).toEqual(GRADES[grader]);
   });
+});
+
+it('puts copies in order by grader and grade, and those without a slab last', () => {
+  const inOrder = [
+    ...GRADERS.flatMap((grader) => GRADES[grader].map((grade) => ({ grader, grade }))),
+    null,
+  ];
+  expect(inOrder.toReversed().toSorted(compareSlabs)).toEqual(inOrder);
 });

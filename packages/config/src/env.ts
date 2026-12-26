@@ -49,6 +49,11 @@ const envSchema = z.object({
     .url({ protocol: /^https?$/ })
     .regex(/^[^?#]*[^/?#]$/, 'remove the slash or the "?" at the end')
     .optional(),
+  /**
+   * Whether admins need a second factor, such as a code from an app on their phone (Q18). They read private
+   * messages and see who anonymous buyers are. Without this setting it is required when deployed.
+   */
+  ADMIN_SECOND_FACTOR: z.enum(['required', 'off']).optional(),
   API_HOST: z.string().optional(),
   API_PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   /** Checked here because the SDK ignores a DSN it cannot read, and then reports nothing. */
@@ -83,6 +88,7 @@ export interface AppConfig {
   stripe: { secretKey: string | undefined; webhookSecret: string | undefined };
   /** No slash at the end. */
   appUrl: string;
+  adminsNeedSecondFactor: boolean;
   api: { host: string; port: number };
 }
 
@@ -172,6 +178,9 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   } else if (!isLocal && !isRemoteHttps(appUrl)) {
     problems.push('APP_URL: must be the https address of the web app');
   }
+  if (values.APP_ENV === 'production' && values.ADMIN_SECOND_FACTOR === 'off') {
+    problems.push('ADMIN_SECOND_FACTOR: cannot be off in production');
+  }
   if (
     authUrl === undefined ||
     storageUrl === undefined ||
@@ -197,6 +206,8 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     storage: { url: storageUrl, secretKey },
     stripe: { secretKey: values.STRIPE_SECRET_KEY, webhookSecret: values.STRIPE_WEBHOOK_SECRET },
     appUrl,
+    adminsNeedSecondFactor:
+      (values.ADMIN_SECOND_FACTOR ?? (isLocal ? 'off' : 'required')) === 'required',
     api: {
       // A laptop on show Wi-Fi should not serve a development API to the room.
       host: values.API_HOST ?? (isLocal ? '127.0.0.1' : '0.0.0.0'),

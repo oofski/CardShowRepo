@@ -691,6 +691,67 @@ describe('changing an item', () => {
   });
 });
 
+describe('an item that an admin has taken down', () => {
+  it('can be changed, and neither published nor deleted', async () => {
+    const { owner, sellerId } = await addSeller();
+    const [id, other] = [await api.addItem(sellerId), await api.addItem(sellerId)];
+    await api.db.update(items).set({ removedAt: new Date() }).where(eq(items.id, id));
+    for (const visibility of ['teaser', 'next_show', 'live']) {
+      expect((await setAll(owner, [id, other], visibility)).json()).toEqual({
+        done: [other],
+        refused: [{ itemId: id, reason: 'removed' }],
+      });
+      expect(errorOf(await change(owner, id, { version: 1, visibility }))).toEqual([
+        409,
+        'removed',
+      ]);
+    }
+    expect((await change(owner, id, { version: 1, priceCents: 700 })).statusCode).toBe(200);
+    expect(errorOf(await api.call(owner, 'DELETE', `/v1/items/${id}`))).toEqual([409, 'removed']);
+  });
+
+  it('can never be public in the tables', async () => {
+    const { sellerId } = await addSeller();
+    const id = await api.addItem(sellerId, { visibility: 'live' });
+    const remove = api.db.update(items).set({ removedAt: new Date() }).where(eq(items.id, id));
+    await expect(remove).rejects.toMatchObject({
+      cause: { constraint: 'items_removed_check' },
+    });
+  });
+});
+
+it('tells the job for want lists what others can find or buy now, and nothing else', async () => {
+  const { owner, sellerId } = await addSeller();
+  const takeJobs = async () => {
+    const jobs = await api.database.query(
+      `delete from pgboss.job where name = 'listings.changed' returning data`,
+    );
+    return jobs.map((job) => (job['data'] as { itemIds: string[] }).itemIds.toSorted());
+  };
+  await takeJobs(); // of the tests before
+  const [first, second] = [
+    itemOf(await add(owner, { priceCents: 900 })).id,
+    itemOf(await add(owner, { priceCents: 900 })).id,
+  ];
+  const both = [first, second].toSorted();
+  await change(owner, first, { version: 1, priceCents: 800 }); // still private
+  await setAll(owner, [first, second], 'private');
+  expect(await takeJobs()).toEqual([]);
+  await setAll(owner, [first, second], 'next_show');
+  expect(await takeJobs()).toEqual([both]);
+  await setAll(owner, [first, second], 'next_show'); // nothing new
+  await change(owner, first, { version: 3, costCents: 5 }); // only the owner knows it
+  expect(await takeJobs()).toEqual([]);
+  await change(owner, first, { version: 4, priceCents: 700 });
+  expect(await takeJobs()).toEqual([[first]]);
+  // Both have the same text, which this seller alone has typed in. So both are another card now.
+  await change(owner, first, { version: 5, card: { ...TROUT, cardNumber: 'US176' } });
+  expect(await takeJobs()).toEqual([both]);
+  await setAll(owner, [first], 'private');
+  expect(await takeJobs()).toEqual([]);
+  expect(await countPublished(sellerId)).toBe(1);
+});
+
 it('leaves a trace when it is deleted', async () => {
   const { owner, sellerId } = await addSeller();
   const id = await api.addItem(sellerId);

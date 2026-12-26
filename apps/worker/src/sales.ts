@@ -101,8 +101,11 @@ async function advance(tx: Transaction, deps: ClockDependencies, saleId: string)
         );
       return move('delivered');
     case 'delivered':
-      if (!(await isAnyoneSuspended(tx, locked))) return move('inspection_over');
-      // They are locked out and cannot speak for themselves. An admin decides, and nobody is told why.
+      // Whoever is suspended is locked out and cannot speak for themselves. And nobody is paid for a card that we
+      // have taken down, perhaps as a fake. An admin decides, and the two are not told why.
+      if (locked.item.removedAt === null && !(await isAnyoneSuspended(tx, locked))) {
+        return move('inspection_over');
+      }
       await openCheck(tx, saleId);
       return move('dispute_opened', windows.adminReminderMinutes);
     case 'disputed':
@@ -142,8 +145,11 @@ async function advanceDispute(
       return askAdmin(null, dispute.answer);
     case 'return':
     case 'returning': {
-      if (await isAnyoneSuspended(tx, locked)) return askAdmin('locked_out', dispute.answer);
       const isBack = dispute.status === 'returning';
+      const wouldPayForRemoved = !isBack && locked.item.removedAt !== null;
+      if (wouldPayForRemoved || (await isAnyoneSuspended(tx, locked))) {
+        return askAdmin('locked_out', dispute.answer);
+      }
       const decision = isBack ? 'refunded' : 'not_returned';
       const end = { status: 'closed', decision, closedAt: new Date() } as const;
       await changeDispute(tx, dispute, end);
