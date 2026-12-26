@@ -222,20 +222,17 @@ describe('isDatabaseBusy', () => {
 
   it('knows two transactions that wait for each other', async () => {
     await database.query(`insert into notes values ('a'), ('b')`);
-    const isLocked = Promise.withResolvers<void>();
     const lock = (body: string) => sql`select from notes where body = ${body} for update`;
-    const both = [
-      withTransaction(pool, async (tx) => {
-        await tx.execute(lock('a'));
-        await isLocked.promise;
-        await tx.execute(lock('b'));
-      }),
-      withTransaction(pool, async (tx) => {
-        await tx.execute(lock('b'));
-        isLocked.resolve();
-        await tx.execute(lock('a'));
-      }),
-    ];
+    const hasFirst = { a: Promise.withResolvers<void>(), b: Promise.withResolvers<void>() };
+    const both = (['a', 'b'] as const).map((mine) => {
+      const other = mine === 'a' ? 'b' : 'a';
+      return withTransaction(pool, async (tx) => {
+        await tx.execute(lock(mine));
+        hasFirst[mine].resolve();
+        await hasFirst[other].promise;
+        await tx.execute(lock(other));
+      });
+    });
     const failures = (await Promise.allSettled(both)).filter(({ status }) => status === 'rejected');
     expect(failures).toMatchObject([{ reason: { cause: { code: '40P01' } } }]);
     expect(failures.map((one) => 'reason' in one && isDatabaseBusy(one.reason))).toEqual([true]);
