@@ -1,0 +1,42 @@
+# What the job "secrets" looks for in the whole history (.github/workflows/security.yml).
+[extend]
+useDefault = true
+
+# The default rules do not know these, and the app has all of them.
+[[rules]]
+id = "supabase-secret-key"
+description = "Opens every table and every file of the project"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{20,}'''
+keywords = ["sb_secret_"]
+
+[[rules]]
+id = "supabase-access-token"
+description = "A personal token of Supabase, which can change the whole project"
+regex = '''\bsbp_[a-f0-9]{40}\b'''
+keywords = ["sbp_"]
+
+[[rules]]
+id = "stripe-webhook-secret"
+description = "With it anyone can send events as Stripe"
+regex = '''\bwhsec_[A-Za-z0-9+/=]{24,}'''
+keywords = ["whsec_"]
+
+[[rules]]
+id = "database-address"
+description = "A password for a database that is not on this machine"
+regex = '''\bpostgres(?:ql)?://[^\s:@/'"`]+:([^\s@'"`]{8,})@(?:[\w-]+\.)+[a-z]{2,}'''
+keywords = ["postgres"]
+
+# Not secrets. Each exception is as narrow as it can be: another secret in the same file is still found.
+[[allowlists]]
+description = "The key of the servers in compose.yaml. It names itself, and only opens a developer's own machine"
+targetRules = ["jwt"]
+regexes = ['''^eyJhbGciOiJFUzI1NiIsImtpZCI6ImxvY2FsLWRldmVsb3BtZW50LW9ubHkifQ\.''']
+
+[[allowlists]]
+description = "Examples from Stripe's documentation, and names of made-up listings"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^packages/providers/test/stripe-fixtures\.json$''',
+  '''^packages/domain/test/search-listings\.json$''',
+]

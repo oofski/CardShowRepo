@@ -1,0 +1,76 @@
+# The settings of a hosted Supabase project, for "npm run supabase:diff" and "npm run supabase:push" (docs/RUNBOOK.md).
+# What is not in here stays as it is there. The servers of a developer's machine are in compose.yaml and never read it.
+project_id = "card-show-marketplace"
+
+[api]
+enabled = false # nobody but our own API reads the tables (decision D3)
+
+[auth]
+site_url = "env(APP_URL)"
+additional_redirect_urls = []
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+enable_anonymous_sign_ins = false
+enable_manual_linking = false
+minimum_password_length = 10
+
+# A full hall has one address, and the defaults would lock it out. Those for an address hold for 5 minutes. A wrong
+# password counts as a refresh. Texts and mails are for the whole project and an hour.
+[auth.rate_limit]
+token_refresh = 1800
+sign_in_sign_ups = 200
+token_verifications = 300
+sms_sent = 300
+email_sent = 300
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+double_confirm_changes = true
+# Otherwise whoever has a stolen token sets a new password, and stays.
+secure_password_change = true
+require_current_password = true
+otp_length = 6
+otp_expiry = 3600
+
+[auth.sms]
+enabled = true
+enable_confirmations = true
+
+[auth.mfa]
+max_enrolled_factors = 2
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.mfa.phone]
+enroll_enabled = false
+verify_enabled = false
+
+[auth.oauth_server]
+enabled = false
+
+# So that the owner of an account hears of what a thief does with it.
+[auth.email.notification.password_changed]
+enabled = true
+
+[auth.email.notification.email_changed]
+enabled = true
+
+[auth.email.notification.phone_changed]
+enabled = true
+
+[auth.email.notification.mfa_factor_enrolled]
+enabled = true
+
+[auth.email.notification.mfa_factor_unenrolled]
+enabled = true
+
+[storage]
+file_size_limit = 1800000 # photos.uploadBytes in packages/config/src/business.ts
+
+[db.ssl_enforcement]
+enabled = true

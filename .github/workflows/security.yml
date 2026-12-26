@@ -1,0 +1,52 @@
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # A hole in a package becomes known without a change of ours.
+  schedule:
+    - cron: '41 9 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm audit --package-lock-only --omit=dev --audit-level=moderate
+      - run: npm audit --package-lock-only --audit-level=high
+      - run: npm ci
+      - run: npm audit signatures # each package is the one that was published
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the whole history: a secret in an old version is as good as one in the last
+      - env:
+          VERSION: 8.30.1
+          CHECKSUM: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          file="gitleaks_${VERSION}_linux_x64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/$file"
+          echo "$CHECKSUM  $file" | sha256sum --check
+          tar -xzf "$file" gitleaks
+      # Also what only a merge brings, which it leaves out by itself. Exceptions stand in .gitleaks.toml, and a comment
+      # in the code is none.
+      - run: >-
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --no-banner --verbose --ignore-gitleaks-allow
+          --log-opts="--full-history --all --diff-filter=tuxdb --diff-merges=first-parent" .

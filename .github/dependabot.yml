@@ -1,0 +1,23 @@
+version: 2
+# Security updates come at once. The others wait, because most hijacked versions are found within days: npm ci does not
+# look at min-release-age in .npmrc.
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: '06:23', timezone: America/New_York }
+    cooldown: { default-days: 7, semver-major-days: 30 }
+    open-pull-requests-limit: 5
+    groups:
+      small: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: docker
+    directories: [/, /backup]
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
