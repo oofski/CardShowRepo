@@ -464,6 +464,23 @@ describe('two cards with one number, because a list has taken it', () => {
   );
 });
 
+it('a card gets its number back from a list that was wrong, and whoever looks for it hears of the next one', async () => {
+  const { card, cardId, listedId, fans } = await standAside('Mike Trout', 'Aaron Judge');
+  await correct(listedId, newCard({ player: 'Aaron Judge' }));
+  await correct(cardId, card);
+  const late = await api.addPerson();
+  expect(await want(late, { card })).toMatchObject({ cardId, offered: { count: 1 } });
+  // What this one offers already was in the answer to two of them.
+  expect(await newsOfAll([...fans, late])).toEqual(['want_offered 1', null, null]);
+  const next = await publish(await addShop(), card);
+  expect(next.cardId).toBe(cardId);
+  expect(await newsOfAll([...fans, late])).toEqual([
+    'want_offered 2',
+    'want_offered 1',
+    'want_offered 1',
+  ]);
+});
+
 describe.each(HOW)('a gold parallel next to the card of a list, that an admin %s', (how) => {
   /** There is a base card too. */
   async function turnGold(cardId: string, card: CardIdentity) {

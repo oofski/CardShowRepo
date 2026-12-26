@@ -116,6 +116,14 @@ const freedBy = async (cardId: string) =>
   ((await auditOf(cardId)).at(-1)?.after?.['freedNamesOf'] as string[] | undefined)?.toSorted();
 const joinOf = async (cardId: string) =>
   (await api.db.select().from(cardJoins).where(eq(cardJoins.id, cardId)))[0];
+/** What a person with access to the database does. */
+async function takeBack(cardId: string) {
+  const runbook = await readFile(new URL('../../../docs/RUNBOOK.md', import.meta.url), 'utf8');
+  const undo = [...runbook.matchAll(/```sql\n(.*?)```/gs)]
+    .map(([, block = '']) => block)
+    .find((block) => block.includes('card.join_undone'));
+  await api.database.query((undo ?? '').replaceAll('<old card id>', cardId));
+}
 const jobsOf = async (name: string) =>
   (
     await api.database.query('select data from pgboss.job where name = $1 order by created_on', [
@@ -373,6 +381,36 @@ describe('correcting a card', () => {
     expect(codeOf(await correct(namedIn(refused) ?? '', listed))).toBe('200');
     expect(codeOf(await correct(cardId, { ...right, oldNameExists: undefined }))).toBe('200');
     expect(await wantOf(wantId)).toMatchObject({ card: right, productKey: cardIdentityKey(card) });
+  });
+});
+
+describe('a card next to one of a list that had the wrong number', () => {
+  it('gets the number when it is confirmed after the one of the list has left it', async () => {
+    const seller = await addSeller();
+    const card = nextCard();
+    const { cardId } = await typeCard(seller, card);
+    const csv = `Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2001,${card.setName},1,Annika Sorenstam`;
+    await api.call(admin, 'POST', '/v1/admin/cards/import?source=List', csv);
+    const keyOf = async () =>
+      (await api.db.select().from(cards).where(eq(cards.id, cardId)))[0]?.identityKey;
+    const [key, asideKey] = [cardIdentityKey(card), `${cardIdentityKey(card)}|${cardId}`];
+    const [listed] = await api.db.select().from(cards).where(eq(cards.identityKey, key));
+    const right = nextCard({ player: 'Annika Sorenstam' });
+    const other = await typeCard(seller, right);
+
+    expect(codeOf(await correct(cardId, card))).toBe('200');
+    expect(await keyOf()).toBe(asideKey);
+    // As long as the number leads to the other card, it belongs to that one.
+    expect(codeOf(await join(listed?.id ?? '', other.cardId))).toBe('200');
+    expect(codeOf(await correct(cardId, { ...card, isRookie: true }))).toBe('200');
+    expect(await keyOf()).toBe(asideKey);
+
+    expect(
+      codeOf(await correct(other.cardId, { ...right, parallel: 'Gold', oldNameExists: true })),
+    ).toBe('200');
+    expect(codeOf(await correct(cardId, { ...card, isRookie: true }))).toBe('200');
+    expect(await keyOf()).toBe(key);
+    expect((await typeCard(seller, card, false)).cardId).toBe(cardId);
   });
 });
 
@@ -692,11 +730,7 @@ describe('joining two cards', () => {
     const [before] = await api.db.select().from(cards).where(eq(cards.id, one.cardId));
     await join(one.cardId, two.cardId, isFree);
     const later = isFree ? two : await typeCard(seller, old);
-    const runbook = await readFile(new URL('../../../docs/RUNBOOK.md', import.meta.url), 'utf8');
-    const undo = [...runbook.matchAll(/```sql\n(.*?)```/gs)]
-      .map(([, block = '']) => block)
-      .find((block) => block.includes('card.join_undone'));
-    await api.database.query((undo ?? '').replaceAll('<old card id>', one.cardId));
+    await takeBack(one.cardId);
     const [after] = await api.db.select().from(cards).where(eq(cards.id, one.cardId));
     const at = { createdAt: expect.any(Date) as Date, updatedAt: expect.any(Date) as Date };
     expect(after).toEqual({ ...before, ...at, source: 'admin' });
@@ -708,6 +742,50 @@ describe('joining two cards', () => {
     expect((await get(two.cardId)).joined).toEqual([]);
     expect((await typeCard(seller, old, false)).cardId).toBe(one.cardId);
     expect(await findWrongListings(api.database)).toEqual([]);
+  });
+
+  it.each([false, true])('can be taken back one by one, the last one first: %s', async (isFree) => {
+    const seller = await addSeller();
+    const [x, y, z, w] = [
+      await typeCard(seller, nextCard()),
+      await typeCard(seller, nextCard()),
+      await typeCard(seller, nextCard()),
+      await typeCard(seller, nextCard()),
+    ];
+    const chain = [x, y, z, w];
+    await join(x.cardId, y.cardId, isFree);
+    await join(y.cardId, z.cardId, isFree);
+    await join(z.cardId, w.cardId, isFree);
+    const where = async () => ({
+      links: await Promise.all(chain.map(({ cardId }) => publicCard(cardId))),
+      items: await Promise.all(chain.map(({ itemId }) => cardOf(itemId))),
+    });
+    for (const [last, expected] of [
+      [z, [z, z, z, w]],
+      [y, [y, y, z, w]],
+      [x, [x, y, z, w]],
+    ] as const) {
+      await takeBack(last.cardId);
+      const ids = expected.map(({ cardId }) => cardId);
+      expect(await where()).toEqual({ links: ids, items: ids });
+    }
+  });
+
+  it('gets its name back also when that leads to a third card by then', async () => {
+    const seller = await addSeller();
+    const old = nextCard({ parallel: 'Gold' });
+    const [one, two, three] = [
+      await typeCard(seller, old),
+      await typeCard(seller, nextCard()),
+      await typeCard(seller, nextCard()),
+    ];
+    await join(one.cardId, two.cardId, true);
+    const base = await typeCard(seller, old);
+    await join(base.cardId, three.cardId);
+    await takeBack(one.cardId);
+    expect((await typeCard(seller, old, false)).cardId).toBe(one.cardId);
+    expect(await publicCard(base.cardId)).toBe(three.cardId);
+    expect(codeOf(await join(one.cardId, two.cardId))).toBe('200');
   });
 
   it('gives a list its card back, because the list knows better', async () => {

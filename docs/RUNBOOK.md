@@ -226,7 +226,7 @@ The error reports with the type `BankCaseAlarm` need a person. Their code says w
 
 An admin sends a CSV file to `POST /v1/admin/cards/import?source=<name of the list>`. Try it with `dryRun=true` first. Only use a list that we have the right to use.
 
-The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog, and whoever looked for the typed one still does. Look at `joined` too: rows that became one card with several players.
+The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog, and whoever looked for the typed one still does. The list has the number. When the list was wrong, correct its card first and then confirm the typed one (`PATCH` with the card as it is), so that it gets the number back. Before that nobody finds the typed one by its name. Look at `joined` too: rows that became one card with several players.
 
 The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such as "Auto" and "RC" work too. The list wins: it also changes cards that are in the catalog already, from a seller or from an older list (`confirmed` and `updated`). An empty cell changes nothing. So a list can be sent again after someone has added these columns.
 
@@ -239,7 +239,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 - **A card with a mistake:** `GET /v1/admin/cards?state=typed` lists what sellers typed in and nobody has checked. `PATCH /v1/admin/cards/<id>` with the whole card corrects it, or confirms it when nothing is wrong. All open offers and bids for it are closed, for good, unless only capitals or accents change. When it gets another name, say with `oldNameExists` whether there is a card with the old name too. Often there is: a seller has the gold parallel and typed the name of the base card. With `true`, everyone who looks for the old name still does. With `false`, their wants go along, and nobody can bring them back. When you do not know, say `true`.
 - **Two cards that are the same:** `409 same_card` names the other one, and `GET /v1/admin/cards/<id>` shows similar ones. `POST /v1/admin/cards/<wrong one>/join` with `{"intoCardId": "<right one>", "oldNameExists": false}`. Items, bids and wants go over, and the open bids of the wrong one end. Its old link gives the right one, and so does its old name when someone adds an item or a want. When the two have another player, that person is asked first. The search only knows the right name. If there is a card with the old name too, say `"oldNameExists": true`. Then only the items, the bids and the old link go over. The old name is free again for the card that really has it, and wants stay. When both cards have the same number and differ in the player at most, it is one card, and the answer does not matter.
-- **Take a join back.** Only by hand, and best soon: items that were added since stay with the other card, and so do wants and old bids. Closed bids and offers do not come back. Cards that were joined to this one before come back to it too. If it stops with `cards_one_for_everyone`, somebody has listed a card with the old name since. Then the join stays.
+- **Take a join back.** Only by hand, and best soon: items that were added since stay with the other card, and so do wants and old bids. Closed bids and offers do not come back. Cards that were joined to this one before come back to it too. If it stops with `cards_one_for_everyone`, somebody has listed a card with the old name since. Then the join stays. When a list had taken the number of this card, whoever looked for it has to add it again from its page.
 
   ```sql
   begin;
@@ -252,6 +252,8 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
     where j.id = '<old card id>' and l.action = 'card.joined'
     order by l.created_at desc limit 1;
   delete from app.card_joins where id in (select id from undone);
+  update app.card_joins j set identity_key = j.identity_key || '|' || j.id from undone
+  where j.identity_key = undone.card ->> 'identityKey';
   insert into app.cards (id, identity_key, sport, brand, year, set_name, insert_name, card_number, variation,
     parallel, player, maker_code, is_autograph, is_rookie, search_words, extra_words, source, created_by)
   select id, card ->> 'identityKey', card ->> 'sport', card ->> 'brand', card ->> 'year', card ->> 'setName',
@@ -261,9 +263,14 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
     case card ->> 'source' when 'seller' then 'admin' else card ->> 'source' end, (card ->> 'createdBy')::uuid
   from undone;
   update app.card_joins j set into_card_id = undone.id from undone
-  where j.into_card_id = undone.into_card_id and undone.id::text = (select l.after ->> 'intoCardId'
-    from app.audit_log l where l.entity = 'card' and l.entity_id = j.id and l.action = 'card.joined'
-    order by l.created_at desc limit 1);
+  where j.into_card_id = undone.into_card_id and j.id in (
+    with recursive last_join as (
+      select distinct on (entity_id) entity_id as id, after ->> 'intoCardId' as into_id
+      from app.audit_log where entity = 'card' and action = 'card.joined' order by entity_id, created_at desc
+    ), back as (
+      select id from last_join where into_id = '<old card id>'
+      union select l.id from last_join l join back on l.into_id = back.id::text
+    ) select id from back);
   update app.card_joins j set identity_key = left(j.identity_key, -37) from undone
   where undone.freed ? j.id::text and j.identity_key like '%|' || j.id
     and not exists (select from app.cards c where c.seller_id is null and c.identity_key = left(j.identity_key, -37))

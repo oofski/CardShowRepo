@@ -157,7 +157,7 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M6 | Nothing tells people what has happened | `notifications` |
 | M6 | An admin takes something down, and the person must be able to answer | `notices`, `removed_at` on `items`, and `decision`, `decided_by` and `notice_id` on `reports` |
 | M6 | A follow that goes with its item tells that the item was deleted (D33) | No foreign key on `follows.item_id`, and `item_seller_id` on `follows` for the rule about blocks |
-| M6 | Two cards in the catalog can be the same | `card_joins`, so that old links and names still find the card |
+| M6 | Two cards in the catalog can be the same | `card_joins`, so that old links still find the card, and old names when they were a mistake |
 
 ## Decisions
 
@@ -239,7 +239,7 @@ CAT-3 names brand, year, set, number, variation and parallel. 2026 Topps #AK-1 i
 - What no item uses any more is forgotten, so a mistake does not keep a number taken. A large import that meets such cards of the catalog holds up publishing for about a second.
 - A known limit: once a typed card or box was published, anyone who types its number with another player or name can notice that someone still has it, also in a private inventory. Not who. When an admin corrects such a card, whoever looks for it can notice the same.
 - A seller can correct what they typed in, until someone else uses it. After that an admin can correct a card (D34), and a person with access to the database a box.
-- A checklist that an admin imports always gets the number. A card that a seller had typed in with another player stays next to it, because maybe the number was wrong and not the name.
+- A checklist that an admin imports always gets the number. A card that a seller had typed in with another player stays next to it, because maybe the number was wrong and not the name. When the list was wrong, an admin corrects its card and then confirms the typed one, which gets the number back. **Known limit:** until then nobody finds the typed one by its name, and the next person who types it is asked about the other player, or gets a second card once the number is free.
 
 ### D15. Rules for items (2026-12-25)
 

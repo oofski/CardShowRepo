@@ -232,7 +232,10 @@ export async function correctAdminCard(
     const isOldNameFree = isRenamed && oldNameExists === true;
     // A list can have taken the number for another player. Then this one stands next to it (see importCards).
     const asideKey = `${card.identityKey}|${cardId}`;
-    const isAside = present.identityKey === asideKey && isSamePlayer(present, card);
+    const isAside =
+      present.identityKey === asideKey &&
+      isSamePlayer(present, card) &&
+      (await isKeyTaken(tx, cardId, card.identityKey));
     const identityKey = isAside ? asideKey : card.identityKey;
     const freedNamesOf = await freeKey(tx, cardId, identityKey);
     if (isOldNameFree) freedNamesOf.push(...(await freeNames(tx, isNameOf(present))));
@@ -313,6 +316,13 @@ async function freeNames(tx: Transaction, which: SQL | undefined): Promise<strin
     .where(and(which, sql`${cardJoins.identityKey} not like '%' || ${end}`))
     .returning({ id: cardJoins.id });
   return freed.map(({ id }) => id);
+}
+
+/** By another card of the catalog, or by a name that leads to one. */
+async function isKeyTaken(tx: Transaction, cardId: string, identityKey: string): Promise<boolean> {
+  const isKey = and(eq(cards.identityKey, identityKey), isShared, ne(cards.id, cardId));
+  const isJoin = and(eq(cardJoins.identityKey, identityKey), ne(cardJoins.intoCardId, cardId));
+  return (await tx.$count(cards, isKey)) + (await tx.$count(cardJoins, isJoin)) > 0;
 }
 
 /** @returns whether the first card is gone already because it was joined to the other one. */

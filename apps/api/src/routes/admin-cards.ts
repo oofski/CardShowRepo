@@ -84,7 +84,7 @@ export const adminCardRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSende
         summary: 'Correct a card, or confirm it',
         description:
           'Send the whole card: what you leave out is empty or not known from then on. The same card as it is only ' +
-          'says that it was checked. When the text changes by more than capitals and accents, the open offers ' +
+          'says that it was checked, and gives it its number back when the card of a list has left that. When the text changes by more than capitals and accents, the open offers ' +
           'and bids for it are closed. When it becomes another card, send oldNameExists. Without it the answer is a ' +
           '400 for /oldNameExists required, and nothing has changed: ask, and send it again. Whoever has the card ' +
           'on their want list has it there under its new name, unless there is a card with the old name too. ' +
