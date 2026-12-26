@@ -13,7 +13,7 @@ import {
   sealedProductSchema,
 } from '../fields.ts';
 import { findListings, LISTING_SORTS, rememberKnownWords } from '../listing-search.ts';
-import { loadListing, loadListings } from '../listings.ts';
+import { loadListing, loadTiles } from '../listings.ts';
 import { loadPublicPhotos } from '../photos.ts';
 import { ratingSummarySchema } from '../ratings.ts';
 import { slabQuerySchema } from '../slabs.ts';
@@ -94,8 +94,8 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
 ) => {
   const db = createDatabase(pool);
   const knownWords = rememberKnownWords(db);
-  const loadPhotos = (req: FastifyRequest, wanted: Parameters<typeof loadPublicPhotos>[2]) =>
-    loadPublicPhotos(db, storage, wanted, (error) => reportError(error, { requestId: req.id }));
+  const reportFor = (req: FastifyRequest) => (error: unknown) =>
+    reportError(error, { requestId: req.id });
 
   // A copy must not show an item that was taken down, or announce a show that is over.
   app.addHook('onRequest', async (_req, reply) => {
@@ -112,8 +112,10 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
           'The filters narrow each other. A filter for the price leaves out what has none. When nothing ' +
           'fits because of a typing mistake, this answers for the corrected words, and corrections says ' +
           'so. With cardId or sealedProductId it has the copies behind the numbers of GET ' +
-          '/cards/{id}/market and GET /boxes/{id}/market. grader, grade and raw need a cardId. For the ' +
-          'next page, send the same request with "next" as "after".',
+          '/cards/{id}/market and GET /boxes/{id}/market. The cardId of an old link can be that of a card ' +
+          'that was joined to another one. It finds the copies of the other card, and each has the id of ' +
+          'that one: use it from there on. grader, grade and raw need a cardId. For the next page, send ' +
+          'the same request with "next" as "after".',
         tags,
         querystring: z.strictObject({
           q: z.string().max(200).optional().describe('ohtani chrome refractor psa 10'),
@@ -159,13 +161,7 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
     },
     async (req) => {
       const { itemIds, ...found } = await findListings(db, knownWords, req.query);
-      const tiles = await loadListings(db, itemIds);
-      const shown = tiles.map((tile) => tile.id);
-      const fronts = await loadPhotos(req, { itemIds: shown, kinds: ['front'] });
-      const listings = tiles.map((tile) => ({
-        ...tile,
-        photo: fronts.find((photo) => photo.itemId === tile.id) ?? null,
-      }));
+      const listings = await loadTiles({ db, storage, onUnavailable: reportFor(req) }, itemIds);
       return { ...found, listings };
     },
   );
@@ -188,7 +184,8 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
     },
     async (req) => {
       const listing = await loadListing(db, req.params.itemId);
-      const photos = await loadPhotos(req, { itemIds: [listing.id] });
+      const wanted = { itemIds: [listing.id] };
+      const photos = await loadPublicPhotos(db, storage, wanted, reportFor(req));
       return { ...listing, photo: photos.find(({ kind }) => kind === 'front') ?? null, photos };
     },
   );

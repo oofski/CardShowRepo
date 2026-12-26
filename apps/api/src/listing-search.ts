@@ -1,5 +1,5 @@
 import { businessConfig } from '@app/config';
-import { type Database, items, publicBooths, sellerAccounts, users } from '@app/db';
+import { cards, type Database, items, publicBooths, sellerAccounts, users } from '@app/db';
 import {
   type CardIdentity,
   correctSearch,
@@ -10,6 +10,7 @@ import {
 } from '@app/domain';
 import { and, type Column, eq, type SQL, sql } from 'drizzle-orm';
 
+import { isCard } from './catalog.ts';
 import { badQuery, HttpError } from './errors.ts';
 import { isAtBooth, listing, SHIPS_FROM_LEVEL } from './listings.ts';
 import { hasSlab, readSlabQuery, type SlabQuery } from './slabs.ts';
@@ -168,14 +169,19 @@ function conditionsOf(filter: ListingFilter, search: Search, places: Places): SQ
   );
 }
 
-/** The copies of one card or box. Not by their words, because those of a 9 are also in a 9 OC. */
+/**
+ * The copies of one card or box, also with the id of a card that was joined to this one. Not by their words, because
+ * those of a 9 are also in a 9 OC.
+ */
 function readProduct(filter: ListingFilter): SQL | undefined {
   const { cardId, sealedProductId } = filter;
   const slab = readSlabQuery(filter);
   if (slab !== undefined && cardId === undefined) throw badQuery('/cardId', 'required');
   if (cardId === undefined && sealedProductId === undefined) return undefined;
   const isIt = and(
-    cardId === undefined ? undefined : eq(items.cardId, cardId),
+    cardId === undefined
+      ? undefined
+      : sql`${items.cardId} = (select ${cards.id} from ${cards} where ${isCard(cardId)})`,
     sealedProductId === undefined ? undefined : eq(items.sealedProductId, sealedProductId),
     hasSlab(items, slab),
   );

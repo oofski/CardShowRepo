@@ -5361,7 +5361,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "Half of the prices are between low and high. null = too few sellers. Then show the single sales of GET /cards/{id}/comps"
+                      "description": "Half of the prices are between low and high. null = too few sellers. Then show the single sales of GET /cards/{id}/comps. A box has none: show lastCents, lastSoldOn and count"
                     }
                   },
                   "required": [
@@ -10602,7 +10602,7 @@
         "tags": [
           "Listings"
         ],
-        "description": "The filters narrow each other. A filter for the price leaves out what has none. When nothing fits because of a typing mistake, this answers for the corrected words, and corrections says so. With cardId or sealedProductId it has the copies behind the numbers of GET /cards/{id}/market and GET /boxes/{id}/market. grader, grade and raw need a cardId. For the next page, send the same request with \"next\" as \"after\".",
+        "description": "The filters narrow each other. A filter for the price leaves out what has none. When nothing fits because of a typing mistake, this answers for the corrected words, and corrections says so. With cardId or sealedProductId it has the copies behind the numbers of GET /cards/{id}/market and GET /boxes/{id}/market. The cardId of an old link can be that of a card that was joined to another one. It finds the copies of the other card, and each has the id of that one: use it from there on. grader, grade and raw need a cardId. For the next page, send the same request with \"next\" as \"after\".",
         "parameters": [
           {
             "schema": {
@@ -17728,7 +17728,7 @@
         "tags": [
           "Market"
         ],
-        "description": "By grade. A grade is only there when it has a listing, a bid or a sale, so the list can be empty. The copies for sale are in GET /listings with the same cardId and grade. Only sales that were made online and are over count, and none that was refunded.",
+        "description": "By grade. A grade is only there when it has a listing, a bid or a sale, so the list can be empty. The copies for sale are in GET /listings with the same cardId and grade. Only sales that were made online and are over count, and none that was refunded. The id of an old link can be that of a card that was joined to another one. The answer is then about the other card: use the id in \"card\" from there on, also in the address of your page.",
         "parameters": [
           {
             "schema": {
@@ -17791,7 +17791,7 @@
         "tags": [
           "Market"
         ],
-        "description": "The same as for a card, with one group at most. The boxes for sale are in GET /listings with the same id as sealedProductId.",
+        "description": "The same as for a card, with one group at most and no comps. The boxes for sale are in GET /listings with the same id as sealedProductId.",
         "parameters": [
           {
             "schema": {
@@ -17854,7 +17854,7 @@
         "tags": [
           "Market"
         ],
-        "description": "Our own sales, the newest first, and links to other sites. We take nothing from those sites. Open a link in a new tab with rel=\"noopener noreferrer\". Write \"Look up sold prices\" as the link and the name of the site next to it, because eBay does not allow its name as the link. People may have to sign in there. grader and grade, or raw, choose one grade. For the next page, send the same request with \"next\" as \"after\". When that sale is not public any more, the page is empty: start again.",
+        "description": "Our own sales, the newest first, and links to other sites. We take nothing from those sites. Open a link in a new tab with rel=\"noopener noreferrer\". Write \"Look up sold prices\" as the link and the name of the site next to it, because eBay does not allow its name as the link. People may have to sign in there. grader and grade, or raw, choose one grade. For the next page, send the same request with \"next\" as \"after\". When that sale is not public any more, the page is empty: start again. The id of an old link can be that of a card that was joined to another one. The answer is then about the other card: use the id in \"card\" from there on, also in the address of your page.",
         "parameters": [
           {
             "schema": {

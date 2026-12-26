@@ -12,9 +12,12 @@ import {
   withTransaction,
 } from '@app/db';
 import { DEAL_STATES, PAYMENT_STATES, type SaleChange } from '@app/domain';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, inject, it } from 'vitest';
 
+import type { OfferView } from '../src/deal-views.ts';
+import { loadFeed } from '../src/feed.ts';
+import { bidTools } from './bids-scene.ts';
 import { AT_BOOTH, DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
@@ -65,25 +68,31 @@ async function placesOf(cardId: string): Promise<string[]> {
 }
 const EVERYWHERE = ['market', 'comps', 'feed'];
 
-it('has a sale from its completion on, and not after its money went back', async () => {
-  const { itemId, cardId } = await addItem();
-  const { saleId } = await api.addOnlineSale(itemId, { state: 'reserved' });
-  // What the provider calls the payment. Without it nobody can have paid.
-  await api.db.update(moneyMoves).set({ providerRef: 'pi_1' }).where(eq(moneyMoves.saleId, saleId));
-  const move = (change: SaleChange) =>
-    withTransaction(pool, async (tx) => {
+async function move(saleId: string, ...changes: SaleChange[]) {
+  for (const change of changes) {
+    await withTransaction(pool, async (tx) => {
       const locked = await lockSale(tx, saleId);
       if (locked === undefined) throw new Error('No sale');
       const moved = await moveSale(tx, jobs, { ...locked, change, actorId: null });
       expect(moved).toBeDefined();
     });
+  }
+}
+/** What the provider calls the payment. Without it nobody can have paid. */
+const addPayment = (saleId: string) =>
+  api.db.update(moneyMoves).set({ providerRef: 'pi_1' }).where(eq(moneyMoves.saleId, saleId));
+
+it('has a sale from its completion on, and not after its money went back', async () => {
+  const { itemId, cardId } = await addItem();
+  const { saleId } = await api.addOnlineSale(itemId, { state: 'reserved' });
+  await addPayment(saleId);
   for (const change of ['paid', 'shipped', 'delivered'] as const) {
-    await move(change);
+    await move(saleId, change);
     expect(await placesOf(cardId)).toEqual([]);
   }
-  await move('inspection_over');
+  await move(saleId, 'inspection_over');
   expect(await placesOf(cardId)).toEqual(EVERYWHERE);
-  await move('money_went_back');
+  await move(saleId, 'money_went_back');
   expect(await placesOf(cardId)).toEqual([]);
 });
 
@@ -104,6 +113,70 @@ it('has no sale of an item that was taken down, or of a seller who is suspended'
   await setSeller('active');
   expect(await placesOf(cardId)).toEqual(EVERYWHERE);
 });
+
+type Product = { id: string } | null;
+const TYPED = { sport: 'golf', brand: 'Upper Deck', year: '2001' };
+it.each([
+  {
+    kind: 'card',
+    product: { card: { ...TYPED, setName: 'Retro', player: 'Zebedee One' } },
+    pages: ['/feed', '/cards/ID/market', '/cards/ID/comps', '/cards/ID', '/cards?q=zebedee'],
+    missing: [0, 404, 404, 404, 0],
+    unsold: [0, 0, 0, 200, 1],
+    sold: [1, 1, 1, 200, 1],
+  },
+  {
+    kind: 'box',
+    product: { sealedProduct: { ...TYPED, name: 'Retro', boxType: 'blaster' } },
+    pages: ['/feed', '/boxes/ID/market'],
+    missing: [0, 404],
+    unsold: [0, 0],
+    sold: [1, 1],
+  },
+])(
+  'agrees with every page about a typed-in $kind that an admin takes down and puts back',
+  async ({ product, pages, missing, unsold, sold }) => {
+    const [admin, owner] = [await api.addPerson({}, { isAdmin: true }), await api.addPerson()];
+    await api.addSeller(owner);
+    const added = await api.call(owner, 'POST', '/v1/items', { ...product, ships: false });
+    const item = added.json<{ id: string; card?: Product; sealedProduct?: Product }>();
+    const id = (item.card ?? item.sealedProduct)?.id ?? '';
+    /** How many sales or cards each page has. Without any list, its status. */
+    const look = () =>
+      Promise.all(
+        pages.map(async (page) => {
+          const response = await api.call(undefined, 'GET', `/v1${page.replace('ID', id)}`);
+          const answer = response.json<{
+            grades?: { sales: { count: number } }[];
+            sales?: unknown[];
+            cards?: unknown[];
+          }>();
+          const count = answer.grades?.reduce((sum, grade) => sum + grade.sales.count, 0);
+          return count ?? (answer.sales ?? answer.cards)?.length ?? response.statusCode;
+        }),
+      );
+
+    expect(await look()).toEqual(missing);
+    const live = { itemIds: [item.id], visibility: 'live' };
+    await api.call(owner, 'POST', '/v1/items/bulk', live);
+    expect(await look()).toEqual(unsold);
+    const { saleId } = await api.addPublicSale(item.id);
+    expect(await look()).toEqual(sold);
+
+    const removal = `/v1/admin/items/${item.id}/removal`;
+    const words = { reason: 'fake', note: 'The label is wrong' };
+    expect((await api.call(admin, 'POST', removal, words)).statusCode).toBe(201);
+    expect(await look()).toEqual(missing);
+    // It is private from then on, and nobody can publish it because it is sold.
+    const back = await api.call(admin, 'DELETE', removal, { note: 'It is fine' });
+    expect(back.json()).toMatchObject({ visibility: 'private', saleState: 'completed' });
+    expect(await look()).toEqual(sold);
+
+    await addPayment(saleId);
+    await move(saleId, 'money_went_back');
+    expect(await look()).toEqual(missing);
+  },
+);
 
 it('has no sale in any other state, and none that was made at a booth', async () => {
   const shown: string[] = [];
@@ -199,4 +272,41 @@ it('names a buyer only as long as they want it', async () => {
   expect(await buyerIn()).toEqual([{ handle: buyer.handle, displayName: 'The Buyer' }]);
   expect(await choose(buyer, true)).toBe(200);
   expect(await buyerIn()).toEqual([null]);
+});
+
+it.each([true, false])(
+  'takes over from an accepted bid whether it is anonymous: %s',
+  async (isAnonymous) => {
+    const { addShop, addCopy, addBidder, addBid, accept } = bidTools(api);
+    const [{ owner, sellerId }, bidder, cardId] = [
+      await addShop(),
+      await addBidder('works', { displayName: 'The Bidder' }),
+      await api.addCard(),
+    ];
+    const itemId = await addCopy(sellerId, cardId);
+    const bid = await addBid(bidder, cardId, { isAnonymous });
+    const { sale } = (await accept(owner, bid.id, itemId)).json<OfferView>();
+    const saleId = sale?.id ?? '';
+    for (const who of [bidder.person, owner]) {
+      const page = await api.call(who, 'GET', `/v1/sales/${saleId}`);
+      expect(page.json()).toMatchObject({ isAnonymous });
+    }
+    await addPayment(saleId);
+    await move(saleId, 'paid', 'shipped', 'delivered', 'inspection_over');
+    const buyer = { handle: bidder.person.handle, displayName: 'The Bidder' };
+    expect((await readFeed()).sales).toMatchObject([
+      { card: { id: cardId }, totalCents: 10_000, buyer: isAnonymous ? null : buyer },
+    ]);
+    expect(await placesOf(cardId)).toEqual(EVERYWHERE);
+  },
+);
+
+it('says the day of the payment in UTC, whatever the time zone of the database is', async () => {
+  const { itemId } = await addItem();
+  await api.addPublicSale(itemId, { soldAt: new Date('2026-12-20T02:00:00Z') });
+  const { sales: found } = await withTransaction(pool, async (tx) => {
+    await tx.execute(sql`set local time zone 'America/Chicago'`);
+    return loadFeed(tx, { limit: 1 });
+  });
+  expect(found.map((sale) => sale.soldOn)).toEqual(['2026-12-20']);
 });

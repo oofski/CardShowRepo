@@ -23,9 +23,8 @@ import { and, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { type CardInput, cleanCard, describeCard, playerProblems } from './catalog.ts';
 import type { ViewDependencies } from './deal-views.ts';
 import { badField, badQuery, HttpError, type Problem } from './errors.ts';
-import { isAtBooth, listing, loadListings } from './listings.ts';
+import { isAtBooth, listing, loadTiles } from './listings.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
-import { loadPublicPhotos } from './photos.ts';
 import { refuse } from './products.ts';
 import { findPublicCard, isPublic } from './public-cards.ts';
 import { loadShow } from './shows.ts';
@@ -335,18 +334,4 @@ async function findAtShow(db: Reader, offered: Offered, showId: string) {
   return found
     .toSorted((a, b) => compareTables(a.tableNumber, b.tableNumber) || (a.id < b.id ? -1 : 1))
     .slice(0, MOST_AT_A_SHOW);
-}
-
-/** Listings as the search shows them, in the same order. What is not public any more is missing. */
-export async function loadTiles(
-  { db, storage, onUnavailable }: ViewDependencies,
-  itemIds: readonly string[],
-) {
-  const tiles = await loadListings(db, itemIds);
-  const wanted = { itemIds: tiles.map(({ id }) => id), kinds: ['front'] as const };
-  const fronts = await loadPublicPhotos(db, storage, wanted, onUnavailable);
-  return tiles.map((tile) => ({
-    ...tile,
-    photo: fronts.find((photo) => photo.itemId === tile.id) ?? null,
-  }));
 }

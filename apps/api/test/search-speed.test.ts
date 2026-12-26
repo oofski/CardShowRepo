@@ -1,8 +1,9 @@
-import { publicBooths, publicSales } from '@app/db';
+import { cards, publicBooths, publicSales } from '@app/db';
 import { addSampleData } from '@app/db/testing';
-import { desc, ne } from 'drizzle-orm';
+import { and, desc, ne } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
+import { hasCardWords, isPublic } from '../src/public-cards.ts';
 import { startTestApi, type TestApi } from './test-api.ts';
 
 /** PRD section 7, and what M3 has to pass (AGENTS.md section 11). */
@@ -162,6 +163,18 @@ describe(`with ${LISTINGS} listings`, () => {
       expect(slowest).toBeLessThan(LIMIT_MS);
     },
   );
+
+  it('does not read all sales to find cards', async () => {
+    // It would still take less than a second here, but longer with every sale.
+    const query = api.db
+      .select({ id: cards.id })
+      .from(cards)
+      .where(and(hasCardWords('topps'), isPublic(api.db)))
+      .toSQL();
+    const plan = await api.database.query(`explain ${query.sql}`, query.params);
+    expect(JSON.stringify(plan)).toContain('sales_item_id_index');
+    expect(JSON.stringify(plan)).not.toContain('Seq Scan on sales');
+  });
 
   it('shows the market, the sales and the feed as fast', async () => {
     const [sold] = await api.db

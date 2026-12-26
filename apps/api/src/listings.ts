@@ -14,7 +14,9 @@ import type { Visibility } from '@app/domain';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
+import type { ViewDependencies } from './deal-views.ts';
 import { HttpError } from './errors.ts';
+import { loadPublicPhotos } from './photos.ts';
 import { loadRatings } from './ratings.ts';
 
 type Reader = Pick<Database, 'select'>;
@@ -42,6 +44,20 @@ export async function loadListings(db: Reader, itemIds: readonly string[]) {
   const found = await readListings(db, itemIds);
   // The number of a slab is only on its page, so that no list hands out thousands of real ones for fakes.
   return found.map(({ certNumber: _certNumber, ownerId: _ownerId, ...listed }) => listed);
+}
+
+/** The same with their photo, for the search and every other list. */
+export async function loadTiles(
+  { db, storage, onUnavailable }: ViewDependencies,
+  itemIds: readonly string[],
+) {
+  const tiles = await loadListings(db, itemIds);
+  const wanted = { itemIds: tiles.map(({ id }) => id), kinds: ['front'] as const };
+  const fronts = await loadPublicPhotos(db, storage, wanted, onUnavailable);
+  return tiles.map((tile) => ({
+    ...tile,
+    photo: fronts.find((photo) => photo.itemId === tile.id) ?? null,
+  }));
 }
 
 /** The page of one listing. The same answer for everything that is not public, whatever the reason. */
