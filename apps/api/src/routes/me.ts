@@ -68,7 +68,8 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
         summary: 'Create the account',
         description:
           'After signing up with Supabase Auth. Nothing else works before this. The person confirms ' +
-          `that they are ${businessConfig.minimumAge} or older. The handle cannot be changed later.`,
+          `that they are ${businessConfig.minimumAge} or older. The handle cannot be changed later. A 409 is ` +
+          'handle_taken (ask for another one) or account_exists (load GET /me, and go on).',
         tags,
         body: z.object({
           handle: newHandleSchema,

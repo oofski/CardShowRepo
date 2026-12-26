@@ -127,8 +127,11 @@ it('an item that was sold from a bid is reported, found, taken down and decided 
   const parcel = { carrier: 'ups', trackingNumber: NUMBER };
   await send(shop.owner, 'POST', `/sales/${sale.id}/shipment`, parcel);
   await send(bidder.person, 'POST', `/sales/${sale.id}/received`);
+  const listWaiting = () => send<{ disputes: { id: string }[] }>(admin, 'GET', '/admin/disputes');
+  await settle();
+  expect(await listWaiting()).toMatchObject({ disputes: [] }); // the buyer can still report a problem
   await passTime(sale.id);
-  const { disputes } = await send<{ disputes: { id: string }[] }>(admin, 'GET', '/admin/disputes');
+  const { disputes } = await listWaiting();
   expect(disputes).toMatchObject([{ saleId: sale.id, title, reason: 'check' }]);
   const url = `/admin/disputes/${disputes[0]?.id}`;
   expect(await send(admin, 'GET', url)).toMatchObject({

@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { Agent, request as httpRequest } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
 import { Writable } from 'node:stream';
@@ -268,6 +268,33 @@ describe('documentation', () => {
     const { info } = JSON.parse(await renderOpenApi(app)) as { info: { description: string } };
     for (const code of [...Object.keys(DENIALS), ...thrown, ...always]) {
       expect(info.description).toContain(` ${code}: `);
+    }
+  });
+
+  it('names every code of a refusal, and says at each route with a 409 what that can be', async () => {
+    const folder = new URL('../src/', import.meta.url);
+    const names = await readdir(folder, { recursive: true });
+    const sources = names.filter((name) => name.endsWith('.ts'));
+    const files = await Promise.all(sources.map((name) => readFile(new URL(name, folder), 'utf8')));
+    // Not those of one word, like "removed": they are in many sentences.
+    const refusal =
+      /(?:new HttpError\(\s*\d+,|(?:conflict|refused|denied|soldBefore)\()\s*'(\w+_\w+)'/g;
+    const codes = files.flatMap((file) =>
+      [...file.matchAll(refusal)].flatMap(([, code]) => code ?? []),
+    );
+    expect(codes).toContain('handle_taken');
+    const isIn = (text: string) => (code: string) => new RegExp(`\\b${code}\\b`).test(text);
+    const text = await renderOpenApi(app);
+    expect(codes.filter((code) => !isIn(text)(code))).toEqual([]);
+
+    const { paths } = JSON.parse(text) as {
+      paths: Record<string, Record<string, { description?: string; responses: object }>>;
+    };
+    for (const [path, methods] of Object.entries(paths)) {
+      for (const [method, { description = '', responses }] of Object.entries(methods)) {
+        if (!('409' in responses)) continue;
+        expect([method, path, codes.some(isIn(description))]).toEqual([method, path, true]);
+      }
     }
   });
 

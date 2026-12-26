@@ -112,7 +112,12 @@ const product = {
 };
 const terms = {
   priceCents: centsSchema.nullable().optional().describe('null = "Ask me"'),
-  costCents: centsSchema.nullable().optional().describe('Only the owner can set and see it'),
+  costCents: centsSchema
+    .nullable()
+    .optional()
+    .describe(
+      'Only the owner can set and see it. From the staff it is refused with 403 owner_only',
+    ),
   ships: z.boolean().optional(),
 };
 const params = z.object({ itemId: z.uuid() });
@@ -142,7 +147,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         description:
           'Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its ' +
           'certificate number can be saved before its card is known. The item is private until it is published. An app that was ' +
-          'offline can send a clientId of its own: the same one again adds nothing and answers 200.',
+          'offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is ' +
+          'catalog_conflict: the catalog has another player or box under this number, and details have its id. ' +
+          'Ask the person whether it is that one, and send the id, or else a variation.',
         tags,
         body: z.strictObject({ clientId: z.uuid().optional(), sellerId, ...product, ...terms }),
         response: {

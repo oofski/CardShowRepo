@@ -522,17 +522,34 @@ describe('the answer to a notice', () => {
     expect(await lineOf(noticeId, who)).toMatchObject({ isYours: true, ...nothing });
   });
 
-  it('leads to the case that was decided first, and to none when there was no report', async () => {
-    const { owner, buyer, itemId, reporter } = await createScene();
+  it('leads to the case that was decided first', async () => {
+    const { owner, itemId, reporter } = await createScene();
     const suspend = { decision: 'suspend', ...WORDS };
     const older = await report(reporter, { itemId });
     const because = await report(reporter, { handle: owner.handle });
     await decide([because], suspend);
     await decide([older], suspend); // they are locked out already
     expect(await lineOf(await contest(owner), admin)).toMatchObject({ reportId: because });
-    const words = { status: 'suspended', ...WORDS };
-    await api.call(admin, 'PATCH', `/v1/admin/users/${buyer.handle}`, words);
-    expect(await lineOf(await contest(buyer), admin)).toMatchObject({ reportId: null });
+  });
+
+  it('leads to no case when an admin did it on their own, also once a report is closed with it', async () => {
+    const { owner, buyer, itemId, first, ratingId, reporter } = await createScene();
+    const words = { reason: 'fake', note: 'We have seen it ourselves' };
+    const suspended = { ...words, status: 'suspended' };
+    for (const [who, target, decision, method, path, body] of [
+      [owner, { itemId }, 'remove', 'POST', `items/${itemId}/removal`, words],
+      [buyer, { ratingId }, 'remove', 'POST', `ratings/${ratingId}/removal`, words],
+      // A harmless message, which has nothing to do with it.
+      [buyer, { messageId: first }, 'suspend', 'PATCH', `users/${buyer.handle}`, suspended],
+    ] as const) {
+      const id = await report('messageId' in target ? owner : reporter, target);
+      await api.call(admin, method, `/v1/admin/${path}`, body);
+      const noticeId = await contest(who);
+      expect(codeOf(await decide([id], { decision, ...WORDS }))).toBe('200');
+      const [closed] = await api.db.select().from(reports).where(eq(reports.id, id));
+      expect(closed).toMatchObject({ noticeId });
+      expect(await lineOf(noticeId, admin)).toMatchObject({ note: words.note, reportId: null });
+    }
   });
 });
 

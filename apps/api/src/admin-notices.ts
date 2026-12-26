@@ -27,9 +27,14 @@ const isOwnNotice = (adminId: string) => {
     where closed.notice_id = notices.id and ${isOwnCase(adminId, report)}))`;
 };
 
-/** For a query with notices. A later report about something that was done already names the same notice. */
+/**
+ * For a query with notices. Only a report that was closed in the transaction that sent the notice has led to it, and
+ * both have the time of that transaction. One that is closed later, about something that was done already, names the
+ * same notice, and can be about anything.
+ */
 const reportId = sql<string | null>`(select closed.id from app.reports closed
-  where closed.notice_id = notices.id order by closed.closed_at, closed.created_at, closed.id limit 1)`;
+  where closed.notice_id = notices.id and closed.closed_at = notices.created_at
+  order by closed.created_at, closed.id limit 1)`;
 
 /** A notice as an admin sees it: with whom it is for, who has sent and decided it, and what it is about. */
 export const adminNoticeSchema = z
@@ -51,7 +56,7 @@ export const adminNoticeSchema = z
       .nullable()
       .describe(
         'A report that led to it. GET /admin/reports/{reportId} opens the case, also when it is closed. ' +
-          'null = an admin did it without one',
+          'null = an admin did it without deciding a report',
       ),
     person: adminPersonSchema,
     sentBy: publicSellerSchema,

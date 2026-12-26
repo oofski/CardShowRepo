@@ -174,6 +174,20 @@ describe('a parcel that never came', () => {
     expect(codeOf(await report(over, LOST))).toBe('409 too_late');
   });
 
+  it('can come after all for a card that is down, and nobody then says to take the dispute back', async () => {
+    const deal = await deals.addDisputed({ reason: 'not_received', note: LOST.note });
+    await takeDown(deal);
+    const received = await deals.post(deal.buyer, `/sales/${deal.saleId}/received`);
+    expect(codeOf(received)).toBe('409 dispute_open');
+    expect(received.json()).toMatchObject({
+      error: { message: 'There is a dispute about this sale' },
+    });
+    const { actions } = await deals.look(deal.buyer, deal.saleId);
+    expect(actions).toEqual(['add_photo', 'report_problem']);
+    await deals.addPhotoOf(deal, deal.buyer);
+    expect(codeOf(await report(deal))).toBe('200');
+  });
+
   it('can come after all, and then be a fake, once', async () => {
     const deal = await deals.addDeal('shipped', { shippedAgo: WEEK + 1 });
     const opened = await report(deal, LOST);

@@ -48,7 +48,9 @@ export const scanRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
         summary: 'Read the code of a slab',
         description:
           'Send the text of the QR code or barcode as it is, or a typed number. A link names its ' +
-          'grader. For a bare number, send the grader too.',
+          'grader. For a bare number, send the grader too. A 400 is grader_required (ask which one it is), ' +
+          'grader_differs (the code belongs to another grader than the one that you sent: send it without) or ' +
+          'not_a_cert (let the person scan it again, or type the number).',
         tags,
         body: z.strictObject({ sellerId, code, grader: z.enum(GRADERS).optional() }),
         response: {
@@ -113,7 +115,9 @@ export const scanRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
       config: member,
       schema: {
         summary: 'Read the barcode of a sealed box',
-        description: 'Send the digits as the scanner gives them. product is null for a new one.',
+        description:
+          'Send the digits as the scanner gives them. product is null for a new one. A 400 is not_a_upc: let ' +
+          'the person scan it again, or type the digits.',
         tags,
         body: z.strictObject({
           sellerId,
