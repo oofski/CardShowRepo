@@ -69,15 +69,10 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
     return offer;
   }
 
-  // Private, and out of date in minutes.
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/items/:itemId/offers',
     {
-      config: verified,
+      config: { ...verified, limit: 'offers' },
       schema: {
         summary: 'Make an offer',
         description:

@@ -58,10 +58,6 @@ const account = { access: { who: 'account' } } as const;
 export const notificationRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/notifications',
     {

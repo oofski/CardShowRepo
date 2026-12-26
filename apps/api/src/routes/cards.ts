@@ -4,20 +4,25 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
+import { callerOf } from '../access.ts';
 import { findPublicCard, listCards } from '../public-cards.ts';
 import { errorBodySchema, HttpError } from '../errors.ts';
 import { cardSchema, idSchema, optionalLineSchema } from '../fields.ts';
+import type { Gate } from '../limits.ts';
 
 const tags = ['Catalog'];
 const anyone = { access: { who: 'anyone' } } as const;
 
-export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
+export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool; searches: Gate }> = async (
+  app,
+  { pool, searches },
+) => {
   const db = createDatabase(pool);
 
   app.get(
     '/cards',
     {
-      config: anyone,
+      config: { ...anyone, limit: 'searches' },
       schema: {
         summary: 'Look up cards',
         description:
@@ -53,7 +58,9 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
         },
       },
     },
-    async (req) => ({ cards: await listCards(db, req.query) }),
+    async (req) => ({
+      cards: await searches(callerOf(req), () => listCards(db, req.query), req.signal),
+    }),
   );
 
   app.get(

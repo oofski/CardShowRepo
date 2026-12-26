@@ -4,6 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
+import { callerOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
 import {
   cardSchema,
@@ -13,6 +14,7 @@ import {
   publicSellerSchema,
   sealedProductSchema,
 } from '../fields.ts';
+import type { Gate } from '../limits.ts';
 import { findListings, LISTING_SORTS, rememberKnownWords } from '../listing-search.ts';
 import { loadListing, loadTiles } from '../listings.ts';
 import { loadPublicPhotos } from '../photos.ts';
@@ -89,24 +91,23 @@ const year = z.coerce.number().int().min(1000).max(2999).optional();
 const tags = ['Listings'];
 const anyone = { access: { who: 'anyone' } } as const;
 
-export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> = async (
+interface ListingRouteOptions extends Omit<PhotoRouteOptions, 'jobs'> {
+  searches: Gate;
+}
+
+export const listingRoutes: FastifyPluginAsyncZod<ListingRouteOptions> = async (
   app,
-  { pool, storage, reportError },
+  { pool, storage, reportError, searches },
 ) => {
   const db = createDatabase(pool);
   const knownWords = rememberKnownWords(db);
   const reportFor = (req: FastifyRequest) => (error: unknown) =>
     reportError(error, { requestId: req.id });
 
-  // A copy must not show an item that was taken down, or announce a show that is over.
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/listings',
     {
-      config: anyone,
+      config: { ...anyone, limit: 'searches' },
       schema: {
         summary: 'Search what is for sale',
         description:
@@ -161,7 +162,11 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
       },
     },
     async (req) => {
-      const { itemIds, ...found } = await findListings(db, knownWords, req.query);
+      const { itemIds, ...found } = await searches(
+        callerOf(req),
+        () => findListings(db, knownWords, req.query),
+        req.signal,
+      );
       const listings = await loadTiles({ db, storage, onUnavailable: reportFor(req) }, itemIds);
       return { ...found, listings };
     },

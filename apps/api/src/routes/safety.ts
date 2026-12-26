@@ -24,10 +24,6 @@ const account = { access: { who: 'account' } } as const;
 export const safetyRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/blocks',
     {
@@ -99,7 +95,7 @@ export const safetyRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
   app.post(
     '/reports',
     {
-      config: account,
+      config: { ...account, limit: 'reports' },
       schema: {
         summary: 'Report an item, a message, a person or a rating',
         description:

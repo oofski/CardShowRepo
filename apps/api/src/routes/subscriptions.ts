@@ -49,10 +49,6 @@ const linkSchema = z.object({ url: z.url().describe('Opens private data. Never k
 export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app, deps) => {
   const db = createDatabase(deps.pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/subscriptions',
     {
@@ -65,7 +61,11 @@ export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
   app.post(
     '/subscriptions',
     {
-      config: { access: { who: 'seller_owner', minLevel: 1 } },
+      config: {
+        access: { who: 'seller_owner', minLevel: 1 },
+        limit: 'payments',
+        needsPayments: true,
+      },
       schema: {
         summary: 'Buy a plan',
         description:
@@ -93,7 +93,7 @@ export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
   app.post(
     '/subscriptions/portal',
     {
-      config: owner,
+      config: { ...owner, limit: 'payments' },
       schema: {
         summary: 'Open the page to change the plan or the card',
         description:
@@ -109,7 +109,7 @@ export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
   app.post(
     '/subscriptions/cancel',
     {
-      config: owner,
+      config: { ...owner, limit: 'payments' },
       schema: {
         summary: 'Cancel the plan',
         description:

@@ -17,14 +17,10 @@ export const webhookRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app.removeAllContentTypeParsers(); // only in here
   app.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/webhooks/stripe',
     {
-      config: { access: { who: 'anyone' } },
+      config: { access: { who: 'anyone' }, limit: 'none' },
       bodyLimit: MOST_BYTES,
       schema: {
         summary: 'Take an event of the payment provider',

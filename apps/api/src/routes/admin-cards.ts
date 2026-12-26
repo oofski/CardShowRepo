@@ -18,6 +18,7 @@ import { cardInputSchema, idSchema } from '../fields.ts';
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
+const adminAction = { ...admin, limit: 'adminActions' } as const;
 const params = z.object({ cardId: idSchema });
 const OLD_NAME =
   'Ask "Is there also a card with the old name?" true: there is one, such as the base card of a parallel, or the ' +
@@ -32,10 +33,6 @@ export const adminCardRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSende
   { pool, jobs },
 ) => {
   const db = createDatabase(pool);
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.get(
     '/admin/cards',
@@ -79,7 +76,7 @@ export const adminCardRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSende
   app.patch(
     '/admin/cards/:cardId',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Correct a card, or confirm it',
         description:
@@ -116,7 +113,7 @@ export const adminCardRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSende
   app.post(
     '/admin/cards/:cardId/join',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Join a card to another one that is the same',
         description:

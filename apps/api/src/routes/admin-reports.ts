@@ -31,6 +31,7 @@ import type { PhotoRouteOptions } from './photos.ts';
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
+const adminAction = { ...admin, limit: 'adminActions' } as const;
 const params = z.object({ reportId: idSchema });
 const page = z.strictObject({
   after: idSchema.optional(),
@@ -50,10 +51,6 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
     db,
     storage,
     onUnavailable: (error: unknown) => reportError(error, { requestId: req.id }),
-  });
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
   });
 
   app.get(
@@ -150,7 +147,7 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
   app.post(
     '/admin/reports/:reportId/decision',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Decide a case',
         description:
@@ -207,7 +204,7 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
   app.post(
     '/admin/notices/:noticeId/decision',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Decide about an answer',
         description:

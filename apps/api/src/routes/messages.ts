@@ -71,14 +71,10 @@ const refusals = { 404: errorBodySchema, 409: errorBodySchema };
 export const messageRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/threads',
     {
-      config: verified,
+      config: { ...verified, limit: 'conversations' },
       schema: {
         summary: 'Write to a seller about an item',
         description:
@@ -176,7 +172,7 @@ export const messageRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, 
   app.post(
     '/threads/:threadId/messages',
     {
-      config: verified,
+      config: { ...verified, limit: 'messages' },
       schema: {
         summary: 'Answer in a conversation',
         description:

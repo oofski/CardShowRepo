@@ -5,11 +5,12 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
-import { accountOf, membershipOf } from '../access.ts';
+import { accountOf, callerOf, membershipOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
 import { idSchema, lineSchema } from '../fields.ts';
 import { COLUMNS, WARNINGS } from '../import-rows.ts';
 import { importCards, importItems } from '../imports.ts';
+import type { Gate } from '../limits.ts';
 
 const file = z
   .instanceof(Buffer)
@@ -43,7 +44,10 @@ const FILE_REFUSALS =
   'instead, and let the person correct the file.';
 
 /** Takes CSV and nothing else, and no other route takes it. */
-export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
+export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool; imports: Gate }> = async (
+  app,
+  { pool, imports },
+) => {
   app.removeAllContentTypeParsers();
   app.addContentTypeParser(
     // The last one is what Windows calls a .csv file when Excel is installed.
@@ -55,7 +59,7 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
   app.post(
     '/items/import',
     {
-      config: { access: { who: 'seller_member', minLevel: 1 } },
+      config: { access: { who: 'seller_member', minLevel: 1 }, limit: 'imports' },
       schema: {
         summary: 'Add items from a spreadsheet',
         description:
@@ -88,14 +92,16 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
       const author = { sellerId, userId: accountOf(req).id };
       const { repeat, sport: defaultSport } = req.query;
       const options = { file: req.body, sport: defaultSport, repeat, isOwner: role === 'owner' };
-      return runOrTry(pool, req.query.dryRun, (tx) => importItems(tx, author, options));
+      return imports(callerOf(req), () =>
+        runOrTry(pool, req.query.dryRun, (tx) => importItems(tx, author, options)),
+      );
     },
   );
 
   app.post(
     '/admin/cards/import',
     {
-      config: { access: { who: 'admin' } },
+      config: { access: { who: 'admin' }, limit: 'imports' },
       schema: {
         summary: 'Add a checklist to the catalog',
         description:
@@ -140,7 +146,9 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
     async (req) => {
       const { source, sport: defaultSport } = req.query;
       const options = { file: req.body, sport: defaultSport, source, userId: accountOf(req).id };
-      return runOrTry(pool, req.query.dryRun, (tx) => importCards(tx, options));
+      return imports(callerOf(req), () =>
+        runOrTry(pool, req.query.dryRun, (tx) => importCards(tx, options)),
+      );
     },
   );
 };

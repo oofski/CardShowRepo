@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
  */
 export const DESCRIPTION = `Every refusal has the body Error. The code is for the app, the message can be shown \
 to the person, and requestId is for our support. The description of a route names its own codes. These can come from \
-every route that needs a sign-in:
+every route, and those with 401 and 403 only where a sign-in is needed:
 
 - 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send \
 the request again. When that is refused too, the person has to sign in again.
@@ -21,11 +21,18 @@ request again with the new access token.
 - 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me \
 again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.
 - 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.
-- 400 invalid_request: details have the path of each wrong field, and what is wrong with it.
+- 400 invalid_request: details have the path of each wrong field, and what is wrong with it. With 413 the body is too \
+large, and with 415 it has the wrong content type.
 - 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.
-- 503 unavailable: a service behind us does not answer. Wait for the seconds in the header retry-after, and try \
-again.
-- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.`;
+- 429 too_many_requests: that was too often, from this person or, without a sign-in, from everyone in the same \
+network. Nothing was done. Wait for the seconds in the header retry-after, and then send what is left one after the \
+other. Whoever signs in has a limit of their own.
+- 503 unavailable: a service behind us does not answer, or too many people ask at the same moment. Wait for the \
+seconds in the header retry-after, and try again.
+- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.
+
+An answer without this body, such as 408 or 431, or one from a server in front of us, means the same as 503. The \
+status 426 with update_required is kept for later: this version of the app is too old, so load it again.`;
 
 interface Operation {
   requestBody?: {

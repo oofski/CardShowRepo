@@ -57,10 +57,6 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
   const { pool } = deps;
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/seller',
     {
@@ -88,7 +84,7 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
   app.post(
     '/seller/onboarding',
     {
-      config: owner,
+      config: { ...owner, limit: 'payments' },
       schema: {
         summary: 'Start or continue the ID and payout check',
         description:
@@ -119,7 +115,7 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
     '/seller/refresh',
     {
       // Without a level, like the plan: both can have changed on a page of the provider.
-      config: { access: { who: 'seller_owner' } },
+      config: { access: { who: 'seller_owner' }, limit: 'payments' },
       schema: {
         summary: 'Look at the payment provider again',
         description:

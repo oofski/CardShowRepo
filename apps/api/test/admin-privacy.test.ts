@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
 
 import { buildApp } from '../src/app.ts';
 import type { ReportError } from '../src/errors.ts';
-import { startTestApi, type TestApi } from './test-api.ts';
+import { LOCAL, startTestApi, type TestApi } from './test-api.ts';
 import { dealTools } from './test-deals.ts';
 
 /** Easy to find, wherever they turn up. */
@@ -28,6 +28,7 @@ beforeAll(async () => {
   const pool = createPool(config, { applicationName: 'test', onConnectionError: () => {} });
   const jobs = createJobSender(config, () => {});
   app = await buildApp({
+    ...LOCAL,
     logger: createLogger(
       { service: 'api', level: 'trace', rawErrorMessages: false },
       { write: (line) => void logs.push(line) },

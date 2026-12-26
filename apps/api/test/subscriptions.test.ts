@@ -20,7 +20,7 @@ import type { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
 import { buildApp } from '../src/app.ts';
-import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
+import { DAY, LOCAL, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 let app: FastifyInstance;
@@ -44,6 +44,7 @@ beforeAll(async () => {
   });
   const jobs = createJobSender(config, () => {});
   app = await buildApp({
+    ...LOCAL,
     logger: createLogger({ service: 'api', level: 'trace', rawErrorMessages: false }, destination),
     reportError: api.reportError,
     isDatabaseReady: async () => true,

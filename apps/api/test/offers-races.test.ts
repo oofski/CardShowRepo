@@ -21,7 +21,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { buildApp } from '../src/app.ts';
 import { lockPair } from '../src/contacts.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { LOCAL, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 const CONNECTIONS = 20;
 
@@ -41,6 +41,7 @@ beforeAll(async () => {
   );
   const jobs = createJobSender(config, () => {});
   server = await buildApp({
+    ...LOCAL,
     logger: createLogger({ service: 'api', level: 'silent', rawErrorMessages: false }),
     reportError: api.reportError,
     isDatabaseReady: () => Promise.resolve(true),
@@ -126,7 +127,7 @@ async function atOnce<T>(itemId: string, requests: (() => Promise<T>)[]): Promis
 /** Until so many requests wait for a lock. */
 async function waitFor(count: number): Promise<void> {
   const isWaiting = sql`datname = current_database() and wait_event_type = 'Lock'`;
-  const look = () => api.db.execute(sql`select from pg_stat_activity where ${isWaiting}`);
+  const look = () => api.asOwner.execute(sql`select from pg_stat_activity where ${isWaiting}`);
   const options = { interval: 5, timeout: 5_000 };
   await expect.poll(async () => (await look()).rows.length, options).toBeGreaterThanOrEqual(count);
 }

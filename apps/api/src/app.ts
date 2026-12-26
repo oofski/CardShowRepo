@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
+import type { BusinessConfig, ClientAddress, GateSize } from '@app/config';
 import { createDatabase, type JobSender } from '@app/db';
 import type { AuthProvider, PaymentProvider, PhotoStorage } from '@app/providers';
 import { fastify, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
@@ -16,7 +17,11 @@ import type { Pool } from 'pg';
 
 import { requireAccess } from './access.ts';
 import { loadAccount } from './accounts.ts';
+import { createNetworkReader } from './client-address.ts';
+import { compressAnswers } from './compress.ts';
 import { handleErrors, type ReportError, sendError } from './errors.ts';
+import { addHeaders, setHeaders } from './headers.ts';
+import { createGate, createLimiter, type Limiter } from './limits.ts';
 import { DESCRIPTION } from './openapi.ts';
 import { RequestLog } from './request-log.ts';
 import { adminDisputeRoutes } from './routes/admin-disputes.ts';
@@ -55,6 +60,11 @@ import { showRoutes } from './routes/shows.ts';
 import { subscriptionRoutes } from './routes/subscriptions.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 
+/** Behind so many others whoever reads is better served by coming again. */
+const MOST_WAITING = 100;
+/** The largest that the app sends, 1,000 ids of reports, has 40 kB. A long one keeps everyone else waiting. */
+const MOST_BYTES = 64 * 1024;
+
 export interface AppDependencies {
   logger: FastifyBaseLogger;
   reportError: ReportError;
@@ -66,6 +76,13 @@ export interface AppDependencies {
   jobs: JobSender;
   /** Without one an admin has no more rights than everyone else (D34). */
   adminsNeedSecondFactor: boolean;
+  limits: BusinessConfig['limits'];
+  limiter?: Limiter;
+  clientAddress: ClientAddress;
+  /** On a developer's machine and in tests. */
+  isLocal: boolean;
+  /** Where the web app runs: https://app.example.com. No other page may call us from a browser. */
+  appOrigin: string;
   /** Serve the API documentation at /documentation. */
   serveDocs: boolean;
 }
@@ -77,10 +94,14 @@ export async function buildApp(deps: AppDependencies) {
     logController: new RequestLog(),
     genReqId: () => randomUUID(), // a request id from the client is never trusted
     requestTimeout: 30_000,
+    // Whoever sends a byte a second must not keep a connection for minutes.
+    http: { headersTimeout: 10_000, connectionsCheckingInterval: 5_000 },
+    bodyLimit: MOST_BYTES,
+    trustProxy: deps.clientAddress.from === 'forwarded' && deps.clientAddress.trusted,
     // A malformed URL skips the error handler and every hook, and Fastify's own reply repeats the URL.
     frameworkErrors: (error, req, reply) => {
       req.log.info({ code: error.code }, 'request rejected');
-      reply.header('x-request-id', req.id);
+      addHeaders(req, reply, deps.appOrigin);
       sendError(req, reply, error.statusCode ?? 400, {
         code: 'invalid_request',
         message: 'The URL is not valid',
@@ -92,9 +113,9 @@ export async function buildApp(deps: AppDependencies) {
   app.setSerializerCompiler(serializerCompiler);
   handleErrors(app, deps.reportError);
   closeConnectionsOnShutdown(app);
-  app.addHook('onRequest', async (req, reply) => {
-    reply.header('x-request-id', req.id);
-  });
+  app.removeContentTypeParser('text/plain'); // no route takes it
+  setHeaders(app, deps.appOrigin);
+  compressAnswers(app);
 
   await app.register(swagger, {
     openapi: {
@@ -135,15 +156,22 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
     auth,
     loadAccount: (userId) => loadAccount(db, userId),
     adminsNeedSecondFactor,
+    limiter: deps.limiter ?? createLimiter(),
+    limits: deps.limits,
+    networkFor: createNetworkReader(deps),
+    payments,
+    isBusy: () => pool.waitingCount >= MOST_WAITING,
   });
+  const searches = gateFor(deps.limits.searchesAtOnce);
+  const imports = gateFor(deps.limits.importsAtOnce);
   await app.register(meRoutes, { pool, auth });
   await app.register(sellerRoutes, money);
   await app.register(inviteRoutes, { pool, auth });
-  await app.register(cardRoutes, { pool });
-  await app.register(listingRoutes, photos);
+  await app.register(cardRoutes, { pool, searches });
+  await app.register(listingRoutes, { ...photos, searches });
   await app.register(itemRoutes, photos);
   await app.register(photoRoutes, photos);
-  await app.register(importRoutes, { pool });
+  await app.register(importRoutes, { pool, imports });
   await app.register(scanRoutes, { pool });
   await app.register(showRoutes, { pool });
   await app.register(boothRoutes, { pool });
@@ -171,6 +199,9 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(adminSellerRoutes, money);
   await app.register(webhookRoutes, money);
 }
+
+const gateFor = ({ seconds, ...size }: GateSize) =>
+  createGate({ ...size, waitMs: seconds * 1_000 });
 
 /**
  * Without this, close() waits about 73 seconds for any client that keeps its connection open, such as a

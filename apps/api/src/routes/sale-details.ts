@@ -29,10 +29,6 @@ export const saleDetailRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
       saleId,
     );
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/sales/:saleId',
     {

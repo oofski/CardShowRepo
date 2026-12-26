@@ -1,5 +1,7 @@
 import { type FastifyReply, type FastifyRequest, LogController } from 'fastify';
 
+import { refusalOf } from './errors.ts';
+
 /**
  * One line per request. Fastify's own version writes two, and several of its messages contain the raw
  * URL with the query string. What `req`, `res` and `err` turn into is decided in packages/observability.
@@ -16,7 +18,7 @@ export class RequestLog extends LogController {
     req: FastifyRequest,
     res: FastifyReply,
   ): void {
-    const line = { req, res, responseTimeMs: Math.round(res.elapsedTime) };
+    const line = { req, res, code: refusalOf(res), responseTimeMs: Math.round(res.elapsedTime) };
     if (error) res.log.error({ ...line, err: error }, 'request failed');
     else res.log.info(line, 'request completed');
   }

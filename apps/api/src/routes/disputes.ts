@@ -61,14 +61,10 @@ export const disputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
     return show(req, saleId);
   }
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/sales/:saleId/evidence',
     {
-      config: party,
+      config: { ...party, limit: 'photos' },
       schema: {
         summary: 'Add a photo for a dispute',
         description:
@@ -116,7 +112,7 @@ export const disputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app.post(
     '/sales/:saleId/evidence/:evidenceId/uploaded',
     {
-      config: party,
+      config: { ...party, limit: 'photos' },
       schema: {
         summary: 'Say that a photo for a dispute is uploaded',
         description:

@@ -50,11 +50,6 @@ const publicErrors = { 400: errorBodySchema, 404: errorBodySchema, 500: errorBod
 export const showRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
 
-  // A copy must not announce a show that is over, or a seller who has left.
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/shows',
     {

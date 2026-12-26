@@ -105,11 +105,6 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
     return card;
   };
 
-  // A name that someone has hidden must be gone at once.
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/cards/:cardId/market',
     {

@@ -3,7 +3,7 @@
   "info": {
     "title": "Card Show Marketplace API",
     "version": "1.0.0",
-    "description": "Every refusal has the body Error. The code is for the app, the message can be shown to the person, and requestId is for our support. The description of a route names its own codes. These can come from every route that needs a sign-in:\n\n- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send the request again. When that is refused too, the person has to sign in again.\n- 403 account_required: they are signed in and have no account yet. Send POST /me.\n- 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.\n- 403 verification_required: they are not on the level that the description of the route names. See verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST /seller/onboarding. 3 comes from us.\n- 403 second_factor_required: an admin has signed in without a second factor. Ask for the code, and send the request again with the new access token.\n- 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.\n- 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.\n- 400 invalid_request: details have the path of each wrong field, and what is wrong with it.\n- 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.\n- 503 unavailable: a service behind us does not answer. Wait for the seconds in the header retry-after, and try again.\n- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId."
+    "description": "Every refusal has the body Error. The code is for the app, the message can be shown to the person, and requestId is for our support. The description of a route names its own codes. These can come from every route, and those with 401 and 403 only where a sign-in is needed:\n\n- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send the request again. When that is refused too, the person has to sign in again.\n- 403 account_required: they are signed in and have no account yet. Send POST /me.\n- 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.\n- 403 verification_required: they are not on the level that the description of the route names. See verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST /seller/onboarding. 3 comes from us.\n- 403 second_factor_required: an admin has signed in without a second factor. Ask for the code, and send the request again with the new access token.\n- 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.\n- 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.\n- 400 invalid_request: details have the path of each wrong field, and what is wrong with it. With 413 the body is too large, and with 415 it has the wrong content type.\n- 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.\n- 429 too_many_requests: that was too often, from this person or, without a sign-in, from everyone in the same network. Nothing was done. Wait for the seconds in the header retry-after, and then send what is left one after the other. Whoever signs in has a limit of their own.\n- 503 unavailable: a service behind us does not answer, or too many people ask at the same moment. Wait for the seconds in the header retry-after, and try again.\n- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.\n\nAn answer without this body, such as 408 or 431, or one from a server in front of us, means the same as 503. The status 426 with update_required is kept for later: this version of the app is too old, so load it again."
   },
   "components": {
     "securitySchemes": {
@@ -9279,6 +9279,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "signed_in",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -9330,6 +9331,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -9363,6 +9394,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9395,6 +9427,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -9459,6 +9501,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9491,6 +9534,36 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -9535,6 +9608,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -9586,6 +9660,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -9621,6 +9725,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9682,6 +9787,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -9715,6 +9850,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9747,6 +9883,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -9791,6 +9937,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9845,6 +9992,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -9880,6 +10057,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9924,6 +10102,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -9980,6 +10168,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -10024,6 +10213,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -10059,6 +10258,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10103,6 +10303,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -10166,6 +10376,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -10198,6 +10409,36 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -10254,6 +10495,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -10298,6 +10540,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -10333,6 +10585,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10377,6 +10630,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -10433,6 +10696,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10485,6 +10749,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -10641,6 +10935,7 @@
             "required": false
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10674,7 +10969,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -10706,6 +11021,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10737,7 +11053,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -11013,6 +11349,7 @@
             "required": false
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11097,7 +11434,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -11128,6 +11485,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11159,7 +11517,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -11474,6 +11852,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11536,6 +11915,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -11639,6 +12048,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11709,6 +12119,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -11756,6 +12176,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11798,6 +12219,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -12149,6 +12580,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -12210,6 +12642,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -12255,6 +12717,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -12300,6 +12763,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -12387,6 +12860,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -12490,6 +12964,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -12576,6 +13080,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -12669,6 +13174,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -12858,6 +13393,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -12910,6 +13446,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -13106,6 +13672,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -13158,6 +13725,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -13222,6 +13819,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -13267,6 +13865,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -13354,6 +13962,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -13406,6 +14015,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -13518,6 +14157,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -13669,6 +14309,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -13765,6 +14415,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -13960,6 +14611,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -14032,6 +14693,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14189,6 +14851,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -14256,6 +14948,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14328,6 +15021,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -14380,6 +15103,7 @@
             "required": false
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14420,7 +15144,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -14551,6 +15295,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -14602,6 +15347,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -14644,6 +15419,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14675,7 +15451,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -14824,6 +15620,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14885,6 +15682,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -14927,6 +15754,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14970,7 +15798,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -15051,6 +15899,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -15112,6 +15961,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -15153,6 +16032,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15184,7 +16064,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -15249,6 +16149,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15310,6 +16211,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -15355,6 +16286,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -15400,6 +16332,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -15468,6 +16410,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15529,6 +16472,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -15612,6 +16565,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15673,6 +16627,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -15720,6 +16704,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15778,6 +16763,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -15868,6 +16863,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -15920,6 +16916,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -16020,6 +17046,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16072,6 +17099,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -16183,6 +17240,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16254,6 +17312,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -16300,6 +17388,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16342,6 +17431,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -16423,6 +17522,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16475,6 +17575,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -16578,6 +17708,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16649,6 +17780,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -16696,6 +17857,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16748,6 +17910,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -16804,6 +17996,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16856,6 +18049,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -16912,6 +18135,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16964,6 +18188,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -17067,6 +18321,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17158,6 +18413,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -17187,7 +18452,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "A promise to buy one copy for this amount, for 48 hours. When a seller accepts it, the card is charged at once and nobody asks again, so say all of this before you send it: the seller chooses the copy, also one with a low serial number or a weak autograph. That seller learns the name when they accept, and the address after the payment. Everyone else sees the bid from shownFrom on, and the name only when isAnonymous is false. To change an open bid, send all of it with replacesBidId. Other terms make a new bid. The same terms give the old one its full time and this payment method, and answer 200. The same clientId again changes nothing and answers 200. A 400 is /paymentMethodId unknown (list the cards again), /slab required (with a card), /slab not_for_a_box or /slab/grade not_a_grade. A 404 means that not everyone can find the card or box, for example because nobody shows a copy any more: an open bid for it can then only be withdrawn. Or replacesBidId is no bid of yours for the same thing. A 409 is one of bid_open (send the change with its id), bid_closed (the bid to replace is over, perhaps because a seller has accepted it: load it again), mixed_names (your open bids are all with your name or all without it: withdraw the others first. The last one can also be changed with replacesBidId), listed_for_less (someone sells it for this or less: show the listing in details, /itemId), own_item (a seller that you belong to has published one), no_barcode, address_required (PUT /me/address first), too_small and too_large (a card cannot pay this), pay_first (a purchase of yours waits for another card: GET /deals), bids_paused (2 purchases of yours within 30 days were not paid: you can bid again when the older ones are 30 days old), too_many_bids and bids_too_high (withdraw one first). The person needs verificationLevel 1 or more.",
+        "description": "A promise to buy one copy for this amount, for 48 hours. When a seller accepts it, the card is charged at once and nobody asks again, so say all of this before you send it: the seller chooses the copy, also one with a low serial number or a weak autograph. That seller learns the name when they accept, and the address after the payment. Everyone else sees the bid from shownFrom on, and the name only when isAnonymous is false. To change an open bid, send all of it with replacesBidId. Other terms make a new bid. The same terms give the old one its full time and this payment method, and answer 200. The same clientId again changes nothing and answers 200. A 400 is /paymentMethodId unknown (list the cards again), /slab required (with a card), /slab not_for_a_box or /slab/grade not_a_grade. A 404 means that not everyone can find the card or box, for example because nobody shows a copy any more: an open bid for it can then only be withdrawn. Or replacesBidId is no bid of yours for the same thing. A 409 is one of bid_open (send the change with its id), bid_closed (the bid to replace is over, perhaps because a seller has accepted it: load it again), mixed_names (your open bids are all with your name or all without it: withdraw the others first. The last one can also be changed with replacesBidId), listed_for_less (someone sells it for this or less: show the listing in details, /itemId), own_item (a seller that you belong to has published one), no_barcode, address_required (PUT /me/address first), too_small and too_large (a card cannot pay this), pay_first (a purchase of yours waits for another card: GET /deals), bids_paused (2 purchases of yours within 30 days were not paid: you can bid again when the older ones are 30 days old), too_many_bids and bids_too_high (withdraw one first). The person needs verificationLevel 1 or more. 409 payments_off: paying online is switched off at the moment.",
         "requestBody": {
           "required": true,
           "content": {
@@ -17273,6 +18538,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17335,6 +18601,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -17411,6 +18707,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17471,6 +18768,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -17518,6 +18825,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17579,6 +18887,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -17608,7 +18946,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "The card of the bidder is charged at once, and the item is held for them until it is paid: follow \"sale\" in the answer. You pay for shipping. Sending it again changes nothing. A block of yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it to someone else at the table. After 2 of them within 30 days no bid can be accepted until the older ones are 30 days old, so say this first. A sale whose payment has failed does not count, whoever ends it, and ends by itself when the bidder does not pay in time (payBy). When the bidder pays at the table after all, send the id of this offer as offerId to POST /items/{id}/mark-sold: the first 5 of these within 30 days do not count. A 409 is one of other_card (the item is another card or grade), removed (we have taken it down, and it cannot be sold: show its \"removal\", from GET /items/{id}), on_hold (someone has it on hold: take another one, or wait), not_sold_online (publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is refused with removed, we have taken down another item of this seller with the same certificate, and this one cannot be sold either: show what that answer says), above_price (it costs less than the bid: raise its price first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why, and it can also be over already. Try another bid, or load the list again later: the bids change for everyone every 60 minutes, counted from midnight UTC) and bid_closed (it is over: load the bids again). The person needs verificationLevel 1 or more.",
+        "description": "The card of the bidder is charged at once, and the item is held for them until it is paid: follow \"sale\" in the answer. You pay for shipping. Sending it again changes nothing. A block of yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it to someone else at the table. After 2 of them within 30 days no bid can be accepted until the older ones are 30 days old, so say this first. A sale whose payment has failed does not count, whoever ends it, and ends by itself when the bidder does not pay in time (payBy). When the bidder pays at the table after all, send the id of this offer as offerId to POST /items/{id}/mark-sold: the first 5 of these within 30 days do not count. A 409 is one of other_card (the item is another card or grade), removed (we have taken it down, and it cannot be sold: show its \"removal\", from GET /items/{id}), on_hold (someone has it on hold: take another one, or wait), not_sold_online (publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is refused with removed, we have taken down another item of this seller with the same certificate, and this one cannot be sold either: show what that answer says), above_price (it costs less than the bid: raise its price first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why, and it can also be over already. Try another bid, or load the list again later: the bids change for everyone every 60 minutes, counted from midnight UTC) and bid_closed (it is over: load the bids again). The person needs verificationLevel 1 or more. 409 payments_off: paying online is switched off at the moment.",
         "requestBody": {
           "required": true,
           "content": {
@@ -17647,6 +18985,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17699,6 +19038,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -17787,6 +19156,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17864,6 +19234,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -17906,6 +19286,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17937,7 +19318,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -17969,6 +19370,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18000,7 +19402,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -18092,6 +19514,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18123,7 +19546,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -18167,6 +19610,7 @@
             "required": false
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18188,7 +19632,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -18285,6 +19749,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18356,6 +19821,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -18403,6 +19898,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18480,6 +19976,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -18527,6 +20053,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18579,6 +20106,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -18691,6 +20248,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18761,6 +20319,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -18807,6 +20375,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18849,6 +20418,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -18922,6 +20501,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18974,6 +20554,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -19064,6 +20674,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19126,6 +20737,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -19182,6 +20823,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19243,6 +20885,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -19272,12 +20944,13 @@
         "tags": [
           "Account"
         ],
-        "description": "The app sends the card to the payment provider itself, with this secret, and we never see it. Never store or log the secret. After that the card is in the list. The person needs verificationLevel 1 or more.",
+        "description": "The app sends the card to the payment provider itself, with this secret, and we never see it. Never store or log the secret. After that the card is in the list. The person needs verificationLevel 1 or more. 409 payments_off: paying online is switched off at the moment.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -19328,6 +21001,46 @@
               }
             }
           },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -19360,6 +21073,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19404,6 +21118,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -19459,6 +21183,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -19513,6 +21238,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -19547,6 +21282,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19589,6 +21325,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -19686,6 +21432,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19718,6 +21465,36 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -19804,6 +21581,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -19906,6 +21684,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -19963,6 +21771,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20015,6 +21824,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20110,6 +21949,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20172,6 +22012,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20265,6 +22135,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20317,6 +22188,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20373,6 +22274,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20425,6 +22327,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20515,6 +22447,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20586,6 +22519,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -20648,6 +22611,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20742,7 +22706,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20766,6 +22750,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20807,6 +22792,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -20834,7 +22829,7 @@
         "tags": [
           "Plans"
         ],
-        "description": "Gives a page of the payment provider to send the seller to, or the same one again (200) while it is open. When they are back, call POST /seller/refresh. A 409 is already_subscribed (show the plan, it is changed on the page of POST /subscriptions/portal), plan_granted (they have one from us, so do not offer any) or other_plan (they chose another one at the same moment, for example on another phone: let them choose again). The person needs verificationLevel 1 or more.",
+        "description": "Gives a page of the payment provider to send the seller to, or the same one again (200) while it is open. When they are back, call POST /seller/refresh. A 409 is already_subscribed (show the plan, it is changed on the page of POST /subscriptions/portal), plan_granted (they have one from us, so do not offer any) or other_plan (they chose another one at the same moment, for example on another phone: let them choose again). The person needs verificationLevel 1 or more. 409 payments_off: paying online is switched off at the moment.",
         "requestBody": {
           "required": true,
           "content": {
@@ -20863,6 +22858,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20956,6 +22952,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -20991,6 +23017,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -21053,6 +23080,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -21088,6 +23145,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -21130,6 +23188,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -21230,6 +23318,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -21437,6 +23526,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -21494,6 +23593,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -21859,6 +23959,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -21970,6 +24080,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -22160,6 +24271,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -22227,6 +24348,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -22278,6 +24400,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -22381,6 +24513,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -22442,6 +24575,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -22489,6 +24652,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -22524,6 +24688,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -22609,6 +24783,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -22697,6 +24872,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -22795,6 +25000,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -22856,6 +25062,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -22943,6 +25159,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -23006,6 +25223,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -23095,6 +25322,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -23166,6 +25394,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -23222,6 +25480,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "There was one already",
@@ -23283,6 +25542,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -23316,6 +25605,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -23360,6 +25650,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -23416,6 +25716,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -23451,6 +25752,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -23557,6 +25868,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "You have an open one about the same thing",
@@ -23619,6 +25931,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -23696,6 +26038,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -23756,6 +26099,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -23791,6 +26144,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -23840,6 +26194,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -23958,6 +26322,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -23983,6 +26348,36 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -24049,6 +26444,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -24114,6 +26510,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -24297,6 +26703,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "It was on your list. It has the price and the player of this request now",
@@ -24359,6 +26766,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -24444,6 +26881,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -24486,6 +26924,36 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -24539,6 +27007,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -24574,6 +27043,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -24663,6 +27142,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -24758,6 +27238,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -24828,6 +27318,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -24946,6 +27437,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -25006,6 +27507,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "You follow it already",
@@ -25077,6 +27579,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -25112,6 +27644,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25156,6 +27689,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -25211,6 +27754,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -25246,6 +27790,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -25312,6 +27866,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25363,6 +27918,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -25447,6 +28012,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25508,6 +28074,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -25543,6 +28139,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25728,6 +28325,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -25773,6 +28380,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25815,6 +28423,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -25919,6 +28537,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25971,6 +28590,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -26038,6 +28687,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26098,6 +28748,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -26145,6 +28805,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26197,6 +28858,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -26274,6 +28945,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26380,6 +29052,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -26532,6 +29214,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26584,6 +29267,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -26663,6 +29376,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26714,6 +29428,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -26807,6 +29531,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26868,6 +29593,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -26915,6 +29670,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26967,6 +29723,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27067,6 +29833,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27129,6 +29896,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27212,6 +30009,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27264,6 +30062,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27364,6 +30192,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27426,6 +30255,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27513,6 +30372,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27573,6 +30433,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -27619,6 +30489,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27661,6 +30532,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27829,6 +30710,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27881,6 +30763,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27963,6 +30875,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28015,6 +30928,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -28082,6 +31025,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28142,6 +31086,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -28189,6 +31143,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28241,6 +31196,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -28335,6 +31300,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28387,6 +31353,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -28466,6 +31462,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28517,6 +31514,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -28604,6 +31611,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28711,6 +31719,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -28741,6 +31779,7 @@
           "Webhooks"
         ],
         "description": "Only for Stripe, which signs what it sends in the header stripe-signature. Anything else gets a 400 with invalid_signature.",
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28775,6 +31814,16 @@
             }
           },
           "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
             "description": "Default Response",
             "content": {
               "application/json": {

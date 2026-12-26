@@ -87,11 +87,6 @@ const REFUSED =
 export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
 
-  // A copy must not announce a show that is over, or a seller who has left.
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/shows/:showId/booths',
     {

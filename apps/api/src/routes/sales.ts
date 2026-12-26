@@ -102,10 +102,6 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
     onUnavailable: (error) => reportError(error, { requestId: req.id }),
   });
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/items/:itemId/mark-sold',
     {
@@ -162,7 +158,7 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app.post(
     '/sales/:saleId/pay',
     {
-      config: account,
+      config: { ...account, limit: 'payments' },
       schema: {
         summary: 'Pay for a purchase whose payment has failed',
         description:

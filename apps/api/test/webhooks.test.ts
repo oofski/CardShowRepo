@@ -11,7 +11,7 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { buildApp } from '../src/app.ts';
-import { startTestApi, type TestApi } from './test-api.ts';
+import { LOCAL, startTestApi, type TestApi } from './test-api.ts';
 
 const SECRET = 'whsec_test';
 
@@ -32,6 +32,7 @@ beforeAll(async () => {
   });
   const jobs = createJobSender(config, () => {});
   real = await buildApp({
+    ...LOCAL,
     logger: createLogger({ service: 'api', level: 'trace', rawErrorMessages: false }, destination),
     reportError: api.reportError,
     isDatabaseReady: async () => true,

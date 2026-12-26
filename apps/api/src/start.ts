@@ -1,0 +1,81 @@
+import { type AppConfig, businessConfig } from '@app/config';
+import { createJobSender, createPool, createReadinessCheck, findDatabaseProblems } from '@app/db';
+import type { ErrorContext, Logger } from '@app/observability';
+import { createSupabaseAuth, createSupabaseStorage, type PaymentProvider } from '@app/providers';
+
+import { buildApp } from './app.ts';
+
+export interface Surroundings {
+  logger: Logger;
+  reportError: (error: unknown, context?: ErrorContext) => void;
+  payments: PaymentProvider;
+}
+
+/** Runs the API until stop() is called. What belongs to the whole process, such as its signals, is in main.ts. */
+export async function startApi(
+  config: AppConfig,
+  { logger, reportError, payments }: Surroundings,
+): Promise<{ stop: () => Promise<void> }> {
+  const pool = createPool(config.database, {
+    applicationName: 'api',
+    onConnectionError: (code) => logger.warn({ code }, 'database connection lost'),
+  });
+  const auth = createSupabaseAuth(config.auth);
+  const storage = createSupabaseStorage({
+    ...config.storage,
+    maxBytes: businessConfig.photos.uploadBytes,
+  });
+  const jobs = createJobSender(config.database, (code) => logger.error({ code }, 'queue error'));
+  const app = await buildApp({
+    logger,
+    reportError,
+    isDatabaseReady: createReadinessCheck(pool),
+    serveDocs: config.appEnv !== 'production',
+    pool,
+    auth,
+    payments,
+    storage,
+    jobs,
+    adminsNeedSecondFactor: config.adminsNeedSecondFactor,
+    limits: businessConfig.limits,
+    clientAddress: config.clientAddress,
+    isLocal: config.isLocal,
+    appOrigin: new URL(config.appUrl).origin,
+  });
+  await app.listen({ host: config.api.host, port: config.api.port });
+
+  let isStopping = false;
+  /** Wrong settings there look like our users' mistakes, so look for them. Not a reason to stop. */
+  async function checkSettings(): Promise<void> {
+    const checks: Record<string, () => Promise<string[]>> = {
+      'Supabase Auth': () => auth.findProblems(),
+      'Supabase Storage': () => storage.findProblems(),
+      ...(payments.canAsk && { Stripe: () => payments.findProblems() }),
+      // On a developer's machine the app signs in as the owner of the tables.
+      ...(!config.isLocal && { 'The database': () => findDatabaseProblems(pool) }),
+    };
+    for (const [name, findProblems] of Object.entries(checks)) {
+      if (isStopping) return;
+      try {
+        for (const problem of await findProblems()) {
+          logger.error({ problem }, `${name} is not set up right`);
+          reportError(new Error(`${name}: ${problem}`));
+        }
+      } catch (error) {
+        logger.warn({ err: error }, `could not check the settings of ${name}`);
+      }
+    }
+  }
+  checkSettings().catch((error: unknown) => {
+    logger.error({ err: error }, 'could not check the settings');
+  });
+
+  return {
+    stop: async () => {
+      isStopping = true;
+      await app.close(); // finishes the requests in progress
+      await jobs.stop();
+      await pool.end();
+    },
+  };
+}

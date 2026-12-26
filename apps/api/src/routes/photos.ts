@@ -135,7 +135,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/items/:itemId/photos',
     {
-      config: member,
+      config: { ...member, limit: 'photos' },
       schema: {
         summary: 'Add a photo',
         description:
@@ -182,7 +182,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/items/:itemId/photos/:photoId/uploaded',
     {
-      config: member,
+      config: { ...member, limit: 'photos' },
       schema: {
         summary: 'Say that a photo is uploaded',
         description:
@@ -211,7 +211,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.patch(
     '/items/:itemId/photos/:photoId',
     {
-      config: member,
+      config: { ...member, limit: 'photos' },
       schema: {
         summary: 'Set the corners of a slab, or change its studio picture',
         description:

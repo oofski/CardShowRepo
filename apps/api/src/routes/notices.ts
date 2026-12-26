@@ -58,10 +58,6 @@ const evenSuspended = { access: { who: 'account', evenSuspended: true } } as con
 export const noticeRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/me/notices',
     {

@@ -19,10 +19,6 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
 ) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/sales/:saleId/rating',
     {

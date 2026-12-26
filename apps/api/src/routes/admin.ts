@@ -15,6 +15,7 @@ import { refuseOwnCase } from '../moderation.ts';
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
+const adminAction = { ...admin, limit: 'adminActions' } as const;
 const params = z.object({ handle: handleSchema });
 
 export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }> = async (
@@ -24,10 +25,6 @@ export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }>
   const db = createDatabase(pool);
   const show = async (adminId: string, handle: string) =>
     loadAdminUser(db, adminId, await findByHandle(db, handle));
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.get(
     '/admin/overview',
@@ -63,7 +60,7 @@ export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }>
   app.patch(
     '/admin/users/:handle',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Suspend a user, or grant the trusted level',
         description:

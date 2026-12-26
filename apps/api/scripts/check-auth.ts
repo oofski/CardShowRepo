@@ -107,6 +107,10 @@ const app = await buildApp({
   storage: createSupabaseStorage({ ...config.storage, maxBytes: 0 }), // not used here
   jobs: createJobSender(config.database, () => {}),
   adminsNeedSecondFactor: true,
+  limits: businessConfig.limits,
+  clientAddress: config.clientAddress,
+  isLocal: config.isLocal,
+  appOrigin: config.appUrl,
 });
 const callMe = async (method: 'GET' | 'POST', token: string, body?: object) => {
   const headers = { authorization: `Bearer ${token}` };

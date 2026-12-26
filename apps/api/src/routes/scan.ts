@@ -42,7 +42,7 @@ export const scanRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
   app.post(
     '/scan/cert',
     {
-      config: member,
+      config: { ...member, limit: 'scans' },
       schema: {
         summary: 'Read the code of a slab',
         description:
@@ -111,7 +111,7 @@ export const scanRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
   app.post(
     '/scan/upc',
     {
-      config: member,
+      config: { ...member, limit: 'scans' },
       schema: {
         summary: 'Read the barcode of a sealed box',
         description:

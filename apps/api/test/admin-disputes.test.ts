@@ -259,7 +259,7 @@ describe('a decision', () => {
     const deal = await deals.addDisputed({ status: 'admin' });
     const people = [deal.buyer, deal.owner, deal.staff];
     for (const who of people) {
-      await api.db.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
+      await api.asOwner.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
     }
     const refused = async (who: Person) => {
       expect(codeOf(await get(who, `/${deal.disputeId}`))).toBe('409 own_deal');

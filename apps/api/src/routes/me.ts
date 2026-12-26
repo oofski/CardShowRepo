@@ -63,7 +63,7 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
   app.post(
     '/me',
     {
-      config: { access: { who: 'signed_in' } },
+      config: { access: { who: 'signed_in' }, limit: 'handles' },
       schema: {
         summary: 'Create the account',
         description:

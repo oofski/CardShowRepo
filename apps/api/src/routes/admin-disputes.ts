@@ -101,6 +101,7 @@ const caseSchema = disputeSchema
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
+const adminAction = { ...admin, limit: 'adminActions' } as const;
 const params = z.object({ disputeId: idSchema });
 
 export const adminDisputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
@@ -113,10 +114,6 @@ export const adminDisputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
       { db, storage, onUnavailable: (error) => reportError(error, { requestId: req.id }) },
       saleId,
     );
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.get(
     '/admin/disputes',
@@ -165,7 +162,7 @@ export const adminDisputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
   app.post(
     '/admin/disputes/:disputeId/decision',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Decide a dispute',
         description:

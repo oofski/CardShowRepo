@@ -119,14 +119,14 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
 ) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/bids',
     {
-      config: { access: { who: 'account', minLevel: BIDS_FROM_LEVEL } },
+      config: {
+        access: { who: 'account', minLevel: BIDS_FROM_LEVEL },
+        limit: 'bids',
+        needsPayments: true,
+      },
       schema: {
         summary: 'Bid on a card or a box',
         description:
@@ -216,7 +216,11 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app.post(
     '/bids/:bidId/accept',
     {
-      config: { access: { who: 'seller_member', minLevel: 1 } },
+      config: {
+        access: { who: 'seller_member', minLevel: 1 },
+        limit: 'bidAnswers', // so that nobody can measure anything with many tries
+        needsPayments: true,
+      },
       schema: {
         summary: 'Sell an item to a bidder',
         description:

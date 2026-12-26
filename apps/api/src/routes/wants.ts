@@ -70,10 +70,6 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
 ) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   /** What fits already is in the answer, and is no news later. After the want is saved: see addWant(). */
   const answerWith = async (userId: string, wantId: string) => {
     await withTransaction(pool, (tx) => rememberMatches(tx, eq(wantItems.id, wantId)));

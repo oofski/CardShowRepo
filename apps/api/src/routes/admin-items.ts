@@ -28,6 +28,7 @@ import type { PhotoRouteOptions } from './photos.ts';
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
+const adminAction = { ...admin, limit: 'adminActions' } as const;
 const INSPECTION_HOURS = businessConfig.windows.inspectionMinutes / 60;
 const params = z.object({ itemId: idSchema });
 const OWN_CASE =
@@ -50,10 +51,6 @@ export const adminItemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
     if (item === undefined) throw noSuchItem();
     await refuseOwnCase(db, adminId, { subject: 'item', id: itemId, personId: item.personId });
   }
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.get(
     '/admin/items/:itemId',
@@ -82,7 +79,7 @@ export const adminItemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/admin/items/:itemId/removal',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Take an item down',
         description:
@@ -119,7 +116,7 @@ export const adminItemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.delete(
     '/admin/items/:itemId/removal',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Put an item back',
         description:
@@ -145,7 +142,7 @@ export const adminItemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/admin/ratings/:ratingId/removal',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Take a rating down',
         description:
