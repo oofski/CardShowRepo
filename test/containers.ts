@@ -88,9 +88,16 @@ export const runOnce = (settings: Settings, ...command: string[]) =>
 export const migrate = ({ owner, settings }: Servers) =>
   runOnce({ ...settings, MIGRATE_DATABASE_URL: owner }, 'node', 'packages/db/scripts/migrate.ts');
 
+const services = [`${PREFIX}-api`, `${PREFIX}-worker`];
 /** Also what a run that was stopped has left. */
-export const removeServices = () =>
-  run('docker', ['rm', '--force', `${PREFIX}-api`, `${PREFIX}-worker`]);
+export const removeServices = () => run('docker', ['rm', '--force', ...services]);
+/** For when a check fails: they are gone soon. */
+export async function showLogs(): Promise<void> {
+  for (const name of services) {
+    const logs = await run('docker', ['logs', '--tail=30', name]).catch(() => 'not running\n');
+    say(`${name}\n${logs}`);
+  }
+}
 
 /** Starts a service from our image. */
 export async function startService(

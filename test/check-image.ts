@@ -15,6 +15,7 @@ import {
   run,
   runOnce,
   say,
+  showLogs,
   startServers,
   startService,
   waitFor,
@@ -139,6 +140,9 @@ try {
     );
   }
   say('The image works.');
+} catch (error) {
+  await showLogs();
+  throw error;
 } finally {
   sentry.close();
   await removeServices();

@@ -16,6 +16,7 @@ import {
   run,
   runOnce,
   say,
+  showLogs,
   type Servers,
   signIn,
   startServers,
@@ -169,6 +170,9 @@ try {
     ),
   );
   say('The backup works.');
+} catch (error) {
+  await showLogs();
+  throw error;
 } finally {
   await removeServices();
   await old.stop();
