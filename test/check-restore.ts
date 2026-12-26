@@ -1,8 +1,11 @@
 // Makes a backup, loses everything, and brings it back into a project that is new. `docker build -t card-show .` and
 // `docker build -t card-show-backup backup` come first.
-import { deepStrictEqual, match, ok, rejects, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, doesNotMatch, match, ok, rejects, strictEqual } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,7 +30,26 @@ import {
 const BACKUP_IMAGE = process.env['BACKUP_IMAGE'] ?? 'card-show-backup';
 const API_PORT = `${FIRST_PORT + 8}`;
 const api = `http://127.0.0.1:${API_PORT}`;
+/** Another name for this machine. A database that is not local has to show its certificate. */
+const REMOTE = 'db.example.invalid';
 const store = await mkdtemp(join(tmpdir(), 'backups-'));
+
+const [old, fresh] = [await startServers('old', 10), await startServers('new', 20)];
+
+/** Hears of each good backup, as the monitor would. By then nothing of it may be open in the database any more. */
+const stillOpen: string[] = [];
+const monitor = createServer((_req, res) => {
+  const open = `select count(*) from pg_stat_activity where application_name = 'psql' and state like 'idle in %'`;
+  old.query(open).then(
+    (count) => {
+      stillOpen.push(count);
+      res.end();
+    },
+    () => res.destroy(),
+  );
+});
+monitor.listen(0, '127.0.0.1');
+await once(monitor, 'listening');
 
 /** backup.sh or restore.sh, as in the RUNBOOK. */
 function runBackup(servers: Servers, command: string[], change: Record<string, string> = {}) {
@@ -38,12 +60,14 @@ function runBackup(servers: Servers, command: string[], change: Record<string, s
     STORAGE_S3_SECRET: 'local-development-only',
     BACKUP_TO: '/store',
     BACKUP_PASSWORD: 'four words that nobody guesses',
+    BACKUP_PING_URL: `http://127.0.0.1:${(monitor.address() as AddressInfo).port}/`,
     ...change,
   };
   return run('docker', [
     'run',
     '--rm',
     '--network=host',
+    `--add-host=${REMOTE}:127.0.0.1`,
     `--user=${process.getuid?.()}`, // so that we may delete the folder at the end
     `--volume=${store}:/store`,
     ...Object.entries(settings).map(([name, value]) => `--env=${name}=${value}`),
@@ -51,6 +75,10 @@ function runBackup(servers: Servers, command: string[], change: Record<string, s
     ...command,
   ]);
 }
+
+/** A line of shell that can reach the storage and the backups. */
+const shell = (servers: Servers, line: string, change: Record<string, string> = {}) =>
+  runBackup(servers, ['bash', '-c', `. ./settings.sh; ${line}`], change);
 
 /** One line for each table of ours, and for the sign-ins and the photos. */
 const EVERYTHING = `
@@ -79,7 +107,23 @@ const saleOf = (itemId: string, saleId: string) => `
     5000, 'seller', 175, 25, now() - interval '1 hour', now() - interval '6 days', address.id
   from offer, address, app.seller_accounts account where account.id = offer.seller_id`;
 
-const [old, fresh] = [await startServers('old', 10), await startServers('new', 20)];
+/** People use the app during a backup, so a table that is read later has more in it. */
+const WRITE_FOR_A_SECOND = `do $$ begin for i in 1..200 loop
+  insert into app.audit_log (action, entity, entity_id) values ('test', 'test', gen_random_uuid());
+  commit; perform pg_sleep(0.005); end loop; end $$`;
+
+/** Stops a restore after all rows are there, and before the end. */
+const BREAK_OFF = `
+  create function public.break_off() returns event_trigger language plpgsql as
+    'begin raise exception ''the connection is gone''; end';
+  create event trigger break_off on ddl_command_end when tag in ('CREATE INDEX') execute function public.break_off()`;
+
+const MAKE_CERTIFICATE = `cd $PGDATA && openssl req -new -x509 -nodes -days 2 -subj /CN=${REMOTE} \
+  -addext subjectAltName=DNS:${REMOTE} -keyout server.key -out server.crt 2> /dev/null && cat server.crt`;
+
+const DAY_MS = 86_400_000;
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString().slice(0, 10);
+
 try {
   say('A marketplace with people, photos and a sale');
   await migrate(old);
@@ -106,15 +150,69 @@ try {
   const saleId = randomUUID();
   await old.query(saleOf(kept.itemId, saleId));
 
+  say('What is no backup');
+  const wrong: [Record<string, string>, RegExp][] = [
+    [{ DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:1/app' }, /does not answer/],
+    [{ DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:6543/app' }, /must have port 5432/],
+    [{ DATABASE_URL: `${old.owner}?sslmode=disable` }, /must have port 5432/],
+    [{ BACKUP_TO: '/proc/nowhere' }, /mkdir/],
+  ];
+  // Taken as they are, the first two would delete every backup.
+  for (const KEEP_DAYS of ['0', '-1', '30d', 'forever'])
+    wrong.push([{ KEEP_DAYS }, /must be a number of days/]);
+  for (const [change, problem] of wrong) {
+    await rejects(runBackup(old, ['./backup.sh'], change), problem);
+  }
+
+  say('A database that is not local has to prove who it is');
+  const askAway = (DATABASE_CA_CERT = '') =>
+    shell(old, 'run -c "select 1"', {
+      DATABASE_URL: old.owner.replace('127.0.0.1', REMOTE),
+      DATABASE_CA_CERT,
+    });
+  await rejects(askAway(), /does not support SSL/);
+  const certificate = await old.exec('bash', '-c', MAKE_CERTIFICATE);
+  await old.query('alter system set ssl = on');
+  await old.query('select pg_reload_conf()');
+  await rejects(askAway(), /certificate verify failed/);
+  await askAway(certificate.trim().replaceAll('\n', '\\n'));
+
   say('A second backup has the sale, and still the photo that somebody deleted');
-  await runBackup(old, ['./backup.sh']);
-  const list = (what: string) =>
-    runBackup(old, ['bash', '-c', `. ./settings.sh; rclone lsf -R --files-only safe:${what}`]);
+  // The last database of 30 days ago is not 30 days old yet, so what was deleted on that day has to stay as well.
+  const [stays, goes] = [daysAgo(30), daysAgo(31)];
+  await shell(
+    old,
+    `for day in ${stays} ${goes}; do
+      rclone copyto safe:db/${first}.dump safe:db/$day.dump
+      rclone touch --no-create -t "$day"T23:59:59 safe:db/$day.dump
+      rclone copyto safe:db/${first}.txt safe:deleted/$day/photos/one
+    done
+    rclone copyto photos:photos/photos/${kept.photoId}/original photos:photos/incoming/${randomUUID()}`,
+  );
+  let isBusy = true;
+  const people = (async () => {
+    while (isBusy) await old.query(WRITE_FOR_A_SECOND);
+  })();
+  const second = /backup (\S+):/.exec(await runBackup(old, ['./backup.sh']))?.[1] ?? '';
+  isBusy = false;
+  await people;
+  deepStrictEqual(stillOpen, ['0', '0']); // from the two good ones, and from no other
+  const list = (what: string) => shell(old, `rclone lsf -R --files-only safe:${what} | sort`);
+  strictEqual(
+    await list('db --include "*.dump"'),
+    [stays, first, second].map((name) => `${name}.dump\n`).join(''),
+  );
   match(await list('photos'), new RegExp(`^(photos/${kept.photoId}/.*\\n){3}$`));
-  match(await list('deleted'), new RegExp(`^(\\S+/photos/${deleted.photoId}/.*\\n){3}$`));
-  const isGone = { DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:1/app' };
-  await rejects(runBackup(old, ['./backup.sh'], isGone));
-  await rejects(runBackup(old, ['./backup.sh'], { BACKUP_TO: '/proc/nowhere' }));
+  match(
+    await list('deleted'),
+    new RegExp(`^${stays}/photos/one\\n(\\S+/photos/${deleted.photoId}/.*\\n){3}$`),
+  );
+  const tables = await shell(
+    old,
+    `rclone copy safe:db/${second}.dump $work; pg_restore -l $work/*.dump`,
+  );
+  match(tables, / TABLE DATA auth users /);
+  doesNotMatch(tables, / TABLE DATA auth \w*(sessions|tokens|challenges|flow_state|amr_claims) /);
   await service.stop();
   await old.stop();
 
@@ -127,6 +225,11 @@ try {
     runBackup(fresh, ['./restore.sh', first], { BACKUP_PASSWORD: 'guessed' }),
     /no such/,
   );
+  // It would be the newest one, and the restore would take it.
+  await rejects(runBackup(fresh, ['./backup.sh']), /none of our tables/);
+  await fresh.query(BREAK_OFF);
+  await rejects(runBackup(fresh, ['./restore.sh']), /the connection is gone/);
+  await fresh.query('drop event trigger break_off');
   await isEmpty();
 
   say('The restore');
@@ -164,19 +267,30 @@ try {
   const third = await startServers('new', 20);
   await runOnce(third.settings, 'node', 'apps/worker/scripts/prepare-storage.ts');
   ok((await runBackup(third, ['./restore.sh', first])).includes('photos that are missing: 0 of 6'));
-  const lose = '. ./settings.sh; rclone delete photos:photos/photos --include "*-large.webp"';
-  await runBackup(third, ['bash', '-c', lose]);
+  await shell(third, 'rclone delete photos:photos/photos --include "*-large.webp"');
   strictEqual(await third.query('select count(*) from storage.objects'), '4');
   ok(
     (await runBackup(third, ['./restore.sh', 'photos'])).includes(
       'photos that are missing: 0 of 6',
     ),
   );
+
+  say('One that lost a row on its way');
+  await third.query(
+    'drop schema app, drizzle, pgboss cascade; truncate auth.users, auth.audit_log_entries cascade',
+  );
+  await shell(
+    third,
+    `rclone cat safe:db/${first}.txt | sed '1s/$/0/' | rclone rcat safe:db/short.txt
+    rclone copyto safe:db/${first}.dump safe:db/short.dump`,
+  );
+  await rejects(runBackup(third, ['./restore.sh', 'short']), /numbers are different/);
   say('The backup works.');
 } catch (error) {
   await showLogs();
   throw error;
 } finally {
+  monitor.close();
   await removeServices();
   await old.stop();
   await fresh.stop();
