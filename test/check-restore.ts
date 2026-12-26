@@ -122,8 +122,11 @@ try {
   const isEmpty = async () => strictEqual(await fresh.query(EVERYTHING), '0|0|0');
   await rejects(runBackup(fresh, ['./restore.sh']), /has no bucket/);
   await runOnce(fresh.settings, 'node', 'apps/worker/scripts/prepare-storage.ts');
-  await rejects(runBackup(fresh, ['./restore.sh'], { BACKUP_PASSWORD: 'guessed' }), /no backup/);
-  await rejects(runBackup(fresh, ['./restore.sh', first], { BACKUP_PASSWORD: 'guessed' }));
+  await rejects(runBackup(fresh, ['./restore.sh'], { BACKUP_PASSWORD: 'guessed' }), /no such/);
+  await rejects(
+    runBackup(fresh, ['./restore.sh', first], { BACKUP_PASSWORD: 'guessed' }),
+    /no such/,
+  );
   await isEmpty();
 
   say('The restore');

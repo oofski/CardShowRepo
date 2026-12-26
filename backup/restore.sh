@@ -6,17 +6,16 @@
 . "$(dirname "$0")/settings.sh"
 
 restore_database() {
-  local at=${1:-} used
-  [ -n "$at" ] || at=$(rclone lsf safe:db --include '*.dump' | sort | tail -1) ||
-    fail 'There is no backup. Are BACKUP_TO and BACKUP_PASSWORD right?'
+  local at=${1:-} used none='There is no such backup. Are BACKUP_TO and BACKUP_PASSWORD right?'
+  [ -n "$at" ] || at=$(rclone lsf safe:db --include '*.dump' | sort | tail -1) || fail "$none"
   at=${at%.dump}
-  [ -n "$at" ] || fail 'There is no backup. Are BACKUP_TO and BACKUP_PASSWORD right?'
+  [ -n "$at" ] || fail "$none"
   used=$(run -Atc "select (select count(*) from auth.users)
     + (select count(*) from pg_namespace where nspname in ('app', 'drizzle', 'pgboss'))")
   [ "$used" = 0 ] || fail 'This project is not empty. Nothing was changed.'
 
   step "getting the database of $at"
-  rclone copyto "safe:db/$at.dump" "$work/db.dump"
+  rclone copyto "safe:db/$at.dump" "$work/db.dump" || fail "$none"
   rclone copyto "safe:db/$at.txt" "$work/counts.txt"
   # The tables of auth are there already and belong to Supabase, so only their rows come back. Users first, because the
   # others point to them.
@@ -28,8 +27,8 @@ restore_database() {
   pg_restore --no-owner --no-privileges -L "$work/list" -f "$work/db.sql" "$work/db.dump"
 
   step 'filling the database'
-  # All or nothing. The clock was wrong while everything was down, and some sellers have sent a card that this backup
-  # does not know of. So nothing that waits for a person ends in the next three days.
+  # All or nothing. Time went on while everything was down, and some sellers have sent a card that this backup does not
+  # know of. So no sale that waits for a person ends in the next three days.
   run -o "$work/answers" --single-transaction -f "$work/db.sql" \
     -c "update app.sales set due_at = greatest(due_at, now() + interval '3 days') where due_at is not null"
   run -At -f counts.sql > "$work/now.txt"

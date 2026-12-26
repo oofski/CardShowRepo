@@ -77,7 +77,7 @@ try {
   await rejects(fetch('http://127.0.0.1:9229/json'));
 
   say('Stops with a request and photos under way');
-  for (let i = 0; i < 3; i += 1) await addSlab(seller);
+  const underWay = [await addSlab(seller), await addSlab(seller), await addSlab(seller)];
   const slow = request(`${api}/v1/items`, { method: 'POST', headers: seller.headers });
   const answer = once(slow, 'response') as Promise<[{ statusCode: number }]>;
   slow.write('{"card": {"sport": "golf", "brand": "Topps", "year": "2001", ');
@@ -101,8 +101,9 @@ try {
   reports.length = 0;
   const profile = fileURLToPath(new URL('./no-landlock.json', import.meta.url));
   const open = await startService('worker', settings, [`--security-opt=seccomp=${profile}`]);
-  const same = await openPhoto(seller, (await addSlab(seller)).itemId);
-  deepStrictEqual(same, pictures);
+  for (const { itemId } of [...underWay, await addSlab(seller)]) {
+    deepStrictEqual(await openPhoto(seller, itemId), pictures);
+  }
   strictEqual((await again.stop()).exitCode, 0);
   strictEqual((await open.stop()).exitCode, 0); // sends the reports that wait
   strictEqual(reports.filter((report) => report.includes('PhotoProcessNotLocked')).length, 1);
