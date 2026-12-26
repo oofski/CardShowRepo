@@ -25,11 +25,12 @@ import {
 import { errorBodySchema } from '../errors.ts';
 import { publicSellerSchema } from '../fields.ts';
 import { decideNotice, outcomeNoteSchema, wordsSchema } from '../moderation.ts';
+import { MAX_NUMBER } from './messages.ts';
 import type { PhotoRouteOptions } from './photos.ts';
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
-const params = z.object({ reportId: z.uuid() });
+const params = z.object({ reportId: z.uuid().toLowerCase() });
 const page = z.strictObject({
   after: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
@@ -109,7 +110,7 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
         tags,
         params,
         querystring: z.strictObject({
-          before: z.coerce.number().int().positive().optional(),
+          before: z.coerce.number().int().positive().max(MAX_NUMBER).optional(),
           limit: z.coerce.number().int().min(1).max(100).default(50),
         }),
         response: {
@@ -209,7 +210,7 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
           'not_answered (only for keep), already_decided (load the list again), or own_case: you are a part of ' +
           'this case, see isYours.',
         tags,
-        params: z.object({ noticeId: z.uuid() }),
+        params: z.object({ noticeId: z.uuid().toLowerCase() }),
         body: z.strictObject({
           decision: z.enum(['keep', 'withdraw']),
           note: outcomeNoteSchema,

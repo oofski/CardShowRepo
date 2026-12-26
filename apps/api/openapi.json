@@ -365,7 +365,7 @@
                             "type": "null"
                           }
                         ],
-                        "description": "null = \"Ask me\", or a teaser"
+                        "description": "Only with visibility next_show and live. null there = \"Ask me\""
                       },
                       "currency": {
                         "type": "string",
@@ -828,7 +828,7 @@
                 "type": "null"
               }
             ],
-            "description": "null = \"Ask me\", or a teaser"
+            "description": "Only with visibility next_show and live. null there = \"Ask me\""
           },
           "currency": {
             "type": "string",
@@ -1228,7 +1228,7 @@
           },
           "isYours": {
             "type": "boolean",
-            "description": "You are a part of this case. Then note and answer are null, and you cannot decide"
+            "description": "You are a part of this case. Then note, answer and the note of the outcome are null, and you cannot decide"
           }
         },
         "required": [
@@ -3057,6 +3057,24 @@
                     "type": "null"
                   }
                 ]
+              },
+              "itemId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "description": "Its page is GET /admin/items/{itemId}"
+              },
+              "itemRemovedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When we took the item down. The seller is then not paid: once the card is there, a check is opened. null = we have not"
               }
             },
             "required": [
@@ -3067,7 +3085,9 @@
               "dueAt",
               "priceCents",
               "chargedCents",
-              "soldAt"
+              "soldAt",
+              "itemId",
+              "itemRemovedAt"
             ],
             "additionalProperties": false
           },
@@ -3275,7 +3295,7 @@
               "active",
               "suspended"
             ],
-            "description": "A check is opened when one of the two is suspended"
+            "description": "A check is also opened when one of the two is suspended"
           }
         },
         "required": [
@@ -7187,7 +7207,7 @@
             "$ref": "#/components/schemas/AdminPerson"
           },
           "title": {
-            "description": "Of an item. null also when it is deleted",
+            "description": "Of an item. null when it is deleted or private now: its reports say what it was",
             "type": [
               "string",
               "null"
@@ -10538,6 +10558,7 @@
         "tags": [
           "Catalog"
         ],
+        "description": "When a card was joined to another one that is the same, its id gives the other one. The id in the answer is then not the one that you have sent: use that of the answer from there on, also in other requests.",
         "parameters": [
           {
             "schema": {
@@ -11042,6 +11063,7 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "cardId": {
+                    "description": "When this card was joined to another one, the item gets the other one: see card.id in the answer",
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -11690,6 +11712,7 @@
                     "maximum": 9007199254740991
                   },
                   "cardId": {
+                    "description": "When this card was joined to another one, the item gets the other one: see card.id in the answer",
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -23982,7 +24005,7 @@
         "tags": [
           "Want list"
         ],
-        "description": "Name cardId, or type the card: it does not have to be in the catalog. With a price it is a price alert. You learn once of each item that fits, when it is published or gets cheap enough. What fits already is in \"offered\", and is no news. other_player: the catalog has another player under this number. Show the player in details and ask, then send that cardId, or correct the number. too_many_wants: there can be 500, so take one away first. A 400 for /grader is only_for_a_slab or required, for /grade not_a_grade, and for /card/year not_a_year. Nobody else learns of your list, and no seller sees how many people look for a card.",
+        "description": "Name cardId, or type the card: it does not have to be in the catalog. With a price it is a price alert. You learn once of each item that fits, when it is published or gets cheap enough. What fits already is in \"offered\", and is no news. A card that was joined to another one is saved as the other one, also when you type its old name. other_player: the catalog has another player under this number. Show the player in details and ask, then send that cardId, or correct the number. too_many_wants: there can be 500, so take one away first. A 400 for /grader is only_for_a_slab or required, for /grade not_a_grade, and for /card/year not_a_year. Nobody else learns of your list, and no seller sees how many people look for a card.",
         "requestBody": {
           "required": true,
           "content": {
@@ -25683,7 +25706,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "Suspending needs a reason and a note, which the person can still read and answer. A suspended user is locked out with their next request, and so is the staff of their seller account. A plan that they pay for ends with the month, and an open page to buy one is closed. Their sales go on. Making them active again takes the notice back. Only a user on level 2 can be made trusted. A 409 is own_account or own_case (it is you, someone you work with, or someone you have reported: another admin has to do it), or level_too_low.",
+        "description": "Suspending needs a reason and a note, which the person can still read and answer. A suspended user is locked out with their next request, and so is the staff of their seller account. A plan that they pay for ends with the month, and an open page to buy one is closed. Their open bids end for good, and their sales go on. Making them active again takes the notice back. Only a user on level 2 can be made trusted. A 409 is own_account or own_case (it is you, someone you work with, or someone you have reported: another admin has to do it), or level_too_low.",
         "requestBody": {
           "required": true,
           "content": {
@@ -26073,7 +26096,7 @@
             "schema": {
               "type": "integer",
               "exclusiveMinimum": 0,
-              "maximum": 9007199254740991
+              "maximum": 2147483647
             },
             "in": "query",
             "name": "before",
@@ -26729,7 +26752,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "Also one that was public once and is private, sold or taken down now. One that never was is 404. A 409 is own_case: it is yours, or you work with the seller, bought it or have reported it, so another admin has to do it.",
+        "description": "Also one that was public once and is private, sold or taken down now. One that never was is 404. When its seller has made it private, all that it is stays private too: title, card, sealedProduct, slab, serial and price are null, and photos, flags and sameCert are empty. What people saw is in the \"listing\" of each report. One that we have taken down shows what it was at that moment, whatever the seller has changed since. A 409 is own_case: it is yours, or you work with the seller, bought it or have reported it, so another admin has to do it.",
         "parameters": [
           {
             "schema": {

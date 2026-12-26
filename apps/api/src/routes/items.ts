@@ -98,7 +98,12 @@ const sellerId = z
   .optional()
   .describe('Required for someone who belongs to several sellers');
 const product = {
-  cardId: z.uuid().optional(),
+  cardId: z
+    .uuid()
+    .optional()
+    .describe(
+      'When this card was joined to another one, the item gets the other one: see card.id in the answer',
+    ),
   card: cardInputSchema.optional(),
   sealedProductId: z.uuid().optional(),
   sealedProduct: sealedProductInputSchema.optional(),

@@ -1,5 +1,6 @@
 import {
   type Database,
+  items,
   type JobSender,
   messages,
   reports,
@@ -18,7 +19,7 @@ import {
   REPORT_SUBJECTS,
   type ReportDecision,
 } from '@app/domain';
-import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { findSuspension, moderateUser } from './accounts.ts';
@@ -62,7 +63,10 @@ export const reportCaseSchema = z
     about: adminPersonSchema.describe(
       'The owner of the seller account, or who wrote the message or the rating',
     ),
-    title: z.string().nullable().describe('Of an item. null also when it is deleted'),
+    title: z
+      .string()
+      .nullable()
+      .describe('Of an item. null when it is deleted or private now: its reports say what it was'),
     isYours: z.boolean().describe('You are a part of this case. Another admin has to look at it'),
   })
   .meta({ id: 'ReportCase' });
@@ -106,9 +110,13 @@ export async function listCases(
     .orderBy(asc(since), asc(reportId))
     .limit(limit + 1);
   const page = rows.slice(0, limit);
+  const itemIds = page.flatMap((row) => (row.subject === 'item' ? row.subjectId : []));
+  // Its seller can have made something of a private one that nobody has seen.
+  const isShown = and(inArray(items.id, itemIds), ne(items.visibility, 'private'));
+  const shown = await db.select({ id: items.id }).from(items).where(isShown);
   const known = await describeItems(
     db,
-    page.flatMap((row) => (row.subject === 'item' ? row.subjectId : [])),
+    shown.map(({ id: itemId }) => itemId),
   );
   return {
     cases: page.map((row) => ({

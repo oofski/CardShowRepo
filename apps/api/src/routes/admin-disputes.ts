@@ -24,7 +24,7 @@ const personSchema = publicSellerSchema
   .extend({
     status: z
       .enum(['active', 'suspended'])
-      .describe('A check is opened when one of the two is suspended'),
+      .describe('A check is also opened when one of the two is suspended'),
   })
   .meta({ id: 'DisputePerson' });
 
@@ -53,6 +53,14 @@ const caseSchema = disputeSchema
       priceCents: centsSchema,
       chargedCents: centsSchema,
       soldAt: z.date().nullable(),
+      itemId: z.uuid().describe('Its page is GET /admin/items/{itemId}'),
+      itemRemovedAt: z
+        .date()
+        .nullable()
+        .describe(
+          'When we took the item down. The seller is then not paid: once the card is there, a check is opened. ' +
+            'null = we have not',
+        ),
     }),
     buyer: personSchema,
     seller: personSchema,
@@ -92,7 +100,7 @@ const caseSchema = disputeSchema
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
-const params = z.object({ disputeId: z.uuid() });
+const params = z.object({ disputeId: z.uuid().toLowerCase() });
 
 export const adminDisputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,

@@ -18,9 +18,16 @@ import {
   isSamePlayer,
   type WantCopy,
 } from '@app/domain';
-import { and, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 
-import { type CardInput, cleanCard, describeCard, playerProblems } from './catalog.ts';
+import {
+  againIfJoined,
+  type CardInput,
+  cleanCard,
+  describeCard,
+  isCard,
+  playerProblems,
+} from './catalog.ts';
 import type { ViewDependencies } from './deal-views.ts';
 import { badField, badQuery, HttpError, type Problem } from './errors.ts';
 import { isAtBooth, listing, loadListings } from './listings.ts';
@@ -56,10 +63,10 @@ export async function addWant(
   userId: string,
   { cardId, card, copy, maxPriceCents, ...slab }: WantInput,
 ): Promise<{ wantId: string; isNew: boolean }> {
-  const wanted = await readCard(tx, { cardId, card });
   const { grader, grade } = readSlab(copy, slab);
   // One after the other, so that the same request at the same moment finds this one, and the limit holds.
   await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for(USER_LOCK);
+  const wanted = await readCard(tx, { cardId, card });
   const isTheirs = eq(wantItems.userId, userId);
   const [known] = await tx
     .select()
@@ -90,29 +97,41 @@ export async function addWant(
   return { wantId: added.id, isNew: true };
 }
 
-/** As the catalog has the card, or as it was typed. Only the public catalog is asked about another player. */
+/**
+ * As the catalog has the card, or as it was typed. The card is held until the want is saved: an admin who joins it to
+ * another one takes all its wants along, so they must see this one, or be done before. A card that the catalog does
+ * not have needs no lock, because an admin can only join one that somebody has published.
+ */
 async function readCard(
-  db: Reader,
+  tx: Transaction,
   { cardId, card }: Pick<WantInput, 'cardId' | 'card'>,
 ): Promise<{ productKey: string; card: CardIdentity }> {
+  const hold = (where: SQL | undefined) =>
+    againIfJoined(async () => {
+      const [found] = await tx.select().from(cards).where(where).for('key share');
+      return found;
+    });
   if (card === undefined) {
-    const known = cardId === undefined ? undefined : await findPublicCard(db, cardId);
+    const known = cardId === undefined ? undefined : await hold(and(isCard(cardId), isPublic(tx)));
     if (known === undefined) throw new HttpError(404, 'not_found', 'There is no such card');
     return { productKey: known.identityKey, card: identityOf(known) };
   }
   const problems: Problem[] = [];
   const typed = cleanCard(card, '/card', problems);
   refuse(problems);
-  const [known] = await db
-    .select({ id: cards.id, player: cards.player })
-    .from(cards)
-    .where(and(eq(cards.identityKey, typed.identityKey), isPublic(db)));
-  const others = known === undefined ? [] : playerProblems(typed, known);
+  const { identityKey: key } = typed;
+  const isJoined = sql`${cards.id} = (select into_card_id from app.card_joins where identity_key = ${key})`;
+  const isNamed = or(eq(cards.identityKey, key), isJoined);
+  const known = await hold(and(isNull(cards.sellerId), isNamed));
+  // Only the public catalog is asked about another player. What nobody can see at the moment is held all the same.
+  const isShown = known !== undefined && (await findPublicCard(tx, known.id)) !== undefined;
+  const others = isShown ? playerProblems(typed, known) : [];
   if (others.length > 0) {
     const message = 'The catalog has another player under this number. Use the id in details';
     throw new HttpError(409, 'other_player', message, others);
   }
-  return { productKey: typed.identityKey, card: identityOf(typed) };
+  const wanted = known === undefined || known.identityKey === key ? typed : known;
+  return { productKey: wanted.identityKey, card: identityOf(wanted) };
 }
 
 const identityOf = (card: CardIdentity): CardIdentity => ({
