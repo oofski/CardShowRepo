@@ -111,7 +111,7 @@ it('an item that was sold from a bid is reported, found, taken down and decided 
   }
   // Whoever made the bid is a part of it, although their name is nowhere.
   const isBidder = eq(users.id, bidder.person.id);
-  await api.db.update(users).set({ isAdmin: true }).where(isBidder);
+  await api.asOwner.update(users).set({ isAdmin: true }).where(isBidder);
   expect(await listFor(bidder.person)).toMatchObject([{ reportId, isYours: true }]);
   const own = { error: { code: 'own_case' } };
   for (const path of [`/admin/reports/${reportId}`, `/admin/items/${itemId}`]) {

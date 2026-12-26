@@ -113,13 +113,14 @@ it('reports the error of a failed job, and stores none of its details', async ()
     onQueueWarning: ignore,
     onJobError,
   });
+  // Not the heartbeat: its schedule adds another one with each new minute.
   const error = Object.assign(new Error('SECRET message'), { detail: 'SECRET address' });
-  await worker.handle('system.heartbeat', () => Promise.reject(error));
-  const id = await sendTestJob(database, 'system.heartbeat', {});
+  await worker.handle('news.clean', () => Promise.reject(error));
+  const id = await sendTestJob(database, 'news.clean', {});
 
   await expect.poll(() => jobById(id), { timeout: 8_000 }).toMatchObject({ state: 'failed' });
   expect(onJobError).toHaveBeenCalledExactlyOnceWith(error, {
-    queue: 'system.heartbeat',
+    queue: 'news.clean',
     jobId: id,
   });
   expect(JSON.stringify(await jobById(id))).not.toContain('SECRET');
@@ -134,11 +135,11 @@ it('finishes a running job before it stops', async () => {
   });
   const started = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
-  await worker.handle('system.heartbeat', async () => {
+  await worker.handle('news.clean', async () => {
     started.resolve();
     await finish.promise;
   });
-  const id = await sendTestJob(database, 'system.heartbeat', {});
+  const id = await sendTestJob(database, 'news.clean', {});
   await started.promise;
 
   const stopped = worker.stop(5_000);
