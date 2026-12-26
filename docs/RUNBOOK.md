@@ -93,7 +93,7 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 
 - **`55P03`:** a table was busy for more than five seconds. A backup or a long query does that. Run step 4 again.
 - **Everything else:** correct the migration and give it a new number. Never edit one that has run somewhere, and never repair the tables by hand.
-- **Our tables are done, and then it stopped at the job queues** (`pgboss` in the message): run it again, it goes on where it was.
+- **Our tables are done, and then it stopped at the job queues** (`pgboss` or `pg-boss` in what it wrote): run it again, it goes on where it was.
 - **It asks for `MIGRATE_DATABASE_URL`:** the variable is empty. Read it in again, as in step 4.
 
 ## Roll back
@@ -156,6 +156,7 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
 3. **Make the bucket for the photos:**
 
    ```bash
+   version=<the version that ran last>   # docker images card-show
    docker run --rm --env-file ../production.env card-show:$version node apps/worker/scripts/prepare-storage.ts
    ```
 
@@ -187,7 +188,7 @@ join app.users u on u.id = a.owner_user_id where s.state = 'sold' and s.due_at i
 **Once payments run,** do this before step 7. Stripe knows what has happened since the backup, and we do not:
 
 - List the payments at Stripe since then. One whose `sale_id` is not in `app.sales` belongs to a sale that is gone. Give all of it back.
-- `select sale_id from app.money_moves where kind = 'charge' and status <> 'done' and provider_ref is null` lists the charges that were under way. Search each `sale_id` at Stripe before the worker starts. Stripe forgets after 24 hours that it has done one already, and would charge it a second time.
+- `select sale_id from app.money_moves where kind = 'charge' and status in ('waiting', 'sending') and provider_ref is null` lists the charges that were under way. Search each `sale_id` at Stripe before the worker starts. Stripe forgets after 24 hours that it has done one already, and would charge it a second time.
 - Disputes from after the backup are gone, and the seller would be paid. Ask the buyers of the sales that are on their way.
 
 Not tried, because no payment has ever run.
@@ -241,13 +242,18 @@ An empty value counts as missing. After a change restart the API and then the wo
 Then try it:
 
 1. The API reports `ClientAddressWrong` when it sees a private address. Then it counts nobody by network, so correct it soon.
-2. From one computer, without a sign-in, ask more often than is allowed in a minute, with an address that you make up. At the end there have to be some 429:
+2. Ask more often than a stranger may, twice, and the second time with an address that you make up:
 
    ```bash
-   seq 7000 | xargs -P 50 -I{} curl -s -o /dev/null -w '%{http_code}\n' -H 'x-forwarded-for: 2001:db8:{}::1' https://<the API>/v1/shows | sort | uniq -c
+   url=https://<the API>/v1/shows
+   curl -sZ --parallel-max 50 -o /dev/null -w '%{http_code}\n' "$url#[1-20000]" | sort | uniq -c
+   curl -sZ --parallel-max 50 -o /dev/null -w '%{http_code}\n' -H 'x-forwarded-for: 203.0.113.7' "$url#[1-20000]" | sort | uniq -c
    ```
 
-   Only 200: somebody can make up an address. Meanwhile open the app on a phone with mobile data. If it gets 429 too, everybody shares one address. Not tried on a real host.
+   The first time about 6,000 get 200 and the rest 429. The second time nearly all have to get 429. Again 6,000 with 200 means that anybody can make up an address.
+3. Open the app on a phone with mobile data right after that. If it is refused too, everybody shares one address.
+
+Tried here with a header that stands for the proxy, and not on a real host.
 
 ## Connections
 
