@@ -1,9 +1,8 @@
-import { createJobSender, createPool, createReadinessCheck, runMigrations } from '@app/db';
+import { createPool, createReadinessCheck, runMigrations } from '@app/db';
 import { createEmptyTestDatabase, createTestDatabase, type TestDatabase } from '@app/db/testing';
 import { createLogger } from '@app/observability';
-import { createSupabaseAuth, createSupabaseStorage } from '@app/providers';
-import { createFakePayments } from '@app/providers/testing';
-import type { FastifyInstance } from 'fastify';
+import { fastify, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
+import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import {
   afterAll,
@@ -17,29 +16,22 @@ import {
   vi,
 } from 'vitest';
 
-import { buildApp } from '../src/app.ts';
+import { healthRoutes } from '../src/routes/health.ts';
 
 let logs: string[];
 const running: { app: FastifyInstance; pool: Pool }[] = [];
 
-/** An API that has just started. */
+/** As after a start: nothing is known yet. */
 async function start(database: TestDatabase['config']) {
   const pool = createPool(database, { applicationName: 'test', onConnectionError: () => {} });
-  const app = await buildApp({
-    logger: createLogger(
-      { service: 'api', level: 'trace', rawErrorMessages: false },
-      { write: (line) => void logs.push(line) },
-    ),
-    reportError: () => {},
-    isDatabaseReady: createReadinessCheck(pool),
-    serveDocs: false,
-    pool,
-    auth: createSupabaseAuth({ url: 'http://127.0.0.1:1', publishableKey: '' }),
-    payments: createFakePayments().provider,
-    storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
-    jobs: createJobSender(database, () => {}),
-    adminsNeedSecondFactor: false,
-  });
+  const loggerInstance: FastifyBaseLogger = createLogger(
+    { service: 'api', level: 'trace', rawErrorMessages: false },
+    { write: (line) => void logs.push(line) },
+  );
+  const app = fastify({ loggerInstance });
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  await app.register(healthRoutes, { isDatabaseReady: createReadinessCheck(pool), pool });
   running.push({ app, pool });
   const get = async (url: string) => {
     const response = await app.inject(url);

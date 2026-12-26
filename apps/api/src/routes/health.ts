@@ -22,7 +22,7 @@ const KEEP_STATUS_MS = 15_000;
 const STATUS_QUERY: QueryConfig & { query_timeout: number } = {
   text: `select
       exists (
-        select from pgboss.job where name = 'system.heartbeat' and state = 'completed'
+        select from pgboss.job where name = 'system.heartbeat'
           and completed_on > now() - interval '5 minutes'
       ) as "isWorking",
       exists (
