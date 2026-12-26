@@ -11,12 +11,11 @@ import {
   lockItems,
   type Transaction,
   users,
-  wantItems,
   withTransaction,
   writeAudit,
 } from '@app/db';
 import { type CardIdentity, isSamePlayer } from '@app/domain';
-import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, type SQL, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
@@ -32,6 +31,7 @@ import {
 import { closeMistakenOffers, describeItems } from './deals.ts';
 import { HttpError, type Problem } from './errors.ts';
 import { cardSchema, publicSellerSchema } from './fields.ts';
+import { identityOf, moveWants } from './moving-wants.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 import { refuse } from './products.ts';
 import { hasCardWords } from './public-cards.ts';
@@ -232,8 +232,9 @@ export async function correctAdminCard(
     ) {
       await closeBidsFor(tx, adminId, { cardId });
     }
+    await moveWants(tx, present, values);
     await closeMistakenOffers(tx, adminId, before);
-    await tellWantLists(tx, jobs, itemIds);
+    await tellWantLists(tx, jobs, eq(items.cardId, cardId));
   });
 }
 
@@ -297,7 +298,7 @@ export async function joinCards(
       .set({ cardId: intoCardId, version: sql`${items.version} + 1` })
       .where(eq(items.cardId, cardId));
     await moveBids(tx, adminId, cardId, intoCardId);
-    await moveWants(tx, old, into);
+    const hasMoved = await moveWants(tx, old, into);
     await closeMistakenOffers(tx, adminId, before);
 
     if (into.source === FROM_SELLER) {
@@ -318,7 +319,9 @@ export async function joinCards(
       before: { ...factsOf(old), searchWords, extraWords, createdBy, itemIds },
       after: { intoCardId },
     });
-    await tellWantLists(tx, jobs, itemIds);
+    // Whoever looked for the old card has not heard of the items that the other one had.
+    const isNews = hasMoved ? eq(items.cardId, intoCardId) : inArray(items.id, itemIds);
+    await tellWantLists(tx, jobs, isNews);
   });
 }
 
@@ -335,55 +338,12 @@ async function moveBids(
   await tx.update(bids).set({ cardId: intoCardId }).where(isOfOld);
 }
 
-/**
- * Whoever looks for the old card looks for the other one now. Where someone has both, the one for the other card stays.
- * A want with another player under the same number is about something else. In no log and no audit entry (D33).
- */
-async function moveWants(tx: Transaction, old: CardRow, into: CardRow): Promise<void> {
-  const { productKey, id } = wantItems;
-  const wants = await tx
-    .select()
-    .from(wantItems)
-    .where(inArray(productKey, [old.identityKey, into.identityKey]))
-    .orderBy(asc(id))
-    .for('update');
-  const slotOf = (want: (typeof wants)[number]) =>
-    [want.userId, want.copy, want.grader, want.grade].join('|');
-  const taken = new Set(wants.filter((want) => want.productKey === into.identityKey).map(slotOf));
-  const moving = wants.filter(
-    (want) => want.productKey === old.identityKey && isSamePlayer(want.card, old),
-  );
-  const [doubles, others] = [
-    moving.filter((want) => taken.has(slotOf(want))),
-    moving.filter((want) => !taken.has(slotOf(want))),
-  ];
-  const isOne = (some: typeof wants) =>
-    inArray(
-      id,
-      some.map((want) => want.id),
-    );
-  await tx.delete(wantItems).where(isOne(doubles));
-  await tx
-    .update(wantItems)
-    .set({ productKey: into.identityKey, card: identityOf(into) })
-    .where(isOne(others));
-}
-
-function identityOf(card: CardIdentity): CardIdentity {
-  const { sport, brand, year, setName, insertName, cardNumber, variation, parallel, player } = card;
-  return { sport, brand, year, setName, insertName, cardNumber, variation, parallel, player };
-}
-
-/** The items are what somebody else looks for by now. */
-async function tellWantLists(
-  tx: Transaction,
-  jobs: JobSender,
-  itemIds: readonly string[],
-): Promise<void> {
+/** These items are what somebody else looks for by now. */
+async function tellWantLists(tx: Transaction, jobs: JobSender, which: SQL): Promise<void> {
   const listed = await tx
     .select({ id: items.id })
     .from(items)
-    .where(and(inArray(items.id, [...itemIds]), ne(items.visibility, 'private')));
+    .where(and(which, ne(items.visibility, 'private')));
   if (listed.length === 0) return;
   await jobs.send(tx, 'listings.changed', { itemIds: listed.map(({ id }) => id) });
 }

@@ -138,6 +138,17 @@ describe('what news is about', () => {
     expect((await list(owner)).at(-2)).toMatchObject({ title: null, opens: { id: null } });
   });
 
+  it('has no name of a seller who is suspended', async () => {
+    const { owner, buyer, sellerId } = await createShop();
+    await add(buyer, { kind: 'seller_listed', groupId: sellerId, refId: sellerId });
+    const opens = { what: 'seller', id: owner.handle };
+    expect(await list(buyer)).toMatchObject([{ title: 'The Shop', opens }]);
+    await api.db.update(users).set({ status: 'suspended' }).where(eq(users.id, owner.id));
+    const after = await list(buyer);
+    expect(after).toMatchObject([{ title: null }]);
+    expect(JSON.stringify(after)).not.toContain(owner.handle);
+  });
+
   it('is the same sentence for everyone, apart from the side', async () => {
     const { owner, sellerId } = await createShop();
     await add(owner, { kind: 'sale_paid' });

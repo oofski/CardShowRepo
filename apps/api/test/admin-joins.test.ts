@@ -1,4 +1,13 @@
-import { cardJoins, cards, createPool, items, wantItems, withTransaction } from '@app/db';
+import {
+  cardJoins,
+  cards,
+  createPool,
+  items,
+  rememberMatches,
+  type Transaction,
+  wantItems,
+  withTransaction,
+} from '@app/db';
 import { type CardIdentity, cardIdentityKey } from '@app/domain';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
@@ -8,7 +17,8 @@ import { againIfJoined } from '../src/catalog.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 import { codeOf, times } from './test-deals.ts';
 
-// What others ask for at the moment when an admin joins a card to another one.
+// What others ask for at the moment when an admin joins a card to another one, or when a card gets another name or
+// another key.
 
 let api: TestApi;
 let admin: Person;
@@ -79,28 +89,38 @@ const waitFor = (waiting: number) =>
     )
     .toBe(waiting);
 
+type Request = () => ReturnType<typeof post>;
+/** Sends requests, one after the other, that all have to wait for this transaction or for each other. */
+async function inOrder(hold: (tx: Transaction) => Promise<unknown>, requests: Request[]) {
+  const answers = await withTransaction(pool, async (tx) => {
+    await hold(tx);
+    const waiting: ReturnType<typeof post>[] = [];
+    for (const send of requests) {
+      waiting.push(send());
+      await waitFor(waiting.length);
+    }
+    return { waiting }; // and not the promises alone, which would be awaited in here
+  });
+  return Promise.all(answers.waiting);
+}
 /**
- * Sends requests while the join of a pair is being saved: it has both cards, and waits for somebody who is changing
- * a want at this moment. All of them have to wait for one of the cards.
+ * Sends requests while a change of a card is being saved: it has the card, and waits for somebody who is changing a
+ * want for it at this moment. All of them have to wait for the change.
  */
-async function duringJoin(
-  { old, oldId, rightId }: Pair,
-  requests: (() => ReturnType<typeof post>)[],
-) {
+async function during(old: CardIdentity, change: Request, requests: Request[]) {
   const { id: userId } = await api.addPerson();
   const want = { userId, card: old, productKey: cardIdentityKey(old), copy: 'any' as const };
   await api.db.insert(wantItems).values(want);
-  const { joining, answers } = await withTransaction(pool, async (tx) => {
-    await tx.select().from(wantItems).where(eq(wantItems.userId, userId)).for('update');
-    const waits = { joining: join(oldId, rightId), answers: [] as ReturnType<typeof post>[] };
-    await waitFor(1);
-    waits.answers = requests.map((send) => send());
-    await waitFor(1 + requests.length);
-    return waits;
-  });
-  expect(codeOf(await joining)).toBe('200');
-  return Promise.all(answers);
+  const isTheirs = eq(wantItems.userId, userId);
+  const [changed, ...answers] = await inOrder(
+    (tx) => tx.select().from(wantItems).where(isTheirs).for('update'),
+    [change, ...requests],
+  );
+  expect(changed && codeOf(changed)).toBe('200');
+  return answers;
 }
+const duringJoin = ({ old, oldId, rightId }: Pair, requests: Request[]) =>
+  during(old, () => join(oldId, rightId), requests);
 
 describe('while a join is being saved', () => {
   it('a want for either card, by its id or as typed, is for the other card', async () => {
@@ -213,4 +233,162 @@ describe('joins next to people who begin to look for the cards', () => {
     expect(left).toEqual([]);
     expect(api.reportError).not.toHaveBeenCalled();
   }, 60_000);
+});
+
+/** A card that a seller has typed in and shows, and somebody who looks for it. */
+async function addTyped() {
+  const owner = await api.addPerson();
+  const sellerId = await api.addSeller(owner);
+  const old = nextCard();
+  const cardId = await addCard(old, 'seller');
+  const itemId = await api.addItem(sellerId, { cardId, visibility: 'live' });
+  const fan = await api.addPerson();
+  expect(codeOf(await post(fan, '/wants', { cardId }))).toBe('201');
+  return { owner, sellerId, old, cardId, itemId, fan };
+}
+type Typed = Awaited<ReturnType<typeof addTyped>>;
+
+interface Change {
+  send: Request;
+  /** What another person types who knows better. */
+  right: CardIdentity;
+  /** As the wants have it from then on. */
+  becomes: { productKey: string; card: CardIdentity };
+  /** What is said after it to somebody who types the right name, and to one who types the old one. */
+  codes: string[];
+}
+/** The three ways in which the wants for a card would lose it, although it is still there. */
+const CHANGES: Record<string, (typed: Typed) => Change> = {
+  'an admin corrects it': ({ cardId }) => {
+    const right = { ...nextCard(), player: 'Eldrick Woods' };
+    return {
+      send: () => api.call(admin, 'PATCH', `/v1/admin/cards/${cardId}`, { ...right }),
+      right,
+      becomes: { productKey: cardIdentityKey(right), card: right },
+      codes: ['200', '201'], // no card has the old name
+    };
+  },
+  'its seller corrects it': ({ owner, old, itemId }) => {
+    const right = { ...old, player: 'Eldrick Woods' };
+    return {
+      send: () => api.call(owner, 'PATCH', `/v1/items/${itemId}`, { version: 1, card: right }),
+      right,
+      becomes: { productKey: cardIdentityKey(right), card: right },
+      codes: ['200', '409 other_player'],
+    };
+  },
+  'a checklist takes its number': ({ old, cardId }) => {
+    const right = { ...old, player: 'Annika Sorenstam' };
+    const csv = `Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2001,${old.setName},1,${right.player}`;
+    return {
+      send: () => post(admin, '/admin/cards/import?source=List', csv),
+      right,
+      becomes: { productKey: `${cardIdentityKey(old)}|${cardId}`, card: old },
+      codes: ['201', '409 other_player'], // the new card of the list is another one
+    };
+  },
+};
+const wantsBy = ({ id }: Person) =>
+  api.db
+    .select({ productKey: wantItems.productKey, card: wantItems.card })
+    .from(wantItems)
+    .where(eq(wantItems.userId, id));
+
+describe.each(Object.entries(CHANGES))('when %s', (_name, changeOf) => {
+  const begin = async () => {
+    const typed = await addTyped();
+    return { ...typed, ...changeOf(typed) };
+  };
+
+  it.each(['cardId', 'card'])('a want by its %s that is being saved goes along', async (by) => {
+    const { send, cardId, old, becomes } = await begin();
+    const who = await api.addPerson();
+    const body = by === 'cardId' ? { cardId } : { card: old };
+    // It has the card, and nobody can save a want now.
+    const hold = (tx: Transaction) => tx.execute(sql`lock table app.want_items in share mode`);
+    const answers = await inOrder(hold, [() => post(who, '/wants', body), send]);
+    expect(answers.map(codeOf)).toEqual(['201', '200']);
+    expect(await wantsBy(who)).toEqual([becomes]);
+  });
+
+  it('a want that has to wait is for the card as it is then', async () => {
+    const { send, cardId, old, right, becomes, codes, fan } = await begin();
+    const [byId, typed] = [await api.addPerson(), await api.addPerson()];
+    const answers = await during(old, send, [
+      () => post(byId, '/wants', { cardId }),
+      () => post(fan, '/wants', { card: right }),
+      () => post(typed, '/wants', { card: old }),
+    ]);
+    expect(answers[0]?.json()).toMatchObject({ card: becomes.card, cardId });
+    expect(await wantsBy(byId)).toEqual([becomes]);
+    expect(await wantsBy(fan)).toContainEqual(becomes);
+    expect(answers.slice(1).map(codeOf)).toEqual(codes);
+  });
+
+  const compete = async () => {
+    const { send, cardId, itemId, old, right, becomes, fan } = await begin();
+    const [byId, typed, changing] = [
+      await api.addPerson(),
+      await api.addPerson(),
+      await api.addPerson(),
+    ];
+    const { id: wantId } = (await post(changing, '/wants', { cardId })).json<{ id: string }>();
+    const [changed, added, cheaper, better, mistyped] = await Promise.all([
+      send(),
+      post(byId, '/wants', { cardId }),
+      api.call(changing, 'PATCH', `/v1/wants/${wantId}`, { maxPriceCents: 100 }),
+      post(fan, '/wants', { card: right }),
+      post(typed, '/wants', { card: old }),
+      // As the job of a listing does.
+      withTransaction(pool, (tx) => rememberMatches(tx, eq(items.id, itemId))),
+    ]);
+    expect([changed, added, cheaper].map(codeOf)).toEqual(['200', '201', '200']);
+    for (const code of [better, mistyped].map(codeOf)) {
+      expect(['200', '201', '409 other_player']).toContain(code);
+    }
+    for (const who of [byId, changing, fan]) expect(await wantsBy(who)).toContainEqual(becomes);
+    // Whoever typed the old name after the change was asked, or named a card that is not in the catalog.
+    const isInTime =
+      codeOf(mistyped) === '201' && mistyped.json<{ cardId: string | null }>().cardId !== null;
+    const keys = (await wantsBy(typed)).map(({ productKey }) => productKey);
+    expect(keys.includes(becomes.productKey)).toBe(isInTime);
+  };
+
+  it('nobody loses the card in 60 rounds, and nothing fails', async () => {
+    for (let round = 0; round < 60; round += 4) await times(4, compete);
+    expect(api.reportError).not.toHaveBeenCalled();
+  }, 60_000);
+});
+
+it('a checklist takes the wants for its cards in the order of the job, which has some of them already', async () => {
+  const typed = [await addTyped(), await addTyped()];
+  const wants = await api.db
+    .select({ id: wantItems.id, card: wantItems.card })
+    .from(wantItems)
+    .where(
+      inArray(
+        wantItems.userId,
+        typed.map(({ fan }) => fan.id),
+      ),
+    )
+    .orderBy(wantItems.id);
+  // The card of the last want comes first in the list.
+  const rows = wants
+    .toReversed()
+    .map(({ card }) => `Golf,Upper Deck,2001,${card.setName},1,Annika Sorenstam`);
+  const csv = ['Sport,Brand,Year,Set,Card #,Player', ...rows].join('\n');
+  const { importing } = await withTransaction(pool, async (tx) => {
+    const take = (id: string | undefined) =>
+      tx
+        .select()
+        .from(wantItems)
+        .where(eq(wantItems.id, id ?? ''))
+        .for('key share');
+    await take(wants[0]?.id);
+    const request = { importing: post(admin, '/admin/cards/import?source=List', csv) };
+    await waitFor(1);
+    await take(wants[1]?.id);
+    return request;
+  });
+  expect((await importing).json()).toMatchObject({ added: 2 });
 });

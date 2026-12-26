@@ -1,0 +1,99 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import { type Transaction, wantItems, wantMatches } from '@app/db';
+import { type CardIdentity, isSamePlayer } from '@app/domain';
+import { asc, inArray, sql } from 'drizzle-orm';
+
+import { findPublicCard } from './public-cards.ts';
+
+type NamedCard = CardIdentity & { identityKey: string };
+
+/** A card as a want keeps it: without its id, because it may not be in the catalog yet, or go again. */
+export function identityOf(card: CardIdentity): CardIdentity {
+  const { sport, brand, year, setName, insertName, cardNumber, variation, parallel, player } = card;
+  return { sport, brand, year, setName, insertName, cardNumber, variation, parallel, player };
+}
+
+/** For several cards all at once: the job of a listing takes the wants of many cards in this order too. */
+export const lockWants = (tx: Transaction, keys: readonly string[]) =>
+  tx
+    .select()
+    .from(wantItems)
+    .where(inArray(wantItems.productKey, [...keys]))
+    .orderBy(asc(wantItems.id))
+    .for('update');
+type Want = Awaited<ReturnType<typeof lockWants>>[number];
+
+/** Of these, a person can have one for each card. */
+const slotOf = ({ userId, copy, grader, grade }: Want) => [userId, copy, grader, grade].join('|');
+
+/**
+ * Whoever looks for a card still looks for it when it gets another name or key, or becomes another card. A want with
+ * another player under its number is about something else. In no log and no audit entry (D33).
+ *
+ * The caller holds the card, and the catalog too when the key changes. So nobody can add a want for one of the two
+ * meanwhile (see readCard() in wants.ts): Postgres would refuse the second one, and write it into its log.
+ *
+ * @returns whether somebody looks for another card now.
+ */
+export async function moveWants(
+  tx: Transaction,
+  old: NamedCard,
+  into: NamedCard,
+): Promise<boolean> {
+  const card = identityOf(into);
+  // Not even its time changes then: that says since when someone could know of an item.
+  if (old.identityKey === into.identityKey && isDeepStrictEqual(identityOf(old), card))
+    return false;
+  const wants = await lockWants(tx, [old.identityKey, into.identityKey]);
+  const isMoving = (want: Want) =>
+    want.productKey === old.identityKey && isSamePlayer(want.card, old);
+  const present = wants.filter((want) => want.productKey === into.identityKey && !isMoving(want));
+  const presentIn = new Map(present.map((want) => [slotOf(want), want]));
+
+  const moved: string[] = [];
+  const doubles: Double[] = [];
+  for (const want of wants.filter(isMoving)) {
+    const other = presentIn.get(slotOf(want));
+    // One for a player who is not on the card fits nothing, so it does not stand in the way.
+    const isDouble = other !== undefined && isSamePlayer(other.card, into);
+    if (!isDouble) moved.push(want.id);
+    if (other === undefined) continue;
+    doubles.push(isDouble ? { gone: want.id, kept: other.id } : { gone: other.id, kept: want.id });
+  }
+  if (doubles.length > 0) await removeDoubles(tx, doubles);
+  if (moved.length === 0) return false;
+  await tx.update(wantItems).set({ productKey: into.identityKey, card }).where(isOneOf(moved));
+  return true;
+}
+
+/** As a list, because there can be more than Postgres takes as single values. */
+const isOneOf = (ids: readonly string[]) => sql`${wantItems.id} = any(${sql.param(ids)}::uuid[])`;
+
+interface Double {
+  gone: string;
+  kept: string;
+}
+/** The one that stays remembers what the other one was told, so nobody is told again. */
+async function removeDoubles(tx: Transaction, doubles: readonly Double[]): Promise<void> {
+  const [gone, kept] = [doubles.map((double) => double.gone), doubles.map((double) => double.kept)];
+  await tx.execute(sql`
+    insert into ${wantMatches} (want_id, item_id, created_at)
+    select double.kept, told.item_id, told.created_at
+    from unnest(${sql.param(gone)}::uuid[], ${sql.param(kept)}::uuid[]) as double (gone, kept)
+    join ${wantMatches} told on told.want_id = double.gone
+    on conflict do nothing`);
+  await tx.delete(wantItems).where(isOneOf(gone));
+}
+
+/**
+ * The same after a seller has corrected a card that everyone could find. When nobody can find it any more, its new name
+ * would tell what the seller has at home (D14). Then the wants stay as they are, and fit nothing.
+ */
+export async function moveWantsIfShown(
+  tx: Transaction,
+  old: NamedCard & { id: string },
+): Promise<void> {
+  const into = await findPublicCard(tx, old.id);
+  if (into !== undefined) await moveWants(tx, old, into);
+}

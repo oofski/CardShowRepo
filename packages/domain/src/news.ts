@@ -1,4 +1,3 @@
-import type { SellerRole } from './access.ts';
 import type { DealSide, ReleaseReason } from './offers.ts';
 import type { SaleChange } from './sales.ts';
 
@@ -196,7 +195,7 @@ export type News = {
 } & (
   | { to: 'person'; userId: string }
   | {
-      to: 'seller' | 'owner';
+      to: 'seller';
       sellerId: string;
       /**
        * The buyer of this deal, or who has bid. Whoever joined the staff later stays the buyer, and is told as
@@ -237,7 +236,7 @@ export interface NewsRow {
   count: number;
 }
 
-type Members = ReadonlyMap<string, readonly { userId: string; role: SellerRole }[]>;
+type Members = ReadonlyMap<string, readonly { userId: string }[]>;
 
 /**
  * Whom to tell. The side that has done it is not told, all of it: the colleagues see it in the deals. One row
@@ -263,7 +262,5 @@ function readersOf(news: News, membersOf: Members): string[] {
   const members = membersOf.get(news.sellerId) ?? [];
   const isOwn = by !== null && by !== butNot && members.some(({ userId }) => userId === by);
   if (isOwn) return [];
-  return members
-    .filter(({ userId, role }) => userId !== butNot && (news.to === 'seller' || role === 'owner'))
-    .map(({ userId }) => userId);
+  return members.map(({ userId }) => userId).filter((userId) => userId !== butNot);
 }

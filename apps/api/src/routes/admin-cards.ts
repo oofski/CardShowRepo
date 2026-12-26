@@ -80,8 +80,9 @@ export const adminCardRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSende
         description:
           'Send the whole card: what you leave out is empty or not known from then on. The same card as it is only ' +
           'says that it was checked. When the text changes by more than capitals and accents, the open offers ' +
-          'and bids for it are closed. A 409 is same_card: another card has this name already, and details has its ' +
-          `id, so join the two. Or ${BUSY}.`,
+          'and bids for it are closed. Whoever has the card on their want list has it there under its new name, ' +
+          'and does not hear again of an item that they know. A 409 is same_card: another card has this name ' +
+          `already, and details has its id, so join the two. Or ${BUSY}.`,
         tags,
         params,
         body: cardInputSchema,
@@ -103,9 +104,12 @@ export const adminCardRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSende
         summary: 'Join a card to another one that is the same',
         description:
           'The answer is the other card. All items, bids and wants go over to it. The open bids for this card end, ' +
-          'and so do open offers when the two have another text. Whoever has the old link or types the old name ' +
-          'gets the other card. Only a person with access to the database can undo it, so show both cards and ' +
-          'ask first. The same again changes nothing. A 404 is either of the two. A 409 is same_card (it is ' +
+          'and so do open offers when the two have another text. Whoever looked for this card is told of the items ' +
+          'of the other one too, and someone who has both on their want list keeps one. Whoever has the old link, ' +
+          'or adds an item or a want with the old name, gets the other card. They are asked first when it has ' +
+          'another player, as with every number that is taken. The search with "q" finds only the name of the ' +
+          'other card. Only a person with access to the database can undo it, so show both cards and ask first. ' +
+          'The same again changes nothing. A 404 is either of the two. A 409 is same_card (it is ' +
           `itself), or ${BUSY}.`,
         tags,
         params,

@@ -374,6 +374,15 @@ describe('the want list', () => {
     await want(reader, { cardId }, 404);
   });
 
+  it('never says that a seller has the same card at home', async () => {
+    const [reader, { owner }] = [await api.addPerson(), await addSeller()];
+    const card = newCard();
+    await send(owner, 'POST', '/items', { card, ships: false });
+    expect((await want(reader, { card }, 201)).cardId).toBeNull();
+    const { wants } = await send<{ wants: Want[] }>(reader, 'GET', '/wants');
+    expect(wants.map(({ cardId }) => cardId)).toEqual([null]);
+  });
+
   it('is full at some point, also for ten requests at once', async () => {
     const { reader } = await createScene();
     const { perPerson } = businessConfig.wants;

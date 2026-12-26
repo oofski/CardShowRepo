@@ -26,11 +26,13 @@ import {
   cleanCard,
   describeCard,
   isCard,
+  lockCatalog,
   playerProblems,
 } from './catalog.ts';
 import type { ViewDependencies } from './deal-views.ts';
 import { badField, badQuery, HttpError, type Problem } from './errors.ts';
 import { isForNextShow, listing, loadTiles } from './listings.ts';
+import { identityOf } from './moving-wants.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 import { refuse } from './products.ts';
 import { findPublicCard, isPublic } from './public-cards.ts';
@@ -97,9 +99,9 @@ export async function addWant(
 }
 
 /**
- * As the catalog has the card, or as it was typed. The card is held until the want is saved: an admin who joins it to
- * another one takes all its wants along, so they must see this one, or be done before. A card that the catalog does
- * not have needs no lock, because an admin can only join one that somebody has published.
+ * As the catalog has the card, or as it was typed. The card is held until the want is saved: whoever gives it another
+ * name or key takes all its wants along, so they must see this one, or be done before. "for key share" is not enough:
+ * a checklist can take the number of the card meanwhile.
  */
 async function readCard(
   tx: Transaction,
@@ -107,7 +109,7 @@ async function readCard(
 ): Promise<{ productKey: string; card: CardIdentity }> {
   const hold = (where: SQL | undefined) =>
     againIfJoined(async () => {
-      const [found] = await tx.select().from(cards).where(where).for('key share');
+      const [found] = await tx.select().from(cards).where(where).for('share');
       return found;
     });
   if (card === undefined) {
@@ -121,6 +123,8 @@ async function readCard(
   const { identityKey: key } = typed;
   const isJoined = sql`${cards.id} = (select into_card_id from app.card_joins where identity_key = ${key})`;
   const isNamed = or(eq(cards.identityKey, key), isJoined);
+  // A card can be getting this name at the moment, and bring a want of the same person. Whoever does that holds this.
+  await lockCatalog(tx);
   const known = await hold(and(isNull(cards.sellerId), isNamed));
   // Only the public catalog is asked about another player. What nobody can see at the moment is held all the same.
   const isShown = known !== undefined && (await findPublicCard(tx, known.id)) !== undefined;
@@ -132,18 +136,6 @@ async function readCard(
   const wanted = known === undefined || known.identityKey === key ? typed : known;
   return { productKey: wanted.identityKey, card: identityOf(wanted) };
 }
-
-const identityOf = (card: CardIdentity): CardIdentity => ({
-  sport: card.sport,
-  brand: card.brand,
-  year: card.year,
-  setName: card.setName,
-  insertName: card.insertName,
-  cardNumber: card.cardNumber,
-  variation: card.variation,
-  parallel: card.parallel,
-  player: card.player,
-});
 
 /** Refuses what the database would refuse too, because Postgres then writes the row into its log. */
 function readSlab(copy: WantCopy, { grader, grade }: Pick<WantInput, 'grader' | 'grade'>) {

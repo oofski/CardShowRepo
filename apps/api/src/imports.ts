@@ -34,6 +34,7 @@ import {
   type Warning,
 } from './import-rows.ts';
 import { insertItems, lockSeller } from './items.ts';
+import { lockWants, moveWants } from './moving-wants.ts';
 import { readSpreadsheet, type Spreadsheet } from './spreadsheet.ts';
 
 export interface ImportResult {
@@ -247,7 +248,8 @@ export interface CatalogImportResult extends Omit<ImportResult, 'imported'> {
  * needs the right to use it (ground rule 9, Q6).
  *
  * Where a seller has typed in another player under a number, the list gets the number. The card of the
- * seller stays as it is, next to it: maybe not the name was wrong, but the number.
+ * seller stays as it is, next to it: maybe not the name was wrong, but the number. Whoever looks for that card
+ * still does.
  *
  * What the list says about autographs and rookies counts, also for cards of an older list. An empty cell
  * changes nothing.
@@ -278,11 +280,12 @@ export async function importCards(
     .from(cards)
     .where(and(inArray(cards.identityKey, [...listed.keys()]), isNull(cards.sellerId)))
     .orderBy(cards.identityKey)
-    .for('no key update'); // waits for a seller who is correcting one of them
+    .for('no key update'); // waits for a seller who is correcting one of them, and for whoever adds a want for one
   const known = new Map(rows.map((card) => [card.identityKey, card]));
   const conflicts: CatalogImportResult['conflicts'] = [];
   const fresh: CleanCard[] = [];
   const flagged: { id: string; card: CleanCard }[] = [];
+  const aside: { old: (typeof rows)[number]; into: (typeof rows)[number] }[] = [];
   let confirmed = 0;
   for (const [key, { row, card }] of listed) {
     const existing = known.get(key);
@@ -294,10 +297,9 @@ export async function importCards(
     if (!isSamePlayer(existing, card)) {
       conflicts.push({ row, cardId: existing.id });
       if (existing.source !== FROM_SELLER) continue; // two lists: a person has to look
-      await tx
-        .update(cards)
-        .set({ identityKey: `${key}|${existing.id}` })
-        .where(isThis);
+      const identityKey = `${key}|${existing.id}`;
+      await tx.update(cards).set({ identityKey }).where(isThis);
+      aside.push({ old: existing, into: { ...existing, identityKey } });
       fresh.push(card);
     } else if (existing.source === FROM_SELLER) {
       const makerCode = card.makerCode ?? existing.makerCode;
@@ -323,6 +325,12 @@ export async function importCards(
     await tx.delete(cardJoins).where(inArray(cardJoins.identityKey, keys));
     await tx.insert(cards).values(chunk.map((card) => ({ ...card, source })));
   }
+  // After all the cards, in the order of all locks.
+  await lockWants(
+    tx,
+    aside.flatMap(({ old, into }) => [old.identityKey, into.identityKey]),
+  );
+  for (const { old, into } of aside) await moveWants(tx, old, into);
   await writeAudit(tx, {
     actorId: userId,
     action: 'catalog.cards_imported',
