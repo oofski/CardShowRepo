@@ -4,8 +4,6 @@ import { type Transaction, wantItems, wantMatches } from '@app/db';
 import { type CardIdentity, isSamePlayer } from '@app/domain';
 import { asc, inArray, sql } from 'drizzle-orm';
 
-import { findPublicCard } from './public-cards.ts';
-
 type NamedCard = CardIdentity & { identityKey: string };
 
 /** A card as a want keeps it: without its id, because it may not be in the catalog yet, or go again. */
@@ -30,6 +28,9 @@ const slotOf = ({ userId, copy, grader, grade }: Want) => [userId, copy, grader,
 /**
  * Whoever looks for a card still looks for it when it gets another name or key, or becomes another card. A want with
  * another player under its number is about something else. In no log and no audit entry (D33).
+ *
+ * Only for what an admin does, with a correction, a join or a checklist. A want keeps what the person said when a seller
+ * corrects a card: otherwise every seller could write into the lists of others.
  *
  * The caller holds the card, and the catalog too when the key changes. So nobody can add a want for one of the two
  * meanwhile (see readCard() in wants.ts): Postgres would refuse the second one, and write it into its log.
@@ -84,16 +85,4 @@ async function removeDoubles(tx: Transaction, doubles: readonly Double[]): Promi
     join ${wantMatches} told on told.want_id = double.gone
     on conflict do nothing`);
   await tx.delete(wantItems).where(isOneOf(gone));
-}
-
-/**
- * The same after a seller has corrected a card that everyone could find. When nobody can find it any more, its new name
- * would tell what the seller has at home (D14). Then the wants stay as they are, and fit nothing.
- */
-export async function moveWantsIfShown(
-  tx: Transaction,
-  old: NamedCard & { id: string },
-): Promise<void> {
-  const into = await findPublicCard(tx, old.id);
-  if (into !== undefined) await moveWants(tx, old, into);
 }

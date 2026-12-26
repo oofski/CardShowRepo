@@ -111,8 +111,8 @@ async function inOrder(hold: (tx: Transaction) => Promise<unknown>, requests: Re
   return Promise.all(answers.waiting);
 }
 /**
- * Sends requests while a change of a card is being saved: it has the card, and waits for somebody who is changing a
- * want for it at this moment. All of them have to wait for the change.
+ * Sends requests while a change of a card is being saved: it has the card, and waits for somebody who holds the
+ * listings and a want for it at this moment. All of them have to wait for the change.
  */
 async function during(old: CardIdentity, change: Request, requests: Request[]) {
   const { id: userId } = await api.addPerson();
@@ -120,7 +120,10 @@ async function during(old: CardIdentity, change: Request, requests: Request[]) {
   await api.db.insert(wantItems).values(want);
   const isTheirs = eq(wantItems.userId, userId);
   const [changed, ...answers] = await inOrder(
-    (tx) => tx.select().from(wantItems).where(isTheirs).for('update'),
+    async (tx) => {
+      await tx.execute(sql`lock table app.listings in share mode`);
+      await tx.select().from(wantItems).where(isTheirs).for('update');
+    },
     [change, ...requests],
   );
   expect(changed && codeOf(changed)).toBe('200');
@@ -291,23 +294,27 @@ async function addTyped() {
 }
 type Typed = Awaited<ReturnType<typeof addTyped>>;
 
+type SavedCard = Pick<typeof wantItems.$inferSelect, 'productKey' | 'card'>;
 interface Change {
   send: Request;
   /** What another person types who knows better. */
   right: CardIdentity;
-  /** As the wants have it from then on. */
-  becomes: { productKey: string; card: CardIdentity };
+  /** The card as a new want has it from then on, and what the wants that are there have. */
+  is: SavedCard;
+  becomes: SavedCard;
   /** What is said after it to somebody who types the right name, and to one who types the old one. */
   codes: string[];
 }
-/** The three ways in which the wants for a card would lose it, although it is still there. */
+/** The three ways in which a card gets another name or key and is still there. */
 const CHANGES: Record<string, (typed: Typed) => Change> = {
   'an admin corrects it': ({ cardId }) => {
     const right = { ...nextCard(), player: 'Eldrick Woods' };
+    const is = { productKey: cardIdentityKey(right), card: right };
     return {
       send: () => correct(cardId, right),
       right,
-      becomes: { productKey: cardIdentityKey(right), card: right },
+      is,
+      becomes: is,
       codes: ['200', '201'], // no card has the old name
     };
   },
@@ -316,17 +323,21 @@ const CHANGES: Record<string, (typed: Typed) => Change> = {
     return {
       send: () => api.call(owner, 'PATCH', `/v1/items/${itemId}`, { version: 1, card: right }),
       right,
-      becomes: { productKey: cardIdentityKey(right), card: right },
+      is: { productKey: cardIdentityKey(old), card: right },
+      // A seller changes no list of somebody else.
+      becomes: { productKey: cardIdentityKey(old), card: old },
       codes: ['200', '409 other_player'],
     };
   },
   'a checklist takes its number': ({ old, cardId }) => {
     const right = { ...old, player: 'Annika Sorenstam' };
     const csv = `Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2001,${old.setName},1,${right.player}`;
+    const is = { productKey: `${cardIdentityKey(old)}|${cardId}`, card: old };
     return {
       send: () => post(admin, '/admin/cards/import?source=List', csv),
       right,
-      becomes: { productKey: `${cardIdentityKey(old)}|${cardId}`, card: old },
+      is,
+      becomes: is,
       codes: ['201', '409 other_player'], // the new card of the list is another one
     };
   },
@@ -338,7 +349,7 @@ describe.each(Object.entries(CHANGES))('when %s', (_name, changeOf) => {
     return { ...typed, ...changeOf(typed) };
   };
 
-  it.each(['cardId', 'card'])('a want by its %s that is being saved goes along', async (by) => {
+  it.each(['cardId', 'card'])('a want by its %s that is being saved comes first', async (by) => {
     const { send, cardId, old, becomes } = await begin();
     const who = await api.addPerson();
     const body = by === 'cardId' ? { cardId } : { card: old };
@@ -350,21 +361,21 @@ describe.each(Object.entries(CHANGES))('when %s', (_name, changeOf) => {
   });
 
   it('a want that has to wait is for the card as it is then', async () => {
-    const { send, cardId, old, right, becomes, codes, fan } = await begin();
+    const { send, cardId, old, right, is, codes, fan } = await begin();
     const [byId, typed] = [await api.addPerson(), await api.addPerson()];
     const answers = await during(old, send, [
       () => post(byId, '/wants', { cardId }),
       () => post(fan, '/wants', { card: right }),
       () => post(typed, '/wants', { card: old }),
     ]);
-    expect(answers[0]?.json()).toMatchObject({ card: becomes.card, cardId });
-    expect(await wantsBy(byId)).toEqual([becomes]);
-    expect(await wantsBy(fan)).toContainEqual(becomes);
+    expect(answers[0]?.json()).toMatchObject({ card: is.card, cardId });
+    expect(await wantsBy(byId)).toEqual([is]);
+    expect(await wantsBy(fan)).toContainEqual(is);
     expect(answers.slice(1).map(codeOf)).toEqual(codes);
   });
 
   const compete = async () => {
-    const { send, cardId, itemId, old, right, becomes, fan } = await begin();
+    const { send, cardId, itemId, old, right, is, becomes, fan } = await begin();
     const [byId, typed, changing] = [
       await api.addPerson(),
       await api.addPerson(),
@@ -384,15 +395,19 @@ describe.each(Object.entries(CHANGES))('when %s', (_name, changeOf) => {
     for (const code of [better, mistyped].map(codeOf)) {
       expect(['200', '201', '409 other_player']).toContain(code);
     }
-    for (const who of [byId, changing, fan]) expect(await wantsBy(who)).toContainEqual(becomes);
+    expect(await wantsBy(changing)).toEqual([becomes]);
+    for (const who of [byId, fan]) {
+      const kept = (await wantsBy(who)).find(({ productKey }) => productKey === is.productKey);
+      expect([is, becomes]).toContainEqual(kept); // the second one when they were first
+    }
     // Whoever typed the old name after the change was asked, or named a card that is not in the catalog.
-    const isInTime =
-      codeOf(mistyped) === '201' && mistyped.json<{ cardId: string | null }>().cardId !== null;
+    const isKnown = mistyped.json<{ cardId?: string | null }>().cardId !== null;
+    const key = isKnown ? becomes.productKey : cardIdentityKey(old);
     const keys = (await wantsBy(typed)).map(({ productKey }) => productKey);
-    expect(keys.includes(becomes.productKey)).toBe(isInTime);
+    expect(keys).toEqual(codeOf(mistyped) === '201' ? [key] : []);
   };
 
-  it('nobody loses the card in 60 rounds, and nothing fails', async () => {
+  it('no want is for a card that is not there in 60 rounds, and nothing fails', async () => {
     for (let round = 0; round < 60; round += 4) await times(4, compete);
     expect(api.reportError).not.toHaveBeenCalled();
   }, 60_000);

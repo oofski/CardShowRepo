@@ -8907,7 +8907,7 @@
                 "type": "null"
               }
             ],
-            "description": "null = this card is not in the catalog yet. It is found as soon as someone lists it"
+            "description": "null = this card is not in the catalog with this player. It is found as soon as someone lists it. When a seller has corrected the player since, your list keeps the old one until you add the card again"
           },
           "copy": {
             "type": "string",

@@ -156,15 +156,15 @@ describe('a card that an admin corrects', () => {
     const slab = (grader: string, grade: string) => ({ copy: 'slab', grader, grade });
     await want(fan, { card: right, ...slab('PSA', '10') });
     const { cardId } = await publish(shop, wrong);
-    for (const kind of [slab('PSA', '9'), slab('PSA', '10'), slab('BGS', '9')]) {
+    for (const kind of [slab('PSA', '9'), slab('PSA', '10'), slab('SGC', '10')]) {
       await want(fan, { cardId, ...kind });
     }
     await correct(cardId, right);
     const list = await wantsOf(fan);
     expect(list.map(({ grader, grade }) => `${grader} ${grade}`).toSorted()).toEqual([
-      'BGS 9',
       'PSA 10',
       'PSA 9',
+      'SGC 10',
     ]);
     for (const one of list) expect(one).toMatchObject({ card: right, cardId });
   });
@@ -190,49 +190,39 @@ describe('a card that an admin corrects', () => {
   });
 });
 
+// Or every seller could write into the lists of others. And the new name of a private one would tell what they have at
+// home (D14).
 describe('a card that its seller corrects', () => {
-  it('is still on the list, under its right name', async () => {
+  it.each(['next_show', 'private'])('changes no list, and becomes %s', async (visibility) => {
+    const [shop, fan] = [await addShop(), await api.addPerson()];
+    const card = newCard({ player: 'Mike Trout' });
+    const mine = await want(fan, { card });
+    const { itemId, cardId } = await publish(shop, card);
+    expect(await newsOf(fan)).toBe('want_offered 1');
+    const other = { ...card, player: 'Cheap cards at my shop' };
+    expect((await edit(shop, itemId, { card: other, visibility })).card.id).toBe(cardId);
+    expect(await wantsOf(fan)).toEqual([mine]); // as if nobody had listed it
+    expect(await matchesOf(fan)).toEqual([]);
+
+    // When it is gone, the next one who lists the real card is found.
+    expect((await api.call(shop.owner, 'DELETE', `/v1/items/${itemId}`)).statusCode).toBe(204);
+    const next = await publish(await addShop(), card);
+    expect(await newsOf(fan)).toBe('want_offered 2');
+    expect(await matchesOf(fan)).toEqual([next.itemId]);
+  });
+
+  it('is on the list again for whoever adds it under its new name', async () => {
     const [shop, fan] = [await addShop(), await api.addPerson()];
     const wrong = newCard();
-    const card = { ...wrong, player: 'Mike Trout' };
     const { itemId, cardId } = await publish(shop, wrong);
     const mine = await want(fan, { cardId });
-    expect((await edit(shop, itemId, { card })).card.id).toBe(cardId);
-    expect(await wantsOf(fan)).toMatchObject([
-      { id: mine.id, card, cardId, offered: { count: 1 } },
-    ]);
-    expect(await newsOf(fan)).toBeNull();
+    const card = { ...wrong, player: 'Mike Trout' };
+    await edit(shop, itemId, { card });
+    expect(await wantsOf(fan)).toMatchObject([{ id: mine.id, card: wrong, cardId: null }]);
+    expect(await want(fan, { cardId })).toMatchObject({ id: mine.id, card, cardId });
+    expect(await newsOf(fan)).toBeNull(); // they know this one
     await publish(await addShop(), card);
     expect(await newsOf(fan)).toBe('want_offered 1');
-  });
-
-  // The new name would tell others what the seller has at home (D14).
-  it.each([
-    ['private', 'private'],
-    ['next_show', 'private'],
-    ['private', 'next_show'],
-  ])('is lost when it is %s and becomes %s', async (before, visibility) => {
-    const [shop, fan] = [await addShop(), await api.addPerson()];
-    const wrong = newCard();
-    const { itemId, cardId } = await publish(shop, wrong);
-    const mine = await want(fan, { cardId });
-    if (before === 'private') await show(shop, itemId, before);
-    const card = { ...wrong, player: 'Mike Trout' };
-    expect((await edit(shop, itemId, { card, visibility })).card.id).toBe(cardId);
-    const offered = { count: 0, lowestPriceCents: null };
-    expect(await wantsOf(fan)).toEqual([{ ...mine, cardId: null, offered }]);
-    expect(await newsOf(fan)).toBeNull();
-  });
-
-  it('goes along when another copy of it is still shown', async () => {
-    const [shop, fan] = [await addShop(), await api.addPerson()];
-    const wrong = newCard();
-    const [one, two] = [await publish(shop, wrong), await publish(shop, wrong)];
-    await want(fan, { cardId: one.cardId });
-    const card = { ...wrong, player: 'Mike Trout' };
-    await edit(shop, one.itemId, { card, visibility: 'private' });
-    expect(await wantsOf(fan)).toMatchObject([{ card, cardId: one.cardId, offered: { count: 1 } }]);
-    expect(await matchesOf(fan)).toEqual([two.itemId]);
   });
 });
 

@@ -42,7 +42,6 @@ import { type Author, findCatalogConflicts, inChunks, shareProducts } from './ca
 import { closeMistakenOffers, closeUnfitOffers, describeItems } from './deals.ts';
 import { HttpError, type Problem } from './errors.ts';
 import { idFor } from './ids.ts';
-import { moveWantsIfShown } from './moving-wants.ts';
 import { isRemovalNotice } from './notices.ts';
 import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 import { itemsWithFront, loadPhotos, type PhotoView, removePhotoFiles } from './photos.ts';
@@ -53,7 +52,6 @@ import {
   refuse,
   resolveProduct,
 } from './products.ts';
-import { findPublicCard } from './public-cards.ts';
 
 type Reader = Pick<Database, 'select'>;
 export type ItemRow = typeof items.$inferSelect;
@@ -331,7 +329,6 @@ export async function changeItem(
     tx,
     copies.map((copy) => copy.id),
   );
-  const shownCard = change.card && item.cardId ? await findPublicCard(tx, item.cardId) : undefined;
   const updated: ItemRow = {
     ...item,
     ...(await changedProduct(tx, item, change, author)),
@@ -363,7 +360,6 @@ export async function changeItem(
     .set({ ...columns, version: item.version + 1 })
     .where(eq(items.id, itemId));
   if (isPublished) await shareProducts(tx, sellerId, [updated]);
-  if (shownCard?.id === updated.cardId) await moveWantsIfShown(tx, shownCard);
   if (updated.certNumber !== item.certNumber) {
     // The same card in another slab.
     await closeOffers(tx, userId, eq(offers.itemId, itemId), 'item_changed');

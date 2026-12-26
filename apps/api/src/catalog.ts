@@ -423,7 +423,7 @@ export const boxProblems = (known: SealedProductRow): Problem[] => [
  * it is reserved or sold. false = it stays as it is. Only a row that can be corrected is locked, because
  * others wait for the rest while they hold the catalog.
  *
- * The wants for it follow in changeItem(): only there it is known whether everyone can see the card after the change.
+ * The wants for it stay as they are: see moveWants().
  */
 export async function correctCard(
   tx: Transaction,
