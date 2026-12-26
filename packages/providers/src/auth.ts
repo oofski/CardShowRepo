@@ -1,4 +1,5 @@
-import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
+import { businessConfig } from '@app/config';
+import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { z } from 'zod';
 
 import { ProviderUnavailableError } from './errors.ts';
@@ -10,7 +11,7 @@ export interface AccessToken {
   /** As they were when the token was made. Being here does not mean that they are confirmed. */
   email: string | null;
   phone: string | null;
-  /** They have proved it with something else than their password too, such as a code from an app. */
+  /** They have proved it with a code from an app too, not longer ago than businessConfig allows. */
   hasSecondFactor: boolean;
 }
 
@@ -25,6 +26,8 @@ export interface ConfirmedContacts {
 export interface AuthProvider {
   /** Checks a token without a request to the provider. A signed-out session passes until it expires. */
   verifyToken: (token: string) => Promise<AccessToken>;
+  /** Asks the provider whether this token still counts: InvalidTokenError when its session is over. */
+  checkSession: (token: string) => Promise<void>;
   /** Asks the provider, as the owner of the token. Fails for a signed-out, banned or deleted user. */
   fetchConfirmedContacts: (token: string) => Promise<ConfirmedContacts>;
   /** Settings at the provider that would lock everyone out, or let them skip a confirmation. */
@@ -53,6 +56,8 @@ const claimsSchema = z.object({
   client_id: z.never().optional(),
   /** aal1 = a password or a code by mail. aal2 = also a second factor. */
   aal: z.unknown().optional(),
+  /** How they have signed in, and when. A refresh keeps the times, so the session of an admin gets old. */
+  amr: z.array(z.object({ method: z.string(), timestamp: z.number() })).catch([]),
 });
 
 const userSchema = z.object({
@@ -66,6 +71,7 @@ const userSchema = z.object({
 const settingsSchema = z.object({
   mailer_autoconfirm: z.boolean(),
   phone_autoconfirm: z.boolean(),
+  external: z.object({ anonymous_users: z.boolean() }),
 });
 
 /** Every other failure, such as a timeout or a broken key set, is not the caller's fault. */
@@ -81,6 +87,14 @@ const TOKEN_FAULTS = new Set<string>([
   errors.JWKSMultipleMatchingKeys.code,
 ]);
 
+/** No longer, says Supabase, so that a key that was revoked stops working. */
+const KEYS_ARE_NEW_MS = 10 * 60_000;
+/** While Supabase is away, for as long as a token lives. Otherwise nobody could go on after ten minutes. */
+const KEYS_COUNT_MS = 60 * 60_000;
+/** A token with a key that we do not know: it can be a new one, or made up. */
+const LOOK_FOR_NEW_KEY_MS = 30_000;
+const AFTER_FAILURE_MS = 10_000;
+
 export interface SupabaseAuthOptions {
   /** Also the issuer of the tokens: https://<project>.supabase.co/auth/v1, no slash at the end. */
   url: string;
@@ -89,11 +103,45 @@ export interface SupabaseAuthOptions {
 }
 
 export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions): AuthProvider {
+  // Once it has keys it never asks again by itself. findKey() decides that.
   const keys = createRemoteJWKSet(new URL(`${url}/.well-known/jwks.json`), {
-    cacheMaxAge: 10 * 60_000, // no longer, says Supabase, so that a revoked key stops working
-    cooldownDuration: 30_000, // for tokens with a made-up key id
+    cacheMaxAge: Infinity,
+    cooldownDuration: Infinity,
     timeoutDuration: 3_000,
   });
+  let fetchedAt = -Infinity;
+  let failure: { at: number; error: unknown } | undefined;
+
+  /** Requests at the same moment share one fetch. */
+  async function fetchKeys(): Promise<void> {
+    try {
+      await keys.reload();
+      fetchedAt = Date.now();
+      failure = undefined;
+    } catch (error) {
+      failure = { at: Date.now(), error };
+      throw error;
+    }
+  }
+
+  const findKey: JWTVerifyGetKey = async (header, token) => {
+    const age = Date.now() - fetchedAt;
+    const hasJustFailed = failure !== undefined && Date.now() - failure.at < AFTER_FAILURE_MS;
+    if (age >= KEYS_COUNT_MS) await fetchKeys();
+    else if (age >= KEYS_ARE_NEW_MS && !hasJustFailed && !keys.reloading) {
+      await fetchKeys().catch(() => undefined); // the old ones still count
+    }
+    try {
+      return await keys(header, token);
+    } catch (error) {
+      const isUnknown = error instanceof errors.JWKSNoMatchingKey;
+      if (!isUnknown || Date.now() - fetchedAt < LOOK_FOR_NEW_KEY_MS) throw error;
+      // Nobody can say now whether it is a new key, so this is not the fault of the caller.
+      if (failure !== undefined && Date.now() - failure.at < AFTER_FAILURE_MS) throw failure.error;
+      await fetchKeys();
+      return keys(header, token);
+    }
+  };
 
   async function get(path: string, token?: string): Promise<{ status: number; body: unknown }> {
     try {
@@ -111,11 +159,18 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
     }
   }
 
+  async function fetchUser(token: string): Promise<z.infer<typeof userSchema>> {
+    const { status, body } = await get('/user', token);
+    // 403 is about the token, the session or the user. 401 is about our own key.
+    if (status === 403) throw new InvalidTokenError();
+    return parseAnswer(userSchema, status, body);
+  }
+
   return {
     async verifyToken(token) {
       let payload: unknown;
       try {
-        ({ payload } = await jwtVerify(token, keys, {
+        ({ payload } = await jwtVerify(token, findKey, {
           algorithms: ALGORITHMS,
           issuer: url,
           audience: 'authenticated',
@@ -130,20 +185,21 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
       }
       const claims = claimsSchema.safeParse(payload);
       if (!claims.success) throw new InvalidTokenError(claims.error);
-      const { sub, email, phone, aal } = claims.data;
+      const { sub, email, phone, aal, amr } = claims.data;
       return {
         userId: sub,
         email: email || null,
         phone: withPlus(phone),
-        hasSecondFactor: aal === 'aal2',
+        hasSecondFactor: aal === 'aal2' && amr.some(isCodeOfToday),
       };
     },
 
+    async checkSession(token) {
+      await fetchUser(token);
+    },
+
     async fetchConfirmedContacts(token) {
-      const { status, body } = await get('/user', token);
-      // 403 is about the token, the session or the user. 401 is about our own key.
-      if (status === 403) throw new InvalidTokenError();
-      const user = parseAnswer(userSchema, status, body);
+      const user = await fetchUser(token);
       const emailConfirmedAt = (user.email && user.email_confirmed_at) || null;
       const phoneConfirmedAt = (user.phone && user.phone_confirmed_at) || null;
       return {
@@ -157,7 +213,7 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
     async findProblems() {
       const problems: string[] = [];
       try {
-        await keys.reload();
+        await fetchKeys();
       } catch (error) {
         throw unavailable(error);
       }
@@ -168,9 +224,16 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
       const settings = parseAnswer(settingsSchema, status, body);
       if (settings.mailer_autoconfirm) problems.push('it does not confirm email addresses');
       if (settings.phone_autoconfirm) problems.push('it does not confirm phone numbers');
+      if (settings.external.anonymous_users) problems.push('it lets people in without an account');
       return problems;
     },
   };
+}
+
+/** The code from an app that an admin has typed. */
+function isCodeOfToday({ method, timestamp }: { method: string; timestamp: number }): boolean {
+  const hours = (Date.now() / 1_000 - timestamp) / 3_600;
+  return method === 'totp' && hours < businessConfig.moderation.secondFactorHours;
 }
 
 function unavailable(cause: unknown): ProviderUnavailableError {

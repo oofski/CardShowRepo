@@ -1,6 +1,6 @@
 import Stripe from 'stripe';
 
-import { ProviderRefusedError, ProviderUnavailableError } from './errors.ts';
+import { PaymentsOffError, ProviderRefusedError, ProviderUnavailableError } from './errors.ts';
 
 export interface StripeClientOptions {
   /** sk_test_... or rk_test_... */
@@ -59,9 +59,8 @@ export async function askStripe<T>(work: () => Promise<T>): Promise<T> {
 }
 
 function toOurError(error: unknown): Error {
-  if (error instanceof ProviderRefusedError || error instanceof ProviderUnavailableError) {
-    return error;
-  }
+  const ours = [ProviderRefusedError, ProviderUnavailableError, PaymentsOffError];
+  if (error instanceof Error && ours.some((kind) => error instanceof kind)) return error;
   if (!(error instanceof Stripe.errors.StripeError)) {
     return unavailable(error instanceof Error ? error.name : 'Error');
   }

@@ -14,7 +14,9 @@ let connectionErrors: string[];
 
 beforeAll(async () => {
   database = await createEmptyTestDatabase(inject('databaseServerUrl'));
-  await database.query('create table notes (body text not null)');
+  await database.query(
+    'create table notes (body text not null); grant all on notes to app_service',
+  );
 });
 afterAll(async () => {
   await database.drop();

@@ -19,7 +19,7 @@ const print = (lines: string[]) => process.stdout.write(`${lines.join('\n')}\n`)
 const done = await askStripe(() => prepareStripe(createStripeClient(options), plans));
 print(done.length === 0 ? ['Everything was there already.'] : done);
 
-const payments = createStripePayments({ ...options, webhookSecret, appUrl, plans });
+const payments = createStripePayments({ ...options, webhookSecret, appUrl, plans, isOn: true });
 const problems = await payments.findProblems();
 if (problems.length > 0) print(['', 'Still wrong:', ...problems.map((problem) => `- ${problem}`)]);
 

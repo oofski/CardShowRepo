@@ -36,6 +36,7 @@ const worker = await startWorker({
   notifiers: [], // none has been chosen yet (question Q41)
   payments: createStripePayments({
     ...config.stripe,
+    isOn: config.payments.isOn,
     appUrl: config.appUrl,
     plans: businessConfig.plans,
     timeoutMs: 20_000,

@@ -6,6 +6,14 @@ export class ProviderUnavailableError extends Error {
   }
 }
 
+/** There is no key, so nobody can ask the service. Not a fault: payments are switched off. */
+export class PaymentsOffError extends Error {
+  constructor() {
+    super('Payments are switched off');
+    this.name = 'PaymentsOffError';
+  }
+}
+
 /** An outside service has answered with a clear no. The same request would be refused again. */
 export class ProviderRefusedError extends Error {
   /** The word of the service, such as balance_insufficient. Never its text, which can have personal data. */

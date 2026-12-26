@@ -10,6 +10,11 @@ import type { PaidPlan } from '@app/domain';
  * and have to look before we try something else. A clear no is a ProviderRefusedError.
  */
 export interface PaymentProvider {
+  /** Something new may begin: a card to pay with, a purchase, a plan. What has begun goes on without it. */
+  readonly isOn: boolean;
+  /** There is a key. Without one every function throws PaymentsOffError. */
+  readonly canAsk: boolean;
+
   // Sellers
 
   /**
