@@ -125,21 +125,11 @@ export function findBreaks(frozen: ApiDocument, now: ApiDocument): string[] {
     });
   }
 
-  /** @param seen the pairs that we are inside of, for a schema that contains itself */
-  function compareSchemas(
-    oldNode: Schema,
-    nextNode: Schema,
-    side: Side,
-    at: string,
-    seen = '',
-  ): string[] {
+  function compareSchemas(oldNode: Schema, nextNode: Schema, side: Side, at: string): string[] {
     const isRequest = side === 'request';
-    const pair = `|${oldNode.$ref} ${nextNode.$ref}|`;
-    if (oldNode.$ref !== undefined && seen.includes(pair)) return [];
-    const inside = oldNode.$ref === undefined ? seen : seen + pair;
     const [old, next] = [resolve(frozen, oldNode), resolve(now, nextNode)];
     const compare = (was: Schema, is: Schema, name = '') =>
-      compareSchemas(was, is, side, at + name, inside);
+      compareSchemas(was, is, side, at + name);
 
     const found: string[] = [];
     const say = (what: string, field = '') => found.push(`${at}${field} ${what}`);
@@ -155,12 +145,14 @@ export function findBreaks(frozen: ApiDocument, now: ApiDocument): string[] {
       // Whoever reads has to understand all that the other side can send.
       const [sent, understood] = isRequest ? [oldKinds, nextKinds] : [nextKinds, oldKinds];
       for (const one of sent) {
-        const tries = understood.map((other) => ({
-          isAlike: nameOfKind(other) === nameOfKind(one),
-          breaks: isRequest ? compare(one, other) : compare(other, one),
-        }));
-        if (tries.some(({ breaks }) => breaks.length === 0)) continue;
-        const alike = tries.find(({ isAlike }) => isAlike);
+        const tries = understood
+          .map((other) => ({
+            isAlike: nameOfKind(other) === nameOfKind(one),
+            breaks: isRequest ? compare(one, other) : compare(other, one),
+          }))
+          .toSorted((a, b) => a.breaks.length - b.breaks.length);
+        if (tries[0]?.breaks.length === 0) continue;
+        const alike = tries.find(({ isAlike }) => isAlike); // then it says what is different
         if (alike !== undefined) found.push(...alike.breaks);
         else say(isRequest ? `takes no ${nameOfKind(one)}` : `can be ${nameOfKind(one)}`);
       }

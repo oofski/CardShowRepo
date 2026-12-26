@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 
-import { disputeEvidence, sales } from '@app/db';
+import { disputeEvidence, sales, sellerAccounts, webhookEvents } from '@app/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
@@ -244,6 +244,22 @@ it('without a key nothing fails, people end what waits, and with a new key the r
     await worker.run('payments.check', {});
     await worker.runAll();
   };
+  const [seller] = await api.db
+    .select({ objectRef: sellerAccounts.providerAccountId })
+    .from(sellerAccounts)
+    .where(eq(sellerAccounts.id, shop.sellerId));
+  // Stripe had told us something, and nobody has looked at it yet.
+  const event = {
+    provider: 'stripe',
+    eventId: 'evt_1',
+    type: 'x',
+    about: 'seller_account',
+  } as const;
+  const [kept] = await api.db
+    .insert(webhookEvents)
+    .values({ ...event, objectRef: seller?.objectRef ?? '' })
+    .returning();
+  await worker.run('provider.event', { eventId: kept?.id ?? '' });
   await worker.run('sellers.sync', { sellerId: shop.sellerId, what: 'payouts' });
   await worker.run('sellers.sync', { sellerId: shop.sellerId, what: 'plan' });
   await work();

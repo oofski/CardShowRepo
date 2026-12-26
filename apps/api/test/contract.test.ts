@@ -27,6 +27,8 @@ function partsOf(api: ApiDocument) {
     /** A field of a named schema. */
     field: (name: string, field: string) => there(schema(name).properties?.[field]),
     body: (name: string) => there(operation(name).requestBody?.content['application/json']).schema,
+    answer: (name: string, status = '200') =>
+      there(operation(name).responses[status]?.content?.['application/json']).schema,
     query: (name: string, parameter: string) =>
       there(operation(name).parameters?.find((one) => one.name === parameter)).schema,
   };
@@ -81,6 +83,30 @@ const BREAKS: [what: string, change: (now: Parts) => void, says: string][] = [
     'GET /v1/me: 200/sellers[]/plan can be gold',
   ],
   [
+    'an answer has any value in place of a fixed list',
+    ({ field }) => delete field('SellerMembership', 'plan').enum,
+    'GET /v1/me: 200/sellers[]/plan can be any value',
+  ],
+  [
+    'a list in an answer is of something else',
+    ({ field }) => (field('Me', 'sellers').items = TEXT),
+    'GET /v1/me: 200/sellers[] can be string',
+  ],
+  [
+    'nobody knows any more what is in a list',
+    ({ field }) => delete field('Me', 'sellers').items,
+    'GET /v1/me: 200/sellers has another kind of items',
+  ],
+  [
+    'a field without a fixed name has another type',
+    ({ answer }) => {
+      const { properties } = answer('POST /items/{itemId}/photos', '201');
+      const headers = there(there(properties)['upload']?.properties?.['headers']);
+      headers.additionalProperties = { type: 'integer' };
+    },
+    'POST /v1/items/{itemId}/photos: 201/upload/headers/* can be integer',
+  ],
+  [
     'a field of an answer has another format',
     ({ field }) => (field('Me', 'createdAt')['format'] = 'date'),
     'GET /v1/me: 200/createdAt has another format',
@@ -105,6 +131,22 @@ const BREAKS: [what: string, change: (now: Parts) => void, says: string][] = [
     'POST /v1/scan/cert: body/grader is required',
   ],
   [
+    'a body has to be there',
+    ({ operation }) =>
+      (there(operation('POST /offers/{offerId}/accept').requestBody).required = true),
+    'POST /v1/offers/{offerId}/accept: needs a body',
+  ],
+  [
+    'a body does not take more fields than it names',
+    ({ body }) => (body('POST /seller/invites').additionalProperties = false),
+    'POST /v1/seller/invites: body has other rules for more fields',
+  ],
+  [
+    'a body does not take one of several kinds',
+    ({ body }) => there(body('POST /notifications/read').anyOf).pop(),
+    'POST /v1/notifications/read: body/all is gone',
+  ],
+  [
     'a text can only be shorter',
     ({ body }) => (there(body('PATCH /me').properties?.['displayName'])['maxLength'] = 30),
     'PATCH /v1/me: body/displayName has a narrower maxLength',
@@ -118,6 +160,32 @@ const BREAKS: [what: string, change: (now: Parts) => void, says: string][] = [
     'a body does not take a value any more',
     ({ body }) => drop(body('POST /scan/cert').properties?.['grader']?.enum as string[], 'TAG'),
     'POST /v1/scan/cert: body/grader takes no TAG',
+  ],
+  [
+    'a body takes only some values',
+    ({ body }) => (there(body('POST /scan/upc').properties?.['format']).enum = ['upc_a']),
+    'POST /v1/scan/upc: body/format takes only some values',
+  ],
+  [
+    'a body means something else when a choice is left out',
+    ({ body }) => (there(body('POST /wants').properties?.['maxPriceCents'])['default'] = 100),
+    'POST /v1/wants: body/maxPriceCents has another default',
+  ],
+  [
+    'a text has one more rule',
+    ({ body }) => {
+      const note = there(body('POST /sales/{saleId}/dispute').properties?.['note']);
+      there(note.allOf).push({ pattern: '^A' });
+    },
+    'POST /v1/sales/{saleId}/dispute: body/note has another allOf',
+  ],
+  [
+    'one of several rules for a text is another',
+    ({ body }) => {
+      const note = there(body('POST /sales/{saleId}/dispute').properties?.['note']);
+      there(note.allOf?.[1])['pattern'] = '^A';
+    },
+    'POST /v1/sales/{saleId}/dispute: body/note[1] has another pattern',
   ],
   [
     'a text has another pattern',
@@ -217,6 +285,13 @@ const HARMLESS: [what: string, change: (now: Parts) => void][] = [
     },
   ],
   [
+    'a new field in something that can be null',
+    ({ answer }) => {
+      const [record] = there(answer('POST /scan/cert').properties?.['record']?.anyOf);
+      Object.assign(there(record?.properties), { nickname: TEXT });
+    },
+  ],
+  [
     'an answer that has a value less',
     ({ field }) => drop(field('SellerMembership', 'plan').enum as string[], 'corporate'),
   ],
@@ -238,6 +313,15 @@ const HARMLESS: [what: string, change: (now: Parts) => void][] = [
     ({ body }) => (there(body('PATCH /me').properties?.['displayName'])['maxLength'] = 80),
   ],
   [
+    'an answer that is never so large',
+    ({ field }) => (field('Me', 'verificationLevel')['maximum'] = 2),
+  ],
+  [
+    'a body that takes broken numbers too',
+    ({ body }) =>
+      (there(body('POST /items/{itemId}/mark-sold').properties?.['priceCents']).type = 'number'),
+  ],
+  [
     'a text without a pattern',
     ({ body }) => delete there(body('PATCH /me').properties?.['displayName'])['pattern'],
   ],
@@ -255,6 +339,14 @@ const HARMLESS: [what: string, change: (now: Parts) => void][] = [
       const route = operation('POST /me');
       route.description = `New words. ${route.description}`;
       field('Me', 'id')['description'] = 'New words';
+    },
+  ],
+  [
+    'a refusal that all routes have now',
+    ({ operation, info }) => {
+      const route = operation('POST /me');
+      route.description = there(route.description).replaceAll('handle_taken', '');
+      info.description += '\n- 409 handle_taken: choose another one.';
     },
   ],
   [

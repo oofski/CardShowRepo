@@ -170,7 +170,7 @@ const TROUT = {
   player: 'Mike Trout',
 };
 /** Everything that the clock starts in a day. */
-const EACH_DAY: QueueName[] = [
+const EACH_DAY = [
   'system.heartbeat',
   'certs.check',
   'deals.expire',
@@ -183,7 +183,7 @@ const EACH_DAY: QueueName[] = [
   'news.send',
   'news.clean',
   'reports.find',
-];
+] as const satisfies QueueName[];
 const openJobs = async () =>
   database.query(
     `select name from pgboss.job where state in ('created', 'retry', 'active', 'failed')`,
@@ -387,8 +387,14 @@ it(
     // The clock goes round once, an hour after the cards were published
     await database.query(`update app.listings set listed_at = listed_at - interval '1 hour';
       update app.follows set told_until = told_until - interval '1 hour'`);
-    for (const queue of EACH_DAY) await sendTestJob(database, queue, {} as never);
+    for (const queue of EACH_DAY) {
+      await sendTestJob(database, queue, {}).catch(() => undefined); // the real clock was faster
+    }
     await expect.poll(openJobs, { timeout: 40_000 }).toEqual([]);
+    const done = await database.query(
+      `select distinct name from pgboss.job where state = 'completed'`,
+    );
+    expect(done.map(({ name }) => name)).toEqual(expect.arrayContaining(EACH_DAY));
     const news = ['message_received', 'offer_countered', 'seller_listed', 'want_offered'];
     expect((await kindsFor(buyer)).toSorted()).toEqual(news);
     const status = await fetch(`${url}/status`);
