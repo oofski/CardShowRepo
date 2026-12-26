@@ -110,8 +110,8 @@ try {
   await runBackup(old, ['./backup.sh']);
   const list = (what: string) =>
     runBackup(old, ['bash', '-c', `. ./settings.sh; rclone lsf -R --files-only safe:${what}`]);
-  match(await list('photos'), new RegExp(`^(${kept.photoId}/.*\\n){3}$`));
-  match(await list('deleted'), new RegExp(`^(\\S+/${deleted.photoId}/.*\\n){3}$`));
+  match(await list('photos'), new RegExp(`^(photos/${kept.photoId}/.*\\n){3}$`));
+  match(await list('deleted'), new RegExp(`^(\\S+/photos/${deleted.photoId}/.*\\n){3}$`));
   const isGone = { DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:1/app' };
   await rejects(runBackup(old, ['./backup.sh'], isGone));
   await rejects(runBackup(old, ['./backup.sh'], { BACKUP_TO: '/proc/nowhere' }));

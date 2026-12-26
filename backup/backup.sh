@@ -24,8 +24,8 @@ rclone copyto "$work/counts.txt" "safe:db/$now.txt"
 rclone copyto "$work/db.dump" "safe:db/$now.dump"
 
 # After the database, so that every photo it names is there. A photo that somebody deletes moves to "deleted", and stays
-# as long as the databases that name it.
-rclone sync photos:photos/photos safe:photos --backup-dir "safe:deleted/${now%%T*}" "${photo_options[@]}"
+# as long as the databases that name it. In "incoming" are uploads that nobody has looked at yet.
+rclone sync photos:photos safe:photos --exclude '/incoming/**' --backup-dir "safe:deleted/${now%%T*}" "${photo_options[@]}"
 
 rclone delete safe:db --min-age "${days}d"
 oldest=$(date -u -d "-$days days" +%F)

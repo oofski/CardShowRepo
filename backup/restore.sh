@@ -43,10 +43,9 @@ restore_photos() {
   # One that somebody has deleted since then is in "deleted".
   rclone lsf --dirs-only safe:deleted > "$work/days.txt"
   for from in photos $(sed 's|/$||; s|^|deleted/|' "$work/days.txt"); do
-    rclone copy "safe:$from" photos:photos/photos --files-from "$work/needed.txt" "${photo_options[@]}"
+    rclone copy "safe:$from" photos:photos --files-from "$work/needed.txt" "${photo_options[@]}"
   done
-  run -Atc "select substr(name, 8) from storage.objects where bucket_id = 'photos' and name like 'photos/%'" |
-    sort > "$work/there.txt"
+  run -Atc "select name from storage.objects where bucket_id = 'photos'" | sort > "$work/there.txt"
   echo "photos that are missing: $(comm -23 "$work/needed.txt" "$work/there.txt" | wc -l) of $(wc -l < "$work/needed.txt")"
 }
 
