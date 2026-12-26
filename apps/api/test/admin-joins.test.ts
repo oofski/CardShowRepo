@@ -1,3 +1,5 @@
+import { setTimeout } from 'node:timers/promises';
+
 import {
   cardJoins,
   cards,
@@ -9,7 +11,7 @@ import {
   withTransaction,
 } from '@app/db';
 import { type CardIdentity, cardIdentityKey } from '@app/domain';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
@@ -49,10 +51,11 @@ const nextCard = (): CardIdentity => ({
 });
 const post = (who: Person, path: string, body: Record<string, unknown> | string) =>
   api.call(who, 'POST', `/v1${path}`, body);
-const join = (cardId: string, intoCardId: string) =>
-  post(admin, `/admin/cards/${cardId}/join`, { intoCardId });
-const correct = (cardId: string, card: CardIdentity) =>
-  api.call(admin, 'PATCH', `/v1/admin/cards/${cardId}`, { ...card });
+/** The old name was a mistake, unless oldNameExists says that there is a card with that name too. */
+const join = (cardId: string, intoCardId: string, oldNameExists = false) =>
+  post(admin, `/admin/cards/${cardId}/join`, { intoCardId, oldNameExists });
+const correct = (cardId: string, card: CardIdentity, oldNameExists = false) =>
+  api.call(admin, 'PATCH', `/v1/admin/cards/${cardId}`, { ...card, oldNameExists });
 const addCard = (card: CardIdentity, source = 'test list') =>
   api.addCard({ ...card, source, identityKey: cardIdentityKey(card) });
 /** Two cards of the catalog that are the same, and an item with the wrong one, which a seller has typed in. */
@@ -155,6 +158,29 @@ describe('while a join is being saved', () => {
     for (const want of wants) expect(want).toMatchObject({ wants: 'right', isSaid: true });
   });
 
+  it('the old name is that of another card, and the old id is not, when there are two', async () => {
+    const pair = await addPair();
+    const { old, right, oldId, rightId } = pair;
+    const [byId, typed, seller] = await times(3, () => api.addPerson());
+    if (byId === undefined || typed === undefined || seller === undefined) throw new Error('None');
+    await api.addSeller(seller);
+    const [known, unknown, item] = await during(old, () => join(oldId, rightId, true), [
+      () => post(byId, '/wants', { cardId: oldId }),
+      () => post(typed, '/wants', { card: old }),
+      () => post(seller, '/items', { card: old, ships: false }),
+    ]);
+    expect(known?.json()).toMatchObject({ card: right, cardId: rightId });
+    expect(unknown?.json()).toMatchObject({ card: old, cardId: null });
+    const { id: itemId, card } = item?.json<{ id: string; card: { id: string } }>() ?? {};
+    expect([oldId, rightId, undefined]).not.toContain(card?.id);
+    await post(seller, '/items/bulk', { itemIds: [itemId], visibility: 'live' });
+    const again = await post(typed, '/wants', { card: old });
+    expect(again.json()).toMatchObject({ card: old, cardId: card?.id });
+    expect(await wantsBy(byId)).toEqual([{ productKey: cardIdentityKey(right), card: right }]);
+    const left = (await wantsOf(pair)).filter((want) => want.userId !== byId.id);
+    expect(left.map((want) => want.wants)).toEqual(['old', 'old']); // one was there before
+  });
+
   it('a want as typed goes along when nobody can see the card at the moment', async () => {
     const pair = await addPair('private');
     const { old, oldId, rightId } = pair;
@@ -243,6 +269,36 @@ describe('joins next to people who begin to look for the cards', () => {
     expect(api.reportError).not.toHaveBeenCalled();
   }, 60_000);
 
+  it('leave every want where it is in 50 rounds when there are two cards', async () => {
+    const people = await times(3, () => api.addPerson());
+    const [both, byId, typed] = people;
+    if (both === undefined || byId === undefined || typed === undefined) throw new Error('None');
+    /** Each of them is the first one now and then. */
+    const soon = (request: Request) => setTimeout(Math.random() * 40).then(request);
+    const seen = new Set<string | undefined>();
+    for (let round = 0; round < 50; round += 1) {
+      const pair = await addPair();
+      const { old, oldId, rightId } = pair;
+      expect(codeOf(await post(both, '/wants', { cardId: oldId }))).toBe('201');
+      const answers = await Promise.all([
+        soon(() => join(oldId, rightId, true)),
+        post(both, '/wants', { cardId: rightId }),
+        soon(() => post(byId, '/wants', { cardId: oldId })),
+        soon(() => post(typed, '/wants', { card: old })),
+      ]);
+      expect([round, ...answers.map(codeOf)]).toEqual([round, '200', '201', '201', '201']);
+      const wants = await wantsOf(pair);
+      expect(wants).toHaveLength(4);
+      const of = ({ id }: Person) =>
+        wants.filter(({ userId }) => userId === id).map((want) => want.wants);
+      expect([new Set(of(both)), of(typed)]).toEqual([new Set(['old', 'right']), ['old']]);
+      // Whoever came first looks for the card as it was called then.
+      seen.add(of(byId)[0]);
+    }
+    expect(seen).toEqual(new Set(['old', 'right']));
+    expect(api.reportError).not.toHaveBeenCalled();
+  }, 60_000);
+
   it('leave none either when the other card goes to a third one just then', async () => {
     const people = await times(4, () => api.addPerson());
     for (let round = 0; round < 50; round += 1) {
@@ -305,7 +361,7 @@ interface Change {
   /** What is said after it to somebody who types the right name, and to one who types the old one. */
   codes: string[];
 }
-/** The three ways in which a card gets another name or key and is still there. */
+/** The ways in which a card gets another name or key and is still there. */
 const CHANGES: Record<string, (typed: Typed) => Change> = {
   'an admin corrects it': ({ cardId }) => {
     const right = { ...nextCard(), player: 'Eldrick Woods' };
@@ -316,6 +372,16 @@ const CHANGES: Record<string, (typed: Typed) => Change> = {
       is,
       becomes: is,
       codes: ['200', '201'], // no card has the old name
+    };
+  },
+  'an admin corrects it, and there is a card with the old name too': ({ old, cardId }) => {
+    const right = { ...old, parallel: 'Gold' };
+    return {
+      send: () => correct(cardId, right, true),
+      right,
+      is: { productKey: cardIdentityKey(right), card: right },
+      becomes: { productKey: cardIdentityKey(old), card: old },
+      codes: ['201', '201'], // whoever looked for the old one looks for both now
     };
   },
   'its seller corrects it': ({ owner, old, itemId }) => {
@@ -397,8 +463,10 @@ describe.each(Object.entries(CHANGES))('when %s', (_name, changeOf) => {
     }
     expect(await wantsBy(changing)).toEqual([becomes]);
     for (const who of [byId, fan]) {
-      const kept = (await wantsBy(who)).find(({ productKey }) => productKey === is.productKey);
-      expect([is, becomes]).toContainEqual(kept); // the second one when they were first
+      const keys = [is.productKey, becomes.productKey];
+      const kept = (await wantsBy(who)).filter(({ productKey }) => keys.includes(productKey));
+      expect(kept.length).toBeGreaterThan(0);
+      for (const want of kept) expect([is, becomes]).toContainEqual(want); // the second one when they were first
     }
     // Whoever typed the old name after the change was asked, or named a card that is not in the catalog.
     const isKnown = mistyped.json<{ cardId?: string | null }>().cardId !== null;
@@ -411,6 +479,49 @@ describe.each(Object.entries(CHANGES))('when %s', (_name, changeOf) => {
     for (let round = 0; round < 60; round += 4) await times(4, compete);
     expect(api.reportError).not.toHaveBeenCalled();
   }, 60_000);
+});
+
+describe('when a card next to the one of a list becomes the gold one, and there is a base card too', () => {
+  const begin = async () => {
+    const typed = await addTyped();
+    const { old, cardId } = typed;
+    const csv = `Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2001,${old.setName},1,Annika Sorenstam`;
+    await post(admin, '/admin/cards/import?source=List', csv);
+    const isListed = and(eq(cards.identityKey, cardIdentityKey(old)), isNull(cards.sellerId));
+    const [listed] = await api.db.select().from(cards).where(isListed);
+    return {
+      ...typed,
+      listed,
+      turnGold: () => correct(cardId, { ...old, parallel: 'Gold' }, true),
+    };
+  };
+
+  it('a want of the same person for the one of the list that is being saved comes first', async () => {
+    const { old, fan, listed, turnGold } = await begin();
+    // It has the card of the list, and nobody can save a want now.
+    const hold = (tx: Transaction) => tx.execute(sql`lock table app.want_items in share mode`);
+    const answers = await inOrder(hold, [
+      () => post(fan, '/wants', { cardId: listed?.id }),
+      turnGold,
+    ]);
+    expect(answers.map(codeOf)).toEqual(['201', '200']);
+    const players = (await wantsBy(fan)).map(({ card }) => card.player);
+    expect(players.toSorted()).toEqual(['Annika Sorenstam', old.player]);
+    expect(api.reportError).not.toHaveBeenCalled();
+  });
+
+  it('nobody waits for a seller who corrects one with this number that only they see', async () => {
+    const { old, fan, turnGold } = await begin();
+    const sellerId = await api.addSeller(await api.addPerson());
+    const own = await api.addCard({ ...old, identityKey: cardIdentityKey(old), sellerId });
+    // To publish it, they wait for the catalog next, which the admin has.
+    const answer = await withTransaction(pool, async (tx) => {
+      await tx.select().from(cards).where(eq(cards.id, own)).for('update');
+      return turnGold();
+    });
+    expect(codeOf(answer)).toBe('200');
+    expect(await wantsBy(fan)).toEqual([{ productKey: cardIdentityKey(old), card: old }]);
+  });
 });
 
 it('a checklist takes the wants for its cards in the order of the job, which has some of them already', async () => {

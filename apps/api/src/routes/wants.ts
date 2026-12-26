@@ -40,7 +40,8 @@ const wantSchema = z
       .nullable()
       .describe(
         'null = this card is not in the catalog with this player. It is found as soon as someone lists it. When a ' +
-          'seller has corrected the player since, your list keeps the old one until you add the card again',
+          'seller has corrected the player since, your list keeps the old one until you add the card again. It ' +
+          'also keeps the old name when an admin has corrected the card, and there is another one with that name',
       ),
     copy: z.enum(WANT_COPIES).describe('slab: a graded one, of grader and grade when they are set'),
     grader: z.enum(GRADERS).nullable().describe('null = every grader'),
@@ -116,9 +117,10 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
           'alert. You learn once of each item that fits, when it is published or gets cheap enough. ' +
           'What fits already is in "offered", and is no news. An item that was on hold or sold and is free ' +
           'again is no news either: GET /wants/matches shows it. A card that was joined to another one is saved ' +
-          'as the other one, also when you type its old name. A number is on your list with one player, the one ' +
-          'that you named last. other_player: the catalog has another player under this number. Show the player in ' +
-          'details and ask, then send that cardId, or correct the number. too_many_wants: there can be ' +
+          'as the other one, also when you type its old name and that was a mistake. A number is on your list ' +
+          'with one player, the one that you named last. other_player: the catalog has another player under this ' +
+          'number. Show the player in details and ask, then send that cardId, or correct the number. ' +
+          'too_many_wants: there can be ' +
           `${businessConfig.wants.perPerson}, so take one away first. A ` +
           '400 for /grader is only_for_a_slab or required, for /grade not_a_grade, and for /card/year ' +
           `not_a_year. ${PRIVATE}`,

@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { type Transaction, wantItems, wantMatches } from '@app/db';
-import { type CardIdentity, isSamePlayer } from '@app/domain';
-import { asc, inArray, sql } from 'drizzle-orm';
+import { cards, items, type Transaction, wantItems, wantMatches } from '@app/db';
+import { type CardIdentity, cardIdentityKey, isSamePlayer } from '@app/domain';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 type NamedCard = CardIdentity & { identityKey: string };
 
@@ -29,8 +29,10 @@ const slotOf = ({ userId, copy, grader, grade }: Want) => [userId, copy, grader,
  * Whoever looks for a card still looks for it when it gets another name or key, or becomes another card. A want with
  * another player under its number is about something else. In no log and no audit entry (D33).
  *
- * Only for what an admin does, with a correction, a join or a checklist. A want keeps what the person said when a seller
- * corrects a card: otherwise every seller could write into the lists of others.
+ * Only when nobody can mean another card by the old name: the number is still the same, an admin says that the name
+ * was a mistake, or a checklist takes the number. Otherwise whoever looks for the base card would get the gold one, and
+ * nobody could tell the two apart any more. And never when a seller corrects a card: a want keeps what the person said,
+ * or every seller could write into the lists of others.
  *
  * The caller holds the card, and the catalog too when the key changes. So nobody can add a want for one of the two
  * meanwhile (see readCard() in wants.ts): Postgres would refuse the second one, and write it into its log.
@@ -68,6 +70,35 @@ export async function moveWants(
   return true;
 }
 
+/**
+ * The other answer: there is a card with the old name too, so the wants for it stay as they are. But when a checklist
+ * had taken the number of the old card, they have a key that no other card can get (see importCards). They get the
+ * number itself, or nobody would tell them of the real card. Not where someone has an entry under that number too: it
+ * can be for the player of the list, and nobody may lose it.
+ *
+ * The caller holds the old card and the catalog, as for moveWants().
+ *
+ * @returns the card that has this number by now, when people look for it who did not before.
+ */
+export async function leaveWants(tx: Transaction, old: NamedCard): Promise<string[]> {
+  const productKey = cardIdentityKey(old);
+  if (old.identityKey === productKey) return [];
+  // Held too, so that nobody can add a want for this one meanwhile.
+  const real = await tx
+    .select({ id: cards.id })
+    .from(cards)
+    .where(and(eq(cards.identityKey, productKey), isNull(cards.sellerId)))
+    .for('no key update');
+  const wants = await lockWants(tx, [old.identityKey, productKey]);
+  const isThere = (want: Want) => want.productKey === productKey;
+  const taken = new Set(wants.filter(isThere).map(slotOf));
+  const left = wants.filter((want) => !isThere(want) && !taken.has(slotOf(want)));
+  if (left.length === 0) return [];
+  const isLeft = isOneOf(left.map(({ id }) => id));
+  await tx.update(wantItems).set({ productKey }).where(isLeft);
+  return real.map(({ id }) => id);
+}
+
 /** As a list, because there can be more than Postgres takes as single values. */
 const isOneOf = (ids: readonly string[]) => sql`${wantItems.id} = any(${sql.param(ids)}::uuid[])`;
 
@@ -75,7 +106,10 @@ interface Double {
   gone: string;
   kept: string;
 }
-/** The one that stays remembers what the other one was told, so nobody is told again. */
+/**
+ * The one that stays remembers what the other one was told, so nobody is told again. But not what is too expensive for
+ * it: that is news once it gets cheap enough. A teaser has no price yet (see offeredItems).
+ */
 async function removeDoubles(tx: Transaction, doubles: readonly Double[]): Promise<void> {
   const [gone, kept] = [doubles.map((double) => double.gone), doubles.map((double) => double.kept)];
   await tx.execute(sql`
@@ -83,6 +117,10 @@ async function removeDoubles(tx: Transaction, doubles: readonly Double[]): Promi
     select double.kept, told.item_id, told.created_at
     from unnest(${sql.param(gone)}::uuid[], ${sql.param(kept)}::uuid[]) as double (gone, kept)
     join ${wantMatches} told on told.want_id = double.gone
+    join ${wantItems} want on want.id = double.kept
+    join ${items} item on item.id = told.item_id
+    where want.max_price_cents is null
+      or item.visibility <> 'teaser' and item.price_cents <= want.max_price_cents
     on conflict do nothing`);
   await tx.delete(wantItems).where(isOneOf(gone));
 }

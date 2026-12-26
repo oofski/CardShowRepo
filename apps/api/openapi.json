@@ -109,7 +109,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Cards that were joined to this one. Their ids and names still find it"
+            "description": "Cards that were joined to this one. Their ids still find it. So do their names for a new item or want, until an admin says that there is a card with the old name too, but never in a search"
           }
         },
         "required": [
@@ -9034,7 +9034,7 @@
                 "type": "null"
               }
             ],
-            "description": "null = this card is not in the catalog with this player. It is found as soon as someone lists it. When a seller has corrected the player since, your list keeps the old one until you add the card again"
+            "description": "null = this card is not in the catalog with this player. It is found as soon as someone lists it. When a seller has corrected the player since, your list keeps the old one until you add the card again. It also keeps the old name when an admin has corrected the card, and there is another one with that name"
           },
           "copy": {
             "type": "string",
@@ -24150,7 +24150,7 @@
         "tags": [
           "Want list"
         ],
-        "description": "Name cardId, or type the card: it does not have to be in the catalog. With a price it is a price alert. You learn once of each item that fits, when it is published or gets cheap enough. What fits already is in \"offered\", and is no news. An item that was on hold or sold and is free again is no news either: GET /wants/matches shows it. A card that was joined to another one is saved as the other one, also when you type its old name. A number is on your list with one player, the one that you named last. other_player: the catalog has another player under this number. Show the player in details and ask, then send that cardId, or correct the number. too_many_wants: there can be 500, so take one away first. A 400 for /grader is only_for_a_slab or required, for /grade not_a_grade, and for /card/year not_a_year. Nobody else learns of your list, and no seller sees how many people look for a card.",
+        "description": "Name cardId, or type the card: it does not have to be in the catalog. With a price it is a price alert. You learn once of each item that fits, when it is published or gets cheap enough. What fits already is in \"offered\", and is no news. An item that was on hold or sold and is free again is no news either: GET /wants/matches shows it. A card that was joined to another one is saved as the other one, also when you type its old name and that was a mistake. A number is on your list with one player, the one that you named last. other_player: the catalog has another player under this number. Show the player in details and ask, then send that cardId, or correct the number. too_many_wants: there can be 500, so take one away first. A 400 for /grader is only_for_a_slab or required, for /grade not_a_grade, and for /card/year not_a_year. Nobody else learns of your list, and no seller sees how many people look for a card.",
         "requestBody": {
           "required": true,
           "content": {
@@ -27697,7 +27697,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "Send the whole card: what you leave out is empty or not known from then on. The same card as it is only says that it was checked. When the text changes by more than capitals and accents, the open offers and bids for it are closed. Whoever has the card on their want list has it there under its new name. Each entry of a list still tells an item only once. A 409 is same_card: another card has this name already, and details has its id, so join the two. Or busy (people are adding this card at the moment: try again).",
+        "description": "Send the whole card: what you leave out is empty or not known from then on. The same card as it is only says that it was checked. When the text changes by more than capitals and accents, the open offers and bids for it are closed. When it becomes another card, send oldNameExists. Without it the answer is a 400 for /oldNameExists required, and nothing has changed: ask, and send it again. Whoever has the card on their want list has it there under its new name, unless there is a card with the old name too. Each entry of a list still tells an item only once. A 409 is same_card: another card has this name already, and details has its id, so join the two. Or busy (people are adding this card at the moment: try again).",
         "requestBody": {
           "required": true,
           "content": {
@@ -27794,6 +27794,10 @@
                       "boolean",
                       "null"
                     ]
+                  },
+                  "oldNameExists": {
+                    "description": "Ask \"Is there also a card with the old name?\" true: there is one, such as the base card of a parallel, or the same card of another year. false: there is none, the name was a mistake. When nobody is sure, true is the careful answer: a want that is moved by mistake cannot be brought back. true also frees the names of cards that were joined to this one before. With true all want lists stay as they are. With false whoever looks for the old name looks for this card from then on. Required for another sport, year, brand, set, insert, number, variation or parallel, and for another player of a card without a number. Otherwise the number says which card it is, and the wants go along",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -27915,7 +27919,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "The answer is the other card. All items, bids and wants go over to it. The open bids for this card end, and so do open offers when the two have another text. Whoever looked for this card is told of the items of the other one too, and someone who has both on their want list keeps one. Whoever has the old link, or adds an item or a want with the old name, gets the other card. When the cards have a number and another player, whoever types the old name is asked first. The search with \"q\" finds only the name of the other card. Only a person with access to the database can undo it, so show both cards and ask first. The same again changes nothing. A 404 is either of the two. A 409 is same_card (it is itself), or busy (people are adding this card at the moment: try again).",
+        "description": "The answer is the other card. All items and bids go over to it, and the old link gives it too. The open bids for this card end, and so do open offers when the two have another text. oldNameExists says what the old name means from then on. With false it means the other card: the wants go over too, whoever looked for this card is told of the items of the other one, and someone who has both on their want list keeps one. Whoever adds an item or a want with the old name gets the other card, and is asked first when the cards have a number and another player. With true the old name is free for a card of its own: wants stay as they are, and whoever types it does not get the other card. The search with \"q\" finds only the name of the other card. Only a person with access to the database can undo it, so show both cards and ask first. The same again changes nothing, also with the other answer. A 404 is either of the two. A 409 is same_card (it is itself), or busy (people are adding this card at the moment: try again).",
         "requestBody": {
           "required": true,
           "content": {
@@ -27927,10 +27931,15 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "oldNameExists": {
+                    "type": "boolean",
+                    "description": "Ask \"Is there also a card with the old name?\" true: there is one, such as the base card of a parallel, or the same card of another year. false: there is none, the name was a mistake. When nobody is sure, true is the careful answer: a want that is moved by mistake cannot be brought back. true also frees the names of cards that were joined to this one before. When both have the same number and differ in the player at most, as after a list has taken the number of a card, it goes as with false whatever you send: the number says which card it is"
                   }
                 },
                 "required": [
-                  "intoCardId"
+                  "intoCardId",
+                  "oldNameExists"
                 ],
                 "additionalProperties": false
               }

@@ -118,12 +118,19 @@ export const rows: Record<string, Route> = {
   'GET /v1/admin/cards/{cardId}': { params: addCard, expected: admins(200) },
   'PATCH /v1/admin/cards/{cardId}': {
     params: addCard,
-    body: { sport: 'golf', brand: 'Upper Deck', year: '2001', setName: 'Golf', player: 'Tiger' },
+    body: {
+      sport: 'golf',
+      brand: 'Upper Deck',
+      year: '2001',
+      setName: 'Golf',
+      player: 'Tiger',
+      oldNameExists: true,
+    },
     expected: admins(200),
   },
   'POST /v1/admin/cards/{cardId}/join': {
     params: addCard,
-    body: async ({ api }) => ({ intoCardId: await api.addCard() }),
+    body: async ({ api }) => ({ intoCardId: await api.addCard(), oldNameExists: true }),
     expected: admins(200),
   },
 };

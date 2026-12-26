@@ -105,7 +105,7 @@ export async function addWant(
 
 /**
  * As the catalog has the card, or as it was typed. The card is held until the want is saved: an admin who gives it
- * another name or key takes all its wants along, so they must see this one, or be done before. "for key share" is not
+ * another name or key can take its wants along, so they must see this one, or be done before. "for key share" is not
  * enough: a checklist can take the number of the card meanwhile.
  */
 async function readCard(
