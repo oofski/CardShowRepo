@@ -22,13 +22,13 @@ import {
   users,
   writeAudit,
 } from '@app/db';
-import { isRunning, saleAfter, saleStateAfter } from '@app/domain';
+import { type DealSide, isRunning, saleAfter, saleStateAfter } from '@app/domain';
 import { type PaymentDependencies, readPaymentOf } from '@app/payments';
 import { and, eq, isNotNull, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { LoadedAccount } from './accounts.ts';
-import { feesFor, loadThumbnails, type ViewDependencies } from './deal-views.ts';
+import { feesFor, loadThumbnails, paymentStateFor, type ViewDependencies } from './deal-views.ts';
 import { describeItems } from './deals.ts';
 import { badField, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
@@ -352,18 +352,19 @@ export async function viewSales(
   rows: readonly ListedSale[],
 ) {
   const isBuyer = reader === 'buyer';
+  const you: DealSide = isBuyer ? 'buyer' : 'seller';
   const photos = await loadThumbnails(
     views,
     rows.flatMap(({ sale }) => (isBuyer && sale.state === 'refunded' ? [] : sale.itemId)),
   );
   return rows.map(({ sale, soldAt, title, buyer, seller, soldBy, show }) => ({
     id: sale.id,
-    you: isBuyer ? ('buyer' as const) : ('seller' as const),
+    you,
     item: { id: sale.itemId, title, photo: photos.get(sale.itemId) ?? null },
     other: isBuyer ? seller : buyer,
     channel: sale.channel,
     state: sale.state,
-    paymentState: sale.paymentState,
+    paymentState: paymentStateFor(you, sale.paymentState),
     dueAt: sale.dueAt,
     endedBecause: sale.endedBecause,
     priceCents: sale.priceCents,

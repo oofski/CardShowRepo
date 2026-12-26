@@ -32,14 +32,14 @@ export async function giveBack(
   const row = await begin(deps, sale.id, 'refund');
   if (row === undefined) return;
   const found = await payments.findRefund(paymentRef);
-  if (found?.status === 'failed' && found.ref === row.providerRef) {
-    return noteNo(deps, row, 'refund_failed');
-  }
   const refund =
     found === undefined || found.status === 'failed'
       ? await ask(deps, row, (key) => payments.refund({ key, paymentRef }))
       : found;
-  if (refund !== undefined) await noteRefund(deps, row, refund);
+  if (refund === undefined) return;
+  // For the same key the provider only repeats its first answer, also when that refund has failed since.
+  const isOld = found?.status === 'failed' && found.ref === refund.ref;
+  await (isOld ? noteNo(deps, row, 'refund_failed') : noteRefund(deps, row, refund));
 }
 
 /** Pays the seller their share. It waits until they can be paid. */
@@ -66,28 +66,37 @@ export async function payOut(
 }
 
 /**
- * The buyer has their money back, perhaps from their bank. This ends what was on its way at that moment, and
- * notices a refund that came back later.
+ * The buyer has their money back, perhaps from their bank. This ends a refund that was on its way at that moment,
+ * and notices one that came back later, also when someone had made it by hand.
  */
-export async function settleRest(
+export async function settleRefund(
   deps: PaymentDependencies,
-  { sale, moves: { refund, transfer, reversal } }: ReadSale,
+  now: ReadSale,
   { ref: paymentRef }: Payment,
 ): Promise<void> {
-  if (refund?.status === 'done') {
+  const { refund } = now.moves;
+  if (refund === undefined || refund.status === 'done') {
     const found = await deps.payments.findRefund(paymentRef);
-    if (found?.status === 'failed') await noteLostRefund(deps, refund);
+    if (found === undefined || found.status === 'failed') await noteLostRefund(deps, now);
   }
   if (refund?.status === 'sending') {
     const found = await deps.payments.findRefund(paymentRef);
     if (found?.status === 'done') await noteRefund(deps, refund, found);
     else if (found?.status !== 'pending') await giveUp(deps, refund);
   }
+  if (refund?.status === 'waiting') await giveUp(deps, refund);
+}
+
+/** The deal is off, so nothing stays with the seller, also not what was on its way to them at that moment. */
+export async function endPayout(
+  deps: PaymentDependencies,
+  { sale, moves: { transfer, reversal } }: ReadSale,
+): Promise<void> {
   if (transfer?.status === 'sending') {
     const found = await deps.payments.findTransfer(sale.id);
     await (found === undefined ? giveUp(deps, transfer) : noteTransfer(deps, transfer, found));
   }
-  for (const row of [refund, transfer]) if (row?.status === 'waiting') await giveUp(deps, row);
+  if (transfer?.status === 'waiting') await giveUp(deps, transfer);
   if (reversal?.status === 'waiting') await takeBack(deps, reversal);
 }
 
@@ -169,14 +178,26 @@ async function noteRefund(deps: PaymentDependencies, row: MoneyRow, { ref, statu
   if (isTwice) await tellOnce(deps, row.saleId, 'refund', 'refunded_twice');
 }
 
-/** The bank of the buyer did not take it, for example because the card is closed. Trying again does not help. */
-async function noteLostRefund(deps: PaymentDependencies, row: MoneyRow) {
-  await withTransaction(deps.pool, async (tx) => {
-    const locked = await lockThis(tx, row.saleId);
-    await tx.update(moneyMoves).set({ status: 'failed' }).where(eq(moneyMoves.id, row.id));
+/**
+ * The buyer does not have their money after all, for example because their card is closed. Sending ours again
+ * does not help. After one that someone made by hand, moveSale() adds ours.
+ */
+async function noteLostRefund(
+  deps: PaymentDependencies,
+  { sale: { id }, moves: { refund } }: ReadSale,
+) {
+  const isOurs = await withTransaction(deps.pool, async (tx) => {
+    const locked = await lockThis(tx, id);
+    const [now] = await tx.select().from(moneyMoves).where(isRow(id, 'refund'));
+    if (now?.status !== refund?.status) return false; // someone else was faster
+    const isLost = and(eq(chargebacks.saleId, id), eq(chargebacks.status, 'lost'));
+    if ((await tx.$count(chargebacks, isLost)) > 0) return false; // their bank has paid them
     await moveSale(tx, deps.jobs, { ...locked, change: 'refund_failed', actorId: null });
+    if (now === undefined) return false;
+    await tx.update(moneyMoves).set({ status: 'failed' }).where(eq(moneyMoves.id, now.id));
+    return true;
   });
-  await tellOnce(deps, row.saleId, 'refund', 'refund_failed');
+  if (isOurs) await tellOnce(deps, id, 'refund', 'refund_failed');
 }
 
 async function noteTransfer(deps: PaymentDependencies, row: MoneyRow, { ref }: Transfer) {
@@ -188,7 +209,7 @@ async function noteTransfer(deps: PaymentDependencies, row: MoneyRow, { ref }: T
       .set({ status: 'done', providerRef: ref, problem: null })
       .where(eq(moneyMoves.id, row.id));
     await moveSale(tx, deps.jobs, { ...locked, change: 'transferred', actorId: null });
-    if (locked.sale.paymentState !== 'refunded') return;
+    if (locked.sale.state !== 'refunded') return;
     // The money went back to the buyer while this was on its way, so moveSale() did not know of it.
     const added = await tx
       .insert(moneyMoves)

@@ -21,6 +21,7 @@ import {
   OFFER_STATES,
   PAYMENT_PROBLEMS,
   PAYMENT_STATES,
+  type PaymentState,
   RELEASE_REASONS,
   type ReleaseReason,
 } from '@app/domain';
@@ -89,7 +90,8 @@ export const offerSchema = z
         paymentState: z
           .enum(PAYMENT_STATES)
           .describe(
-            'failed: the buyer can pay in another way until payBy. none: paid at the booth',
+            'failed: the buyer can pay in another way until payBy. none: paid at the booth. payout_pending ' +
+              'and paid_out: only for the seller, and the buyer reads paid',
           ),
         payBy: z.date().nullable().describe('Only while it is not paid'),
         problem: z
@@ -233,7 +235,7 @@ export async function loadOffers(
         sale: row.sale && {
           id: row.sale.id,
           state: row.sale.state,
-          paymentState: row.sale.paymentState,
+          paymentState: paymentStateFor(you, row.sale.paymentState),
           payBy: row.sale.state === 'reserved' ? row.sale.payBy : null,
           problem: isSeller ? null : row.sale.problem,
         },
@@ -253,6 +255,12 @@ export async function loadOffers(
     if (view === undefined) return [];
     return [{ ...view, photo: view.itemId === null ? null : (photos.get(view.itemId) ?? null) }];
   });
+}
+
+/** A payout can wait for months. The buyer must not learn that the seller cannot be paid. */
+export function paymentStateFor(you: DealSide, paymentState: PaymentState): PaymentState {
+  const isPayout = paymentState === 'payout_pending' || paymentState === 'paid_out';
+  return you === 'buyer' && isPayout ? 'paid' : paymentState;
 }
 
 type SellerPlan = (typeof sellerAccounts.$inferSelect)['plan'];

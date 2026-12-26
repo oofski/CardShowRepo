@@ -28,7 +28,7 @@ import { z } from 'zod';
 import type { LoadedAccount } from './accounts.ts';
 import { type Deal, readDeal } from './aftercare.ts';
 import { buyers, owners } from './contacts.ts';
-import { loadThumbnails, type ViewDependencies } from './deal-views.ts';
+import { loadThumbnails, paymentStateFor, type ViewDependencies } from './deal-views.ts';
 import { describeItems } from './deals.ts';
 import {
   disputeSchema,
@@ -119,7 +119,8 @@ export const saleDetailSchema = z
       .enum(PAYMENT_STATES)
       .describe(
         'failed: the buyer can pay in another way until dueAt. payout_pending: the seller gets the money ' +
-          'as soon as the payment provider can pay them',
+          'as soon as the payment provider can pay them. This and paid_out are only for the seller: the buyer ' +
+          'reads paid',
       ),
     paymentProblem: z
       .enum(PAYMENT_PROBLEMS)
@@ -340,7 +341,7 @@ export async function loadSaleDetails(
     item: { id: sale.itemId, title, photo: photos.get(sale.itemId) ?? null },
     channel: sale.channel,
     state: sale.state,
-    paymentState: sale.paymentState,
+    paymentState: paymentStateFor(you, sale.paymentState),
     paymentProblem: isSeller ? null : sale.paymentProblem,
     dueAt: sale.dueAt,
     endedBecause: sale.endedBecause,

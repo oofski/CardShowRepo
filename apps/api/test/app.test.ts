@@ -13,6 +13,7 @@ import { z } from 'zod';
 
 import { buildApp } from '../src/app.ts';
 import { errorBodySchema, HttpError } from '../src/errors.ts';
+import { renderOpenApi } from '../src/openapi.ts';
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 let logs: string;
@@ -252,6 +253,15 @@ describe('closing', () => {
 describe('documentation', () => {
   it('is served', async () => {
     expect((await app.inject('/documentation/')).statusCode).toBe(200);
+  });
+
+  it('calls a body required only when it cannot be left out', async () => {
+    const file = JSON.parse(await renderOpenApi(app)) as {
+      paths: Record<string, { post: { requestBody: { required: boolean } } }>;
+    };
+    const isRequired = (path: string) => file.paths[path]?.post.requestBody.required;
+    expect(isRequired('/v1/offers/{offerId}/accept')).toBe(false);
+    expect(isRequired('/v1/offers/{offerId}/counter')).toBe(true);
   });
 
   it('is not served when turned off', async () => {

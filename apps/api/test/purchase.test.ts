@@ -788,6 +788,42 @@ describe('the lists', () => {
   });
 });
 
+it('never tells the buyer whether the seller can be paid', async () => {
+  const scene = await createScene();
+  const { sellerId, owner, buyer } = scene;
+  const { saleId, offerId } = await buyAndCharge(scene);
+  await move(saleId, 'shipped', 'delivered', 'inspection_over');
+  const account = { email: 'seller@example.com', handle: owner.handle };
+  const { accountRef } = await steps.deps.payments.createSellerAccount({ sellerId, ...account });
+  api.payments.changeSeller(accountRef, { enabled: true, need: null });
+
+  for (const payoutsEnabled of [false, true]) {
+    await api.db
+      .update(sellerAccounts)
+      .set({ providerAccountId: accountRef, payoutsEnabled })
+      .where(eq(sellerAccounts.id, sellerId));
+    await steps.step(saleId);
+    const paymentState = payoutsEnabled ? 'paid_out' : 'payout_pending';
+    for (const [who, as, expected] of [
+      [owner, 'seller', paymentState],
+      [buyer, 'buyer', 'paid'],
+    ] as const) {
+      const answers = [
+        await get(who, `/sales/${saleId}`),
+        await get(who, `/sales?as=${as}`),
+        await get(who, `/offers/${offerId}`),
+        await get(who, '/deals?tab=closed'),
+        ...(who === buyer ? [await post(buyer, `/sales/${saleId}/pay`)] : []),
+      ];
+      for (const answered of answers) {
+        good(answered);
+        const states = answered.body.matchAll(/"paymentState":"(\w+)"/g);
+        expect(new Set([...states].map(([, state]) => state))).toEqual(new Set([expected]));
+      }
+    }
+  }
+});
+
 it('tells each side only what is theirs, whatever happens to the payment', async () => {
   const seen: Record<'owner' | 'staff' | 'buyer', string[]> = { owner: [], staff: [], buyer: [] };
   /** In which states a sale shows the address of the buyer, and whether it is all of it. */
