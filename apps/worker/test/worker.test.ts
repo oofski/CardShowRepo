@@ -1,3 +1,5 @@
+import { setTimeout } from 'node:timers/promises';
+
 import {
   createEmptyTestDatabase,
   createTestDatabase,
@@ -100,6 +102,7 @@ it('leaves the connections to the API: five of its own and four for the queues a
     return (await database.query(jobs)).length;
   };
   await expect.poll(running, { timeout: 8_000 }).toBeGreaterThan(5);
+  await setTimeout(300); // more connections would come by now
   expect(await count('worker')).toBe(5);
   expect(await count('pgboss%')).toBeLessThanOrEqual(4);
   await holder.end();
@@ -143,7 +146,8 @@ it('finishes a running job before it stops', async () => {
   await started.promise;
 
   const stopped = worker.stop(5_000);
-  setTimeout(finish.resolve, 500); // after stop() has looked for running jobs
+  await setTimeout(500); // until stop() has looked for running jobs
+  finish.resolve();
   await stopped;
   expect(await jobById(id)).toMatchObject({ state: 'completed' });
 }, 15_000);
