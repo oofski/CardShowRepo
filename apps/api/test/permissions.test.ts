@@ -78,6 +78,8 @@ const ROLES = {
     await api.addSeller(person, SELLER_PLAN);
     return person;
   },
+  /** Made the offers in the scene, see below. */
+  buyer: async (scene: Scene): Promise<Caller> => scene.bystander,
   organizer: async (scene: Scene): Promise<Caller> => scene.organizer,
   otherOrganizer: async (): Promise<Caller> => {
     const person = await api.addPerson();
@@ -187,6 +189,67 @@ const booth = async ({ showId, sellerId }: Scene) => ({
   showId,
   boothId: await api.addBooth(showId, sellerId, { tableNumber: '214' }),
 });
+
+/** An item of the seller in the scene that is live, at a show that is on. */
+async function addItemAtShow({ sellerId }: Scene): Promise<string> {
+  const [startsAt, endsAt] = [new Date(Date.now() - DAY / 24), new Date(Date.now() + DAY / 24)];
+  await api.addBooth(await api.addShow({ startsAt, endsAt }), sellerId);
+  return api.addItem(sellerId, { visibility: 'live' });
+}
+const offerOfBuyer = async (scene: Scene) => ({
+  offerId: await api.addOffer(await addItemAtShow(scene), { buyerId: scene.bystander.id }),
+});
+/** For the two sides of an offer. Someone else must not see that it exists. */
+const thisDeal = (seller: number | string, buyer: number | string): Expected => ({
+  ...accounts('404 not_found'),
+  owner: seller,
+  staff: seller,
+  ownerAndStaff: seller,
+  buyer,
+});
+const NEEDS_LEVEL_1 = {
+  unverified: '403 verification_required',
+  unverifiedOwner: '403 verification_required',
+};
+const OFFER_ROUTES: Record<string, Route> = {
+  'POST /v1/items/{itemId}/offers': {
+    params: async (scene) => ({ itemId: await addItemAtShow(scene) }),
+    body: { channel: 'booth', amountCents: 1_000 },
+    expected: {
+      ...verified(201),
+      owner: '409 own_item',
+      staff: '409 own_item',
+      ownerAndStaff: '409 own_item',
+    },
+  },
+  'GET /v1/offers/{offerId}': { params: offerOfBuyer, expected: thisDeal(200, 200) },
+  'POST /v1/offers/{offerId}/accept': {
+    params: offerOfBuyer,
+    expected: { ...thisDeal(200, '409 not_your_turn'), ...NEEDS_LEVEL_1 },
+  },
+  'POST /v1/offers/{offerId}/counter': {
+    params: offerOfBuyer,
+    body: { amountCents: 2_000 },
+    expected: { ...thisDeal(201, '409 not_your_turn'), ...NEEDS_LEVEL_1 },
+  },
+  'POST /v1/offers/{offerId}/decline': {
+    params: offerOfBuyer,
+    expected: thisDeal(200, '409 not_your_turn'),
+  },
+  'POST /v1/offers/{offerId}/withdraw': {
+    params: offerOfBuyer,
+    expected: thisDeal('409 not_your_turn', 200),
+  },
+  'POST /v1/reservations/{reservationId}/cancel': {
+    params: async (scene) => {
+      const itemId = await addItemAtShow(scene);
+      const buyerId = scene.bystander.id;
+      return { reservationId: await api.holdItem(itemId, { buyerId }) };
+    },
+    expected: thisDeal(200, 200),
+  },
+  'GET /v1/deals': { query: '?tab=pending', expected: accounts(200) },
+};
 
 /** Every route of the API. A new one fails the first test until it has a row here. */
 const ROUTES: Record<string, Route> = {
@@ -397,6 +460,7 @@ const ROUTES: Record<string, Route> = {
     body: { status: 'suspended' },
     expected: admins(200),
   },
+  ...OFFER_ROUTES,
 };
 
 function codeOf(response: Awaited<ReturnType<TestApi['call']>>): string {
