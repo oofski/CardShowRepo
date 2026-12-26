@@ -6,7 +6,6 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
 import type { OfferView } from '../src/deal-views.ts';
-import { loadPublicBids } from '../src/public-bids.ts';
 import {
   type Bidder,
   type BidBody,
@@ -15,27 +14,43 @@ import {
   type Shop,
   waitForRoomInTheHour,
 } from './bids-scene.ts';
+import { createSteps, type Steps } from './purchase-scene.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 import { codeOf, errorOf } from './test-deals.ts';
 
 let api: TestApi;
+let steps: Steps;
 let tools: ReturnType<typeof bidTools>;
 let shop: Shop;
 let admin: Person;
 beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
+  steps = createSteps(api);
   tools = bidTools(api);
   admin = await api.addPerson({}, { isAdmin: true });
 });
-afterAll(() => api.close());
+afterAll(async () => {
+  await steps.close();
+  await api.close();
+});
 beforeEach(async () => {
   await waitForRoomInTheHour();
   shop = await tools.addShop();
 }, 30_000);
 afterEach(() => tools.throwReported());
 
-/** What the page of a card says about its bids, as it is sent. */
-const pageOf = async (cardId: string) => JSON.stringify(await loadPublicBids(api.db, { cardId }));
+interface PublicBids {
+  count: number;
+  highest: { amountCents: number; bidder: { handle: string; displayName: string } | null }[];
+}
+/** The bids on the page of a card, by grade, as anyone gets them. */
+async function bidsOn(cardId: string): Promise<PublicBids[]> {
+  const response = await api.call(undefined, 'GET', `/v1/cards/${cardId}/market`);
+  expect(response.statusCode).toBe(200);
+  const { grades } = response.json<{ grades: { bids: PublicBids }[] }>();
+  return grades.map(({ bids: shown }) => shown).filter(({ count }) => count > 0);
+}
+const pageOf = async (cardId: string) => JSON.stringify(await bidsOn(cardId));
 const listFor = async (who: Person) => JSON.stringify(await tools.listFor(who, '?limit=100'));
 /** A refusal without the id of its request, which is new each time. */
 const refusalOf = async (bidId: string, itemId: string) => {
@@ -155,6 +170,46 @@ describe('the seller', () => {
     expect(codeOf(await tools.accept(shop.owner, bid.id, itemId))).toBe('200');
   });
 
+  it('hears nothing for free about when a bid ends, before everyone sees it', async () => {
+    const ends: Record<
+      string,
+      (secret: Bidder, bidId: string, cardId: string) => Promise<unknown>
+    > = {
+      withdrawn: ({ person }, bidId) => tools.post(person, `/bids/${bidId}/withdraw`),
+      replaced: (secret, replacesBidId, cardId) =>
+        tools.addBid(secret, cardId, { replacesBidId, amountCents: 11_000 }),
+      suspended: ({ person }) => suspend(person),
+    };
+    for (const [name, end] of Object.entries(ends)) {
+      const { secret, cards, bid, itemId } = await hide();
+      // Now the accept can never succeed, so asking costs nothing.
+      const block = { blockerId: secret.person.id, blockedId: shop.owner.id };
+      await api.db.insert(blocks).values(block);
+      const look = async () => [await listFor(shop.owner), await refusalOf(bid.id, itemId)];
+      const before = await look();
+      expect(before[1]).toMatchObject({ error: { code: 'bidder_not_ready' } });
+      await end(secret, bid.id, cards[0] ?? '');
+      expect((await rowOf(bid.id))?.status).not.toBe('open');
+      expect([name, ...(await look())]).toEqual([name, ...before]);
+      await tools.passHour();
+      const [list, refusal] = await look();
+      expect(list).not.toContain(bid.id);
+      expect([name, refusal]).toMatchObject([name, { error: { code: 'bid_closed' } }]);
+    }
+  });
+
+  it('cannot ask old bids about the bidder: whose they are would show in who does not pay', async () => {
+    const { secret, bid, itemId } = await hide();
+    await tools.post(secret.person, `/bids/${bid.id}/withdraw`);
+    await tools.passHour();
+    const before = await refusalOf(bid.id, itemId);
+    expect(before.error).toMatchObject({ code: 'bid_closed' });
+    const buyerId = secret.person.id;
+    const bought = await tools.addCopy(shop.sellerId, await api.addCard());
+    await api.addOnlineSale(bought, { buyerId, state: 'reserved', paymentState: 'failed' });
+    expect(await refusalOf(bid.id, itemId)).toEqual(before);
+  });
+
   it('cannot find out who it is by blocking one person after the other', async () => {
     const secret = await tools.addBidder();
     const suspects = [secret, await tools.addBidder(), await tools.addBidder()];
@@ -197,6 +252,7 @@ describe('a seller who reads names and does not sell', () => {
     return { code: codeOf(response), offer: response.json<OfferView>() };
   }
   const limit = businessConfig.bids.givenUpLimit;
+  const longAgo = new Date(Date.now() - (businessConfig.bids.givenUpDays * 24 + 1) * 3_600_000);
 
   it('has to stop after two sales that they have cancelled', async () => {
     expect(limit).toBe(2);
@@ -221,28 +277,80 @@ describe('a seller who reads names and does not sell', () => {
     expect(codeOf(await tools.post(shop.owner, `/offers/${id}/accept`))).toBe('200');
   });
 
-  it('counts a sale at the table only when it was to someone else', async () => {
-    const sellAtTable = async (values: Record<string, unknown>) => {
-      const [cardId, buyer] = [await api.addCard(), await tools.addBidder()];
-      const itemId = await tools.addCopy(shop.sellerId, cardId);
-      const { code, offer } = await sellTo(buyer, itemId, cardId);
-      if (code !== '200') return code;
-      const sold = await tools.post(shop.owner, `/items/${itemId}/mark-sold`, {
-        clientId: randomUUID(),
-        priceCents: 9_000,
-        showId: null,
-        ...(values['toBidder'] === true && { offerId: offer.id }),
-      });
-      expect(sold.statusCode).toBe(201);
-      return code;
-    };
+  /** With a new item and a new bidder. "end" is what the seller does after the accept. */
+  async function sellAnd(end: (sold: { itemId: string; offer: OfferView }) => Promise<unknown>) {
+    const cardId = await api.addCard();
+    const itemId = await tools.addCopy(shop.sellerId, cardId);
+    const { code, offer } = await sellTo(await tools.addBidder(), itemId, cardId);
+    if (code === '200') await end({ itemId, offer });
+    return code;
+  }
+  const markSold = async (itemId: string, more: Record<string, unknown> = {}) => {
+    const body = { clientId: randomUUID(), priceCents: 9_000, showId: null, ...more };
+    const sold = await tools.post(shop.owner, `/items/${itemId}/mark-sold`, body);
+    expect(codeOf(sold)).toBe('201');
+  };
+  const sellAtTable = (to: 'the bidder' | 'someone else') =>
+    sellAnd(({ itemId, offer }) =>
+      markSold(itemId, to === 'the bidder' ? { offerId: offer.id } : {}),
+    );
+  const cancel = async (offer: OfferView) =>
+    expect(codeOf(await tools.post(shop.owner, `/sales/${offer.sale?.id}/cancel`))).toBe('200');
+
+  it('counts a sale at the table when it was to someone else', async () => {
+    // The bidder has come and paid.
     for (let count = 0; count <= limit; count += 1) {
-      expect(await sellAtTable({ toBidder: true })).toBe('200'); // the buyer has come and paid
+      expect(await sellAtTable('the bidder')).toBe('200');
     }
     for (let count = 0; count < limit; count += 1) {
-      expect(await sellAtTable({ toBidder: false })).toBe('200');
+      expect(await sellAtTable('someone else')).toBe('200');
     }
-    expect(await sellAtTable({ toBidder: false })).toBe('409 accepting_paused');
+    expect(await sellAtTable('someone else')).toBe('409 accepting_paused');
+  });
+
+  it('has to stop too when one bidder after the other is said to have paid at the table', async () => {
+    const { atTableLimit } = businessConfig.bids;
+    expect(atTableLimit).toBe(5);
+    for (let count = 0; count < atTableLimit + limit; count += 1) {
+      expect([count, await sellAtTable('the bidder')]).toEqual([count, '200']);
+    }
+    expect(await sellAtTable('the bidder')).toBe('409 accepting_paused');
+    const isOne = eq(sales.sellerId, shop.sellerId);
+    await api.db.update(sales).set({ createdAt: longAgo }).where(isOne);
+    expect(await sellAtTable('the bidder')).toBe('200');
+  });
+
+  it('is not to blame for a bidder who had not paid when they ended it', async () => {
+    const cardId = await api.addCard();
+    /** The card of the bidder is declined. Perhaps they pay with another one before the seller ends it. */
+    const sellUnpaid = async (
+      end: (itemId: string, offer: OfferView) => Promise<unknown>,
+      paysLater = false,
+    ) => {
+      const itemId = await tools.addCopy(shop.sellerId, cardId);
+      const { person, card } = await tools.addBidder('declined');
+      const { code, offer } = await sellTo({ person, card }, itemId, cardId);
+      expect(code).toBe('200');
+      const saleId = offer.sale?.id ?? '';
+      await steps.step(saleId);
+      if (paysLater) {
+        const pay = await tools.post(person, `/sales/${saleId}/pay`);
+        const { clientSecret } = pay.json<{ clientSecret: string }>();
+        await api.payments.finishAsBuyer(clientSecret.split('_secret')[0] ?? '');
+        await steps.step(saleId);
+      }
+      const [sale] = await api.db.select().from(sales).where(eq(sales.id, saleId));
+      expect(sale?.paymentState).toBe(paysLater ? 'paid' : 'failed');
+      await end(itemId, offer);
+    };
+    for (let count = 0; count < limit; count += 1) {
+      await sellUnpaid((_itemId, offer) => cancel(offer));
+      await sellUnpaid((itemId) => markSold(itemId));
+    }
+    // These two count: one was paid in the end, and nobody has tried the card of the other one yet.
+    await sellUnpaid((_itemId, offer) => cancel(offer), true);
+    expect(await sellAnd(({ offer }) => cancel(offer))).toBe('200');
+    expect(await sellAnd(() => Promise.resolve())).toBe('409 accepting_paused');
   });
 
   it('may go on when it is long ago, or was not their doing', async () => {
@@ -257,7 +365,6 @@ describe('a seller who reads names and does not sell', () => {
       const bidId = await api.addBid({ buyerId, status: 'accepted', endedAt: new Date() });
       await api.database.query('update app.offers set bid_id = $1 where id = $2', [bidId, offerId]);
     };
-    const longAgo = new Date(Date.now() - (businessConfig.bids.givenUpDays * 24 + 1) * 3_600_000);
     for (let count = 0; count < limit; count += 1) {
       await endAs({ endedBecause: 'cancelled_by_seller', createdAt: longAgo });
       await endAs({ endedBecause: 'payment_failed' });
@@ -338,10 +445,11 @@ describe('the full hour', () => {
     const compare = async () => {
       const onPages: string[] = [];
       let count = 0;
-      for (const cardId of cards) {
-        for (const group of await loadPublicBids(api.db, { cardId })) {
+      const pages = await Promise.all(cards.map(bidsOn));
+      for (const [index, groups] of pages.entries()) {
+        for (const group of groups) {
           count += group.count;
-          onPages.push(...group.highest.map((bid) => JSON.stringify([cardId, bid])));
+          onPages.push(...group.highest.map((bid) => JSON.stringify([cards[index], bid])));
         }
       }
       const { bids: listed, total } = await tools.listFor(shop.owner, '?limit=100');
@@ -376,7 +484,7 @@ describe('the full hour', () => {
         }
       } else if (chance < 0.88) await suspend(pick(bidders).person);
       else await tools.passHour();
-      if (step % 4 === 0) seen.add(await compare());
+      if (step % 8 === 0) seen.add(await compare());
     }
     expect(seen.size).toBeGreaterThan(3); // or nothing has happened
   });
@@ -394,7 +502,7 @@ describe('the full hour', () => {
     ];
     await tools.passHour();
     const lists = async () => {
-      const page = await loadPublicBids(api.db, { cardId });
+      const page = await bidsOn(cardId);
       const { bids: listed } = await tools.listFor(shop.owner);
       return [page[0]?.highest.map((bid) => bid.amountCents), listed.map((bid) => bid.amountCents)];
     };

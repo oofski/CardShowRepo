@@ -22,17 +22,15 @@ export const isBidShown = and(
   or(isNull(bids.endedAt), gt(bids.endedAt, bidsShownAt)),
 );
 
-type End = { status: 'accepted' } | { status: 'withdrawn' | 'expired'; endedBecause: BidEnded };
-
 /**
- * Ends open bids, and gives back which. A bid is the last lock before the lists of news: the caller takes no
- * lock of an item or a card after it.
+ * Ends open bids that come to nothing, and gives back which. A bid is the last lock before the lists of news:
+ * the caller takes no lock of an item or a card after it.
  */
 export async function endBids(
   tx: Transaction,
   actorId: string | null,
   where: SQL | undefined,
-  end: End,
+  end: { status: 'withdrawn' | 'expired'; endedBecause: BidEnded },
 ): Promise<string[]> {
   // In one order, because one request can end all bids of a person, and another all bids for a card.
   const open = await tx
@@ -59,9 +57,7 @@ export async function endBids(
     })),
   );
   // Whoever has ended it themselves knows. A suspended person learns it from us in another way.
-  const isNews =
-    'endedBecause' in end && (end.endedBecause === 'time' || end.endedBecause === 'card_corrected');
-  if (isNews) {
+  if (end.endedBecause === 'time' || end.endedBecause === 'card_corrected') {
     const ended = { kind: 'bid_ended', by: null, to: 'person' } as const;
     await tell(
       tx,

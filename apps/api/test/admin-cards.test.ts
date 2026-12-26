@@ -6,7 +6,6 @@ import {
   bids,
   cardJoins,
   cards,
-  endBids,
   items,
   lockItem,
   offers,
@@ -558,15 +557,20 @@ const placeBid = (buyerId: string, cardId: string) =>
       .returning({ id: bids.id });
     return bid?.id;
   });
-const acceptBid = (userId: string, itemId: string, bidId: string) =>
+const acceptBid = (itemId: string, bidId: string) =>
   withTransaction(pool, async (tx: Transaction) => {
     const item = await lockItem(tx, itemId);
     const fits = and(eq(bids.id, bidId), sql`${bids.cardId} = ${item?.cardId ?? null}`);
-    const accepted = await endBids(tx, userId, fits, { status: 'accepted' });
-    if (accepted.length > 0) {
-      await tx.update(items).set({ saleState: 'reserved' }).where(eq(items.id, itemId));
-    }
-    return accepted.length;
+    const [bid] = await tx
+      .select({ id: bids.id })
+      .from(bids)
+      .where(and(eq(bids.status, 'open'), fits))
+      .for('update');
+    if (bid === undefined) return 0;
+    const accepted = { status: 'accepted', endedAt: new Date() } as const;
+    await tx.update(bids).set(accepted).where(eq(bids.id, bid.id));
+    await tx.update(items).set({ saleState: 'reserved' }).where(eq(items.id, itemId));
+    return 1;
   });
 
 it('joins 100 times while others add, publish, bid, accept and correct, without a deadlock', async () => {
@@ -618,7 +622,7 @@ it('joins 100 times while others add, publish, bid, accept and correct, without 
     const [placed, , accepted] = await Promise.all([
       placeBid(buyers[3]?.id ?? '', one.cardId),
       placeBid(buyers[2]?.id ?? '', two.cardId),
-      acceptBid(c.owner.id, sold, bidId),
+      acceptBid(sold, bidId),
       ...Object.values(answers),
     ]);
     for (const [name, waiting] of Object.entries(answers)) {

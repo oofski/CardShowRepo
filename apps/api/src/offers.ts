@@ -320,7 +320,7 @@ export async function acceptOffer(
 
 /**
  * What follows on every accepted offer, also on one that comes from a bid: the item is held for the buyer, and
- * everyone else who made an offer for it is out. The caller holds the item.
+ * all open offers for it are out. The buyer of a bid can have one of them. The caller holds the item.
  */
 export async function holdItem(
   tx: Transaction,
@@ -329,7 +329,7 @@ export async function holdItem(
   { id: offerId, buyerId, amountCents, channel }: OfferRow,
   saleState: NonNullable<ReturnType<typeof saleStateAfter>>,
 ): Promise<void> {
-  await closeOffers(tx, actorId, eq(offers.itemId, item.id), 'other_accepted');
+  await closeOffers(tx, actorId, eq(offers.itemId, item.id), 'other_accepted', buyerId);
   const reservationId = randomUUID();
   await tx.insert(reservations).values({
     id: reservationId,

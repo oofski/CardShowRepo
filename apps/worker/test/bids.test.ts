@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 
-import { bids, cards, items, notifications, sellerAccounts, sellerMembers, users } from '@app/db';
+import {
+  bids,
+  cards,
+  items,
+  notifications,
+  sealedProducts,
+  sellerAccounts,
+  sellerMembers,
+  users,
+} from '@app/db';
 import { sendTestJob } from '@app/db/testing';
 import { createLogger } from '@app/observability';
 import { createSupabaseStorage } from '@app/providers';
@@ -68,7 +77,7 @@ async function addBid(values: Partial<typeof bids.$inferInsert> = {}): Promise<s
     createdAt: new Date(Date.now() - 3 * HOUR),
     expiresAt: new Date(Date.now() + HOUR),
     ...values,
-    cardId: values.cardId ?? (await addCard()),
+    cardId: values.cardId === undefined ? await addCard() : values.cardId,
     buyerId: values.buyerId ?? (await addPerson()),
   });
   return id;
@@ -103,6 +112,7 @@ it('tells everything once after a day without a worker, and nothing twice', asyn
   const over = { status: 'withdrawn', endedBecause: 'by_bidder', endedAt: ago(5) } as const;
   const untold = [
     await addBid({ cardId, ...over, createdAt: ago(9) }),
+    await addBid({ cardId, ...over, endedAt: new Date(), createdAt: ago(9) }), // others still see it
     await addBid({ cardId, expiresAt: ago(1), createdAt: ago(9) }), // nobody has written that down
     await addBid({ cardId, createdAt: new Date() }), // nobody can see it yet
   ];
@@ -148,6 +158,26 @@ it('tells the owner about a bid of their staff like any other, and not the bidde
   await addBid({ cardId });
   await tellNow();
   expect(await newsOf(ownerId, colleague, bidder)).toEqual([2, 2, 1]);
+});
+
+it('tells about a box too', async () => {
+  const [{ ownerId, sellerId }, sealedProductId] = [await addShop(), randomUUID()];
+  await inventory.db.insert(sealedProducts).values({
+    id: sealedProductId,
+    upc: '00887521117253',
+    sport: 'baseball',
+    brand: 'Topps',
+    year: '2024',
+    name: 'Series 1',
+    boxType: 'hobby_box',
+    source: 'test list',
+    searchWords: [],
+  });
+  const box = { cardId: null, grader: null, grade: null, sealedProductId };
+  await inventory.addItem({ ...box, sellerId });
+  await addBid(box);
+  await tellNow();
+  expect(await newsOf(ownerId)).toEqual([1]);
 });
 
 it('waits for the full hour, and leaves a bid that someone is changing for the next time', async () => {

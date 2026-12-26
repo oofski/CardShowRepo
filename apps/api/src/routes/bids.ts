@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import { createDatabase, withTransaction } from '@app/db';
 import { BID_ENDED, BID_STATES, GRADERS, VISIBILITIES } from '@app/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -13,6 +14,12 @@ import { noSuch } from '../offers.ts';
 import { listBids, loadBid } from '../own-bids.ts';
 import { ITEM_REFUSALS, listBidsForSeller } from '../seller-bids.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
+
+const { givenUpLimit, givenUpDays, atTableLimit } = businessConfig.bids;
+/** What the app does about it. */
+const NOT_SOLD_ONLINE =
+  'publish it as live, with shipping. When it is that already, the ID and payout check of the seller is ' +
+  'missing: GET /seller/onboarding says what it needs, and only the owner can do it';
 
 const id = z.uuid().toLowerCase();
 const what = {
@@ -74,8 +81,9 @@ const sellerBidSchema = z
             .enum(ITEM_REFUSALS)
             .nullable()
             .describe(
-              'Why this one cannot be sold to the bid now. not_sold_online: publish it as live, with ' +
-                'shipping. above_price: it costs less than the bid, so raise its price first',
+              'Why this one cannot be sold to the bid now. on_hold: someone has it on hold. ' +
+                `not_sold_online: ${NOT_SOLD_ONLINE}. above_price: it costs less than the bid, so raise its ` +
+                'price first',
             ),
         }),
       )
@@ -199,13 +207,20 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         summary: 'Sell an item to a bidder',
         description:
           'The card of the bidder is charged at once, and the item is held for them until it is paid: ' +
-          'follow "sale" in the answer. You pay for shipping. A block of yours does not stop a bid: you ' +
-          'see who it is afterwards, and can cancel the sale. Sending it again changes nothing. A 409 is ' +
-          'one of other_card (the item is another card or grade), on_hold, not_sold_online (publish it ' +
-          'as live, with shipping), above_price (it costs less than the bid: raise its price first), ' +
-          'bid_closed (load the bids again), own_bid, accepting_paused (several of your sales from bids ' +
-          'came to nothing, so you cannot accept more for some weeks) and bidder_not_ready (we do not say ' +
-          'why: try another bid).',
+          'follow "sale" in the answer. You pay for shipping. Sending it again changes nothing. A block of ' +
+          'yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting ' +
+          'shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it ' +
+          `to someone else at the table. After ${givenUpLimit} of them within ${givenUpDays} days no bid ` +
+          `can be accepted until the older ones are ${givenUpDays} days old, so say this first. A sale ` +
+          'whose payment has failed does not count, whoever ends it, and ends by itself when the bidder ' +
+          'does not pay in time (payBy). When the bidder pays at the table after all, send the id of this ' +
+          `offer as offerId to POST /items/{id}/mark-sold: the first ${atTableLimit} of these within ` +
+          `${givenUpDays} days do not count. A 409 is one of other_card (the item is another card or ` +
+          'grade), on_hold (someone has it on hold: take another one, or wait), not_sold_online ' +
+          `(${NOT_SOLD_ONLINE}), above_price (it costs less than the bid: raise its price first), ` +
+          'accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), ' +
+          'own_bid (you can only withdraw it), bidder_not_ready (we do not say why: try another bid) and ' +
+          'bid_closed (load the bids again).',
         tags,
         params,
         body: z.strictObject({ itemId: id }),
