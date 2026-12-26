@@ -16,6 +16,7 @@ As of 2026-12-26, for M0 to M7. The builder keeps this list up to date. The numb
 | Before a pilot | [ ] Decide where the API and the worker run (Q16) | M7 | Yes |
 | Before a pilot | [ ] Choose a place for the backups, and two people who have their password (Q75) | M7 | A few dollars a month |
 | Before a pilot | [ ] Say who is called when the site is down at a show (Q78) | M7 | |
+| Before a pilot | [ ] Go through the [list for M7](SIGN_OFF.md) and sign it. About 30 minutes to look and an hour to do | M7 | |
 | Before a pilot | [ ] Find a show and a few sellers who try it, and ask them about bundles and trades (Q46) | M4 | |
 | Before the website | [ ] Product name, domain, budget, launch date (Q15) | M9 | |
 | When you are ready for payments | [ ] Set up Stripe for tests. The account exists since 2026-12-26. Steps 2 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once) are left, above all Connect, which pays the sellers. Then say so, and a secure form for the test key opens. Never paste a key into a chat | M5 | Nothing |
@@ -103,7 +104,6 @@ Only say something when you want it to be different.
 | Q71 | News in the app is deleted after 90 days. **Please confirm this one**, because it deletes data | Yes. Offers, sales and messages stay. We also forget then which cards someone was told of, once these are not for sale any more |
 | Q72 | Do followers of a show hear when its hours or its hall change? | No, only of a new day and when it is cancelled |
 | Q73 | Do want lists and price alerts work for sealed boxes? | No, only for cards |
-
 | **M7** | **Running it for real** | |
 | Q77 | May the sign-up ask for a check against bots? Otherwise one person can use up our text messages, and nobody can sign up for an hour | No. **Recommended before the first show**. It needs one more account, free at first |
 | Q79 | How many people come to the first show, and how many shows are on a weekend in the first year? | 300 visitors with 40 sellers, and 20 shows with 6,000 visitors |

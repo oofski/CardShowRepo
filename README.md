@@ -30,6 +30,8 @@ It has been run on Linux only. macOS and Windows are untested.
 | `npm run format` | Formats the code |
 | `npm run db:generate -- --name <name>` | Writes a migration after a change in `packages/db/src/schema` |
 | `npm run photos:check` | The same for photos and the local storage server |
+| `npm run image:check` | Runs the API and the worker from their image, with the settings of production. Needs `docker build -t card-show .` first |
+| `npm run restore:check` | Makes a backup, brings it back into an empty project and signs in there. Needs `docker build -t card-show-backup backup` too |
 | `npm run stripe:prepare` | Sets up prices and pages in a Stripe sandbox. Needs a test key, see [the RUNBOOK](docs/RUNBOOK.md#stripe) |
 | `npm run stripe:check` | Pays and refunds with test cards on Stripe itself. The same |
 | `npm run db:seed` | Fills an empty local database with made-up sellers, listings and shows |

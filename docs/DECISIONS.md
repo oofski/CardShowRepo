@@ -287,7 +287,7 @@ Excel files are refused with advice, because the libraries that read them have k
 - The phone uploads straight to Supabase Storage, through a link for one file. Our secret key stays on the server.
 - The bucket is private. Everyone sees photos through links that work for an hour, because an item can become private again. The specification asks for public files that are cached for a year.
 - Nobody sees an upload before a worker has checked it. The worker makes new files from bare pixels, so nothing else in the upload survives, such as where it was taken.
-- It decodes each photo in a process of its own. A crash or a file that is made to be slow stops that photo and nothing else. That does not lock an attacker in (Q16).
+- It decodes each photo in a process of its own. A crash or a file that is made to be slow stops that photo and nothing else. Since M7 this process is also locked in, on a host that can do it (D37, Q87).
 - HEIC is refused. In M8 the app must ask the phone for JPEG.
 - sharp needs updates soon after they appear: in 2026 its decoders had three serious holes.
 
@@ -534,3 +534,10 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 - `apps/api/contract.json` is the frozen copy of version 1.0.0. CI compares each change with it and refuses what would break an app that people have on their phones: a field or a route that goes, a new required field, a new code where the app expects a fixed list.
 - From now on the API only grows. A person can allow a break, and then it needs a new version.
+
+### D39. How it runs (2026-12-26)
+
+- One image holds the API, the worker and the migration, so all three always have the same version. It runs on any host for containers (Q16), without rights and without writing to its own files.
+- **A migration first adds, and takes away one version later.** So the version before keeps working on the new tables, and a rollback never needs the database. CI refuses a migration that takes something away, unless its first line says why that is safe.
+- `/ready` says whether the API may get requests: the database answers and has the tables of this version. `/status` is what a monitor looks at: it also tells when the worker is gone or jobs are late. Both are open to everyone and say nothing else.
+- A backup is one encrypted file of the database, and the photos beside it. A restore only fills an empty project, and all of it or nothing.
