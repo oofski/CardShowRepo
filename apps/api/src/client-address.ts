@@ -6,13 +6,10 @@ import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import type { ReportError } from './errors.ts';
 import { isOwnNetwork, networkOf } from './limits.ts';
 
-/**
- * All visitors seem to come from one machine, so CLIENT_ADDRESS does not fit to the host. Without an address in the
- * report, because it is that of a person or tells how our network is made.
- */
+/** We do not see where people come from. It names no address: that is personal, or tells how our network is made. */
 class ClientAddressWrong extends Error {
   constructor() {
-    super('CLIENT_ADDRESS does not fit to the host');
+    super('CLIENT_ADDRESS does not fit this host');
     this.name = 'ClientAddressWrong';
   }
 }
@@ -44,7 +41,7 @@ export function createNetworkReader({
   function tellOnce(problem: string): void {
     if (known.has(problem)) return;
     known.add(problem);
-    logger.error({ problem }, 'CLIENT_ADDRESS does not fit to the host');
+    logger.error({ problem }, 'CLIENT_ADDRESS does not fit this host');
     reportError(new ClientAddressWrong(), {});
   }
 

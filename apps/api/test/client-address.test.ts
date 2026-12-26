@@ -24,7 +24,7 @@ async function askAll(requests: [string, Record<string, string>?][]): Promise<nu
 }
 const forwarded = (text: string) => ({ 'x-forwarded-for': text });
 /** How many lines say that the setting is wrong. */
-const complaints = () => bare.logs().match(/CLIENT_ADDRESS does not fit to the host/g)?.length ?? 0;
+const complaints = () => bare.logs().match(/CLIENT_ADDRESS does not fit this host/g)?.length ?? 0;
 
 describe('with nobody between us and the caller', () => {
   it('takes no notice of what the caller says about their address', async () => {
