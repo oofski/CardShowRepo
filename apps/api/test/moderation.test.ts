@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { lockSeller } from '../src/items.ts';
 import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
-import { codeOf, dealTools, NUMBER, times } from './test-deals.ts';
+import { codeOf, dealTools, errorOf, NUMBER, times } from './test-deals.ts';
 
 const { moderation } = businessConfig;
 let api: TestApi;
@@ -184,21 +184,32 @@ describe('an item that is taken down', () => {
     expect(twin).toMatchObject({ removedAt: null, ...SLAB });
     const publish = () =>
       api.call(owner, 'POST', '/v1/items/bulk', { itemIds: [twinId], visibility: 'next_show' });
-    const REFUSED = { done: [], refused: [{ itemId: twinId, reason: 'removed' }] };
+    // The answer names the one that is down, because this one has no removal to show.
+    const refused = { itemId: twinId, reason: 'removed', removedItemId: itemId };
+    const REFUSED = { done: [], refused: [refused] };
     expect((await publish()).json()).toEqual(REFUSED);
     const one = { version: 1, visibility: 'next_show' };
-    expect(codeOf(await change(owner, twinId, one))).toBe('409 removed');
+    const becauseOf = async (id: string, body: Record<string, unknown>) => {
+      const response = await change(owner, id, body);
+      expect(codeOf(response)).toBe('409 removed');
+      return errorOf(response).details;
+    };
+    const OTHER = [{ path: '/itemId', issue: itemId }];
+    expect(await becauseOf(twinId, one)).toEqual(OTHER);
+    expect(await itemOf(owner, twinId)).toMatchObject({ removal: null });
+    expect(await itemOf(owner, itemId)).toMatchObject({ removal: WORDS });
+    expect(await becauseOf(itemId, { ...one, version: 2 })).toBeUndefined();
     // Nor in one request with the number, when the item had another one before.
     const third = await api.addItem(sellerId, { ...SLAB, certNumber: '11111111' });
     const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' };
-    expect(codeOf(await change(owner, third, { ...one, slab }))).toBe('409 removed');
+    expect(await becauseOf(third, { ...one, slab })).toEqual(OTHER);
     expect(codeOf(await change(owner, third, one))).toBe('200');
     // The one that is down can be corrected, but that does not free the number.
     const corrected = { ...slab, certNumber: '22222222' };
     expect(codeOf(await change(owner, itemId, { version: 2, slab: corrected }))).toBe('200');
     expect((await publish()).json()).toEqual(REFUSED);
     const fourth = await api.addItem(sellerId, { ...SLAB, certNumber: '22222222' });
-    expect(codeOf(await change(owner, fourth, one))).toBe('409 removed');
+    expect(await becauseOf(fourth, one)).toEqual(OTHER);
     // Another seller can have the real one.
     const other = await createShop();
     const real = await api.addItem(other.sellerId, SLAB);
@@ -360,7 +371,7 @@ describe('taking an item down leaves its sale alone', () => {
     expect(codeOf(await remove(deal.itemId))).toBe('201');
     expect(await deals.stateOf(deal.saleId)).toEqual(before);
     expect(await rowOf(deal.itemId)).toMatchObject({ visibility: 'private', version: 2 });
-    // Neither side can tell from the sale. The seller has the notice.
+    // Neither side can tell from the sale, until the buyer wants to take a dispute back. The seller has the notice.
     const after = await Promise.all(
       [deal.buyer, deal.owner].map((who) => deals.look(who, deal.saleId)),
     );
@@ -467,6 +478,7 @@ describe('a notice', () => {
           kind: 'item_removed',
           ...WORDS,
           item: { id: itemId, title: '2024 Topps Chrome #1 Shohei Ohtani (base) PSA 9' },
+          rating: null,
           createdAt: text,
           canAnswer: true,
           answer: null,
@@ -630,11 +642,9 @@ describe('a notice', () => {
 });
 
 describe('a rating', () => {
-  const takeDown = (ratingId: string, who = admin) =>
-    api.call(who, 'POST', `/v1/admin/ratings/${ratingId}/removal`, {
-      reason: 'abuse',
-      note: 'It has a phone number',
-    });
+  const INSULT = { reason: 'abuse', note: 'It has a phone number' };
+  const takeDown = (ratingId: string, who = admin, words = INSULT) =>
+    api.call(who, 'POST', `/v1/admin/ratings/${ratingId}/removal`, words);
   async function addRated() {
     const deal = await deals.addDeal('completed');
     await deals.post(deal.owner, `/sales/${deal.saleId}/rating`, { stars: 5 });
@@ -653,17 +663,46 @@ describe('a rating', () => {
     expect((await deals.look(owner, saleId)).ratings).toMatchObject({ theirs: { id: ratingId } });
     const removed = await takeDown(ratingId);
     expect([codeOf(removed), removed.headers['cache-control']]).toEqual(['201', 'no-store']);
-    expect(removed.json()).toMatchObject({ from: 'buyer', about: { handle: owner.handle } });
-    expect(codeOf(await takeDown(ratingId))).toBe('200');
+    const { reason, note } = INSULT;
+    expect(removed.json()).toEqual({
+      id: ratingId,
+      from: 'buyer',
+      about: { handle: owner.handle, displayName: 'The Shop', status: 'active' },
+      stars: 1,
+      comment: 'Call him at home',
+      visibleAt: expect.any(String) as string,
+      removal: {
+        noticeId: expect.any(String) as string,
+        reason,
+        note,
+        at: expect.any(String) as string,
+      },
+    });
+    const { noticeId = '' } = removed.json<{ removal: { noticeId?: string } }>().removal;
+    const again = await takeDown(ratingId, admin, { reason: 'spam', note: 'Other words' });
+    expect([codeOf(again), again.json()]).toEqual(['200', removed.json()]);
     expect(await read()).toMatchObject({ average: null, count: 0, ratings: [] });
-    const [notice, ...others] = await noticesOf(buyer);
-    expect([notice?.kind, notice?.item, others]).toEqual(['rating_removed', null, []]);
+    const rating = {
+      stars: 1,
+      comment: 'Call him at home',
+      itemTitle: '2024 Topps Chrome #1 Shohei Ohtani (base)',
+    };
+    const mine = [{ id: noticeId, kind: 'rating_removed', item: null, rating }];
+    expect(await noticesOf(buyer)).toMatchObject(mine);
     expect(await noticesOf(owner)).toEqual([]);
     // They cannot write another one instead.
-    const again = await deals.post(buyer, `/sales/${saleId}/rating`, { stars: 1 });
-    expect(codeOf(again)).toBe('409 already_rated');
-    await decide(notice?.id ?? '', 'withdraw', 'It was only a number of the card');
+    const second = await deals.post(buyer, `/sales/${saleId}/rating`, { stars: 1 });
+    expect(codeOf(second)).toBe('409 already_rated');
+    // It was a mistake, and nobody has to wait for an answer.
+    const back = await decide(noticeId, 'withdraw', 'It was only a number of the card');
+    expect(back.json()).toMatchObject({ rating: { id: ratingId, removal: null } });
     expect(await read()).toMatchObject({ average: 1, count: 1 });
+    expect(await noticesOf(buyer)).toMatchObject(mine);
+    // The next time it has a notice of its own, and the old one is over, also when it is the last in the table.
+    expect(codeOf(await takeDown(ratingId))).toBe('201');
+    await api.db.update(notices).set({ decisionNote: 'x' }).where(eq(notices.id, noticeId));
+    const next = (await takeDown(ratingId)).json<{ removal: { noticeId: string } }>();
+    expect(next.removal.noticeId).not.toBe(noticeId);
     expect(codeOf(await takeDown(randomUUID()))).toBe('404 not_found');
   });
 

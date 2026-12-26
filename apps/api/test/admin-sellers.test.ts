@@ -1,4 +1,4 @@
-import { chargebacks, notices, ratings, reports, sellerAccounts } from '@app/db';
+import { chargebacks, disputes, notices, ratings, reports, sellerAccounts } from '@app/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
@@ -145,6 +145,23 @@ describe('the page of a person', () => {
       expect((await get(`/users/${handle}`, staff)).json()).toMatchObject({ openReports: null });
       expect((await get(`/users/${handle}`)).json()).toMatchObject({ openReports: 1 });
     }
+  });
+
+  it('an admin sees only the disputes that a seller has lost', async () => {
+    const owner = await api.addPerson();
+    const sellerId = await api.addSeller(owner);
+    for (const [decision, state] of [
+      ['refunded', 'refunded'],
+      ['rejected', 'completed'],
+      ['withdrawn', 'completed'],
+    ] as const) {
+      const { saleId } = await api.addOnlineSale(await api.addItem(sellerId), { state });
+      const closed = { status: 'closed', decision, closedAt: new Date() } as const;
+      await api.db.insert(disputes).values({ saleId, reason: 'fake', note: 'x', ...closed });
+    }
+    expect((await get(`/users/${owner.handle}`)).json()).toMatchObject({
+      seller: { disputesLost: 1 },
+    });
   });
 });
 

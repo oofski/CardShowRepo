@@ -58,8 +58,8 @@ const caseSchema = disputeSchema
         .date()
         .nullable()
         .describe(
-          'When we took the item down. The seller is then not paid: once the card is there, a check is opened. ' +
-            'null = we have not',
+          'When we took the item down. The seller is then not paid before an admin has decided: once the card is ' +
+            'there, a check is opened, and the buyer cannot take a dispute back. null = we have not',
         ),
     }),
     buyer: personSchema,

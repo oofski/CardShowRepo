@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
-import { addresses, auditLog, disputes, shipments } from '@app/db';
+import { addresses, auditLog, disputes, items, shipments } from '@app/db';
 import { DEAL_STATES, DISPUTE_STATES } from '@app/domain';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { startTestApi, type TestApi } from './test-api.ts';
@@ -33,6 +33,12 @@ const wentBack = () => deals.addDisputed({ status: 'returning', answer: 'return'
 /** As the clock does when one side is suspended. */
 const askAdmin = ({ disputeId }: { disputeId: string }) =>
   api.db.update(disputes).set({ status: 'admin' }).where(eq(disputes.id, disputeId));
+/** As an admin does. */
+const takeDown = ({ itemId }: Pick<Deal, 'itemId'>, db: Pick<typeof api.db, 'update'> = api.db) =>
+  db
+    .update(items)
+    .set({ removedAt: new Date(), visibility: 'private' })
+    .where(eq(items.id, itemId));
 /** All that a request can change. */
 const everything = async () => [
   await api.db.select().from(disputes).orderBy(disputes.id),
@@ -362,6 +368,45 @@ describe('a dispute that the buyer takes back', () => {
     }
   });
 
+  it.each(['seller', 'admin', 'return'] as const)(
+    'is ours from the state %s, once we have taken the card down',
+    async (status) => {
+      const deal = await deals.addDisputed({ status });
+      await takeDown(deal);
+      const before = await everything();
+      expect((await deals.look(deal.buyer, deal.saleId)).actions).not.toContain('withdraw');
+      expect(codeOf(await withdraw(deal))).toBe('409 not_yours');
+      expect(await everything()).toEqual(before);
+      expect((await deals.stateOf(deal.saleId)).money).toEqual(['charge']);
+      // An admin was wrong about it, and then it is a dispute like any other.
+      await api.db.update(items).set({ removedAt: null }).where(eq(items.id, deal.itemId));
+      expect((await deals.look(deal.buyer, deal.saleId)).actions).toContain('withdraw');
+      expect(codeOf(await withdraw(deal))).toBe('200');
+    },
+  );
+
+  it('is ours too when we take the card down at that moment', async () => {
+    const deal = await deals.addDisputed();
+    const isWaiting = sql`datname = current_database() and wait_event_type = 'Lock'`;
+    const { answered } = await api.db.transaction(async (tx) => {
+      await takeDown(deal, tx);
+      const waits = withdraw(deal);
+      const look = () => api.db.execute(sql`select from pg_stat_activity where ${isWaiting}`);
+      await expect.poll(async () => (await look()).rows.length, { interval: 5 }).toBe(1);
+      return { answered: waits };
+    });
+    expect(codeOf(await answered)).toBe('409 not_yours');
+    expect((await deals.stateOf(deal.saleId)).sale).toBe('disputed/paid');
+  });
+
+  it('pays the seller also when they are suspended: only the clock pays nobody then', async () => {
+    const deal = await deals.addDisputed({ status: 'admin' });
+    await deals.suspend(deal.owner);
+    expect((await deals.look(deal.buyer, deal.saleId)).actions).toContain('withdraw');
+    expect(codeOf(await withdraw(deal))).toBe('200');
+    expect((await deals.stateOf(deal.saleId)).sale).toBe('completed/payout_pending');
+  });
+
   it('stays refused when an admin has to decide about a card that went back', async () => {
     // Otherwise the seller would have the card and the money.
     const contested = await wentBack();
@@ -446,6 +491,14 @@ it('names an action exactly when its route takes it', async () => {
       },
     ],
     ['check', () => deals.addDisputed({ reason: 'check', note: null, status: 'admin' })],
+    [
+      'taken down',
+      async () => {
+        const deal = await deals.addDisputed({ status: 'return' });
+        await takeDown(deal);
+        return deal;
+      },
+    ],
   ];
   const wrong: string[] = [];
   let taken = 0;

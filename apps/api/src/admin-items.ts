@@ -21,7 +21,7 @@ import {
   SALE_STATES,
   VISIBILITIES,
 } from '@app/domain';
-import { and, asc, desc, eq, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { describeBox, describeCard } from './catalog.ts';
@@ -47,6 +47,18 @@ export const sameCertsSchema = z
   .array(sameCertSchema)
   .describe('What is published with the same certificate, or with a number that a photo shows');
 
+const removalSchema = z
+  .object({
+    noticeId: z
+      .uuid()
+      .describe('Withdraw it to put this back: POST /admin/notices/{noticeId}/decision'),
+    reason: z.enum(REPORT_REASONS),
+    note: z.string(),
+    at: z.date(),
+  })
+  .nullable()
+  .describe('null = nobody has taken it down');
+
 /** What everyone sees or saw of an item, and what an admin needs to decide. Never what it cost. */
 export const adminItemSchema = z
   .object({
@@ -71,15 +83,7 @@ export const adminItemSchema = z
     visibility: z.enum(VISIBILITIES),
     saleState: z.enum(SALE_STATES),
     firstListedAt: z.date().nullable(),
-    removal: z
-      .object({
-        noticeId: z.uuid(),
-        reason: z.enum(REPORT_REASONS),
-        note: z.string(),
-        at: z.date(),
-      })
-      .nullable()
-      .describe('null = nobody has taken it down'),
+    removal: removalSchema,
     flags: z.array(z.enum(ITEM_FLAGS).exclude(['duplicate_cert'])),
     photos: z.array(
       z.object({
@@ -248,20 +252,37 @@ export const adminRatingSchema = z
     stars: z.int(),
     comment: z.string().nullable(),
     visibleAt: z.date(),
-    removedAt: z.date().nullable(),
+    removal: removalSchema,
   })
   .meta({ id: 'AdminRating' });
+type AdminRating = z.input<typeof adminRatingSchema>;
 
-export async function loadAdminRating(
+/** By their ids. */
+export async function loadAdminRatings(
   db: Reader,
-  ratingId: string,
-): Promise<z.input<typeof adminRatingSchema>> {
-  const [found] = await db
-    .select({ rating: ratings, about: adminPerson })
+  ratingIds: readonly string[],
+): Promise<Map<string, AdminRating>> {
+  const isItsRemoval = and(eq(notices.ratingId, ratings.id), ne(notices.status, 'withdrawn'));
+  const rows = await db
+    .select({ rating: ratings, about: adminPerson, notice: notices })
     .from(ratings)
     .innerJoin(users, eq(users.id, ratings.rateeId))
-    .where(eq(ratings.id, ratingId));
-  if (found === undefined) throw noSuchRating();
-  const { id, side: from, stars, comment, visibleAt, removedAt } = found.rating;
-  return { id, from, about: found.about, stars, comment, visibleAt, removedAt };
+    .leftJoin(notices, isItsRemoval)
+    .where(inArray(ratings.id, [...ratingIds]));
+  return new Map(
+    rows.map(({ rating, about, notice }) => {
+      const { id, side: from, stars, comment, visibleAt, removedAt: at } = rating;
+      const removal =
+        notice === null || at === null
+          ? null
+          : { noticeId: notice.id, reason: notice.reason, note: notice.note, at };
+      return [id, { id, from, about, stars, comment, visibleAt, removal }];
+    }),
+  );
+}
+
+export async function loadAdminRating(db: Reader, ratingId: string): Promise<AdminRating> {
+  const rating = (await loadAdminRatings(db, [ratingId])).get(ratingId);
+  if (rating === undefined) throw noSuchRating();
+  return rating;
 }

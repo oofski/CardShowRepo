@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import { Agent, request as httpRequest } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
 import { Writable } from 'node:stream';
@@ -11,6 +12,7 @@ import { createFakePayments } from '@app/providers/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { DENIALS } from '../src/access.ts';
 import { buildApp } from '../src/app.ts';
 import { errorBodySchema, HttpError } from '../src/errors.ts';
 import { renderOpenApi } from '../src/openapi.ts';
@@ -254,6 +256,19 @@ describe('closing', () => {
 describe('documentation', () => {
   it('is served', async () => {
     expect((await app.inject('/documentation/')).statusCode).toBe(200);
+  });
+
+  it('explains once every refusal that does not come from the work of a route', async () => {
+    const source = await readFile(new URL('../src/access.ts', import.meta.url), 'utf8');
+    const thrown = [...source.matchAll(/new HttpError\(\s*\d+,\s*'(\w+)'/g)].map(
+      ([, code]) => code,
+    );
+    expect(thrown).toContain('seller_required');
+    const always = ['sign_in_required', 'invalid_request', 'internal_error', 'unavailable'];
+    const { info } = JSON.parse(await renderOpenApi(app)) as { info: { description: string } };
+    for (const code of [...Object.keys(DENIALS), ...thrown, ...always]) {
+      expect(info.description).toContain(` ${code}: `);
+    }
   });
 
   it('calls a body required only when it cannot be left out', async () => {

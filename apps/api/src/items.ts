@@ -165,11 +165,18 @@ const DENIALS: Record<Refusal | 'has_offers', string> = {
   plan_limit: 'Your plan does not allow more published items',
   has_offers: 'Someone has made an offer for this item. Take it down instead',
 };
-const denied = (reason: keyof typeof DENIALS) => new HttpError(409, reason, DENIALS[reason]);
+const denied = (reason: keyof typeof DENIALS, becauseOf?: string) => {
+  const details = becauseOf === undefined ? undefined : [{ path: '/itemId', issue: becauseOf }];
+  return new HttpError(409, reason, DENIALS[reason], details);
+};
 
 export interface BulkResult {
   done: string[];
-  refused: { itemId: string; reason: Refusal | 'not_found' }[];
+  refused: {
+    itemId: string;
+    reason: Refusal | 'not_found';
+    removedItemId?: string | undefined;
+  }[];
 }
 
 const slabKey = (grader: unknown, certNumber: unknown) => `${String(grader)} ${String(certNumber)}`;
@@ -178,8 +185,10 @@ const slabKey = (grader: unknown, certNumber: unknown) => `${String(grader)} ${S
  * The slabs of a seller that an admin has taken down: as they are now, and as they were then. The seller could add the
  * same one again as another item, and give the first one another number. The caller holds the seller, and so does
  * whoever takes an item down.
+ *
+ * @returns the item that is down by the key of its slab
  */
-async function findRemovedSlabs(tx: Transaction, sellerId: string): Promise<Set<string>> {
+async function findRemovedSlabs(tx: Transaction, sellerId: string): Promise<Map<string, string>> {
   const removed = await tx
     .select({ item: items, removal: auditLog.after })
     .from(sellerAccounts)
@@ -194,11 +203,18 @@ async function findRemovedSlabs(tx: Transaction, sellerId: string): Promise<Set<
       ),
     )
     .where(eq(sellerAccounts.id, sellerId));
-  const slabs = removed.flatMap(({ item, removal }) => [item, removal ?? {}]);
-  return new Set(
-    slabs.flatMap(({ grader, certNumber }) => (certNumber ? slabKey(grader, certNumber) : [])),
-  );
+  const slabs = new Map<string, string>();
+  for (const { item, removal } of removed) {
+    for (const { grader, certNumber } of [item, removal ?? {}]) {
+      if (certNumber) slabs.set(slabKey(grader, certNumber), item.id);
+    }
+  }
+  return slabs;
 }
+
+/** The other item that keeps this one down. undefined when it is down itself, and says why. */
+const findOtherRemoved = (item: ItemRow, removedSlabs: ReadonlyMap<string, string>) =>
+  item.removedAt === null ? removedSlabs.get(slabKey(item.grader, item.certNumber)) : undefined;
 
 /**
  * Publishes or takes down many items (LIST-3). Each item is decided on its own, in the order given, so
@@ -238,8 +254,10 @@ export async function setVisibility(
     const facts = factsOf(item, seller, fronts.has(itemId), removedSlabs);
     const denial = visibilityDenial(facts, visibility);
     const isNewlyPublished = item.visibility === 'private';
-    if (denial !== undefined) result.refused.push({ itemId, reason: denial });
-    else if (conflicts.has(itemId)) result.refused.push({ itemId, reason: 'catalog_conflict' });
+    if (denial !== undefined) {
+      const removedItemId = denial === 'removed' ? findOtherRemoved(item, removedSlabs) : undefined;
+      result.refused.push({ itemId, reason: denial, removedItemId });
+    } else if (conflicts.has(itemId)) result.refused.push({ itemId, reason: 'catalog_conflict' });
     else if (isNewlyPublished && left < 1) result.refused.push({ itemId, reason: 'plan_limit' });
     else {
       if (isNewlyPublished) left -= 1;
@@ -284,11 +302,11 @@ function factsOf(
   item: ItemRow,
   seller: Seller,
   hasFrontPhoto: boolean,
-  removedSlabs: ReadonlySet<string>,
+  removedSlabs: ReadonlyMap<string, string>,
 ) {
   return {
     saleState: item.saleState,
-    isRemoved: item.removedAt !== null || removedSlabs.has(slabKey(item.grader, item.certNumber)),
+    isRemoved: item.removedAt !== null || findOtherRemoved(item, removedSlabs) !== undefined,
     isIdentified: isIdentified(item),
     ships: item.ships,
     hasFrontPhoto,
@@ -345,7 +363,10 @@ export async function changeItem(
     const denial = listingDenial(facts, updated.visibility);
     // Payouts can end while an item is live. It is not sold online then, and its price can still change.
     const sellsAnew = updated.visibility !== item.visibility || updated.ships !== item.ships;
-    if (denial !== undefined && (denial !== 'payouts_required' || sellsAnew)) throw denied(denial);
+    if (denial !== undefined && (denial !== 'payouts_required' || sellsAnew)) {
+      const other = denial === 'removed' ? findOtherRemoved(updated, removedSlabs) : undefined;
+      throw denied(denial, other);
+    }
   }
   const isPublished = updated.visibility !== 'private';
   if (isPublished) {

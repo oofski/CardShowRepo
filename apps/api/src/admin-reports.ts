@@ -49,6 +49,9 @@ import { sendNotice, type Words } from './notices.ts';
 type Reader = Pick<Database, 'select' | '$count'>;
 type ReportRow = typeof reports.$inferSelect;
 
+/** As many as a case shows, one decision takes: with two of them the person would be warned twice. */
+export const MOST_REPORTS = 1_000;
+
 const reasonSchema = z.enum([...REPORT_REASONS, ...FOUND_REASONS]);
 
 /** One reported thing in the list, however many people have reported it. */
@@ -185,7 +188,10 @@ export const caseSchema = z
           decidedAt: z.date().nullable(),
         }),
       )
-      .describe('All about this one thing, also those that are decided, the oldest first'),
+      .describe(
+        `All about this one thing, ${MOST_REPORTS} at most: the open ones first, then those that are decided, ` +
+          'each the oldest first',
+      ),
     now: z
       .discriminatedUnion('subject', [
         adminItemSchema.omit({ sameCert: true }).extend({ subject: z.literal('item') }),
@@ -225,7 +231,8 @@ export async function loadCase(
     .from(reports)
     .leftJoin(users, eq(users.id, reports.reporterId))
     .where(isAbout(which))
-    .orderBy(asc(reports.createdAt), asc(reports.id));
+    .orderBy(desc(isNull(reports.closedAt)), asc(reports.createdAt), asc(reports.id))
+    .limit(MOST_REPORTS);
   const { now, sameCert } = await loadSubject(views, which);
   const isOpen = rows.some(({ report }) => report.closedAt === null);
   return {

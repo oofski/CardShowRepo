@@ -6,8 +6,9 @@ import { photoKeys } from '@app/domain';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
+import { MOST_REPORTS } from '../src/admin-reports.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
-import { codeOf, dealTools, times } from './test-deals.ts';
+import { codeOf, dealTools, errorOf, times } from './test-deals.ts';
 
 let api: TestApi;
 let deals: ReturnType<typeof dealTools>;
@@ -390,6 +391,50 @@ describe('a decision', () => {
     expect(await noticesOf(owner)).toEqual(['item_removed sent']);
   });
 
+  it('about someone who is suspended already closes the report and tells them nothing new', async () => {
+    const { owner, reporter, buyer } = await createScene();
+    const suspend = { decision: 'suspend', ...WORDS };
+    await decide([await report(reporter, { handle: owner.handle })], suspend);
+    const id = await report(buyer, { handle: owner.handle });
+    expect((await caseOf(id)).decisions).toContain('suspend');
+    const again = await decide([id], { ...suspend, note: 'Other words' });
+    expect(again.json<CaseBody>().reports.at(-1)).toMatchObject({ id, decision: 'suspended' });
+    expect(await noticesOf(owner)).toEqual(['suspended sent']);
+    // This is how an admin says something more.
+    const third = await report(reporter, { handle: owner.handle });
+    await decide([third], { decision: 'warn', ...WORDS, note: 'Other words' });
+    expect((await noticesOf(owner)).toSorted()).toEqual(['suspended sent', 'warning sent']);
+  });
+
+  it('can be about everything that a case shows, with one notice', async () => {
+    const { buyer, reporter } = await createScene();
+    const about = { subject: 'person', subjectId: buyer.id, reportedUserId: buyer.id } as const;
+    const closed = { decision: 'none', closedAt: new Date() } as const;
+    const people = await times(102, () => api.addPerson());
+    const add = (values: Partial<typeof reports.$inferInsert>, who = people) =>
+      api.db
+        .insert(reports)
+        .values(
+          who.map(({ id }) => ({ ...about, reporterId: id, reason: 'scam' as const, ...values })),
+        );
+    await add({ ...closed, createdAt: new Date(0) }, [reporter]);
+    await add({});
+    const [{ reportId } = { reportId: '' }] = await listed();
+    const page = await caseOf(reportId);
+    // The one that is decided was first, and does not take the place of an open one.
+    expect(page.reports.map(({ decision }) => decision)).toEqual([
+      ...people.map(() => null),
+      'none',
+    ]);
+    const open = page.reports.filter(({ decision }) => decision === null).map(({ id }) => id);
+    expect(codeOf(await decide(open, { decision: 'warn', ...WORDS }))).toBe('200');
+    expect(await listed()).toEqual([]);
+    expect(await noticesOf(buyer)).toEqual(['warning sent']);
+    const tooMany = Array.from({ length: MOST_REPORTS + 1 }, () => randomUUID());
+    const refused = await decide(tooMany, { decision: 'none' });
+    expect(errorOf(refused).details).toEqual([{ path: '/reportIds', issue: 'too_big' }]);
+  });
+
   it('names reports about this one thing, and has words for the person', async () => {
     const { itemId, buyer, reporter } = await createScene();
     const [id, other] = [
@@ -429,6 +474,65 @@ describe('a decision', () => {
       expect(await noticesOf(owner)).toHaveLength(1);
     }
     expect(api.reportError).not.toHaveBeenCalled();
+  });
+});
+
+describe('the answer to a notice', () => {
+  type List = { notices: { id: string }[] };
+  /** The last notice of someone, once they have answered it. */
+  async function contest(who: Person): Promise<string> {
+    const list = await api.call(who, 'GET', '/v1/me/notices');
+    const id = list.json<List>().notices[0]?.id ?? '';
+    const text = 'I never did that';
+    const answered = await api.call(who, 'POST', `/v1/me/notices/${id}/answer`, { text });
+    // They do not learn that someone has reported them.
+    for (const { body } of [list, answered]) expect(body).not.toContain('eport');
+    return id;
+  }
+  const lineOf = async (noticeId: string, who: Person) => {
+    const list = await api.call(who, 'GET', '/v1/admin/notices?limit=100');
+    return list.json<List>().notices.find(({ id }) => id === noticeId);
+  };
+
+  it.each([
+    ['message', 'warn', { body: 'Go away' }],
+    ['message', 'suspend', { body: 'Go away' }],
+    ['item', 'remove', { removal: { note: WORDS.note } }],
+    ['rating', 'remove', { stars: 1, comment: 'A crook' }],
+  ] as const)('leads to the closed case: a %s, %s', async (subject, decision, now) => {
+    const { owner, staff, buyer, itemId, messageId, ratingId, reporter } = await createScene();
+    const [who, target, about] = {
+      message: [buyer, { messageId }, staff] as const,
+      item: [reporter, { itemId }, owner] as const,
+      rating: [reporter, { ratingId }, buyer] as const,
+    }[subject];
+    const id = await report(who, target);
+    await decide([id], { decision, ...WORDS });
+    const noticeId = await contest(about);
+    const second = await api.addPerson({}, { isAdmin: true });
+    expect(await lineOf(noticeId, second)).toMatchObject({
+      reportId: id,
+      answer: { text: 'I never did that' },
+      rating: subject === 'rating' ? { id: ratingId, about: { handle: owner.handle } } : null,
+    });
+    expect((await get(`/${id}`, second)).json()).toMatchObject({ now: { subject, ...now } });
+    // Whoever is a part of it only sees that there is one.
+    await api.db.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
+    const nothing = { reportId: null, rating: null, note: null, answer: null };
+    expect(await lineOf(noticeId, who)).toMatchObject({ isYours: true, ...nothing });
+  });
+
+  it('leads to the case that was decided first, and to none when there was no report', async () => {
+    const { owner, buyer, itemId, reporter } = await createScene();
+    const suspend = { decision: 'suspend', ...WORDS };
+    const older = await report(reporter, { itemId });
+    const because = await report(reporter, { handle: owner.handle });
+    await decide([because], suspend);
+    await decide([older], suspend); // they are locked out already
+    expect(await lineOf(await contest(owner), admin)).toMatchObject({ reportId: because });
+    const words = { status: 'suspended', ...WORDS };
+    await api.call(admin, 'PATCH', `/v1/admin/users/${buyer.handle}`, words);
+    expect(await lineOf(await contest(buyer), admin)).toMatchObject({ reportId: null });
   });
 });
 

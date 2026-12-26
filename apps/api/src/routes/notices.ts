@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { accountOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
 import { textSchema } from '../fields.ts';
-import { answerNotice, listNotices, viewNotice } from '../notices.ts';
+import { answerNotice, listNotices, loadNotice } from '../notices.ts';
 
 export const noticeSchema = z
   .object({
@@ -22,6 +22,16 @@ export const noticeSchema = z
       .object({ id: z.uuid(), title: z.string() })
       .nullable()
       .describe('Only with item_removed. null also when the seller has deleted it since'),
+    rating: z
+      .object({
+        stars: z.int(),
+        comment: z.string().nullable(),
+        itemTitle: z.string().describe('What was sold'),
+      })
+      .nullable()
+      .describe(
+        'Only with rating_removed: what the person had written, so that they know which one it was',
+      ),
     createdAt: z.date(),
     canAnswer: z.boolean().describe('Once'),
     answer: z.object({ text: z.string(), at: z.date() }).nullable(),
@@ -92,8 +102,10 @@ export const noticeRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
       },
     },
     (req) =>
-      withTransaction(pool, async (tx) =>
-        viewNotice(await answerNotice(tx, accountOf(req).id, req.params.noticeId, req.body.text)),
-      ),
+      withTransaction(pool, async (tx) => {
+        const { noticeId } = req.params;
+        await answerNotice(tx, accountOf(req).id, noticeId, req.body.text);
+        return loadNotice(tx, noticeId);
+      }),
   );
 };

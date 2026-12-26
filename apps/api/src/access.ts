@@ -18,7 +18,8 @@ declare module 'fastify' {
   }
 }
 
-const MESSAGES: Record<
+/** What each of them means for the app is in openapi.ts. */
+export const DENIALS: Record<
   Exclude<AccessDenial, 'sign_in_required'> | 'second_factor_required',
   string
 > = {
@@ -56,8 +57,11 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
       throw new Error(`${String(route.method)} ${route.url} does not say who may use it`);
     }
     if (access.who === 'anyone') return;
+    const { minLevel = 0 } = access;
+    const needs = minLevel > 0 && `The person needs verificationLevel ${minLevel} or more.`;
     route.schema = {
       ...route.schema,
+      description: [route.schema?.description, needs].filter(Boolean).join(' '),
       security: [{ bearerAuth: [] }],
       response: {
         400: errorBodySchema,
@@ -85,9 +89,9 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
     const denial = accessDenial(access, { signedIn: true, account });
     if (denial === 'sign_in_required') throw signInRequired();
     if (denial === 'forbidden' && access.who === 'admin' && account?.user.isAdmin) {
-      throw new HttpError(403, 'second_factor_required', MESSAGES.second_factor_required);
+      throw new HttpError(403, 'second_factor_required', DENIALS.second_factor_required);
     }
-    if (denial !== undefined) throw new HttpError(403, denial, MESSAGES[denial]);
+    if (denial !== undefined) throw new HttpError(403, denial, DENIALS[denial]);
     signedIn.set(req, { token, claims, account });
   });
 }
