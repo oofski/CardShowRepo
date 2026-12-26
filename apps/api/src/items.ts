@@ -30,13 +30,13 @@ import {
   visibilityDenial,
 } from '@app/domain';
 import type { PhotoStorage, ProviderUnavailableError } from '@app/providers';
-import { and, eq, getTableColumns, inArray, ne, type SQL, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyRequest } from 'fastify';
 
 import { accountOf } from './access.ts';
 import type { Membership } from './accounts.ts';
-import { closeUnfitOffers } from './deals.ts';
+import { closeMistakenOffers, closeUnfitOffers, describeItems } from './deals.ts';
 import { idFor } from './ids.ts';
 import { type Author, findCatalogConflicts, inChunks, shareProducts } from './catalog.ts';
 import { HttpError, type Problem } from './errors.ts';
@@ -261,7 +261,8 @@ export async function changeItem(
 ): Promise<void> {
   const { sellerId, userId } = author;
   const seller = await lockSeller(tx, sellerId);
-  const item = await lockItem(tx, itemId);
+  const copies = await lockCopies(tx, sellerId, itemId, change);
+  const item = copies.find((copy) => copy.id === itemId);
   if (item === undefined) throw noSuchItem();
   if (item.version !== version) {
     throw new HttpError(
@@ -276,6 +277,10 @@ export async function changeItem(
     visibility !== undefined || Object.values(rest).some((value) => value !== undefined);
   if (isSold && changesMore) throw denied('not_available'); // what it cost can still be filled in
 
+  const before = await describeItems(
+    tx,
+    copies.map((copy) => copy.id),
+  );
   const updated: ItemRow = {
     ...item,
     ...(await changedProduct(tx, item, change, author)),
@@ -308,7 +313,10 @@ export async function changeItem(
     // The same card in another slab.
     await closeOffers(tx, userId, eq(offers.itemId, itemId), 'item_changed');
   }
-  if (changesMore) await closeUnfitOffers(tx, userId, [itemId]);
+  if (changesMore) {
+    await closeMistakenOffers(tx, userId, before);
+    await closeUnfitOffers(tx, userId, [itemId]);
+  }
   if (updated.visibility !== item.visibility) {
     await writeAudit(tx, {
       actorId: userId,
@@ -319,6 +327,25 @@ export async function changeItem(
       after: { visibility: updated.visibility },
     });
   }
+}
+
+/**
+ * Locks an item for a change. All copies of what a seller has typed in have one text, so a correction makes
+ * each of them something else, and whoever accepts an offer for one has to wait for it. All in one lock, in
+ * the order that everyone uses.
+ */
+function lockCopies(
+  tx: Transaction,
+  sellerId: string,
+  itemId: string,
+  { card, sealedProduct }: ProductInput,
+): Promise<ItemRow[]> {
+  const isThis = eq(items.id, itemId);
+  if (card === undefined && sealedProduct === undefined) return lockItems(tx, isThis);
+  const isOfThis = (product: typeof items.cardId | typeof items.sealedProductId) =>
+    sql`${product} = ${tx.select({ product }).from(items).where(isThis)}`;
+  const isCopy = or(isOfThis(items.cardId), isOfThis(items.sealedProductId));
+  return lockItems(tx, or(isThis, and(eq(items.sellerId, sellerId), isCopy)));
 }
 
 /** The columns that say what the item is, or nothing when the change does not mention them. */

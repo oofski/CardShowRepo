@@ -137,6 +137,23 @@ describe('what a buyer sees of an item', () => {
     expect(owner.id).not.toBe(other.owner.id);
   });
 
+  it('stays the item for whoever bought it, also in the turns before the last one', async () => {
+    const { buyer, sellerId, itemId } = await createScene();
+    const mine = { buyerId: buyer.id };
+    const first = await api.addOffer(itemId, { ...mine, status: 'countered' });
+    const last = await api.addOffer(itemId, {
+      ...mine,
+      madeBy: 'seller',
+      parentOfferId: first,
+      status: 'accepted',
+    });
+    const sale = { itemId, sellerId, buyerId: buyer.id, offerId: last, priceCents: 100 };
+    await api.db.insert(sales).values({ ...sale, id: randomUUID(), soldAt: new Date() });
+    await api.db.update(items).set({ saleState: 'completed' }).where(eq(items.id, itemId));
+    const seen = { itemId, photo: aLink };
+    expect(await look(buyer, [first, last])).toMatchObject([seen, seen]);
+  });
+
   it('never comes back when a sale to them was taken back', async () => {
     const { buyer, sellerId, itemId } = await createScene();
     const offerId = await api.addOffer(itemId, { buyerId: buyer.id, status: 'accepted' });

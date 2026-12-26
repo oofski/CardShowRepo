@@ -1,7 +1,15 @@
 import { businessConfig, type DatabaseConfig } from '@app/config';
-import { createJobSender, createPool, type QueueWorker, startQueueWorker } from '@app/db';
+import {
+  createJobSender,
+  createPool,
+  type QueueWorker,
+  settleDue,
+  startQueueWorker,
+  withTransaction,
+} from '@app/db';
 import type { ErrorContext, Logger } from '@app/observability';
 import type { GraderProvider, PhotoStorage } from '@app/providers';
+import type { Pool } from 'pg';
 
 import { checkCerts } from './certs.ts';
 import { cleanPhotos, processPhoto, removePhotos } from './photos/process.ts';
@@ -41,6 +49,9 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   );
   await worker.schedule('certs.check', '*/15 * * * *');
 
+  await worker.handle('deals.expire', (_payload, signal) => expireDeals(pool, signal));
+  await worker.schedule('deals.expire', '* * * * *');
+
   const jobs = createJobSender(deps.database, (code) => logger.error({ code }, 'queue error'));
   // The front and the back of a slab together. Each takes up to about 600 MB of memory.
   await worker.handle(
@@ -59,4 +70,12 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
       await pool.end();
     },
   };
+}
+
+/**
+ * Writes down which offers and holds are over. Only for order in the tables: whoever reads or changes one asks
+ * the clock, so nothing goes wrong when this is late. Each batch is a transaction, so no item is locked for long.
+ */
+export async function expireDeals(pool: Pool, signal: AbortSignal): Promise<void> {
+  while (!signal.aborted && (await withTransaction(pool, (tx) => settleDue(tx, 500))) > 0);
 }

@@ -120,7 +120,8 @@ export async function loadOffers(
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, offers.sellerId))
     .innerJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
     .leftJoin(reservations, eq(reservations.offerId, offers.id))
-    .leftJoin(sales, and(eq(sales.offerId, offers.id), isNull(sales.undoneAt)))
+    // By item, which has at most one: whoever bought it sees it in all their turns, and it has an index.
+    .leftJoin(sales, and(eq(sales.itemId, offers.itemId), isNull(sales.undoneAt)))
     .leftJoin(threads, and(eq(threads.itemId, offers.itemId), eq(threads.buyerId, offers.buyerId)))
     .where(and(inArray(offers.id, [...offerIds]), isPartOfOffer(account)));
 
