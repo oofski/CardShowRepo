@@ -237,9 +237,9 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 ## Correct the catalog
 
-- **A card with a mistake:** `GET /v1/admin/cards?state=typed` lists what sellers typed in and nobody has checked. `PATCH /v1/admin/cards/<id>` with the whole card corrects it, or confirms it when nothing is wrong. All open offers and bids for it are closed, for good, unless only capitals or accents change. Wants for it go along.
-- **Two cards that are the same:** `409 same_card` names the other one, and `GET /v1/admin/cards/<id>` shows similar ones. `POST /v1/admin/cards/<wrong one>/join` with `{"intoCardId": "<right one>"}`. Items, bids and wants go over, and the open bids of the wrong one end. Its old link gives the right one, and so does its old name when someone adds an item or a want. When the two have another player, that person is asked first. The search only knows the right name.
-- **Take a join back.** Only by hand, and best soon: items that were added since stay with the other card, and so do wants and old bids. Closed bids and offers do not come back. Cards that were joined to this one before come back to it too.
+- **A card with a mistake:** `GET /v1/admin/cards?state=typed` lists what sellers typed in and nobody has checked. `PATCH /v1/admin/cards/<id>` with the whole card corrects it, or confirms it when nothing is wrong. All open offers and bids for it are closed, for good, unless only capitals or accents change. When it gets another name, say with `oldNameExists` whether there is a card with the old name too. Often there is: a seller has the gold parallel and typed the name of the base card. With `true`, everyone who looks for the old name still does. With `false`, their wants go along, and nobody can bring them back. When you do not know, say `true`.
+- **Two cards that are the same:** `409 same_card` names the other one, and `GET /v1/admin/cards/<id>` shows similar ones. `POST /v1/admin/cards/<wrong one>/join` with `{"intoCardId": "<right one>", "oldNameExists": false}`. Items, bids and wants go over, and the open bids of the wrong one end. Its old link gives the right one, and so does its old name when someone adds an item or a want. When the two have another player, that person is asked first. The search only knows the right name. If there is a card with the old name too, say `"oldNameExists": true`. Then only the items, the bids and the old link go over. The old name is free again for the card that really has it, and wants stay. When both cards have the same number and differ in the player at most, it is one card, and the answer does not matter.
+- **Take a join back.** Only by hand, and best soon: items that were added since stay with the other card, and so do wants and old bids. Closed bids and offers do not come back. Cards that were joined to this one before come back to it too. If it stops with `cards_one_for_everyone`, somebody has listed a card with the old name since. Then the join stays.
 
   ```sql
   begin;
@@ -247,7 +247,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
     order by id for update;
   select pg_advisory_xact_lock(5203377145019264);
   create temporary table undone on commit drop as
-    select j.id, j.into_card_id, l.before as card
+    select j.id, j.into_card_id, l.before as card, l.after -> 'freedNamesOf' as freed
     from app.card_joins j join app.audit_log l on l.entity = 'card' and l.entity_id = j.id
     where j.id = '<old card id>' and l.action = 'card.joined'
     order by l.created_at desc limit 1;
@@ -261,8 +261,13 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
     case card ->> 'source' when 'seller' then 'admin' else card ->> 'source' end, (card ->> 'createdBy')::uuid
   from undone;
   update app.card_joins j set into_card_id = undone.id from undone
-  where j.into_card_id = undone.into_card_id and exists (select from app.audit_log l where l.entity = 'card'
-    and l.entity_id = j.id and l.action = 'card.joined' and l.after ->> 'intoCardId' = undone.id::text);
+  where j.into_card_id = undone.into_card_id and undone.id::text = (select l.after ->> 'intoCardId'
+    from app.audit_log l where l.entity = 'card' and l.entity_id = j.id and l.action = 'card.joined'
+    order by l.created_at desc limit 1);
+  update app.card_joins j set identity_key = left(j.identity_key, -37) from undone
+  where undone.freed ? j.id::text and j.identity_key like '%|' || j.id
+    and not exists (select from app.cards c where c.seller_id is null and c.identity_key = left(j.identity_key, -37))
+    and not exists (select from app.card_joins k where k.identity_key = left(j.identity_key, -37));
   update app.items i set card_id = undone.id, version = version + 1 from undone
   where i.card_id = undone.into_card_id and undone.card -> 'itemIds' ? i.id::text;
   insert into app.audit_log (action, entity, entity_id) select 'card.join_undone', 'card', id from undone;

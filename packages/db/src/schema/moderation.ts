@@ -71,7 +71,10 @@ export const notices = appSchema.table(
   ],
 );
 
-/** A card that was the same as another one. Whoever types its name, or has an old link, gets the other one. */
+/**
+ * A card that was the same as another one. Whoever has its old link gets the other one, and so does whoever types its name.
+ * When there is a card with that name too, the key ends with "|" and the id, so that the name is free.
+ */
 export const cardJoins = appSchema.table(
   'card_joins',
   {
