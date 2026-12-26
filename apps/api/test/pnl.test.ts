@@ -44,12 +44,11 @@ async function addShop() {
 /** A sale of any day. A request can only send one of the last 400 days. */
 async function addSale(
   sellerId: string,
-  sale: { price: number; cost: number | null; at?: string; showId?: string; undone?: boolean },
+  sale: { price: number; cost: number | null; at?: string; showId?: string },
 ): Promise<{ id: string; itemId: string }> {
-  const undone = sale.undone ?? false;
   const itemId = await api.addItem(sellerId, {
     costCents: sale.cost,
-    saleState: undone ? 'available' : 'completed',
+    saleState: 'completed',
   });
   const id = randomUUID();
   await api.db.insert(sales).values({
@@ -59,7 +58,6 @@ async function addSale(
     showId: sale.showId ?? null,
     priceCents: sale.price,
     soldAt: new Date(sale.at ?? '2026-03-07T18:00:00Z'),
-    undoneAt: undone ? new Date() : null,
   });
   return { id, itemId };
 }
@@ -115,7 +113,6 @@ async function addBooks() {
   await addSale(sellerId, { price: 4_500, cost: 6_000, ...there }); // for less than it cost
   const noCost = await addSale(sellerId, { price: 2_000, cost: null, ...there });
   await addSale(sellerId, { price: 10_000, cost: 5_500, ...there });
-  await addSale(sellerId, { price: 50_000, cost: 1_000, ...there, undone: true });
   const later = { showId: april, at: '2026-04-11T18:00:00Z' };
   await addSale(sellerId, { price: 900, cost: 100, ...later });
   await addSale(sellerId, { price: 300, cost: 0, at: '2026-05-01T18:00:00Z' });
@@ -148,8 +145,7 @@ const report = (
 describe('profit and loss', () => {
   it('adds up as by hand, in all, for each show and for each sale', async () => {
     const { owner, march, april, noCost } = await addBooks();
-    // The sale that was taken back left its item behind, with a cost of 1,000.
-    const onHand = { count: 4, costCents: 5_700, withoutCostCount: 1 };
+    const onHand = { count: 3, costCents: 4_700, withoutCostCount: 1 };
     const marchReport = report([3, 26_500, 18_500], [1, 2_000], 18_250, -10_250);
     const aprilReport = report([1, 900, 100], [0, 0], 0, 800);
     const rest = report([1, 300, 0], [0, 0], 1_999, -1_699);
@@ -221,21 +217,15 @@ describe('profit and loss', () => {
     expect(rows.find((row) => row.id === noCost.id)).toMatchObject({ profitCents: 1_500 });
   });
 
-  it('follows a sale, and the same sale when it is taken back', async () => {
+  it('follows a sale', async () => {
     const { owner, staff, sellerId } = await addShop();
     const itemId = await api.addItem(sellerId, { costCents: 600 });
     const body = { clientId: randomUUID(), priceCents: 1_000, showId: null };
-    const sold = await api.call(staff, 'POST', `/v1/items/${itemId}/mark-sold`, body);
+    await api.call(staff, 'POST', `/v1/items/${itemId}/mark-sold`, body);
     expect(await totals(owner)).toMatchObject({
       ...report([1, 1_000, 600], [0, 0], 0, 400),
       onHand: { count: 0, costCents: 0 },
     });
-    await api.call(staff, 'POST', `/v1/sales/${sold.json<{ id: string }>().id}/undo`);
-    expect(await totals(owner)).toMatchObject({
-      ...report([0, 0, 0], [0, 0], 0, 0),
-      onHand: { count: 1, costCents: 600 },
-    });
-    expect((await bySale(owner)).sales).toEqual([]);
   });
 
   it('can be more than fits in 32 bits', async () => {
@@ -525,13 +515,12 @@ describe('costs, profit and expenses', () => {
       seen.push(await api.call(other.owner, method, url));
     }
     expect(errorOf(await spend(staff))).toEqual([403, 'forbidden']);
-    seen.push(await api.call(staff, 'POST', `/v1/sales/${saleId}/undo`));
 
     const text = seen.map((response) => response.body).join('\n');
     const secrets = [COST, SPENT, PRICE - COST, PRICE - COST - SPENT].map(String);
     expect(text).toContain(String(PRICE));
     expect([...secrets, 'Hotel', added.id].filter((secret) => text.includes(secret))).toEqual([]);
-    const theirs = seen.slice(7, -1).map((response) => response.body);
+    const theirs = seen.slice(7).map((response) => response.body);
     expect(theirs.filter((one) => one.includes(String(PRICE)) || one.includes(saleId))).toEqual([]);
     expect(await list(owner)).toEqual([added.id]);
   });

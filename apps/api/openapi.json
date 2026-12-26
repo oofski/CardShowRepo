@@ -272,30 +272,6 @@
             ],
             "description": "The accepted offer that it comes from"
           },
-          "canBeUndoneUntil": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "null for the buyer"
-          },
-          "undoneAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Not null when the same sale is sent again after it was taken back: it is not sold"
-          },
           "heldFor": {
             "anyOf": [
               {
@@ -318,8 +294,6 @@
           "soldAt",
           "show",
           "offerId",
-          "canBeUndoneUntil",
-          "undoneAt",
           "heldFor"
         ],
         "additionalProperties": false
@@ -2815,18 +2789,6 @@
               }
             ],
             "description": "The accepted offer that it comes from"
-          },
-          "canBeUndoneUntil": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "null for the buyer"
           }
         },
         "required": [
@@ -2838,8 +2800,7 @@
           "currency",
           "soldAt",
           "show",
-          "offerId",
-          "canBeUndoneUntil"
+          "offerId"
         ],
         "additionalProperties": false
       },
@@ -3235,76 +3196,6 @@
           "canWrite",
           "isBlockedByYou",
           "lastMessage"
-        ],
-        "additionalProperties": false
-      },
-      "UndoneSale": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "undoneAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "item": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-              },
-              "visibility": {
-                "type": "string",
-                "enum": [
-                  "private",
-                  "teaser",
-                  "next_show",
-                  "live"
-                ]
-              },
-              "saleState": {
-                "type": "string",
-                "enum": [
-                  "available",
-                  "reserved",
-                  "sold",
-                  "shipped",
-                  "delivered",
-                  "completed",
-                  "disputed",
-                  "refunded"
-                ]
-              },
-              "version": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              }
-            },
-            "required": [
-              "id",
-              "visibility",
-              "saleState",
-              "version"
-            ],
-            "additionalProperties": false,
-            "description": "As it is now"
-          },
-          "isPlanFull": {
-            "type": "boolean",
-            "description": "The item was published and is private now, because the plan has no place left for it. Always false when the sale was taken back before"
-          }
-        },
-        "required": [
-          "id",
-          "undoneAt",
-          "item",
-          "isPlanFull"
         ],
         "additionalProperties": false
       }
@@ -11037,7 +10928,7 @@
         "tags": [
           "Sales"
         ],
-        "description": "The buyer has paid at the table. Also for a private item, and for one that is on hold: the answer then says for whom it was. An app that was offline sends the time of the sale and its own id. The same id again changes nothing and answers 200, also after the sale was taken back. already_sold has the id of the other sale in its details.",
+        "description": "The buyer has paid at the table. Also for a private item, and for one that is on hold: the answer then says for whom it was. An app that was offline sends the time of the sale and its own id. The same id again changes nothing and answers 200. already_sold has the id of the other sale in its details. A booth sale is final: ask the person before you send it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11204,121 +11095,13 @@
         }
       }
     },
-    "/v1/sales/{saleId}/undo": {
-      "post": {
-        "summary": "Take back a sale that was a mistake",
-        "tags": [
-          "Sales"
-        ],
-        "description": "The item is available again. To correct a price, take the sale back and send a new one. Sending this again changes nothing.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            },
-            "in": "path",
-            "name": "saleId",
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UndoneSale"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/sales": {
       "get": {
         "summary": "List sales or purchases",
         "tags": [
           "Sales"
         ],
-        "description": "Newest first. Sales that were taken back are missing. For the next page, send \"next\" as \"after\".",
+        "description": "Newest first. For the next page, send \"next\" as \"after\".",
         "parameters": [
           {
             "schema": {
@@ -11479,7 +11262,7 @@
         "tags": [
           "Profit"
         ],
-        "description": "Of all time, or of some days or one show. A sale belongs to the day when it happened, and an expense to the day that was typed in. Sales that were taken back do not count.",
+        "description": "Of all time, or of some days or one show. A sale belongs to the day when it happened, and an expense to the day that was typed in.",
         "parameters": [
           {
             "schema": {

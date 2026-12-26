@@ -19,7 +19,7 @@ import {
   type ReleaseReason,
 } from '@app/domain';
 import type { PhotoStorage } from '@app/providers';
-import { and, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { LoadedAccount } from './accounts.ts';
@@ -119,7 +119,7 @@ export async function loadOffers(
     .innerJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
     .leftJoin(reservations, eq(reservations.offerId, offers.id))
     // By item, which has at most one: whoever bought it sees it in all their turns, and it has an index.
-    .leftJoin(sales, and(eq(sales.itemId, offers.itemId), isNull(sales.undoneAt)))
+    .leftJoin(sales, eq(sales.itemId, offers.itemId))
     .leftJoin(threads, and(eq(threads.itemId, offers.itemId), eq(threads.buyerId, offers.buyerId)))
     .where(and(inArray(offers.id, [...offerIds]), isPartOfOffer(account)));
 

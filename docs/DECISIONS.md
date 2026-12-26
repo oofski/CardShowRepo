@@ -4,7 +4,7 @@
 
 These need an answer from a person. The column on the right says what we do until then.
 
-Q1 and Q2 are answered: see D8 and D9.
+Q1, Q2 and Q35 are answered: see D8, D9 and D25.
 
 ### Needed before M2 (catalog and inventory)
 
@@ -42,7 +42,6 @@ Q1 and Q2 are answered: see D8 and D9.
 | --- | --- | --- |
 | Q7 | An item is held for buyer A, and the seller sells it at the booth to buyer B. AGENTS.md section 6 allows it. Does A get a message, and does it count against the seller? | Allowed. A sees "sold to someone else" in their deals. Nothing is counted, but the reason is stored |
 | Q41 | **How does someone learn of an offer that lasts 30 minutes?** No push, text message or email service has been chosen, and each costs money | The app asks for news while it is open. Nothing reaches a phone in a pocket. This is probably the biggest risk for the pilot |
-| Q35 | May a seller take back a booth sale that was a mistake? AGENTS.md section 6 has no way back from completed | Yes, for 7 days, by the owner and staff, and always in the audit log |
 | Q40 | The prototype has "Buy now", and the PRD does not. In the prototype it holds a card at once, so anyone could block a whole table for free | Not built. The button can send an offer at the full price, which the seller accepts. Online it can be instant in M5, when the money comes first |
 | Q36 | May buyers make offers before a show begins, and pick the card up there? The PRD names that as a strength of CaseLink | No. They can write a message. A hold for days would need a rule for people who do not come |
 | Q37 | Can a buyer offer more than the price, when several want the same card? | No. It protects against a typing mistake. The seller can raise the price |
@@ -105,7 +104,7 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M4 | An item can become private or another card while people talk about it (D24) | `item_title` on `offers`, `about` on `threads` |
 | M4 | `source_type` and `source_id` on `reservations` can point to nothing | `offer_id`, and `bid_id` in M6 |
 | M4 | The fee depends on the shipping amount when the buyer pays it (section 7), but it is not stored | `shipping_cents` on `offers`, and on `sales` in M5 |
-| M4 | A phone sells while it is offline, and sellers make mistakes (D25) | `sold_at`, `undone_at` and `show_id` on `sales` |
+| M4 | A phone sells while it is offline, and at a show (D25) | `sold_at` and `show_id` on `sales` |
 | M4 | An expense has no date | `spent_on` on `expenses` |
 | M4 | `thread_type` "item" would put all buyers of a card into one conversation (D26) | `threads`, in place of `thread_type` on `messages` |
 | M5 | An accepted online offer is charged like a bid, but only `bids` stores a payment method | `offers.payment_method_ref` |
@@ -317,7 +316,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **A booth sale always has the price that was paid**, and is never refused because of a hold: the card has left the table. The hold ends, and the person who had it sees that it was sold to someone else (Q7).
 - **It works offline.** The phone sends its own id and the time of the sale. The same one again changes nothing. A time in the future counts as now.
 - Nobody types in who bought it. A sale only has a buyer when it comes from their accepted offer. Otherwise a seller could put purchases, and later ratings, into the account of a stranger.
-- **It can be taken back for 7 days** (`undoBoothSaleMinutes`), by the owner and by staff. This adds the step `completed -> available` to AGENTS.md section 6, for booth sales only. That section says that no other steps are allowed, so **the founder has to agree before this is merged** (Q35). A wrong price is a sale that is taken back and sent again. When the plan is full meanwhile, the item comes back private.
+- **It is final.** AGENTS.md section 6 has no step back from completed, and the founder has confirmed that a sale cannot be taken back, also not when it was a mistake (Q35, 2026-12-26). So the app has to ask before it sends one, and show the item and the price again.
 - `showId` is always in the request, also as null. A guess from the time would be wrong for someone who sells the evening before. It has to be a show at which the seller had a booth.
 - Booth sales have no fee. They do not show in the feed, in comps, or in the trusted level, because a seller can type in any number of them.
 - **Profit** is what the seller got for the items with a known cost, minus that cost, minus the expenses. Sales without a cost are counted next to it. As 0 they would invent a profit.

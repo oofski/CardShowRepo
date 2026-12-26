@@ -1,5 +1,5 @@
 {
-  "id": "494efabe-7d11-4a1b-87df-276b9a78a67a",
+  "id": "27fcf32e-1202-4042-aa73-059a2c135bce",
   "prevId": "08d88d98-5420-49db-b84e-8c2afe4df954",
   "version": "7",
   "dialect": "postgresql",
@@ -2489,12 +2489,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "undone_at": {
-          "name": "undone_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "price_cents": {
           "name": "price_cents",
           "type": "integer",
@@ -2510,22 +2504,6 @@
         }
       },
       "indexes": {
-        "sales_one_per_item": {
-          "name": "sales_one_per_item",
-          "columns": [
-            {
-              "expression": "item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"app\".\"sales\".\"undone_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "sales_seller_id_sold_at_index": {
           "name": "sales_seller_id_sold_at_index",
           "columns": [
@@ -2577,21 +2555,6 @@
           ],
           "isUnique": false,
           "where": "\"app\".\"sales\".\"buyer_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "sales_item_id_index": {
-          "name": "sales_item_id_index",
-          "columns": [
-            {
-              "expression": "item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2670,7 +2633,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "sales_item_id_unique": {
+          "name": "sales_item_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "item_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "sales_price_check": {

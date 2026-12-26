@@ -43,14 +43,8 @@ describe('an item that is for sale', () => {
     ['hold_ended', 'reserved', 'available'],
     ['sold_at_booth', 'available', 'completed'],
     ['sold_at_booth', 'reserved', 'completed'],
-    ['booth_sale_undone', 'completed', 'available'],
   ] as const;
-  const events: SaleEvent[] = [
-    'offer_accepted',
-    'hold_ended',
-    'sold_at_booth',
-    'booth_sale_undone',
-  ];
+  const events: SaleEvent[] = ['offer_accepted', 'hold_ended', 'sold_at_booth'];
 
   it('takes these steps and no others', () => {
     for (const event of events) {

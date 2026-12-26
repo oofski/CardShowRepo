@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 
-import { businessConfig } from '@app/config';
-import { auditLog, items, reservations, sales } from '@app/db';
+import { items, reservations, sales } from '@app/db';
 import { findWrongListings } from '@app/db/testing';
-import { COUNTED_SALE_STATES } from '@app/domain';
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
@@ -43,7 +41,6 @@ const sell = (who: Person, itemId: string, body: Record<string, unknown> = {}) =
     showId: null,
     ...body,
   });
-const undo = (who: Person, saleId: string) => api.call(who, 'POST', `/v1/sales/${saleId}/undo`);
 const itemNow = async (itemId: string) => {
   const [item] = await api.db.select().from(items).where(eq(items.id, itemId));
   return item && { saleState: item.saleState, version: item.version };
@@ -54,7 +51,7 @@ async function findWrong(): Promise<unknown[]> {
   const wrong = await api.database.query(`
     select i.id, i.sale_state from app.items i
     where (i.sale_state = 'completed') <> exists (
-        select from app.sales s where s.item_id = i.id and s.undone_at is null)
+        select from app.sales s where s.item_id = i.id)
       or (i.sale_state = 'reserved') <> exists (
         select from app.reservations r where r.item_id = i.id and r.released_at is null)
       or i.sale_state = 'completed' and exists (
@@ -121,90 +118,6 @@ it('a sale stands, whether an offer is accepted just before or just after it', a
   expect(await findWrong()).toEqual([]);
 });
 
-it.each(ROUNDS)('taking back sales publishes no more than the plan allows (%i)', async () => {
-  const { owner, sellerId } = await addShop('free');
-  const limit = businessConfig.plans.free.publishedItemLimit ?? 0;
-  const cardId = await api.addCard();
-  const add = async (count: number, visibility: 'live' | 'private') => {
-    const rows = Array.from({ length: count }, () => ({
-      sellerId,
-      cardId,
-      visibility,
-      ships: false,
-    }));
-    return (await api.db.insert(items).values(rows).returning({ id: items.id })).map(
-      (row) => row.id,
-    );
-  };
-  const toSell = await add(6, 'live');
-  const saleIds = (await Promise.all(toSell.map((itemId) => sell(owner, itemId)))).map(idOf);
-  await add(limit - 4, 'live');
-  const hidden = await add(6, 'private');
-  const publish = (itemIds: string[]) =>
-    api.call(owner, 'POST', '/v1/items/bulk', { itemIds, visibility: 'live' });
-
-  const [undone, edited, bulk] = await Promise.all([
-    Promise.all(saleIds.map((saleId) => undo(owner, saleId))),
-    Promise.all(
-      hidden
-        .slice(0, 3)
-        .map((id) =>
-          api.call(owner, 'PATCH', `/v1/items/${id}`, { version: 1, visibility: 'live' }),
-        ),
-    ),
-    publish(hidden.slice(3)),
-  ]);
-  expect(tally(undone)).toEqual({ 200: 6 }); // taking back is never refused
-  const published = await api.db.$count(
-    items,
-    and(
-      eq(items.sellerId, sellerId),
-      ne(items.visibility, 'private'),
-      inArray(items.saleState, [...COUNTED_SALE_STATES]),
-    ),
-  );
-  expect(published).toBe(limit); // 12 wanted one of the 4 places
-  const got = undone.filter((response) => !response.json<{ isPlanFull: boolean }>().isPlanFull);
-  const edits = edited.filter((response) => response.statusCode === 200);
-  const { done } = bulk.json<{ done: string[] }>();
-  expect(got.length + edits.length + done.length).toBe(4);
-  expect(await findWrong()).toEqual([]);
-});
-
-it.each(ROUNDS)('a sale is taken back once, however many ask (%i)', async () => {
-  const { owner, sellerId } = await addShop();
-  const itemId = await api.addItem(sellerId, { visibility: 'live' });
-  const saleId = idOf(await sell(owner, itemId));
-  const responses = await times(10, () => undo(owner, saleId));
-  expect(tally(responses)).toEqual({ 200: 10 });
-  expect(new Set(responses.map((one) => one.json<{ undoneAt: string }>().undoneAt)).size).toBe(1);
-  expect(await itemNow(itemId)).toEqual({ saleState: 'available', version: 3 });
-  const undone = and(eq(auditLog.entityId, itemId), eq(auditLog.action, 'item.sale_undone'));
-  expect(await api.db.$count(auditLog, undone)).toBe(1);
-  expect(await findWrong()).toEqual([]);
-});
-
-it('taking back a sale and selling again leave at most one sale', async () => {
-  const { owner, sellerId } = await addShop();
-  for (let round = 0; round < 20; round += 1) {
-    const itemId = await api.addItem(sellerId, { visibility: 'live' });
-    const old = idOf(await sell(owner, itemId));
-    const [undone, sold] = await Promise.all([
-      times(2, () => undo(owner, old)),
-      times(3, () => sell(owner, itemId)),
-    ]);
-    expect(tally(undone)).toEqual({ 200: 2 });
-    const added = sold.filter((response) => response.statusCode === 201).map(idOf);
-    const active = await api.db
-      .select({ id: sales.id })
-      .from(sales)
-      .where(and(eq(sales.itemId, itemId), isNull(sales.undoneAt)));
-    expect(active.map((sale) => sale.id)).toEqual(added);
-    expect(added.length).toBeLessThanOrEqual(1);
-  }
-  expect(await findWrong()).toEqual([]);
-});
-
 it('selling, editing, publishing and deleting the same items wait for each other', async () => {
   const { owner, sellerId } = await addShop();
   const seen: Record<string, number> = {};
@@ -221,15 +134,11 @@ it('selling, editing, publishing and deleting the same items wait for each other
       api.call(owner, 'PATCH', `/v1/items/${first}`, { version: 1, priceCents: 100 }),
       api.call(owner, 'PATCH', `/v1/items/${second}`, { version: 1, costCents: 100 }),
       remove(third),
-      sell(owner, third).then((sold) => (sold.statusCode === 201 ? undo(owner, idOf(sold)) : sold)),
       remove(first),
     ]);
     for (const code of responses.map(codeOf)) seen[code] = (seen[code] ?? 0) + 1;
     for (const id of itemIds) {
-      const [item, active] = [
-        await itemNow(id),
-        await api.db.$count(sales, and(eq(sales.itemId, id), isNull(sales.undoneAt))),
-      ];
+      const [item, active] = [await itemNow(id), await api.db.$count(sales, eq(sales.itemId, id))];
       expect(active).toBe(item?.saleState === 'completed' ? 1 : 0);
     }
   }

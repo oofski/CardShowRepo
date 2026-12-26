@@ -182,16 +182,6 @@ describe('what a buyer sees of an item', () => {
       expect(await lookOne(buyer, offerId)).toMatchObject({ itemId, photo: aLink });
     }
   });
-
-  it('never comes back when a sale to them was taken back', async () => {
-    const { buyer, sellerId, itemId } = await createScene();
-    const offerId = await api.addOffer(itemId, { buyerId: buyer.id, status: 'accepted' });
-    const sale = { itemId, sellerId, buyerId: buyer.id, offerId, priceCents: 100 };
-    const undone = { id: randomUUID(), soldAt: new Date(), undoneAt: new Date() };
-    await api.db.insert(sales).values({ ...sale, ...undone });
-    await privately(itemId);
-    expect(await lookOne(buyer, offerId)).toMatchObject({ itemId: null });
-  });
 });
 
 it('shows the hold of an accepted offer, until the clock or a person ends it', async () => {

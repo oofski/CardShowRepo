@@ -19,16 +19,14 @@ import { type DealSide, saleStateAfter } from '@app/domain';
 import { and, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import type { LoadedAccount } from './accounts.ts';
 import { loadThumbnails, type ViewDependencies } from './deal-views.ts';
 import { describeItems } from './deals.ts';
 import { badField, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
-import { countPublicationsLeft, lockSeller, noSuchItem } from './items.ts';
+import { noSuchItem } from './items.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 
 type Reader = Pick<Database, 'select'>;
-type SaleRow = typeof sales.$inferSelect;
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -46,7 +44,7 @@ export interface BoothSale {
 /**
  * Marks an item as sold at the booth. The buyer has paid and has left with the card, so a hold for someone
  * else does not stop it (D25). A phone that was offline can send the same sale again at any time. Then
- * nothing changes, also when the sale was taken back since.
+ * nothing changes.
  */
 export async function markSold(
   tx: Transaction,
@@ -95,10 +93,7 @@ export async function markSold(
 }
 
 async function alreadySold(tx: Transaction, itemId: string): Promise<HttpError> {
-  const [sale] = await tx
-    .select({ id: sales.id })
-    .from(sales)
-    .where(and(eq(sales.itemId, itemId), isNull(sales.undoneAt)));
+  const [sale] = await tx.select({ id: sales.id }).from(sales).where(eq(sales.itemId, itemId));
   const details = sale && [{ path: '/saleId', issue: sale.id }];
   return new HttpError(409, 'already_sold', 'This item is sold already', details);
 }
@@ -148,59 +143,6 @@ async function findBuyer(tx: Transaction, itemId: string, offerId: string): Prom
   return offer.buyerId;
 }
 
-const canBeUndoneUntil = ({ createdAt }: Pick<SaleRow, 'createdAt'>): Date =>
-  new Date(createdAt.getTime() + businessConfig.windows.undoBoothSaleMinutes * MINUTE);
-
-/**
- * Takes back a sale that was a mistake (Q35). The row stays, or a late copy of the sale would sell the item
- * again. Neither the hold nor the offers that the sale has ended come back.
- */
-export async function undoSale(
-  tx: Transaction,
-  account: Pick<LoadedAccount, 'id' | 'memberships'>,
-  saleId: string,
-) {
-  const find = () => tx.select().from(sales).where(eq(sales.id, saleId));
-  const [found] = await find();
-  // The same answer for the sale of someone else.
-  if (found === undefined || !account.memberships.some((one) => one.sellerId === found.sellerId)) {
-    throw noSuchSale();
-  }
-  const seller = await lockSeller(tx, found.sellerId); // the item can take a place in the plan again
-  const item = await lockItem(tx, found.itemId);
-  const [sale] = await find(); // again, because it can have changed while we waited
-  if (item === undefined || sale === undefined) throw noSuchSale();
-  const { id, version } = item;
-  const before = { saleState: item.saleState, visibility: item.visibility };
-  if (sale.undoneAt !== null) {
-    const { undoneAt } = sale;
-    return { id: saleId, undoneAt, item: { id, version, ...before }, isPlanFull: false };
-  }
-  if (canBeUndoneUntil(sale).getTime() <= Date.now()) {
-    throw new HttpError(409, 'too_late', 'This sale is too old to be taken back');
-  }
-  const saleState = saleStateAfter(item.saleState, 'booth_sale_undone');
-  if (saleState === undefined) {
-    throw new HttpError(409, 'not_at_booth', 'Only a sale at the booth can be taken back');
-  }
-
-  const isPlanFull = item.visibility !== 'private' && (await countPublicationsLeft(tx, seller)) < 1;
-  const after = { saleState, visibility: isPlanFull ? ('private' as const) : item.visibility };
-  const undoneAt = new Date();
-  await tx.update(sales).set({ undoneAt }).where(eq(sales.id, saleId));
-  const changed = { ...after, version: version + 1 };
-  await tx.update(items).set(changed).where(eq(items.id, id));
-  await writeAudit(tx, {
-    actorId: account.id,
-    action: 'item.sale_undone',
-    entity: 'item',
-    entityId: id,
-    before: { ...before, saleId },
-    after,
-  });
-  return { id: saleId, undoneAt, item: { id, ...changed }, isPlanFull };
-}
-
 const noSuchSale = () => new HttpError(404, 'not_found', 'There is no such sale');
 
 const buyers = alias(users, 'buyer');
@@ -238,7 +180,7 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
 }
 type ListedSale = Awaited<ReturnType<typeof listSales>>['rows'][number];
 
-/** The sales of one side, without those that were taken back. */
+/** The sales of one side. */
 export function salesOf(
   side: { sellerId: string } | { buyerId: string },
   showId: string | undefined,
@@ -246,7 +188,6 @@ export function salesOf(
   return and(
     'sellerId' in side ? eq(sales.sellerId, side.sellerId) : eq(sales.buyerId, side.buyerId),
     showId === undefined ? undefined : eq(sales.showId, showId),
-    isNull(sales.undoneAt),
   );
 }
 
@@ -270,7 +211,6 @@ export async function viewSales(
     soldAt: sale.soldAt,
     show,
     offerId: sale.offerId,
-    canBeUndoneUntil: you === 'seller' ? canBeUndoneUntil(sale) : null,
   }));
 }
 
@@ -281,7 +221,6 @@ export async function loadBoothSale(views: ViewDependencies, saleId: string) {
   if (row === undefined || view === undefined) throw noSuchSale();
   return {
     ...view,
-    undoneAt: row.sale.undoneAt,
     heldFor: await findHolder(views.db, saleId),
   };
 }

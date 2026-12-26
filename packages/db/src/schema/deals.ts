@@ -171,21 +171,16 @@ export const sales = appSchema.table(
     showId: uuid().references(() => shows.id),
     /** When it happened, as the phone says. It can have been offline until createdAt. */
     soldAt: moment().notNull(),
-    /** The seller has taken it back: a mistake. The row stays, so that a late copy does not sell it again. */
-    undoneAt: moment(),
     /** All that the buyer gave, without tax. */
     priceCents: integer().notNull(),
     currency: currency(),
   },
   (table) => [
-    uniqueIndex('sales_one_per_item')
-      .on(table.itemId)
-      .where(sql`${table.undoneAt} is null`),
+    unique('sales_item_id_unique').on(table.itemId),
     index('sales_seller_id_sold_at_index').on(table.sellerId, table.soldAt, table.id),
     index('sales_buyer_id_sold_at_index')
       .on(table.buyerId, table.soldAt, table.id)
       .where(sql`${table.buyerId} is not null`),
-    index('sales_item_id_index').on(table.itemId),
     check('sales_price_check', sql`${table.priceCents} >= 0`),
     isDollars('sales_currency_check', table.currency),
     check(

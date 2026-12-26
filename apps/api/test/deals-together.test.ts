@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
-import { blocks, offers, sales, settleDue } from '@app/db';
+import { blocks, offers, settleDue } from '@app/db';
 import { findWrongListings } from '@app/db/testing';
-import { eq, isNull, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
 import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
@@ -23,7 +23,7 @@ const RULES: Record<string, string> = {
       ((select count(*) from app.reservations r where r.item_id = i.id and r.released_at is null) = 1)`,
   'an item is sold exactly when it has one sale': `
     select i.id from app.items i where (i.sale_state = 'completed') <>
-      ((select count(*) from app.sales s where s.item_id = i.id and s.undone_at is null) = 1)`,
+      ((select count(*) from app.sales s where s.item_id = i.id) = 1)`,
   'nobody can accept an offer for an item that is held, sold or not public': `
     select o.id from app.offers o join app.items i on i.id = o.item_id
     where o.status = 'open' and (i.sale_state <> 'available' or i.visibility in ('private', 'teaser'))`,
@@ -74,7 +74,7 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     itemIds.push(await api.addItem(sellerId, { cardId, visibility: 'live', priceCents: 5_000 }));
   };
   for (let count = 0; count < 6; count += 1) await addItem();
-  // 48 places of the plan are taken, so publishing and taking back a sale compete for the last ones.
+  // 48 places of the plan are taken, so those who publish compete for the last ones.
   for (let count = 0; count < 42; count += 1) await api.addItem(sellerId, { visibility: 'live' });
 
   const known = {
@@ -83,6 +83,7 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
 
     threads: [] as string[],
   };
+  const anItem = () => pick(itemIds.slice(-8));
   const recent = (list: readonly string[]) =>
     list.length === 0 ? randomUUID() : pick(list.slice(-12));
   const answers = new Map<string, number>();
@@ -124,10 +125,7 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     ...Array.from({ length: 5 }, () => async () => {
       const amountCents = 100 * Math.ceil(Math.random() * 45);
       const body = { channel: 'booth', amountCents };
-      remember(
-        known.offers,
-        await send(pick(buyers), 'POST', `/items/${pick(itemIds)}/offers`, body),
-      );
+      remember(known.offers, await send(pick(buyers), 'POST', `/items/${anItem()}/offers`, body));
     }),
     ...Array.from({ length: 3 }, () => async () => {
       const offer = await send(member(), 'POST', `/offers/${recent(known.offers)}/accept`);
@@ -150,19 +148,13 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     async () => {
       const offerId = Math.random() < 0.3 ? { offerId: recent(known.offers) } : {};
       const body = { clientId: randomUUID(), priceCents: 900, showId, ...offerId };
-      await send(member(), 'POST', `/items/${pick(itemIds)}/mark-sold`, body);
+      const sale = await send(member(), 'POST', `/items/${anItem()}/mark-sold`, body);
+      if (sale === undefined) return;
+      const cardId = await api.addCard({ player: `Player ${itemIds.length}` });
+      remember(itemIds, await send(member(), 'POST', '/items', { cardId, priceCents: 5_000 }));
     },
     async () => {
-      const [sale] = await api.db
-        .select({ id: sales.id })
-        .from(sales)
-        .where(isNull(sales.undoneAt))
-        .orderBy(sql`random()`)
-        .limit(1);
-      if (sale !== undefined) await send(member(), 'POST', `/sales/${sale.id}/undo`);
-    },
-    async () => {
-      const itemId = pick(itemIds);
+      const itemId = anItem();
       const item = await send(owner, 'GET', `/items/${itemId}`);
       const change = pick([
         { priceCents: pick([2_000, 5_000, null]) },
@@ -173,12 +165,12 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     },
     () =>
       send(owner, 'POST', '/items/bulk', {
-        itemIds,
+        itemIds: itemIds.slice(-10),
         visibility: pick(['live', 'live', 'next_show']),
       }),
     async () => {
       const made = await send(pick(buyers), 'POST', '/threads', {
-        itemId: pick(itemIds),
+        itemId: anItem(),
         body: 'Hello',
       });
       remember(known.threads, made?.['thread']);
@@ -229,7 +221,6 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     'POST /offers/:id/withdraw',
     'POST /reservations/:id/cancel',
     'POST /items/:id/mark-sold',
-    'POST /sales/:id/undo',
     'PATCH /items/:id',
     'POST /threads/:id/messages',
     'POST /blocks',

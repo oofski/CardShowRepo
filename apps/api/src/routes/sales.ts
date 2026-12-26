@@ -1,5 +1,5 @@
 import { createDatabase, withTransaction } from '@app/db';
-import { DEAL_SIDES, SALE_STATES, VISIBILITIES } from '@app/domain';
+import { DEAL_SIDES } from '@app/domain';
 import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -9,7 +9,7 @@ import type { ViewDependencies } from '../deal-views.ts';
 import { errorBodySchema } from '../errors.ts';
 import { centsSchema, publicSellerSchema } from '../fields.ts';
 import { membershipForItem } from '../items.ts';
-import { listSales, loadBoothSale, markSold, salesOf, undoSale, viewSales } from '../sales.ts';
+import { listSales, loadBoothSale, markSold, salesOf, viewSales } from '../sales.ts';
 import type { PhotoRouteOptions } from './photos.ts';
 
 export const soldItemSchema = z.object({
@@ -38,44 +38,16 @@ const saleSchema = z
     soldAt: z.date(),
     show: saleShowSchema,
     offerId: z.uuid().nullable().describe('The accepted offer that it comes from'),
-    canBeUndoneUntil: z.date().nullable().describe('null for the buyer'),
   })
   .meta({ id: 'Sale' });
 
 const boothSaleSchema = saleSchema
   .extend({
-    undoneAt: z
-      .date()
-      .nullable()
-      .describe(
-        'Not null when the same sale is sent again after it was taken back: it is not sold',
-      ),
     heldFor: publicSellerSchema
       .nullable()
       .describe('Someone else had the item on hold, and the sale has ended that. Tell them'),
   })
   .meta({ id: 'BoothSale' });
-
-const undoneSaleSchema = z
-  .object({
-    id: z.uuid(),
-    undoneAt: z.date(),
-    item: z
-      .object({
-        id: z.uuid(),
-        visibility: z.enum(VISIBILITIES),
-        saleState: z.enum(SALE_STATES),
-        version: z.int(),
-      })
-      .describe('As it is now'),
-    isPlanFull: z
-      .boolean()
-      .describe(
-        'The item was published and is private now, because the plan has no place left for it. Always ' +
-          'false when the sale was taken back before',
-      ),
-  })
-  .meta({ id: 'UndoneSale' });
 
 const tags = ['Sales'];
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
@@ -104,8 +76,8 @@ export const saleRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         description:
           'The buyer has paid at the table. Also for a private item, and for one that is on hold: the ' +
           'answer then says for whom it was. An app that was offline sends the time of the sale and its ' +
-          'own id. The same id again changes nothing and answers 200, also after the sale was taken ' +
-          'back. already_sold has the id of the other sale in its details.',
+          'own id. The same id again changes nothing and answers 200. already_sold has the id of the other ' +
+          'sale in its details. A booth sale is final: ask the person before you send it.',
         tags,
         params: z.object({ itemId: z.uuid() }),
         body: z.strictObject({
@@ -143,31 +115,13 @@ export const saleRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
     },
   );
 
-  app.post(
-    '/sales/:saleId/undo',
-    {
-      config: member,
-      schema: {
-        summary: 'Take back a sale that was a mistake',
-        description:
-          'The item is available again. To correct a price, take the sale back and send a new one. ' +
-          'Sending this again changes nothing.',
-        tags,
-        params: z.object({ saleId: z.uuid() }),
-        response: { 200: undoneSaleSchema, 404: errorBodySchema, 409: errorBodySchema },
-      },
-    },
-    (req) => withTransaction(pool, (tx) => undoSale(tx, accountOf(req), req.params.saleId)),
-  );
-
   app.get(
     '/sales',
     {
       config: { access: { who: 'account', minLevel: 1 } },
       schema: {
         summary: 'List sales or purchases',
-        description:
-          'Newest first. Sales that were taken back are missing. For the next page, send "next" as "after".',
+        description: 'Newest first. For the next page, send "next" as "after".',
         tags,
         querystring: z
           .strictObject({

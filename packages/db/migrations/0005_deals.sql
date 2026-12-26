@@ -108,9 +108,9 @@ CREATE TABLE "app"."sales" (
 	"offer_id" uuid,
 	"show_id" uuid,
 	"sold_at" timestamp with time zone NOT NULL,
-	"undone_at" timestamp with time zone,
 	"price_cents" integer NOT NULL,
 	"currency" text DEFAULT 'USD' NOT NULL,
+	CONSTRAINT "sales_item_id_unique" UNIQUE("item_id"),
 	CONSTRAINT "sales_price_check" CHECK ("app"."sales"."price_cents" >= 0),
 	CONSTRAINT "sales_currency_check" CHECK ("app"."sales"."currency" = 'USD'),
 	CONSTRAINT "sales_buyer_check" CHECK (("app"."sales"."buyer_id" is null) = ("app"."sales"."offer_id" is null))
@@ -163,9 +163,7 @@ CREATE UNIQUE INDEX "reservations_one_active" ON "app"."reservations" USING btre
 CREATE INDEX "reservations_item_id_index" ON "app"."reservations" USING btree ("item_id");--> statement-breakpoint
 CREATE INDEX "reservations_buyer_id_index" ON "app"."reservations" USING btree ("buyer_id");--> statement-breakpoint
 CREATE INDEX "reservations_due_index" ON "app"."reservations" USING btree ("expires_at") WHERE "app"."reservations"."released_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "sales_one_per_item" ON "app"."sales" USING btree ("item_id") WHERE "app"."sales"."undone_at" is null;--> statement-breakpoint
 CREATE INDEX "sales_seller_id_sold_at_index" ON "app"."sales" USING btree ("seller_id","sold_at","id");--> statement-breakpoint
 CREATE INDEX "sales_buyer_id_sold_at_index" ON "app"."sales" USING btree ("buyer_id","sold_at","id") WHERE "app"."sales"."buyer_id" is not null;--> statement-breakpoint
-CREATE INDEX "sales_item_id_index" ON "app"."sales" USING btree ("item_id");--> statement-breakpoint
 CREATE INDEX "threads_buyer_index" ON "app"."threads" USING btree ("buyer_id","last_message_at","id") WHERE "app"."threads"."message_count" > 0;--> statement-breakpoint
 CREATE INDEX "threads_seller_index" ON "app"."threads" USING btree ("seller_id","last_message_at","id") WHERE "app"."threads"."message_count" > 0;

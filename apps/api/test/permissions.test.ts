@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { businessConfig } from '@app/config';
-import { blocks, expenses, items, messages, sales, shows, threads, users } from '@app/db';
+import { blocks, expenses, items, messages, shows, threads, users } from '@app/db';
 import { createSupabaseAuth } from '@app/providers';
 import { eq, sql } from 'drizzle-orm';
 import { fastify } from 'fastify';
@@ -254,14 +254,6 @@ const OFFER_ROUTES: Record<string, Route> = {
 
 // Sales, profit and expenses.
 const A_CLIENT_ID = '5b0c6a5e-6f0e-4a52-9d6c-0d5c1f1f7a11';
-async function addSale({ sellerId, itemId }: Scene): Promise<Record<string, string>> {
-  const saleId = randomUUID();
-  await api.db
-    .insert(sales)
-    .values({ id: saleId, itemId, sellerId, priceCents: 500, soldAt: new Date() });
-  await api.db.update(items).set({ saleState: 'completed' }).where(eq(items.id, itemId));
-  return { saleId };
-}
 async function addExpense({ sellerId }: Scene): Promise<Record<string, string>> {
   const expenseId = randomUUID();
   const expense = { id: expenseId, sellerId, spentOn: '2026-03-07', amountCents: 500 };
@@ -274,7 +266,6 @@ const SALE_ROUTES: Record<string, Route> = {
     body: { clientId: A_CLIENT_ID, priceCents: 500, showId: null },
     expected: theseMembers(201),
   },
-  'POST /v1/sales/{saleId}/undo': { params: addSale, expected: theseMembers(200) },
   'GET /v1/sales': { query: '?as=buyer', expected: verified(200) },
   'GET /v1/seller/pnl': { expected: owners(200) },
   'GET /v1/seller/pnl/shows': { expected: owners(200) },

@@ -13,7 +13,7 @@ import {
 } from '@app/db';
 import { findWrongListings } from '@app/db/testing';
 import { photoKeys, SALE_STATES, VISIBILITIES } from '@app/domain';
-import { and, asc, eq, inArray, like } from 'drizzle-orm';
+import { asc, eq, inArray, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { loadAccount } from '../src/accounts.ts';
@@ -37,8 +37,6 @@ interface SaleBody {
   soldAt: string;
   show: { id: string; name: string } | null;
   offerId: string | null;
-  canBeUndoneUntil: string | null;
-  undoneAt: string | null;
   heldFor: { handle: string; displayName: string } | null;
 }
 const saleOf = (response: Response) => response.json<SaleBody>();
@@ -65,7 +63,6 @@ const sell = (who: Person, itemId: string, body: Record<string, unknown> = {}) =
     showId: null,
     ...body,
   });
-const undo = (who: Person, saleId: string) => api.call(who, 'POST', `/v1/sales/${saleId}/undo`);
 async function list(who: Person, query: string) {
   const response = await api.call(who, 'GET', `/v1/sales?${query}`);
   expect(response.statusCode).toBe(200);
@@ -138,8 +135,6 @@ describe('marking an item as sold', () => {
       soldAt: sale.soldAt,
       show: { id: showId, name: 'Dallas Card Show' },
       offerId: null,
-      canBeUndoneUntil: sale.canBeUndoneUntil,
-      undoneAt: null,
       heldFor: null,
     });
     expect(Date.parse(sale.soldAt)).toBeGreaterThanOrEqual(before);
@@ -179,27 +174,38 @@ describe('marking an item as sold', () => {
     });
   });
 
-  it.each(VISIBILITIES)('works for every visibility, and undo keeps it: %s', async (visibility) => {
+  it.each(VISIBILITIES)('works for every visibility, and keeps it: %s', async (visibility) => {
     const { staff, sellerId } = await addShop();
     const itemId = await api.addItem(sellerId, { visibility });
-    const { id } = saleOf(await sell(staff, itemId));
+    expect((await sell(staff, itemId)).statusCode).toBe(201);
     expect(await itemNow(itemId)).toEqual({ saleState: 'completed', visibility, version: 2 });
-    expect((await undo(staff, id)).json()).toMatchObject({
-      id,
-      item: { id: itemId, saleState: 'available', visibility, version: 3 },
-      isPlanFull: false,
-    });
-    expect(await itemNow(itemId)).toEqual({ saleState: 'available', visibility, version: 3 });
   });
 
-  it('refuses a second sale and names the one that counts', async () => {
+  it('refuses a second sale and names the first', async () => {
     const { owner, staff, sellerId } = await addShop();
     const itemId = await api.addItem(sellerId);
-    const mistake = saleOf(await sell(owner, itemId));
-    expect(errorOf(await sell(staff, itemId))).toEqual([...ALREADY_SOLD, mistake.id]);
-    await undo(owner, mistake.id);
     const { id } = saleOf(await sell(owner, itemId));
     expect(errorOf(await sell(staff, itemId))).toEqual([...ALREADY_SOLD, id]);
+  });
+
+  // The founder has decided that a booth sale cannot be taken back (Q35).
+  it('is final', async () => {
+    const { owner, sellerId } = await addShop();
+    const itemId = await api.addItem(sellerId, { visibility: 'live', priceCents: 5_000 });
+    const { id } = saleOf(await sell(owner, itemId, { priceCents: 700 }));
+    const now = { saleState: 'completed', visibility: 'live', version: 2 };
+    const change = { version: 2, priceCents: 100 };
+    const item = `/v1/items/${itemId}`;
+    const bulk = await api.call(owner, 'POST', '/v1/items/bulk', {
+      itemIds: [itemId],
+      visibility: 'private',
+    });
+    expect(bulk.json()).toMatchObject({ refused: [{ itemId, reason: 'not_available' }] });
+    expect(errorOf(await api.call(owner, 'PATCH', item, change))).toEqual([409, 'not_available']);
+    expect(errorOf(await api.call(owner, 'DELETE', item))).toEqual([409, 'not_available']);
+    expect((await api.call(owner, 'DELETE', `/v1/sales/${id}`)).statusCode).toBe(404);
+    expect(await itemNow(itemId)).toEqual(now);
+    expect(await salesNow(itemId)).toMatchObject([{ id, priceCents: 700 }]);
   });
 
   it('knows a scanned slab whose card nobody has named', async () => {
@@ -345,14 +351,6 @@ describe('an item that is on hold', () => {
     expect(saleOf(second).heldFor?.handle).toBe(holder.handle);
   });
 
-  it('names the holder only for the sale that ended the hold', async () => {
-    const { owner, holder, itemId } = await addHeld();
-    const mistake = saleOf(await sell(owner, itemId));
-    expect(mistake.heldFor?.handle).toBe(holder.handle);
-    await undo(owner, mistake.id);
-    expect(saleOf(await sell(owner, itemId)).heldFor).toBeNull();
-  });
-
   it('closes the open offers of everyone', async () => {
     const { owner, sellerId } = await addShop();
     const buyer = await api.addPerson();
@@ -393,10 +391,6 @@ describe('a sale that reaches us late', () => {
     const response = await sell(owner, itemId, { showId, soldAt });
     expect(response.statusCode).toBe(201);
     expect(saleOf(response)).toMatchObject({ soldAt, show: { id: showId } });
-    // The time to take it back begins now, or it would be over already.
-    const until = Date.parse(saleOf(response).canBeUndoneUntil ?? '');
-    expect(Math.abs(until - Date.now() - 7 * DAY)).toBeLessThan(60_000);
-    expect((await undo(owner, saleOf(response).id)).statusCode).toBe(200);
   });
 
   it('can have the zone of the phone in its time', async () => {
@@ -444,24 +438,18 @@ describe('a sale that reaches us late', () => {
     };
     expect(await again()).toEqual(first);
 
-    const { undoneAt } = (await undo(owner, first.id)).json<{ undoneAt: string }>();
     await api.db.delete(booths).where(eq(booths.id, boothId));
     await api.db.update(shows).set({ cancelledAt: new Date() }).where(eq(shows.id, showId));
-    expect(await again()).toEqual({ ...first, undoneAt });
+    expect(await again()).toEqual(first);
     expect(await again(itemId.toUpperCase(), body.clientId.toUpperCase())).toMatchObject({
       id: first.id,
     });
     expect(await itemNow(itemId)).toEqual({
-      saleState: 'available',
+      saleState: 'completed',
       visibility: 'live',
-      version: 3,
+      version: 2,
     });
-
-    // Sold again with a new id, and the old message still means the old sale.
-    const second = saleOf(await sell(owner, itemId, { priceCents: 700 }));
-    expect(await again()).toEqual({ ...first, undoneAt });
-    const active = (await salesNow(itemId)).filter((sale) => sale.undoneAt === null);
-    expect(active.map((sale) => [sale.id, sale.priceCents])).toEqual([[second.id, 700]]);
+    expect(await salesNow(itemId)).toHaveLength(1);
   });
 
   it('with the id of another item is another sale', async () => {
@@ -507,155 +495,6 @@ describe('the show of a sale', () => {
   });
 });
 
-describe('taking back a sale', () => {
-  const age = (saleId: string, minutes: number) =>
-    api.db
-      .update(sales)
-      .set({ createdAt: new Date(Date.now() - minutes * 60_000) })
-      .where(eq(sales.id, saleId));
-  const window = businessConfig.windows.undoBoothSaleMinutes;
-
-  it('is possible for a week, by staff too, and is written down', async () => {
-    const { owner, staff, sellerId } = await addShop();
-    const itemId = await api.addItem(sellerId, { visibility: 'live' });
-    const { id } = saleOf(await sell(owner, itemId));
-    await age(id, window - 1);
-    const response = await undo(staff, id);
-    expect(response.statusCode).toBe(200);
-    expect(response.headers['cache-control']).toBe('no-store');
-    expect((await auditOf(itemId)).at(-1)).toEqual({
-      actorId: staff.id,
-      action: 'item.sale_undone',
-      before: { saleState: 'completed', visibility: 'live', saleId: id },
-      after: { saleState: 'available', visibility: 'live' },
-    });
-    expect(await list(owner, 'as=seller')).toEqual({ sales: [], next: null });
-  });
-
-  it('is refused after that', async () => {
-    const { owner, sellerId } = await addShop();
-    const itemId = await api.addItem(sellerId);
-    const { id } = saleOf(await sell(owner, itemId));
-    await age(id, window + 1);
-    expect(errorOf(await undo(owner, id))).toEqual([409, 'too_late']);
-    expect(await itemNow(itemId)).toMatchObject({ saleState: 'completed', version: 2 });
-  });
-
-  it('is possible for a booth sale and in no other state', async () => {
-    const { owner, sellerId } = await addShop();
-    for (const saleState of SALE_STATES.filter((state) => state !== 'completed')) {
-      const itemId = await api.addItem(sellerId);
-      const { id } = saleOf(await sell(owner, itemId));
-      await api.db.update(items).set({ saleState }).where(eq(items.id, itemId));
-      expect(errorOf(await undo(owner, id))).toEqual([409, 'not_at_booth']);
-      expect(await itemNow(itemId)).toMatchObject({ saleState, version: 2 });
-    }
-  });
-
-  it('changes nothing the second time, also much later and when it was sold again', async () => {
-    const { owner, sellerId } = await addShop();
-    const itemId = await api.addItem(sellerId);
-    const { id } = saleOf(await sell(owner, itemId));
-    const first = (await undo(owner, id)).json<{ undoneAt: string }>();
-    expect((await undo(owner, id)).json()).toEqual(first);
-    await sell(owner, itemId);
-    await age(id, window + 1);
-    const again = await undo(owner, id);
-    expect(again.statusCode).toBe(200);
-    expect(again.json()).toMatchObject({
-      undoneAt: first.undoneAt,
-      item: { saleState: 'completed', version: 4 },
-    });
-    expect((await auditOf(itemId)).map((entry) => entry.action)).toEqual([
-      'item.sold',
-      'item.sale_undone',
-      'item.sold',
-    ]);
-  });
-
-  it('brings back neither the hold nor the offers', async () => {
-    const { owner, sellerId } = await addShop();
-    const buyer = await api.addPerson();
-    const itemId = await api.addItem(sellerId, { visibility: 'live', priceCents: 5_000 });
-    const offerId = await offerOf(await api.holdItem(itemId, { buyerId: buyer.id }));
-    const { id } = saleOf(await sell(owner, itemId, { offerId }));
-    expect((await list(buyer, 'as=buyer')).sales).toHaveLength(1);
-    await undo(owner, id);
-    expect(await list(buyer, 'as=buyer')).toEqual({ sales: [], next: null });
-    expect(await lookAtOffer(buyer, offerId)).toMatchObject({ hold: { isActive: false } });
-    expect(await itemNow(itemId)).toMatchObject({ saleState: 'available' });
-  });
-
-  it('is only for the people of this seller', async () => {
-    const [{ owner, sellerId }, other] = [await addShop(), await addShop()];
-    const buyer = await api.addPerson();
-    await api.addSeller(buyer);
-    const itemId = await api.addItem(sellerId);
-    const offerId = await api.addOffer(itemId, { buyerId: buyer.id, status: 'accepted' });
-    const { id } = saleOf(await sell(owner, itemId, { offerId }));
-    for (const who of [other.owner, buyer]) {
-      expect(errorOf(await undo(who, id))).toEqual(NOT_FOUND);
-    }
-    expect(errorOf(await undo(owner, randomUUID()))).toEqual(NOT_FOUND);
-    expect(await itemNow(itemId)).toMatchObject({ saleState: 'completed' });
-  });
-
-  const limit = businessConfig.plans.free.publishedItemLimit ?? 0;
-  async function addMany(
-    sellerId: string,
-    count: number,
-    values: Partial<typeof items.$inferInsert>,
-  ): Promise<void> {
-    const item = { sellerId, cardId: await api.addCard(), ships: false, ...values };
-    await api.db.insert(items).values(Array.from({ length: count }, () => item));
-  }
-
-  it('makes the item private when the plan is full meanwhile, and says so', async () => {
-    const { owner, sellerId } = await addShop('free');
-    await addMany(sellerId, limit - 1, { visibility: 'live' });
-    const [published, hidden] = [
-      await api.addItem(sellerId, { visibility: 'next_show' }),
-      await api.addItem(sellerId),
-    ];
-    const [sale, hiddenSale] = [
-      saleOf(await sell(owner, published)),
-      saleOf(await sell(owner, hidden)),
-    ];
-    await addMany(sellerId, 1, { visibility: 'live' });
-    expect((await undo(owner, sale.id)).json()).toMatchObject({
-      isPlanFull: true,
-      item: { visibility: 'private', saleState: 'available', version: 3 },
-    });
-    expect((await auditOf(published)).at(-1)).toMatchObject({
-      before: { visibility: 'next_show' },
-      after: { visibility: 'private' },
-    });
-    // One that was private before takes no place, so the plan has nothing to say.
-    expect((await undo(owner, hiddenSale.id)).json()).toMatchObject({
-      isPlanFull: false,
-      item: { visibility: 'private' },
-    });
-    expect(
-      await api.db.$count(items, and(eq(items.sellerId, sellerId), eq(items.visibility, 'live'))),
-    ).toBe(limit);
-  });
-
-  it.each([
-    ['sold', { visibility: 'live', saleState: 'completed' }],
-    ['private', { visibility: 'private' }],
-  ] as const)('keeps the last place, which a %s item does not take', async (_name, values) => {
-    const { owner, sellerId } = await addShop('free');
-    await addMany(sellerId, limit - 1, { visibility: 'live' });
-    await addMany(sellerId, 1, values); // takes no place
-    const itemId = await api.addItem(sellerId, { visibility: 'live' });
-    const { id } = saleOf(await sell(owner, itemId));
-    expect((await undo(owner, id)).json()).toMatchObject({
-      isPlanFull: false,
-      item: { visibility: 'live', saleState: 'available' },
-    });
-  });
-});
-
 describe('the list of sales', () => {
   it('shows each side the other one', async () => {
     const { owner, staff, sellerId } = await addShop();
@@ -678,7 +517,6 @@ describe('the list of sales', () => {
         ...shared,
         you: 'buyer',
         other: { handle: owner.handle, displayName: 'The Shop' },
-        canBeUndoneUntil: null,
       },
     ]);
     for (const who of [owner, staff]) {
@@ -686,7 +524,6 @@ describe('the list of sales', () => {
       expect(sold.sales).toMatchObject([
         { ...shared, you: 'seller', other: { handle: buyer.handle, displayName: 'The Buyer' } },
       ]);
-      expect(sold.sales[0]?.canBeUndoneUntil).not.toBeNull();
       expect(JSON.stringify(sold)).not.toMatch(/77777|cost|profit/i);
     }
     const seen = JSON.stringify(bought);
@@ -770,7 +607,7 @@ describe('the list of sales', () => {
   });
 });
 
-it('hides an item from everyone while it is sold, and shows it again when that was a mistake', async () => {
+it('hides an item from everyone once it is sold', async () => {
   const { owner, sellerId } = await addShop();
   const cardId = await api.addCard({ player: 'Quentin Findme' });
   const itemId = await api.addItem(sellerId, { cardId, visibility: 'live', priceCents: 5_000 });
@@ -789,39 +626,9 @@ it('hides an item from everyone while it is sold, and shows it again when that w
   };
   const everywhere = Array.from({ length: 6 }, () => true);
   expect(await seen()).toEqual(everywhere);
-  const { id } = saleOf(await sell(owner, itemId));
+  await sell(owner, itemId);
   expect(await seen()).toEqual(everywhere.map(() => false));
   expect(await findWrongListings(api.database)).toEqual([]);
-  await undo(owner, id);
-  expect(await seen()).toEqual(everywhere);
-  expect(await findWrongListings(api.database)).toEqual([]);
-});
-
-describe('deleting an item', () => {
-  const remove = (who: Person, itemId: string) => api.call(who, 'DELETE', `/v1/items/${itemId}`);
-
-  it('is possible when all its sales were taken back', async () => {
-    const { owner, sellerId } = await addShop();
-    const itemId = await api.addItem(sellerId);
-    const clientId = randomUUID();
-    for (const body of [{ clientId }, {}]) {
-      const { id } = saleOf(await sell(owner, itemId, body));
-      expect(errorOf(await remove(owner, itemId))).toEqual([409, 'not_available']);
-      await undo(owner, id);
-    }
-    expect((await remove(owner, itemId)).statusCode).toBe(204);
-    expect(await salesNow(itemId)).toEqual([]);
-    expect(errorOf(await sell(owner, itemId, { clientId }))).toEqual(NOT_FOUND);
-  });
-
-  it('is not possible when someone has made an offer for it', async () => {
-    const { owner, sellerId } = await addShop();
-    const itemId = await api.addItem(sellerId);
-    const offerId = await api.addOffer(itemId, { status: 'accepted' });
-    await undo(owner, saleOf(await sell(owner, itemId, { offerId })).id);
-    expect(errorOf(await remove(owner, itemId))).toEqual([409, 'has_offers']);
-    expect(await salesNow(itemId)).toHaveLength(1);
-  });
 });
 
 it('never writes a name into the audit log', async () => {

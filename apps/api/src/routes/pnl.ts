@@ -81,7 +81,7 @@ export const pnlRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { po
         summary: 'Show profit and loss',
         description:
           'Of all time, or of some days or one show. A sale belongs to the day when it happened, and an ' +
-          'expense to the day that was typed in. Sales that were taken back do not count.',
+          'expense to the day that was typed in.',
         tags,
         querystring: z.strictObject({ ...period, showId }),
         response: {

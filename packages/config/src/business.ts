@@ -44,8 +44,6 @@ export const businessConfigSchema = z.strictObject({
     /** Time after delivery to report a problem. The payout waits for it. */
     inspectionMinutes: minutes,
     staffInviteMinutes: minutes,
-    /** How long a booth sale can be taken back, from when it reached us. */
-    undoBoothSaleMinutes: minutes,
   }),
   /** How many open offers one buyer can have, on all items together. */
   openOffersPerBuyer: z.int().positive(),
@@ -121,7 +119,6 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     bidMinutes: 48 * HOUR, // DEAL-7
     inspectionMinutes: 48 * HOUR, // PAY-2, TRUST-3
     staffInviteMinutes: 7 * 24 * HOUR,
-    undoBoothSaleMinutes: 7 * 24 * HOUR,
   },
   openOffersPerBuyer: 25,
   boothSaleMostDaysAgo: 400,

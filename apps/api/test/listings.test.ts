@@ -110,7 +110,7 @@ const COLUMNS: Record<string, string> = {
   reservations:
     'item_id | id created_at updated_at buyer_id offer_id expires_at released_at release_reason',
   sales:
-    'show_id | id created_at updated_at item_id seller_id buyer_id offer_id sold_at undone_at price_cents currency',
+    'show_id | id created_at updated_at item_id seller_id buyer_id offer_id sold_at price_cents currency',
   expenses: 'show_id | id created_at updated_at seller_id spent_on amount_cents currency note',
   threads:
     'item_id | id created_at updated_at seller_id buyer_id about message_count last_message_at',

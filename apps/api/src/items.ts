@@ -11,7 +11,6 @@ import {
   lockItem,
   lockItems,
   offers,
-  sales,
   saleStateNow,
   sealedProducts,
   sellerAccounts,
@@ -131,7 +130,7 @@ export async function lockSeller(tx: Transaction, sellerId: string): Promise<Sel
 }
 
 /** The caller holds the seller, so nobody else publishes meanwhile. */
-export async function countPublicationsLeft(tx: Transaction, seller: Seller): Promise<number> {
+async function countPublicationsLeft(tx: Transaction, seller: Seller): Promise<number> {
   const limit = businessConfig.plans[seller.plan].publishedItemLimit;
   if (limit === null) return publicationsLeft(null, 0);
   const published = await tx.$count(
@@ -396,8 +395,6 @@ export async function deleteItem(
   if (item.saleState !== 'available') throw denied('not_available');
   // The buyer must still find what they offered, and what was said about it.
   if ((await tx.$count(offers, eq(offers.itemId, itemId))) > 0) throw denied('has_offers');
-  // The item is not sold, so these were all mistakes that someone took back.
-  await tx.delete(sales).where(eq(sales.itemId, itemId));
   await removePhotoFiles(tx, jobs, itemId);
   await tx.delete(items).where(eq(items.id, itemId));
   const { sellerId, cardId, sealedProductId, grader, certNumber, visibility } = item;
