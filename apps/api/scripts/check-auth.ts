@@ -8,6 +8,7 @@ import { businessConfig, loadConfig } from '@app/config';
 import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
 import {
+  createNoPayments,
   createStubPayoutProvider,
   createSupabaseAuth,
   createSupabaseStorage,
@@ -81,6 +82,7 @@ const app = await buildApp({
   pool,
   auth,
   payouts: createStubPayoutProvider(),
+  payments: createNoPayments(),
   storage: createSupabaseStorage({ ...config.storage, maxBytes: 0 }), // not used here
   jobs: createJobSender(config.database, () => {}),
 });

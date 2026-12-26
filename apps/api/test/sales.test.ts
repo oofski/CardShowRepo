@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { loadAccount } from '../src/accounts.ts';
 import { loadOffers } from '../src/deal-views.ts';
 import { loadTitle } from '../src/deals.ts';
-import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
+import { AT_BOOTH, DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -569,6 +569,7 @@ describe('the list of sales', () => {
       .returning({ id: items.id });
     const added = rows.map(({ id: itemId }, index) => ({
       id: randomUUID(),
+      ...AT_BOOTH,
       itemId,
       sellerId,
       soldBy: owner.id,

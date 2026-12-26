@@ -8,6 +8,7 @@
     "@app/db": "0.0.0",
     "@app/domain": "0.0.0",
     "@app/observability": "0.0.0",
+    "@app/payments": "0.0.0",
     "@app/providers": "0.0.0",
     "@fastify/swagger": "9.10.0",
     "@fastify/swagger-ui": "6.1.5",

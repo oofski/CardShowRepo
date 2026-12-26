@@ -8,6 +8,7 @@ export {
 } from './auth.ts';
 export { InvalidSignatureError, ProviderRefusedError, ProviderUnavailableError } from './errors.ts';
 export type { CertAnswer, CertRecord, GraderProvider } from './graders.ts';
+export { createNoPayments } from './no-payments.ts';
 export type {
   Chargeback,
   Checkout,

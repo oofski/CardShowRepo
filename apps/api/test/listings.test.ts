@@ -6,23 +6,32 @@ import {
   blocks,
   booths,
   certLookups,
+  chargebacks,
+  disputeEvidence,
+  disputes,
   expenses,
   graderCalls,
   itemImports,
   items,
   messages,
+  moneyMoves,
+  ratings,
   reports,
   sales,
   sealedProducts,
+  sellerAccounts,
+  shipments,
   type shows,
+  subscriptions,
   threads,
   users,
+  webhookEvents,
 } from '@app/db';
 import { photoKeys, type SaleState, type Visibility } from '@app/domain';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
-import { DAY, startTestApi, type TestApi } from './test-api.ts';
+import { AT_BOOTH, DAY, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -82,9 +91,9 @@ const suspend = (handle: string) =>
 /** The words after the first | are not public in a listing. Every column of every table stands here. */
 const COLUMNS: Record<string, string> = {
   users:
-    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed',
+    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed provider_customer_id',
   seller_accounts:
-    '| id created_at updated_at owner_user_id plan provider_account_id payouts_enabled',
+    '| id created_at updated_at owner_user_id plan granted_plan provider_account_id payouts_enabled payouts_need billing_customer_id provider_version provider_checked_at',
   seller_members: '| id created_at updated_at seller_id user_id role',
   seller_invites: '| id created_at updated_at seller_id email expires_at accepted_at revoked_at',
   cards:
@@ -106,11 +115,28 @@ const COLUMNS: Record<string, string> = {
   booths: 'id show_id table_number status | created_at updated_at seller_id show_agrees',
   // Whether an item is held shows, and nothing else of a deal. The ids are those of public items and shows.
   offers:
-    'item_id | id created_at updated_at seller_id buyer_id seller_user_id made_by parent_offer_id item_title channel amount_cents currency shipping_paid_by shipping_cents status expired_because expires_at',
+    'item_id | id created_at updated_at seller_id buyer_id seller_user_id payment_method_ref made_by parent_offer_id item_title channel amount_cents currency shipping_paid_by shipping_cents status expired_because expires_at',
   reservations:
     'item_id | id created_at updated_at buyer_id offer_id expires_at released_at release_reason',
   sales:
-    'show_id | id created_at updated_at item_id seller_id sold_by buyer_id offer_id sold_at price_cents currency',
+    'item_id show_id | id created_at updated_at seller_id sold_by buyer_id offer_id channel state payment_state payment_problem due_at sold_at completed_at ended_because price_cents currency shipping_paid_by shipping_cents processing_cents app_fee_cents charged_cents seller_cents ship_to_id',
+  addresses:
+    '| id created_at updated_at user_id name line1 line2 city region postal_code country replaced_at',
+  money_moves:
+    '| id created_at updated_at sale_id kind amount_cents currency status payment_method_ref provider_ref attempt problem',
+  chargebacks:
+    '| id created_at updated_at sale_id provider_ref status is_refundable amount_cents currency reason respond_by',
+  shipments:
+    '| id created_at updated_at sale_id direction carrier tracking_number signature_required shipped_at delivered_at delivered_by replaced_at',
+  disputes:
+    '| id created_at updated_at sale_id reason note status answer answer_note return_to_id decision decided_by decision_note closed_at',
+  dispute_evidence: '| id created_at updated_at sale_id user_id side status problem',
+  // This one is not visible yet.
+  ratings:
+    '| id created_at updated_at sale_id side rater_id ratee_id stars comment visible_at removed_at',
+  subscriptions:
+    '| id created_at updated_at seller_id plan price_cents currency state checkout_expires_at provider_checkout_id provider_subscription_id period_ends_at ends_at past_due_since',
+  webhook_events: '| id created_at updated_at provider event_id type about object_ref processed_at',
   expenses: 'show_id | id created_at updated_at seller_id spent_on amount_cents currency note',
   threads:
     'item_id | id created_at updated_at seller_id buyer_id about message_count last_message_at',
@@ -221,9 +247,115 @@ describe('what a listing never tells', () => {
     const terms = { itemTitle: 'hidden title', amountCents: 87_654_321, expiresAt: at(2092) };
     const offerId = await api.addOffer(live, { ...offer, ...terms });
     const sale = { itemId: soldId, sellerId, soldBy: staff.id, buyerId: buyer.id, offerId, showId };
+    await api.db.insert(sales).values({
+      ...AT_BOOTH,
+      ...sale,
+      id: randomUUID(),
+      soldAt: at(1998),
+      completedAt: at(1989),
+      priceCents: 87_654_321,
+    });
+    const secrets = { name: 'hidden name', line1: 'hidden street', line2: 'hidden door' };
+    const place = { ...secrets, city: 'hidden city', region: 'hidden region', postalCode: '98765' };
+    const shipToId = await api.addAddress(buyer.id, { ...place, replacedAt: at(1988) });
+    const onlineId = await add({ visibility: 'live' });
+    const { saleId } = await api.addOnlineSale(onlineId, {
+      state: 'reserved',
+      paymentState: 'failed',
+      paymentProblem: 'confirm',
+      buyerId: buyer.id,
+      dueAt: at(2091),
+      priceCents: 876_543_210,
+      shippingPaidBy: 'buyer',
+      shippingCents: 87_654_321,
+      processingCents: 76_543_210,
+      appFeeCents: 65_432_100,
+      shipToId,
+    });
+    const money = { amountCents: 54_321_098, currency: 'USD' as const };
     await api.db
-      .insert(sales)
-      .values({ ...sale, id: randomUUID(), soldAt: at(1998), priceCents: 87_654_321 });
+      .insert(moneyMoves)
+      .values({ saleId, kind: 'refund', ...money, attempt: 76_543, problem: 'hidden_problem' });
+    await api.db.insert(chargebacks).values({
+      saleId,
+      providerRef: 'hidden_chargeback',
+      status: 'open',
+      isRefundable: true,
+      ...money,
+      reason: 'hidden_reason',
+      respondBy: at(2090),
+    });
+    await api.db.insert(shipments).values({
+      saleId,
+      direction: 'to_buyer',
+      carrier: 'ups',
+      trackingNumber: 'HIDDEN1Z999',
+      signatureRequired: true,
+      shippedAt: at(1987),
+      deliveredAt: at(1986),
+      deliveredBy: 'deadline',
+      replacedAt: at(1985),
+    });
+    await api.db.insert(disputes).values({
+      saleId,
+      reason: 'wrong_item',
+      note: 'hidden note of the buyer',
+      status: 'closed',
+      answer: 'contest',
+      answerNote: 'hidden note of the seller',
+      returnToId: shipToId,
+      decision: 'not_returned',
+      decidedBy: owner.id,
+      decisionNote: 'hidden note of an admin',
+      closedAt: at(1984),
+    });
+    await api.db
+      .insert(disputeEvidence)
+      .values({ saleId, userId: buyer.id, side: 'buyer', problem: 'hidden problem' });
+    await api.db.insert(ratings).values({
+      saleId,
+      side: 'buyer',
+      raterId: buyer.id,
+      rateeId: owner.id,
+      stars: 4,
+      comment: 'hidden comment', // it is not visible yet
+      visibleAt: at(2089),
+      removedAt: at(1983),
+    });
+    await api.db.insert(subscriptions).values({
+      sellerId,
+      plan: 'team',
+      priceCents: 43_210_987,
+      state: 'past_due',
+      checkoutExpiresAt: at(2088),
+      providerCheckoutId: 'hidden_checkout',
+      providerSubscriptionId: 'hidden_subscription',
+      periodEndsAt: at(2087),
+      endsAt: at(2086),
+      pastDueSince: at(1982),
+    });
+    await api.db.insert(webhookEvents).values({
+      provider: 'stripe',
+      eventId: 'hidden_event',
+      type: 'hidden.type',
+      about: 'payment',
+      objectRef: 'hidden_object',
+      processedAt: at(1981),
+    });
+    await api.db
+      .update(users)
+      .set({ providerCustomerId: 'hidden_customer' })
+      .where(eq(users.id, owner.id));
+    await api.db
+      .update(sellerAccounts)
+      .set({
+        grantedPlan: 'corporate',
+        payoutsNeed: 'support',
+        billingCustomerId: 'hidden_billing',
+        providerVersion: 87_654_322,
+        providerCheckedAt: at(1980),
+      })
+      .where(eq(sellerAccounts.id, sellerId));
     const expense = { spentOn: '1995-06-08', amountCents: 87_654_321, note: 'hidden expense' };
     await api.db.insert(expenses).values({ sellerId, showId, ...expense });
     const [thread] = await api.db

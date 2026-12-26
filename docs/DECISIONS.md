@@ -48,21 +48,37 @@ Q1, Q2 and Q35 are answered: see D8, D9 and D25.
 | Q38 | May people make offers for teasers? | No, only write messages |
 | Q42 | The buyer whose offer was accepted never comes. Should the offers that closed because of it come back? | No. The seller sees them and can write to these people |
 | Q43 | The prototype has a third role, Manager, and lets staff sell at the asking price only | Two roles. Staff can accept offers and sell at any price. The owner sees on each offer and each sale who did it. Who ended a hold or blocked someone is only in the audit log |
-| Q39 | Profit and loss is part of the $30 plan in PRD section 6, and SELL-1 gives it to every seller | Every owner sees it until plans can be bought (M5) |
+| Q39 | Profit and loss is part of the $30 plan in PRD section 6, and profit by show of the $100 plan. SELL-1 gives both to every seller | As in the plan table since plans can be bought (M5). What a seller typed in, and their sales, stay open in every plan |
 | Q44 | May people send phone numbers and links in messages? | Yes. Decide again before online payments start, because a sale outside the app has no fee and no protection |
 | Q45 | Who reads reports, how fast, and how long do we keep messages and reports? | Someone with access to the database, until the admin page in M6. Nothing is deleted. A lawyer has to name a period (with Q12) |
 | Q46 | Do sellers need one price for several cards, and trades (a card plus cash)? Both are common at shows, and the PRD names neither | Neither. Each card is sold with its own price, also $0. Ask the pilot sellers |
 
-### Needed before M5 (payments)
+### Needed before M5 is merged
+
+AGENTS.md section 6 says that no other steps are allowed than those that it lists. A payment needs a few more. They are built, and **the founder has to agree before M5 is merged**.
 
 | # | Question | Until answered |
 | --- | --- | --- |
-| Q8 | How long does a buyer get to fix a failed payment? AGENTS.md says "a short window". Online offers last 48 hours, so the buyer may be asleep when one is accepted | Not set. We suggest 24 hours |
-| Q47 | An online buyer is being charged while the seller sells the same card at the table. Who gets it? | The cash sale stands, and the online buyer gets everything back. AGENTS.md section 6 needs a step from sold to refunded before shipping |
+| Q48 | An item that was paid online but not sent: may it go back from `sold` to `available`, with all the money for the buyer? This happens when the seller cancels, or does not send it in time | Yes. Without it the money of the buyer would be stuck |
+| Q47 | The seller sells a card at the table that is already paid online. Who gets it? | The cash sale stands, and the online buyer gets everything back (`sold` to `completed`). The app has to ask first, because a booth sale is final |
+| Q49 | A bank can take money back months later. May a sale go from `sold`, `shipped`, `delivered` or `completed` to `refunded` then? | Yes, only when a bank or a person at Stripe did it |
+| Q50 | A failed payment is an end in AGENTS.md. May the buyer try again for a while? | Yes, for 24 hours (Q8). Two more words for the money: `cancelling` and `refund_pending`, while we wait for Stripe |
+| Q51 | TRUST-3 names damaged, fake and wrong cards. May a buyer also say that a parcel never came? | Yes, from day 7. Otherwise the seller would be paid for a parcel that never came. It is not a return, so TRUST-3 stays as decided |
+
+### Needed before real money (after M5)
+
+| # | Question | Until answered |
+| --- | --- | --- |
+| Q8 | The times that nobody has decided: 24 hours to fix a payment, 5 days to send a card, 14 days until it counts as delivered, 3 days to answer a dispute, 7 days to send a card back | These numbers. All are in `packages/config/src/business.ts` |
+| Q52 | A paid sale is cancelled or never sent. Stripe keeps its fee: $145.30 on a $5,000 card. Who pays it? | We do, each time and without a limit. The reason is stored. Decide between: the seller pays it, a limit, or taking the money only when the card is sent |
 | Q9 | The fee table covers card processing only. When the app sets its own prices, Stripe Connect also [charges the app](https://stripe.com/connect/pricing) $2 a month per active seller and 0.25% + 25¢ per payout. On a $10 sale by a free seller the app keeps nothing after processing, so it would lose about 27¢ plus the $2. Is that acceptable, is there a minimum price, or does the seller pay it? Confirm the rates with Stripe first | Fees as written in the PRD |
 | Q10 | Fee rounding, and whether the 4% should apply to shipping (AGENTS.md section 7 asks for a human check). Without a limit a seller could ask $1 for a card and $99 for shipping | As in AGENTS.md: rounded to the cent, 4% on the item price only |
 | Q11 | PAY-3 asks for a signature on "high-value cards". From what price? | Not set |
 | Q12 | Sales tax and payment liability: who advises us? (PRD section 10) | Stripe test mode only |
+| Q53 | A buyer gets the money back from their bank after the seller was paid. Who carries the loss, and who answers the bank? | We try to take it back from the seller for 30 days, and then it is our loss: $5,015 on a $5,000 card. A person answers in the Stripe Dashboard within 7 to 21 days. The terms with sellers have to allow it |
+| Q54 | Who pays the postage when a card goes back, and does a fake go back to the seller? | The buyer pays it. The seller or an admin decides in each case. A lawyer should look at it, because a fake that goes back can be sold again |
+| Q55 | How long do we keep addresses, tracking numbers and photos of disputes? | They are hidden once the sale is over, and not deleted. Banks take disputes for about 120 days |
+| Q56 | Should Stripe pay sellers each day or each week? Every payout costs us 25 cents and 0.25% | Weekly, set in the Stripe Dashboard |
 | Q19 | A seller with staff goes back to a plan without staff logins. Do the staff lose access, and when? | They stay. New staff cannot be invited or join |
 
 ### Needed before M6 (market view)
@@ -109,6 +125,12 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M4 | An expense has no date | `spent_on` on `expenses` |
 | M4 | `thread_type` "item" would put all buyers of a card into one conversation (D26) | `threads`, in place of `thread_type` on `messages` |
 | M5 | An accepted online offer is charged like a bid, but only `bids` stores a payment method | `offers.payment_method_ref` |
+| M5 | A sale waits for many things before it is over, and its money can still be on the way (D28) | `state`, `due_at`, `ended_because` and `payment_problem` on `sales` |
+| M5 | Money moves up to four times for one sale, and an answer of Stripe can get lost (D27) | `money_moves` |
+| M5 | A bank can take the money back, whatever we decided | `chargebacks` |
+| M5 | A parcel needs an address, and it changes when someone moves | `addresses`, whose rows never change, and `ship_to_id` on `sales` |
+| M5 | A card can come back, and a tracking number can be wrong | `direction` and `replaced_at` on `shipments` |
+| M5 | The plan of a seller follows from what they pay, or from an admin (D30) | `subscriptions`, `granted_plan` and `billing_customer_id` |
 | M6 | DEAL-3 lets buyers appear anonymous in the sales feed, but only `bids` stores that choice | `is_anonymous` on `offers` and `sales` |
 
 ## Decisions
@@ -335,3 +357,40 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - Making an offer and blocking wait for each other (`lockPair`). Without it an open offer was left in 296 of 300 tries.
 - A report keeps what everyone saw of the item, because the seller can change it. It has no automatic effect. Until M6 someone reads reports in the database, see the RUNBOOK.
 - Text is stored as typed, as plain text. No body and no note is ever in a log, an error, a job or `audit_log`.
+
+### D27. How the app talks to Stripe (2026-12-26)
+
+- **The buyer pays us, we hold the money, and the seller gets their share after delivery and 48 hours** (AGENTS.md section 8). At Stripe this is called "separate charges and transfers". It means that Stripe's fees, refunds and lost chargebacks are taken from us.
+- Everything goes through one interface, `PaymentProvider` in `packages/providers`. Tests use a stand-in in memory that loses answers, repeats and refuses as Stripe does. Nothing of Stripe is known anywhere else.
+- `packages/payments` is a new package, because the API and the worker need the same money logic.
+- **Nothing calls Stripe inside a transaction.** A transaction writes down what has to happen and sends a job. The job looks at Stripe first, and then does what the state of the sale still wants. So it can run at any time, twice at once, and after any lost answer.
+- A payment has two steps: it is made, which moves no money, and its id is saved. Then it is confirmed. So one that nobody wants any more can be stopped for good.
+- **"We do not know" is not "no".** After a lost answer the same key is used again, or Stripe is asked what is true. Only a clear no counts as one.
+- **A webhook only says "look again".** Late, repeated and swapped ones do no harm, and what no webhook told us is found by a job every ten minutes.
+- Only test keys are accepted, in every environment. Production does not start.
+
+### D28. The states of a sale and its money (2026-12-26)
+
+- A sale has one state for the deal and one for its money, and the database refuses every pair that makes no sense. **A sale can never be refunded and paid out at the same time.** The rules are `saleAfter()` in `packages/domain/src/sales.ts`.
+- `moveSale()` in `packages/db/src/sales.ts` is the only code that changes them, under the lock of the item. It also writes the item, the hold, what has to move at Stripe, the end of a dispute, the history and the job.
+- **No state waits without an end.** Each has a time (`due_at`) at which the clock ends it. The only exception waits for an admin, and raises an alarm every day.
+- Fees are worked out when the offer is accepted, with the plan of that moment, and never again.
+- Before shipping the seller still has the card, so it goes back to their inventory, private. After shipping a refunded item is closed for good.
+- The clock only ends a payment that has failed. One that was never tried, because the worker was down, is still tried.
+
+### D29. After the payment (2026-12-26)
+
+- **Only the buyer or the clock can say that a card has arrived.** A seller's word would start the 48 hours for a buyer who knows nothing of it. The tracking services of the carriers cost money or do not allow it (rule 9).
+- A dispute needs a note, and a photo unless the parcel never came. The seller can refund, take the card back, or contest. When they do not answer in 3 days, an admin decides. An admin never decides about a deal of their own.
+- When either side is suspended, the clock pays nobody: an admin decides.
+- An open case at the bank stops the payout and nothing else, but a card must not be sent any more.
+- **A block or a suspension never ends a deal**, and nobody needs a verification level to pay, dispute or follow a sale that they are in.
+- Ratings are possible for 14 days after an online sale, once for each side. They are shown when both have rated, or the time is over. Everyone sees the average and the comments of a seller, and never who wrote them.
+
+### D30. Plans and payouts (2026-12-26)
+
+- The plan of a seller follows from their subscription at Stripe, or from a plan that an admin gives them. The app never says what the plan is. It can only ask us to look again.
+- Stripe hosts the pages where a plan is bought and a card is changed. We only built cancelling, because Stripe's page does not let someone cancel who owes money.
+- A renewal that fails keeps the plan for 14 days. A cancelled plan runs to the end of the month that was paid.
+- **A smaller plan takes nothing away** (Q19): items stay published and staff stay, but nothing new can be published above the limit, and nobody new can join.
+- Level 2 follows from Stripe: we can pay the seller, and Stripe can pay their bank. When that ends, their items are not sold online any more, and all comes back by itself. A sale that is paid goes on, and the money waits.

@@ -20,6 +20,22 @@ export interface JobPayloads {
   'photos.clean': Record<string, never>;
   /** Writes down which offers and holds are over. */
   'deals.expire': Record<string, never>;
+  /** Asks the payment provider for what the state of a sale needs: a charge, a refund, a payout. */
+  'payments.step': { saleId: string };
+  /** Asks again for money that has not moved for a while. */
+  'payments.check': Record<string, never>;
+  /** Ends what a sale has waited for too long. */
+  'sales.advance': Record<string, never>;
+  /** Looks at what a webhook was about. */
+  'provider.event': { eventId: string };
+  /** Finds what no webhook has told us. */
+  'provider.check': Record<string, never>;
+  /** Copies the plan or the payouts of a seller from the payment provider. */
+  'sellers.sync': { sellerId: string; what: 'plan' | 'payouts' };
+  /** Makes the pictures of a photo for a dispute. */
+  'evidence.process': { evidenceId: string };
+  /** Works out the level of someone who has sold something. */
+  'users.level': { userId: string };
 }
 export type QueueName = keyof JobPayloads;
 
@@ -41,6 +57,27 @@ const queues: Record<QueueName, Omit<Queue, 'name' | 'partition'>> = {
   'photos.remove': { retryLimit: 100, retryDelay: 60, retryDelayMax: 3_600, retryBackoff: true },
   'photos.clean': { policy: 'exclusive', retryLimit: 0 },
   'deals.expire': { policy: 'exclusive', retryLimit: 0 },
+  // For hours, because an outage of the provider is not the fault of a buyer. payments.check finds the rest.
+  'payments.step': {
+    retryLimit: 20,
+    retryDelay: 5,
+    retryDelayMax: 600,
+    retryBackoff: true,
+    expireInSeconds: 120,
+  },
+  'payments.check': { policy: 'exclusive', retryLimit: 0 },
+  'sales.advance': { policy: 'exclusive', retryLimit: 0 },
+  'provider.event': { retryLimit: 20, retryDelay: 5, retryDelayMax: 3_600, retryBackoff: true },
+  'provider.check': { policy: 'exclusive', retryLimit: 0 },
+  'sellers.sync': { retryLimit: 10, retryDelay: 5, retryDelayMax: 3_600, retryBackoff: true },
+  'evidence.process': {
+    retryLimit: 8,
+    retryDelay: 5,
+    retryDelayMax: 60,
+    retryBackoff: true,
+    expireInSeconds: 120,
+  },
+  'users.level': { retryLimit: 10, retryDelay: 5, retryBackoff: true },
 };
 
 /** Creates or updates pg-boss's own tables and our queues. Part of the migration, so services never do it. */

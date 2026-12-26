@@ -16,7 +16,7 @@ import {
   writeAudit,
 } from '@app/db';
 import { type DealSide, saleStateAfter } from '@app/domain';
-import { and, eq, type SQL, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { loadThumbnails, type ViewDependencies } from './deal-views.ts';
@@ -75,7 +75,11 @@ export async function markSold(
     buyerId,
     offerId: offerId ?? null,
     showId,
+    channel: 'booth',
+    state: 'completed',
+    paymentState: 'none',
     soldAt,
+    completedAt: new Date(),
     priceCents,
   });
   await tx
@@ -142,6 +146,7 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
   const rows = await db
     .select({
       sale: sales,
+      soldAt: sql<Date>`${sales.soldAt}`.mapWith(sales.soldAt),
       buyer: { handle: buyers.handle, displayName: buyers.displayName },
       seller: { handle: owners.handle, displayName: owners.displayName },
       soldBy: { handle: staff.handle, displayName: staff.displayName },
@@ -155,7 +160,13 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
     .innerJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
     .innerJoin(staff, eq(staff.id, sales.soldBy))
     .leftJoin(shows, eq(shows.id, sales.showId))
-    .where(and(where, comesAfter(sales.soldAt, sales.id, after)))
+    .where(
+      and(
+        where,
+        isNotNull(sales.soldAt), // an online one has none before it is paid
+        comesAfter(sales.soldAt, sales.id, after),
+      ),
+    )
     .orderBy(sql`${sales.soldAt} desc`, sql`${sales.id} desc`)
     .limit(limit + 1);
   const page = cutPage(rows, limit, ({ sale, microseconds }) => ({ id: sale.id, microseconds }));
@@ -192,14 +203,14 @@ export async function viewSales(
     views,
     rows.map(({ sale }) => sale.itemId),
   );
-  return rows.map(({ sale, title, buyer, seller, soldBy, show }) => ({
+  return rows.map(({ sale, soldAt, title, buyer, seller, soldBy, show }) => ({
     id: sale.id,
     you,
     item: { id: sale.itemId, title, photo: photos.get(sale.itemId) ?? null },
     other: you === 'buyer' ? seller : buyer,
     priceCents: sale.priceCents,
     currency: sale.currency,
-    soldAt: sale.soldAt,
+    soldAt,
     show,
     offerId: sale.offerId,
     soldBy: you === 'seller' ? soldBy : null,

@@ -1963,7 +1963,8 @@
                           "cancelled_by_buyer",
                           "cancelled_by_seller",
                           "sold",
-                          "sold_to_other"
+                          "sold_to_other",
+                          "payment_failed"
                         ]
                       },
                       {
@@ -2242,7 +2243,8 @@
                           "cancelled_by_buyer",
                           "cancelled_by_seller",
                           "sold",
-                          "sold_to_other"
+                          "sold_to_other",
+                          "payment_failed"
                         ]
                       },
                       {
@@ -2932,6 +2934,332 @@
           "show",
           "offerId",
           "soldBy"
+        ],
+        "additionalProperties": false
+      },
+      "SaleDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "you": {
+            "type": "string",
+            "enum": [
+              "buyer",
+              "seller"
+            ],
+            "description": "Which side you are on"
+          },
+          "other": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSeller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = a buyer who paid at the table and whom the app does not know"
+          },
+          "item": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "title": {
+                "description": "null = a slab whose card nobody has named",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "photo": {
+                "description": "The front, small. The link works for an hour",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "photo"
+            ],
+            "additionalProperties": false
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "booth",
+              "online"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "reserved",
+              "sold",
+              "shipped",
+              "delivered",
+              "disputed",
+              "completed",
+              "refunded",
+              "cancelled"
+            ],
+            "description": "reserved: not paid yet. cancelled: it ended before anyone had paid"
+          },
+          "paymentState": {
+            "type": "string",
+            "enum": [
+              "none",
+              "processing",
+              "failed",
+              "cancelling",
+              "cancelled",
+              "paid",
+              "payout_pending",
+              "paid_out",
+              "refund_pending",
+              "refunded"
+            ],
+            "description": "failed: the buyer can pay in another way until dueAt. payout_pending: the seller gets the money as soon as the payment provider can pay them"
+          },
+          "paymentProblem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "declined",
+                  "confirm"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for the buyer. declined: try another card. confirm: the bank wants to ask you. Both with POST /sales/{id}/pay"
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the present state ends by itself"
+          },
+          "endedBecause": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "payment_failed",
+                  "cancelled_by_buyer",
+                  "cancelled_by_seller",
+                  "sold_at_booth",
+                  "not_shipped",
+                  "dispute",
+                  "money_went_back"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priceCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "shippingPaidBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "buyer",
+                  "seller"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null at a booth"
+          },
+          "shippingCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "What the buyer pays for shipping, on top of the price"
+          },
+          "chargedCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "What the buyer pays in all"
+          },
+          "fees": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SaleFees"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for the owner of the seller account"
+          },
+          "soldAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Online: when it was paid. null before"
+          },
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "show": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "soldBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSeller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who of the seller sold it. Always null for the buyer"
+          },
+          "offerId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threadId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The conversation about it"
+          }
+        },
+        "required": [
+          "id",
+          "you",
+          "other",
+          "item",
+          "channel",
+          "state",
+          "paymentState",
+          "paymentProblem",
+          "dueAt",
+          "endedBecause",
+          "priceCents",
+          "currency",
+          "shippingPaidBy",
+          "shippingCents",
+          "chargedCents",
+          "fees",
+          "soldAt",
+          "completedAt",
+          "show",
+          "soldBy",
+          "offerId",
+          "threadId"
+        ],
+        "additionalProperties": false
+      },
+      "SaleFees": {
+        "type": "object",
+        "properties": {
+          "processingCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "What the card payment costs"
+          },
+          "appFeeCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "sellerCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "What the seller gets"
+          }
+        },
+        "required": [
+          "processingCents",
+          "appFeeCents",
+          "sellerCents"
         ],
         "additionalProperties": false
       },
@@ -11345,6 +11673,103 @@
                     "next"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sales/{saleId}": {
+      "get": {
+        "summary": "Show a sale or purchase",
+        "tags": [
+          "Sales"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "saleId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleDetail"
                 }
               }
             }

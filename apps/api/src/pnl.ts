@@ -154,8 +154,8 @@ export async function listSaleReports(
     .where(inArray(items.id, itemIds));
   const costOf = new Map(costs.map((item) => [item.id, item.costCents]));
   return {
-    sales: rows.map(({ sale, title, show }) => {
-      const { id, itemId, priceCents, currency, soldAt } = sale;
+    sales: rows.map(({ sale, soldAt, title, show }) => {
+      const { id, itemId, priceCents, currency } = sale;
       const costCents = costOf.get(itemId) ?? null;
       const profitCents = saleProfit(priceCents, costCents);
       const item = { id: itemId, title };

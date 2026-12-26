@@ -1,13 +1,14 @@
-import { businessConfig } from '@app/config';
 import {
   type Database,
   sellerAccounts,
   sellerMembers,
   type Transaction,
+  updateVerificationLevel,
+  USER_LOCK,
   users,
   writeAudit,
 } from '@app/db';
-import { type Account, verificationLevel } from '@app/domain';
+import type { Account } from '@app/domain';
 import type { ConfirmedContacts } from '@app/providers';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
@@ -15,12 +16,6 @@ import { HttpError } from './errors.ts';
 
 type Reader = Pick<Database, 'select'>;
 type UserRow = typeof users.$inferSelect;
-
-/**
- * Makes changes to one user wait for each other. A plain FOR UPDATE would also block every new row that
- * refers to the user, such as an audit entry, and two admins who change each other would deadlock.
- */
-const USER_LOCK = 'no key update';
 
 export interface Membership {
   sellerId: string;
@@ -53,49 +48,6 @@ export async function loadAccount(db: Reader, userId: string): Promise<LoadedAcc
     .orderBy(asc(sellerMembers.createdAt));
   const { id, status, isAdmin } = user;
   return { id, status, isAdmin, verificationLevel: user.verificationLevel, memberships, user };
-}
-
-/**
- * Works out the level again from what is known about the user. Call it in the same transaction as any
- * change to those facts: confirmed contact details, payouts, or an admin's decision.
- */
-export async function updateVerificationLevel(
-  tx: Transaction,
-  userId: string,
-  actorId: string | null,
-): Promise<UserRow> {
-  const [user] = await tx.select().from(users).where(eq(users.id, userId)).for(USER_LOCK);
-  if (user === undefined) throw new Error('There is no such user');
-  const [seller] = await tx
-    .select({ payoutsEnabled: sellerAccounts.payoutsEnabled })
-    .from(sellerAccounts)
-    .where(eq(sellerAccounts.ownerUserId, userId));
-  const level = verificationLevel(
-    {
-      emailConfirmed: user.emailConfirmedAt !== null,
-      phoneConfirmed: user.phoneConfirmedAt !== null,
-      payoutsEnabled: seller?.payoutsEnabled ?? false,
-      trustedByAdmin: user.trustedAt !== null,
-      completedSales: 0, // sales arrive in M4, and M5 completes them
-    },
-    businessConfig.trustedLevel,
-  );
-  if (level === user.verificationLevel) return user;
-  const [updated] = await tx
-    .update(users)
-    .set({ verificationLevel: level })
-    .where(eq(users.id, userId))
-    .returning();
-  if (updated === undefined) throw new Error('The level was not saved');
-  await writeAudit(tx, {
-    actorId,
-    action: 'user.level_changed',
-    entity: 'user',
-    entityId: userId,
-    before: { verificationLevel: user.verificationLevel },
-    after: { verificationLevel: level },
-  });
-  return updated;
 }
 
 export interface NewAccount {

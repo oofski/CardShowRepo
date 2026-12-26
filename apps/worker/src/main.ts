@@ -6,7 +6,7 @@ import {
   initErrorReporting,
   reportError,
 } from '@app/observability';
-import { createSupabaseStorage } from '@app/providers';
+import { createNoPayments, createSupabaseStorage } from '@app/providers';
 
 import { startWorker } from './worker.ts';
 
@@ -33,6 +33,7 @@ const worker = await startWorker({
     maxBytes: businessConfig.photos.uploadBytes,
   }),
   graders: [], // none has allowed it yet (question Q3)
+  payments: createNoPayments(),
 });
 exitOnSignal({ logger, deadlineMs: 8_000, stop: () => worker.stop(6_000) });
 logger.info('worker ready'); // scripts/dev.mjs waits for this line

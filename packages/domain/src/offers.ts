@@ -36,6 +36,7 @@ export const RELEASE_REASONS = [
   'cancelled_by_seller',
   'sold',
   'sold_to_other',
+  'payment_failed',
 ] as const;
 export type ReleaseReason = (typeof RELEASE_REASONS)[number];
 

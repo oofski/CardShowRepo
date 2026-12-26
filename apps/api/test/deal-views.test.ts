@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { loadAccount } from '../src/accounts.ts';
 import { loadOffers, type OfferView } from '../src/deal-views.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { AT_BOOTH, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -125,6 +125,7 @@ describe('what a buyer sees of an item', () => {
       await api.addOffer(itemId, { buyerId: stranger.id, status: 'accepted' }),
     ];
     const sale = {
+      ...AT_BOOTH,
       itemId,
       sellerId,
       soldBy: owner.id,
@@ -156,6 +157,7 @@ describe('what a buyer sees of an item', () => {
     });
     const saleId = randomUUID();
     await api.db.insert(sales).values({
+      ...AT_BOOTH,
       id: saleId,
       itemId,
       sellerId,

@@ -4,7 +4,7 @@ import { auditLog, expenses, sales, sellerAccounts } from '@app/db';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { AT_BOOTH, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -56,6 +56,7 @@ async function addSale(
     .from(sellerAccounts)
     .where(eq(sellerAccounts.id, sellerId));
   await api.db.insert(sales).values({
+    ...AT_BOOTH,
     id,
     itemId,
     sellerId,

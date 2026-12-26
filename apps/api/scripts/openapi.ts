@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
 import {
+  createNoPayments,
   createStubPayoutProvider,
   createSupabaseAuth,
   createSupabaseStorage,
@@ -25,6 +26,7 @@ const app = await buildApp({
   pool,
   auth: createSupabaseAuth({ url: nowhere, publishableKey: '' }),
   payouts: createStubPayoutProvider(),
+  payments: createNoPayments(),
   storage: createSupabaseStorage({ url: nowhere, secretKey: '', maxBytes: 0 }),
   jobs: createJobSender(database, () => {}),
 });

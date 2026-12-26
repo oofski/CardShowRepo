@@ -8,6 +8,7 @@ import {
   reportError,
 } from '@app/observability';
 import {
+  createNoPayments,
   createStubPayoutProvider,
   createSupabaseAuth,
   createSupabaseStorage,
@@ -51,6 +52,7 @@ const app = await buildApp({
   pool,
   auth,
   payouts: createStubPayoutProvider(),
+  payments: createNoPayments(),
   storage,
   jobs,
 });

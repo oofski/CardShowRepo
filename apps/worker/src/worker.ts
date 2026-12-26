@@ -8,17 +8,30 @@ import {
   withTransaction,
 } from '@app/db';
 import type { ErrorContext, Logger } from '@app/observability';
-import type { GraderProvider, PhotoStorage } from '@app/providers';
+import type { PaymentDependencies } from '@app/payments';
+import type { GraderProvider, PaymentProvider, PhotoStorage } from '@app/providers';
 import type { Pool } from 'pg';
 
 import { checkCerts } from './certs.ts';
+import { registerEvidenceJobs } from './evidence.ts';
+import { registerPaymentJobs } from './payments.ts';
 import { cleanPhotos, processPhoto, removePhotos } from './photos/process.ts';
+import { registerProviderCheck } from './provider-check.ts';
+import { registerProviderEvents } from './provider-events.ts';
+import { registerSaleClock } from './sales.ts';
+import { registerSellerJobs } from './sellers.ts';
 
 export interface WorkerDependencies {
   database: DatabaseConfig;
   logger: Logger;
   reportError: (error: unknown, context: ErrorContext) => void;
   graders: readonly GraderProvider[];
+  storage: PhotoStorage;
+  payments: PaymentProvider;
+}
+
+/** For the jobs that end up at the payment provider. */
+export interface MoneyJobDependencies extends PaymentDependencies {
   storage: PhotoStorage;
 }
 
@@ -62,6 +75,15 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   await worker.handle('photos.remove', ({ photoIds }) => removePhotos(storage, photoIds));
   await worker.handle('photos.clean', () => cleanPhotos({ pool, storage }));
   await worker.schedule('photos.clean', '*/5 * * * *');
+
+  const { payments, reportError } = deps;
+  const money = { pool, jobs, storage, payments, reportError };
+  await registerPaymentJobs(worker, money);
+  await registerSaleClock(worker, money);
+  await registerEvidenceJobs(worker, money);
+  await registerSellerJobs(worker, money);
+  await registerProviderEvents(worker, money);
+  await registerProviderCheck(worker, money);
 
   return {
     stop: async (timeoutMs) => {

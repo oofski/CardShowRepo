@@ -1,3 +1,4 @@
+import { GRANTED_PLANS, PAYOUT_NEEDS, PLANS } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -13,7 +14,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { appSchema } from './app-schema.ts';
-import { moment, standardColumns } from './columns.ts';
+import { moment, oneOf, standardColumns } from './columns.ts';
 
 export const users = appSchema.table(
   'users',
@@ -40,6 +41,8 @@ export const users = appSchema.table(
     /** When they confirmed to be of age, and the minimum age that they confirmed. */
     ageConfirmedAt: moment().notNull(),
     ageConfirmed: integer().notNull(),
+    /** Their customer at the payment provider, with the cards that they pay with. */
+    providerCustomerId: text().unique('users_provider_customer_id_unique'),
   },
   (table) => [
     // Few, and every search leaves out their items.
@@ -60,18 +63,61 @@ export const sellerAccounts = appSchema.table(
       .notNull()
       .unique('seller_accounts_one_per_owner')
       .references(() => users.id),
-    plan: text({ enum: ['free', 'seller', 'team', 'corporate'] })
-      .notNull()
-      .default('free'),
-    /** The seller's account at the payment provider. */
+    /** Follows from grantedPlan and the subscription. Only updatePlan() writes it. */
+    plan: text({ enum: PLANS }).notNull().default('free'),
+    /** Given by an admin, without a payment. */
+    grantedPlan: text({ enum: GRANTED_PLANS }),
+    /** The seller's account at the payment provider, where their share goes. */
     providerAccountId: text().unique('seller_accounts_provider_account_id_unique'),
+    /** Copied from the provider by syncPayouts(). */
     payoutsEnabled: boolean().notNull().default(false),
+    /** What is in the way of payouts, or will be soon. */
+    payoutsNeed: text({ enum: PAYOUT_NEEDS }),
+    /** The customer at the provider that pays for the plan. Not the one with the cards of the owner. */
+    billingCustomerId: text().unique('seller_accounts_billing_customer_id_unique'),
+    /**
+     * Goes up with each copy of what the provider says. Someone who reads there first and writes here later
+     * writes only if nobody else did meanwhile, or an old answer could replace a newer one.
+     */
+    providerVersion: integer().notNull().default(0),
+    providerCheckedAt: moment(),
   },
   (table) => [
-    check(
-      'seller_accounts_plan_check',
-      sql`${table.plan} in ('free', 'seller', 'team', 'corporate')`,
-    ),
+    oneOf('seller_accounts_plan_check', table.plan, PLANS),
+    oneOf('seller_accounts_granted_plan_check', table.grantedPlan, GRANTED_PLANS),
+    oneOf('seller_accounts_payouts_need_check', table.payoutsNeed, PAYOUT_NEEDS),
+  ],
+);
+
+/**
+ * Where a buyer gets their cards, and a seller those that come back. A row never changes: a new address is a
+ * new row, so a sale keeps its own. Postgres logs a row that a check refuses, so nothing here has a check on
+ * its form.
+ */
+export const addresses = appSchema.table(
+  'addresses',
+  {
+    ...standardColumns(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    name: text().notNull(),
+    line1: text().notNull(),
+    line2: text(),
+    city: text().notNull(),
+    /** The state. */
+    region: text().notNull(),
+    postalCode: text().notNull(),
+    country: text({ enum: ['US'] })
+      .notNull()
+      .default('US'),
+    /** null = the present one. */
+    replacedAt: moment(),
+  },
+  (table) => [
+    uniqueIndex('addresses_one_current')
+      .on(table.userId)
+      .where(sql`${table.replacedAt} is null`),
   ],
 );
 

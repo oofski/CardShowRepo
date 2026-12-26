@@ -1,7 +1,7 @@
 import { createTestDatabase, sendTestJob, type TestDatabase } from '@app/db/testing';
 import { startQueueWorker } from '@app/db';
 import { createLogger } from '@app/observability';
-import { createSupabaseStorage } from '@app/providers';
+import { createNoPayments, createSupabaseStorage } from '@app/providers';
 import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
 
 import { startWorker } from '../src/worker.ts';
@@ -28,6 +28,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: ignore,
     graders: [],
+    payments: createNoPayments(),
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   });
   const id = await sendTestJob(database, 'system.heartbeat', {});
