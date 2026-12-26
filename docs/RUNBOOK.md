@@ -14,8 +14,8 @@ There is no host and no Supabase project yet. The commands below ran on one mach
 | --- | --- | --- |
 | Three times `ok`, and the app works on your phone too | The Wi-Fi of the hall | Tell people to use mobile data. There is nothing to repair |
 | No answer at all | The host, or the API | Restart the API there. If it does not come back, look at the status page of the host |
-| `"database":"down"` | Supabase, or the way to it | Look at [status.supabase.com](https://status.supabase.com). A restart does not help. If `/ready` says `migration`, somebody put a version out without its migration: [Deploy](#deploy), step 4 |
-| `"worker":"late"` | The worker is gone | Restart the worker. Selling goes on without it. Photos and news wait, and nothing is lost |
+| `"database":"down"` | Supabase, or the way to it | Look at [status.supabase.com](https://status.supabase.com). A restart does not help. If `/ready` says `migration`, it does answer, but our tables are not there or the app has no rights to them: [Deploy](#deploy), step 4 |
+| `"worker":"late"` | The worker is gone | Restart the worker. If it ends again at once, look for a `code` in the last line of its log: `migration_missing` means that somebody put a version out without its migration, and `/ready` of the new API says `migration` too. Go to [Deploy](#deploy), step 4. Selling goes on without it. Photos and news wait, and nothing is lost |
 | `"jobs":"late"`, and the worker is `ok` | It has more to do than it can, mostly photos | Wait. A restart does not make it faster. If it gets worse, search its log for `job failed` |
 | All `ok`, but people get "too many requests" or "try again" | Somebody asks too much | [Someone floods us](#someone-floods-us) |
 
@@ -64,9 +64,10 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
    ```
 
    A new file in this list takes something away that the version before can need. It goes out alone, at least one version after the code that stopped using it, because after it there is no way back.
-2. **Build.** Keep the former image: it is the way back.
+2. **Build.** Keep the former version, its image and its containers: it is the way back.
 
    ```bash
+   former=<the version that runs now>   # docker ps
    version=$(git rev-parse --short HEAD)
    docker build --build-arg RELEASE=$version --tag card-show:$version .
    ```
@@ -80,8 +81,14 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
    ```
 
    `0` = done. Anything else: stop here, the old version runs on. See [A migration failed](#a-migration-failed).
-5. **Start the new API** next to the old one, as in [Host](#host). When its `/ready` is 200, send the traffic to it and stop the old one. A 503 with `migration` means that step 4 is missing. It goes away by itself after the migration.
-6. **Start the new worker, and stop the old one.** Two at the same time do no harm: each job is done by one of them.
+5. **Start the new API** next to the old one, with the first three lines in [Host](#host) and the port that is free. Then ask it:
+
+   ```bash
+   curl http://127.0.0.1:$port/ready
+   ```
+
+   `ready` = let the proxy of the host send the traffic to this port, and stop the old one: `docker stop --timeout=10 api-$former`. `migration` = step 4 is missing. It goes away by itself after the migration.
+6. **Start the new worker** with the last two lines there, and stop the old one: `docker stop --timeout=10 worker-$former`. Two at the same time do no harm: each job is done by one of them.
 7. **Look:** `/status` is 200 within two minutes. Sign in, search, open a photo. No new problem in Sentry. The API and the worker report at their start what is not set up right.
 8. The web app comes after the API (M8). For a way back it is the other way around.
 
@@ -94,11 +101,26 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 - **`55P03`:** a table was busy for more than five seconds. A backup or a long query does that. Run step 4 again.
 - **Everything else:** correct the migration and give it a new number. Never edit one that has run somewhere, and never repair the tables by hand.
 - **Our tables are done, and then it stopped at the job queues** (`pgboss` or `pg-boss` in what it wrote): run it again, it goes on where it was.
-- **It asks for `MIGRATE_DATABASE_URL`:** the variable is empty. Read it in again, as in step 4.
+- **`MIGRATE_DATABASE_URL: required`:** the variable is empty. Read it in again, as in step 4.
 
 ## Roll back
 
-**Start the former image, first the API and then the worker, and stop the new ones.** `docker images card-show` lists them. If there is a web app, it goes back first.
+**Start the former version again, first the API and then the worker, and stop the new one.** `docker ps --all` shows both. If there is a web app, it goes back first.
+
+```bash
+former=<the version that was fine>
+version=<the one that is wrong>
+docker start api-$former && docker port api-$former
+```
+
+This says where it is, such as `127.0.0.1:3001`. When `curl http://127.0.0.1:3001/ready` says `ready`, let the proxy of the host send the traffic there. Then:
+
+```bash
+docker start worker-$former
+docker stop --timeout=10 api-$version worker-$version
+```
+
+If its containers are gone, start it as in [Host](#host). `docker images card-show` lists the images.
 
 **The tables stay as they are, also when the migration of the new version already ran.** The former version runs on newer tables, and its `/ready` is 200. Never run a migration backwards.
 
@@ -135,7 +157,7 @@ It ends with a line such as `backup 2027-03-01T094700Z: 26412032 bytes, 44 table
 
 - **Where it is:** in `BACKUP_TO`, at another company than Supabase, because with the project its own backups go too. Supabase makes none on the free plan, and never one of the photos.
 - **It is encrypted** before it leaves the machine, names too. **Without `BACKUP_PASSWORD` nobody can read it, and we cannot help.** It lies at ______ and at ______, neither of them the host or Supabase.
-- **It is kept for `KEEP_DAYS`** (30). What people have deleted stays in there for that long.
+- **It is kept for `KEEP_DAYS`** (30), from 1 to 9999. There is no "for ever". What people have deleted stays in there for that long, and a day more.
 - **Which ones are there:**
 
   ```bash
@@ -147,7 +169,7 @@ It ends with a line such as `backup 2027-03-01T094700Z: 26412032 bytes, 44 table
 
 ## Restore
 
-**Do this only when the data is gone or destroyed.** When Supabase is only away, wait: everything since the last backup is lost with a restore. **Stop the API and the worker first,** so that nobody writes into the old project any more. Keep that project until all is well.
+**Do this only when the data is gone or destroyed.** When Supabase is only away, wait: everything since the last backup is lost with a restore. **Stop the API, the worker and the schedule of the backup first,** so that nobody writes into the old project any more, and no half of the new one becomes the newest backup. Keep the old project until all is well.
 
 Everything goes into a **new, empty** project. `restore.sh` refuses any other one, and a try with a wrong password or one that breaks off in the database changes nothing.
 
@@ -175,7 +197,7 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
    alter role app_service login password '<the password>';
    ```
 
-7. **Start the API, wait for `/ready`, then start the worker.** `/status` is 200 within two minutes. Sign in, open a photo.
+7. **Start the API, wait for `/ready`, then start the worker,** as in [Host](#host). The old containers go first, because they still have the old addresses: `docker rm --force api-$version worker-$version`. `/status` is 200 within two minutes. Sign in, open a photo. Then start the schedule of the backup again.
 8. **Tell people:** everybody signs in again. What they did after the time of the backup is gone: new accounts, items, offers, messages. Cards that they sold at the table since then look unsold, so they mark them as sold again.
 
 **Paid sales get three more days** before their clock goes on, because a seller may have sent a card that the backup does not know of. Ask these sellers to type in the tracking number again. This lists them:
@@ -223,10 +245,10 @@ Two files, both only in the secret store of the host and in a password manager: 
 | `BACKUP_TO` * | Backup | Where to, as [rclone](https://rclone.org/s3/) names it: `elsewhere:<bucket>`, with the lines below. It should speak S3, because other kinds of storage lose the type of the photos |
 | `RCLONE_CONFIG_ELSEWHERE_TYPE=s3`, `..._PROVIDER`, `..._ENDPOINT`, `..._ACCESS_KEY_ID`, `..._SECRET_ACCESS_KEY` | Backup | The account at the other company |
 | `BACKUP_PASSWORD` * | Backup | Make one with `openssl rand -base64 30`, and write it down in two places first |
-| `KEEP_DAYS` | Backup | 30 |
+| `KEEP_DAYS` | Backup | 30. At least 1 |
 | `BACKUP_PING_URL` | Backup | The monitor that misses a backup |
 
-An empty value counts as missing. After a change restart the API and then the worker.
+An empty value counts as missing. After a change start the API and then the worker anew, as in [Host](#host). A restart is not enough, because a container keeps the settings that it was made with.
 
 ## The address of the caller
 
@@ -242,18 +264,18 @@ An empty value counts as missing. After a change restart the API and then the wo
 Then try it:
 
 1. The API reports `ClientAddressWrong` when it sees a private address. Then it counts nobody by network, so correct it soon.
-2. Ask more often than a stranger may, twice, and the second time with an address that you make up:
+2. Ask more often than a stranger may, and right after that with an address that you make up:
 
    ```bash
    url=https://<the API>/v1/shows
    curl -sZ --parallel-max 50 -o /dev/null -w '%{http_code}\n' "$url#[1-20000]" | sort | uniq -c
-   curl -sZ --parallel-max 50 -o /dev/null -w '%{http_code}\n' -H 'x-forwarded-for: 203.0.113.7' "$url#[1-20000]" | sort | uniq -c
+   curl -sZ --parallel-max 50 -o /dev/null -w '%{http_code}\n' -H 'x-forwarded-for: 203.0.113.7' "$url#[1-2000]" | sort | uniq -c
    ```
 
-   The first time about 6,000 get 200 and the rest 429. The second time nearly all have to get 429. Again 6,000 with 200 means that anybody can make up an address.
-3. Open the app on a phone with mobile data right after that. If it is refused too, everybody shares one address.
+   The first one has to end with thousands of 429. If it has none, the answers come too slowly to reach the limit, so use `--parallel-max 200` in both. The second one has to have many 429 too. **2,000 times 200 and no 429 means that anybody can make up an address.** How many get 200 says nothing: a stranger may ask 100 times more each second.
+3. While the first one runs again, open the app on a phone with mobile data a few times. If it is refused too, everybody shares one address.
 
-Tried here with a header that stands for the proxy, and not on a real host.
+Tried here with answers that take 5 to 250 ms, and not on a real host.
 
 ## Connections
 
@@ -288,16 +310,20 @@ docker run --rm card-show:$version setpriv --no-new-privs --landlock-access=fs -
 This is how the two services start. Other hosts call these options read-only disk, dropped capabilities and memory:
 
 ```bash
+port=3001   # 3002 when docker ps shows that the version before has 3001
 options="--detach --restart=unless-stopped --env-file ../production.env --read-only --cap-drop=ALL --security-opt=no-new-privileges"
-docker run $options --name api-$version --memory=1g --publish 3000:3000 card-show:$version
+docker run $options --name api-$version --memory=1g --publish 127.0.0.1:$port:3000 card-show:$version
 docker run $options --name worker-$version --memory=2g card-show:$version node apps/worker/src/main.ts
 docker logs --tail 20 worker-$version
 ```
 
+- **Two ports,** because the new API starts while the old one still runs. A proxy on the same machine has the certificate for https and sends everybody to one of them. The proxy is not tried, because it belongs to the host. Many hosts do all of this by themselves.
+- **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it with `docker rm --force api-$version` and start it again as above.
+- Stopped containers of the version before wait for a way back. Remove what is older than that.
 - The health check of the API is `/ready`, the one for restarts `/health` ([Is it working?](#is-it-working)). The worker has none.
 - The image runs without root rights, without npm, and with a disk that it cannot write to. Do not put another program in front of `node`, such as `npm start`: it would swallow the SIGTERM.
 - Keep `NODE_OPTIONS=--disable-sigusr1` when you set options of your own. Without it a signal opens the debugger, and with it every key.
-- `docker stop --timeout=10 api-$version` ends a service. It finishes what it is doing, and the exit code is 0.
+- `docker stop --timeout=10 api-$version` ends a service. It finishes what it is doing, and the exit code is 0. That takes up to 8 seconds, because some phone is always in the middle of a request. After 6 seconds it is cut off and has to ask again.
 
 ## Set up the Supabase project
 
