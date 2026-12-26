@@ -389,7 +389,7 @@ it('has sample data of any size, the same each time and with right listings', as
   const [first, second] = await Promise.all(
     [1, 2].map(async () => {
       const sample = await createTestDatabase(inject('databaseServerUrl'));
-      await addSampleData(sample.config, { ...size, boothsPerShow: 7 });
+      await addSampleData(sample.owner, { ...size, boothsPerShow: 7 });
       const [counts] = await sample.query(`select
         (select count(*)::int from app.users where email like '%@example.com') as sellers,
         (select count(*)::int from app.cards) as cards,

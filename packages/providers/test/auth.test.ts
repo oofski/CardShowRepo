@@ -54,7 +54,7 @@ describe('verifyToken', () => {
   });
 
   it('says whether there was a second factor, and takes nothing else for one', async () => {
-    const claims = server.claimsFor(server.addUser());
+    const claims = server.claimsFor(server.addUser({ hasSecondFactor: true }));
     const check = async (aal: unknown) =>
       (await auth.verifyToken(await server.sign({ ...claims, aal }))).hasSecondFactor;
     expect(await check('aal2')).toBe(true);
@@ -201,7 +201,8 @@ describe('findProblems', () => {
 
   it('finds what would lock everyone out or skip a confirmation', async () => {
     server.keys = [];
-    server.settings = { mailer_autoconfirm: true, phone_autoconfirm: true };
-    expect(await auth.findProblems()).toHaveLength(3);
+    const external = { anonymous_users: true };
+    server.settings = { mailer_autoconfirm: true, phone_autoconfirm: true, external };
+    expect(await auth.findProblems()).toHaveLength(4);
   });
 });

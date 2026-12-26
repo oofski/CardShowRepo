@@ -20,13 +20,15 @@ export {
   settleDue,
 } from './deals.ts';
 export { updateVerificationLevel, USER_LOCK } from './levels.ts';
-export { runMigrations } from './migrate.ts';
+export { findDatabaseProblems } from './grants.ts';
+export { createSchemaCheck, runMigrations } from './migrate.ts';
 export { tell } from './news.ts';
 export {
   createDatabase,
   createPool,
   createReadinessCheck,
   type Database,
+  isDatabaseBusy,
   type Transaction,
   withTransaction,
 } from './pool.ts';

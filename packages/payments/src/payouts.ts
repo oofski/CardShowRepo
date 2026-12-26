@@ -8,6 +8,7 @@ import {
   withTransaction,
   writeAudit,
 } from '@app/db';
+import { ProviderUnavailableError } from '@app/providers';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 
@@ -69,7 +70,10 @@ export async function untilWritten(
     if (seen === undefined) throw new Error('There is no such seller');
     if (await work(seen)) return;
   }
-  throw new Error('Too many looked at this seller at once');
+  throw new ProviderUnavailableError(
+    'Stripe',
+    new Error('Too many asked about this seller at once'),
+  );
 }
 
 /** Locks the seller for a new answer of the provider. undefined = another answer was written since. */

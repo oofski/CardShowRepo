@@ -36,6 +36,7 @@ const storage = createSupabaseStorage({
 });
 const payments = createStripePayments({
   ...config.stripe,
+  isOn: config.payments.isOn,
   appUrl: config.appUrl,
   plans: businessConfig.plans,
   timeoutMs: 8_000,

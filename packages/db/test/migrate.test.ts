@@ -20,8 +20,8 @@ afterAll(async () => {
 });
 
 it('can be started by several processes at the same time, and again later', async () => {
-  await Promise.all(Array.from({ length: 6 }, () => runMigrations(database.config)));
-  await runMigrations(database.config);
+  await Promise.all(Array.from({ length: 6 }, () => runMigrations(database.owner)));
+  await runMigrations(database.owner);
 
   const applied = await database.query('select hash from drizzle.__drizzle_migrations');
   expect(new Set(applied.map((row) => row['hash'])).size).toBe(applied.length);
@@ -39,16 +39,16 @@ it('waits for the index builds that a pg-boss upgrade leaves for later, and fail
      select 'test', version, 'pending', 'job', 'select 1' from pgboss.version`,
   );
   await upgraded.query('update pgboss.version set bam_on = null'); // else it waits 10 seconds first
-  await expect(runMigrations(upgraded.config)).rejects.toThrow(
+  await expect(runMigrations(upgraded.owner)).rejects.toThrow(
     /does not match a pg-boss migration|refused to build/,
   );
   // Also on the next run, which finds the same build.
-  await expect(runMigrations(upgraded.config)).rejects.toThrow('refused to build');
+  await expect(runMigrations(upgraded.owner)).rejects.toThrow('refused to build');
   await upgraded.drop();
 });
 
 it('puts nothing in the public schema, which Supabase serves to the internet', async () => {
-  await runMigrations(database.config);
+  await runMigrations(database.owner);
   const schemas = await database.query(
     `select distinct table_schema from information_schema.tables
      where table_schema not in ('pg_catalog', 'information_schema') order by 1`,
@@ -75,7 +75,7 @@ async function migrateUpTo(last: number, url: string): Promise<void> {
 
 it('0009 keeps what people follow already, and knows whose the items are', async () => {
   const old = await createEmptyTestDatabase(inject('databaseServerUrl'));
-  await migrateUpTo(8, old.config.url);
+  await migrateUpTo(8, old.owner.url);
   await old.query(`
     with owner as (insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at)
         values (gen_random_uuid(), 'the_owner', 'O', 18, now()) returning id),
@@ -93,7 +93,7 @@ it('0009 keeps what people follow already, and knows whose the items are', async
     old.query(`select item_title, low_price_cents, item_id is null as is_seller,
         item_seller_id = (select id from app.seller_accounts) as has_seller
       from app.follows order by item_title`);
-  await runMigrations(old.config);
+  await runMigrations(old.owner);
   const kept = [
     { item_title: 'A box', low_price_cents: 500, is_seller: false, has_seller: true },
     { item_title: null, low_price_cents: null, is_seller: true, has_seller: null },
