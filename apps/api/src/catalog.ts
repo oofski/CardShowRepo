@@ -1,4 +1,11 @@
-import { cards, type Database, items, sealedProducts, type Transaction } from '@app/db';
+import {
+  cards,
+  type Database,
+  items,
+  saleStateNow,
+  sealedProducts,
+  type Transaction,
+} from '@app/db';
 import {
   boxWords,
   type CardIdentity,
@@ -415,7 +422,7 @@ export async function correctSealedProduct(
 
 /** By another seller, or in an item that someone has bought. */
 async function isUsedElsewhere(tx: Transaction, sellerId: string, use: SQL): Promise<boolean> {
-  const others = or(ne(items.sellerId, sellerId), ne(items.saleState, 'available'));
+  const others = or(ne(items.sellerId, sellerId), ne(saleStateNow, 'available'));
   return (await tx.$count(items, and(use, others))) > 0;
 }
 

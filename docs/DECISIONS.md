@@ -40,15 +40,28 @@ Q1 and Q2 are answered: see D8 and D9.
 
 | # | Question | Until answered |
 | --- | --- | --- |
-| Q7 | An item is held for buyer A, and the seller sells it at the booth to buyer B. AGENTS.md section 6 allows it. Does A get a message, and does it count against the seller? | Allowed, and written to the audit log |
-| Q8 | How long does a buyer get to fix a failed payment? AGENTS.md says "a short window" | Not set. It goes in `packages/config/src/business.ts` |
+| Q7 | An item is held for buyer A, and the seller sells it at the booth to buyer B. AGENTS.md section 6 allows it. Does A get a message, and does it count against the seller? | Allowed. A sees "sold to someone else" in their deals. Nothing is counted, but the reason is stored |
+| Q41 | **How does someone learn of an offer that lasts 30 minutes?** No push, text message or email service has been chosen, and each costs money | The app asks for news while it is open. Nothing reaches a phone in a pocket. This is probably the biggest risk for the pilot |
+| Q35 | May a seller take back a booth sale that was a mistake? AGENTS.md section 6 has no way back from completed | Yes, for 7 days, by the owner and staff, and always in the audit log |
+| Q40 | The prototype has "Buy now", and the PRD does not. In the prototype it holds a card at once, so anyone could block a whole table for free | Not built. The button can send an offer at the full price, which the seller accepts. Online it can be instant in M5, when the money comes first |
+| Q36 | May buyers make offers before a show begins, and pick the card up there? The PRD names that as a strength of CaseLink | No. They can write a message. A hold for days would need a rule for people who do not come |
+| Q37 | Can a buyer offer more than the price, when several want the same card? | No. It protects against a typing mistake. The seller can raise the price |
+| Q38 | May people make offers for teasers? | No, only write messages |
+| Q42 | The buyer whose offer was accepted never comes. Should the offers that closed because of it come back? | No. The seller sees them and can write to these people |
+| Q43 | The prototype has a third role, Manager, and lets staff sell at the asking price only | Two roles. Staff can accept offers and sell at any price, and every step shows the owner who did it |
+| Q39 | Profit and loss is part of the $30 plan in PRD section 6, and SELL-1 gives it to every seller | Every owner sees it until plans can be bought (M5) |
+| Q44 | May people send phone numbers and links in messages? | Yes. Decide again before online payments start, because a sale outside the app has no fee and no protection |
+| Q45 | Who reads reports, how fast, and how long do we keep messages and reports? | Someone with access to the database, until the admin page in M6. Nothing is deleted. A lawyer has to name a period (with Q12) |
+| Q46 | Do sellers need one price for several cards, and trades (a card plus cash)? Both are common at shows, and the PRD names neither | Neither. Each card is sold with its own price, also $0. Ask the pilot sellers |
 
 ### Needed before M5 (payments)
 
 | # | Question | Until answered |
 | --- | --- | --- |
+| Q8 | How long does a buyer get to fix a failed payment? AGENTS.md says "a short window". Online offers last 48 hours, so the buyer may be asleep when one is accepted | Not set. We suggest 24 hours |
+| Q47 | An online buyer is being charged while the seller sells the same card at the table. Who gets it? | The cash sale stands, and the online buyer gets everything back. AGENTS.md section 6 needs a step from sold to refunded before shipping |
 | Q9 | The fee table covers card processing only. When the app sets its own prices, Stripe Connect also [charges the app](https://stripe.com/connect/pricing) $2 a month per active seller and 0.25% + 25¢ per payout. On a $10 sale by a free seller the app keeps nothing after processing, so it would lose about 27¢ plus the $2. Is that acceptable, is there a minimum price, or does the seller pay it? Confirm the rates with Stripe first | Fees as written in the PRD |
-| Q10 | Fee rounding, and whether the 4% should apply to shipping (AGENTS.md section 7 asks for a human check) | As in AGENTS.md: rounded to the cent, 4% on the item price only |
+| Q10 | Fee rounding, and whether the 4% should apply to shipping (AGENTS.md section 7 asks for a human check). Without a limit a seller could ask $1 for a card and $99 for shipping | As in AGENTS.md: rounded to the cent, 4% on the item price only |
 | Q11 | PAY-3 asks for a signature on "high-value cards". From what price? | Not set |
 | Q12 | Sales tax and payment liability: who advises us? (PRD section 10) | Stripe test mode only |
 | Q19 | A seller with staff goes back to a plan without staff logins. Do the staff lose access, and when? | They stay. New staff cannot be invited or join |
@@ -87,9 +100,16 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M3 | The prototype has filters for autographs and rookies, but nothing stores them | `is_autograph` and `is_rookie` on `cards` |
 | M3 | A show has other hours each day, and moves or is cancelled. Times in UTC need the time zone of the show (D22) | City, region, time zone, days, website, cancellation and version on `shows` |
 | M3 | A seller can say that they are at a show before the show confirms it (Q27) | `status` and `show_agrees` on `booths` |
-| M4 | An accepted online offer is charged like a bid, but only `bids` stores a payment method | `offers.payment_method_ref` |
-| M4 | The fee depends on the shipping amount when the buyer pays it (section 7), but it is not stored | `shipping_cents` on `offers` and `sales` |
-| M4 | DEAL-3 lets buyers appear anonymous in the sales feed, but only `bids` stores that choice | `is_anonymous` on `offers` and `sales` |
+| M4 | An offer does not say who made it, so a counteroffer has no author and people could accept their own (D23) | `made_by` on `offers` |
+| M4 | "Expired" does not say why, and a buyer would think that they were ignored | `expired_because` on `offers`, `release_reason` on `reservations` |
+| M4 | An item can become private or another card while people talk about it (D24) | `item_title` on `offers`, `about` on `threads` |
+| M4 | `source_type` and `source_id` on `reservations` can point to nothing | `offer_id`, and `bid_id` in M6 |
+| M4 | The fee depends on the shipping amount when the buyer pays it (section 7), but it is not stored | `shipping_cents` on `offers`, and on `sales` in M5 |
+| M4 | A phone sells while it is offline, and sellers make mistakes (D25) | `sold_at`, `undone_at` and `show_id` on `sales` |
+| M4 | An expense has no date | `spent_on` on `expenses` |
+| M4 | `thread_type` "item" would put all buyers of a card into one conversation (D26) | `threads`, in place of `thread_type` on `messages` |
+| M5 | An accepted online offer is charged like a bid, but only `bids` stores a payment method | `offers.payment_method_ref` |
+| M6 | DEAL-3 lets buyers appear anonymous in the sales feed, but only `bids` stores that choice | `is_anonymous` on `offers` and `sales` |
 
 ## Decisions
 
@@ -266,3 +286,45 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **Which show is the next one is worked out when someone looks.** No job changes items. It is the first one of the seller that is not over. When two overlap, the item is at both, and the app has to say "ask the seller". Without a show the item says "date not known yet".
 - A show that is cancelled or over cannot be changed, also not by an admin. Shows are never deleted, because sales will point to them.
 - An organizer has rights for one show. They see no private items, costs or contact details.
+
+### D23. Offers and holds (2026-12-26)
+
+- **Everything about a deal starts with the lock of its item** (`lockItems` in `packages/db/src/deals.ts`). Offers have no lock of their own. When someone locks an offer first, two people who accept at the same moment wait for each other: in a test 236 of 250 requests ended in a deadlock.
+- **The clock ends an offer and a hold, and not a job.** Whoever reads asks `offerStatus`, `isHeld` and `saleStateNow`. Whoever locks the item writes down what is over. A job each minute does the same for the rest, and nothing depends on it.
+- An offer is a row that never changes its terms. A counteroffer closes it and is a new row with a full new time (`made_by`, `parent_offer_id`). Only the other side can accept, counter or decline, and only the side that made it can withdraw it.
+- **An open offer holds nothing.** An accepted one holds the item. It closes all other offers for the item, and they stay closed when the hold ends.
+- One open offer per buyer and item, and at most `openOffersPerBuyer` in all.
+- **In-person offers are possible while a show is on** at which everyone can see the item at the booth, and hold for 30 minutes. Before the show people can write (Q36). An online offer is for an item that is live and ships, of a seller with level 2. Until M5 nobody has it.
+- The hold of an online offer has no end. In M5 the payment decides, and until then either side can end it.
+- An offer cannot be higher than the price (Q37). A teaser takes no offers (Q38), because it does not even say whether it has a price.
+- **An offer closes when it does not fit any more**: the item is taken down or becomes a teaser, is another card or slab, does not ship any more, or costs less than the offer. A higher price closes nothing.
+- An item with an offer cannot be deleted, only taken down. The buyer must still find what they offered.
+- Holds and offers never change `items.version`, so a seller can keep editing a cost.
+
+### D24. What each side of a deal sees (2026-12-26)
+
+- Every answer with an offer comes from `loadOffers`. The buyer sees the seller and never who of the staff acted. The seller sees the handle and name of the buyer, and nothing else about them.
+- **Nobody learns of other offers**: not that there are any, not how high, not who. "It went to someone else" is all.
+- Once an item is not public any more, the buyer sees what it was called when they made the offer, without a link or a photo. Someone who holds or bought it still sees it.
+- An offer of someone else and one that does not exist give the same 404.
+
+### D25. Booth sales, profit and loss (2026-12-26)
+
+- **A booth sale always has the price that was paid**, and is never refused because of a hold: the card has left the table. The hold ends, and the person who had it sees that it was sold to someone else (Q7).
+- **It works offline.** The phone sends its own id and the time of the sale. The same one again changes nothing. A time in the future counts as now.
+- Nobody types in who bought it. A sale only has a buyer when it comes from their accepted offer. Otherwise a seller could put purchases, and later ratings, into the account of a stranger.
+- **It can be taken back for 7 days** (`undoBoothSaleMinutes`), by the owner and by staff. This adds the step `completed -> available` to AGENTS.md section 6, for booth sales only (Q35). A wrong price is a sale that is taken back and sent again. When the plan is full meanwhile, the item comes back private.
+- Booth sales have no fee. They do not show in the feed, in comps, or in the trusted level, because a seller can type in any number of them.
+- **Profit** is what the seller got for the items with a known cost, minus that cost, minus the expenses. Sales without a cost are counted next to it. As 0 they would invent a profit.
+- Only the owner sees costs, profit and expenses (Q17). Until plans can be bought, every owner can see the report (Q39).
+
+### D26. Messages, blocks and reports (2026-12-26)
+
+- **One conversation per buyer and item** (`threads`). Offers, holds and sales have the same two sides, so it is also the one about the deal. AGENTS.md only had `thread_type`, which would put all buyers of a card into one conversation.
+- Only a buyer can start one, with a message or an offer. So sellers cannot write to people who never asked.
+- A message can never be changed or deleted, and never changes a deal.
+- **A block is between two people**, in both directions, and the owner stands for the seller account. It stops messages and offers, and closes the open offers between the two. A hold stays, or a block would be a way out of a deal.
+- **A blocked person is not told.** They get the same answer as for someone who is suspended.
+- Making an offer and blocking wait for each other (`lockPair`). Without it an open offer was left in 296 of 300 tries.
+- A report keeps what everyone saw of the item, because the seller can change it. It has no automatic effect. Until M6 someone reads reports in the database, see the RUNBOOK.
+- Text is stored as typed, as plain text. No body and no note is ever in a log, an error, a job or `audit_log`.

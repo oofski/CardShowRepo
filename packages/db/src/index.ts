@@ -1,3 +1,15 @@
+export { type Change, writeAudit } from './audit.ts';
+export {
+  closeOffers,
+  endHold,
+  endOffers,
+  isHeld,
+  lockItem,
+  lockItems,
+  offerStatus,
+  saleStateNow,
+  settleDue,
+} from './deals.ts';
 export { runMigrations } from './migrate.ts';
 export {
   createDatabase,
@@ -9,20 +21,28 @@ export {
 } from './pool.ts';
 export {
   auditLog,
+  blocks,
   booths,
   cards,
   certLookups,
+  expenses,
   graderCalls,
   itemImports,
   itemPhotos,
   items,
   listings,
+  messages,
+  offers,
   publicBooths,
+  reports,
+  reservations,
+  sales,
   sealedProducts,
   sellerAccounts,
   sellerInvites,
   sellerMembers,
   shows,
+  threads,
   users,
 } from './schema/index.ts';
 export {

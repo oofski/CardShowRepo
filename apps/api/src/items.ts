@@ -1,16 +1,23 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { businessConfig, type PlanId } from '@app/config';
 import {
   cards,
   certLookups,
+  closeOffers,
   type Database,
   items,
   type JobSender,
+  lockItem,
+  lockItems,
+  offers,
+  sales,
+  saleStateNow,
   sealedProducts,
   sellerAccounts,
   type Transaction,
   users,
+  writeAudit,
 } from '@app/db';
 import {
   cleanGrade,
@@ -23,13 +30,14 @@ import {
   visibilityDenial,
 } from '@app/domain';
 import type { PhotoStorage, ProviderUnavailableError } from '@app/providers';
-import { and, asc, eq, getTableColumns, inArray, ne, type SQL, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, ne, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyRequest } from 'fastify';
 
 import { accountOf } from './access.ts';
 import type { Membership } from './accounts.ts';
-import { writeAudit } from './audit.ts';
+import { closeUnfitOffers } from './deals.ts';
+import { idFor } from './ids.ts';
 import { type Author, findCatalogConflicts, inChunks, shareProducts } from './catalog.ts';
 import { HttpError, type Problem } from './errors.ts';
 import { itemsWithFront, loadPhotos, type PhotoView, removePhotoFiles } from './photos.ts';
@@ -52,21 +60,6 @@ export interface TermsInput {
 }
 
 /**
- * The id of an item that a phone has sent with an id of its own. Nobody can guess it from outside, and
- * the same id from another seller is another item.
- */
-function itemIdFor(sellerId: string, clientId: string): string {
-  const hash = createHash('sha256').update(`${sellerId}:${clientId.toLowerCase()}`).digest('hex');
-  const parts = [
-    hash.slice(0, 8),
-    hash.slice(8, 12),
-    `8${hash.slice(13, 16)}`,
-    `a${hash.slice(17, 20)}`,
-  ];
-  return [...parts, hash.slice(20, 32)].join('-');
-}
-
-/**
  * Adds one item, always private (LIST-2). A phone that was offline can send the same item again with the
  * same id of its own: then nothing is added, and isNew is false.
  */
@@ -76,7 +69,7 @@ export async function addItem(
   input: ProductInput & TermsInput & { clientId?: string | undefined },
 ): Promise<{ itemId: string; isNew: boolean }> {
   const { sellerId } = author;
-  const id = input.clientId === undefined ? randomUUID() : itemIdFor(sellerId, input.clientId);
+  const id = input.clientId === undefined ? randomUUID() : idFor(sellerId, input.clientId);
   if ((await tx.$count(items, eq(items.id, id))) > 0) return { itemId: id, isNew: false };
   await lockSeller(tx, sellerId); // publishing can move a card to the catalog for everyone meanwhile
   const problems: Problem[] = [];
@@ -155,7 +148,7 @@ const isIdentified = (item: ItemRow) =>
   (item.grader === null || (item.grade !== null && item.certNumber !== null));
 
 type Refusal = ListingDenial | 'plan_limit' | 'catalog_conflict';
-const DENIALS: Record<Refusal, string> = {
+const DENIALS: Record<Refusal | 'has_offers', string> = {
   not_available: 'This item is reserved or sold',
   not_identified:
     'First say which card this is. A slab also needs its grade and certificate number',
@@ -163,6 +156,7 @@ const DENIALS: Record<Refusal, string> = {
   payouts_required: 'To sell online, first finish the ID and payout check',
   catalog_conflict: 'The catalog has something else under this number. Open the item to choose',
   plan_limit: 'Your plan does not allow more published items',
+  has_offers: 'Someone has made an offer for this item. Take it down instead',
 };
 const denied = (reason: keyof typeof DENIALS) => new HttpError(409, reason, DENIALS[reason]);
 
@@ -182,12 +176,10 @@ export async function setVisibility(
   visibility: Visibility,
 ): Promise<BulkResult> {
   const seller = await lockSeller(tx, sellerId);
-  const rows = await tx
-    .select()
-    .from(items)
-    .where(and(eq(items.sellerId, sellerId), inArray(items.id, [...itemIds])))
-    .orderBy(asc(items.id)) // always the same order, so that two of these cannot block each other
-    .for('update');
+  const rows = await lockItems(
+    tx,
+    and(eq(items.sellerId, sellerId), inArray(items.id, [...itemIds])),
+  );
   const byId = new Map(rows.map((row) => [row.id, row]));
   let left = await countPublicationsLeft(tx, seller);
   const fronts = await itemsWithFront(tx, itemIds);
@@ -228,6 +220,11 @@ export async function setVisibility(
         changed.map((item) => item.id),
       ),
     );
+  await closeUnfitOffers(
+    tx,
+    userId,
+    changed.map((item) => item.id),
+  );
   await writeAudit(
     tx,
     changed.map((item) => ({
@@ -264,7 +261,7 @@ export async function changeItem(
 ): Promise<void> {
   const { sellerId, userId } = author;
   const seller = await lockSeller(tx, sellerId);
-  const [item] = await tx.select().from(items).where(eq(items.id, itemId)).for('update');
+  const item = await lockItem(tx, itemId);
   if (item === undefined) throw noSuchItem();
   if (item.version !== version) {
     throw new HttpError(
@@ -307,6 +304,11 @@ export async function changeItem(
     .set({ ...columns, version: item.version + 1 })
     .where(eq(items.id, itemId));
   if (isPublished) await shareProducts(tx, sellerId, [updated]);
+  if (updated.certNumber !== item.certNumber) {
+    // The same card in another slab.
+    await closeOffers(tx, userId, eq(offers.itemId, itemId), 'item_changed');
+  }
+  if (changesMore) await closeUnfitOffers(tx, userId, [itemId]);
   if (updated.visibility !== item.visibility) {
     await writeAudit(tx, {
       actorId: userId,
@@ -360,9 +362,13 @@ export async function deleteItem(
   userId: string,
   itemId: string,
 ): Promise<void> {
-  const [item] = await tx.select().from(items).where(eq(items.id, itemId)).for('update');
+  const item = await lockItem(tx, itemId);
   if (item === undefined) throw noSuchItem();
   if (item.saleState !== 'available') throw denied('not_available');
+  // The buyer must still find what they offered, and what was said about it.
+  if ((await tx.$count(offers, eq(offers.itemId, itemId))) > 0) throw denied('has_offers');
+  // The item is not sold, so these were all mistakes that someone took back.
+  await tx.delete(sales).where(eq(sales.itemId, itemId));
   await removePhotoFiles(tx, jobs, itemId);
   await tx.delete(items).where(eq(items.id, itemId));
   const { sellerId, cardId, sealedProductId, grader, certNumber, visibility } = item;
@@ -432,7 +438,7 @@ function flagsOf(
 async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, limit: number) {
   const rows = await db
     .select({
-      item: getTableColumns(items),
+      item: { ...getTableColumns(items), saleState: saleStateNow },
       card: cards,
       sealedProduct: sealedProducts,
       hasDuplicateCert,

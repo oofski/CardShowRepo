@@ -6,11 +6,11 @@ import {
   sellerMembers,
   type Transaction,
   users,
+  writeAudit,
 } from '@app/db';
 import type { PayoutProvider } from '@app/providers';
 import { and, asc, eq, gt, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 
-import { writeAudit } from './audit.ts';
 import { HttpError } from './errors.ts';
 
 type Reader = Pick<Database, 'select'>;

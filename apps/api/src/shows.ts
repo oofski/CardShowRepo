@@ -1,11 +1,18 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { booths, type Database, publicBooths, shows, type Transaction, users } from '@app/db';
+import {
+  booths,
+  type Database,
+  publicBooths,
+  shows,
+  type Transaction,
+  users,
+  writeAudit,
+} from '@app/db';
 import { boothAfter, cleanTimeZone, localDay, readShowDays, type ShowDay } from '@app/domain';
 import { and, asc, eq, getTableColumns, gt, inArray, sql } from 'drizzle-orm';
 
 import { type LoadedAccount, findByHandle } from './accounts.ts';
-import { writeAudit } from './audit.ts';
 import { HttpError } from './errors.ts';
 import { refuse } from './products.ts';
 

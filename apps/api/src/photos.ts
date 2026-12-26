@@ -1,5 +1,13 @@
 import { businessConfig } from '@app/config';
-import { type Database, itemPhotos, items, type JobSender, type Transaction } from '@app/db';
+import {
+  type Database,
+  itemPhotos,
+  items,
+  type JobSender,
+  lockItem,
+  type Transaction,
+  writeAudit,
+} from '@app/db';
 import {
   checkSide,
   type Corners,
@@ -11,7 +19,6 @@ import {
 import { type PhotoStorage, ProviderUnavailableError } from '@app/providers';
 import { and, asc, eq, gt, inArray, ne } from 'drizzle-orm';
 
-import { writeAudit } from './audit.ts';
 import { HttpError } from './errors.ts';
 
 type Reader = Pick<Database, 'select'>;
@@ -19,9 +26,9 @@ export type PhotoRow = typeof itemPhotos.$inferSelect;
 
 export const noSuchPhoto = () => new HttpError(404, 'not_found', 'There is no such photo');
 
-/** Locks the item, so that two changes to its photos wait for each other. */
-async function lockItem(tx: Transaction, itemId: string) {
-  const [item] = await tx.select().from(items).where(eq(items.id, itemId)).for('update');
+/** Two changes to the photos of an item wait for each other. */
+async function lockFreeItem(tx: Transaction, itemId: string) {
+  const item = await lockItem(tx, itemId);
   if (item === undefined) throw new HttpError(404, 'not_found', 'There is no such item');
   if (item.saleState !== 'available') {
     throw new HttpError(409, 'not_available', 'This item is reserved or sold');
@@ -34,7 +41,7 @@ export async function addPhoto(
   tx: Transaction,
   { id, itemId, kind }: { id: string; itemId: string; kind: PhotoKind },
 ): Promise<PhotoRow> {
-  await lockItem(tx, itemId);
+  await lockFreeItem(tx, itemId);
   const count = await tx.$count(
     itemPhotos,
     and(eq(itemPhotos.itemId, itemId), ne(itemPhotos.status, 'rejected')),
@@ -69,7 +76,7 @@ export async function finishUpload(
   photoId: string,
   change: PictureChange,
 ): Promise<void> {
-  await lockItem(tx, itemId);
+  await lockFreeItem(tx, itemId);
   const photo = await findPhoto(tx, itemId, photoId);
   if (photo.status === 'waiting') await startProcessing(tx, jobs, photo, change);
 }
@@ -82,7 +89,7 @@ export async function changePicture(
   photoId: string,
   change: PictureChange,
 ): Promise<void> {
-  const { grader } = await lockItem(tx, itemId);
+  const { grader } = await lockFreeItem(tx, itemId);
   const photo = await findPhoto(tx, itemId, photoId);
   if (photo.status === 'processing') {
     throw new HttpError(409, 'photo_busy', 'The last change is still being made. Try again soon');
@@ -108,7 +115,7 @@ export async function confirmCert(
   photoId: string,
   certNumber: string,
 ): Promise<void> {
-  const { grader, certNumber: present } = await lockItem(tx, itemId);
+  const { grader, certNumber: present } = await lockFreeItem(tx, itemId);
   const photo = await findPhoto(tx, itemId, photoId);
   if (grader === null || present !== certNumber) {
     throw new HttpError(
@@ -164,7 +171,7 @@ export async function deletePhoto(
   itemId: string,
   photoId: string,
 ): Promise<void> {
-  const item = await lockItem(tx, itemId);
+  const item = await lockFreeItem(tx, itemId);
   const photo = await findPhoto(tx, itemId, photoId);
   const isShownFront = photo.kind === 'front' && photo.rendering > 0;
   if (isShownFront && item.visibility === 'live' && item.ships) {

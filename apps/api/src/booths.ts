@@ -9,6 +9,7 @@ import {
   shows,
   type Transaction,
   users,
+  writeAudit,
 } from '@app/db';
 import {
   boothAfter,
@@ -23,7 +24,6 @@ import {
 import { and, asc, eq, getTableColumns, gt, inArray, ne, type SQL, sql } from 'drizzle-orm';
 
 import type { LoadedAccount } from './accounts.ts';
-import { writeAudit } from './audit.ts';
 import { HttpError } from './errors.ts';
 import { isAtBooth } from './listings.ts';
 import {

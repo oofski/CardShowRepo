@@ -25,6 +25,21 @@ export {
   SPORTS,
 } from './cards.ts';
 export {
+  DEAL_SIDES,
+  type DealSide,
+  EXPIRED_BECAUSE,
+  type ExpiredBecause,
+  mayAnswer,
+  OFFER_CHANNELS,
+  OFFER_STATES,
+  offerAfter,
+  type OfferChannel,
+  type OfferEvent,
+  type OfferState,
+  RELEASE_REASONS,
+  type ReleaseReason,
+} from './offers.ts';
+export {
   BACKDROPS,
   CORNER_STATES,
   type Corners,
@@ -79,7 +94,9 @@ export {
   type ListingFacts,
   publicationsLeft,
   SALE_STATES,
+  type SaleEvent,
   type SaleState,
+  saleStateAfter,
   VISIBILITIES,
   type Visibility,
   visibilityDenial,
@@ -99,6 +116,7 @@ export {
   tablesClash,
   tablesIn,
 } from './table-numbers.ts';
+export { REPORT_REASONS, REPORT_SUBJECTS } from './reports.ts';
 export {
   type VerificationFacts,
   type VerificationLevel,

@@ -3,13 +3,15 @@ import { randomUUID } from 'node:crypto';
 import { businessConfig } from '@app/config';
 import {
   booths,
+  cards,
   createDatabase,
   createJobSender,
-  cards,
   createPool,
   type Database,
   itemPhotos,
   items,
+  offers,
+  reservations,
   sellerAccounts,
   sellerInvites,
   sellerMembers,
@@ -23,6 +25,7 @@ import {
   createStubPayoutProvider,
   createSupabaseAuth,
   createSupabaseStorage,
+  type PhotoStorage,
 } from '@app/providers';
 import {
   type FakeAuth,
@@ -31,10 +34,12 @@ import {
   startFakeAuth,
   startFakeStorage,
 } from '@app/providers/testing';
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
 import { type Mock, vi } from 'vitest';
 
 import { buildApp } from '../src/app.ts';
+import { loadTitle } from '../src/deals.ts';
 import type { ReportError } from '../src/errors.ts';
 
 export interface Person extends FakeAuthUser {
@@ -45,6 +50,8 @@ export interface TestApi {
   app: FastifyInstance;
   auth: FakeAuth;
   storage: FakeStorage;
+  /** What the API uses to read it. */
+  photoStorage: PhotoStorage;
   db: Database;
   database: TestDatabase;
   reportError: Mock<ReportError>;
@@ -84,6 +91,10 @@ export interface TestApi {
     sellerId: string,
     values?: Partial<typeof booths.$inferInsert>,
   ) => Promise<string>;
+  /** An open offer at the booth, of a new person unless values say who. Without the checks of a request. */
+  addOffer: (itemId: string, values?: Partial<typeof offers.$inferInsert>) => Promise<string>;
+  /** Holds the item for the buyer of an accepted offer, for half an hour. */
+  holdItem: (itemId: string, values?: Partial<typeof reservations.$inferInsert>) => Promise<string>;
   /** The dates of a show, as its page shows them. */
   datesOf: (showId: string) => Promise<string[]>;
   close: () => Promise<void>;
@@ -146,10 +157,50 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     return id;
   };
 
+  const addPerson: TestApi['addPerson'] = async (authValues, account) => {
+    const user = auth.addUser(authValues);
+    const handle = account?.handle ?? `u_${randomUUID().slice(0, 13).replace('-', '_')}`;
+    const now = new Date();
+    await db.insert(users).values({
+      id: user.id,
+      displayName: 'Test Person',
+      email: user.emailConfirmed ? user.email : null,
+      emailConfirmedAt: user.emailConfirmed ? now : null,
+      phone: user.phoneConfirmed ? user.phone : null,
+      phoneConfirmedAt: user.phoneConfirmed ? now : null,
+      verificationLevel: user.emailConfirmed && user.phoneConfirmed ? 1 : 0,
+      ageConfirmed: businessConfig.minimumAge,
+      ageConfirmedAt: now,
+      ...account,
+      handle,
+    });
+    return Object.assign(user, { handle });
+  };
+
+  const addOffer: TestApi['addOffer'] = async (itemId, values) => {
+    const id = randomUUID();
+    const [item] = await db.select().from(items).where(eq(items.id, itemId));
+    if (item === undefined) throw new Error('No item');
+    await db.insert(offers).values({
+      id,
+      itemId,
+      sellerId: item.sellerId,
+      madeBy: 'buyer',
+      itemTitle: (await loadTitle(db, itemId)) ?? 'An item',
+      channel: 'booth',
+      amountCents: 1_000,
+      expiresAt: new Date(Date.now() + 30 * 60_000),
+      ...values,
+      buyerId: values?.buyerId ?? (await addPerson()).id,
+    });
+    return id;
+  };
+
   return {
     app,
     auth,
     storage,
+    photoStorage,
     db,
     database,
     reportError,
@@ -160,25 +211,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
       const options: InjectOptions = { method, url, headers };
       return app.inject(body === undefined ? options : { ...options, payload: body });
     },
-    addPerson: async (authValues, account) => {
-      const user = auth.addUser(authValues);
-      const handle = account?.handle ?? `u_${randomUUID().slice(0, 13).replace('-', '_')}`;
-      const now = new Date();
-      await db.insert(users).values({
-        id: user.id,
-        displayName: 'Test Person',
-        email: user.emailConfirmed ? user.email : null,
-        emailConfirmedAt: user.emailConfirmed ? now : null,
-        phone: user.phoneConfirmed ? user.phone : null,
-        phoneConfirmedAt: user.phoneConfirmed ? now : null,
-        verificationLevel: user.emailConfirmed && user.phoneConfirmed ? 1 : 0,
-        ageConfirmed: businessConfig.minimumAge,
-        ageConfirmedAt: now,
-        ...account,
-        handle,
-      });
-      return Object.assign(user, { handle });
-    },
+    addPerson,
     addSeller: async (owner, values) => {
       const id = randomUUID();
       await db.insert(sellerAccounts).values({ id, ownerUserId: owner.id, ...values });
@@ -230,6 +263,16 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
       const status = values?.status ?? 'claimed';
       const showAgrees = status !== 'claimed';
       await db.insert(booths).values({ id, showId, sellerId, showAgrees, ...values, status });
+      return id;
+    },
+    addOffer,
+    holdItem: async (itemId, values) => {
+      const id = randomUUID();
+      const buyerId = values?.buyerId ?? (await addPerson()).id;
+      const offerId = await addOffer(itemId, { buyerId, status: 'accepted' });
+      const expiresAt = new Date(Date.now() + 30 * 60_000);
+      await db.insert(reservations).values({ id, itemId, offerId, expiresAt, ...values, buyerId });
+      await db.update(items).set({ saleState: 'reserved' }).where(eq(items.id, itemId));
       return id;
     },
     datesOf: async (showId) => {

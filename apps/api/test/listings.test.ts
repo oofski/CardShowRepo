@@ -3,13 +3,19 @@ import { randomUUID } from 'node:crypto';
 import { businessConfig } from '@app/config';
 import {
   auditLog,
+  blocks,
   booths,
   certLookups,
+  expenses,
   graderCalls,
   itemImports,
   items,
+  messages,
+  reports,
+  sales,
   sealedProducts,
   type shows,
+  threads,
   users,
 } from '@app/db';
 import { photoKeys, type SaleState, type Visibility } from '@app/domain';
@@ -98,6 +104,20 @@ const COLUMNS: Record<string, string> = {
   shows:
     'id name starts_at ends_at time_zone | created_at updated_at venue city region days website organizer_user_id cancelled_at version',
   booths: 'id show_id table_number status | created_at updated_at seller_id show_agrees',
+  // Whether an item is held shows, and nothing else of a deal. The ids are those of public items and shows.
+  offers:
+    'item_id | id created_at updated_at seller_id buyer_id made_by parent_offer_id item_title channel amount_cents currency shipping_paid_by shipping_cents status expired_because expires_at',
+  reservations:
+    'item_id | id created_at updated_at buyer_id offer_id expires_at released_at release_reason',
+  sales:
+    'show_id | id created_at updated_at item_id seller_id buyer_id offer_id sold_at undone_at price_cents currency',
+  expenses: 'show_id | id created_at updated_at seller_id spent_on amount_cents currency note',
+  threads:
+    'item_id | id created_at updated_at seller_id buyer_id about message_count last_message_at',
+  messages: '| id created_at updated_at thread_id sender_id number body',
+  blocks: '| id created_at updated_at blocker_id blocked_id',
+  reports:
+    'subject_id | id created_at updated_at reporter_id subject reported_user_id reason note listing closed_at',
   audit_log: '| id created_at updated_at actor_id action entity entity_id before after',
 };
 
@@ -138,7 +158,8 @@ describe('what a listing never tells', () => {
     });
     await add({ visibility: 'next_show', serial: '/50' });
     await add({ visibility: 'teaser', priceCents: 408_598_765 });
-    await add({ visibility: 'live', saleState: 'reserved', priceCents: 500 });
+    const heldId = await add({ visibility: 'live', priceCents: 500 });
+    await api.holdItem(heldId);
     const privateId = await api.addItem(sellerId, {
       cardId: await api.addCard({ player: 'Hidden Player', sellerId, source: 'seller' }),
       priceCents: 7_654_321,
@@ -195,6 +216,32 @@ describe('what a listing never tells', () => {
     await api.db
       .insert(auditLog)
       .values({ actorId: owner.id, action: 'hidden.action', entity: 'item', entityId: privateId });
+    const buyer = await api.addPerson({}, { displayName: 'Hidden Buyer' });
+    const offer = { itemId: live, sellerId, buyerId: buyer.id };
+    const terms = { itemTitle: 'hidden title', amountCents: 87_654_321, expiresAt: at(2092) };
+    const offerId = await api.addOffer(live, { ...offer, ...terms });
+    const sale = { itemId: soldId, sellerId, buyerId: buyer.id, offerId, showId };
+    await api.db
+      .insert(sales)
+      .values({ ...sale, id: randomUUID(), soldAt: at(1998), priceCents: 87_654_321 });
+    const expense = { spentOn: '1995-06-08', amountCents: 87_654_321, note: 'hidden expense' };
+    await api.db.insert(expenses).values({ sellerId, showId, ...expense });
+    const [thread] = await api.db
+      .insert(threads)
+      .values({ ...offer, about: 'hidden subject', messageCount: 1, lastMessageAt: at(1999) })
+      .returning({ id: threads.id });
+    if (thread === undefined) throw new Error('no thread');
+    const message = { threadId: thread.id, senderId: buyer.id, number: 1, body: 'hidden message' };
+    await api.db.insert(messages).values(message);
+    await api.db.insert(blocks).values({ blockerId: buyer.id, blockedId: owner.id });
+    await api.db.insert(reports).values({
+      reporterId: buyer.id,
+      subject: 'item',
+      subjectId: live,
+      reportedUserId: owner.id,
+      reason: 'other',
+      note: 'hidden note',
+    });
     for (const table of Object.keys(COLUMNS).filter((name) => name !== 'listings')) {
       await api.database.query(
         `update app.${table} set created_at = '1996-02-03T04:05:06.789123Z', updated_at = '1997-02-03T04:05:06.789123Z'`,
@@ -607,7 +654,8 @@ describe('a listing', () => {
       api.addItem(sellerId, { visibility: 'live', ...values });
     const free = await add({ priceCents: 0 });
     const ask = await add({});
-    const held = await add({ priceCents: 5_000, saleState: 'reserved', visibility: 'next_show' });
+    const held = await add({ priceCents: 5_000, visibility: 'next_show' });
+    await api.holdItem(held);
     const { listings } = await search({ seller: handle, sort: 'price_low' });
     expect(
       listings.map(({ id, price, isOnHold }) => [id, price.state, price.cents, isOnHold]),

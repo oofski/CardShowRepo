@@ -452,7 +452,7 @@ describe('a card that a seller typed in', () => {
       itemOf(await add(owner, { card: card('7', 'Sold As') })),
       itemOf(await add(owner, { card: card('7', 'Sold As') })),
     ];
-    await api.db.update(items).set({ saleState: 'reserved' }).where(eq(items.id, reserved.id));
+    await api.holdItem(reserved.id);
     const late = await change(owner, free.id, { version: 1, card: card('7', 'Another') });
     expect(errorOf(late)).toEqual([409, 'catalog_conflict', 'other_player', reserved.card?.id]);
   });
@@ -659,7 +659,8 @@ describe('changing an item', () => {
 
   it('is over once the item is reserved or sold, except for its cost', async () => {
     const { owner, sellerId } = await addSeller();
-    const id = await api.addItem(sellerId, { saleState: 'reserved', visibility: 'live' });
+    const id = await api.addItem(sellerId, { visibility: 'live' });
+    await api.holdItem(id);
     for (const body of [{ visibility: 'private' }, { priceCents: 1 }, { ships: true }]) {
       expect(errorOf(await change(owner, id, { version: 1, ...body }))).toEqual([
         409,
