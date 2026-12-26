@@ -31,10 +31,13 @@ async function jobById(id: string) {
   return job;
 }
 
-const start = ({ config }: TestDatabase) =>
+const start = ({ config }: TestDatabase, writeLog: (line: string) => void = ignore) =>
   startWorker({
     database: { ...config, poolMax: 20 },
-    logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
+    logger: createLogger(
+      { service: 'worker', level: 'info', rawErrorMessages: false }, // as it is when deployed
+      { write: writeLog },
+    ),
     reportError: ignore,
     graders: [],
     notifiers: [],
@@ -42,9 +45,13 @@ const start = ({ config }: TestDatabase) =>
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   });
 
-it('does not start on a database that is older than its code, and lets go of it', async () => {
+it('does not start on a database that is older than its code, says so, and lets go of it', async () => {
   const old = await createEmptyTestDatabase(inject('databaseServerUrl'));
-  await expect(start(old)).rejects.toThrow('Run the migration first');
+  const log: string[] = [];
+  await expect(start(old, (line) => log.push(line))).rejects.toMatchObject({
+    name: 'DatabaseTooOld', // the title of the error report
+  });
+  expect(log).toEqual([expect.stringContaining('Run the migration first')]);
   const connected = `select from pg_stat_activity
     where datname = current_database() and pid <> pg_backend_pid()`;
   await expect.poll(() => old.query(connected)).toEqual([]);

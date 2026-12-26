@@ -39,6 +39,10 @@ const actions: Record<string, () => void> = {
   alarms: () => {
     for (const [name, code] of [
       ['MoneyAlarm', 'refunds.2'],
+      ['AdminAlarm', 'reports.4'],
+      ['BankCaseAlarm', 'unknown_status'],
+      ['PlanProblem', 'unknown_price.sub_1'],
+      ['PhotoProcessNotLocked', 'no_landlock'],
       ['SaleProblem', secret + ' at home'],
       ['TypeError', 'refunds.2'],
     ] as const) {

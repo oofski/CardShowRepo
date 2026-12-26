@@ -15,6 +15,15 @@ beforeAll(async () => {
   database = await createTestDatabase(inject('databaseServerUrl'));
   // As at Supabase, where the owner of our tables may read the passwords too.
   await database.query(`create schema auth; create table auth.users (encrypted_password text)`);
+  // The public roles of Supabase. Roles belong to the whole server, so another test may have made them.
+  await database.query(`
+    do $$ declare r text; begin
+      foreach r in array array['anon', 'authenticated'] loop
+        begin
+          execute format('create role %I nologin', r);
+        exception when duplicate_object or unique_violation then null; end;
+      end loop;
+    end $$`);
   app = createPool(database.config, ignore);
 });
 afterAll(async () => {
@@ -128,6 +137,21 @@ describe('each migration', () => {
     await expect(app.query('delete from app.audit_log')).rejects.toMatchObject(NOT_ALLOWED);
   });
 
+  it('takes everything from the public key', async () => {
+    const all = 'in schema app, pgboss, drizzle to anon, authenticated';
+    await database.query(`
+      grant all on schema app, pgboss, drizzle to anon, authenticated;
+      grant all on all tables ${all};
+      grant all on all sequences ${all}`);
+    const open = async () =>
+      (await allRights()).filter(({ rights }) => /anon|authenticated/.test(String(rights)));
+    expect(await open()).toContainEqual(
+      expect.objectContaining({ name: 'drizzle.__drizzle_migrations_id_seq' }),
+    );
+    await runMigrations(database.owner);
+    expect(await open()).toEqual([]);
+  });
+
   it('never opens the history on the way, while the app before it is running', async () => {
     const client = new Client({ connectionString: database.owner.url });
     await client.connect();
@@ -157,18 +181,6 @@ describe('each migration', () => {
 });
 
 describe('findDatabaseProblems', () => {
-  /** The public roles of Supabase belong to the whole server. */
-  beforeAll(() =>
-    database.query(`
-      do $$ declare r text; begin
-        foreach r in array array['anon', 'authenticated'] loop
-          begin
-            execute format('create role %I nologin', r);
-          exception when duplicate_object or unique_violation then null; end;
-        end loop;
-      end $$`),
-  );
-
   it('finds nothing as app_service', async () => {
     expect(await findDatabaseProblems(app)).toEqual([]);
   });

@@ -238,6 +238,14 @@ describe('isDatabaseBusy', () => {
     expect(failures.map((one) => 'reason' in one && isDatabaseBusy(one.reason))).toEqual([true]);
   });
 
+  it('knows each way in which the network can fail', () => {
+    // Made up: a machine that has a network cannot make most of these.
+    const lost = ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'];
+    const noWay = ['EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN'];
+    const isKnown = (code: string) => isDatabaseBusy(Object.assign(new Error('no'), { code }));
+    expect([...lost, ...noWay].filter((code) => !isKnown(code))).toEqual([]);
+  });
+
   it('knows a server with too many connections, or one that is starting', () => {
     for (const code of ['53300', '57P03', '08006']) {
       const error = Object.assign(new DatabaseError('no', 0, 'error'), { code });
