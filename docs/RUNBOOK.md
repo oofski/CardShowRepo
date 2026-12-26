@@ -433,7 +433,7 @@ A bank can still take money back months after a sale. Without the key we only le
 
 | What waits | Who ends it |
 | --- | --- |
-| A purchase that nobody has paid (`reserved`) | The buyer or the seller cancels it in the app, and the item is free at once |
+| A purchase that nobody has paid (`reserved`) | The buyer or the seller cancels it in the app, and the item is free at once. Nothing else ends it. Look in the Stripe Dashboard whether the card was charged all the same, and give that back there |
 | A paid card that was not sent | The seller sends or cancels it in the app. After that the money waits, see the next line |
 | A refund or a payout | You, in the Stripe Dashboard. The sale stays as it is in the app, so note in the ticket that it is settled |
 | A plan | You, in the Stripe Dashboard: cancel the subscription, or Stripe goes on charging. The seller keeps the plan in the app until there is a key again |
