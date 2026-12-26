@@ -370,6 +370,10 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
   await api.db.transaction((tx) => settleDue(tx, 500));
   await api.db.transaction((tx) => settleBids(tx, 500));
   while (await steps.work());
+  // The provider tells us when a buyer has paid. Nobody does that here, so we ask about each sale once more.
+  const waiting = await api.database.query(`select id from app.sales where state = 'reserved'`);
+  for (const { id } of waiting) await steps.step(String(id));
+  while (await steps.work());
 
   expect(missing()).toEqual([]);
   expect(steps.failures).toEqual([]);

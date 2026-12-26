@@ -421,6 +421,7 @@ describe('the full hour', () => {
     await api.call(admin, 'PATCH', `/v1/admin/users/${hidden.person.handle}`, active);
     expect(await lists()).toEqual([undefined, []]);
     expect((await rowOf(without.id))?.status).toBe('expired');
-    expect(await tools.newsOf(hidden.person)).toEqual([]); // they get a notice instead
+    // They hear why they were suspended, and nothing about each bid.
+    expect(await tools.newsOf(hidden.person)).toMatchObject([{ kind: 'notice' }]);
   });
 });
