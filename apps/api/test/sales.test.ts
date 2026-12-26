@@ -305,7 +305,8 @@ describe('an item that is on hold', () => {
   });
 
   it('names the conversation with whoever had it on hold, so that the seller can tell them', async () => {
-    const { owner, holder, itemId } = await addHeld();
+    const { owner, holder, other, itemId } = await addHeld();
+    await api.call(other, 'POST', '/v1/threads', { itemId, body: 'Still there?' });
     const thread = await api.call(holder, 'POST', '/v1/threads', { itemId, body: 'On my way' });
     const { id } = thread.json<{ thread: { id: string } }>().thread;
     expect(saleOf(await sell(owner, itemId)).heldFor?.threadId).toBe(id);
