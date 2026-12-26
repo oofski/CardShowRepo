@@ -25,6 +25,7 @@ import {
   type Expected,
   LOCKED_OUT,
   members,
+  operationsOf,
   owners,
   type Role,
   ROLES,
@@ -439,24 +440,9 @@ async function contents(): Promise<unknown> {
   return (await api.db.execute(sql.raw(`select ${parts.join(', ')}`))).rows;
 }
 
-/** Reads the tree that Fastify prints. It also has routes that are hidden from the documentation. */
-function registeredOperations(): string[] {
-  const path: string[] = [];
-  const tree = api.app.printRoutes().replace('(empty root node)', ''); // there with a route '*'
-  const lines = tree.trimEnd().split('\n');
-  return lines.flatMap((line) => {
-    const [, indent, part, methods] = /^(.*)[├└]── (\S*)(?: \(([A-Z, ]+)\))?$/.exec(line) ?? [];
-    if (indent === undefined || part === undefined) throw new Error(`Cannot read: ${line}`);
-    path.splice(indent.length / 4, Infinity, part);
-    const url = path.join('').replaceAll(/:(\w+)/g, '{$1}');
-    const names = methods?.split(', ').filter((method) => method !== 'HEAD') ?? [];
-    return names.map((method) => `${method} ${url}`);
-  });
-}
-
 it('has a row for every route of the API', () => {
   const outsideV1 = ['GET /health', 'GET /ready'];
-  expect(registeredOperations().sort()).toEqual([...Object.keys(ROUTES), ...outsideV1].sort());
+  expect(operationsOf(api.app).sort()).toEqual([...Object.keys(ROUTES), ...outsideV1].sort());
 });
 
 it('refuses to start with a route that does not say who may use it', () => {
