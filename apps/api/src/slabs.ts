@@ -38,5 +38,6 @@ export function hasSlab(
   return and(eq(table.grader, slab.grader), eq(table.grade, slab.grade));
 }
 
+/** null = a card without a slab, or a box. */
 export const slabOf = ({ grader, grade }: { grader: Grader | null; grade: string | null }) =>
   grader === null || grade === null ? null : { grader, grade };

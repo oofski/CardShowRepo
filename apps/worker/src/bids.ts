@@ -1,10 +1,12 @@
 import {
   bids,
+  isBidPublic,
   isBidShown,
   items,
   type QueueWorker,
   tell,
   type Transaction,
+  users,
   withTransaction,
 } from '@app/db';
 import { and, asc, countDistinct, eq, inArray, isNull, or, sql } from 'drizzle-orm';
@@ -31,8 +33,8 @@ export async function tellSellers(pool: Pool, signal: AbortSignal): Promise<void
  * tell when it was made. Everyone in the team is told but the bidder. When their colleagues heard nothing, they
  * would know who it was.
  *
- * A bid that has ended since the full hour counts too, as in their list. A lower number would say that one of
- * them is over. 0 = nothing is left.
+ * It counts what their list shows, also a bid that has ended since the full hour. A lower number would say that one
+ * of them is over. 0 = nothing is left.
  */
 async function tellOfShown(tx: Transaction, limit: number): Promise<number> {
   const shown = await tx
@@ -58,7 +60,8 @@ async function tellOfShown(tx: Transaction, limit: number): Promise<number> {
     .select({ sellerId: items.sellerId, buyerId: bids.buyerId, bids: countDistinct(bids.id) })
     .from(bids)
     .innerJoin(items, and(isForIt, inArray(items.saleState, ['available', 'reserved'])))
-    .where(isThese)
+    .innerJoin(users, eq(users.id, bids.buyerId))
+    .where(and(isThese, isBidPublic(users.status)))
     .groupBy(items.sellerId, bids.buyerId);
   await tell(
     tx,

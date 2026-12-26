@@ -9,6 +9,7 @@ import {
   offers,
   reservations,
   sales,
+  sealedProducts,
   settleBids,
   users,
   withTransaction,
@@ -17,10 +18,17 @@ import { createLogger } from '@app/observability';
 import { createSupabaseAuth } from '@app/providers';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { buildApp } from '../src/app.ts';
-import { type Bidder, bidTools, type Shop, SLAB, SUSPEND } from './bids-scene.ts';
+import {
+  type Bidder,
+  bidTools,
+  type Shop,
+  SLAB,
+  SUSPEND,
+  waitForRoomInTheHour,
+} from './bids-scene.ts';
 import { createSteps, type Steps } from './purchase-scene.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 import { times } from './test-deals.ts';
@@ -56,6 +64,8 @@ afterAll(async () => {
   await steps.close();
   await api.close();
 });
+// Until the full hour nobody hears that a bid is over: the answer is bidder_not_ready.
+beforeEach(waitForRoomInTheHour, 30_000);
 afterEach(() => tools.throwReported());
 
 interface Answer {
@@ -177,7 +187,7 @@ describe('one bid is one sale', () => {
       const answers = gate
         ? await atOnce(['bids', bidId], requests)
         : await Promise.all(requests.map((request) => request()));
-      expect(tally(answers)).toEqual({ 200: 1, bid_closed: 49 });
+      expect(tally(answers)).toEqual({ 200: 1, bidder_not_ready: 49 });
       expect(await look([bidId])).toEqual({ accepted: 1, open: 0 });
       const isFree = and(inArray(items.id, itemIds), eq(items.saleState, 'available'));
       expect(await api.db.$count(items, isFree)).toBe(49);
@@ -227,8 +237,8 @@ describe('one bid is one sale', () => {
     const answers = await Promise.all(
       pairs.map(({ owner, itemId, bidId }) => accept(owner, bidId, itemId)),
     );
-    const { 200: sold, bid_closed: closed = 0, on_hold: held = 0, ...others } = tally(answers);
-    expect([sold, closed + held, others]).toEqual([10, 190, {}]);
+    const { 200: sold, bidder_not_ready: over = 0, on_hold: held = 0, ...others } = tally(answers);
+    expect([sold, over + held, others]).toEqual([10, 190, {}]);
     expect(await look(bidIds)).toEqual({ accepted: 10, open: 0 });
   });
 });
@@ -249,16 +259,22 @@ describe('whoever comes first wins, when a seller accepts while', () => {
       ({ bidder, bidId }) => send(bidder.person, 'POST', `/bids/${bidId}/withdraw`),
       'bid_closed',
       '200',
-      'bid_closed',
+      'bidder_not_ready',
     ],
-    ['the bidder bids less', (scene) => replaces(scene, 5_000), 'bid_closed', '201', 'bid_closed'],
+    [
+      'the bidder bids less',
+      (scene) => replaces(scene, 5_000),
+      'bid_closed',
+      '201',
+      'bidder_not_ready',
+    ],
     ['the bidder renews', (scene) => replaces(scene, 10_000), 'bid_closed', '200', '200'],
     [
       'an admin suspends the bidder',
       ({ bidder }) => send(admin, 'PATCH', `/admin/users/${bidder.person.handle}`, SUSPEND),
       '200',
       '200',
-      'bid_closed',
+      'bidder_not_ready',
     ],
   ];
   it.each(others)('%s', async (_name, other, whenLate, whenEarly, tooLate) => {
@@ -342,7 +358,7 @@ describe('whoever comes first wins, when a seller accepts while', () => {
       const { bidId } = await addBid(cardId);
       const both = [() => accept(owner, bidId, itemId), () => removeItem(itemId)] as const;
       const answers = await atOnce(['items', itemId], acceptsFirst ? [...both] : both.toReversed());
-      expect(codes(answers)).toEqual(acceptsFirst ? ['200', '200'] : ['200', 'not_sold_online']);
+      expect(codes(answers)).toEqual(acceptsFirst ? ['200', '200'] : ['200', 'removed']);
       expect((await look([bidId])).accepted).toBe(acceptsFirst ? 1 : 0);
     }
   });
@@ -464,7 +480,7 @@ describe('whoever comes first wins, when a seller accepts while', () => {
       ]);
       expect(tally(placed)).toEqual({ 201: 8 });
       const isSold = sold.code === '200';
-      expect(sold.code).toBe(isSold ? '200' : 'bid_closed');
+      expect(sold.code).toBe(isSold ? '200' : 'bidder_not_ready');
       expect(correction.code).toBe(isSold ? 'not_available' : '200');
       // An open bid is for the card as it is called now.
       const isOpen = and(eq(bids.cardId, cardId), eq(bids.status, 'open'));
@@ -475,6 +491,25 @@ describe('whoever comes first wins, when a seller accepts while', () => {
     }
     expect(seen.size).toBe(2);
   });
+});
+
+it('a bid for a box waits for a correction that is being saved, and is for the right one', async () => {
+  const box = { sport: 'baseball', brand: 'Topps', year: '2024', boxType: 'hobby_box' } as const;
+  const id = randomUUID();
+  const typed = { id, name: 'Chrome', upc: '00887521999999', searchWords: [], source: 'test list' };
+  await api.db.insert(sealedProducts).values({ ...box, ...typed });
+  const bidder = await tools.addBidder();
+  let answer: Promise<Answer> | undefined;
+  await api.db.transaction(async (tx) => {
+    const isThis = eq(sealedProducts.id, id);
+    await tx.select().from(sealedProducts).where(isThis).for('update'); // as whoever corrects one
+    await tx.update(sealedProducts).set({ name: 'Heritage' }).where(isThis);
+    answer = place(bidder, '', { cardId: undefined, slab: undefined, sealedProductId: id });
+    await waitFor(1);
+  });
+  expect((await answer)?.code).toBe('201');
+  const [bid] = await api.db.select().from(bids).where(eq(bids.sealedProductId, id));
+  expect(bid?.title).toBe('2024 Topps Heritage (hobby_box)');
 });
 
 describe('a bid with the old id of a card that was joined to another one', () => {
@@ -623,5 +658,5 @@ it('a bid whose time runs out while the seller waits counts, because the seller 
   const late = await addBid(cardId);
   await api.db.update(bids).set({ expiresAt: new Date() }).where(eq(bids.id, late.bidId));
   const other = await tools.addCopy(sellerId, cardId);
-  expect((await accept(owner, late.bidId, other)).code).toBe('bid_closed');
+  expect((await accept(owner, late.bidId, other)).code).toBe('bidder_not_ready');
 });

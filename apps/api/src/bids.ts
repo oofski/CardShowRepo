@@ -19,7 +19,7 @@ import {
 } from '@app/db';
 import { cleanGrade, type Grader } from '@app/domain';
 import type { PaymentProvider } from '@app/providers';
-import { and, eq, gte, inArray, lte, ne, not, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, ne, not, or, type SQL, sql } from 'drizzle-orm';
 
 import type { LoadedAccount } from './accounts.ts';
 import { findAddress } from './addresses.ts';
@@ -32,7 +32,6 @@ import { hasCard, refuseCharge, refused } from './offers.ts';
 import { isPublic, isPublicBox } from './public-cards.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
-export type BidRow = typeof bids.$inferSelect;
 const RULES = businessConfig.bids;
 
 /** From this level on someone can bid, and a seller can accept it (TRUST-2). */
@@ -211,18 +210,40 @@ async function refuseBidder(
   if ((await findAddress(tx, account.id)) === undefined) throw refused('address_required');
   refuseCharge(amountCents);
   if (await hasUnpaid(tx, account.id)) throw refused('pay_first');
-  const isGivenUp = and(
+  const isUnpaid = and(
     eq(sales.buyerId, account.id),
-    inArray(sales.endedBecause, ['payment_failed', 'cancelled_by_buyer']),
+    or(
+      inArray(sales.endedBecause, ['payment_failed', 'cancelled_by_buyer']),
+      // Also when the seller did not wait for them. But not when the bank only wants to ask them: a seller could
+      // end the sale at once, and an honest bidder would be stopped.
+      and(
+        inArray(sales.endedBecause, ['cancelled_by_seller', 'sold_at_booth']),
+        endedAfter('paymentProblem', 'declined'),
+        not(isPaidAtTable),
+      ),
+    ),
     sql`${sales.createdAt} > now() - make_interval(days => ${RULES.unpaidDays})`,
   );
-  if ((await tx.$count(sales, isGivenUp)) >= RULES.unpaidLimit) throw refused('bids_paused');
+  if ((await tx.$count(sales, isUnpaid)) >= RULES.unpaidLimit) throw refused('bids_paused');
   const itemId = await findCheaper(tx, account.id, target, amountCents);
   if (itemId !== undefined) {
     const { message } = refused('listed_for_less');
     throw new HttpError(409, 'listed_for_less', message, [{ path: '/itemId', issue: itemId }]);
   }
 }
+
+/** Whether the buyer of an online sale has come to the table and paid there, for a query with sales. */
+export const isPaidAtTable = sql`exists (select from app.sales booth where booth.item_id = sales.item_id
+  and booth.offer_id = sales.offer_id and booth.channel = 'booth')`;
+
+/**
+ * What a sale was before the change that has ended it, for a query with sales. Only for the reasons that have the
+ * name of that change.
+ */
+export const endedAfter = (key: 'paymentState' | 'paymentProblem', value: string) =>
+  sql`exists (select from app.audit_log change where change.entity = 'sale'
+    and change.entity_id = sales.id and change.after ->> 'change' = sales.ended_because
+    and change.before ->> ${key} = ${value})`;
 
 /** Whether they still have to pay for something that they have bought. */
 export const hasUnpaid = async (db: Reader, buyerId: string) =>
@@ -315,7 +336,3 @@ export async function withdrawBid(
   const end = { status: 'withdrawn', endedBecause: 'by_bidder' } as const;
   await endBids(tx, account.id, eq(bids.id, bidId), end);
 }
-
-/** How the grade of a bid is shown. null = it is for a box. */
-export const slabOf = ({ grader, grade }: Pick<BidRow, 'grader' | 'grade'>) =>
-  grader === null || grade === null ? null : { grader, grade };

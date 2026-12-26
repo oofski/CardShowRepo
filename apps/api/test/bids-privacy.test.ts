@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
-import { addresses, bids, blocks, sales, sellerMembers, users } from '@app/db';
-import { eq } from 'drizzle-orm';
+import { addresses, bids, blocks, isBidOpen, sales, sellerMembers, users } from '@app/db';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
 import type { OfferView } from '../src/deal-views.ts';
@@ -82,6 +82,58 @@ describe('the seller', () => {
     const findIn = (text: string) => words.filter((word) => text.includes(String(word)));
     return { secret, cards: [first, second], bid, other, itemId, findIn };
   }
+  /** All that can be in the way on the side of the bidder, and how each of them begins and ends. */
+  async function obstaclesOf(person: Person) {
+    const { id } = person;
+    const isTheirs = eq(users.id, id);
+    const bought = await tools.addCopy((await tools.addShop()).sellerId, await api.addCard());
+    const obstacles: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = {
+      'they have blocked the seller': [
+        () => api.db.insert(blocks).values({ blockerId: id, blockedId: shop.owner.id }),
+        () => api.db.delete(blocks),
+      ],
+      'they work there': [
+        () => api.addStaff(shop.sellerId, person),
+        () => api.db.delete(sellerMembers).where(eq(sellerMembers.userId, id)),
+      ],
+      'they have lost their level': [
+        () => api.db.update(users).set({ verificationLevel: 0 }).where(isTheirs),
+        () => api.db.update(users).set({ verificationLevel: 1 }).where(isTheirs),
+      ],
+      'they have no address': [
+        () =>
+          api.database.query('update app.addresses set replaced_at = now() where user_id = $1', [
+            id,
+          ]),
+        () => api.addAddress(id),
+      ],
+      'they have not paid for something': [
+        () => api.addOnlineSale(bought, { buyerId: id, state: 'reserved', paymentState: 'failed' }),
+        () =>
+          api.db
+            .update(sales)
+            .set({ paymentState: 'processing', paymentProblem: null })
+            .where(eq(sales.buyerId, id)),
+      ],
+      // Their bids end with it. This is the moment before that.
+      'they are suspended': [
+        () => api.db.update(users).set({ status: 'suspended' }).where(isTheirs),
+        () => api.db.update(users).set({ status: 'active' }).where(isTheirs),
+      ],
+    };
+    return obstacles;
+  }
+  /** Each way in which a bid can end without a sale. */
+  const ENDS: Record<string, (secret: Bidder, bidId: string, cardId: string) => Promise<unknown>> =
+    {
+      withdrawn: ({ person }, bidId) => tools.post(person, `/bids/${bidId}/withdraw`),
+      replaced: (secret, replacesBidId, cardId) =>
+        tools.addBid(secret, cardId, { replacesBidId, amountCents: 11_000 }),
+      suspended: ({ person }) => suspend(person),
+      'over by the clock': (_secret, bidId) =>
+        api.db.update(bids).set({ expiresAt: new Date() }).where(eq(bids.id, bidId)),
+    };
+
   it('reads nothing about an anonymous bidder before they accept, and only about this bid after it', async () => {
     const { secret, cards, bid, other, itemId, findIn } = await hide();
     const [page, list] = [await Promise.all(cards.map(pageOf)), await listFor(shop.owner)];
@@ -114,46 +166,10 @@ describe('the seller', () => {
 
   it('gets one answer, word for word, whatever is in the way on the side of the bidder', async () => {
     const { secret, bid, itemId, findIn } = await hide();
-    const { id } = secret.person;
     const list = await listFor(shop.owner);
-    const isTheirs = eq(users.id, id);
-    const bought = await tools.addCopy((await tools.addShop()).sellerId, await api.addCard());
-    const reasons: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = {
-      'they have blocked the seller': [
-        () => api.db.insert(blocks).values({ blockerId: id, blockedId: shop.owner.id }),
-        () => api.db.delete(blocks),
-      ],
-      'they work there': [
-        () => api.addStaff(shop.sellerId, secret.person),
-        () => api.db.delete(sellerMembers).where(eq(sellerMembers.userId, id)),
-      ],
-      'they have lost their level': [
-        () => api.db.update(users).set({ verificationLevel: 0 }).where(isTheirs),
-        () => api.db.update(users).set({ verificationLevel: 1 }).where(isTheirs),
-      ],
-      'they have no address': [
-        () =>
-          api.database.query('update app.addresses set replaced_at = now() where user_id = $1', [
-            id,
-          ]),
-        () => api.addAddress(id),
-      ],
-      'they have not paid for something': [
-        () => api.addOnlineSale(bought, { buyerId: id, state: 'reserved', paymentState: 'failed' }),
-        () =>
-          api.db
-            .update(sales)
-            .set({ paymentState: 'processing', paymentProblem: null })
-            .where(eq(sales.buyerId, id)),
-      ],
-      // Their bids end with it. This is the moment before that.
-      'they are suspended': [
-        () => api.db.update(users).set({ status: 'suspended' }).where(isTheirs),
-        () => api.db.update(users).set({ status: 'active' }).where(isTheirs),
-      ],
-    };
+    const obstacles = await obstaclesOf(secret.person);
     const answers = new Map<string, unknown>();
-    for (const [reason, [begin, end]] of Object.entries(reasons)) {
+    for (const [reason, [begin, end]] of Object.entries(obstacles)) {
       await begin();
       const refusal = await refusalOf(bid.id, itemId);
       expect(findIn(JSON.stringify(refusal))).toEqual([]);
@@ -165,22 +181,13 @@ describe('the seller', () => {
       status: 409,
       error: { code: 'bidder_not_ready', message: 'This bid cannot be accepted at the moment' },
     };
-    const same = Object.keys(reasons).map((reason) => [reason, refusal] as const);
+    const same = Object.keys(obstacles).map((reason) => [reason, refusal] as const);
     expect([...answers]).toEqual(same);
     expect(codeOf(await tools.accept(shop.owner, bid.id, itemId))).toBe('200');
   });
 
   it('hears nothing for free about when a bid ends, before everyone sees it', async () => {
-    const ends: Record<
-      string,
-      (secret: Bidder, bidId: string, cardId: string) => Promise<unknown>
-    > = {
-      withdrawn: ({ person }, bidId) => tools.post(person, `/bids/${bidId}/withdraw`),
-      replaced: (secret, replacesBidId, cardId) =>
-        tools.addBid(secret, cardId, { replacesBidId, amountCents: 11_000 }),
-      suspended: ({ person }) => suspend(person),
-    };
-    for (const [name, end] of Object.entries(ends)) {
+    for (const [name, end] of Object.entries(ENDS)) {
       const { secret, cards, bid, itemId } = await hide();
       // Now the accept can never succeed, so asking costs nothing.
       const block = { blockerId: secret.person.id, blockedId: shop.owner.id };
@@ -189,7 +196,7 @@ describe('the seller', () => {
       const before = await look();
       expect(before[1]).toMatchObject({ error: { code: 'bidder_not_ready' } });
       await end(secret, bid.id, cards[0] ?? '');
-      expect((await rowOf(bid.id))?.status).not.toBe('open');
+      expect(await isOpen(bid.id)).toBe(false);
       expect([name, ...(await look())]).toEqual([name, ...before]);
       await tools.passHour();
       const [list, refusal] = await look();
@@ -198,16 +205,35 @@ describe('the seller', () => {
     }
   });
 
-  it('cannot ask old bids about the bidder: whose they are would show in who does not pay', async () => {
-    const { secret, bid, itemId } = await hide();
-    await tools.post(secret.person, `/bids/${bid.id}/withdraw`);
+  // Asking is free then, and all bids of one person would change their answer together.
+  it.each(Object.entries(ENDS))(
+    'cannot ask a bid that is over about its bidder, neither before everyone sees that nor later: %s',
+    async (_name, end) => {
+      const { secret, cards, bid, itemId } = await hide();
+      await end(secret, bid.id, cards[0] ?? '');
+      expect(await isOpen(bid.id)).toBe(false);
+      for (const code of ['bidder_not_ready', 'bid_closed']) {
+        const answer = await refusalOf(bid.id, itemId);
+        expect(answer.error).toMatchObject({ code });
+        for (const [obstacle, [begins, ends]] of Object.entries(await obstaclesOf(secret.person))) {
+          await begins();
+          expect([obstacle, await refusalOf(bid.id, itemId)]).toEqual([obstacle, answer]);
+          await ends();
+          expect([obstacle, await refusalOf(bid.id, itemId)]).toEqual([obstacle, answer]);
+        }
+        await tools.passHour();
+      }
+    },
+  );
+
+  it('does not hear that someone else has sold to the bid, before everyone sees it', async () => {
+    const { cards, bid, itemId } = await hide();
+    const other = await tools.addShop();
+    const theirs = await tools.addCopy(other.sellerId, cards[0] ?? '');
+    expect(codeOf(await tools.accept(other.owner, bid.id, theirs))).toBe('200');
+    expect((await refusalOf(bid.id, itemId)).error).toMatchObject({ code: 'bidder_not_ready' });
     await tools.passHour();
-    const before = await refusalOf(bid.id, itemId);
-    expect(before.error).toMatchObject({ code: 'bid_closed' });
-    const buyerId = secret.person.id;
-    const bought = await tools.addCopy(shop.sellerId, await api.addCard());
-    await api.addOnlineSale(bought, { buyerId, state: 'reserved', paymentState: 'failed' });
-    expect(await refusalOf(bid.id, itemId)).toEqual(before);
+    expect((await refusalOf(bid.id, itemId)).error).toMatchObject({ code: 'bid_closed' });
   });
 
   it('cannot find out who it is by blocking one person after the other', async () => {
@@ -243,6 +269,8 @@ describe('the seller', () => {
 });
 const rowOf = async (bidId: string) =>
   (await api.db.select().from(bids).where(eq(bids.id, bidId)))[0];
+const isOpen = async (bidId: string) =>
+  (await api.db.$count(bids, and(eq(bids.id, bidId), isBidOpen))) > 0;
 
 describe('a seller who reads names and does not sell', () => {
   /** Accepts a new bid with this item, and gives back the sale or the refusal. */
@@ -322,13 +350,14 @@ describe('a seller who reads names and does not sell', () => {
 
   it('is not to blame for a bidder who had not paid when they ended it', async () => {
     const cardId = await api.addCard();
-    /** The card of the bidder is declined. Perhaps they pay with another one before the seller ends it. */
+    /** The first payment fails. Perhaps the bidder pays with another card before the seller ends it. */
     const sellUnpaid = async (
+      payment: 'declined' | 'needsBuyer',
       end: (itemId: string, offer: OfferView) => Promise<unknown>,
       paysLater = false,
     ) => {
       const itemId = await tools.addCopy(shop.sellerId, cardId);
-      const { person, card } = await tools.addBidder('declined');
+      const { person, card } = await tools.addBidder(payment);
       const { code, offer } = await sellTo({ person, card }, itemId, cardId);
       expect(code).toBe('200');
       const saleId = offer.sale?.id ?? '';
@@ -343,12 +372,13 @@ describe('a seller who reads names and does not sell', () => {
       expect(sale?.paymentState).toBe(paysLater ? 'paid' : 'failed');
       await end(itemId, offer);
     };
-    for (let count = 0; count < limit; count += 1) {
-      await sellUnpaid((_itemId, offer) => cancel(offer));
-      await sellUnpaid((itemId) => markSold(itemId));
+    // They are not told whether the card was declined or the bank wants to ask the bidder.
+    for (const payment of ['declined', 'needsBuyer'] as const) {
+      await sellUnpaid(payment, (_itemId, offer) => cancel(offer));
+      await sellUnpaid(payment, (itemId) => markSold(itemId));
     }
     // These two count: one was paid in the end, and nobody has tried the card of the other one yet.
-    await sellUnpaid((_itemId, offer) => cancel(offer), true);
+    await sellUnpaid('declined', (_itemId, offer) => cancel(offer), true);
     expect(await sellAnd(({ offer }) => cancel(offer))).toBe('200');
     expect(await sellAnd(() => Promise.resolve())).toBe('409 accepting_paused');
   });
@@ -519,11 +549,14 @@ describe('the full hour', () => {
     expect(await lists()).toEqual([[6_000], [6_000]]);
     expect(await pageOf(cardId)).not.toContain('has_a_name');
     for (const { id } of [withName, without]) {
-      expect(codeOf(await tools.accept(shop.owner, id, itemId))).toBe('409 bid_closed');
+      expect(codeOf(await tools.accept(shop.owner, id, itemId))).toBe('409 bidder_not_ready');
       expect(await rowOf(id)).toMatchObject({ status: 'expired', endedBecause: 'suspended' });
     }
     await tools.passHour();
     expect(await lists()).toEqual([undefined, []]);
+    for (const { id } of [withName, without]) {
+      expect(codeOf(await tools.accept(shop.owner, id, itemId))).toBe('409 bid_closed');
+    }
     // They do not come back.
     const active = { status: 'active' };
     await api.call(admin, 'PATCH', `/v1/admin/users/${hidden.person.handle}`, active);

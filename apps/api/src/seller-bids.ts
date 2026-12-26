@@ -2,6 +2,7 @@ import {
   bids,
   cards,
   type Database,
+  isBidPublic,
   isHeld,
   items,
   sealedProducts,
@@ -11,7 +12,6 @@ import {
 import { and, asc, desc, eq, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
 
 import type { LoadedAccount, Membership } from './accounts.ts';
-import { type BidRow, slabOf } from './bids.ts';
 import { describeBox, describeCard } from './catalog.ts';
 import { buyers } from './contacts.ts';
 import { feesFor } from './deal-views.ts';
@@ -19,9 +19,11 @@ import { badQuery } from './errors.ts';
 import type { ItemRow } from './items.ts';
 import { SHIPS_FROM_LEVEL } from './listings.ts';
 import type { Page } from './pages.ts';
-import { isBidPublic, viewBidder } from './public-bids.ts';
+import { viewBidder } from './public-bids.ts';
+import { slabOf } from './slabs.ts';
 
 type Reader = Pick<Database, 'select'>;
+type BidRow = typeof bids.$inferSelect;
 
 type Product = Pick<ItemRow, 'cardId' | 'sealedProductId' | 'grader' | 'grade'>;
 /** Whether an item is exactly what a bid is for. */
@@ -31,14 +33,15 @@ export const fitsBid = (item: Product, bid: Product): boolean =>
   item.grader === bid.grader &&
   item.grade === bid.grade;
 
-/** What keeps a seller from selling an item to a bid that it fits. They can see and change all of it. */
-export const ITEM_REFUSALS = ['on_hold', 'not_sold_online', 'above_price'] as const;
+/** What keeps a seller from selling an item to a bid that it fits. They can see all of it. */
+export const ITEM_REFUSALS = ['removed', 'on_hold', 'not_sold_online', 'above_price'] as const;
 
 export function itemRefusal(
-  item: Pick<ItemRow, 'visibility' | 'ships' | 'priceCents'>,
+  item: Pick<ItemRow, 'removedAt' | 'visibility' | 'ships' | 'priceCents'>,
   { isOnHold, ownerLevel }: { isOnHold: boolean; ownerLevel: number },
   { amountCents }: BidRow,
 ): (typeof ITEM_REFUSALS)[number] | null {
+  if (item.removedAt !== null) return 'removed'; // first, because no other advice helps
   if (isOnHold) return 'on_hold';
   const isSoldOnline = item.visibility === 'live' && item.ships && ownerLevel >= SHIPS_FROM_LEVEL;
   if (!isSoldOnline) return 'not_sold_online';
@@ -73,7 +76,7 @@ export async function listBidsForSeller(
       (select ${items.cardId}, ${items.grader}, ${items.grade} from ${items} where ${isStock})`,
     sql`${bids.sealedProductId} in (select ${items.sealedProductId} from ${items} where ${isStock})`,
   );
-  const isShown = and(isForStock, isBidPublic, ne(bids.buyerId, account.id));
+  const isShown = and(isForStock, isBidPublic(buyers.status), ne(bids.buyerId, account.id));
   const [all] = await db
     .select({ total: sql<number>`count(*)::int` })
     .from(bids)
@@ -144,13 +147,13 @@ async function loadStock(db: Reader, isStock: SQL | undefined, wanted: readonly 
   return (bid: BidRow) =>
     stock
       .filter(({ item }) => fitsBid(item, bid))
-      .map(({ item: { id, serial, certNumber, visibility, priceCents, ships }, ...facts }) => ({
-        id,
-        serial,
-        certNumber,
-        visibility,
-        priceCents,
-        refusal: itemRefusal({ visibility, priceCents, ships }, facts, bid),
+      .map(({ item, ...facts }) => ({
+        id: item.id,
+        serial: item.serial,
+        certNumber: item.certNumber,
+        visibility: item.visibility,
+        priceCents: item.priceCents,
+        refusal: itemRefusal(item, facts, bid),
       }))
       .toSorted((a, b) => Number(a.refusal !== null) - Number(b.refusal !== null))
       .slice(0, ITEMS_SHOWN);

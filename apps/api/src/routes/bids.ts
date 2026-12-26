@@ -16,16 +16,24 @@ import { ITEM_REFUSALS, listBidsForSeller } from '../seller-bids.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
 const { givenUpLimit, givenUpDays, atTableLimit } = businessConfig.bids;
+const { unpaidLimit, unpaidDays, shownEveryMinutes } = businessConfig.bids;
+const BID_HOURS = businessConfig.windows.bidMinutes / 60;
+/** Until then nobody hears that one is over. */
+const BIDS_CHANGE = `the bids change for everyone every ${shownEveryMinutes} minutes, counted from midnight UTC`;
 /** What the app does about it. */
 const NOT_SOLD_ONLINE =
   'publish it as live, with shipping. When it is that already, the ID and payout check of the seller is ' +
   'missing: GET /seller/onboarding says what it needs, and only the owner can do it';
+const REMOVED =
+  'we have taken it down, and it cannot be sold: show its "removal", from GET /items/{id}';
+const NO_PAGE =
+  'Its page can be 404, when nobody shows a copy any more. Then show the title without a link';
 
 const id = z.uuid().toLowerCase();
 const what = {
   id: z.uuid(),
-  cardId: z.uuid().nullable(),
-  sealedProductId: z.uuid().nullable().describe('One of the two'),
+  cardId: z.uuid().nullable().describe(NO_PAGE),
+  sealedProductId: z.uuid().nullable().describe(`One of the two. ${NO_PAGE}`),
   slab: z
     .object({ grader: z.enum(GRADERS), grade: z.string() })
     .nullable()
@@ -37,6 +45,10 @@ const what = {
 const bidSchema = z
   .object({
     ...what,
+    cardId: what.cardId.describe(`${NO_PAGE}. The bid can only be withdrawn`),
+    sealedProductId: what.sealedProductId.describe(
+      `One of the two. ${NO_PAGE}. The bid can only be withdrawn`,
+    ),
     isAnonymous: z.boolean(),
     status: z.enum(BID_STATES),
     endedBecause: z
@@ -81,7 +93,7 @@ const sellerBidSchema = z
             .enum(ITEM_REFUSALS)
             .nullable()
             .describe(
-              'Why this one cannot be sold to the bid now. on_hold: someone has it on hold. ' +
+              `Why this one cannot be sold to the bid now. removed: ${REMOVED}. on_hold: someone has it on hold. ` +
                 `not_sold_online: ${NOT_SOLD_ONLINE}. above_price: it costs less than the bid, so raise its ` +
                 'price first',
             ),
@@ -118,8 +130,8 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       schema: {
         summary: 'Bid on a card or a box',
         description:
-          'A promise to buy one copy for this amount, for 48 hours. When a seller accepts it, the card is ' +
-          'charged at once and nobody asks again, so say all of this before you send it: the seller ' +
+          `A promise to buy one copy for this amount, for ${BID_HOURS} hours. When a seller accepts it, ` +
+          'the card is charged at once and nobody asks again, so say all of this before you send it: the seller ' +
           'chooses the copy, also one with a low serial number or a weak autograph. That seller learns the ' +
           'name when they accept, and the address after the payment. Everyone else sees the bid from ' +
           'shownFrom on, and the name only when isAnonymous is false. To change an open bid, send all of ' +
@@ -127,15 +139,17 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'time and this payment method, and answer 200. The same clientId again changes nothing and ' +
           'answers 200. A 400 is /paymentMethodId unknown (list the cards again), /slab required (with a ' +
           'card), /slab not_for_a_box or /slab/grade not_a_grade. A 404 means that not everyone can find ' +
-          'the card or box, or that replacesBidId is no bid of yours for the same thing. A 409 is one of ' +
+          'the card or box, for example because nobody shows a copy any more: an open bid for it can then ' +
+          'only be withdrawn. Or replacesBidId is no bid of yours for the same thing. A 409 is one of ' +
           'bid_open (send the change with its id), bid_closed (the bid to replace is over, perhaps ' +
           'because a seller has accepted it: load it again), mixed_names (your open bids are all with ' +
-          'your name or all without it: change or withdraw the others first), listed_for_less (someone ' +
-          'sells it for this or less: show the listing in details, /itemId), own_item (a seller that you ' +
-          'belong to has published one), no_barcode, address_required (PUT /me/address first), too_small ' +
-          'and too_large (a card cannot pay this), pay_first (a purchase of yours waits for another card: ' +
-          'GET /deals), bids_paused (several of your purchases were not paid, so you cannot bid for some ' +
-          'weeks), too_many_bids and bids_too_high (withdraw one first).',
+          'your name or all without it: withdraw the others first. The last one can also be changed with ' +
+          'replacesBidId), listed_for_less (someone sells it for this or less: show the listing in ' +
+          'details, /itemId), own_item (a seller that you belong to has published one), no_barcode, ' +
+          'address_required (PUT /me/address first), too_small and too_large (a card cannot pay this), ' +
+          'pay_first (a purchase of yours waits for another card: GET /deals), bids_paused ' +
+          `(${unpaidLimit} purchases of yours within ${unpaidDays} days were not paid: you can bid again when ` +
+          `the older ones are ${unpaidDays} days old), too_many_bids and bids_too_high (withdraw one first).`,
         tags,
         body: z.strictObject({
           clientId: z.uuid().optional().describe('An id that the app makes'),
@@ -183,7 +197,7 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       schema: {
         summary: 'Take back a bid',
         description:
-          'From now on nobody can accept it. Others see it until the next full hour. Sending it again ' +
+          `From now on nobody can accept it. Others can still see it: ${BIDS_CHANGE}. Sending it again ` +
           'changes nothing. A 409 is bid_closed: load your bids again. A seller has accepted it, its time ' +
           'is up, or a later bid of yours has taken its place and is still open.',
         tags,
@@ -216,11 +230,12 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'does not pay in time (payBy). When the bidder pays at the table after all, send the id of this ' +
           `offer as offerId to POST /items/{id}/mark-sold: the first ${atTableLimit} of these within ` +
           `${givenUpDays} days do not count. A 409 is one of other_card (the item is another card or ` +
-          'grade), on_hold (someone has it on hold: take another one, or wait), not_sold_online ' +
-          `(${NOT_SOLD_ONLINE}), above_price (it costs less than the bid: raise its price first), ` +
-          'accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), ' +
-          'own_bid (you can only withdraw it), bidder_not_ready (we do not say why: try another bid) and ' +
-          'bid_closed (load the bids again).',
+          `grade), removed (${REMOVED}), on_hold (someone has it on hold: take another one, or wait), ` +
+          `not_sold_online (${NOT_SOLD_ONLINE}), above_price (it costs less than the bid: raise its price ` +
+          'first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still ' +
+          'work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why, and it can also ' +
+          `be over already. Try another bid, or load the list again later: ${BIDS_CHANGE}) and bid_closed ` +
+          '(it is over: load the bids again).',
         tags,
         params,
         body: z.strictObject({ itemId: id }),
@@ -248,8 +263,8 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         summary: 'List the bids for what you have',
         description:
           'The highest first, for everything that you have not sold, also when it is private. They are the ' +
-          'bids of the last full hour, as everyone sees them, so one can be over already. Your own are ' +
-          'missing. For the next page, send "next" as "after".',
+          `bids that everyone sees, so one can be over already: ${BIDS_CHANGE}. Your own are missing. For the ` +
+          'next page, send "next" as "after".',
         tags,
         querystring: z.strictObject({
           sellerId: id.optional().describe('Required for someone who belongs to several sellers'),
