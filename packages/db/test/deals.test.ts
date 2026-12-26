@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -203,4 +203,24 @@ it('closes only open offers, and says why', async () => {
     actorId: buyerId,
     after: { status: 'expired', expiredBecause: 'sold' },
   });
+});
+
+it('closes thousands of offers at once', async () => {
+  const count = 11_000; // with six values each, more than Postgres takes in one statement
+  const numbers = sql`generate_series(1, ${count}::int) n`;
+  await db.execute(sql`
+    insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at)
+    select md5('many' || n)::uuid, 'many_' || n, 'Many', 18, now() from ${numbers}`);
+  const { itemId } = await addHeldItem(minutes(5));
+  await db.execute(sql`
+    insert into app.offers (item_id, seller_id, buyer_id, made_by, item_title, channel, amount_cents, expires_at)
+    select ${itemId}, ${sellerId}, md5('many' || n)::uuid, 'buyer', 'A card', 'booth', 100, now() + interval '1 hour'
+    from ${numbers}`);
+  await withTransaction(pool, async (tx) => {
+    await lockItem(tx, itemId);
+    await closeOffers(tx, buyerId, eq(offers.itemId, itemId), 'unavailable');
+  });
+  const closed = and(eq(offers.itemId, itemId), eq(offers.expiredBecause, 'unavailable'));
+  const ids = db.select({ id: offers.id }).from(offers).where(closed);
+  expect(await db.$count(auditLog, inArray(auditLog.entityId, ids))).toBe(count + 1);
 });

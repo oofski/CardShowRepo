@@ -3,7 +3,9 @@ import {
   blocks,
   createJobSender,
   createPool,
+  endOffers,
   items,
+  lockItem,
   offers,
   reservations,
   settleDue,
@@ -254,6 +256,35 @@ describe('whoever comes first wins, when the seller accepts while', () => {
     }
   });
 
+  it('a colleague makes it another card, by correcting another copy', async () => {
+    const { owner } = await createScene();
+    const card = { sport: 'baseball', brand: 'Topps', year: '2022', setName: 'Chrome' };
+    for (const acceptsFirst of [true, false]) {
+      const trout = { ...card, cardNumber: acceptsFirst ? '1' : '2', player: 'Mike Trout' };
+      const typed = { card: trout, priceCents: 5_000, ships: false };
+      const [first = '', second = ''] = [
+        (await send(owner, 'POST', '/items', typed)).id,
+        (await send(owner, 'POST', '/items', typed)).id,
+      ];
+      await send(owner, 'POST', '/items/bulk', { itemIds: [first, second], visibility: 'live' });
+      const offerId = await api.addOffer(second);
+      const both = [
+        () => accept(owner, offerId),
+        () =>
+          send(owner, 'PATCH', `/items/${first}`, {
+            version: 2,
+            card: { ...trout, player: 'Shohei Ohtani' },
+          }),
+      ] as const;
+      const answers = await atOnce(second, acceptsFirst ? [...both] : both.toReversed());
+      // Nobody can correct what someone else has on hold.
+      expect(statuses(answers)).toEqual(
+        acceptsFirst ? [200, 'catalog_conflict'] : [200, 'offer_closed'],
+      );
+      expect((await look(second)).holds).toBe(acceptsFirst ? 1 : 0);
+    }
+  });
+
   it('the item is deleted: that never works any more', async () => {
     const { owner, itemId } = await createScene();
     const offerId = await api.addOffer(itemId);
@@ -342,6 +373,30 @@ describe('a new offer', () => {
     ]);
     expect(made).toMatchObject({ status: 201 });
   });
+});
+
+it.each([
+  ['accept', undefined, 200],
+  ['counter', { amountCents: 2_000 }, 201],
+] as const)('waits for a block of the other side before the item: %s', async (how, body, good) => {
+  for (const answersFirst of [true, false]) {
+    const { owner, itemId } = await createScene();
+    const offerId = await api.addOffer(itemId, { buyerId: buyer.id });
+    // What a block does. It has to find the counteroffer too.
+    const block = () =>
+      withTransaction(pool, async (tx) => {
+        await lockPair(tx, buyer.id, owner.id, 'exclusive');
+        await tx.insert(blocks).values({ blockerId: buyer.id, blockedId: owner.id });
+        await lockItem(tx, itemId);
+        await endOffers(tx, buyer.id, eq(offers.itemId, itemId), { status: 'withdrawn' });
+      });
+    const both = [() => send(owner, 'POST', `/offers/${offerId}/${how}`, body), block] as const;
+    const answers = await atOnce<unknown>(itemId, answersFirst ? [...both] : both.toReversed());
+    expect(answers[answersFirst ? 0 : 1]).toMatchObject(
+      answersFirst ? { status: good } : { status: 409, code: 'offer_closed' },
+    );
+    expect((await look(itemId)).open).toBe(0);
+  }
 });
 
 it('ends a hold once, also when both sides end it', async () => {

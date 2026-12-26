@@ -5,6 +5,7 @@ import {
   auditLog,
   blocks,
   booths,
+  cards,
   items,
   offers,
   reservations,
@@ -15,7 +16,8 @@ import {
 } from '@app/db';
 import type { OfferEvent } from '@app/domain';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { Client } from 'pg';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
 import type { OfferView } from '../src/deal-views.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
@@ -787,6 +789,26 @@ describe('a change of the item', () => {
     expect((await readOffer(otherOffer)).status).toBe('open');
   });
 
+  it('asks the database as often for many items as for one', async () => {
+    const { owner, sellerId } = await createScene();
+    const takeDown = async (count: number) => {
+      const itemIds = await Promise.all(Array.from({ length: count }, () => addItem(sellerId)));
+      const made = await Promise.all(itemIds.map((itemId) => api.addOffer(itemId)));
+      const query = vi.spyOn(Client.prototype, 'query');
+      expect(outcome(await post(owner, '/items/bulk', { itemIds, visibility: 'private' }))).toBe(
+        200,
+      );
+      const texts = query.mock.calls.map(([sent]) => JSON.stringify(sent));
+      query.mockRestore();
+      const open = and(inArray(offers.id, made), eq(offers.status, 'open'));
+      expect(await api.db.$count(offers, open)).toBe(0);
+      return texts.filter((text) => text.includes('offers')).length;
+    };
+    const forOne = await takeDown(1);
+    expect(forOne).toBeGreaterThan(0);
+    expect(await takeDown(12)).toBe(forOne);
+  });
+
   it('is not possible while it is on hold', async () => {
     const { owner, itemId } = await createScene();
     await api.holdItem(itemId);
@@ -797,6 +819,80 @@ describe('a change of the item', () => {
     expect(refusal(lower)).toBe('409 not_available');
     const down = await post(owner, '/items/bulk', { itemIds: [itemId], visibility: 'private' });
     expect(down.json()).toEqual({ done: [], refused: [{ itemId, reason: 'not_available' }] });
+  });
+});
+
+describe('a correction of what several copies are', () => {
+  const card = {
+    sport: 'baseball',
+    brand: 'Topps',
+    year: '2023',
+    setName: 'Chrome',
+    cardNumber: '77',
+    player: 'Mike Trout',
+  };
+  const box = {
+    sport: 'baseball',
+    brand: 'Topps',
+    year: '2023',
+    name: 'Chrome',
+    boxType: 'hobby_box',
+    upc: '00887521123452',
+  };
+
+  /** Two copies of something that the seller has typed in, with an offer for each. */
+  async function addCopies(product: Body) {
+    const { owner, buyer } = await createScene();
+    const itemIds: string[] = [];
+    for (const priceCents of [5_000, 5_000]) {
+      const added = await post(owner, '/items', { ...product, priceCents, ships: false });
+      itemIds.push(added.json<{ id: string }>().id);
+    }
+    const published = await post(owner, '/items/bulk', { itemIds, visibility: 'live' });
+    expect(published.json()).toEqual({ done: itemIds, refused: [] });
+    const [first = '', second = ''] = itemIds;
+    const made = [
+      view(await offerFor(buyer, first), 201).id,
+      view(await offerFor(buyer, second), 201).id,
+    ];
+    const change = async (itemId: string, body: Body) => {
+      const { version } = await readItem(itemId);
+      const response = await api.call(owner, 'PATCH', `/v1/items/${itemId}`, { version, ...body });
+      expect(outcome(response)).toBe(200);
+    };
+    const states = async () =>
+      (await Promise.all(made.map(readOffer))).map((row) => row.expiredBecause ?? row.status);
+    return { owner, first, second, made, change, states };
+  }
+
+  it.each<[string, Body, Body]>([
+    ['card', { card }, { card: { ...card, player: 'Shohei Ohtani' } }],
+    ['box', { sealedProduct: box }, { sealedProduct: { ...box, boxType: 'blaster' } }],
+    [
+      'box with the same title, of another sport',
+      { sealedProduct: { ...box, upc: '00887521123469' } },
+      { sealedProduct: { ...box, upc: '00887521123469', sport: 'football' } },
+    ],
+  ])('closes the offers for all of them when it is another %s', async (_name, before, after) => {
+    const { owner, first, second, made, change, states } = await addCopies(before);
+    await change(first, after);
+    const listed = await api.call(undefined, 'GET', `/v1/listings/${second}`);
+    expect(listed.json()).toMatchObject(after);
+    expect(await states()).toEqual(['item_changed', 'item_changed']);
+    expect(refusal(await answer(owner, made[1] ?? '', 'accept'))).toBe('409 offer_closed');
+  });
+
+  it('closes nothing when it is only another spelling, and neither does the next change', async () => {
+    const typed = { ...card, cardNumber: '78' };
+    const { first, second, change, states } = await addCopies({ card: typed });
+    await change(first, { card: { ...typed, setName: 'CHROME', player: 'Mike Tróut' } });
+    expect(await states()).toEqual(['open', 'open']);
+    // A checklist writes it in its own way, without anyone who changes the item.
+    const { cardId } = await readItem(second);
+    const isThis = eq(cards.id, cardId ?? '');
+    await api.db.update(cards).set({ player: 'Trout, Mike' }).where(isThis);
+    await change(second, { priceCents: 9_000 });
+    expect(await states()).toEqual(['open', 'open']);
   });
 });
 

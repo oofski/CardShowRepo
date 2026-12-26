@@ -12,8 +12,13 @@ export interface Change {
   after?: Record<string, unknown>;
 }
 
+/** Postgres takes 65,535 values in one statement. */
+const ROWS_PER_STATEMENT = 1_000;
+
 /** Takes a transaction, so that a change and its record are saved together or not at all. */
 export async function writeAudit(tx: Transaction, change: Change | Change[]): Promise<void> {
   const changes = Array.isArray(change) ? change : [change];
-  if (changes.length > 0) await tx.insert(auditLog).values(changes);
+  for (let start = 0; start < changes.length; start += ROWS_PER_STATEMENT) {
+    await tx.insert(auditLog).values(changes.slice(start, start + ROWS_PER_STATEMENT));
+  }
 }
