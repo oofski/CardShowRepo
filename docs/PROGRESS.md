@@ -166,7 +166,7 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 
 **Review:** three reviewers checked the parts and found 20 problems, four more checked the whole and found 16 different ones. Two were refuted, and all others are fixed. The most serious: a buyer who had sent a card back could lose the card and the money, a refund by hand that failed later left the buyer with nothing, and after a refund of a part the seller was never paid. The last review also showed that the test of this milestone had failed since the last join, because nobody had run it again.
 
-**Gate:** the project manager agent said no at first. The random simulation of 300 sales failed on GitHub now and then, because it stopped one look too early. The worker would have started in production, although this file and the RUNBOOK said that it does not. And the RUNBOOK could have led someone to pay a seller twice after a refund of a part. All three are corrected.
+**Gate:** the project manager agent said no at first. The random simulation of 300 sales failed on GitHub now and then, because it stopped one look too early. The worker would have started in production, although this file and the RUNBOOK said that it does not. And the RUNBOOK could have led someone to pay a seller twice after a refund of a part. All three are corrected. The second check, with all 4,278 tests green on GitHub, said that M6 may start (2026-12-26).
 
 **Not finished on purpose:** no refund of a part, no tracking from the carriers, nothing that tells people about a payment or a dispute while the app is closed (Q41), and TRUST-5 has only its ratings (Q59).
 
