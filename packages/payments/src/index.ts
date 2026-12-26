@@ -2,5 +2,5 @@
 export { copyChargeback } from './chargebacks.ts';
 export type { PaymentDependencies } from './dependencies.ts';
 export { syncPayouts } from './payouts.ts';
-export { syncPlan } from './plan.ts';
+export { endCheckout, syncPlan, updatePlan } from './plan.ts';
 export { readPaymentOf, stepSale } from './step.ts';

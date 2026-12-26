@@ -2357,6 +2357,36 @@
         ],
         "additionalProperties": false
       },
+      "Payouts": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "We can pay the seller, so they can sell online"
+          },
+          "need": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "details",
+                  "review",
+                  "support"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "details: send them to POST /seller/onboarding again, also while enabled is still true. review: they can only wait. support: they have to write to us"
+          }
+        },
+        "required": [
+          "enabled",
+          "need"
+        ],
+        "additionalProperties": false
+      },
       "Photo": {
         "type": "object",
         "properties": {
@@ -3448,6 +3478,76 @@
         ],
         "additionalProperties": false
       },
+      "SellerPlan": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "seller",
+              "team",
+              "corporate"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "enum": [
+              "free",
+              "subscription",
+              "granted"
+            ],
+            "description": "granted: we gave it, for nothing"
+          },
+          "subscription": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Subscription"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = nothing is paid for"
+          },
+          "published": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Can be above the limit after a change to a smaller plan"
+              },
+              "limit": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "null = no limit"
+              }
+            },
+            "required": [
+              "count",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "plan",
+          "from",
+          "subscription",
+          "published"
+        ],
+        "additionalProperties": false
+      },
       "Show": {
         "type": "object",
         "properties": {
@@ -3586,6 +3686,82 @@
           "id",
           "email",
           "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "Subscription": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "seller",
+              "team"
+            ]
+          },
+          "priceCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "For a month. It can be an older price than the present one"
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "past_due",
+              "stopped"
+            ],
+            "description": "past_due: the last renewal could not be paid, and the plan stays until payBefore. stopped: it does not count at the moment"
+          },
+          "paidUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null while something is not paid"
+          },
+          "endsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "It is cancelled and ends then. null = it goes on"
+          },
+          "payBefore": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "plan",
+          "priceCents",
+          "currency",
+          "state",
+          "paidUntil",
+          "endsAt",
+          "payBefore"
         ],
         "additionalProperties": false
       },
@@ -4138,7 +4314,7 @@
         "tags": [
           "Seller"
         ],
-        "description": "Returns a page of the payment provider to send the seller to.",
+        "description": "Gives a page of the payment provider to send the seller to. Once the check is done, it is the one with their payouts. The link works once and for minutes, so ask for a new one with each tap. When they are back, call POST /seller/refresh. A 409 is payouts_blocked: only our support can help.",
         "security": [
           {
             "bearerAuth": []
@@ -4159,6 +4335,178 @@
                   },
                   "required": [
                     "url"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Show how far the ID and payout check is",
+        "tags": [
+          "Seller"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payouts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/seller/refresh": {
+      "post": {
+        "summary": "Look at the payment provider again",
+        "tags": [
+          "Seller"
+        ],
+        "description": "For the pages where a seller comes back from the check, from buying a plan and from its portal. Then nobody has to wait until the provider tells us.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subscription": {
+                      "$ref": "#/components/schemas/SellerPlan"
+                    },
+                    "payouts": {
+                      "$ref": "#/components/schemas/Payouts"
+                    }
+                  },
+                  "required": [
+                    "subscription",
+                    "payouts"
                   ],
                   "additionalProperties": false
                 }
@@ -11837,13 +12185,420 @@
         }
       }
     },
+    "/v1/subscriptions": {
+      "get": {
+        "summary": "Show the plan",
+        "tags": [
+          "Plans"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Buy a plan",
+        "tags": [
+          "Plans"
+        ],
+        "description": "Gives a page of the payment provider to send the seller to, or the same one again (200) while it is open. When they are back, call POST /seller/refresh. A 409 is already_subscribed (show the plan, it is changed on the page of POST /subscriptions/portal), plan_granted (they have one from us, so do not offer any) or other_plan (they chose another one at the same moment, for example on another phone: let them choose again).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan": {
+                    "type": "string",
+                    "enum": [
+                      "seller",
+                      "team"
+                    ]
+                  }
+                },
+                "required": [
+                  "plan"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Opens private data. Never keep it"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "expiresAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Opens private data. Never keep it"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "expiresAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/subscriptions/portal": {
+      "post": {
+        "summary": "Open the page to change the plan or the card",
+        "tags": [
+          "Plans"
+        ],
+        "description": "A page of the payment provider, also with the invoices. When the seller is back, call POST /seller/refresh. A 409 is no_subscription: they never had a plan to pay for, so offer them one.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Opens private data. Never keep it"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/subscriptions/cancel": {
+      "post": {
+        "summary": "Cancel the plan",
+        "tags": [
+          "Plans"
+        ],
+        "description": "It runs to the end of the month that is paid, or ends now when the last renewal could not be paid. Items and staff stay. A 409 is no_subscription: there was never one, so show the plan again.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/seller/pnl": {
       "get": {
         "summary": "Show profit and loss",
         "tags": [
           "Profit"
         ],
-        "description": "Of all time, or of some days or one show. A sale belongs to the day when it happened, and an expense to the day that was typed in.",
+        "description": "Of all time, or of some days or one show. A sale belongs to the day when it happened, an online one to the day when it was paid, and an expense to the day that was typed in. The app does not know what a stamp cost: add it as an expense. One show needs a larger plan than the rest. A 403 with plan_required means that a larger plan has it: show the plans. Nothing is lost until then.",
         "parameters": [
           {
             "schema": {
@@ -11924,12 +12679,20 @@
                         "revenueCents": {
                           "type": "integer",
                           "minimum": 0,
-                          "maximum": 9007199254740991
+                          "maximum": 9007199254740991,
+                          "description": "All that the buyers paid, with shipping"
+                        },
+                        "feesCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "What was kept of it for card processing and for the app"
                         }
                       },
                       "required": [
                         "count",
-                        "revenueCents"
+                        "revenueCents",
+                        "feesCents"
                       ],
                       "additionalProperties": false
                     },
@@ -11946,6 +12709,11 @@
                           "minimum": 0,
                           "maximum": 9007199254740991
                         },
+                        "feesCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
                         "costCents": {
                           "type": "integer",
                           "minimum": 0,
@@ -11955,11 +12723,39 @@
                       "required": [
                         "count",
                         "revenueCents",
+                        "feesCents",
                         "costCents"
                       ],
                       "additionalProperties": false
                     },
                     "withoutCost": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "revenueCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "feesCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "revenueCents",
+                        "feesCents"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Sales of items whose cost is not filled in. They are not in the profit"
+                    },
+                    "refunded": {
                       "type": "object",
                       "properties": {
                         "count": {
@@ -11978,7 +12774,7 @@
                         "revenueCents"
                       ],
                       "additionalProperties": false,
-                      "description": "Sales of items whose cost is not filled in. They are not in the profit"
+                      "description": "The money went back to the buyer. They are in no other number"
                     },
                     "expensesCents": {
                       "type": "integer",
@@ -11989,7 +12785,7 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
-                      "description": "ofKnownCost.revenueCents - ofKnownCost.costCents - expensesCents"
+                      "description": "ofKnownCost.revenueCents - ofKnownCost.feesCents - ofKnownCost.costCents - expensesCents"
                     },
                     "currency": {
                       "type": "string",
@@ -12030,6 +12826,7 @@
                     "sales",
                     "ofKnownCost",
                     "withoutCost",
+                    "refunded",
                     "expensesCents",
                     "profitCents",
                     "currency",
@@ -12099,7 +12896,7 @@
         "tags": [
           "Profit"
         ],
-        "description": "The shows with a sale or an expense, the newest first. withoutShow has all the rest, and is the same on each page. For the next page, send \"next\" as \"after\".",
+        "description": "The shows with a sale or an expense, the newest first. withoutShow has all the rest, and is the same on each page, with all online sales. For the next page, send \"next\" as \"after\". A 403 with plan_required means that a larger plan has it: show the plans. Nothing is lost until then.",
         "parameters": [
           {
             "schema": {
@@ -12157,12 +12954,20 @@
                               "revenueCents": {
                                 "type": "integer",
                                 "minimum": 0,
-                                "maximum": 9007199254740991
+                                "maximum": 9007199254740991,
+                                "description": "All that the buyers paid, with shipping"
+                              },
+                              "feesCents": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "What was kept of it for card processing and for the app"
                               }
                             },
                             "required": [
                               "count",
-                              "revenueCents"
+                              "revenueCents",
+                              "feesCents"
                             ],
                             "additionalProperties": false
                           },
@@ -12179,6 +12984,11 @@
                                 "minimum": 0,
                                 "maximum": 9007199254740991
                               },
+                              "feesCents": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
                               "costCents": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -12188,11 +12998,39 @@
                             "required": [
                               "count",
                               "revenueCents",
+                              "feesCents",
                               "costCents"
                             ],
                             "additionalProperties": false
                           },
                           "withoutCost": {
+                            "type": "object",
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "revenueCents": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "feesCents": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "count",
+                              "revenueCents",
+                              "feesCents"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Sales of items whose cost is not filled in. They are not in the profit"
+                          },
+                          "refunded": {
                             "type": "object",
                             "properties": {
                               "count": {
@@ -12211,7 +13049,7 @@
                               "revenueCents"
                             ],
                             "additionalProperties": false,
-                            "description": "Sales of items whose cost is not filled in. They are not in the profit"
+                            "description": "The money went back to the buyer. They are in no other number"
                           },
                           "expensesCents": {
                             "type": "integer",
@@ -12222,7 +13060,7 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991,
-                            "description": "ofKnownCost.revenueCents - ofKnownCost.costCents - expensesCents"
+                            "description": "ofKnownCost.revenueCents - ofKnownCost.feesCents - ofKnownCost.costCents - expensesCents"
                           },
                           "show": {
                             "type": "object",
@@ -12262,6 +13100,7 @@
                           "sales",
                           "ofKnownCost",
                           "withoutCost",
+                          "refunded",
                           "expensesCents",
                           "profitCents",
                           "show"
@@ -12283,12 +13122,20 @@
                             "revenueCents": {
                               "type": "integer",
                               "minimum": 0,
-                              "maximum": 9007199254740991
+                              "maximum": 9007199254740991,
+                              "description": "All that the buyers paid, with shipping"
+                            },
+                            "feesCents": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "What was kept of it for card processing and for the app"
                             }
                           },
                           "required": [
                             "count",
-                            "revenueCents"
+                            "revenueCents",
+                            "feesCents"
                           ],
                           "additionalProperties": false
                         },
@@ -12305,6 +13152,11 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "feesCents": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
                             "costCents": {
                               "type": "integer",
                               "minimum": 0,
@@ -12314,11 +13166,39 @@
                           "required": [
                             "count",
                             "revenueCents",
+                            "feesCents",
                             "costCents"
                           ],
                           "additionalProperties": false
                         },
                         "withoutCost": {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "revenueCents": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "feesCents": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "revenueCents",
+                            "feesCents"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Sales of items whose cost is not filled in. They are not in the profit"
+                        },
+                        "refunded": {
                           "type": "object",
                           "properties": {
                             "count": {
@@ -12337,7 +13217,7 @@
                             "revenueCents"
                           ],
                           "additionalProperties": false,
-                          "description": "Sales of items whose cost is not filled in. They are not in the profit"
+                          "description": "The money went back to the buyer. They are in no other number"
                         },
                         "expensesCents": {
                           "type": "integer",
@@ -12348,13 +13228,14 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991,
-                          "description": "ofKnownCost.revenueCents - ofKnownCost.costCents - expensesCents"
+                          "description": "ofKnownCost.revenueCents - ofKnownCost.feesCents - ofKnownCost.costCents - expensesCents"
                         }
                       },
                       "required": [
                         "sales",
                         "ofKnownCost",
                         "withoutCost",
+                        "refunded",
                         "expensesCents",
                         "profitCents"
                       ],
@@ -12437,7 +13318,7 @@
         "tags": [
           "Profit"
         ],
-        "description": "Newest first, without the expenses. For the next page, send \"next\" as \"after\".",
+        "description": "Newest first, without the expenses and without sales that were refunded. For the next page, send \"next\" as \"after\". One show needs a larger plan than the rest. A 403 with plan_required means that a larger plan has it: show the plans. Nothing is lost until then.",
         "parameters": [
           {
             "schema": {
@@ -12559,10 +13440,29 @@
                             ],
                             "additionalProperties": false
                           },
+                          "channel": {
+                            "type": "string",
+                            "enum": [
+                              "booth",
+                              "online"
+                            ]
+                          },
                           "priceCents": {
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 1000000000
+                          },
+                          "revenueCents": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "All that the buyers paid, with shipping"
+                          },
+                          "feesCents": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "What was kept of it for card processing and for the app"
                           },
                           "costCents": {
                             "anyOf": [
@@ -12631,7 +13531,10 @@
                         "required": [
                           "id",
                           "item",
+                          "channel",
                           "priceCents",
+                          "revenueCents",
+                          "feesCents",
                           "costCents",
                           "profitCents",
                           "currency",
@@ -14269,7 +15172,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "A suspended user is locked out with their next request, and so is the staff of their seller account. Only a user on level 2 can be made trusted. Nobody can change themselves.",
+        "description": "A suspended user is locked out with their next request, and so is the staff of their seller account. A plan that they pay for ends with the month. Only a user on level 2 can be made trusted. Nobody can change themselves.",
         "requestBody": {
           "required": true,
           "content": {
@@ -14361,6 +15264,264 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/sellers/{handle}": {
+      "patch": {
+        "summary": "Give a seller a plan without a payment, or take it back",
+        "tags": [
+          "Admin"
+        ],
+        "description": "The larger one of this plan and the paid one counts. A paid one is cancelled for the end of its month, which can take a moment to show. The handle is that of the owner. A 409 is own_account: another admin has to do it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grantedPlan": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "seller",
+                          "team",
+                          "corporate"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null = only what they pay for"
+                  }
+                },
+                "required": [
+                  "grantedPlan"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{3,20}$"
+            },
+            "in": "path",
+            "name": "handle",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "handle": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "type": "string",
+                      "enum": [
+                        "free",
+                        "seller",
+                        "team",
+                        "corporate"
+                      ]
+                    },
+                    "grantedPlan": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "seller",
+                            "team",
+                            "corporate"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "subscription": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Subscription"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "handle",
+                    "plan",
+                    "grantedPlan",
+                    "subscription"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/webhooks/stripe": {
+      "post": {
+        "summary": "Take an event of the payment provider",
+        "tags": [
+          "Webhooks"
+        ],
+        "description": "Only for Stripe, which signs what it sends in the header stripe-signature. Anything else gets a 400 with invalid_signature.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "received": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "received"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
             "description": "Default Response",
             "content": {
               "application/json": {

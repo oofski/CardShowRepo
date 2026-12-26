@@ -7,12 +7,7 @@ import {
   initErrorReporting,
   reportError,
 } from '@app/observability';
-import {
-  createStripePayments,
-  createStubPayoutProvider,
-  createSupabaseAuth,
-  createSupabaseStorage,
-} from '@app/providers';
+import { createStripePayments, createSupabaseAuth, createSupabaseStorage } from '@app/providers';
 
 import { buildApp } from './app.ts';
 
@@ -58,7 +53,6 @@ const app = await buildApp({
   serveDocs: !isProduction,
   pool,
   auth,
-  payouts: createStubPayoutProvider(),
   payments,
   storage,
   jobs,

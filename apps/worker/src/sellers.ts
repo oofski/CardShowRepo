@@ -1,9 +1,19 @@
-import type { QueueWorker } from '@app/db';
+import { type QueueWorker, updateVerificationLevel, withTransaction } from '@app/db';
+import { syncPayouts, syncPlan } from '@app/payments';
 
 import type { MoneyJobDependencies } from './worker.ts';
 
 /** sellers.sync and users.level. */
 export async function registerSellerJobs(
-  _worker: QueueWorker,
-  _deps: MoneyJobDependencies,
-): Promise<void> {}
+  worker: QueueWorker,
+  deps: MoneyJobDependencies,
+): Promise<void> {
+  await worker.handle(
+    'sellers.sync',
+    ({ sellerId, what }) => (what === 'plan' ? syncPlan : syncPayouts)(deps, sellerId),
+    5,
+  );
+  await worker.handle('users.level', async ({ userId }) => {
+    await withTransaction(deps.pool, (tx) => updateVerificationLevel(tx, userId, null));
+  });
+}

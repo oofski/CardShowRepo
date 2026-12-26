@@ -14,9 +14,10 @@ afterAll(() => api.close());
 
 type Response = Awaited<ReturnType<TestApi['call']>>;
 interface Report {
-  sales: { count: number; revenueCents: number };
-  ofKnownCost: { count: number; revenueCents: number; costCents: number };
-  withoutCost: { count: number; revenueCents: number };
+  sales: { count: number; revenueCents: number; feesCents: number };
+  ofKnownCost: { count: number; revenueCents: number; feesCents: number; costCents: number };
+  withoutCost: { count: number; revenueCents: number; feesCents: number };
+  refunded: { count: number; revenueCents: number };
   expensesCents: number;
   profitCents: number;
 }
@@ -135,15 +136,17 @@ async function addBooks() {
   await spend(other.owner, { ...there, amountCents: 888_888 });
   return { ...shop, march, april, noCost, other };
 }
+/** Of sales at a booth, which have no fees. */
 const report = (
   known: [count: number, revenue: number, cost: number],
   without: [count: number, revenue: number],
   expensesCents: number,
   profitCents: number,
 ): Report => ({
-  sales: { count: known[0] + without[0], revenueCents: known[1] + without[1] },
-  ofKnownCost: { count: known[0], revenueCents: known[1], costCents: known[2] },
-  withoutCost: { count: without[0], revenueCents: without[1] },
+  sales: { count: known[0] + without[0], revenueCents: known[1] + without[1], feesCents: 0 },
+  ofKnownCost: { count: known[0], revenueCents: known[1], feesCents: 0, costCents: known[2] },
+  withoutCost: { count: without[0], revenueCents: without[1], feesCents: 0 },
+  refunded: { count: 0, revenueCents: 0 },
   expensesCents,
   profitCents,
 });
@@ -246,6 +249,125 @@ describe('profit and loss', () => {
       ...report([4, 4 * most, most], [3, 3 * most], 3 * most, 0),
       onHand: { costCents: 3 * most },
     });
+  });
+});
+
+describe('sales online', () => {
+  /** $100, with the fees of the free plan. */
+  const terms = { priceCents: 10_000, processingCents: 320, appFeeCents: 80 };
+  const withShipping = {
+    ...terms,
+    shippingPaidBy: 'buyer',
+    shippingCents: 500,
+    processingCents: 335,
+    appFeeCents: 65,
+  } as const;
+
+  it('add up as by hand, with a sale at the booth, one without a cost and one that was refunded', async () => {
+    const { owner, sellerId } = await addShop();
+    await addSale(sellerId, { price: 10_000, cost: 1_000 });
+    const sell = async (
+      costCents: number | null,
+      values: Parameters<TestApi['addOnlineSale']>[1],
+    ) => (await api.addOnlineSale(await api.addItem(sellerId, { costCents }), values)).saleId;
+    const shipped = await sell(4_000, withShipping);
+    await sell(4_000, terms);
+    const noCost = await sell(null, terms);
+    const refunded = await sell(2_500, { ...terms, state: 'refunded' });
+
+    expect(await totals(owner)).toMatchObject({
+      sales: { count: 4, revenueCents: 40_500, feesCents: 1_200 },
+      ofKnownCost: { count: 3, revenueCents: 30_500, feesCents: 800, costCents: 9_000 },
+      withoutCost: { count: 1, revenueCents: 10_000, feesCents: 400 },
+      refunded: { count: 1, revenueCents: 10_000 },
+      profitCents: 20_700,
+    });
+    expect((await byShow(owner)).withoutShow).toMatchObject({ profitCents: 20_700 });
+
+    const { sales: rows } = await bySale(owner);
+    expect(rows).toHaveLength(4);
+    const rowOf = (id: string) => rows.find((row) => row.id === id);
+    expect(rowOf(shipped)).toMatchObject({
+      channel: 'online',
+      priceCents: 10_000,
+      revenueCents: 10_500,
+      feesCents: 400,
+      costCents: 4_000,
+      profitCents: 6_100,
+    });
+    expect(rowOf(noCost)).toMatchObject({ feesCents: 400, profitCents: null });
+    expect(rowOf(refunded)).toBeUndefined();
+  });
+
+  it.each([
+    ['reserved', 0, 0],
+    ['sold', 1, 0],
+    ['shipped', 1, 0],
+    ['delivered', 1, 0],
+    ['disputed', 1, 0],
+    ['completed', 1, 0],
+    ['refunded', 0, 1],
+    ['cancelled', 0, 0],
+  ] as const)('count from the payment on: %s', async (state, sold, refunded) => {
+    const { owner, sellerId } = await addShop();
+    await api.addOnlineSale(await api.addItem(sellerId), { ...terms, state });
+    expect(await totals(owner)).toMatchObject({
+      sales: { count: sold },
+      refunded: { count: refunded },
+    });
+    expect((await bySale(owner)).sales).toHaveLength(sold);
+  });
+
+  it('count once when a card comes back and is sold again', async () => {
+    const { owner, sellerId } = await addShop();
+    const itemId = await api.addItem(sellerId, { costCents: 4_000 });
+    await api.addOnlineSale(itemId, { ...terms, state: 'refunded' });
+    await api.addOnlineSale(itemId, terms);
+    expect(await totals(owner)).toMatchObject({
+      ofKnownCost: { count: 1, costCents: 4_000 },
+      refunded: { count: 1 },
+      profitCents: 5_600,
+    });
+  });
+});
+
+describe('a report and the plan', () => {
+  const showId = randomUUID();
+  const REPORTS = ['pnl', 'pnl/items', `pnl?showId=${showId}`, `pnl/items?showId=${showId}`];
+  const OF_SHOWS = 'pnl/shows';
+
+  it.each([
+    ['free', [403, 403, 403, 403, 403]],
+    ['seller', [200, 200, 403, 403, 403]],
+    ['team', [200, 200, 200, 200, 200]],
+    ['corporate', [200, 200, 200, 200, 200]],
+  ] as const)('%s', async (plan, expected) => {
+    const owner = await api.addPerson();
+    const sellerId = await api.addSeller(owner, { plan });
+    await addSale(sellerId, { price: 1_000, cost: 400 });
+    const responses = await Promise.all(
+      [...REPORTS, OF_SHOWS].map((path) => api.call(owner, 'GET', `/v1/seller/${path}`)),
+    );
+    expect(responses.map((response) => response.statusCode)).toEqual(expected);
+    const refused = responses.filter((response) => response.statusCode === 403);
+    expect(new Set(refused.map((response) => errorOf(response)[1]))).toEqual(
+      new Set(refused.length === 0 ? [] : ['plan_required']),
+    );
+
+    // What they typed in is theirs in every plan.
+    expect((await spend(owner)).statusCode).toBe(201);
+    await get(owner, 'expenses');
+    expect((await api.call(owner, 'GET', '/v1/sales?as=seller')).statusCode).toBe(200);
+    expect((await api.call(owner, 'GET', '/v1/items')).body).toContain('"costCents":400');
+  });
+
+  it('has everything from before a larger plan', async () => {
+    const owner = await api.addPerson();
+    const sellerId = await api.addSeller(owner);
+    await addSale(sellerId, { price: 1_000, cost: 400 });
+    const isThis = eq(sellerAccounts.id, sellerId);
+    await api.db.update(sellerAccounts).set({ plan: 'seller' }).where(isThis);
+    expect(await totals(owner)).toMatchObject({ profitCents: 600 });
   });
 });
 

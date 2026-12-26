@@ -14,11 +14,24 @@ import {
   COUNTED_SALE_STATES,
   profitReport,
   type ReportDays,
+  REPORTED_STATES,
   reportMoments,
   saleProfit,
   type Takings,
 } from '@app/domain';
-import { and, desc, eq, gte, inArray, lt, lte, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import type { Author } from './catalog.ts';
 import { badQuery, HttpError } from './errors.ts';
@@ -61,22 +74,34 @@ function readFilter(sellerId: string, { from, to, timeZone: typedZone, showId }:
 
 /** Postgres adds integers up in a bigint, and the driver returns that as text. */
 const total = (sum: SQL) => sql`coalesce(${sum}, 0)`.mapWith(Number);
-const hasCost = sql`${items.costCents} is not null`;
 const hasNoCost = sql`${items.costCents} is null`;
+const isReported = inArray(sales.state, [...REPORTED_STATES]);
+
+/** Some of the sales in a query. */
+const sumOf = (which: SQL | undefined) => ({
+  count: total(sql`count(*) filter (where ${which})`),
+  revenueCents: total(sql`sum(${sales.chargedCents}) filter (where ${which})`),
+});
+const sumWithFees = (which: SQL | undefined) => ({
+  ...sumOf(which),
+  feesCents: total(sql`sum(${sales.chargedCents} - ${sales.sellerCents}) filter (where ${which})`),
+});
 
 /** What was sold and spent at each show. The key null has everything that belongs to none. */
 async function loadTakings(
   db: Reader,
   { sold, spent }: ReturnType<typeof readFilter>,
 ): Promise<Map<string | null, Takings>> {
+  const hasCost = and(isReported, isNotNull(items.costCents));
   const ofSales = await db
     .select({
       showId: sales.showId,
-      knownCount: total(sql`count(*) filter (where ${hasCost})`),
-      knownRevenueCents: total(sql`sum(${sales.priceCents}) filter (where ${hasCost})`),
-      knownCostCents: total(sql`sum(${items.costCents})`),
-      unknownCount: total(sql`count(*) filter (where ${hasNoCost})`),
-      unknownRevenueCents: total(sql`sum(${sales.priceCents}) filter (where ${hasNoCost})`),
+      known: {
+        ...sumWithFees(hasCost),
+        costCents: total(sql`sum(${items.costCents}) filter (where ${hasCost})`),
+      },
+      unknown: sumWithFees(and(isReported, isNull(items.costCents))),
+      refunded: sumOf(eq(sales.state, 'refunded')),
     })
     .from(sales)
     .innerJoin(items, eq(items.id, sales.itemId))
@@ -96,12 +121,11 @@ async function loadTakings(
   return takings;
 }
 
+const NONE = { count: 0, revenueCents: 0, feesCents: 0 };
 const NOTHING: Takings = {
-  knownCount: 0,
-  knownRevenueCents: 0,
-  knownCostCents: 0,
-  unknownCount: 0,
-  unknownRevenueCents: 0,
+  known: { ...NONE, costCents: 0 },
+  unknown: NONE,
+  refunded: { count: 0, revenueCents: 0 },
   expensesCents: 0,
 };
 
@@ -139,14 +163,14 @@ export async function listShowReports(db: Reader, sellerId: string, { after, lim
   };
 }
 
-/** Each sale with its cost and profit. */
+/** Each sale with its cost and profit, without those that were refunded. */
 export async function listSaleReports(
   db: Reader,
   sellerId: string,
   { after, limit, ...filter }: ReportFilter & Page,
 ) {
   const { sold } = readFilter(sellerId, filter);
-  const { rows, next } = await listSales(db, sold, { after, limit });
+  const { rows, next } = await listSales(db, and(sold, isReported), { after, limit });
   const itemIds = rows.map(({ sale }) => sale.itemId);
   const costs = await db
     .select({ id: items.id, costCents: items.costCents })
@@ -155,11 +179,21 @@ export async function listSaleReports(
   const costOf = new Map(costs.map((item) => [item.id, item.costCents]));
   return {
     sales: rows.map(({ sale, soldAt, title, show }) => {
-      const { id, itemId, priceCents, currency } = sale;
+      const { id, itemId, channel, priceCents, sellerCents, currency } = sale;
       const costCents = costOf.get(itemId) ?? null;
-      const profitCents = saleProfit(priceCents, costCents);
-      const item = { id: itemId, title };
-      return { id, item, priceCents, costCents, profitCents, currency, show, soldAt };
+      return {
+        id,
+        item: { id: itemId, title },
+        channel,
+        priceCents,
+        revenueCents: sale.chargedCents,
+        feesCents: sale.chargedCents - sellerCents,
+        costCents,
+        profitCents: saleProfit(sellerCents, costCents),
+        currency,
+        show,
+        soldAt,
+      };
     }),
     next,
   };

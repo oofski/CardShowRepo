@@ -1,6 +1,8 @@
 import { businessConfig } from '@app/config';
 import {
+  createDatabase,
   type Database,
+  type JobSender,
   sellerAccounts,
   sellerInvites,
   sellerMembers,
@@ -8,9 +10,11 @@ import {
   users,
   writeAudit,
 } from '@app/db';
-import type { PayoutProvider } from '@app/providers';
+import type { GRANTED_PLANS } from '@app/domain';
+import { type PaymentDependencies, updatePlan } from '@app/payments';
 import { and, asc, eq, gt, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 
+import { findByHandle } from './accounts.ts';
 import { HttpError } from './errors.ts';
 
 type Reader = Pick<Database, 'select'>;
@@ -44,25 +48,88 @@ export async function openSellerAccount(tx: Transaction, ownerUserId: string) {
   return seller;
 }
 
-/** Calls the provider outside a transaction, so a slow provider holds no locks. */
+/** A seller, and what the provider needs to know about the owner. */
+export async function loadSeller(db: Reader, sellerId: string) {
+  const [found] = await db
+    .select({ seller: sellerAccounts, email: users.email, handle: users.handle })
+    .from(sellerAccounts)
+    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
+    .where(eq(sellerAccounts.id, sellerId));
+  if (found === undefined) throw new Error('There is no such seller');
+  return found;
+}
+
+/** A page of the provider: the check of the seller, or what they were paid once that is done. */
 export async function startOnboarding(
-  db: Database,
-  payouts: PayoutProvider,
+  { pool, payments }: PaymentDependencies,
   sellerId: string,
 ): Promise<{ url: string }> {
-  const [seller] = await db
-    .select({ providerAccountId: sellerAccounts.providerAccountId })
-    .from(sellerAccounts)
-    .where(eq(sellerAccounts.id, sellerId));
-  let providerAccountId = seller?.providerAccountId;
-  if (providerAccountId === null || providerAccountId === undefined) {
-    ({ providerAccountId } = await payouts.createAccount({ sellerId }));
+  const db = createDatabase(pool);
+  const { seller, email, handle } = await loadSeller(db, sellerId);
+  if (seller.payoutsNeed === 'support') {
+    throw new HttpError(409, 'payouts_blocked', 'We cannot pay you at the moment. Write to us');
+  }
+  let accountRef = seller.providerAccountId;
+  if (accountRef === null) {
+    if (email === null) throw new Error('This needs a confirmed email address');
+    const created = await payments.createSellerAccount({ sellerId, email, handle });
     await db
       .update(sellerAccounts)
-      .set({ providerAccountId })
+      .set({ providerAccountId: created.accountRef })
       .where(and(eq(sellerAccounts.id, sellerId), isNull(sellerAccounts.providerAccountId)));
+    // Another request can have been first, with an account of its own after a change of the email address.
+    accountRef = (await loadSeller(db, sellerId)).seller.providerAccountId;
+    if (accountRef === null) throw new Error('The account was not saved');
   }
-  return payouts.createOnboardingLink({ providerAccountId });
+  const isDone = seller.payoutsEnabled && seller.payoutsNeed === null;
+  return payments.createSellerLink({ accountRef, page: isDone ? 'dashboard' : 'onboarding' });
+}
+
+/** What was copied from the provider last. */
+export async function loadPayouts(db: Reader, sellerId: string) {
+  const { seller } = await loadSeller(db, sellerId);
+  return { enabled: seller.payoutsEnabled, need: seller.payoutsNeed };
+}
+
+export interface PlanGrant {
+  /** Of the owner. */
+  handle: string;
+  /** null = none any more. */
+  grantedPlan: (typeof GRANTED_PLANS)[number] | null;
+  actorId: string;
+}
+
+/**
+ * Gives a seller a plan without a payment, or takes it back. What they pay for is cancelled by a job, and runs
+ * to its end.
+ */
+export async function grantPlan(
+  tx: Transaction,
+  jobs: JobSender,
+  { handle, grantedPlan, actorId }: PlanGrant,
+): Promise<string> {
+  const owner = await findByHandle(tx, handle);
+  const isTheirs = eq(sellerAccounts.ownerUserId, owner.id);
+  const [seller] = await tx.select().from(sellerAccounts).where(isTheirs).for('no key update');
+  if (seller === undefined) {
+    throw new HttpError(404, 'not_found', 'This person has no seller account');
+  }
+  if (owner.id === actorId) {
+    throw new HttpError(409, 'own_account', 'Another admin has to change your plan');
+  }
+  if (seller.grantedPlan === grantedPlan) return seller.id;
+  await tx.update(sellerAccounts).set({ grantedPlan }).where(isTheirs);
+  await writeAudit(tx, {
+    actorId,
+    action: 'seller.plan_granted',
+    entity: 'seller_account',
+    entityId: seller.id,
+    before: { grantedPlan: seller.grantedPlan },
+    after: { grantedPlan },
+  });
+  await updatePlan(tx, seller.id, actorId);
+  await jobs.send(tx, 'sellers.sync', { sellerId: seller.id, what: 'plan' });
+  return seller.id;
 }
 
 export async function listMembers(db: Reader, sellerId: string) {

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { createDatabase, type JobSender } from '@app/db';
-import type { AuthProvider, PaymentProvider, PayoutProvider, PhotoStorage } from '@app/providers';
+import type { AuthProvider, PaymentProvider, PhotoStorage } from '@app/providers';
 import { fastify, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import {
   jsonSchemaTransform,
@@ -51,7 +51,6 @@ export interface AppDependencies {
   isDatabaseReady: () => Promise<boolean>;
   pool: Pool;
   auth: AuthProvider;
-  payouts: PayoutProvider;
   payments: PaymentProvider;
   storage: PhotoStorage;
   jobs: JobSender;
@@ -112,13 +111,13 @@ export async function buildApp(deps: AppDependencies) {
 
 /** Everything that clients use. Nothing in here can be reached without passing requireAccess. */
 async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<void> {
-  const { pool, auth, payouts, payments, storage, jobs, reportError } = deps;
+  const { pool, auth, payments, storage, jobs, reportError } = deps;
   const photos = { pool, storage, jobs, reportError };
   const money = { ...photos, payments };
   const db = createDatabase(pool);
   requireAccess(app, { auth, loadAccount: (userId) => loadAccount(db, userId) });
   await app.register(meRoutes, { pool, auth });
-  await app.register(sellerRoutes, { pool, payouts });
+  await app.register(sellerRoutes, money);
   await app.register(inviteRoutes, { pool, auth });
   await app.register(cardRoutes, { pool });
   await app.register(listingRoutes, photos);
@@ -138,7 +137,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(pnlRoutes, { pool });
   await app.register(messageRoutes, { pool });
   await app.register(safetyRoutes, { pool });
-  await app.register(adminRoutes, { pool });
+  await app.register(adminRoutes, { pool, jobs });
   await app.register(adminDisputeRoutes, money);
   await app.register(adminSellerRoutes, money);
   await app.register(webhookRoutes, money);

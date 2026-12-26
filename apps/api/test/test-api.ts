@@ -25,12 +25,7 @@ import { type DealState, isRunning, type PaymentState } from '@app/domain';
 import { createTestDatabase, type TestDatabase } from '@app/db/testing';
 import { cardWords, countExtraWords } from '@app/domain';
 import { createLogger } from '@app/observability';
-import {
-  createStubPayoutProvider,
-  createSupabaseAuth,
-  createSupabaseStorage,
-  type PhotoStorage,
-} from '@app/providers';
+import { createSupabaseAuth, createSupabaseStorage, type PhotoStorage } from '@app/providers';
 import {
   createFakePayments,
   type FakeAuth,
@@ -128,7 +123,7 @@ export const AT_BOOTH = {
   completedAt: new Date(),
 } as const;
 
-/** The whole API on a database of its own. Only Supabase Auth and the payout provider are stand-ins. */
+/** The whole API on a database of its own. Only Supabase and Stripe are stand-ins. */
 export async function startTestApi(databaseServerUrl: string): Promise<TestApi> {
   const [auth, storage] = [await startFakeAuth(), await startFakeStorage()];
   const database = await createTestDatabase(databaseServerUrl);
@@ -153,7 +148,6 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     serveDocs: false,
     pool,
     auth: createSupabaseAuth({ url: auth.url, publishableKey: 'test' }),
-    payouts: createStubPayoutProvider(),
     payments: payments.provider,
     storage: photoStorage,
     jobs,

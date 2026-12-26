@@ -1,5 +1,6 @@
 import {
   type Database,
+  type JobSender,
   sellerAccounts,
   sellerMembers,
   type Transaction,
@@ -131,6 +132,7 @@ export interface Moderation {
 /** An admin suspends someone or decides about level 3. */
 export async function moderateUser(
   tx: Transaction,
+  jobs: JobSender,
   { handle, actorId, status, trusted }: Moderation,
 ): Promise<UserRow> {
   const [user] = await tx.select().from(users).where(eq(users.handle, handle)).for(USER_LOCK);
@@ -148,6 +150,14 @@ export async function moderateUser(
       before: { status: user.status },
       after: { status },
     });
+    if (status === 'suspended') {
+      // They cannot cancel their plan themselves any more, and would go on paying for it.
+      const isTheirs = eq(sellerAccounts.ownerUserId, user.id);
+      const owned = await tx.select({ id: sellerAccounts.id }).from(sellerAccounts).where(isTheirs);
+      for (const { id } of owned) {
+        await jobs.send(tx, 'sellers.sync', { sellerId: id, what: 'plan' });
+      }
+    }
   }
   const wasTrusted = user.trustedAt !== null;
   if (trusted !== undefined && trusted !== wasTrusted) {
