@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+
 import { auditLog, reports, users } from '@app/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
@@ -98,6 +100,55 @@ it('the sixth suspension in an hour is one more alarm', async () => {
   await suspend(other);
   await watch();
   expect(codes()).toEqual(['admin_suspended', 'suspensions.6']);
+});
+
+it('a person at the database locks the thief out and lets the other admin in with the SQL of the RUNBOOK', async () => {
+  const [other, seller] = [await api.addPerson({}, { isAdmin: true }), await api.addPerson()];
+  for (const person of [other, seller]) expect(codeOf(await suspend(person))).toBe('200');
+  // These two tables belong to Supabase. That it signs people out then was tried on the real server.
+  await api.database.query(`create schema auth;
+    create table auth.sessions as select id as user_id from app.users;
+    create table auth.mfa_factors as select id as user_id from app.users`);
+  const runbook = await readFile(new URL('../docs/RUNBOOK.md', import.meta.url), 'utf8');
+  const [, page = ''] = runbook.split('\n## An admin account was taken over\n');
+  const [look = '', lockOut = '', letIn = ''] = [
+    ...(page.split('\n## ')[0] ?? '').matchAll(/```sql\n(.*?)```/gs),
+  ].map(([, sql = '']) =>
+    sql.replaceAll('<admin id>', admin.id).replaceAll('<other admin id>', other.id),
+  );
+  const seen = await api.database.query(look);
+  expect(new Set(seen.map((row) => row['admin']))).toEqual(new Set([admin.handle]));
+  const isSuspension = (row: Record<string, unknown>) => row['action'] === 'user.status_changed';
+  expect(seen.filter(isSuspension).map((row) => row['about'])).toEqual([
+    seller.handle,
+    other.handle,
+  ]);
+
+  await api.database.query(lockOut);
+  expect((await api.database.query(look)).length).toBe(seen.length); // it is needed again afterwards
+  expect(codeOf(await suspend(await api.addPerson()))).toBe('403 account_suspended');
+  for (const table of ['sessions', 'mfa_factors']) {
+    const left = await api.database.query(`select user_id from auth.${table}`);
+    expect(left).toHaveLength(2);
+    expect(left).not.toContainEqual({ user_id: admin.id });
+  }
+  await api.database.query(letIn);
+  const url = `/v1/admin/users/${seller.handle}`;
+  expect(codeOf(await api.call(other, 'PATCH', url, { status: 'active' }))).toBe('200');
+  expect((await api.call(other, 'GET', '/v1/me/notices')).json()).toMatchObject({
+    notices: [{ kind: 'suspended', outcome: { kept: false } }],
+  });
+  // Nothing of it is gone from the history, and what the person did is in there too.
+  const actions = (await api.db.select().from(auditLog)).map(({ action, actorId }) =>
+    actorId === null ? `${action} at the database` : action,
+  );
+  expect(actions).toEqual(
+    expect.arrayContaining([
+      'user.status_changed',
+      'user.admin_revoked at the database',
+      'user.status_changed at the database',
+    ]),
+  );
 });
 
 describe('what counts as one thing that an admin did', () => {

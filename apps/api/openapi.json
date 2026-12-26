@@ -9333,7 +9333,7 @@
         "tags": [
           "Account"
         ],
-        "description": "After signing up with Supabase Auth. Nothing else works before this. The person confirms that they are 18 or older. The handle cannot be changed later. A 409 is handle_taken (ask for another one) or account_exists (load GET /me, and go on).",
+        "description": "After signing up with Supabase Auth. Nothing else works before this. The person confirms that they are 18 or older. The handle cannot be changed later. A 409 is handle_taken (somebody has it, or one that looks the same: ask for another one) or account_exists (load GET /me, and go on). The issue reserved_name in details means that a name looks like one of ours, such as \"Card Support\", has a check mark, or mixes Latin with Greek or Cyrillic letters. Ask for another one.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9343,13 +9343,28 @@
                 "properties": {
                   "handle": {
                     "type": "string",
-                    "pattern": "^[a-z0-9_]{3,20}$"
+                    "allOf": [
+                      {
+                        "pattern": "^[a-z0-9_]{3,20}$"
+                      },
+                      {
+                        "pattern": "[a-z0-9]{2}"
+                      }
+                    ],
+                    "description": "With two letters or digits next to each other"
                   },
                   "displayName": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 50,
-                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      {
+                        "pattern": "[\\p{L}\\p{N}]"
+                      }
+                    ]
                   },
                   "confirmedAge": {
                     "type": "number",
@@ -9567,7 +9582,7 @@
         "tags": [
           "Account"
         ],
-        "description": "Email address and phone number are changed with Supabase Auth.",
+        "description": "Email address and phone number are changed with Supabase Auth. The issue reserved_name in details means that a name looks like one of ours, such as \"Card Support\", has a check mark, or mixes Latin with Greek or Cyrillic letters. Ask for another one.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9579,7 +9594,14 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 50,
-                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      {
+                        "pattern": "[\\p{L}\\p{N}]"
+                      }
+                    ]
                   }
                 },
                 "required": [

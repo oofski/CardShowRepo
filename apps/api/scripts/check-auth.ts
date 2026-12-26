@@ -1,8 +1,9 @@
 // Signs up on the real local sign-in server and creates an account in our API with that token. The tests
 // use a stand-in for the server (packages/providers/src/testing), so this shows that the two agree.
 // Needs the containers of `npm run dev`. Cleans up after itself.
-import { deepStrictEqual } from 'node:assert/strict';
+import { deepStrictEqual, ok } from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
 
 import { businessConfig, loadConfig } from '@app/config';
 import { createJobSender, createPool } from '@app/db';
@@ -39,10 +40,11 @@ async function ask(method: string, url: string, body?: object, token?: string): 
 const askAuth = (method: string, path: string, body?: object, token?: string) =>
   ask(method, config.auth.url + path, body, token);
 
-const readToken = (answer: unknown) =>
-  z.object({ access_token: z.string() }).parse(answer).access_token;
+const readSession = (answer: unknown) =>
+  z.object({ access_token: z.string(), refresh_token: z.string() }).parse(answer);
 const signIn = async () =>
-  readToken(await askAuth('POST', '/token?grant_type=password', { email, password }));
+  readSession(await askAuth('POST', '/token?grant_type=password', { email, password }))
+    .access_token;
 
 /** The code that an app on a phone shows for a secret (RFC 6238). */
 function codeFor(secret: string): string {
@@ -58,8 +60,8 @@ function codeFor(secret: string): string {
   return String(number % 1_000_000).padStart(6, '0');
 }
 
-/** The three requests of the RUNBOOK. The answer is a token of a sign-in with a second factor. */
-async function addFactor(token: string): Promise<string> {
+/** The three requests of the RUNBOOK. The answer is a sign-in with a second factor. */
+async function addFactor(token: string) {
   const added = await askAuth('POST', '/factors', { factor_type: 'totp' }, token);
   const { id, totp } = z
     .object({ id: z.string(), totp: z.object({ secret: z.string() }) })
@@ -67,8 +69,34 @@ async function addFactor(token: string): Promise<string> {
   const asked = await askAuth('POST', `/factors/${id}/challenge`, {}, token);
   const challenge = z.object({ id: z.string() }).parse(asked);
   const answer = { challenge_id: challenge.id, code: codeFor(totp.secret) };
-  return readToken(await askAuth('POST', `/factors/${id}/verify`, answer, token));
+  return readSession(await askAuth('POST', `/factors/${id}/verify`, answer, token));
 }
+
+/** When the code of a second factor was typed, and when the token was made. */
+function timesIn(token: string) {
+  const claims: unknown = JSON.parse(
+    Buffer.from(token.split('.')[1] ?? '', 'base64url').toString(),
+  );
+  const { iat, amr } = z
+    .object({
+      iat: z.number(),
+      amr: z.array(z.object({ method: z.string(), timestamp: z.number() })),
+    })
+    .parse(claims);
+  return { made: iat, typed: amr.find(({ method }) => method === 'totp')?.timestamp };
+}
+
+/** The status of a sign-in from this address. Without one the local server does not count (compose.yaml). */
+async function tryPassword(address: string, typed: string): Promise<number> {
+  const response = await fetch(`${config.auth.url}/token?grant_type=password`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': address },
+    body: JSON.stringify({ email, password: typed }),
+  });
+  await response.arrayBuffer();
+  return response.status;
+}
+const makeAddress = () => `2001:db8::${randomUUID().slice(0, 4)}`;
 
 /** The link in the mail holds it. The link itself opens the web app, which does not exist yet. */
 async function readMailedToken(): Promise<string> {
@@ -142,14 +170,29 @@ try {
 
   // It counts for the sign-in that had it, and not for the next one with only the password.
   const strong = await addFactor(await signIn());
-  const second = [await callMe('GET', strong), await callMe('GET', await signIn())];
+  const second = [await callMe('GET', strong.access_token), await callMe('GET', await signIn())];
   deepStrictEqual(
     second.map((one) => one['hasSecondFactor']),
     [true, false],
   );
+  // A new token keeps the time of the code. Otherwise it would never be too old, however long ago it was.
+  await setTimeout(1_100);
+  const body = { refresh_token: strong.refresh_token };
+  const renewed = readSession(await askAuth('POST', '/token?grant_type=refresh_token', body));
+  const [before, after] = [timesIn(strong.access_token), timesIn(renewed.access_token)];
+  ok(before.typed !== undefined && after.made > before.made);
+  deepStrictEqual(after.typed, before.typed);
+
+  // Whoever guesses passwords is stopped, and nobody at another address.
+  const [thief, owner] = [makeAddress(), makeAddress()];
+  const guesses = await Promise.all(
+    Array.from({ length: 40 }, () => tryPassword(thief, randomUUID())),
+  );
+  deepStrictEqual(new Set(guesses), new Set([400, 429]));
+  deepStrictEqual(await tryPassword(owner, password), 200);
 
   process.stdout.write(
-    'Sign-up, email, phone, level and second factor: the real sign-in server works.\n',
+    'Sign-up, email, phone, level, second factor and wrong passwords: the real sign-in server works.\n',
   );
 } finally {
   await removeUsers();
