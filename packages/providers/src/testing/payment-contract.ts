@@ -47,7 +47,8 @@ async function preparePaid(provider: PaymentProvider, helpers: ContractHelpers, 
 /**
  * What our code relies on, for every PaymentProvider. In the tests it runs against the fake, and with a test
  * key against Stripe. So it only uses what both can do: nobody here can open a chargeback, finish the
- * onboarding of a seller, save a card or pay for a plan, and no test card leaves a payment pending.
+ * onboarding of a seller, save a card or pay for a plan, and no test card leaves a payment pending. Without a
+ * seller who is ready it also says nothing about a transfer that works, or one that is above its charge.
  */
 export const paymentContract: ContractCheck[] = [
   {
@@ -71,8 +72,10 @@ export const paymentContract: ContractCheck[] = [
     async run(provider, helpers) {
       const { request, paymentRef } = await preparePayment(provider, helpers, 'key');
       equal((await provider.createPayment(request)).paymentRef, paymentRef);
-      const other = provider.createPayment({ ...request, amountCents: PRICE + 1 });
-      await rejects(other, ProviderUnavailableError);
+      for (const change of [{ amountCents: PRICE + 1 }, { saleId: `${request.saleId}-other` }]) {
+        const other = provider.createPayment({ ...request, ...change });
+        await rejects(other, ProviderUnavailableError);
+      }
     },
   },
   {
@@ -89,8 +92,8 @@ export const paymentContract: ContractCheck[] = [
     name: 'charges a card once, whatever the keys are',
     async run(provider, helpers) {
       const { id, paymentRef } = await preparePayment(provider, helpers, 'charge');
-      const confirm = (key: string) =>
-        provider.confirmPayment({ key, paymentRef, cardRef: helpers.cards.works });
+      const confirm = (key: string, cardRef = helpers.cards.works) =>
+        provider.confirmPayment({ key, paymentRef, cardRef });
       const first = await confirm(`${id}-1`);
       equal(first.status, 'paid');
       equal(first.paidCents, PRICE);
@@ -99,6 +102,7 @@ export const paymentContract: ContractCheck[] = [
       notEqual(first.chargeRef, null);
       deepEqual(await confirm(`${id}-1`), first);
       deepEqual(await confirm(`${id}-2`), first);
+      await rejects(confirm(`${id}-1`, helpers.cards.declined), ProviderUnavailableError);
       deepEqual(await provider.readPayment(paymentRef), first);
     },
   },
@@ -122,6 +126,22 @@ export const paymentContract: ContractCheck[] = [
       // A job that hangs behind sends its request again.
       await provider.confirmPayment(confirm);
       deepEqual(await provider.readPayment(paymentRef), paid);
+    },
+  },
+  {
+    // Nobody asks the bank here. The money job would try for ever, or have nothing for the buyer to pay with.
+    name: 'says that a card is declined when it does not exist any more',
+    async run(provider, helpers) {
+      const { id, paymentRef } = await preparePayment(provider, helpers, 'gone');
+      const confirm = { key: `${id}-1`, paymentRef, cardRef: 'pm_none' };
+      const declined = await provider.confirmPayment(confirm);
+      equal(declined.status, 'declined');
+      equal(declined.paidCents, 0);
+      ok(declined.clientSecret, 'the buyer cannot finish it without the secret');
+      deepEqual(await provider.readPayment(paymentRef), declined);
+
+      await helpers.finishAsBuyer(paymentRef);
+      equal((await provider.readPayment(paymentRef)).status, 'paid');
     },
   },
   {
@@ -231,24 +251,24 @@ export const paymentContract: ContractCheck[] = [
       const seller = { sellerId: name, email: 'seller@example.com', handle: 'contract' };
       const { accountRef } = await provider.createSellerAccount(seller);
       equal((await provider.createSellerAccount(seller)).accountRef, accountRef);
+      // They can change both while we still wait for the first answer. That must not block them.
+      await provider.createSellerAccount({ ...seller, email: 'b@example.com', handle: 'other' });
       deepEqual(await provider.readSellerAccount(accountRef), { enabled: false, need: 'details' });
       const link = await provider.createSellerLink({ accountRef, page: 'onboarding' });
       equal(new URL(link.url).protocol, 'https:');
     },
   },
   {
-    name: 'refuses a transfer that cannot be made',
+    name: 'refuses a transfer to an account that cannot receive it, or does not exist',
     async run(provider, helpers) {
       const { id, chargeRef } = await preparePaid(provider, helpers, 'transfer');
-      const transfer = { saleId: id, chargeRef, accountRef: 'acct_none', amountCents: PRICE };
-      const toNobody = provider.transfer({ ...transfer, key: `${id}-nobody` });
-      await rejects(toNobody, ProviderRefusedError);
-
       const seller = { sellerId: id, email: 'seller@example.com', handle: 'contract' };
-      const { accountRef } = await provider.createSellerAccount(seller);
-      const aboveTheCharge = { ...transfer, accountRef, amountCents: PRICE + 1 };
-      const tooMuch = provider.transfer({ ...aboveTheCharge, key: `${id}-above` });
-      await rejects(tooMuch, ProviderRefusedError);
+      const { accountRef: notReady } = await provider.createSellerAccount(seller);
+      for (const accountRef of [notReady, 'acct_none']) {
+        const transfer = { saleId: id, chargeRef, accountRef, amountCents: PRICE };
+        const answer = provider.transfer({ ...transfer, key: `${id}-${accountRef}` });
+        await rejects(answer, ProviderRefusedError);
+      }
       equal(await provider.findTransfer(id), undefined);
     },
   },
@@ -267,6 +287,7 @@ export const paymentContract: ContractCheck[] = [
       const seller = { sellerId: `${name}-plan`, email: 'seller@example.com' };
       const { customerRef } = await provider.createBillingCustomer(seller);
       equal((await provider.createBillingCustomer(seller)).customerRef, customerRef);
+      await provider.createBillingCustomer({ ...seller, email: 'b@example.com' });
       equal(new URL((await provider.openPortal(customerRef)).url).protocol, 'https:');
 
       const request = {

@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  type CheckoutRequest,
   InvalidSignatureError,
   type PaymentProvider,
   ProviderRefusedError,
@@ -60,10 +61,10 @@ async function addSeller(isEnabled = true) {
 async function openCheckout() {
   const seller = { sellerId: crypto.randomUUID(), email: 'a@example.com' };
   const { customerRef } = await provider.createBillingCustomer(seller);
-  const request = {
+  const request: CheckoutRequest = {
     subscriptionId: crypto.randomUUID(),
     customerRef,
-    plan: 'seller' as const,
+    plan: 'seller',
     priceCents: 3_000,
     expiresAt: new Date(Date.now() + HOUR),
   };
@@ -105,16 +106,51 @@ describe('keys', () => {
     expect(received()).toBe(9_000);
   });
 
-  it('does not take a key for something else', async () => {
-    const { saleId, paymentRef, chargeRef } = await pay();
-    const { accountRef } = await addSeller();
-    await provider.refund({ key: 'a', paymentRef });
-    const transfer = { key: 'a', saleId, accountRef, chargeRef, amountCents: 100 };
-    await expect(provider.transfer(transfer)).rejects.toThrow(ProviderUnavailableError);
-    const seller = { sellerId: 'one', email: 'a@example.com', handle: 'a' };
-    await provider.createSellerAccount(seller);
-    const changed = provider.createSellerAccount({ ...seller, email: 'b@example.com' });
-    await expect(changed).rejects.toThrow(ProviderUnavailableError);
+  it('takes a key again only for the same request', async () => {
+    async function check<T>(
+      send: (request: T) => Promise<unknown>,
+      request: T,
+      changes: Partial<T>[],
+    ) {
+      const first = await send(request);
+      expect(await send(request)).toEqual(first);
+      for (const change of changes) {
+        const other = send({ ...request, ...change });
+        await expect(other).rejects.toThrow(ProviderUnavailableError);
+      }
+    }
+    const [one, two] = [await pay(), await pay()];
+    const [{ accountRef }, { accountRef: otherAccount }] = [await addSeller(), await addSeller()];
+    const { saleId, customerRef, chargeRef, paymentRef } = one;
+
+    await check(provider.createPayment, { key: 'a', saleId, customerRef, amountCents: 5_000 }, [
+      { saleId: two.saleId },
+      { customerRef: two.customerRef },
+      { amountCents: 5_001 },
+    ]);
+    await check(provider.confirmPayment, { key: 'b', paymentRef, cardRef: fake.testCards.works }, [
+      { paymentRef: two.paymentRef },
+      { cardRef: fake.testCards.declined },
+    ]);
+    await check(provider.transfer, { key: 'c', saleId, accountRef, chargeRef, amountCents: 100 }, [
+      { saleId: two.saleId },
+      { accountRef: otherAccount },
+      { chargeRef: two.chargeRef },
+      { amountCents: 101 },
+    ]);
+    const { ref: transferRef } = (await provider.findTransfer(saleId)) ?? { ref: '' };
+    await check(provider.reverse, { key: 'd', transferRef }, [{ transferRef: 'tr_other' }]);
+    await check(provider.refund, { key: 'e', paymentRef }, [{ paymentRef: two.paymentRef }]);
+    const forSomethingElse = provider.refund({ key: 'c', paymentRef: two.paymentRef });
+    await expect(forSomethingElse).rejects.toThrow(ProviderUnavailableError);
+
+    const { request } = await openCheckout();
+    await check(provider.openCheckout, request, [
+      { customerRef },
+      { plan: 'team' },
+      { priceCents: 3_001 },
+      { expiresAt: new Date(request.expiresAt.getTime() + 1) },
+    ]);
   });
 
   it('forgets keys, and then only the state prevents that a transfer happens twice', async () => {
@@ -135,6 +171,7 @@ describe('cards', () => {
   it('keeps cards by customer, and only removes the own ones', async () => {
     const [{ customerRef }, other] = [await prepare(), await prepare()];
     const [first, second] = [fake.addCard(customerRef), fake.addCard(customerRef, 'declined')];
+    fake.addCard(other.customerRef);
     const refs = async () => (await provider.listCards(customerRef)).map(({ ref }) => ref);
     expect(await refs()).toEqual([second, first]);
     const stolen = { customerRef: other.customerRef, cardRef: first };
@@ -144,21 +181,31 @@ describe('cards', () => {
     expect(await refs()).toEqual([second]);
   });
 
-  it('does not charge a card that is gone or belongs to someone else', async () => {
-    const [{ customerRef, paymentRef, paidByBuyer }, other] = [await prepare(), await prepare()];
-    const gone = fake.addCard(customerRef);
-    await provider.removeCard({ customerRef, cardRef: gone });
-    for (const cardRef of [gone, fake.addCard(other.customerRef)]) {
+  it('declines a card that is gone or belongs to someone else, without an event', async () => {
+    const stranger = await prepare();
+    for (const isOwn of [true, false]) {
+      const { customerRef, paymentRef, paidByBuyer } = await prepare();
+      const cardRef = fake.addCard(isOwn ? customerRef : stranger.customerRef);
+      if (isOwn) await provider.removeCard({ customerRef, cardRef });
+      fake.takeEvents();
       const answer = await provider.confirmPayment({ key: cardRef, paymentRef, cardRef });
       expect(answer).toMatchObject({ status: 'declined', paidCents: 0 });
       expect(answer.clientSecret).not.toBeNull();
+      expect(await provider.readPayment(paymentRef)).toEqual(answer);
+      expect(fake.takeEvents()).toEqual([]);
+      await fake.finishAsBuyer(paymentRef);
+      expect(paidByBuyer()).toBe(10_000);
     }
-    // Nothing was tried, so Stripe does not remember it.
-    const read = await provider.readPayment(paymentRef);
-    expect(read).toMatchObject({ status: 'unconfirmed', clientSecret: null });
-    expect(paidByBuyer()).toBe(0);
+  });
+
+  it('does not forget how a payment stands when the next card is gone', async () => {
+    const { paymentRef, confirm } = await prepare();
+    const tryGoneCard = (key: string) =>
+      provider.confirmPayment({ key, paymentRef, cardRef: 'pm_none' });
+    const asked = await confirm('needsBuyer');
+    expect(await tryGoneCard('a')).toEqual(asked);
     await fake.finishAsBuyer(paymentRef);
-    expect(paidByBuyer()).toBe(10_000);
+    expect(await tryGoneCard('b')).toMatchObject({ status: 'paid', clientSecret: null });
   });
 
   it('waits for the bank, and nobody can cancel or pay meanwhile', async () => {
@@ -226,7 +273,8 @@ describe('refunds', () => {
     expect(paidByBuyer()).toBe(10_000);
 
     fake.areRefundsPending = false;
-    await provider.refund({ key: 'c', paymentRef });
+    const second = await provider.refund({ key: 'c', paymentRef });
+    expect(await provider.findRefund(paymentRef)).toEqual(second); // not the one that failed
     expect(paidByBuyer()).toBe(0);
   });
 
@@ -242,12 +290,17 @@ describe('refunds', () => {
     expect([paidByBuyer(), fake.money().us]).toEqual([0, 0]);
   });
 
-  it('shows what someone gave back by hand, and gives back the rest', async () => {
-    const { paymentRef, paidByBuyer } = await pay();
+  it('gives back the rest when someone gave back a part by hand', async () => {
+    const [{ paymentRef, paidByBuyer }, other] = [await pay(), await pay()];
     const byHand = fake.refundByHand(paymentRef, 1_000);
     expect(await provider.readPayment(paymentRef)).toMatchObject({ refundedCents: 1_000 });
-    const { ref } = await provider.refund({ key: 'a', paymentRef });
+    // As the money job does it.
+    const giveBack = async (key: string) =>
+      (await provider.findRefund(paymentRef)) ?? (await provider.refund({ key, paymentRef }));
+    const { ref } = await giveBack('a');
     expect(paidByBuyer()).toBe(0);
+    expect((await giveBack('b')).ref).toBe(ref);
+    expect(await provider.findRefund(other.paymentRef)).toBeUndefined();
     const listed = await provider.listRefunds(new Date(Date.now() - HOUR));
     expect(listed.map((refund) => refund.ref)).toEqual([ref, byHand]);
     expect(() => fake.refundByHand(paymentRef)).toThrow('charge_already_refunded');
@@ -344,6 +397,8 @@ describe('chargebacks', () => {
       fake.openChargeback(paymentRef, { isRefundable: true }),
     );
     expect(fake.money().us).toBe(20_000);
+    fake.refundByHand(refunded.paymentRef, 1_000); // a part is not enough
+    expect(await provider.readChargeback(first ?? '')).toMatchObject({ status: 'open' });
     await provider.refund({ key: 'a', paymentRef: refunded.paymentRef });
     expect(await provider.readChargeback(first ?? '')).toMatchObject({ status: 'won' });
     fake.changeChargeback(second ?? '', { isRefundable: false });
@@ -379,6 +434,22 @@ describe('chargebacks', () => {
     const { paymentRef } = await prepare();
     expect(() => fake.openChargeback(paymentRef)).toThrow('Nothing was charged');
   });
+});
+
+it('answers a seller who has changed their address or handle since the first try', async () => {
+  const seller = { sellerId: 'one', email: 'a@example.com', handle: 'a' };
+  const first = await provider.createSellerAccount(seller);
+  expect(await provider.createSellerAccount(seller)).toEqual(first);
+  for (const change of [{ email: 'b@example.com' }, { handle: 'b' }, { sellerId: 'two' }]) {
+    const other = await provider.createSellerAccount({ ...seller, ...change });
+    expect(other).not.toEqual(first);
+  }
+  const customer = await provider.createBillingCustomer(seller);
+  expect(await provider.createBillingCustomer(seller)).toEqual(customer);
+  for (const change of [{ email: 'b@example.com' }, { sellerId: 'two' }]) {
+    const other = await provider.createBillingCustomer({ ...seller, ...change });
+    expect(other).not.toEqual(customer);
+  }
 });
 
 it('moves a seller account between all its states', async () => {
@@ -424,7 +495,8 @@ describe('plans', () => {
   });
 
   it('cannot be paid when the page is over', async () => {
-    const { request, checkoutRef, read } = await openCheckout();
+    const [{ request, checkoutRef, read }, other] = [await openCheckout(), await openCheckout()];
+    await fake.payCheckout(other.checkoutRef);
     fake.expireCheckout(checkoutRef);
     expect(await fake.payCheckout(checkoutRef)).toBeUndefined();
     expect(await provider.openCheckout(request)).toMatchObject({ state: 'expired', url: null });
@@ -471,10 +543,17 @@ describe('plans', () => {
     expect(paid()).toBe(6_000);
     expect(() => fake.retryRenewal(ref)).toThrow('Nothing is left to pay');
 
-    await provider.cancelSubscription({ subscriptionRef: ref, when: 'now' });
-    expect(await read()).toMatchObject({ status: 'ended', endsAt: aDate });
-    const again = provider.cancelSubscription({ subscriptionRef: ref, when: 'now' });
-    await expect(again).rejects.toEqual(refusal('resource_missing'));
+    const cancel = (when: 'now' | 'period_end') =>
+      provider.cancelSubscription({ subscriptionRef: ref, when });
+    fake.disturbNext('cancelSubscription', 'answer_lost');
+    await expect(cancel('now')).rejects.toThrow(ProviderUnavailableError);
+    const ended = await read();
+    expect(ended).toMatchObject({ status: 'ended', endsAt: aDate });
+    fake.takeEvents();
+    await cancel('now');
+    await cancel('period_end');
+    expect(await read()).toEqual(ended);
+    expect(fake.takeEvents()).toEqual([]);
   });
 
   it('can be made by hand, with a price that we do not know', async () => {
@@ -574,6 +653,49 @@ describe('events', () => {
     expect(new Set(ids).size).toBe(told.length);
     expect(readEvents(events)).toEqual(read); // the same one can come twice
     expect(fake.takeEvents()).toEqual([]);
+  });
+
+  it('tells how each of them goes on', async () => {
+    const [paid, open] = [await pay(), await prepare()];
+    const { saleId, chargeRef } = paid;
+    const { accountRef } = await addSeller();
+    const transfer = { key: 'a', saleId, accountRef, chargeRef, amountCents: 5_000 };
+    const { ref: transferRef } = await provider.transfer(transfer);
+    const [{ checkoutRef }, bought] = [await openCheckout(), await openCheckout()];
+    const subscriptionRef = (await fake.payCheckout(bought.checkoutRef)) ?? '';
+    fake.takeEvents();
+
+    await open.confirm('pending');
+    fake.bankAnswers(open.paymentRef, 'declined');
+    await provider.cancelPayment(open.paymentRef);
+    await provider.reverse({ key: 'b', transferRef });
+    const refundRef = fake.refundByHand(paid.paymentRef, 1_000);
+    fake.finishRefund(refundRef, 'failed');
+    const chargebackRef = fake.openChargeback(paid.paymentRef);
+    fake.changeChargeback(chargebackRef, { isKnown: false });
+    fake.changeChargeback(chargebackRef, { status: 'won' });
+    fake.closeSeller(accountRef);
+    fake.expireCheckout(checkoutRef);
+    fake.changeSubscription(subscriptionRef, { plan: 'team' });
+    await provider.cancelSubscription({ subscriptionRef, when: 'now' });
+
+    const told = readEvents(fake.takeEvents());
+    expect(told.map((event) => event && [event.type, event.about, event.ref])).toEqual([
+      ['v1.payment_intent.processing', 'payment', open.paymentRef],
+      ['v1.payment_intent.payment_failed', 'payment', open.paymentRef],
+      ['v1.payment_intent.canceled', 'payment', open.paymentRef],
+      ['v1.transfer.reversed', 'transfer', transferRef],
+      ['v1.refund.created', 'refund', refundRef],
+      ['v1.refund.updated', 'refund', refundRef],
+      ['v1.refund.failed', 'refund', refundRef],
+      ['v1.charge.dispute.created', 'chargeback', chargebackRef],
+      ['v1.charge.dispute.updated', 'chargeback', chargebackRef],
+      ['v1.charge.dispute.closed', 'chargeback', chargebackRef],
+      ['v2.core.account.closed', 'seller_account', accountRef],
+      ['v1.checkout.session.expired', 'subscription', checkoutRef],
+      ['v1.customer.subscription.updated', 'subscription', subscriptionRef],
+      ['v1.customer.subscription.deleted', 'subscription', subscriptionRef],
+    ]);
   });
 
   it('only takes what was signed with the secret', async () => {
@@ -770,10 +892,38 @@ it('never loses or invents a cent when requests and answers overtake each other'
   expect(await runAtRandom(2_027, 200, 5)).not.toEqual([]);
 });
 
-it('does the same again with the same seed, and has other references without one', async () => {
+it('does the same again with the same seed', async () => {
   const run = async () =>
     (await runAtRandom(7, 300)).map((line) => line.replaceAll(/"\d{4}-\d\d-.*?"/g, 'a date'));
   expect(await run()).toEqual(await run());
+});
+
+it('lets the seed decide who overtakes whom, and not the timers', async () => {
+  async function race(): Promise<number[]> {
+    const one = createFakePayments({ seed: 7 });
+    one.chance.slowMs = 5;
+    const arrived: number[] = [];
+    const callers = [1, 2, 3, 4, 5].map(async (caller) => {
+      for (let count = 0; count < 10; count += 1) {
+        await one.provider.findProblems();
+        arrived.push(caller);
+      }
+    });
+    await Promise.all(callers);
+    return arrived;
+  }
+  const first = await race();
+  expect(first.slice(0, 5)).not.toEqual([1, 2, 3, 4, 5]);
+  for (let count = 0; count < 5; count += 1) expect(await race()).toEqual(first);
+});
+
+it('refuses a seed that gives no random numbers', () => {
+  for (const seed of [0, -1, 1.5, 2 ** 31 - 1]) {
+    expect(() => createFakePayments({ seed })).toThrow('The seed has to be');
+  }
+});
+
+it('has other references without a seed', async () => {
   const refs = [createFakePayments(), createFakePayments()].map(async (one) => {
     const { customerRef } = await one.provider.createCustomer({ userId: 'a' });
     return customerRef;

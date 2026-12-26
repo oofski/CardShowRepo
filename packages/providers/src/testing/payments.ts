@@ -1,5 +1,4 @@
 import { createHmac, randomInt } from 'node:crypto';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { PaidPlan } from '@app/domain';
 
@@ -66,7 +65,10 @@ export interface FakeMoney {
 
 export interface FakePayments {
   provider: PaymentProvider;
-  /** A run with the same seed and the same calls is the same. It is part of each reference. */
+  /**
+   * A run with the same seed and the same calls is the same, also with slow answers. That ends where the calls
+   * wait for something else, such as a database. It is part of each reference.
+   */
   seed: number;
   /** The numbers behind `chance`, from 0 to 1. A random test takes its own from here too. */
   random: () => number;
@@ -75,10 +77,7 @@ export interface FakePayments {
 
   /** Like a server that cannot be reached at all. */
   isDown: boolean;
-  /**
-   * How often requests and answers get lost (0 to 1), and how long each way takes at most. Timers count whole
-   * milliseconds, so nothing overtakes anything below 3.
-   */
+  /** How often requests and answers get lost (0 to 1), and how long each way takes at most. */
   chance: { notSent: number; answerLost: number; slowMs: number };
   /** For the next request of this kind that has no trouble planned yet. */
   disturbNext: (request: FakeRequest, trouble: FakeTrouble) => void;
@@ -103,7 +102,10 @@ export interface FakePayments {
   areRefundsPending: boolean;
   /** A refund that was done can still fail. */
   finishRefund: (refundRef: string, status: 'done' | 'failed') => void;
-  /** Someone does it in the Dashboard. Without an amount it is all of it. */
+  /**
+   * Someone does it in the Dashboard. Without an amount it is all of it. After a part findRefund() still finds
+   * nothing, and refund() gives back the rest.
+   */
   refundByHand: (paymentRef: string, amountCents?: number) => string;
   /** One that is not refundable takes the money from us at once. */
   openChargeback: (
@@ -276,6 +278,10 @@ function newest<T>(records: Map<string, T>, fits: (record: T) => boolean): T[] {
  * mistake then shows in money().
  */
 export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): FakePayments {
+  // Others, such as 0, would give the same number for ever.
+  if (!Number.isInteger(seed) || seed < 1 || seed > 2 ** 31 - 2) {
+    throw new Error('The seed has to be from 1 to 2147483646');
+  }
   const customers = new Set<string>();
   const cards = new Map<string, CardRecord>();
   const payments = new Map<string, PaymentRecord>();
@@ -311,8 +317,21 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
     events.push(signEvent(JSON.stringify({ id: newRef('evt'), type, ref })));
   }
 
+  /** What is on its way. Timers do not always fire in the same order, so the seed decides what is next. */
+  const underway: { arrivesAt: number; arrive: () => void }[] = [];
+  let clock = 0;
   async function sleepAWhile(): Promise<void> {
-    if (fake.chance.slowMs > 0) await sleep(random() * fake.chance.slowMs);
+    if (fake.chance.slowMs === 0) return;
+    const ms = random() * fake.chance.slowMs;
+    await new Promise<void>((arrive) => {
+      underway.push({ arrivesAt: clock + ms, arrive });
+      setTimeout(() => {
+        const next = underway.sort((a, b) => a.arrivesAt - b.arrivesAt).shift();
+        if (next === undefined) return; // cannot be: there is a timer for each of them
+        clock = next.arrivesAt;
+        next.arrive();
+      }, ms);
+    });
   }
   /**
    * The work is one step, so two requests at the same moment never see each other half done. Without slowMs it
@@ -348,9 +367,8 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
     refundedCents: payment.refundedCents,
     chargeRef: payment.chargeRef,
     status: payment.status,
-    clientSecret: ['declined', 'confirm'].includes(payment.status) ? secretOf(payment) : null,
+    clientSecret: ['declined', 'confirm'].includes(payment.status) ? `${payment.ref}_secret` : null,
   });
-  const secretOf = (payment: PaymentRecord) => `${payment.ref}_secret`;
   const viewRefund = ({ ref, paymentRef, status }: RefundRecord): Refund => ({
     ref,
     paymentRef,
@@ -521,14 +539,16 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
 
   function findRunning(subscriptionRef: string): SubscriptionRecord {
     const subscription = find(subscriptions, subscriptionRef);
-    if (subscription.status === 'ended') throw refused('resource_missing');
+    if (subscription.status === 'ended') throw new Error('The subscription is over');
     return subscription;
   }
 
   const provider: PaymentProvider = {
+    // With another email or handle it makes a second account, as the adapter does. A key of the seller alone
+    // would refuse everything after such a change.
     createSellerAccount: ({ sellerId, email, handle }) =>
       ask('createSellerAccount', () =>
-        once(`seller:${sellerId}`, ['createSellerAccount', email, handle], () => {
+        once(`seller:${sellerId} ${email} ${handle}`, ['createSellerAccount'], () => {
           const accountRef = newRef('acct');
           accounts.set(accountRef, { enabled: false, need: 'details', isClosed: false });
           return { accountRef };
@@ -581,11 +601,8 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
           const payment = find(payments, paymentRef);
           const card = cardOf(payment.customerRef, cardRef);
           if (card !== undefined) charge(payment, card, false);
-          else if (canStillBePaid(payment)) {
-            // Stripe did not try it. So only this answer says declined, and readPayment() does not.
-            const clientSecret = secretOf(payment);
-            return { ...viewPayment(payment), status: 'declined' as const, clientSecret };
-          }
+          // Stripe does not try it, so no event comes. The adapter makes a note for readPayment().
+          else if (payment.status === 'unconfirmed') payment.status = 'declined';
           return viewPayment(payment);
         }),
       ),
@@ -601,6 +618,9 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
       }),
     findRefund: (paymentRef) =>
       ask('findRefund', () => {
+        // Someone gave back a part by hand, and the rest still has to follow.
+        const { refundedCents = 0, amountCents = 0 } = payments.get(paymentRef) ?? {};
+        if (refundedCents > 0 && refundedCents < amountCents) return undefined;
         const [refund] = newest(refunds, (one) => one.paymentRef === paymentRef);
         return refund && viewRefund(refund);
       }),
@@ -662,7 +682,7 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
 
     createBillingCustomer: ({ sellerId, email }) =>
       ask('createBillingCustomer', () =>
-        once(`billing:${sellerId}`, ['createBillingCustomer', email], () => ({
+        once(`billing:${sellerId} ${email}`, ['createBillingCustomer'], () => ({
           customerRef: addCustomer(),
         })),
       ),
@@ -704,7 +724,8 @@ export function createFakePayments({ seed = randomInt(1, 2 ** 31 - 1) } = {}): F
       }),
     cancelSubscription: ({ subscriptionRef, when }) =>
       ask('cancelSubscription', () => {
-        const subscription = findRunning(subscriptionRef);
+        const subscription = find(subscriptions, subscriptionRef);
+        if (subscription.status === 'ended') return; // perhaps by our own request, and its answer was lost
         if (when === 'now') {
           subscription.endsAt = new Date();
           endSubscription(subscription);
