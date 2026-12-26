@@ -107,9 +107,11 @@ const addWant = async (userId: string, card: CardIdentity, values: object = {}) 
   return id;
 };
 const jobsOf = async (name: string) =>
-  (await api.database.query('select data from pgboss.job where name = $1', [name])).map(
-    ({ data }) => (data as { itemIds: string[] }).itemIds,
-  );
+  (
+    await api.database.query('select data from pgboss.job where name = $1 order by created_on', [
+      name,
+    ])
+  ).map(({ data }) => (data as { itemIds: string[] }).itemIds);
 
 describe('the cards that sellers have typed in', () => {
   it('are listed for an admin once they were published, the newest first', async () => {
@@ -226,6 +228,15 @@ describe('correcting a card', () => {
     );
     expect(codeOf(await correct(cardId, { player: 'Tiger' }))).toBe('400 invalid_request');
     expect(await findWrongListings(api.database)).toEqual([]);
+  });
+
+  it('ends the bids for it also when only the sport was wrong', async () => {
+    const card = nextCard();
+    const { cardId } = await typeCard(await addSeller(), card);
+    const bidId = await api.addBid({ cardId });
+    expect(codeOf(await correct(cardId, { ...card, sport: 'football' }))).toBe('200');
+    const [bid] = await api.db.select().from(bids).where(eq(bids.id, bidId));
+    expect(bid).toMatchObject({ status: 'expired', endedBecause: 'card_corrected' });
   });
 
   it('is refused with the id of the card that has this name already', async () => {
@@ -345,7 +356,9 @@ describe('joining two cards', () => {
     const moves = entry?.before?.['itemIds'] as string[] | undefined;
     expect(moves?.toSorted()).toEqual([itemId, hidden].toSorted());
     expect(await told()).toBe(toldBefore + 1);
-    expect(await jobsOf('listings.changed')).toContainEqual([itemId]);
+    // With the item of the other card, which the wants that have moved fit now.
+    const jobs = (await jobsOf('listings.changed')).map((ids) => ids.toSorted());
+    expect(jobs).toContainEqual([itemId, into.itemId].toSorted());
     const entries = JSON.stringify(await api.db.select().from(auditLog));
     for (const id of Object.values(wants)) expect(entries).not.toContain(id);
 
@@ -355,6 +368,27 @@ describe('joining two cards', () => {
     expect(await api.db.$count(auditLog)).toBe(total);
     expect(codeOf(await join(into.cardId, into.cardId))).toBe('409 same_card');
     expect(await findWrongListings(api.database)).toEqual([]);
+  });
+
+  it('makes the open pages of its items old, so nobody saves over it', async () => {
+    const seller = await addSeller();
+    const { itemId, cardId } = await typeCard(seller, nextCard());
+    const change = async (version: number) =>
+      codeOf(
+        await api.call(seller.owner, 'PATCH', `/v1/items/${itemId}`, { version, priceCents: 5 }),
+      );
+    const [item] = await api.db.select().from(items).where(eq(items.id, itemId));
+    const version = item?.version ?? 0;
+    expect(codeOf(await join(cardId, await api.addCard()))).toBe('200');
+    expect(await change(version)).toBe('409 version_conflict');
+    expect(await change(version + 1)).toBe('200');
+  });
+
+  it('tells nobody of the items of the other card when nobody looked for the old one', async () => {
+    const [seller, other] = [await addSeller(), await addSeller()];
+    const [one, two] = [await typeCard(seller, nextCard()), await typeCard(other, nextCard())];
+    await join(one.cardId, two.cardId);
+    expect((await jobsOf('listings.changed')).at(-1)).toEqual([one.itemId]);
   });
 
   it('closes no offer when only the spelling is another one', async () => {

@@ -336,6 +336,21 @@ describe('the want list', () => {
     }
   });
 
+  it.each(['cardId', 'card'])('has the player that is named last, here by %s', async (by) => {
+    const [{ sellerId }, reader, card] = [await addSeller(), await api.addPerson(), newCard()];
+    const mistake = { ...card, player: 'Mike Truot' };
+    const mine = await want(reader, { card: mistake, maxPriceCents: 400 }, 201);
+    const cardId = await addCard(card);
+    const first = await api.addItem(sellerId, { cardId, visibility: 'live' });
+    const right = await want(reader, by === 'card' ? { card } : { cardId }, 200);
+    const title = mine.title.replace('Truot', 'Trout');
+    expect(right).toMatchObject({ id: mine.id, title, cardId, offered: { count: 1 } });
+
+    const second = await api.addItem(sellerId, { cardId, visibility: 'live' });
+    await tell(first, second); // the first one was in the answer
+    expect(await newsOf(reader)).toEqual([{ kind: 'want_offered', count: 1, refId: second }]);
+  });
+
   it('refuses what makes no sense, before the database sees it', async () => {
     const { reader, cardId } = await createScene();
     const card = { ...newCard(), year: 'last year' };
@@ -372,6 +387,15 @@ describe('the want list', () => {
     const mine = await want(reader, { card: { ...typed, player: 'Aaron Judge' } }, 201);
     expect(mine.cardId).toBeNull();
     await want(reader, { cardId }, 404);
+  });
+
+  it('never says that a seller has the same card at home', async () => {
+    const [reader, { owner }] = [await api.addPerson(), await addSeller()];
+    const card = newCard();
+    await send(owner, 'POST', '/items', { card, ships: false });
+    expect((await want(reader, { card }, 201)).cardId).toBeNull();
+    const { wants } = await send<{ wants: Want[] }>(reader, 'GET', '/wants');
+    expect(wants.map(({ cardId }) => cardId)).toEqual([null]);
   });
 
   it('is full at some point, also for ten requests at once', async () => {

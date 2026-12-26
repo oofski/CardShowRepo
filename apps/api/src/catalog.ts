@@ -133,12 +133,16 @@ async function lockShared(tx: Transaction, keys: readonly string[]): Promise<Map
       joins.map(({ cardId }) => cardId),
     ),
   );
+  // A card that has another name by then is not found, but stays locked. Whoever publishes waits for the catalog
+  // next, and the admin who has that can be waiting for this card. So nothing is held when nothing was found.
+  await tx.execute(sql`savepoint before_cards`);
   const rows = await tx
     .select()
     .from(cards)
     .where(and(isNull(cards.sellerId), isWanted))
     .orderBy(cards.identityKey)
     .for('key share');
+  if (rows.length === 0) await tx.execute(sql`rollback to savepoint before_cards`);
   const found = new Map(rows.map((card) => [card.identityKey, card]));
   for (const { key, cardId } of joins) {
     const card = rows.find(({ id }) => id === cardId);
@@ -418,6 +422,8 @@ export const boxProblems = (known: SealedProductRow): Problem[] => [
  * Lets a seller correct what they typed in, as long as nobody else uses it and none of their own items with
  * it is reserved or sold. false = it stays as it is. Only a row that can be corrected is locked, because
  * others wait for the rest while they hold the catalog.
+ *
+ * The wants for it stay as they are: see moveWants().
  */
 export async function correctCard(
   tx: Transaction,
@@ -444,7 +450,7 @@ export async function correctCard(
     .update(cards)
     .set({ ...card, identityKey, makerCode: card.makerCode ?? row.makerCode })
     .where(eq(cards.id, cardId));
-  if (row.sport !== card.sport || !isSameText(describeCard(row), describeCard(card))) {
+  if (!isSameText(describeCard(row), describeCard(card))) {
     await closeBidsFor(tx, userId, { cardId });
   }
   return true;

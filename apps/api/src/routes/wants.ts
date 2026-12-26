@@ -8,7 +8,15 @@ import { z } from 'zod';
 import { accountOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
 import { cardInputSchema, centsSchema, optionalLineSchema } from '../fields.ts';
-import { addWant, changeWant, listMatches, listWants, loadWant, removeWant } from '../wants.ts';
+import {
+  addWant,
+  changeWant,
+  findWant,
+  listMatches,
+  listWants,
+  noSuchWant,
+  removeWant,
+} from '../wants.ts';
 import { listingSchema } from './listings.ts';
 import type { PhotoRouteOptions } from './photos.ts';
 
@@ -31,7 +39,8 @@ const wantSchema = z
       .uuid()
       .nullable()
       .describe(
-        'null = this card is not in the catalog yet. It is found as soon as someone lists it',
+        'null = this card is not in the catalog with this player. It is found as soon as someone lists it. When a ' +
+          'seller has corrected the player since, your list keeps the old one until you add the card again',
       ),
     copy: z.enum(WANT_COPIES).describe('slab: a graded one, of grader and grade when they are set'),
     grader: z.enum(GRADERS).nullable().describe('null = every grader'),
@@ -68,7 +77,7 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
   /** What fits already is in the answer, and is no news later. After the want is saved: see addWant(). */
   const answerWith = async (userId: string, wantId: string) => {
     await withTransaction(pool, (tx) => rememberMatches(tx, eq(wantItems.id, wantId)));
-    return loadWant(db, userId, wantId);
+    return findWant(db, userId, wantId);
   };
 
   app.get(
@@ -105,10 +114,12 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
         description:
           'Name cardId, or type the card: it does not have to be in the catalog. With a price it is a price ' +
           'alert. You learn once of each item that fits, when it is published or gets cheap enough. ' +
-          'What fits already is in "offered", and is no news. A card that was joined to another one is saved as ' +
-          'the other one, also when you type its old name. other_player: the catalog has another player ' +
-          'under this number. Show the player in details and ask, then send that cardId, or correct the ' +
-          `number. too_many_wants: there can be ${businessConfig.wants.perPerson}, so take one away first. A ` +
+          'What fits already is in "offered", and is no news. An item that was on hold or sold and is free ' +
+          'again is no news either: GET /wants/matches shows it. A card that was joined to another one is saved ' +
+          'as the other one, also when you type its old name. A number is on your list with one player, the one ' +
+          'that you named last. other_player: the catalog has another player under this number. Show the player in ' +
+          'details and ask, then send that cardId, or correct the number. too_many_wants: there can be ' +
+          `${businessConfig.wants.perPerson}, so take one away first. A ` +
           '400 for /grader is only_for_a_slab or required, for /grade not_a_grade, and for /card/year ' +
           `not_a_year. ${PRIVATE}`,
         tags,
@@ -125,7 +136,9 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
           })
           .refine(({ cardId, card }) => (cardId === undefined) !== (card === undefined)),
         response: {
-          200: wantSchema.describe('It was on your list. It has the price of this request now'),
+          200: wantSchema.describe(
+            'It was on your list. It has the price and the player of this request now',
+          ),
           201: wantSchema,
           404: errorBodySchema.describe('There is no such card in the catalog for everyone'),
           409: errorBodySchema,
@@ -134,8 +147,17 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
     },
     async (req, reply) => {
       const { id: userId } = accountOf(req);
-      const { wantId, isNew } = await withTransaction(pool, (tx) => addWant(tx, userId, req.body));
-      return reply.code(isNew ? 201 : 200).send(await answerWith(userId, wantId));
+      const add = async () => {
+        const { wantId, isNew } = await withTransaction(pool, (tx) =>
+          addWant(tx, userId, req.body),
+        );
+        const want = await answerWith(userId, wantId);
+        return want && { want, isNew };
+      };
+      // An admin can make its card the same as another one of this list just then. That one stays, and is found now.
+      const added = (await add()) ?? (await add());
+      if (added === undefined) throw noSuchWant();
+      return reply.code(added.isNew ? 201 : 200).send(added.want);
     },
   );
 
@@ -156,7 +178,9 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
       const { id: userId } = accountOf(req);
       const { wantId } = req.params;
       await changeWant(db, userId, wantId, req.body.maxPriceCents);
-      return answerWith(userId, wantId);
+      const want = await answerWith(userId, wantId);
+      if (want === undefined) throw noSuchWant();
+      return want;
     },
   );
 

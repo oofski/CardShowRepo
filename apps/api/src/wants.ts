@@ -26,11 +26,13 @@ import {
   cleanCard,
   describeCard,
   isCard,
+  lockCatalog,
   playerProblems,
 } from './catalog.ts';
 import type { ViewDependencies } from './deal-views.ts';
 import { badField, badQuery, HttpError, type Problem } from './errors.ts';
 import { isForNextShow, listing, loadTiles } from './listings.ts';
+import { identityOf } from './moving-wants.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 import { refuse } from './products.ts';
 import { findPublicCard, isPublic } from './public-cards.ts';
@@ -38,7 +40,8 @@ import { loadShow } from './shows.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
 
-const noSuchWant = () => new HttpError(404, 'not_found', 'There is no such card on your list');
+export const noSuchWant = () =>
+  new HttpError(404, 'not_found', 'There is no such card on your list');
 
 export interface WantInput {
   /** One of the two. */
@@ -53,9 +56,11 @@ export interface WantInput {
 }
 
 /**
- * Puts a card on the list of someone. When it is there already it only gets the new price. Call rememberMatches()
- * in another transaction after this one: a card that is published at this moment is then either found by it, or
- * told by the job.
+ * Puts a card on the list of someone. When its number is there already, that entry only gets the new price. If it was
+ * for another player it becomes this card, because one of the two was a mistake.
+ *
+ * Call rememberMatches() in another transaction after this one: a card that is published at this moment is then either
+ * found by it, or told by the job.
  */
 export async function addWant(
   tx: Transaction,
@@ -80,8 +85,10 @@ export async function addWant(
     )
     .for('update');
   if (known !== undefined) {
-    if (known.maxPriceCents !== maxPriceCents) {
-      await tx.update(wantItems).set({ maxPriceCents }).where(eq(wantItems.id, known.id));
+    const isRight = isSamePlayer(known.card, wanted.card);
+    if (!isRight || known.maxPriceCents !== maxPriceCents) {
+      const card = isRight ? known.card : wanted.card;
+      await tx.update(wantItems).set({ card, maxPriceCents }).where(eq(wantItems.id, known.id));
     }
     return { wantId: known.id, isNew: false };
   }
@@ -97,9 +104,9 @@ export async function addWant(
 }
 
 /**
- * As the catalog has the card, or as it was typed. The card is held until the want is saved: an admin who joins it to
- * another one takes all its wants along, so they must see this one, or be done before. A card that the catalog does
- * not have needs no lock, because an admin can only join one that somebody has published.
+ * As the catalog has the card, or as it was typed. The card is held until the want is saved: an admin who gives it
+ * another name or key takes all its wants along, so they must see this one, or be done before. "for key share" is not
+ * enough: a checklist can take the number of the card meanwhile.
  */
 async function readCard(
   tx: Transaction,
@@ -107,7 +114,7 @@ async function readCard(
 ): Promise<{ productKey: string; card: CardIdentity }> {
   const hold = (where: SQL | undefined) =>
     againIfJoined(async () => {
-      const [found] = await tx.select().from(cards).where(where).for('key share');
+      const [found] = await tx.select().from(cards).where(where).for('share');
       return found;
     });
   if (card === undefined) {
@@ -121,6 +128,8 @@ async function readCard(
   const { identityKey: key } = typed;
   const isJoined = sql`${cards.id} = (select into_card_id from app.card_joins where identity_key = ${key})`;
   const isNamed = or(eq(cards.identityKey, key), isJoined);
+  // A card can be getting this name at the moment, and bring a want of the same person. Whoever does that holds this.
+  await lockCatalog(tx);
   const known = await hold(and(isNull(cards.sellerId), isNamed));
   // Only the public catalog is asked about another player. What nobody can see at the moment is held all the same.
   const isShown = known !== undefined && (await findPublicCard(tx, known.id)) !== undefined;
@@ -132,18 +141,6 @@ async function readCard(
   const wanted = known === undefined || known.identityKey === key ? typed : known;
   return { productKey: wanted.identityKey, card: identityOf(wanted) };
 }
-
-const identityOf = (card: CardIdentity): CardIdentity => ({
-  sport: card.sport,
-  brand: card.brand,
-  year: card.year,
-  setName: card.setName,
-  insertName: card.insertName,
-  cardNumber: card.cardNumber,
-  variation: card.variation,
-  parallel: card.parallel,
-  player: card.player,
-});
 
 /** Refuses what the database would refuse too, because Postgres then writes the row into its log. */
 function readSlab(copy: WantCopy, { grader, grade }: Pick<WantInput, 'grader' | 'grade'>) {
@@ -238,9 +235,8 @@ async function viewWants(db: Reader, rows: readonly WantRow[]) {
   });
 }
 
-export async function loadWant(db: Reader, userId: string, wantId: string) {
+export async function findWant(db: Reader, userId: string, wantId: string) {
   const [want] = await viewWants(db, await readWants(db, isWantOf(userId, wantId)));
-  if (want === undefined) throw noSuchWant();
   return want;
 }
 

@@ -15,23 +15,14 @@ import {
   SALE_NEWS,
 } from '../src/index.ts';
 
-const members = new Map([
-  [
-    'shop',
-    [
-      { userId: 'owner', role: 'owner' as const },
-      { userId: 'staff', role: 'staff' as const },
-    ],
-  ],
-]);
+const members = new Map([['shop', [{ userId: 'owner' }, { userId: 'staff' }]]]);
 const about = { kind: 'sale_paid', groupId: 'sale', refId: 'sale', by: null } as const;
 const toShop = { ...about, to: 'seller', sellerId: 'shop' } as const;
 const readers = (...news: News[]) => addressNews(news, members).map(({ userId }) => userId);
 
 describe('who is told', () => {
-  it('is everyone who works for the seller, or only the owner', () => {
+  it('is everyone who works for the seller', () => {
     expect(readers(toShop)).toEqual(['owner', 'staff']);
-    expect(readers({ ...toShop, to: 'owner' })).toEqual(['owner']);
     expect(readers({ ...toShop, sellerId: 'a seller without members' })).toEqual([]);
   });
 
