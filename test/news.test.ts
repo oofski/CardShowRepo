@@ -1,4 +1,4 @@
-import { follows, items, offers, reservations, sales, sellerAccounts } from '@app/db';
+import { bids, follows, items, offers, reservations, sales, sellerAccounts } from '@app/db';
 import { SALE_CHANGES, SALE_NEWS } from '@app/domain';
 import type { FakeCard, SignedEvent } from '@app/providers/testing';
 import { eq } from 'drizzle-orm';
@@ -52,10 +52,11 @@ const everyone = (kind: string) => [`buyer ${kind}`, `owner ${kind}`, `staff ${k
 const shop = (kind: string) => [`owner ${kind}`, `staff ${kind}`];
 
 type Body = Record<string, unknown>;
-async function send<T>(who: Person, method: 'GET' | 'POST' | 'PATCH', path: string, body?: Body) {
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+async function send<T>(who: Person, method: Method, path: string, body?: Body) {
   const response = await api.call(who, method, `/v1${path}`, body);
   if (response.statusCode >= 300) throw new Error(`${method} ${path}: ${response.body}`);
-  return response.json<T>();
+  return (response.body === '' ? undefined : response.json()) as T;
 }
 const post = <T = { id: string }>(who: Person, path: string, body: Body = {}) =>
   send<T>(who, 'POST', path, body);
@@ -117,6 +118,33 @@ type Scene = Awaited<ReturnType<typeof createScene>>;
 
 const offerAtBooth = (who: Person, { itemId }: Pick<Scene, 'itemId'>) =>
   post(who, `/items/${itemId}/offers`, { channel: 'booth', amountCents: 1_000 });
+const counter = (who: Person, { id }: { id: string }, amountCents = 2_000) =>
+  post(who, `/offers/${id}/counter`, { amountCents });
+
+interface NewsPage {
+  notifications: {
+    id: string;
+    kind: string;
+    count: number;
+    as: string | null;
+    sellerId: string | null;
+    happenedAt: string;
+    opens: { what: string; id: string };
+  }[];
+}
+/** What someone reads: how often it has happened, for which side, and what it opens. */
+async function newsFor(who: Person) {
+  const { notifications } = await send<NewsPage>(who, 'GET', '/notifications?unread=true');
+  const { unread } = await send<{ unread: number }>(who, 'GET', '/notifications/count');
+  expect(unread).toBe(notifications.length);
+  return notifications.map(({ kind, count, as, sellerId, opens }) => ({
+    kind,
+    count,
+    as,
+    sellerId,
+    opens: opens.id,
+  }));
+}
 
 /** An offer that the staff accept. The card of the buyer is charged by a job. */
 async function buy(scene: Scene) {
@@ -275,10 +303,16 @@ describe('a dispute', () => {
     expect(await told()).toEqual(everyone('dispute'));
   });
 
-  it('that nobody answers, and one that the buyer takes back', async () => {
+  it('that nobody answers in time, and one that the buyer takes back', async () => {
     const [silent, settled] = [await disputeFake(), await disputeFake()];
     await passTime(silent.saleId);
     expect(await told()).toEqual(everyone('dispute'));
+    // An admin has not decided yet, so the seller can still say something.
+    const late = { answer: 'contest', note: 'It is real' };
+    await post(silent.owner, `/disputes/${silent.disputeId}/answer`, late);
+    expect(await told()).toEqual(['buyer dispute']);
+    await post(silent.owner, `/disputes/${silent.disputeId}/answer`, late);
+    expect(await told()).toEqual([]);
     await post(settled.buyer, `/disputes/${settled.disputeId}/withdraw`);
     expect(await told()).toEqual(shop('dispute'));
   });
@@ -366,6 +400,13 @@ describe('a deal at a booth', () => {
     await expireDeals();
     expect(await told()).toEqual(['buyer offer_ended']);
 
+    const answered = await counter(owner, await offerAtBooth(buyer, scene));
+    await told();
+    const isAnswer = eq(offers.id, answered.id);
+    await api.db.update(offers).set({ expiresAt: minuteAgo() }).where(isAnswer);
+    await expireDeals();
+    expect(await told()).toEqual(['buyer offer_ended']); // and not whoever has made it
+
     const accepted = await offerAtBooth(buyer, scene);
     await post(owner, `/offers/${accepted.id}/accept`);
     await told();
@@ -389,11 +430,8 @@ describe('a deal at a booth', () => {
     await post(declined.staff, `/offers/${second.id}/decline`);
     expect(await told()).toEqual(['buyer offer_declined', 'buyer offer_declined']);
 
-    interface Read {
-      notifications: { id: string; happenedAt: string; opens: { what: string; id: string } }[];
-    }
     const read = async ({ buyer }: Scene) => {
-      const { notifications } = await send<Read>(buyer, 'GET', '/notifications');
+      const { notifications } = await send<NewsPage>(buyer, 'GET', '/notifications');
       return notifications.map(({ id: _id, happenedAt: _at, opens, ...rest }) => [
         rest,
         opens.what,
@@ -401,6 +439,127 @@ describe('a deal at a booth', () => {
       ]);
     };
     expect(await read(blocked)).toEqual(await read(declined));
+  });
+});
+
+describe('someone who changes sides', () => {
+  it('has left the seller: an answer to their own offer is news for them', async () => {
+    const scene = await createScene();
+    const { owner, staff, buyer, other, sellerId } = scene;
+    const mine = await counter(
+      buyer,
+      await counter(owner, await offerAtBooth(buyer, scene)),
+      1_500,
+    );
+    const ofShop = { kind: 'offer_countered', count: 1, as: 'seller', sellerId, opens: mine.id };
+    expect(await newsFor(staff)).toContainEqual(ofShop);
+    await send(owner, 'DELETE', `/seller/members/${staff.id}`);
+    expect(await newsFor(staff)).toEqual([]);
+
+    await post(buyer, `/offers/${mine.id}/withdraw`);
+    for (const who of [staff, other]) {
+      const answer = await counter(owner, await offerAtBooth(who, scene));
+      const own = { kind: 'offer_countered', count: 1, as: 'buyer', sellerId: null };
+      expect(await newsFor(who)).toEqual([{ ...own, opens: answer.id }]);
+    }
+  });
+
+  it('works for the seller now: the offers of others are news for the seller, and stay there', async () => {
+    const scene = await createScene();
+    const { owner, buyer, other, sellerId } = scene;
+    const answer = await counter(owner, await offerAtBooth(other, scene));
+    await post(other, `/offers/${answer.id}/decline`);
+    await api.addStaff(sellerId, other);
+    const theirs = await counter(
+      buyer,
+      await counter(owner, await offerAtBooth(buyer, scene)),
+      1_500,
+    );
+    const ofShop = { kind: 'offer_countered', count: 1, as: 'seller', sellerId, opens: theirs.id };
+    expect(await newsFor(other)).toContainEqual(ofShop);
+    await send(owner, 'DELETE', `/seller/members/${other.id}`);
+    expect(await newsFor(other)).toEqual([]);
+  });
+
+  it('stays the buyer of what they have bought before', async () => {
+    const scene = await createScene();
+    const { owner, staff, buyer, sellerId, itemId } = scene;
+    const about = { itemId, body: 'Is it still there?' };
+    const { thread } = await post<{ thread: { id: string } }>(buyer, '/threads', about);
+    const saleId = await buy(scene);
+    await api.addStaff(sellerId, buyer);
+    await told();
+    await ship(owner, saleId);
+    expect(await told()).toEqual(['buyer sale_shipped']);
+    await passTime(saleId);
+    expect(await told()).toEqual(everyone('sale_delivered'));
+    await post(staff, `/threads/${thread.id}/messages`, { body: 'It is on its way' });
+    expect(await told()).toEqual(['buyer message_received']);
+    await post(buyer, `/threads/${thread.id}/messages`, { body: 'Thanks' });
+    expect(await told()).toEqual(shop('message_received')); // for the others the buyer has written
+    const own = { count: 1, as: 'buyer', sellerId: null };
+    expect(await newsFor(buyer)).toMatchObject([
+      { ...own, kind: 'message_received', opens: thread.id },
+      { ...own, kind: 'sale_delivered', opens: saleId },
+      { ...own, kind: 'sale_shipped', opens: saleId },
+      { ...own, kind: 'sale_paid', opens: saleId },
+      { ...own, kind: 'offer_accepted' },
+    ]);
+  });
+});
+
+it('bids and what an admin does are news too, and what they open is there', async () => {
+  const { owner, staff, buyer, sellerId, itemId, cardId: paymentMethodId } = await createScene();
+  const slab = { grader: 'PSA', grade: '10' } as const;
+  const bidFor = async (certNumber: string) => {
+    const cardId = await api.addCard();
+    const copy = { ...slab, certNumber, cardId, visibility: 'live', ships: true } as const;
+    const terms = { slab, amountCents: 10_000, isAnonymous: true, paymentMethodId };
+    return {
+      copyId: await api.addItem(sellerId, copy),
+      bidId: (await post(buyer, '/bids', { cardId, ...terms })).id,
+    };
+  };
+  const [accepted, forgotten] = [await bidFor('84512277'), await bidFor('84512278')];
+  // As if it were the next full hour, when everyone sees them.
+  await api.database.query(`update app.bids set created_at = created_at - interval '1 hour'`);
+  await worker.run('bids.tell', {});
+  expect(await told()).toEqual([...shop('bid_received'), ...shop('bid_received')].toSorted());
+  const ofShop = { kind: 'bid_received', count: 2, as: 'seller', sellerId, opens: null };
+  const sellerBids = `/seller/bids?sellerId=${sellerId}`;
+  for (const who of [owner, staff]) {
+    expect(await newsFor(who)).toEqual([ofShop]);
+    expect((await send<{ total: number }>(who, 'GET', sellerBids)).total).toBe(2);
+  }
+  await send(owner, 'DELETE', `/seller/members/${staff.id}`);
+  expect(await newsFor(staff)).toEqual([]);
+
+  const offer = await post(owner, `/bids/${accepted.bidId}/accept`, { itemId: accepted.copyId });
+  expect(await told()).toEqual(['buyer bid_accepted']);
+  const isForgotten = eq(bids.id, forgotten.bidId);
+  await api.db.update(bids).set({ expiresAt: minuteAgo() }).where(isForgotten);
+  await expireDeals();
+  expect(await told()).toEqual(['buyer bid_ended']);
+  const own = { count: 1, as: 'buyer', sellerId: null };
+  expect(await newsFor(buyer)).toEqual([
+    { ...own, kind: 'bid_ended', opens: forgotten.bidId },
+    { ...own, kind: 'bid_accepted', opens: offer.id },
+  ]);
+  expect((await send<{ id: string }>(buyer, 'GET', `/offers/${offer.id}`)).id).toBe(offer.id);
+  const closed = await send<{ bids: { id: string }[] }>(buyer, 'GET', '/bids?tab=closed');
+  expect(closed.bids.map(({ id }) => id)).toContain(forgotten.bidId);
+
+  const admin = called(await api.addPerson({}, { isAdmin: true }), 'admin');
+  await post(admin, `/admin/items/${itemId}/removal`, { reason: 'fake', note: 'Look at it' });
+  expect(await told()).toEqual(['owner notice']);
+  const { notices } = await send<{ notices: { id: string }[] }>(owner, 'GET', '/me/notices');
+  const [first] = await newsFor(owner);
+  expect(first).toEqual({
+    kind: 'notice',
+    count: 1,
+    as: null,
+    sellerId: null,
+    opens: notices[0]?.id,
   });
 });
 

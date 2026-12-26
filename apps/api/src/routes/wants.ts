@@ -200,7 +200,12 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
             matches: z.array(
               z.object({
                 wantIds: z.array(z.uuid()).describe('Which of your wants it fits'),
-                since: z.date().describe('When you were told, or when it was listed'),
+                since: z
+                  .date()
+                  .describe(
+                    'When you were told, or could find it here. Never from before the want or its price, ' +
+                      'so it does not say how long the item has been listed',
+                  ),
                 listing: listingSchema,
               }),
             ),

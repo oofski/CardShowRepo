@@ -34,6 +34,7 @@ import {
   moveDispute,
   notYourTurn,
   parcelOf,
+  tellOfDispute,
 } from './aftercare.ts';
 import type { HttpError } from './errors.ts';
 
@@ -203,7 +204,11 @@ export async function answerDispute(
     case 'return':
       return askForReturn(tx, deal, actorId, said);
     case 'contest':
-      if (dispute.status === 'admin') return changeDispute(tx, deal, actorId, said);
+      if (dispute.status === 'admin') {
+        // Late, so it still waits for the admin, and for no longer than before.
+        await changeDispute(tx, deal, actorId, said);
+        return tellOfDispute(tx, deal, actorId);
+      }
       return moveDispute(
         tx,
         deal,

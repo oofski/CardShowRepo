@@ -120,10 +120,12 @@ export const notificationRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (
       schema: {
         summary: 'Mark news as read',
         description:
-          'One of the three. seen: rows of the list with the count that you have shown. A row that has got ' +
-          'more since stays unread. about: everything about a conversation, sale, offer, item, show or ' +
-          'booth, for when its page opens. all: everything. What is not yours is passed over, so the answer ' +
-          'is always the same.',
+          'One of the three. seen: rows of the list with the count that you have shown, also when someone ' +
+          'taps on one. A row that has got more since stays unread. about: everything about a conversation, ' +
+          'sale, offer, item, show or booth, for when its page opens in another way. News of several things, ' +
+          'such as "3 new offers", stays unread when one of them is opened. The id of the item takes all news ' +
+          'about its offers. all: everything. What is not yours is passed over, so the answer is always the ' +
+          'same.',
         tags,
         body: z.union([
           z.strictObject({

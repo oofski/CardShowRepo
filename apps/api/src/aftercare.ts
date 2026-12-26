@@ -116,8 +116,17 @@ export async function moveDispute(
     .update(sales)
     .set({ dueAt: sql`now() + make_interval(mins => ${minutes})` })
     .where(eq(sales.id, deal.sale.id));
-  const about = { kind: 'dispute', groupId: deal.sale.id, refId: deal.sale.id } as const;
-  await tell(tx, dealNews({ ...about, by: actorId }, DEAL_SIDES, deal.sale));
+  await tellOfDispute(tx, deal, actorId);
+}
+
+/** Both sides, without the one that has done something. An admin is on neither. */
+export async function tellOfDispute(
+  tx: Transaction,
+  { sale }: DisputedDeal,
+  actorId: string,
+): Promise<void> {
+  const about = { kind: 'dispute', groupId: sale.id, refId: sale.id, by: actorId } as const;
+  await tell(tx, dealNews(about, DEAL_SIDES, sale));
 }
 
 export async function closeDispute(

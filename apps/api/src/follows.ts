@@ -34,7 +34,7 @@ export interface Target {
 
 type What = Pick<
   typeof follows.$inferInsert,
-  'itemId' | 'itemTitle' | 'lowPriceCents' | 'sellerId' | 'showId'
+  'itemId' | 'itemTitle' | 'itemSellerId' | 'lowPriceCents' | 'sellerId' | 'showId'
 >;
 
 /** Follows an item, a seller or a show. The same one again changes nothing. */
@@ -81,8 +81,10 @@ async function readTarget(tx: Transaction, account: Account, target: Target): Pr
   };
   const { itemId, sellerHandle, showId } = target;
   if (itemId !== undefined) {
-    // Whoever changes the price or deletes the item waits for this, or was first. Otherwise a price that falls at
-    // this moment would be neither the one that they know nor news.
+    // Before anything takes a lock on it, so that a private item answers as fast as one that does not exist.
+    if ((await findPublicItem(tx, itemId)) === undefined) throw noSuchListing();
+    // Whoever changes the price waits for this, or was first. Otherwise a price that falls at this moment would be
+    // neither the one that they know nor news.
     await tx.select({ id: items.id }).from(items).where(eq(items.id, itemId)).for('key share');
     const item = await findPublicItem(tx, itemId);
     if (item === undefined) throw noSuchListing();
@@ -90,7 +92,8 @@ async function readTarget(tx: Transaction, account: Account, target: Target): Pr
     const [listed] = await tx.select().from(listings).where(eq(listings.itemId, itemId));
     const itemTitle = await loadTitle(tx, itemId);
     if (listed === undefined || itemTitle === undefined) throw noSuchListing();
-    return { itemId, itemTitle, lowPriceCents: listed.priceCents };
+    const { sellerId: itemSellerId } = item;
+    return { itemId, itemTitle, itemSellerId, lowPriceCents: listed.priceCents };
   }
   if (sellerHandle !== undefined) {
     const [seller] = await tx
@@ -180,10 +183,9 @@ export async function listFollows(
     })
     .from(follows)
     .innerJoin(buyers, eq(buyers.id, follows.userId))
-    .leftJoin(items, eq(items.id, follows.itemId))
     .leftJoin(
       sellerAccounts,
-      sql`${sellerAccounts.id} = coalesce(${follows.sellerId}, ${items.sellerId})`,
+      sql`${sellerAccounts.id} = coalesce(${follows.sellerId}, ${follows.itemSellerId})`,
     )
     .leftJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
     .leftJoin(shows, eq(shows.id, follows.showId))

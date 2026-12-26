@@ -5,7 +5,6 @@ import { check, index, integer, jsonb, text, unique, uniqueIndex, uuid } from 'd
 import { sellerAccounts, users } from './accounts.ts';
 import { appSchema } from './app-schema.ts';
 import { moment, oneOf, standardColumns } from './columns.ts';
-import { items } from './inventory.ts';
 import { shows } from './shows.ts';
 
 const user = () =>
@@ -111,9 +110,12 @@ export const follows = appSchema.table(
     userId: user(),
     sellerId: uuid().references(() => sellerAccounts.id),
     showId: uuid().references(() => shows.id),
-    itemId: uuid().references(() => items.id, { onDelete: 'cascade' }),
-    /** What the item was when they followed it. It can be private later. */
+    /** Without a foreign key: a follow that goes too would tell that the item was deleted, and not taken down. */
+    itemId: uuid(),
+    /** What the item was when they followed it. It can be private later, or gone. */
     itemTitle: text(),
+    /** Whose the item is, for people who block the seller when it is gone. */
+    itemSellerId: uuid().references(() => sellerAccounts.id),
     /** Of a seller: listings that are newer than this are news. */
     toldUntil: moment(),
     /** Of an item: the lowest price that they know. null = none, or Ask me. */
@@ -140,7 +142,8 @@ export const follows = appSchema.table(
     check('follows_seller_check', sql`(${table.sellerId} is null) = (${table.toldUntil} is null)`),
     check(
       'follows_item_check',
-      sql`(${table.itemId} is null) = (${table.itemTitle} is null) and (${table.itemId} is not null or ${table.lowPriceCents} is null)`,
+      sql`(${table.itemId} is null) = (${table.itemTitle} is null) and (${table.itemId} is null) = (${table.itemSellerId} is null)
+        and (${table.itemId} is not null or ${table.lowPriceCents} is null)`,
     ),
     check('follows_price_check', sql`${table.lowPriceCents} >= 0`),
     check('follows_currency_check', sql`${table.currency} = 'USD'`),

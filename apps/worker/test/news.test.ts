@@ -114,6 +114,12 @@ describe('news.send', () => {
     await add(reader.id, { sendAt: minutes(-61), happenedAt: minutes(-61) });
     await add(reader.id, { sendAt: null, readAt: new Date() });
     await add(reader.id, { sellerId }); // someone who does not work there any more
+    const closed = randomUUID();
+    await inventory.db.insert(sellerAccounts).values({ id: closed, ownerUserId: out.id });
+    await inventory.db
+      .insert(sellerMembers)
+      .values({ sellerId: closed, userId: reader.id, role: 'staff' });
+    await add(reader.id, { sellerId: closed }); // the shop of someone who is suspended
     await add(out.id);
     await add(silent.id);
     const email = createFakeNotifier('email');
