@@ -27,12 +27,15 @@ export const SHIPS_FROM_LEVEL = 2;
 
 export const listing = alias(listings, 'listing');
 
+/** The seller keeps it for their next show. */
+export const isForNextShow = sql`${listing.words} @@ '''=next_show'''`;
+
 /**
  * What is at a public booth: everything that its seller has published, but what is kept for the next show
  * only at the next show. Every list and every count of the items of a booth uses this.
  */
 export const isAtBooth = sql`${publicBooths.sellerId} = ${listing.sellerId}
-  and (${publicBooths.isNext} or not ${listing.words} @@ '''=next_show''')`;
+  and (${publicBooths.isNext} or not ${isForNextShow})`;
 
 /**
  * What everyone may see of these items, in the same order. It reads the real tables and not what the search

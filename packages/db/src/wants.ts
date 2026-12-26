@@ -37,7 +37,9 @@ export const offeredItems = (db: Pick<Database, 'select'>, which: SQL | undefine
       itemId: listings.itemId,
       player: cards.player,
       priceCents: listings.priceCents,
-      listedAt: listings.listedAt,
+      // Since when they could know of it if nobody has told them. Never from before they looked for it at this
+      // price: that would tell how long the item has been listed (D21).
+      since: sql<Date>`greatest(${listings.listedAt}, ${wantItems.updatedAt})`.as('offered_since'),
     })
     .from(wantItems)
     .innerJoin(cards, and(eq(cards.identityKey, wantItems.productKey), isNull(cards.sellerId)))

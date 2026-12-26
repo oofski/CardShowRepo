@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 
 import { booths, items, notifications, sellerAccounts, sellerMembers, users } from '@app/db';
-import { NEWS_KINDS } from '@app/domain';
+import { NEWS_KINDS, NEWS_TARGETS } from '@app/domain';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -148,6 +149,31 @@ describe('what news is about', () => {
   });
 });
 
+it('opens only pages that openapi.json has, because the app is built from it', async () => {
+  interface Spec {
+    paths: Record<string, { get?: { parameters?: { name: string }[] } }>;
+    components: { schemas: { Notification: { properties: { opens: OpensSchema } } } };
+  }
+  interface OpensSchema {
+    properties: { what: { description: string } };
+  }
+  const file = await readFile(new URL('../openapi.json', import.meta.url), 'utf8');
+  const { paths, components } = JSON.parse(file) as Spec;
+  const { description } = components.schemas.Notification.properties.opens.properties.what;
+  const pages = description.split('. ').map((page) => page.split(': GET /'));
+  expect(pages.map(([what]) => what)).toEqual([...NEWS_TARGETS]);
+  const known = Object.entries(paths).map(
+    ([path, { get }]) => [path.replaceAll(/\{\w+\}/g, '{id}'), get] as const,
+  );
+  for (const [, page = ''] of pages) {
+    const [path, parameter] = page.split(/[?=]/);
+    const get = known.find(([route]) => route === `/v1/${path}`)?.[1];
+    expect([page, get !== undefined]).toEqual([page, true]);
+    if (parameter === undefined) continue;
+    expect(get?.parameters?.map(({ name }) => name)).toContain(parameter);
+  }
+});
+
 describe('who reads news', () => {
   it('is whoever still works there, and not for a suspended seller', async () => {
     const { owner, staff, sellerId } = await createShop();
@@ -220,6 +246,29 @@ describe('marking as read', () => {
     // What was read goes to no phone any more.
     const waiting = and(eq(notifications.userId, who.id), sql`${notifications.sendAt} is not null`);
     expect(await api.db.$count(notifications, waiting)).toBe(0);
+  });
+
+  it('leaves news of several things, when only the last of them was opened', async () => {
+    const { owner, sellerId, itemId } = await createShop();
+    const [startsAt, endsAt] = [new Date(Date.now() - 60_000), new Date(Date.now() + 600_000)];
+    await api.addBooth(await api.addShow({ startsAt, endsAt }), sellerId);
+    const offer = async () => {
+      const who = await api.addPerson();
+      const body = { channel: 'booth', amountCents: 100 };
+      const response = await api.call(who, 'POST', `/v1/items/${itemId}/offers`, body);
+      return response.json<{ id: string }>().id;
+    };
+    const [first, last] = [await offer(), await offer()];
+    const unread = async () => (await list(owner, '?unread=true')).map(({ count: many }) => many);
+    for (const about of [first, last]) {
+      await read(owner, { about });
+      expect(await unread()).toEqual([2]);
+    }
+    await read(owner, { about: itemId }); // the page with all offers for it
+    expect(await unread()).toEqual([]);
+    const next = await offer();
+    await read(owner, { about: next });
+    expect(await unread()).toEqual([]);
   });
 
   it('refuses a request that says nothing, or two things', async () => {

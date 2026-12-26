@@ -1,4 +1,6 @@
 import {
+  cards,
+  createDatabase,
   follows,
   items,
   listings,
@@ -24,23 +26,54 @@ export async function registerWantJobs(
   await worker.handle('listings.changed', ({ itemIds }) => tellOfListings(pool, itemIds), 2);
 }
 
-/** For each a transaction of its own, so that nobody waits long for the news of someone else. */
-const ITEMS_AT_ONCE = 100;
-
 /**
  * Tells everyone who looks for these items, and those who follow one that is cheaper now. It can run again at any
  * time: want_matches and follows say what was told already.
  */
 export async function tellOfListings(pool: Pool, itemIds: readonly string[]): Promise<void> {
-  const all = [...new Set(itemIds)].toSorted();
-  for (let start = 0; start < all.length; start += ITEMS_AT_ONCE) {
-    const some = all.slice(start, start + ITEMS_AT_ONCE);
+  for (const some of await divide(pool, itemIds)) {
     await withTransaction(pool, async (tx) => {
       const matches = await rememberMatches(tx, inArray(items.id, some));
       const cheaper = await lowerPrices(tx, some);
       await tell(tx, [...newsOfMatches(matches), ...newsOfPrices(cheaper)]);
     });
   }
+}
+
+const ITEMS_AT_ONCE = 100;
+/** Added up over the items. It takes about a second to tell so many. */
+const PEOPLE_AT_ONCE = 20_000;
+
+/**
+ * The items of each transaction. Thousands can look for one card, and a hundred copies of it were too much for
+ * one statement: it failed again and again, and nobody was told.
+ */
+async function divide(pool: Pool, itemIds: readonly string[]): Promise<string[][]> {
+  const found = await createDatabase(pool)
+    .select({
+      id: items.id,
+      // At most. Which of them an item fits is only known after the work.
+      people: sql<number>`(
+        (select count(*) from app.want_items where product_key = cards.identity_key)
+        + (select count(*) from app.follows where item_id = items.id))::int`,
+    })
+    .from(items)
+    .leftJoin(cards, eq(cards.id, items.cardId))
+    .where(inArray(items.id, [...itemIds]))
+    .orderBy(asc(items.id));
+  const steps: string[][] = [];
+  let step: string[] = [];
+  let sum = 0;
+  for (const { id, people } of found) {
+    if (step.length === 0 || step.length === ITEMS_AT_ONCE || sum + people > PEOPLE_AT_ONCE) {
+      step = [];
+      steps.push(step);
+      sum = 0;
+    }
+    step.push(id);
+    sum += people;
+  }
+  return steps;
 }
 
 interface Found {

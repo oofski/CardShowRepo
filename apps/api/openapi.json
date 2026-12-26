@@ -23710,7 +23710,7 @@
         "tags": [
           "News"
         ],
-        "description": "One of the three. seen: rows of the list with the count that you have shown. A row that has got more since stays unread. about: everything about a conversation, sale, offer, item, show or booth, for when its page opens. all: everything. What is not yours is passed over, so the answer is always the same.",
+        "description": "One of the three. seen: rows of the list with the count that you have shown, also when someone taps on one. A row that has got more since stays unread. about: everything about a conversation, sale, offer, item, show or booth, for when its page opens in another way. News of several things, such as \"3 new offers\", stays unread when one of them is opened. The id of the item takes all news about its offers. all: everything. What is not yours is passed over, so the answer is always the same.",
         "requestBody": {
           "required": true,
           "content": {
@@ -24518,7 +24518,7 @@
                             "description": "Which of your wants it fits"
                           },
                           "since": {
-                            "description": "When you were told, or when it was listed",
+                            "description": "When you were told, or could find it here. Never from before the want or its price, so it does not say how long the item has been listed",
                             "type": "string",
                             "format": "date-time"
                           },

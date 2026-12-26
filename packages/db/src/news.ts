@@ -32,7 +32,7 @@ export async function tell(tx: Transaction, news: News | readonly News[]): Promi
 async function write(tx: Transaction, kind: NewsKind, rows: NewsRow[]): Promise<void> {
   const { outside } = NEWS[kind];
   const again = outside === 'alert' ? alertsAgainAfterMinutes : againAfterMinutes;
-  const { count, sendAt, sentAt } = notifications;
+  const { count, sellerId, sendAt, sentAt } = notifications;
   await tx
     .insert(notifications)
     .values(rows.map((row) => ({ ...row, sendAt: outside === 'never' ? null : sql`now()` })))
@@ -40,7 +40,11 @@ async function write(tx: Transaction, kind: NewsKind, rows: NewsRow[]): Promise<
       target: [notifications.userId, notifications.kind, notifications.groupId],
       targetWhere: sql`read_at is null`,
       set: {
-        count: sql`${count} + excluded.count`,
+        // Someone who has left the seller, or works there now, is on another side of the same item. Then the row
+        // becomes the news of that side, or whoever may not read about the old one would miss it.
+        sellerId: sql`excluded.seller_id`,
+        count: sql`excluded.count + case
+          when ${sellerId} is not distinct from excluded.seller_id then ${count} else 0 end`,
         refId: sql`excluded.ref_id`,
         happenedAt: sql`clock_timestamp()`,
         updatedAt: sql`now()`,

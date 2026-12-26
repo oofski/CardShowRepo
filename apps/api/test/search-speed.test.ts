@@ -1,9 +1,9 @@
-import { publicBooths, publicSales } from '@app/db';
+import { booths, publicBooths, publicSales, sellerAccounts } from '@app/db';
 import { addSampleData } from '@app/db/testing';
-import { desc, ne } from 'drizzle-orm';
+import { desc, ne, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
-import { startTestApi, type TestApi } from './test-api.ts';
+import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
 /** PRD section 7, and what M3 has to pass (AGENTS.md section 11). */
 const LIMIT_MS = 1_000;
@@ -87,12 +87,12 @@ beforeAll(async () => {
 afterAll(() => api.close());
 
 /** The slowest of three times, as someone waits for it. */
-async function timeOf(url: string) {
+async function timeOf(url: string, who?: Person) {
   let slowest = 0;
   let body = '';
   for (let run = 0; run < 3; run += 1) {
     const start = performance.now();
-    const response = await api.call(undefined, 'GET', url);
+    const response = await api.call(who, 'GET', url);
     slowest = Math.max(slowest, performance.now() - start);
     expect(response.statusCode).toBe(200);
     ({ body } = response);
@@ -162,6 +162,33 @@ describe(`with ${LISTINGS} listings`, () => {
       expect(slowest).toBeLessThan(LIMIT_MS);
     },
   );
+
+  it('finds what someone looks for as fast, also at a show that Postgres knows nothing about', async () => {
+    const reader = await api.addPerson();
+    await api.db.execute(sql`
+      insert into app.want_items (user_id, product_key, card, copy)
+      select ${reader.id}, identity_key, to_jsonb(card), 'any' from (
+        select c.* from app.cards c join app.items i on i.card_id = c.id where c.seller_id is null
+        group by c.id order by count(*) desc limit 500) card`);
+    // After the last "analyze": as the first tables of the next show.
+    const showId = await api.addShow();
+    const claimed = { showId, status: 'claimed', showAgrees: false } as const;
+    const sellers = await api.db
+      .select({ sellerId: sellerAccounts.id })
+      .from(sellerAccounts)
+      .limit(300);
+    await api.db
+      .insert(booths)
+      .values(sellers.map((seller, index) => ({ ...seller, ...claimed, tableNumber: `${index}` })));
+    const [all, atShow] = [
+      await timeOf('/v1/wants/matches', reader),
+      await timeOf(`/v1/wants/matches?showId=${showId}`, reader),
+    ];
+    for (const { body } of [all, atShow]) {
+      expect((JSON.parse(body) as { matches: object[] }).matches.length).toBeGreaterThan(40);
+    }
+    expect(Math.max(all.slowest, atShow.slowest)).toBeLessThan(LIMIT_MS);
+  });
 
   it('shows the market, the sales and the feed as fast', async () => {
     const [sold] = await api.db

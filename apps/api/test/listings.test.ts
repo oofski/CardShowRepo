@@ -155,7 +155,7 @@ const COLUMNS: Record<string, string> = {
   bids: 'card_id sealed_product_id grader grade | id created_at updated_at buyer_id title amount_cents currency is_anonymous payment_method_ref status ended_because expires_at ended_at told_at',
   card_joins: 'into_card_id | id created_at updated_at identity_key made_by',
   follows:
-    'show_id item_id | id created_at updated_at user_id seller_id item_title told_until low_price_cents currency',
+    'show_id item_id | id created_at updated_at user_id seller_id item_title item_seller_id told_until low_price_cents currency',
   notices:
     'item_id | id created_at updated_at user_id kind reason note rating_id about made_by status answer answered_at decided_by decision_note decided_at',
   notifications:
@@ -417,6 +417,7 @@ describe('what a listing never tells', () => {
         userId: buyer.id,
         itemId: live,
         itemTitle: 'hidden followed item',
+        itemSellerId: sellerId,
         lowPriceCents: 54_321_099,
       },
       { userId: buyer.id, sellerId, toldUntil: at(1976) },

@@ -38,6 +38,7 @@ interface Follow {
 }
 interface Followed {
   id: string;
+  since: string;
   itemTitle: string | null;
   listing: { id: string; price: { cents: number | null } } | null;
   seller: { handle: string } | null;
@@ -181,6 +182,25 @@ describe('an item', () => {
     await request;
     const [saved] = await api.db.select().from(follows).where(eq(follows.itemId, itemId));
     expect(saved?.lowPriceCents).toBe(400);
+  });
+
+  it('that thousands follow is told to all of them, in steps that are not too big', async () => {
+    const { sellerId } = await createScene();
+    const values = { visibility: 'live', priceCents: 500 } as const;
+    const all = await Promise.all([1, 2, 3].map(() => api.addItem(sellerId, values)));
+    await api.db.execute(sql`
+      insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at)
+      select md5('many' || n)::uuid, 'many_' || n, 'Many', 18, now() from generate_series(1, 8000) n`);
+    await api.db.execute(sql`
+      insert into app.follows (user_id, item_id, item_title, item_seller_id, low_price_cents)
+      select users.id, items.id, 'A card', seller_id, 501 from app.users, app.items
+      where handle like 'many\\_%' and items.id = any(${sql.param(all)}::uuid[])`);
+    await tell(...all);
+    const steps = await api.database.query(
+      `select count(*)::int as rows from app.notifications where group_id = any($1) group by xmin::text`,
+      [all],
+    );
+    expect(new Set(steps.map(({ rows }) => rows))).toEqual(new Set([16_000, 8_000]));
   });
 
   it('is told once, also by twenty jobs at once', async () => {
@@ -384,6 +404,16 @@ describe('what someone follows', () => {
     for (const body of [{}, { itemId, showId: missing }]) await follow(reader, body, 400);
   });
 
+  it('is refused at once for a private item, also while the seller changes it', async () => {
+    const { reader, sellerId } = await createScene();
+    const itemId = await api.addItem(sellerId);
+    await withTransaction(worker.pool, async (tx) => {
+      await lockItem(tx, itemId);
+      // Whoever waits for the item waits for the end of this, which waits for them.
+      expect(await follow(reader, { itemId }, 404)).toMatchObject({ error: { code: 'not_found' } });
+    });
+  });
+
   it('is limited, also for ten requests at once', async () => {
     const { reader, sellerId } = await createScene();
     const { perPerson } = businessConfig.follows;
@@ -392,7 +422,7 @@ describe('what someone follows', () => {
     const values = { sellerId, cardId: known?.cardId ?? null, visibility: 'live' } as const;
     await api.db.insert(items).values(itemIds.map((id) => ({ id, ...values })));
     const followed = itemIds.slice(0, perPerson - 1);
-    const mine = { userId: reader.id, itemTitle: 'A card' };
+    const mine = { userId: reader.id, itemTitle: 'A card', itemSellerId: sellerId };
     await api.db.insert(follows).values(followed.map((itemId) => ({ ...mine, itemId })));
     const tries = await Promise.all(
       itemIds
@@ -414,7 +444,45 @@ describe('what someone follows', () => {
     expect(seen).toBe(perPerson);
   });
 
-  it('goes with an item that the seller deletes, also while someone follows it', async () => {
+  it('looks the same for an item that was taken down and one that was deleted', async () => {
+    const { owner, sellerId, reader } = await createScene();
+    const live = { visibility: 'live' } as const;
+    const taken = await api.addItem(sellerId, live);
+    const deleted = await api.addItem(sellerId, live);
+    const both = [taken, deleted];
+    for (const itemId of both) await follow(reader, { itemId });
+    const down = { itemIds: [taken], visibility: 'private' };
+    expect((await api.call(owner, 'POST', '/v1/items/bulk', down)).statusCode).toBe(200);
+    expect((await api.call(owner, 'DELETE', `/v1/items/${deleted}`)).statusCode).toBe(204);
+    await tell(...both);
+
+    const idsOf = async () =>
+      (await send<{ follows: Follow[] }>(reader, 'GET', '/follows/ids')).follows;
+    const seen = async (itemId: string) => {
+      const mine = (await idsOf()).find((one) => one.itemId === itemId);
+      const { follows: found } = await list(reader, 'items');
+      const { statusCode } = await api.call(reader, 'POST', '/v1/follows', { itemId });
+      return { ...found.find(({ id }) => id === mine?.id), id: mine?.id !== undefined, statusCode };
+    };
+    const without = async () =>
+      (await Promise.all(both.map(seen))).map(({ since: _since, ...rest }) => rest);
+    const itemTitle = '2024 Topps Chrome #1 Shohei Ohtani (base)';
+    const gone = { id: true, itemTitle, listing: null, seller: null, show: null, statusCode: 404 };
+    expect(await without()).toEqual([gone, gone]);
+    expect(await newsOf(reader)).toEqual([]);
+    // What belongs to someone whom they have blocked is missing, and that may not tell them either.
+    await block(reader, owner);
+    expect(await without()).toEqual([
+      { id: true, statusCode: 404 },
+      { id: true, statusCode: 404 },
+    ]);
+    for (const { id } of await idsOf()) {
+      await send(reader, 'DELETE', `/follows/${id}`, undefined, 204);
+    }
+    expect(await idsOf()).toEqual([]);
+  });
+
+  it('is saved or refused while the seller deletes the item', async () => {
     const { owner, sellerId } = await createScene();
     const people = await Promise.all(Array.from({ length: 20 }, () => api.addPerson()));
     await Promise.all(
@@ -426,7 +494,8 @@ describe('what someone follows', () => {
         ]);
         expect(deleted.statusCode).toBe(204);
         expect([201, 404]).toContain(followed.statusCode);
-        expect(await api.db.$count(follows, eq(follows.itemId, itemId))).toBe(0);
+        const isKept = followed.statusCode === 201;
+        expect(await api.db.$count(follows, eq(follows.itemId, itemId))).toBe(isKept ? 1 : 0);
       }),
     );
   });

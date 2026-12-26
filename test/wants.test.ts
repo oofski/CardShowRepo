@@ -6,7 +6,7 @@ import { cardIdentityKey } from '@app/domain';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
-import { type Person, startTestApi, type TestApi } from '../apps/api/test/test-api.ts';
+import { DAY, type Person, startTestApi, type TestApi } from '../apps/api/test/test-api.ts';
 import { type QuickWorker, startQuickWorker } from './quick-worker.ts';
 
 // Want lists: who is told what, through the real routes and the real job.
@@ -127,6 +127,10 @@ describe('whoever looks for a card is told, and finds it in the list', () => {
       'on hold',
       { item: { ...live, saleState: 'reserved' }, fits: false, before: (scene) => hold(scene) },
     ],
+    [
+      'on hold until a minute ago, and nobody has written that down yet',
+      { item: { ...live, saleState: 'reserved' }, fits: true, before: (scene) => hold(scene, -1) },
+    ],
     ['sold', { item: { ...live, saleState: 'completed' }, fits: false }],
     [
       'a slab for someone who wants a raw one',
@@ -171,7 +175,8 @@ describe('whoever looks for a card is told, and finds it in the list', () => {
     ],
     ['of a suspended seller', { fits: false, before: ({ owner }) => suspend(owner) }],
   ];
-  const hold = ({ itemId }: Scene) => api.holdItem(itemId);
+  const hold = ({ itemId }: Scene, minutes = 30) =>
+    api.holdItem(itemId, { expiresAt: new Date(Date.now() + minutes * 60_000) });
 
   it.each(cases)('%s', async (_name, { item = live, wanted, before, fits }) => {
     const scene = await createScene(wanted);
@@ -211,6 +216,32 @@ describe('news about the want list', () => {
     expect(await newsOf(reader)).toMatchObject([{ kind: 'want_offered', count: 2 }]);
     expect(await open()).toEqual([[null, { what: 'want_matches', id: null }]]);
     expect((await matchesOf(reader)).matches[0]?.wantIds).toHaveLength(2);
+  });
+
+  it('stays when someone opens one of the cards in another way', async () => {
+    const { reader, cardId, itemId, sellerId } = await createScene();
+    const other = await api.addItem(sellerId, { cardId });
+    const itemIds = [itemId, other];
+    for (const id of itemIds) await change(id, { visibility: 'live' });
+    await tell(...itemIds);
+    const unread = async () =>
+      (await send<{ unread: number }>(reader, 'GET', '/notifications/count')).unread;
+    for (const about of itemIds) {
+      await send(reader, 'POST', '/notifications/read', { about });
+      expect(await unread()).toBe(1);
+    }
+    await tell(...itemIds);
+    const [news] = (
+      await send<{ notifications: { id: string; count: number }[] }>(
+        reader,
+        'GET',
+        '/notifications',
+      )
+    ).notifications;
+    expect(news?.count).toBe(2);
+    const seen = [{ id: news?.id, count: 2 }];
+    await send(reader, 'POST', '/notifications/read', { seen });
+    expect(await unread()).toBe(0);
   });
 
   it('comes once for each item, and also when it gets cheap enough', async () => {
@@ -420,23 +451,62 @@ describe('the want list', () => {
     await send(reader, 'GET', '/wants/matches?after=nonsense', undefined, 400);
   });
 
+  it('never says how long an item has been listed before someone looked for it', async () => {
+    const long = new Date(Date.now() - 200 * DAY);
+    const start = Date.now();
+    const [showId, wanted] = [await api.addShow(), await api.addPerson()];
+    const [{ owner, sellerId }, cardId] = [await addSeller(), await addCard()];
+    await api.addBooth(showId, sellerId);
+    const listed = { cardId, visibility: 'live', firstListedAt: long } as const;
+    const [free, held] = [await api.addItem(sellerId, listed), await api.addItem(sellerId, listed)];
+    await api.holdItem(held);
+    // Two ways to have an item in the list that nobody was told about: a hold that ends, and a block.
+    const blocker = await api.addPerson();
+    await block(blocker.id, owner.id);
+    for (const who of [wanted, blocker]) await want(who, { cardId }, 201);
+    // A want that is older than the listing, but only at a price that nobody would ask.
+    const { id } = await want(blocker, { cardId, copy: 'raw', maxPriceCents: 1 }, 201);
+    const older = { createdAt: new Date(0), updatedAt: new Date(0) };
+    await api.db.update(wantItems).set(older).where(eq(wantItems.id, id));
+    await send(blocker, 'PATCH', `/wants/${id}`, { maxPriceCents: null });
+    await api.db.delete(blocks).where(eq(blocks.blockerId, blocker.id));
+    await change(held, { saleState: 'available' });
+    for (const who of [wanted, blocker]) {
+      const wants = who === blocker ? [`?wantId=${id}`] : [];
+      for (const query of ['', `?showId=${showId}`, ...wants]) {
+        const { matches } = await matchesOf(who, query);
+        expect(matches.map(({ listing }) => listing.id).toSorted()).toEqual(
+          [free, held].toSorted(),
+        );
+        for (const { since } of matches) expect(Date.parse(since)).toBeGreaterThan(start - 1_000);
+      }
+      const { next } = await matchesOf(who, '?limit=1');
+      const [microseconds] = Buffer.from(String(next), 'base64url').toString().split('|');
+      expect(Number(microseconds) / 1_000).toBeGreaterThan(start - 1_000);
+    }
+  });
+
   it('is a list to walk along at a show', async () => {
     const { reader, cardId } = await createScene();
     const showId = await api.addShow();
-    const atTable = async (tableNumber: string | null, values: ItemValues = {}) => {
+    const soon = await api.addShow({ startsAt: new Date(Date.now() + DAY) });
+    const atTable = async (tableNumber: string | null, values: ItemValues = {}, isBusy = false) => {
       const { sellerId } = await addSeller();
       await api.addBooth(showId, sellerId, { tableNumber });
+      if (isBusy) await api.addBooth(soon, sellerId);
       return api.addItem(sellerId, { cardId, visibility: 'next_show', ...values });
     };
     const tables = ['A12', '22', null, '3', 'A2'];
     const found = new Map<string | null, string>();
     for (const table of tables) found.set(table, await atTable(table));
     await atTable('5', { visibility: 'private' });
+    await atTable('6', {}, true); // for their next show, which is an earlier one
+    found.set('B1', await atTable('B1', { visibility: 'live' }, true));
     const elsewhere = await addSeller();
     await api.addItem(elsewhere.sellerId, { cardId, visibility: 'live' });
 
     const { matches, next } = await matchesOf(reader, `?showId=${showId}`);
-    const inOrder = ['3', '22', 'A2', 'A12', null].map((table) => found.get(table));
+    const inOrder = ['3', '22', 'A2', 'A12', 'B1', null].map((table) => found.get(table));
     expect(matches.map(({ listing }) => listing.id)).toEqual(inOrder);
     expect(next).toBeNull();
     await send(reader, 'GET', `/wants/matches?showId=${showId}&after=x`, undefined, 400);
@@ -585,26 +655,22 @@ describe('at the same moment', () => {
     expect(new Set(rows.rows.map((row) => `${row.rows} ${row.count}`))).toEqual(new Set(['1 200']));
   });
 
-  it(
-    'five hundred items that a thousand people want, and an offer for one of them',
-    { timeout: 60_000 },
-    async () => {
+  it.each([
+    [500, 1_000],
+    [100, 5_000],
+  ])(
+    '%i items that %i people want, and an offer for one of them',
+    { timeout: 120_000 },
+    async (copies, readers) => {
       const { sellerId } = await addSeller();
       const cardId = await addCard();
-      const people = await addPeople(1_000);
+      const people = await addPeople(readers);
       const { productKey, card } = await wantOf(cardId);
       const row = { productKey, card, copy: 'any' as const };
       await api.db.insert(wantItems).values(people.map((userId) => ({ ...row, userId })));
-      const itemIds = Array.from({ length: 500 }, () => crypto.randomUUID());
-      await api.db.insert(items).values(
-        itemIds.map((id) => ({
-          id,
-          sellerId,
-          cardId,
-          ships: false,
-          visibility: 'live' as const,
-        })),
-      );
+      const itemIds = Array.from({ length: copies }, () => crypto.randomUUID());
+      const copy = { sellerId, cardId, ships: false, visibility: 'live' } as const;
+      await api.db.insert(items).values(itemIds.map((id) => ({ id, ...copy })));
       const [startsAt, endsAt] = [new Date(Date.now() - 60_000), new Date(Date.now() + 600_000)];
       await api.addBooth(await api.addShow({ startsAt, endsAt }), sellerId);
 
@@ -627,8 +693,15 @@ describe('at the same moment', () => {
        from app.notifications where user_id = any($1)`,
         [people],
       );
-      expect(sum).toEqual({ people: 1_000, least: 500, most: 500 });
-      expect(Math.max(...waits)).toBeLessThan(took / 10); // a step of the job is a fifth of it
+      expect(sum).toEqual({ people: readers, least: copies, most: copies });
+      expect(Math.max(...waits)).toBeLessThan(took / 10);
+      // What one transaction has written has the same xmin. With all of it at once the job went over the time
+      // that a statement may take, and did so again each time.
+      const steps = await api.database.query(
+        `select count(*)::int as rows from app.want_matches where item_id = any($1) group by xmin::text`,
+        [itemIds],
+      );
+      expect(steps.map(({ rows }) => rows)).toEqual(Array.from({ length: 25 }, () => 20_000));
     },
   );
 });

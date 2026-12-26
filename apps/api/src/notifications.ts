@@ -180,7 +180,9 @@ export async function readNews(
     );
     which = or(sql`false`, ...seen);
   } else if ('about' in what) {
-    which = or(eq(notifications.groupId, what.about), eq(notifications.refId, what.about));
+    // The last of several things is only one of them, and the others are never news again.
+    const isOnly = and(eq(notifications.refId, what.about), eq(notifications.count, 1));
+    which = or(eq(notifications.groupId, what.about), isOnly);
   }
   // It never waits: a row that someone is writing at this moment gets more, and stays unread too.
   const found = db

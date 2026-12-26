@@ -18,12 +18,12 @@ import {
   isSamePlayer,
   type WantCopy,
 } from '@app/domain';
-import { and, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, not, or, type SQL, sql } from 'drizzle-orm';
 
 import { type CardInput, cleanCard, describeCard, playerProblems } from './catalog.ts';
 import type { ViewDependencies } from './deal-views.ts';
 import { badField, badQuery, HttpError, type Problem } from './errors.ts';
-import { isAtBooth, listing, loadListings } from './listings.ts';
+import { isForNextShow, listing, loadListings } from './listings.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 import { loadPublicPhotos } from './photos.ts';
 import { refuse } from './products.ts';
@@ -287,8 +287,8 @@ export async function listMatches(
 type Offered = ReturnType<typeof offeredItems>;
 
 /** One row for each item, that can fit several wants. */
-function columnsOf({ wantId, itemId, listedAt }: Offered) {
-  const since = sql`max(coalesce(${wantMatches.createdAt}, ${listedAt}))`;
+function columnsOf({ wantId, itemId, since: couldKnow }: Offered) {
+  const since = sql`max(coalesce(${wantMatches.createdAt}, ${couldKnow}))`;
   return {
     id: itemId,
     wantIds: sql<string[]>`array_agg(${wantId} order by ${wantId})`,
@@ -324,16 +324,30 @@ function readCursor(cursor: string): SQL {
 
 async function findAtShow(db: Reader, offered: Offered, showId: string) {
   await loadShow(db, showId); // 404 for a show that does not exist
-  const { tableNumber } = publicBooths;
+  // The booths in a query of their own. Postgres has not counted those of a new show yet, takes them for one and
+  // then goes through all of them again for each item that fits. That took longer than a request may.
+  const { sellerId, isNext, tableNumber } = publicBooths;
+  const tables = await db
+    .select({ sellerId, isNext, tableNumber })
+    .from(publicBooths)
+    .where(eq(publicBooths.showId, showId));
+  const tableOf = new Map(tables.map((table) => [table.sellerId, table.tableNumber]));
+  const isOf = (some: typeof tables) =>
+    inArray(
+      listing.sellerId,
+      some.map((table) => table.sellerId),
+    );
   const found = await db
-    .select({ ...columnsOf(offered), tableNumber })
+    .select({ ...columnsOf(offered), sellerId: listing.sellerId })
     .from(offered)
     .innerJoin(listing, eq(listing.itemId, offered.itemId))
-    .innerJoin(publicBooths, and(eq(publicBooths.showId, showId), isAtBooth))
     .leftJoin(wantMatches, isTold(offered))
-    .groupBy(offered.itemId, tableNumber);
+    // The rule of isAtBooth.
+    .where(and(isOf(tables), or(isOf(tables.filter((table) => table.isNext)), not(isForNextShow))))
+    .groupBy(offered.itemId, listing.sellerId);
   return found
-    .toSorted((a, b) => compareTables(a.tableNumber, b.tableNumber) || (a.id < b.id ? -1 : 1))
+    .map((match) => ({ ...match, table: tableOf.get(match.sellerId) ?? null }))
+    .toSorted((a, b) => compareTables(a.table, b.table) || (a.id < b.id ? -1 : 1))
     .slice(0, MOST_AT_A_SHOW);
 }
 
