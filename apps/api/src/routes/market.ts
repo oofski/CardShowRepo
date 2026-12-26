@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { loadComps } from '../comps.ts';
 import { errorBodySchema, HttpError } from '../errors.ts';
 import { loadFeed } from '../feed.ts';
-import { centsSchema, publicSellerSchema } from '../fields.ts';
+import { centsSchema, idSchema, publicSellerSchema } from '../fields.ts';
 import { loadMarket } from '../market.ts';
 import { findPublicBox, findPublicCard } from '../public-cards.ts';
 import { readSlabQuery, slabQuerySchema } from '../slabs.ts';
@@ -90,7 +90,7 @@ const OLD_LINK =
 const tags = ['Market'];
 const anyone = { access: { who: 'anyone' } } as const;
 const pageQuery = (usual: number) => ({
-  after: z.uuid().optional().describe('The "next" of the page before'),
+  after: idSchema.optional().describe('The "next" of the page before'),
   limit: z.coerce.number().int().min(1).max(100).default(usual),
 });
 const next = z.string().nullable();
@@ -121,7 +121,7 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           'The copies for sale are in GET /listings with the same cardId and grade. Only sales that were made ' +
           `online and are over count, and none that was refunded. ${OLD_LINK}`,
         tags,
-        params: z.object({ cardId: z.uuid() }),
+        params: z.object({ cardId: idSchema }),
         response: { 200: marketSchema, 404: errorBodySchema, ...errors },
       },
     },
@@ -141,7 +141,7 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           'The same as for a card, with one group at most and no comps. The boxes for sale are in GET ' +
           '/listings with the same id as sealedProductId.',
         tags,
-        params: z.object({ boxId: z.uuid() }),
+        params: z.object({ boxId: idSchema }),
         response: { 200: marketSchema, 404: errorBodySchema, ...errors },
       },
     },
@@ -170,7 +170,7 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           'request with "next" as "after". When that sale is not public any more, the page is empty: start ' +
           `again. ${OLD_LINK}`,
         tags,
-        params: z.object({ cardId: z.uuid() }),
+        params: z.object({ cardId: idSchema }),
         querystring: z.strictObject({ ...slabQuerySchema, ...pageQuery(20) }),
         response: {
           200: z

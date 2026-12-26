@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { findPublicCard, listCards } from '../public-cards.ts';
 import { errorBodySchema, HttpError } from '../errors.ts';
-import { cardSchema, optionalLineSchema } from '../fields.ts';
+import { cardSchema, idSchema, optionalLineSchema } from '../fields.ts';
 
 const tags = ['Catalog'];
 const anyone = { access: { who: 'anyone' } } as const;
@@ -43,7 +43,7 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
             .regex(/^CMP\d{6}$/)
             .optional()
             .describe('The code on the back of a Topps card. A hint: many cards share one'),
-          after: z.uuid().optional(),
+          after: idSchema.optional(),
           limit: z.coerce.number().int().min(1).max(100).default(50),
         }),
         response: {
@@ -67,7 +67,7 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
           'answer is then not the one that you have sent: use that of the answer from there on, also in other ' +
           'requests.',
         tags,
-        params: z.object({ cardId: z.uuid() }),
+        params: z.object({ cardId: idSchema }),
         response: {
           200: cardSchema,
           400: errorBodySchema,

@@ -13,6 +13,7 @@ import { z } from 'zod';
 
 import { type Actor, conflict, type Deal, type Locked } from './aftercare.ts';
 import { HttpError } from './errors.ts';
+import { idSchema } from './fields.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -29,7 +30,7 @@ const starsSchema = z.object({ stars: z.int(), comment: z.string().nullable() })
 export const saleRatingsSchema = z.object({
   yours: starsSchema.nullable(),
   theirs: starsSchema
-    .extend({ id: z.uuid().describe('To report it') })
+    .extend({ id: idSchema.describe('To report it') })
     .nullable()
     .describe('null until both have rated, or the time is over'),
   hasOtherRated: z.boolean(),

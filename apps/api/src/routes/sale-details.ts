@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { accountOf } from '../access.ts';
 import { lockDeal } from '../aftercare.ts';
 import { errorBodySchema } from '../errors.ts';
+import { idSchema } from '../fields.ts';
 import { findSide, loadSaleDetails, saleDetailSchema, setAnonymous } from '../sale-details.ts';
 import { addShipment, confirmReceipt } from '../shipments.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
@@ -14,7 +15,7 @@ import type { MoneyRouteOptions } from './money-options.ts';
 const tags = ['Sales'];
 // Without a level: whoever is in a deal must be able to follow it, also after a new email address.
 const party = { access: { who: 'account' } } as const;
-const params = z.object({ saleId: z.uuid() });
+const params = z.object({ saleId: idSchema });
 
 export const saleDetailRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,

@@ -17,7 +17,7 @@ import { lockDeal } from '../aftercare.ts';
 import { ADMIN_DECISIONS, decideDispute, disputeSchema } from '../disputes.ts';
 import { errorBodySchema } from '../errors.ts';
 import { evidenceSchema } from '../evidence.ts';
-import { centsSchema, publicSellerSchema, textSchema } from '../fields.ts';
+import { centsSchema, idSchema, publicSellerSchema, textSchema } from '../fields.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
 const personSchema = publicSellerSchema
@@ -30,8 +30,8 @@ const personSchema = publicSellerSchema
 
 const waitingSchema = z
   .object({
-    id: z.uuid(),
-    saleId: z.uuid(),
+    id: idSchema,
+    saleId: idSchema,
     title: z.string().nullable(),
     priceCents: centsSchema,
     reason: z.enum(DISPUTE_REASONS),
@@ -45,7 +45,7 @@ const waitingSchema = z
 const caseSchema = disputeSchema
   .extend({
     sale: z.object({
-      id: z.uuid(),
+      id: idSchema,
       title: z.string().nullable(),
       state: z.enum(DEAL_STATES),
       paymentState: z.enum(PAYMENT_STATES),
@@ -53,7 +53,7 @@ const caseSchema = disputeSchema
       priceCents: centsSchema,
       chargedCents: centsSchema,
       soldAt: z.date().nullable(),
-      itemId: z.uuid().describe('Its page is GET /admin/items/{itemId}'),
+      itemId: idSchema.describe('Its page is GET /admin/items/{itemId}'),
       itemRemovedAt: z
         .date()
         .nullable()
@@ -101,7 +101,7 @@ const caseSchema = disputeSchema
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
-const params = z.object({ disputeId: z.uuid().toLowerCase() });
+const params = z.object({ disputeId: idSchema });
 
 export const adminDisputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
@@ -127,7 +127,7 @@ export const adminDisputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
         description: 'The oldest first. For the next page, send "next" as "after".',
         tags,
         querystring: z.strictObject({
-          after: z.uuid().optional(),
+          after: idSchema.optional(),
           limit: z.coerce.number().int().min(1).max(100).default(30),
         }),
         response: {

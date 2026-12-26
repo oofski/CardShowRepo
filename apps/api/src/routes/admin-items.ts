@@ -12,6 +12,7 @@ import {
   loadAdminRating,
 } from '../admin-items.ts';
 import { errorBodySchema } from '../errors.ts';
+import { idSchema } from '../fields.ts';
 import { noSuchItem } from '../items.ts';
 import {
   findListedItem,
@@ -28,7 +29,7 @@ import type { PhotoRouteOptions } from './photos.ts';
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
 const INSPECTION_HOURS = businessConfig.windows.inspectionMinutes / 60;
-const params = z.object({ itemId: z.uuid().toLowerCase() });
+const params = z.object({ itemId: idSchema });
 const OWN_CASE =
   'own_case: it is yours, or you work with the seller, bought it or have reported it, so another admin has to ' +
   'do it';
@@ -154,7 +155,7 @@ export const adminItemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'nothing changes, nothing is sent, and the answer is 200. A 409 is own_case: you are on one of the two sides of ' +
           'the sale or have reported it, so another admin has to do it.',
         tags,
-        params: z.object({ ratingId: z.uuid().toLowerCase() }),
+        params: z.object({ ratingId: idSchema }),
         body: z.strictObject(wordsSchema),
         response: {
           200: adminRatingSchema,

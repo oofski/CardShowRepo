@@ -9,6 +9,7 @@ import {
   cardSchema,
   centsSchema,
   handleSchema,
+  idSchema,
   publicSellerSchema,
   sealedProductSchema,
 } from '../fields.ts';
@@ -27,7 +28,7 @@ export const publicCardSchema = cardSchema.omit({ makerCode: true, source: true 
 export const publicBoxSchema = sealedProductSchema.omit({ source: true });
 export const listingSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     visibility: z
       .enum(['teaser', 'next_show', 'live'])
       .describe('teaser: coming soon. next_show: at the next show of the seller'),
@@ -46,11 +47,11 @@ export const listingSchema = z
     booths: z
       .array(
         z.object({
-          id: z.uuid(),
+          id: idSchema,
           tableNumber: z.string().nullable().describe('null = not known yet'),
           isConfirmed: z.boolean().describe('false = only the seller says so'),
           show: z.object({
-            id: z.uuid(),
+            id: idSchema,
             name: z.string(),
             startsAt: z.date(),
             endsAt: z.date(),
@@ -119,8 +120,8 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
         tags,
         querystring: z.strictObject({
           q: z.string().max(200).optional().describe('ohtani chrome refractor psa 10'),
-          cardId: z.uuid().optional(),
-          sealedProductId: z.uuid().optional(),
+          cardId: idSchema.optional(),
+          sealedProductId: idSchema.optional(),
           ...slabQuerySchema,
           sport: z.enum(SPORTS).optional(),
           graded: flag,
@@ -133,8 +134,8 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
           minYear: year,
           maxYear: year,
           seller: handleSchema.optional(),
-          showId: z.uuid().optional(),
-          boothId: z.uuid().optional(),
+          showId: idSchema.optional(),
+          boothId: idSchema.optional(),
           sort: z
             .enum(LISTING_SORTS)
             .default('recommended')
@@ -173,7 +174,7 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
       schema: {
         summary: 'Show a listing',
         tags,
-        params: z.object({ itemId: z.uuid().toLowerCase() }),
+        params: z.object({ itemId: idSchema }),
         response: {
           200: listingPageSchema,
           400: errorBodySchema,

@@ -8,6 +8,7 @@ import { accountOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
 import {
   handleSchema,
+  idSchema,
   lineSchema,
   publicSellerSchema,
   showDaySchema,
@@ -41,7 +42,7 @@ const showInput = z.strictObject({
     .describe('Who can run this show, besides admins. Only an admin can say so'),
 });
 
-const params = z.object({ showId: z.uuid() });
+const params = z.object({ showId: idSchema });
 const tags = ['Shows'];
 const anyone = { access: { who: 'anyone' } } as const;
 const publicErrors = { 400: errorBodySchema, 404: errorBodySchema, 500: errorBodySchema };

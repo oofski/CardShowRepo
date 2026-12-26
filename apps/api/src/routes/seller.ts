@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { accountOf, ownSellerIdOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
-import { emailSchema } from '../fields.ts';
+import { emailSchema, idSchema } from '../fields.ts';
 import {
   inviteStaff,
   listMembers,
@@ -24,7 +24,7 @@ import { planSchema } from './subscriptions.ts';
 
 const memberSchema = z
   .object({
-    userId: z.uuid(),
+    userId: idSchema,
     handle: z.string(),
     displayName: z.string(),
     role: z.enum(['owner', 'staff']),
@@ -33,7 +33,7 @@ const memberSchema = z
   .meta({ id: 'SellerMember' });
 
 const inviteSchema = z
-  .object({ id: z.uuid(), email: z.string(), expiresAt: z.date() })
+  .object({ id: idSchema, email: z.string(), expiresAt: z.date() })
   .meta({ id: 'StaffInvite' });
 
 const payoutsSchema = z
@@ -161,7 +161,7 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
         summary: 'Remove someone from the staff',
         description: 'They lose access with their next request.',
         tags,
-        params: z.object({ userId: z.uuid() }),
+        params: z.object({ userId: idSchema }),
         response: { 204: z.null(), 404: errorBodySchema },
       },
     },
@@ -215,7 +215,7 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
       schema: {
         summary: 'Take back a pending invite',
         tags,
-        params: z.object({ inviteId: z.uuid() }),
+        params: z.object({ inviteId: idSchema }),
         response: { 204: z.null(), 404: errorBodySchema },
       },
     },

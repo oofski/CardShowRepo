@@ -13444,7 +13444,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Send a CSV file, or cells that were copied from a spreadsheet. The header names the columns, in any order: Card ID, Sealed Product ID, Sport, Brand, Year, Set, Insert, Card Number, Player, Variation, Parallel, Maker Code, Autograph, Rookie, Flags, Serial, Print Run, Grader, Grade, Cert Number, Condition, UPC, Product, Box Type, Price, Cost, Quantity, Ships. Names that other programs use work too. All rows are imported or none. Everything is private at first. 400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file). 400 invalid_rows: nothing was imported. Show details, where the path has the row and the column and known has what we have instead, and let the person correct the file. 403 owner_only: the list says what the items have cost, and only the owner can do that. Leave out the column cost. 409 already_imported: ask whether they want all of it twice, and then send it again with repeat=true. The person needs verificationLevel 1 or more.",
+        "description": "Send a CSV file, or cells that were copied from a spreadsheet. The header names the columns, in any order: Card ID, Sealed Product ID, Sport, Brand, Year, Set, Insert, Card Number, Player, Variation, Parallel, Maker Code, Autograph, Rookie, Flags, Serial, Print Run, Grader, Grade, Cert Number, Condition, UPC, Product, Box Type, Price, Cost, Quantity, Ships. Names that other programs use work too. All rows are imported or none. Everything is private at first. 400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file. too_many_rows, more than 5000: import it in parts. too_many_columns, more than 300: delete the columns without a name). 400 invalid_rows: nothing was imported. Show details, where the path has the row and the column and known has what we have instead, and let the person correct the file. 403 owner_only: the list says what the items have cost, and only the owner can do that. Leave out the column cost. 409 already_imported: ask whether they want all of it twice, and then send it again with repeat=true. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13698,7 +13698,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "Only a list that we have the right to use. The columns are those of an item. 400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file). 400 invalid_rows: nothing was imported. Show details, where the path has the row and the column and known has what we have instead, and let the person correct the file.",
+        "description": "Only a list that we have the right to use. The columns are those of an item. 400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file. too_many_rows, more than 5000: import it in parts. too_many_columns, more than 300: delete the columns without a name). 400 invalid_rows: nothing was imported. Show details, where the path has the row and the column and known has what we have instead, and let the person correct the file.",
         "requestBody": {
           "required": true,
           "content": {

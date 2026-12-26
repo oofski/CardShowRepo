@@ -6,8 +6,11 @@ import { headerKey, looksLikeDate, readCents, readSpreadsheet } from '../src/spr
 const NAMES = new Map(
   ['Player', 'Year', 'Price', 'Card #', 'Grade'].map((name) => [headerKey(name), name]),
 );
-const read = (file: string | Buffer, maxRows = 100) =>
-  readSpreadsheet(typeof file === 'string' ? Buffer.from(file) : file, NAMES, maxRows);
+const read = (file: string | Buffer, maxRows = 100, maxColumns = 300) =>
+  readSpreadsheet(typeof file === 'string' ? Buffer.from(file) : file, NAMES, {
+    maxRows,
+    maxColumns,
+  });
 const cellsOf = (file: string | Buffer) => read(file).rows.map((row) => row.cells);
 function problemOf(file: string | Buffer, maxRows?: number): unknown {
   try {
@@ -85,7 +88,9 @@ describe('reading a file', () => {
     for (const header of ['Price (€)', 'Price £']) {
       const names = new Map([[headerKey(header), 'Price']]);
       const file = Buffer.from(`${header}\n100`);
-      expect(() => readSpreadsheet(file, names, 10)).toThrow(HttpError);
+      expect(() => readSpreadsheet(file, names, { maxRows: 10, maxColumns: 10 })).toThrow(
+        HttpError,
+      );
     }
     expect(read('Player,Price ($)\nMike Trout,5').ignoredColumns).toEqual([]);
   });
@@ -98,6 +103,36 @@ describe('reading a file', () => {
   it('takes away what programs put around a text', () => {
     const file = ['Player,Card #', '\u00a0Mike Trout\u200b ,"=""001""' + '"'].join('\n');
     expect(cellsOf(file)).toEqual([{ Player: 'Mike Trout', 'Card #': '001' }]);
+  });
+
+  it('reads a table with 300 columns and no wider one', () => {
+    const table = (width: number) =>
+      `Player${',x'.repeat(width - 2)},Year\nMike Trout${','.repeat(width - 1)}2011`;
+    expect(cellsOf(table(300))).toEqual([{ Player: 'Mike Trout', Year: '2011' }]);
+    const tooWide = [{ path: '/file', issue: 'too_many_columns' }];
+    expect(problemOf(table(301))).toEqual(tooWide);
+    expect(problemOf(table(301).replaceAll(',', ';'))).toEqual(tooWide);
+    // A wide line above it is only a title.
+    expect(cellsOf(`My cards${','.repeat(301)}\nPlayer\nMike Trout`)).toEqual([
+      { Player: 'Mike Trout' },
+    ]);
+  });
+
+  it('leaves out empty lines, and stops when there are far more of them than cards may be', () => {
+    expect(cellsOf(`Player\nMike Trout${'\n'.repeat(398)}`)).toEqual([{ Player: 'Mike Trout' }]);
+    const tooLong = [{ path: '/file', issue: 'too_many_rows' }];
+    expect(problemOf(`Player\nMike Trout${'\n'.repeat(399)}`)).toEqual(tooLong);
+    expect(problemOf(`Player\n"Mike Trout"${'\n'.repeat(399)}`)).toEqual(tooLong);
+  });
+
+  it('refuses 400,000 columns and two million lines at once, before it looks at the rows', () => {
+    const start = performance.now();
+    const wide = `Player,Year${','.repeat(400_000)}\n${'x\n'.repeat(5_000)}`;
+    expect(problemOf(wide, 5_000)).toEqual([{ path: '/file', issue: 'too_many_columns' }]);
+    expect(performance.now() - start).toBeLessThan(500);
+    const long = `Player\n${'\n'.repeat(2_000_000)}`;
+    expect(problemOf(long, 5_000)).toEqual([{ path: '/file', issue: 'too_many_rows' }]);
+    expect(performance.now() - start).toBeLessThan(1_000);
   });
 
   it('is quick with a file that is made to be slow', () => {

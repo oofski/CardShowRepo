@@ -7,19 +7,19 @@ import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
-import { textSchema } from '../fields.ts';
+import { idSchema, textSchema } from '../fields.ts';
 import { answerNotice, listNotices, loadNotice } from '../notices.ts';
 
 export const noticeSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     kind: z
       .enum(NOTICE_KINDS)
       .describe('What we have done. warning: nothing yet. suspended: the account is locked'),
     reason: z.enum(REPORT_REASONS),
     note: z.string().describe('From us, as plain text'),
     item: z
-      .object({ id: z.uuid(), title: z.string() })
+      .object({ id: idSchema, title: z.string() })
       .nullable()
       .describe('Only with item_removed. null also when the seller has deleted it since'),
     rating: z
@@ -96,7 +96,7 @@ export const noticeRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           'outcome. The same text again changes nothing. A 409 is already_answered, or notice_over: we have ' +
           'taken it back. Load the notices again after either.',
         tags,
-        params: z.object({ noticeId: z.uuid().toLowerCase() }),
+        params: z.object({ noticeId: idSchema }),
         body: z.strictObject({ text: textSchema(businessConfig.moderation.answerLength) }),
         response: { 200: noticeSchema, 404: errorBodySchema, 409: errorBodySchema },
       },

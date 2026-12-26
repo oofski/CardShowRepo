@@ -8,13 +8,12 @@ import { z } from 'zod';
 import { membershipOf } from '../access.ts';
 import { findBoxByUpc } from '../catalog.ts';
 import { errorBodySchema, HttpError } from '../errors.ts';
-import { sealedProductSchema } from '../fields.ts';
+import { idSchema, sealedProductSchema } from '../fields.ts';
 import { certCheckSchema } from './items.ts';
 
 const tags = ['Scan'];
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
-const sellerId = z
-  .uuid()
+const sellerId = idSchema
   .optional()
   .describe('Required for someone who belongs to several sellers');
 const code = z.string().trim().min(1).max(300);
@@ -60,7 +59,7 @@ export const scanRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
             check: certCheckSchema,
             record: recordSchema.nullable(),
             page: z.url().describe('Where a person can look it up at the grader'),
-            itemIds: z.array(z.uuid()).describe('Items of this seller that have it already'),
+            itemIds: z.array(idSchema).describe('Items of this seller that have it already'),
           }),
           404: errorBodySchema,
         },

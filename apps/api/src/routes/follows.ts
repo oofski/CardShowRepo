@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
-import { handleSchema, publicSellerSchema, showSchema } from '../fields.ts';
+import { handleSchema, idSchema, publicSellerSchema, showSchema } from '../fields.ts';
 import {
   addFollow,
   FOLLOWED,
@@ -19,10 +19,10 @@ import type { PhotoRouteOptions } from './photos.ts';
 
 const followSchema = z
   .object({
-    id: z.uuid(),
-    itemId: z.uuid().nullable(),
+    id: idSchema,
+    itemId: idSchema.nullable(),
     sellerHandle: z.string().nullable(),
-    showId: z.uuid().nullable(),
+    showId: idSchema.nullable(),
   })
   .meta({ id: 'Follow' });
 
@@ -59,7 +59,7 @@ export const followRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>
           200: z.object({
             follows: z.array(
               z.object({
-                id: z.uuid(),
+                id: idSchema,
                 since: z.date(),
                 itemTitle: z.string().nullable().describe('What the item was when you followed it'),
                 listing: listingSchema
@@ -110,9 +110,9 @@ export const followRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>
         tags,
         body: z
           .strictObject({
-            itemId: z.uuid().optional(),
+            itemId: idSchema.optional(),
             sellerHandle: handleSchema.optional(),
-            showId: z.uuid().optional(),
+            showId: idSchema.optional(),
           })
           .refine((body) => Object.values(body).filter((one) => one !== undefined).length === 1),
         response: {
@@ -140,7 +140,7 @@ export const followRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>
       schema: {
         summary: 'Stop following',
         tags,
-        params: z.object({ followId: z.uuid() }),
+        params: z.object({ followId: idSchema }),
         response: { 204: z.null(), 404: errorBodySchema },
       },
     },

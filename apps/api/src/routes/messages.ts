@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import { accountOf, membershipOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
-import { publicSellerSchema, textSchema } from '../fields.ts';
+import { idSchema, publicSellerSchema, textSchema } from '../fields.ts';
 import {
   listMessages,
   listThreads,
@@ -20,7 +20,7 @@ import {
 
 const messageSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     number: z.int().describe('1, 2, 3 in each conversation'),
     from: z.enum(DEAL_SIDES),
     writtenBy: publicSellerSchema
@@ -37,9 +37,8 @@ const messageSchema = z
 
 const threadSchema = z
   .object({
-    id: z.uuid(),
-    itemId: z
-      .uuid()
+    id: idSchema,
+    itemId: idSchema
       .nullable()
       .describe('null for the buyer when the item is not public any more, or canWrite is false'),
     about: z.string().describe('What the item was when the conversation began'),
@@ -55,8 +54,7 @@ const threadSchema = z
 
 const draft = {
   body: textSchema(businessConfig.messages.maxLength).describe('Plain text, on several lines'),
-  clientId: z
-    .uuid()
+  clientId: idSchema
     .optional()
     .describe('An id of your own. The same one again adds nothing, and answers 200'),
 };
@@ -64,7 +62,7 @@ export const MAX_NUMBER = 2_147_483_647; // what the database can compare
 const number = z.coerce.number().int().min(0).max(MAX_NUMBER).optional();
 const limitOf = (usual: number) => z.coerce.number().int().min(1).max(100).default(usual);
 
-const threadParams = z.object({ threadId: z.uuid() });
+const threadParams = z.object({ threadId: idSchema });
 const tags = ['Messages'];
 const account = { access: { who: 'account' } } as const;
 const verified = { access: { who: 'account', minLevel: 1 } } as const;
@@ -92,7 +90,7 @@ export const messageRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, 
           'not sent, look for it in the list of conversations, and not by itemId: for a buyer that finds ' +
           'only public items.',
         tags,
-        body: z.strictObject({ itemId: z.uuid(), ...draft }),
+        body: z.strictObject({ itemId: idSchema, ...draft }),
         response: {
           200: z.object({ thread: threadSchema, message: messageSchema }),
           201: z.object({ thread: threadSchema, message: messageSchema }),
@@ -124,11 +122,10 @@ export const messageRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, 
         tags,
         querystring: z.strictObject({
           side: z.enum(['buying', 'selling']).describe('As a buyer, or for a seller'),
-          sellerId: z
-            .uuid()
+          sellerId: idSchema
             .optional()
             .describe('Only for selling. Required for someone who belongs to several sellers'),
-          itemId: z.uuid().optional(),
+          itemId: idSchema.optional(),
           after: z.string().regex(THREAD_CURSOR).optional(),
           limit: limitOf(30),
         }),

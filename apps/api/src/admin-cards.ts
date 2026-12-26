@@ -42,7 +42,7 @@ import {
 } from './catalog.ts';
 import { closeMistakenOffers, describeItems } from './deals.ts';
 import { badField, HttpError, type Problem } from './errors.ts';
-import { cardSchema, publicSellerSchema } from './fields.ts';
+import { cardSchema, idSchema, publicSellerSchema } from './fields.ts';
 import { identityOf, leaveWants, moveWants } from './moving-wants.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 import { refuse } from './products.ts';
@@ -73,7 +73,7 @@ export const adminCardSchema = z
       .array(cardSchema)
       .describe('Of the same sport and year with the same number, or the same player without one'),
     joined: z
-      .array(z.object({ id: z.uuid(), at: z.date() }))
+      .array(z.object({ id: idSchema, at: z.date() }))
       .describe(
         'Cards that were joined to this one. Their ids still find it. So do their names for a new item or want, ' +
           'until an admin says that there is a card with the old name too, but never in a search',

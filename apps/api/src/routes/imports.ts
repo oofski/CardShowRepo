@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import { accountOf, membershipOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
-import { lineSchema } from '../fields.ts';
+import { idSchema, lineSchema } from '../fields.ts';
 import { COLUMNS, WARNINGS } from '../import-rows.ts';
 import { importCards, importItems } from '../imports.ts';
 
@@ -34,8 +34,11 @@ const columnList = Object.values(COLUMNS)
   .map(([name]) => name)
   .join(', ');
 
+const { importRows, importColumns } = businessConfig.inventory;
 const FILE_REFUSALS =
-  '400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file). 400 invalid_rows: ' +
+  '400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file. too_many_rows, ' +
+  `more than ${importRows}: import it in parts. too_many_columns, more than ${importColumns}: delete the columns ` +
+  'without a name). 400 invalid_rows: ' +
   'nothing was imported. Show details, where the path has the row and the column and known has what we have ' +
   'instead, and let the person correct the file.';
 
@@ -65,7 +68,7 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
         tags: ['Inventory'],
         consumes: ['text/csv'],
         querystring: z.strictObject({
-          sellerId: z.uuid().optional(),
+          sellerId: idSchema.optional(),
           sport,
           dryRun,
           repeat: z.stringbool().default(false).describe('Import a file that was imported before'),
@@ -118,7 +121,7 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
                 'Cards that came from a list before, with a new value for autograph or rookie',
               ),
             conflicts: z
-              .array(z.object({ row: z.int(), cardId: z.uuid() }))
+              .array(z.object({ row: z.int(), cardId: idSchema }))
               .describe(
                 'Cards that the catalog had with another player. They stay next to those of the list',
               ),

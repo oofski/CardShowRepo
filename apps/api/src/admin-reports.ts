@@ -34,7 +34,7 @@ import { conflict } from './aftercare.ts';
 import type { ViewDependencies } from './deal-views.ts';
 import { describeItems } from './deals.ts';
 import { badField, HttpError } from './errors.ts';
-import { publicSellerSchema } from './fields.ts';
+import { idSchema, publicSellerSchema } from './fields.ts';
 import {
   adminPerson,
   adminPersonSchema,
@@ -57,7 +57,7 @@ const reasonSchema = z.enum([...REPORT_REASONS, ...FOUND_REASONS]);
 /** One reported thing in the list, however many people have reported it. */
 export const reportCaseSchema = z
   .object({
-    reportId: z.uuid().describe('The first open report. It opens the case'),
+    reportId: idSchema.describe('The first open report. It opens the case'),
     subject: z.enum(REPORT_SUBJECTS),
     reasons: z.array(reasonSchema).describe('Empty when isYours'),
     people: z.int().describe('How many have an open report about it'),
@@ -166,7 +166,7 @@ export const caseSchema = z
     reports: z
       .array(
         z.object({
-          id: z.uuid(),
+          id: idSchema,
           reason: reasonSchema,
           note: z.string().nullable(),
           listing: z

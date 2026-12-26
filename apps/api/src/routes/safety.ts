@@ -9,14 +9,14 @@ import { accountOf } from '../access.ts';
 import { listBlocks, removeBlock } from '../blocks.ts';
 import { blockPerson } from '../contacts.ts';
 import { errorBodySchema } from '../errors.ts';
-import { handleSchema, publicSellerSchema, textSchema } from '../fields.ts';
+import { handleSchema, idSchema, publicSellerSchema, textSchema } from '../fields.ts';
 import { loadThread } from '../messages.ts';
 import { addReport, subjectOf } from '../reports.ts';
 
 const blockSchema = z
-  .object({ id: z.uuid(), person: publicSellerSchema, createdAt: z.date() })
+  .object({ id: idSchema, person: publicSellerSchema, createdAt: z.date() })
   .meta({ id: 'Block' });
-const reportSchema = z.object({ id: z.uuid(), createdAt: z.date() }).meta({ id: 'Report' });
+const reportSchema = z.object({ id: idSchema, createdAt: z.date() }).meta({ id: 'Report' });
 
 const account = { access: { who: 'account' } } as const;
 
@@ -39,7 +39,7 @@ export const safetyRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           'write or make offers to the other, and their open offers are closed. A hold stays. The other ' +
           'one is not told. When staff block a buyer, the block belongs to the owner.',
         tags: ['Blocks'],
-        body: z.strictObject({ threadId: z.uuid() }),
+        body: z.strictObject({ threadId: idSchema }),
         response: {
           200: blockSchema.describe('There was one already'),
           201: blockSchema,
@@ -86,7 +86,7 @@ export const safetyRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           'Only whoever it belongs to. The offers that it closed stay closed, and a block from the other ' +
           'side stays too.',
         tags: ['Blocks'],
-        params: z.object({ blockId: z.uuid() }),
+        params: z.object({ blockId: idSchema }),
         response: { 204: z.null(), 404: errorBodySchema },
       },
     },
@@ -112,10 +112,10 @@ export const safetyRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
         tags: ['Reports'],
         body: z
           .strictObject({
-            itemId: z.uuid().toLowerCase().optional(),
-            messageId: z.uuid().toLowerCase().optional(),
+            itemId: idSchema.optional(),
+            messageId: idSchema.optional(),
             handle: handleSchema.optional(),
-            ratingId: z.uuid().toLowerCase().optional(),
+            ratingId: idSchema.optional(),
             reason: z.enum(REPORT_REASONS),
             note: textSchema(businessConfig.messages.reportNoteLength)
               .optional()

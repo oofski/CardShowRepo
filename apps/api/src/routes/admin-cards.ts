@@ -14,11 +14,11 @@ import {
   loadAdminCard,
 } from '../admin-cards.ts';
 import { errorBodySchema } from '../errors.ts';
-import { cardInputSchema } from '../fields.ts';
+import { cardInputSchema, idSchema } from '../fields.ts';
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
-const params = z.object({ cardId: z.uuid().toLowerCase() });
+const params = z.object({ cardId: idSchema });
 const OLD_NAME =
   'Ask "Is there also a card with the old name?" true: there is one, such as the base card of a parallel, or the ' +
   'same card of another year. false: there is none, the name was a mistake. When nobody is sure, true is the ' +
@@ -133,7 +133,7 @@ export const adminCardRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSende
         tags,
         params,
         body: z.strictObject({
-          intoCardId: z.uuid().toLowerCase(),
+          intoCardId: idSchema,
           oldNameExists: z
             .boolean()
             .describe(

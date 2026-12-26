@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { type Actor, conflict, type Deal, type Locked, saleOver } from './aftercare.ts';
 import { HttpError } from './errors.ts';
+import { idSchema } from './fields.ts';
 import { makeLinks } from './photos.ts';
 
 type Evidence = typeof disputeEvidence.$inferSelect;
@@ -14,7 +15,7 @@ type Evidence = typeof disputeEvidence.$inferSelect;
 /** A photo for a dispute. Only for the two sides and admins. */
 export const evidenceSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     from: z.enum(DEAL_SIDES),
     status: z
       .enum(PHOTO_STATES)

@@ -21,16 +21,16 @@ import {
   loadEvidence,
   viewEvidence,
 } from '../evidence.ts';
-import { textSchema } from '../fields.ts';
+import { idSchema, textSchema } from '../fields.ts';
 import { findDispute, findSide, loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
 const tags = ['Disputes'];
 // Without a level: whoever is in a deal must be able to defend themselves.
 const party = { access: { who: 'account' } } as const;
-const ofSale = z.object({ saleId: z.uuid() });
-const ofPhoto = z.object({ saleId: z.uuid(), evidenceId: z.uuid() });
-const ofDispute = z.object({ disputeId: z.uuid() });
+const ofSale = z.object({ saleId: idSchema });
+const ofPhoto = z.object({ saleId: idSchema, evidenceId: idSchema });
+const ofDispute = z.object({ disputeId: idSchema });
 const note = textSchema(businessConfig.disputes.noteLength);
 
 export const disputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (

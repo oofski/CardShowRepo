@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { accountOf } from '../access.ts';
 import { lockDeal } from '../aftercare.ts';
 import { errorBodySchema } from '../errors.ts';
-import { handleSchema, textSchema } from '../fields.ts';
+import { handleSchema, idSchema, textSchema } from '../fields.ts';
 import { addRating, listRatings } from '../ratings.ts';
 import { findSide, loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
@@ -35,7 +35,7 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           '200. A 409 is one of not_online, not_completed, too_late and already_rated (perhaps by someone ' +
           'else who works for the seller). Do not offer it again after any of them, except not_completed.',
         tags,
-        params: z.object({ saleId: z.uuid() }),
+        params: z.object({ saleId: idSchema }),
         body: z.strictObject({
           stars: z.int().min(1).max(5),
           comment: textSchema(businessConfig.ratings.commentLength)
@@ -80,7 +80,7 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         tags,
         params: z.object({ handle: handleSchema }),
         querystring: z.strictObject({
-          after: z.uuid().optional(),
+          after: idSchema.optional(),
           limit: z.coerce.number().int().min(1).max(100).default(30),
         }),
         response: {
@@ -89,7 +89,7 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
             count: z.int(),
             ratings: z.array(
               z.object({
-                id: z.uuid().describe('Only to report it. It says nothing about the sale'),
+                id: idSchema.describe('Only to report it. It says nothing about the sale'),
                 stars: z.int(),
                 comment: z.string().nullable(),
                 month: z.string().describe('2026-12'),

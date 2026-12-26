@@ -27,7 +27,7 @@ import { z } from 'zod';
 import { describeBox, describeCard } from './catalog.ts';
 import type { ViewDependencies } from './deal-views.ts';
 import { describeItems, loadTitle } from './deals.ts';
-import { cardSchema, centsSchema, sealedProductSchema } from './fields.ts';
+import { cardSchema, centsSchema, idSchema, sealedProductSchema } from './fields.ts';
 import { type ItemView, ITEM_FLAGS, loadItem, noSuchItem, withPhotos } from './items.ts';
 import { adminPerson, adminPersonSchema, findListedItem, noSuchRating } from './moderation.ts';
 import { isRemovalNotice } from './notices.ts';
@@ -37,7 +37,7 @@ type Reader = Pick<Database, 'select' | '$count'>;
 
 const sameCertSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     title: z.string().nullable(),
     seller: adminPersonSchema,
     firstListedAt: z.date().nullable(),
@@ -49,9 +49,9 @@ export const sameCertsSchema = z
 
 const removalSchema = z
   .object({
-    noticeId: z
-      .uuid()
-      .describe('Withdraw it to put this back: POST /admin/notices/{noticeId}/decision'),
+    noticeId: idSchema.describe(
+      'Withdraw it to put this back: POST /admin/notices/{noticeId}/decision',
+    ),
     reason: z.enum(REPORT_REASONS),
     note: z.string(),
     at: z.date(),
@@ -62,7 +62,7 @@ const removalSchema = z
 /** What everyone sees or saw of an item, and what an admin needs to decide. Never what it cost. */
 export const adminItemSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     title: z.string().nullable(),
     owner: adminPersonSchema.describe('The owner of the seller account'),
     card: cardSchema.nullable(),
@@ -87,7 +87,7 @@ export const adminItemSchema = z
     flags: z.array(z.enum(ITEM_FLAGS).exclude(['duplicate_cert'])),
     photos: z.array(
       z.object({
-        id: z.uuid(),
+        id: idSchema,
         kind: z.enum(PHOTO_KINDS),
         large: z.string(),
         thumbnail: z.string(),
@@ -95,7 +95,7 @@ export const adminItemSchema = z
       }),
     ),
     sameCert: sameCertsSchema,
-    saleId: z.uuid().nullable().describe('Its last sale, to find it in the database'),
+    saleId: idSchema.nullable().describe('Its last sale, to find it in the database'),
     earlierReports: z.int().describe('How many people have reported it so far, open ones too'),
   })
   .meta({ id: 'AdminItem' });
@@ -246,7 +246,7 @@ async function findSameCerts(
 
 export const adminRatingSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     from: z.enum(DEAL_SIDES).describe('Which side of the sale wrote it'),
     about: adminPersonSchema,
     stars: z.int(),

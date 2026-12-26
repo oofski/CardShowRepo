@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { accountOf, membershipOf } from '../access.ts';
 import { loadOffers, offerSchema } from '../deal-views.ts';
 import { errorBodySchema } from '../errors.ts';
-import { centsSchema, paymentMethodIdSchema } from '../fields.ts';
+import { centsSchema, idSchema, paymentMethodIdSchema } from '../fields.ts';
 import {
   acceptOffer,
   cancelHold,
@@ -22,10 +22,8 @@ import {
 } from '../offers.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
-const id = z.uuid().toLowerCase();
 const terms = {
-  clientId: z
-    .uuid()
+  clientId: idSchema
     .optional()
     .describe('An id that the app makes. The same one again changes nothing and answers 200'),
   amountCents: centsSchema.min(1).describe('For the item, without shipping'),
@@ -44,7 +42,7 @@ const ownCard = paymentMethodIdSchema
   .describe(
     'Only for the buyer, online: the saved card to pay with. Without it, the one of your last offer',
   );
-const offerParams = z.object({ offerId: id });
+const offerParams = z.object({ offerId: idSchema });
 const refusals = { 404: errorBodySchema, 409: errorBodySchema };
 const tags = ['Offers'];
 const account = { access: { who: 'account' } } as const;
@@ -91,7 +89,7 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, ' +
           'offer_open and too_many_offers.',
         tags,
-        params: z.object({ itemId: id }),
+        params: z.object({ itemId: idSchema }),
         body: z.strictObject({
           ...terms,
           channel: z.enum(OFFER_CHANNELS),
@@ -234,7 +232,7 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'closed. For an online offer it is the same as POST /sales/{id}/cancel, with the same 409. Sending it ' +
           'again changes nothing. A 409 is hold_over, or online too_late or sale_over: load it again.',
         tags,
-        params: z.object({ reservationId: id }),
+        params: z.object({ reservationId: idSchema }),
         response: { 200: offerSchema, ...refusals },
       },
     },
@@ -264,7 +262,9 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
               .enum(['pending', 'closed'])
               .describe('pending: open, or accepted and still on hold or not paid yet'),
             as: z.enum(DEAL_SIDES).optional().describe('Only what you buy, or only what you sell'),
-            sellerId: id.optional().describe('Only the offers to this seller. You work for it'),
+            sellerId: idSchema
+              .optional()
+              .describe('Only the offers to this seller. You work for it'),
             after: z.string().max(100).optional(),
             limit: z.coerce.number().int().min(1).max(100).default(30),
           })

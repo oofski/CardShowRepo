@@ -11,6 +11,7 @@ type FileProblem =
   | 'other_currency'
   | 'wrong_quote'
   | 'too_many_cells'
+  | 'too_many_columns'
   | 'too_many_rows';
 
 /** row is the number that a spreadsheet program shows. */
@@ -92,6 +93,8 @@ function letterOf(index: number): string {
 const SEPARATORS = [',', ';', '\t', '|'];
 /** Some exports start with a title. */
 const HEADER_SEARCH_ROWS = 10;
+/** For each row that we take, this many lines may be there. The others are empty. */
+const LINES_PER_ROW = 4;
 
 /**
  * Reads a CSV file, or cells that were copied from a spreadsheet. The names say which headers mean which
@@ -100,7 +103,7 @@ const HEADER_SEARCH_ROWS = 10;
 export function readSpreadsheet<Column extends string>(
   file: Uint8Array,
   names: ReadonlyMap<string, Column>,
-  maxRows: number,
+  { maxRows, maxColumns }: { maxRows: number; maxColumns: number },
 ): Spreadsheet<Column> {
   const { text: raw, encoding } = decode(file);
   // The parser expects one kind of line break in a file. Excel hides a first line such as "sep=;".
@@ -109,6 +112,7 @@ export function readSpreadsheet<Column extends string>(
 
   // The header is the first row with the most names that we know.
   let best = { score: 0, separator: ',', index: 0 };
+  let isTooWide = false;
   for (const separator of SEPARATORS) {
     const start = Papa.parse<string[]>(text, {
       delimiter: separator,
@@ -116,16 +120,27 @@ export function readSpreadsheet<Column extends string>(
       preview: HEADER_SEARCH_ROWS,
     });
     for (const [index, cells] of start.data.entries()) {
+      if (cells.length > maxColumns) {
+        // Every row below looks at each column of the header, so half a million of them would take minutes.
+        isTooWide = true;
+        continue;
+      }
       const score = cells.filter((cell) => names.has(headerKey(cell))).length;
       if (score > best.score) best = { score, separator, index };
     }
   }
-  if (best.score === 0) throw wrongFile('no_header');
+  if (best.score === 0) throw wrongFile(isTooWide ? 'too_many_columns' : 'no_header');
 
-  const { data, errors } = Papa.parse<string[]>(text, { delimiter: best.separator, newline: '\n' });
+  const maxLines = LINES_PER_ROW * maxRows;
+  const { data, errors } = Papa.parse<string[]>(text, {
+    delimiter: best.separator,
+    newline: '\n',
+    preview: maxLines + 1,
+  });
   // After a wrong quotation mark the rest of the file sits in one cell.
   const quote = errors.find((error) => error.type === 'Quotes');
   if (quote !== undefined) throw wrongFile('wrong_quote', (quote.row ?? 0) + 1);
+  if (data.length > maxLines) throw wrongFile('too_many_rows');
 
   const header = data[best.index] ?? [];
   const columns = new Map<Column, number>();

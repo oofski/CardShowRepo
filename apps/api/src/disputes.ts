@@ -37,6 +37,7 @@ import {
   tellOfDispute,
 } from './aftercare.ts';
 import type { HttpError } from './errors.ts';
+import { idSchema } from './fields.ts';
 
 const { windows } = businessConfig;
 
@@ -50,7 +51,7 @@ export const isReturnable = ({ reason, returnToId }: Dispute): boolean =>
 /** What both sides see of it. */
 export const disputeSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     reason: z
       .enum(DISPUTE_REASONS)
       .describe('check: we look at this sale ourselves. Say no more than that to both sides'),

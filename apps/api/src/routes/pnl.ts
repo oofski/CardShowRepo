@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 import { accountOf, membershipOf, ownSellerIdOf } from '../access.ts';
 import { errorBodySchema, HttpError } from '../errors.ts';
-import { centsSchema, lineSchema } from '../fields.ts';
+import { centsSchema, idSchema, lineSchema } from '../fields.ts';
 import {
   addExpense,
   deleteExpense,
@@ -46,7 +46,7 @@ const reportSchema = z.object({
 
 const expenseSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     show: saleShowSchema,
     spentOn: z.iso.date(),
     amountCents: centsSchema,
@@ -57,7 +57,7 @@ const expenseSchema = z
 
 /** Postgres knows fewer years than JavaScript, and nobody needs another century. */
 const day = z.iso.date().regex(/^20/);
-const showId = z.uuid().optional();
+const showId = idSchema.optional();
 const period = {
   from: day.optional().describe('The first day: 2026-03-07'),
   to: day.optional().describe('The last day, included'),
@@ -146,7 +146,7 @@ export const pnlRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { po
             shows: z.array(
               reportSchema.extend({
                 show: z.object({
-                  id: z.uuid(),
+                  id: idSchema,
                   name: z.string(),
                   startsAt: z.date(),
                   endsAt: z.date(),
@@ -181,7 +181,7 @@ export const pnlRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { po
           200: z.object({
             sales: z.array(
               z.object({
-                id: z.uuid(),
+                id: idSchema,
                 item: soldItemSchema,
                 channel: z.enum(OFFER_CHANNELS),
                 priceCents: centsSchema,
@@ -230,9 +230,8 @@ export const pnlRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { po
           'one again adds nothing and answers 200, unless the expense was deleted since. A 409 is no_such_show.',
         tags,
         body: z.strictObject({
-          clientId: z.uuid().optional(),
-          showId: z
-            .uuid()
+          clientId: idSchema.optional(),
+          showId: idSchema
             .nullable()
             .describe('What it was for, also when that show is over or cancelled. null = no show'),
           spentOn: day.describe('2026-03-07'),
@@ -259,7 +258,7 @@ export const pnlRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { po
       schema: {
         summary: 'Delete an expense',
         tags,
-        params: z.object({ expenseId: z.uuid() }),
+        params: z.object({ expenseId: idSchema }),
         response: { 204: z.null(), 404: errorBodySchema },
       },
     },
