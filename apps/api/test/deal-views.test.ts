@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { items, reservations, sales, sellerMembers, threads, users } from '@app/db';
+import { blocks, items, reservations, sales, sellerMembers, threads, users } from '@app/db';
 import { photoKeys } from '@app/domain';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -152,6 +152,35 @@ describe('what a buyer sees of an item', () => {
     await api.db.update(items).set({ saleState: 'completed' }).where(eq(items.id, itemId));
     const seen = { itemId, photo: aLink };
     expect(await look(buyer, [first, last])).toMatchObject([seen, seen]);
+  });
+
+  it('is the same after a block as with a suspended seller, unless they hold it', async () => {
+    const { buyer, stranger, owner, sellerId, itemId } = await createScene();
+    const offerId = await api.addOffer(itemId, { buyerId: buyer.id, status: 'declined' });
+    const theirs = await api.addOffer(itemId, { buyerId: stranger.id, status: 'declined' });
+    const setStatus = (status: 'active' | 'suspended') =>
+      api.db.update(users).set({ status }).where(eq(users.id, owner.id));
+    await setStatus('suspended');
+    const suspended = await lookOne(buyer, offerId);
+    expect(suspended).toMatchObject({ itemId: null, photo: null });
+    await setStatus('active');
+
+    const held = await api.addItem(sellerId, { visibility: 'live' });
+    await api.holdItem(held, { buyerId: buyer.id });
+    const [hold] = await api.db.select().from(reservations).where(eq(reservations.itemId, held));
+    if (hold === undefined) throw new Error('No hold');
+    for (const people of [
+      { blockerId: owner.id, blockedId: buyer.id },
+      { blockerId: buyer.id, blockedId: owner.id },
+    ]) {
+      await api.db.insert(blocks).values(people);
+      expect(await lookOne(buyer, offerId)).toEqual(suspended);
+      expect(await lookOne(buyer, hold.offerId)).toMatchObject({ itemId: held });
+      expect(await lookOne(owner, offerId)).toMatchObject({ itemId, photo: aLink });
+      expect(await lookOne(stranger, theirs)).toMatchObject({ itemId, photo: aLink });
+      await api.db.delete(blocks).where(eq(blocks.blockerId, people.blockerId));
+      expect(await lookOne(buyer, offerId)).toMatchObject({ itemId, photo: aLink });
+    }
   });
 
   it('never comes back when a sale to them was taken back', async () => {

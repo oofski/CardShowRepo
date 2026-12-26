@@ -8,7 +8,6 @@ import {
   sales,
   sellerAccounts,
   threads,
-  users,
 } from '@app/db';
 import {
   DEAL_SIDES,
@@ -21,18 +20,15 @@ import {
 } from '@app/domain';
 import type { PhotoStorage } from '@app/providers';
 import { and, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 import type { LoadedAccount } from './accounts.ts';
+import { buyers, isClosed, owners } from './contacts.ts';
 import { centsSchema, publicSellerSchema } from './fields.ts';
 import { loadPublicPhotos } from './photos.ts';
 
 type Reader = Pick<Database, 'select'>;
 type Account = Pick<LoadedAccount, 'id' | 'memberships'>;
-
-const buyers = alias(users, 'buyer');
-const owners = alias(users, 'owner');
 
 export const personSchema = publicSellerSchema.describe('The other side: the seller, or the buyer');
 
@@ -46,7 +42,8 @@ export const offerSchema = z
       .uuid()
       .nullable()
       .describe(
-        'null for the buyer when the item is not public any more, unless they hold or bought it',
+        'null for the buyer when the item is not public any more or the two cannot write to each other, ' +
+          'unless they hold or bought it',
       ),
     title: z.string().describe('What the item was when the offer was made'),
     photo: z.string().nullable().describe('The front, small. The link works for an hour'),
@@ -101,7 +98,8 @@ export async function loadOffers(
     .select({
       offer: offers,
       status: offerStatus,
-      isListed: sql<boolean>`app.is_listed(${items.visibility}, ${items.saleState}) and ${owners.status} = 'active'`,
+      // A block hides it too, or the buyer could tell it from a seller who is suspended (D26).
+      isListed: sql<boolean>`app.is_listed(${items.visibility}, ${items.saleState}) and not ${isClosed}`,
       isBought: sql<boolean>`${sales.buyerId} is not null and ${sales.buyerId} = ${offers.buyerId}`,
       buyer: { handle: buyers.handle, displayName: buyers.displayName },
       seller: { handle: owners.handle, displayName: owners.displayName },

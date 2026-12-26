@@ -69,6 +69,43 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 - **A local database from before M3** has cards without search words, and `npm run db:migrate` refuses it. Start over as below.
 - **After a change of the rules for words** (`packages/domain/src/search-words.ts`), a migration has to write the words of all cards and boxes again.
 
+## Reports
+
+Until the admin page in M6, someone with access to the database reads them (Q45). Nothing tells them that there is a new one. Notes and messages are private: never copy them into a ticket, a chat or a log. Never tell the reported person who sent the report.
+
+- **What is open,** the oldest first. `listing` is what everyone saw of an item when it was reported. `about` is the owner of the seller account, or who wrote the message.
+
+  ```sql
+  select r.id, r.created_at, r.subject, r.reason, r.note, reporter.handle as reporter,
+    person.handle as about, m.body as message, m.thread_id, r.listing
+  from app.reports r
+  join app.users reporter on reporter.id = r.reporter_id
+  join app.users person on person.id = r.reported_user_id
+  left join app.messages m on r.subject = 'message' and m.id = r.subject_id
+  where r.closed_at is null
+  order by r.created_at;
+  ```
+
+- **The rest of the conversation,** only when the message alone is not enough to decide, and only for a reported message:
+
+  ```sql
+  select m.number, writer.handle, m.created_at, m.body
+  from app.messages m join app.users writer on writer.id = m.sender_id
+  where m.thread_id = '<thread_id>' order by m.number;
+  ```
+
+- **What can be done:** suspend the person, see "Lock someone out" below. That takes all their items out of the search, and nobody can write to them. One item or message cannot be removed yet.
+- **Close it** after the decision. The same person can then report the same thing again.
+
+  ```sql
+  with closed as (
+    update app.reports set closed_at = now(), updated_at = now()
+    where id = '<report id>' and closed_at is null returning id
+  )
+  insert into app.audit_log (action, entity, entity_id)
+  select 'report.closed', 'report', id from closed;
+  ```
+
 ## Accounts
 
 - **Make someone an admin:** they sign up first. Then a person runs this on the database. There is no other way on purpose.

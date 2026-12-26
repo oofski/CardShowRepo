@@ -31,6 +31,7 @@ import { messageRoutes } from './routes/messages.ts';
 import { offerRoutes } from './routes/offers.ts';
 import { photoRoutes } from './routes/photos.ts';
 import { pnlRoutes } from './routes/pnl.ts';
+import { safetyRoutes } from './routes/safety.ts';
 import { saleRoutes } from './routes/sales.ts';
 import { scanRoutes } from './routes/scan.ts';
 import { sellerRoutes } from './routes/seller.ts';
@@ -121,6 +122,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(saleRoutes, photos);
   await app.register(pnlRoutes, { pool });
   await app.register(messageRoutes, { pool });
+  await app.register(safetyRoutes, { pool });
   await app.register(adminRoutes, { pool });
 }
 
