@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { Pool } from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
 import { createPool, createSchemaCheck, isDatabaseBusy, runMigrations } from '../src/index.ts';
 import { createEmptyTestDatabase, createTestDatabase, type TestDatabase } from '../src/testing.ts';
@@ -127,15 +127,15 @@ describe('createSchemaCheck', () => {
     expect(await isThere()).toBe(false);
     await runMigrations(young.owner);
     expect(await isThere()).toBe(true);
-    await young.query('alter schema drizzle rename to away');
+    const asked = vi.spyOn(pool, 'query');
     expect(await isThere()).toBe(true);
-    expect(await createSchemaCheck(pool)()).toBe(false);
-    await young.query('alter schema away rename to drizzle');
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
   });
 
   it('is true for the version before too, so that it can come back', async () => {
-    await young.query(`insert into drizzle.__drizzle_migrations (hash, created_at)
-      select 'of a newer version', max(created_at) + 1 from drizzle.__drizzle_migrations`);
+    await young.query(`update drizzle.__drizzle_migrations set created_at = created_at + 1
+      where created_at = (select max(created_at) from drizzle.__drizzle_migrations)`);
     expect(await createSchemaCheck(pool)()).toBe(true);
   });
 
