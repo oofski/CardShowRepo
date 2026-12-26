@@ -71,6 +71,14 @@ const RULES: Record<string, string> = {
       or exists (select from app.items where card_id = j.id) or exists (select from app.bids where card_id = j.id)`,
   'nobody looks for a card under the name that it had before it was joined': `
     select w.id from app.want_items w join app.card_joins j on j.identity_key = w.product_key`,
+  'the name of a joined card leads to the other one exactly when no other card has that name': `
+    select l.entity_id from app.audit_log l left join app.card_joins j on j.id = l.entity_id
+      and j.identity_key = l.before ->> 'identityKey'
+    where l.action = 'card.joined' and (j.id is null) is distinct from (l.after -> 'oldNameExists')::boolean`,
+  'whoever looks for a name that another card has too still does after a join': `
+    select l.entity_id from app.audit_log l
+    where l.action = 'card.joined' and (l.after -> 'oldNameExists')::boolean
+      and not exists (select from app.want_items where product_key = l.before ->> 'identityKey')`,
   'the sellers were told of every open bid that shows': `
     select id from app.bids where status = 'open' and told_at is null and expires_at > now()
       and created_at <= date_bin('1 hour', now(), 'epoch')`,
@@ -274,7 +282,7 @@ it('keeps every rule while everyone writes at once', { timeout: 80_000 }, async 
   const byId = (id: unknown) => buyers.find((buyer) => buyer.id === id) ?? pick(buyers);
 
   for (let round = 0; round < ROUNDS; round += 1) {
-    const cards = ['A', 'B', 'C'].map((letter) => ({
+    const cards = ['A', 'B', 'C', 'D'].map((letter) => ({
       sport: 'golf',
       brand: 'Topps',
       year: '2024',
@@ -286,7 +294,7 @@ it('keeps every rule while everyone writes at once', { timeout: 80_000 }, async 
       cards.map((card) => addCopy(first, { card }, { grade: '10', priceCents: null })),
     );
     const cardIds = added.map(({ cardId }) => cardId);
-    const [joined = '', into = '', corrected = ''] = cardIds;
+    const [joined = '', into = '', corrected = '', alsoJoined = ''] = cardIds;
     const copies = await Promise.all(
       shops.flatMap((shop) =>
         cardIds.flatMap((cardId) =>
@@ -336,6 +344,8 @@ it('keeps every rule while everyone writes at once', { timeout: 80_000 }, async 
     };
     const want = (buyer: Person, cardId: string) =>
       ask(buyer, 'POST', '/wants', { cardId, copy: 'any' });
+    /** By its name, that a card can lose or get at the moment. */
+    const wantTyped = () => ask(pick(buyers), 'POST', '/wants', { card: pick(cards), copy: 'any' });
     const follow = (buyer: Person) => ask(buyer, 'POST', '/follows', { itemId: pick(itemIds) });
     await Promise.all([
       ...times(30, () => place()),
@@ -389,6 +399,7 @@ it('keeps every rule while everyone writes at once', { timeout: 80_000 }, async 
         if (block) await ask(buyer, 'DELETE', `/blocks/${String(block['id'])}`);
       }),
       ...times(3, () => () => want(pick(buyers), pick(cardIds))),
+      ...times(3, () => wantTyped),
       ...times(3, () => async () => {
         const buyer = pick(buyers);
         const isTheirs = 'select id from app.want_items where user_id = $1';
@@ -440,10 +451,14 @@ it('keeps every rule while everyone writes at once', { timeout: 80_000 }, async 
         await ask(pick(admins), 'POST', path, { reason: 'fake', note: 'The label is not real' });
         if (Math.random() < 0.5) await ask(pick(admins), 'DELETE', path, { note: 'It is real' });
       }),
-      () => ask(pick(admins), 'POST', `/admin/cards/${joined}/join`, { intoCardId: into }),
+      // One of the two old names was a mistake, and there is a card with the other one too.
+      ...mix([joined, alsoJoined]).map((cardId, index) => () => {
+        const answer = { intoCardId: into, oldNameExists: index === 0 };
+        return ask(pick(admins), 'POST', `/admin/cards/${cardId}/join`, answer);
+      }),
       () => {
-        const change = { ...cards[2], player: 'Someone Else' };
-        return ask(pick(admins), 'PATCH', `/admin/cards/${corrected}`, change);
+        const change = { player: 'Someone Else', oldNameExists: pick([true, false]) };
+        return ask(pick(admins), 'PATCH', `/admin/cards/${corrected}`, { ...cards[2], ...change });
       },
     ];
     const jobs: (() => Promise<unknown>)[] = [
@@ -462,7 +477,7 @@ it('keeps every rule while everyone writes at once', { timeout: 80_000 }, async 
     const readers: (() => Promise<unknown>)[] = [
       ...times(
         6,
-        (index) => () => ask(undefined, 'GET', `/cards/${cardIds[index % 3] ?? ''}/market`),
+        (index) => () => ask(undefined, 'GET', `/cards/${cardIds[index % 4] ?? ''}/market`),
       ),
       ...times(3, (index) => () => ask(shops[index]?.owner, 'GET', '/seller/bids')),
       ...times(3, () => () => ask(undefined, 'GET', '/feed')),

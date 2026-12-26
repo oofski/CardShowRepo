@@ -227,7 +227,7 @@ it('is that of the other card under the id of one that an admin has joined to it
   // The join ends it. Like every bid that has ended, it shows until the next full hour.
   await api.addBid({ cardId: oldId, grade: '9' });
   const admin = await api.addPerson({}, { isAdmin: true });
-  const into = { intoCardId: cardId };
+  const into = { intoCardId: cardId, oldNameExists: false };
   const joined = await api.call(admin, 'POST', `/v1/admin/cards/${oldId}/join`, into);
   expect(joined.statusCode).toBe(200);
 

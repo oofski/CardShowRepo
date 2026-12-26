@@ -14,7 +14,7 @@ import {
   withTransaction,
   writeAudit,
 } from '@app/db';
-import { type CardIdentity, isSamePlayer } from '@app/domain';
+import { type CardIdentity, cardIdentityKey, isSamePlayer } from '@app/domain';
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, type SQL, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -29,7 +29,7 @@ import {
   lockCatalog,
 } from './catalog.ts';
 import { closeMistakenOffers, describeItems } from './deals.ts';
-import { HttpError, type Problem } from './errors.ts';
+import { badField, HttpError, type Problem } from './errors.ts';
 import { cardSchema, publicSellerSchema } from './fields.ts';
 import { identityOf, moveWants } from './moving-wants.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
@@ -62,7 +62,10 @@ export const adminCardSchema = z
       .describe('Of the same sport and year with the same number, or the same player without one'),
     joined: z
       .array(z.object({ id: z.uuid(), at: z.date() }))
-      .describe('Cards that were joined to this one. Their ids and names still find it'),
+      .describe(
+        'Cards that were joined to this one. Their ids still find it. So do their names for a new item or want, ' +
+          'when the old name was a mistake, but never in a search',
+      ),
   })
   .meta({ id: 'AdminCard' });
 
@@ -193,24 +196,34 @@ const sameCard = (cardId: string) =>
     { path: '/cardId', issue: cardId },
   ]);
 
-/** Corrects a card, or says that it is right as it is. From then on it counts as checked. */
+/**
+ * Corrects a card, or says that it is right as it is. From then on it counts as checked.
+ *
+ * When it becomes another card, only the admin knows whether there is a card with the old name too, such as the base
+ * card of a parallel. When there is none the name was a mistake, and whoever looks for it means this card.
+ */
 export async function correctAdminCard(
   pool: Pool,
   jobs: JobSender,
   adminId: string,
   cardId: string,
-  input: CardInput,
+  { oldNameExists, ...input }: CardInput & { oldNameExists?: boolean | undefined },
 ): Promise<void> {
   const problems: Problem[] = [];
   const card = cleanCard(input, '', problems);
   refuse(problems);
   await withCard(pool, [cardId], async (tx, { rows: [present], itemIds }) => {
     if (present === undefined) throw noSuchCard();
+    // Not by the key that it has: a list can have taken its number, and that is still the same.
+    const isRenamed = cardIdentityKey(present) !== card.identityKey;
+    if (isRenamed && oldNameExists === undefined) throw badField('/oldNameExists', 'required');
+    const isOldNameFree = isRenamed && oldNameExists === true;
     // A list can have taken the number for another player. Then this one stands next to it (see importCards).
     const asideKey = `${card.identityKey}|${cardId}`;
     const isAside = present.identityKey === asideKey && isSamePlayer(present, card);
     const identityKey = isAside ? asideKey : card.identityKey;
     await freeKey(tx, cardId, identityKey);
+    if (isOldNameFree) await freeNames(tx, eq(cardJoins.intoCardId, cardId));
 
     const before = await describeItems(tx, itemIds);
     const source = present.source === FROM_SELLER ? FROM_ADMIN : present.source;
@@ -224,7 +237,7 @@ export async function correctAdminCard(
       entity: 'card',
       entityId: cardId,
       before: factsOf(present),
-      after: factsOf(values),
+      after: { ...factsOf(values), oldNameExists },
     });
     if (
       present.sport !== values.sport ||
@@ -232,7 +245,7 @@ export async function correctAdminCard(
     ) {
       await closeBidsFor(tx, adminId, { cardId });
     }
-    await moveWants(tx, present, values);
+    if (!isOldNameFree) await moveWants(tx, present, values);
     await closeMistakenOffers(tx, adminId, before);
     await tellWantLists(tx, jobs, eq(items.cardId, cardId));
   });
@@ -260,11 +273,16 @@ async function freeKey(tx: Transaction, cardId: string, identityKey: string): Pr
   const [join] = await tx.select().from(cardJoins).where(isJoin);
   if (join === undefined) return;
   if (join.intoCardId !== cardId) throw sameCard(join.intoCardId);
-  // The card gets the name that was joined to it. The old link still needs its row, but not the name.
+  await freeNames(tx, isJoin); // the card gets the name that was joined to it
+}
+
+/** The old links still need these rows, but whoever types one of the names gets a card of their own from then on. */
+async function freeNames(tx: Transaction, which: SQL): Promise<void> {
+  const end = sql`'|' || ${cardJoins.id}`;
   await tx
     .update(cardJoins)
-    .set({ identityKey: `${identityKey}|${join.id}` })
-    .where(isJoin);
+    .set({ identityKey: sql`${cardJoins.identityKey} || ${end}` })
+    .where(and(which, sql`${cardJoins.identityKey} not like '%' || ${end}`));
 }
 
 /** @returns whether the first card is gone already because it was joined to the other one. */
@@ -275,8 +293,8 @@ async function isJoined(db: Reader, cardId: string, intoCardId: string): Promise
 }
 
 /**
- * Joins a card to another one that is the same. All that points to it goes over, and whoever has its old link or types
- * its old name gets the other card.
+ * Joins a card to another one that is the same. Its items and bids go over, and whoever has its old link gets the other
+ * card. So does whoever looks for the old name or types it, but only when no other card has that name too.
  */
 export async function joinCards(
   pool: Pool,
@@ -284,7 +302,7 @@ export async function joinCards(
   jobs: JobSender,
   adminId: string,
   cardId: string,
-  intoCardId: string,
+  { intoCardId, oldNameExists }: { intoCardId: string; oldNameExists: boolean },
 ): Promise<void> {
   if (cardId === intoCardId) throw conflict('same_card', 'This is the same card already');
   if (await isJoined(db, cardId, intoCardId)) return;
@@ -298,17 +316,21 @@ export async function joinCards(
       .set({ cardId: intoCardId, version: sql`${items.version} + 1` })
       .where(eq(items.cardId, cardId));
     await moveBids(tx, adminId, cardId, intoCardId);
-    const hasMoved = await moveWants(tx, old, into);
+    const hasMoved = !oldNameExists && (await moveWants(tx, old, into));
     await closeMistakenOffers(tx, adminId, before);
 
     if (into.source === FROM_SELLER) {
       // Or it would be forgotten as soon as no item uses it.
       await tx.update(cards).set({ source: FROM_ADMIN }).where(eq(cards.id, intoCardId));
     }
-    await tx.update(cardJoins).set({ intoCardId }).where(eq(cardJoins.intoCardId, cardId));
+    // Cards that were joined to this one before: their names stand for its own.
+    const isEarlier = eq(cardJoins.intoCardId, cardId);
+    if (oldNameExists) await freeNames(tx, isEarlier);
+    await tx.update(cardJoins).set({ intoCardId }).where(isEarlier);
     await tx.delete(cards).where(eq(cards.id, cardId));
     const { identityKey } = old;
     await tx.insert(cardJoins).values({ id: cardId, intoCardId, identityKey, madeBy: adminId });
+    if (oldNameExists) await freeNames(tx, eq(cardJoins.id, cardId));
     const { searchWords, extraWords, createdBy } = old;
     await writeAudit(tx, {
       actorId: adminId,
@@ -317,7 +339,7 @@ export async function joinCards(
       entityId: cardId,
       // All that a person needs to undo it (docs/RUNBOOK.md).
       before: { ...factsOf(old), searchWords, extraWords, createdBy, itemIds },
-      after: { intoCardId },
+      after: { intoCardId, oldNameExists },
     });
     // Whoever looked for the old card has not heard of the items that the other one had.
     const isNews = hasMoved ? eq(items.cardId, intoCardId) : inArray(items.id, itemIds);

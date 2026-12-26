@@ -1,3 +1,5 @@
+import { setTimeout } from 'node:timers/promises';
+
 import {
   cardJoins,
   cards,
@@ -49,10 +51,11 @@ const nextCard = (): CardIdentity => ({
 });
 const post = (who: Person, path: string, body: Record<string, unknown> | string) =>
   api.call(who, 'POST', `/v1${path}`, body);
-const join = (cardId: string, intoCardId: string) =>
-  post(admin, `/admin/cards/${cardId}/join`, { intoCardId });
-const correct = (cardId: string, card: CardIdentity) =>
-  api.call(admin, 'PATCH', `/v1/admin/cards/${cardId}`, { ...card });
+/** The old name was a mistake, unless oldNameExists says that there is a card with that name too. */
+const join = (cardId: string, intoCardId: string, oldNameExists = false) =>
+  post(admin, `/admin/cards/${cardId}/join`, { intoCardId, oldNameExists });
+const correct = (cardId: string, card: CardIdentity, oldNameExists = false) =>
+  api.call(admin, 'PATCH', `/v1/admin/cards/${cardId}`, { ...card, oldNameExists });
 const addCard = (card: CardIdentity, source = 'test list') =>
   api.addCard({ ...card, source, identityKey: cardIdentityKey(card) });
 /** Two cards of the catalog that are the same, and an item with the wrong one, which a seller has typed in. */
@@ -155,6 +158,29 @@ describe('while a join is being saved', () => {
     for (const want of wants) expect(want).toMatchObject({ wants: 'right', isSaid: true });
   });
 
+  it('the old name is that of another card, and the old id is not, when there are two', async () => {
+    const pair = await addPair();
+    const { old, right, oldId, rightId } = pair;
+    const [byId, typed, seller] = await times(3, () => api.addPerson());
+    if (byId === undefined || typed === undefined || seller === undefined) throw new Error('None');
+    await api.addSeller(seller);
+    const [known, unknown, item] = await during(old, () => join(oldId, rightId, true), [
+      () => post(byId, '/wants', { cardId: oldId }),
+      () => post(typed, '/wants', { card: old }),
+      () => post(seller, '/items', { card: old, ships: false }),
+    ]);
+    expect(known?.json()).toMatchObject({ card: right, cardId: rightId });
+    expect(unknown?.json()).toMatchObject({ card: old, cardId: null });
+    const { id: itemId, card } = item?.json<{ id: string; card: { id: string } }>() ?? {};
+    expect([oldId, rightId, undefined]).not.toContain(card?.id);
+    await post(seller, '/items/bulk', { itemIds: [itemId], visibility: 'live' });
+    const again = await post(typed, '/wants', { card: old });
+    expect(again.json()).toMatchObject({ card: old, cardId: card?.id });
+    expect(await wantsBy(byId)).toEqual([{ productKey: cardIdentityKey(right), card: right }]);
+    const left = (await wantsOf(pair)).filter((want) => want.userId !== byId.id);
+    expect(left.map((want) => want.wants)).toEqual(['old', 'old']); // one was there before
+  });
+
   it('a want as typed goes along when nobody can see the card at the moment', async () => {
     const pair = await addPair('private');
     const { old, oldId, rightId } = pair;
@@ -243,6 +269,34 @@ describe('joins next to people who begin to look for the cards', () => {
     expect(api.reportError).not.toHaveBeenCalled();
   }, 60_000);
 
+  it('leave every want where it is in 50 rounds when there are two cards', async () => {
+    const people = await times(3, () => api.addPerson());
+    const [both, byId, typed] = people;
+    if (both === undefined || byId === undefined || typed === undefined) throw new Error('None');
+    const seen = new Set<string | undefined>();
+    for (let round = 0; round < 50; round += 1) {
+      const pair = await addPair();
+      const { old, oldId, rightId } = pair;
+      expect(codeOf(await post(both, '/wants', { cardId: oldId }))).toBe('201');
+      const answers = await Promise.all([
+        join(oldId, rightId, true),
+        post(both, '/wants', { cardId: rightId }),
+        setTimeout(Math.random() * 40).then(() => post(byId, '/wants', { cardId: oldId })),
+        setTimeout(Math.random() * 40).then(() => post(typed, '/wants', { card: old })),
+      ]);
+      expect([round, ...answers.map(codeOf)]).toEqual([round, '200', '201', '201', '201']);
+      const wants = await wantsOf(pair);
+      expect(wants).toHaveLength(4);
+      const of = ({ id }: Person) =>
+        wants.filter(({ userId }) => userId === id).map((want) => want.wants);
+      expect([new Set(of(both)), of(typed)]).toEqual([new Set(['old', 'right']), ['old']]);
+      // Whoever came first looks for the card as it was called then.
+      seen.add(of(byId)[0]);
+    }
+    expect(seen).toEqual(new Set(['old', 'right']));
+    expect(api.reportError).not.toHaveBeenCalled();
+  }, 60_000);
+
   it('leave none either when the other card goes to a third one just then', async () => {
     const people = await times(4, () => api.addPerson());
     for (let round = 0; round < 50; round += 1) {
@@ -305,7 +359,7 @@ interface Change {
   /** What is said after it to somebody who types the right name, and to one who types the old one. */
   codes: string[];
 }
-/** The three ways in which a card gets another name or key and is still there. */
+/** The ways in which a card gets another name or key and is still there. */
 const CHANGES: Record<string, (typed: Typed) => Change> = {
   'an admin corrects it': ({ cardId }) => {
     const right = { ...nextCard(), player: 'Eldrick Woods' };
@@ -316,6 +370,16 @@ const CHANGES: Record<string, (typed: Typed) => Change> = {
       is,
       becomes: is,
       codes: ['200', '201'], // no card has the old name
+    };
+  },
+  'an admin corrects it, and there is a card with the old name too': ({ old, cardId }) => {
+    const right = { ...old, parallel: 'Gold' };
+    return {
+      send: () => correct(cardId, right, true),
+      right,
+      is: { productKey: cardIdentityKey(right), card: right },
+      becomes: { productKey: cardIdentityKey(old), card: old },
+      codes: ['201', '201'], // whoever looked for the old one looks for both now
     };
   },
   'its seller corrects it': ({ owner, old, itemId }) => {
@@ -397,8 +461,10 @@ describe.each(Object.entries(CHANGES))('when %s', (_name, changeOf) => {
     }
     expect(await wantsBy(changing)).toEqual([becomes]);
     for (const who of [byId, fan]) {
-      const kept = (await wantsBy(who)).find(({ productKey }) => productKey === is.productKey);
-      expect([is, becomes]).toContainEqual(kept); // the second one when they were first
+      const keys = [is.productKey, becomes.productKey];
+      const kept = (await wantsBy(who)).filter(({ productKey }) => keys.includes(productKey));
+      expect(kept.length).toBeGreaterThan(0);
+      for (const want of kept) expect([is, becomes]).toContainEqual(want); // the second one when they were first
     }
     // Whoever typed the old name after the change was asked, or named a card that is not in the catalog.
     const isKnown = mistyped.json<{ cardId?: string | null }>().cardId !== null;

@@ -513,8 +513,9 @@ it('a bid for a box waits for a correction that is being saved, and is for the r
 });
 
 describe('a bid with the old id of a card that was joined to another one', () => {
-  const join = (cardId: string, intoCardId: string) =>
-    send(admin, 'POST', `/admin/cards/${cardId}/join`, { intoCardId });
+  /** Whether there is a card with the old name too makes no difference for a bid. */
+  const join = (cardId: string, intoCardId: string, oldNameExists = false) =>
+    send(admin, 'POST', `/admin/cards/${cardId}/join`, { intoCardId, oldNameExists });
   const rowOf = async (bidId: string | undefined) =>
     (
       await api.db
@@ -523,11 +524,11 @@ describe('a bid with the old id of a card that was joined to another one', () =>
         .where(eq(bids.id, bidId ?? ''))
     )[0];
 
-  it('is for the other card, and an own bid for that one is found', async () => {
+  it.each([false, true])('is for the other card, and an own bid is found: %s', async (exists) => {
     const [old, into] = [await api.addCard(), await api.addCard({ player: 'Mike Trout' })];
     const bidder = await tools.addBidder();
     const before = await place(bidder, old);
-    expect(codes([before, await join(old, into)])).toEqual(['201', '200']);
+    expect(codes([before, await join(old, into, exists)])).toEqual(['201', '200']);
     expect(await rowOf(before.id)).toMatchObject({ endedBecause: 'card_corrected', cardId: into });
     const made = await place(bidder, old);
     expect(made.code).toBe('201');
@@ -559,7 +560,7 @@ describe('a bid with the old id of a card that was joined to another one', () =>
       const soon = () => setTimeout(Math.random() * 20);
       const [placed, joined] = await Promise.all([
         soon().then(() => place(bidder, old)),
-        soon().then(() => join(old, into)),
+        soon().then(() => join(old, into, round % 2 === 0)),
       ]);
       expect(codes([placed, joined])).toEqual(['201', '200']);
       const row = await rowOf(placed.id);

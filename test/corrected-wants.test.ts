@@ -1,5 +1,5 @@
 import { items, notifications, wantItems } from '@app/db';
-import type { CardIdentity } from '@app/domain';
+import { type CardIdentity, cardIdentityKey } from '@app/domain';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -89,10 +89,11 @@ const newsOf = async (who: Person) => {
   const rows = await api.db.select().from(notifications).where(eq(notifications.userId, who.id));
   return rows.length === 0 ? null : rows.map(({ kind, count }) => `${kind} ${count}`).join();
 };
-const correct = (cardId: string, card: CardIdentity) =>
-  send(admin, 'PATCH', `/admin/cards/${cardId}`, { ...card });
-const join = (cardId: string, intoCardId: string) =>
-  send(admin, 'POST', `/admin/cards/${cardId}/join`, { intoCardId });
+/** The old name was a mistake, unless oldNameExists says that there is a card with that name too. */
+const correct = (cardId: string, card: CardIdentity, oldNameExists = false) =>
+  send(admin, 'PATCH', `/admin/cards/${cardId}`, { ...card, oldNameExists });
+const join = (cardId: string, intoCardId: string, oldNameExists = false) =>
+  send(admin, 'POST', `/admin/cards/${cardId}/join`, { intoCardId, oldNameExists });
 /** The seller corrects what they typed in. */
 const edit = async ({ owner }: Shop, itemId: string, change: Body) => {
   const [item] = await api.db.select().from(items).where(eq(items.id, itemId));
@@ -277,6 +278,173 @@ describe('two cards that an admin joins', () => {
     await join(old.cardId, right.cardId);
     expect(await newsOf(fan)).toBeNull();
     expect(await wantsOf(fan)).toMatchObject([{ card, offered: { count: 2 } }]);
+  });
+});
+
+const HOW = ['corrects', 'joins'] as const;
+
+describe.each(HOW)(
+  'a gold parallel that was typed as the base card, and that an admin %s',
+  (how) => {
+    /** People look for the base card by its name, one with a price alert, and one for what the first shop shows. */
+    async function begin() {
+      const [shop, other] = [await addShop(), await addShop()];
+      const base = newCard({ player: 'Mike Trout' });
+      const gold = { ...base, parallel: 'Gold' };
+      const goldId = how === 'joins' ? (await publish(other, gold)).cardId : undefined;
+      const [typed, alert, byId, collector] = [
+        await api.addPerson(),
+        await api.addPerson(),
+        await api.addPerson(),
+        await api.addPerson(),
+      ];
+      await want(typed, { card: base });
+      await want(alert, { card: base, maxPriceCents: 900 });
+      await want(collector, { card: gold });
+      const { itemId, cardId } = await publish(shop, base);
+      await want(byId, { cardId });
+      const fans = [typed, alert, byId];
+      const change = (oldNameExists: boolean) =>
+        goldId === undefined
+          ? correct(cardId, gold, oldNameExists)
+          : join(cardId, goldId, oldNameExists);
+      expect(await Promise.all([...fans, collector].map(newsOf))).toEqual([
+        'want_offered 1',
+        'want_offered 1',
+        null, // they know it
+        null,
+      ]);
+      return { base, gold, goldId: goldId ?? cardId, itemId, fans, collector, change };
+    }
+
+    it('leaves the lists alone when there is a base card too, and the next one is told to them', async () => {
+      const { base, gold, goldId, itemId, fans, collector, change } = await begin();
+      const before = await Promise.all(fans.map(wantsOf));
+      await change(true);
+      // As if nobody had listed the base card.
+      const nothing = { cardId: null, offered: { count: 0, lowestPriceCents: null } };
+      const now = before.map((list) => list.map((one) => ({ ...one, card: base, ...nothing })));
+      expect(await Promise.all(fans.map(wantsOf))).toEqual(now);
+      expect(await Promise.all(fans.map(matchesOf))).toEqual([[], [], []]);
+      expect(await newsOf(collector)).toBe('want_offered 1'); // the gold one
+      expect(await matchesOf(collector)).toContain(itemId);
+
+      const next = await publish(await addShop(), base);
+      expect(next.cardId).not.toBe(goldId);
+      expect(await Promise.all(fans.map(newsOf))).toEqual([
+        'want_offered 2',
+        'want_offered 2',
+        'want_offered 1',
+      ]);
+      for (const fan of fans) {
+        expect(await wantsOf(fan)).toMatchObject([{ card: base, cardId: next.cardId }]);
+        expect(await matchesOf(fan)).toEqual([next.itemId]);
+      }
+      expect(await newsOf(collector)).toBe('want_offered 1');
+      expect(await wantsOf(collector)).toMatchObject([{ card: gold, cardId: goldId }]);
+    });
+
+    it('takes everybody along when there is no base card', async () => {
+      const { base, gold, goldId, itemId, fans, collector, change } = await begin();
+      await change(false);
+      for (const fan of [...fans, collector]) {
+        expect(await wantsOf(fan)).toMatchObject([{ card: gold, cardId: goldId }]);
+        expect(await matchesOf(fan)).toContain(itemId);
+      }
+      const before = await Promise.all(fans.map(newsOf));
+      const next = await publish(await addShop(), base);
+      // Only after a join the old name leads to the gold card.
+      expect(next.cardId === goldId).toBe(how === 'joins');
+      const after = await Promise.all(fans.map(newsOf));
+      expect(after.map((news, index) => news === before[index])).toEqual(
+        fans.map(() => how !== 'joins'),
+      );
+      for (const fan of fans) {
+        expect((await matchesOf(fan)).includes(next.itemId)).toBe(how === 'joins');
+      }
+    });
+  },
+);
+
+describe('a correction that an admin takes back', () => {
+  /** One person looks for the wrong name and one for the right one, before anybody lists the card. */
+  async function correctTwice(oldNameExists: boolean) {
+    const [fan, collector] = [await api.addPerson(), await api.addPerson()];
+    const base = newCard({ player: 'Mike Trout' });
+    const gold = { ...base, parallel: 'Gold' };
+    await want(fan, { card: base });
+    await want(collector, { card: gold });
+    const { itemId, cardId } = await publish(await addShop(), base);
+    const before = [await wantsOf(fan), await wantsOf(collector)];
+    await correct(cardId, gold, oldNameExists);
+    await worker.runAll();
+    await correct(cardId, base, oldNameExists);
+    const after = [await wantsOf(fan), await wantsOf(collector)];
+    return { base, itemId, before, after, news: [await newsOf(fan), await newsOf(collector)], fan };
+  }
+
+  it('leaves every list as it was when both names exist, and tells nobody twice', async () => {
+    const { before, after, news, fan, itemId } = await correctTwice(true);
+    expect(after).toEqual(before);
+    expect(news).toEqual(['want_offered 1', 'want_offered 1']); // of the item with each of its names
+    expect(await matchesOf(fan)).toEqual([itemId]);
+  });
+
+  it('cannot tell any more who looked for which when a name was a mistake', async () => {
+    const { base, after } = await correctTwice(false);
+    expect(after).toMatchObject([[{ card: base }], [{ card: base }]]);
+  });
+});
+
+it('a card that gets the number of another one takes nobody the want for that one', async () => {
+  const [shop, fan] = [await addShop(), await api.addPerson()];
+  const [card, other] = [newCard({ player: 'Mike Trout' }), newCard({ player: 'Aaron Judge' })];
+  await want(fan, { card: other });
+  const { cardId } = await publish(shop, card);
+  await want(fan, { cardId });
+  const before = await wantsOf(fan);
+  await correct(cardId, { ...other, player: 'Mike Trout' }, true);
+  expect((await wantsOf(fan)).map((one) => one.card)).toEqual([card, other]);
+  await correct(cardId, card, true);
+  expect(await wantsOf(fan)).toEqual(before);
+});
+
+describe.each(HOW)('a price alert that stays when an admin %s a card', (how) => {
+  /** Someone knows an item for $5 by its wrong name, and has an alert for the right one. */
+  async function begin(maxPriceCents: number, visibility?: string) {
+    const [shop, fan] = [await addShop(), await api.addPerson()];
+    const [wrong, right] = [newCard(), newCard({ player: 'Mike Trout' })];
+    const { itemId, cardId } = await publish(shop, wrong);
+    if (visibility !== undefined) await show(shop, itemId, visibility);
+    await want(fan, { card: right, maxPriceCents });
+    expect((await want(fan, { cardId })).offered.count).toBe(1);
+    if (how === 'corrects') await correct(cardId, right);
+    else await join(cardId, await api.addCard({ ...right, identityKey: cardIdentityKey(right) }));
+    expect(await wantsOf(fan)).toMatchObject([{ card: right, maxPriceCents }]);
+    expect(await newsOf(fan)).toBeNull();
+    return { shop, itemId, fan };
+  }
+
+  it('tells of an item that gets cheap enough for it', async () => {
+    const { shop, itemId, fan } = await begin(300);
+    expect(await matchesOf(fan)).toEqual([]);
+    await edit(shop, itemId, { priceCents: 400 });
+    expect(await newsOf(fan)).toBeNull();
+    await edit(shop, itemId, { priceCents: 300 });
+    expect(await newsOf(fan)).toBe('want_offered 1');
+    expect(await matchesOf(fan)).toEqual([itemId]);
+  });
+
+  it('tells of an item that had no price for everyone yet', async () => {
+    const { shop, itemId, fan } = await begin(600, 'teaser');
+    await show(shop, itemId);
+    expect(await newsOf(fan)).toBe('want_offered 1');
+  });
+
+  it('does not tell again of an item that was cheap enough already', async () => {
+    const { shop, itemId, fan } = await begin(600);
+    await edit(shop, itemId, { priceCents: 300 });
+    expect(await newsOf(fan)).toBeNull();
   });
 });
 

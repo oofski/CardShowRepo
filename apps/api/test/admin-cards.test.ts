@@ -53,15 +53,16 @@ interface CardPage {
 }
 const get = async (cardId: string) =>
   (await api.call(admin, 'GET', `/v1/admin/cards/${cardId}`)).json<CardPage>();
+/** The old name was a mistake, unless the body says something else. */
 const correct = (cardId: string, body: object) =>
-  api.call(admin, 'PATCH', `/v1/admin/cards/${cardId}`, { ...body });
+  api.call(admin, 'PATCH', `/v1/admin/cards/${cardId}`, { oldNameExists: false, ...body });
 /** The other card that a refusal names. */
 const namedIn = (response: Awaited<ReturnType<typeof correct>>) =>
   response
     .json<{ error: { details?: { path: string; issue: string }[] } }>()
     .error.details?.find(({ path }) => path === '/cardId')?.issue;
-const join = (cardId: string, intoCardId: string) =>
-  api.call(admin, 'POST', `/v1/admin/cards/${cardId}/join`, { intoCardId });
+const join = (cardId: string, intoCardId: string, oldNameExists = false) =>
+  api.call(admin, 'POST', `/v1/admin/cards/${cardId}/join`, { intoCardId, oldNameExists });
 const publicCard = async (cardId: string) => {
   const response = await api.call(undefined, 'GET', `/v1/cards/${cardId}`);
   return response.statusCode === 200 ? response.json<CardBody>().id : codeOf(response);
@@ -106,6 +107,12 @@ const addWant = async (userId: string, card: CardIdentity, values: object = {}) 
   await api.db.insert(wantItems).values({ ...want, ...values });
   return id;
 };
+const wantOf = async (id: string) =>
+  (await api.db.select().from(wantItems).where(eq(wantItems.id, id)))[0];
+const auditOf = (cardId: string) =>
+  api.db.select().from(auditLog).where(eq(auditLog.entityId, cardId)).orderBy(auditLog.createdAt);
+const joinOf = async (cardId: string) =>
+  (await api.db.select().from(cardJoins).where(eq(cardJoins.id, cardId)))[0];
 const jobsOf = async (name: string) =>
   (
     await api.database.query('select data from pgboss.job where name = $1 order by created_on', [
@@ -230,6 +237,85 @@ describe('correcting a card', () => {
     expect(await findWrongListings(api.database)).toEqual([]);
   });
 
+  it('asks whether there is a card with the old name too, and changes nothing before it knows', async () => {
+    const seller = await addSeller();
+    const card = nextCard();
+    const { itemId, cardId } = await typeCard(seller, card);
+    const [offerId, bidId] = [await api.addOffer(itemId), await api.addBid({ cardId })];
+    const wantId = await addWant((await api.addPerson()).id, card);
+    const read = async () => [
+      await get(cardId),
+      await wantOf(wantId),
+      await statusOf(offers, offerId),
+      await statusOf(bids, bidId),
+      await auditOf(cardId),
+      await jobsOf('listings.changed'),
+    ];
+    const before = await read();
+    for (const change of [
+      { sport: 'football' },
+      { year: '2002' },
+      { brand: 'Topps' },
+      { setName: 'Another Set' },
+      { insertName: 'Gold Stars' },
+      { cardNumber: '2' },
+      { cardNumber: '' },
+      { variation: 'Image Variation' },
+      { parallel: 'Gold' },
+    ]) {
+      const refused = await correct(cardId, { ...card, ...change, oldNameExists: undefined });
+      expect([change, codeOf(refused)]).toEqual([change, '400 invalid_request']);
+      expect(refused.json()).toMatchObject({
+        error: { details: [{ path: '/oldNameExists', issue: 'required' }] },
+      });
+    }
+    expect(await read()).toEqual(before);
+
+    // The number says which card it is, so whoever looks for it finds it under its right name, whatever was said.
+    for (const [player, oldNameExists] of [
+      ['Tiger Wood', undefined],
+      ['Eldrick Woods', true],
+    ] as const) {
+      expect(codeOf(await correct(cardId, { ...card, player, oldNameExists }))).toBe('200');
+      expect((await wantOf(wantId))?.card).toEqual({ ...card, player });
+    }
+    // Without a number the player says it.
+    const nameless = await typeCard(seller, nextCard({ cardNumber: '' }));
+    const { card: known } = await get(nameless.cardId);
+    const { id: _id, source: _source, ...same } = known;
+    const other = { ...same, makerCode: undefined, player: 'Phil Mickelson' };
+    const asked = await correct(nameless.cardId, { ...other, oldNameExists: undefined });
+    expect(codeOf(asked)).toBe('400 invalid_request');
+    expect(codeOf(await correct(nameless.cardId, { ...other, oldNameExists: true }))).toBe('200');
+  });
+
+  it.each([true, false])(
+    'writes down whether there is a card with the old name too: %s',
+    async (oldNameExists) => {
+      const card = nextCard();
+      const { cardId } = await typeCard(await addSeller(), card);
+      const fan = await api.addPerson();
+      const wants = [
+        await addWant(fan.id, card, { maxPriceCents: 700 }),
+        await addWant(fan.id, { ...card, player: 'Annika Sorenstam' }, { copy: 'raw' }),
+      ] as const;
+      const before = await Promise.all(wants.map(wantOf));
+      const gold = { ...card, parallel: 'Gold' };
+      expect(codeOf(await correct(cardId, { ...gold, oldNameExists }))).toBe('200');
+      const entries = await auditOf(cardId);
+      expect(entries).toMatchObject([
+        { action: 'card.corrected', before: card, after: { ...gold, oldNameExists } },
+      ]);
+      for (const id of wants) expect(JSON.stringify(entries)).not.toContain(id);
+      const moved = { card: gold, productKey: cardIdentityKey(gold) };
+      const time = { updatedAt: expect.any(Date) as Date };
+      expect(await Promise.all(wants.map(wantOf))).toEqual([
+        oldNameExists ? before[0] : { ...before[0], ...moved, ...time },
+        before[1],
+      ]);
+    },
+  );
+
   it('ends the bids for it also when only the sport was wrong', async () => {
     const card = nextCard();
     const { cardId } = await typeCard(await addSeller(), card);
@@ -268,6 +354,22 @@ describe('correcting a card', () => {
     expect(listed).toMatchObject({ player: 'Tiger Woods', source: 'Checklist' });
     const fixed = await correct(listed.id, { ...card, player: 'Eldrick Woods' });
     expect(fixed.json()).toMatchObject({ card: { source: 'Checklist', player: 'Eldrick Woods' } });
+  });
+
+  it('asks nothing about a card next to one of a list when its number stays the same', async () => {
+    const card = nextCard({ player: 'Wrong Name' });
+    const { cardId } = await typeCard(await addSeller(), card);
+    const wantId = await addWant((await api.addPerson()).id, card);
+    const csv = `Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2001,${card.setName},1,Tiger Woods`;
+    await api.call(admin, 'POST', '/v1/admin/cards/import?source=Checklist', csv);
+    const right = { ...card, player: 'Phil Mickelson' };
+    const refused = await correct(cardId, { ...right, oldNameExists: undefined });
+    expect(codeOf(refused)).toBe('409 same_card');
+    // The list was wrong about its number.
+    const listed = { ...card, player: 'Tiger Woods', cardNumber: '2' };
+    expect(codeOf(await correct(namedIn(refused) ?? '', listed))).toBe('200');
+    expect(codeOf(await correct(cardId, { ...right, oldNameExists: undefined }))).toBe('200');
+    expect(await wantOf(wantId)).toMatchObject({ card: right, productKey: cardIdentityKey(card) });
   });
 });
 
@@ -351,7 +453,7 @@ describe('joining two cards', () => {
     expect(entry).toMatchObject({
       actorId: admin.id,
       before: { ...old, identityKey: keys[0], source: 'seller' },
-      after: { intoCardId: into.cardId },
+      after: { intoCardId: into.cardId, oldNameExists: false },
     });
     const moves = entry?.before?.['itemIds'] as string[] | undefined;
     expect(moves?.toSorted()).toEqual([itemId, hidden].toSorted());
@@ -369,6 +471,121 @@ describe('joining two cards', () => {
     expect(codeOf(await join(into.cardId, into.cardId))).toBe('409 same_card');
     expect(await findWrongListings(api.database)).toEqual([]);
   });
+
+  it('leaves the old name free when there is a card with it too, and wants stay as they are', async () => {
+    const [seller, other] = [await addSeller(), await addSeller()];
+    const old = nextCard();
+    const gold = { ...old, parallel: 'Gold' };
+    const { itemId, cardId } = await typeCard(seller, old);
+    const hidden = await api.addItem(other.sellerId, { cardId });
+    const into = await typeCard(other, gold);
+    const [bidId, fan] = [await api.addBid({ cardId }), await api.addPerson()];
+    const wants = [
+      await addWant(fan.id, old, { maxPriceCents: 700 }),
+      await addWant(fan.id, gold),
+      await addWant((await api.addPerson()).id, old),
+    ];
+    const before = await Promise.all(wants.map(wantOf));
+
+    // It cannot be left out.
+    const path = `/v1/admin/cards/${cardId}/join`;
+    const refused = await api.call(admin, 'POST', path, { intoCardId: into.cardId });
+    expect(codeOf(refused)).toBe('400 invalid_request');
+    expect([await joinOf(cardId), await auditOf(cardId)]).toEqual([undefined, []]);
+    expect(await cardOf(itemId)).toBe(cardId);
+
+    expect((await join(cardId, into.cardId, true)).json()).toMatchObject({
+      card: { id: into.cardId },
+      items: 3,
+      joined: [{ id: cardId }],
+    });
+    expect(await Promise.all([itemId, hidden].map(cardOf))).toEqual([into.cardId, into.cardId]);
+    const [bid] = await api.db.select().from(bids).where(eq(bids.id, bidId));
+    expect(bid).toMatchObject({ cardId: into.cardId, endedBecause: 'card_corrected' });
+    expect(await publicCard(cardId)).toBe(into.cardId);
+    expect(await Promise.all(wants.map(wantOf))).toEqual(before);
+    // Only for those who looked for the gold one all along.
+    expect((await jobsOf('listings.changed')).at(-1)).toEqual([itemId]);
+    const read = async () => [
+      await get(into.cardId),
+      await Promise.all(wants.map(wantOf)),
+      await joinOf(cardId),
+      await api.db.$count(auditLog),
+      await jobsOf('listings.changed'),
+    ];
+    const after = await read();
+    expect(after[2]).toMatchObject({ identityKey: `${cardIdentityKey(old)}|${cardId}` });
+    expect(await auditOf(cardId)).toMatchObject([
+      { before: old, after: { intoCardId: into.cardId, oldNameExists: true } },
+    ]);
+    // The same again changes nothing, and neither does the other answer.
+    for (const oldNameExists of [true, false]) {
+      const again = await join(cardId, into.cardId, oldNameExists);
+      expect(again.json()).toMatchObject({ card: { id: into.cardId } });
+      expect(await read()).toEqual(after);
+    }
+
+    const third = await addSeller();
+    const csv = `Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2001,${old.setName},1,Tiger Woods`;
+    const imported = await api.call(third.owner, 'POST', '/v1/items/import', csv);
+    expect(imported.json()).toMatchObject({ imported: 1 });
+    const real = await typeCard(third, old);
+    expect(real.cardId).not.toBe(into.cardId);
+    expect((await typeCard(seller, old)).cardId).toBe(real.cardId);
+    expect([await publicCard(cardId), (await get(into.cardId)).items]).toEqual([into.cardId, 3]);
+    expect((await get(real.cardId)).items).toBe(3);
+    // A list has the base card too, and that does not take the old link away.
+    const list = await api.call(admin, 'POST', '/v1/admin/cards/import?source=List', csv);
+    expect(list.json()).toMatchObject({ confirmed: 1 });
+    expect(await publicCard(cardId)).toBe(into.cardId);
+    expect(await findWrongListings(api.database)).toEqual([]);
+  });
+
+  it('changes nothing when it is asked again with the other answer', async () => {
+    const seller = await addSeller();
+    const [old, right] = [nextCard(), nextCard()];
+    const [one, two] = [await typeCard(seller, old), await typeCard(seller, right)];
+    const wantId = await addWant((await api.addPerson()).id, old);
+    await join(one.cardId, two.cardId);
+    const read = async () => [
+      await wantOf(wantId),
+      await joinOf(one.cardId),
+      await auditOf(one.cardId),
+    ];
+    const before = await read();
+    expect(codeOf(await join(one.cardId, two.cardId, true))).toBe('200');
+    expect(await read()).toEqual(before);
+    expect((await typeCard(seller, old, false)).cardId).toBe(two.cardId);
+  });
+
+  it.each(['corrected', 'joined'])(
+    'leads nobody to a gold card by a mistake in the name of the base card, once it was %s',
+    async (how) => {
+      const seller = await addSeller();
+      const [misspelled, base] = [nextCard({ setName: `Sett ${count}` }), nextCard()];
+      const gold = { ...base, parallel: 'Gold' };
+      const [one, two] = [await typeCard(seller, misspelled), await typeCard(seller, base)];
+      await join(one.cardId, two.cardId);
+      expect((await typeCard(seller, misspelled, false)).cardId).toBe(two.cardId);
+      // What we took for the base card is the gold one.
+      const goldId = how === 'joined' ? (await typeCard(seller, gold)).cardId : two.cardId;
+      const answer = await (how === 'joined'
+        ? join(two.cardId, goldId, true)
+        : correct(two.cardId, { ...gold, oldNameExists: true }));
+      expect(codeOf(answer)).toBe('200');
+      const typed = await Promise.all([misspelled, base].map((card) => typeCard(seller, card)));
+      expect(typed.map(({ cardId }) => cardId)).not.toContain(goldId);
+      expect([await publicCard(one.cardId), await publicCard(two.cardId)]).toEqual([
+        goldId,
+        goldId,
+      ]);
+      // It stays free, also when the card gets another name once more.
+      const last = { ...gold, parallel: 'Gold Refractor', oldNameExists: true };
+      expect(codeOf(await correct(goldId, last))).toBe('200');
+      const key = `${cardIdentityKey(misspelled)}|${one.cardId}`;
+      expect(await joinOf(one.cardId)).toMatchObject({ identityKey: key, intoCardId: goldId });
+    },
+  );
 
   it('makes the open pages of its items old, so nobody saves over it', async () => {
     const seller = await addSeller();
@@ -440,13 +657,13 @@ describe('joining two cards', () => {
     }
   });
 
-  it('can be taken back with the SQL of the RUNBOOK', async () => {
+  it.each([false, true])('can be taken back with the SQL of the RUNBOOK: %s', async (isFree) => {
     const seller = await addSeller();
     const [old, right] = [nextCard({ parallel: 'Zoë Gold' }), nextCard()];
     const [one, two] = [await typeCard(seller, old), await typeCard(seller, right)];
     const [before] = await api.db.select().from(cards).where(eq(cards.id, one.cardId));
-    await join(one.cardId, two.cardId);
-    const later = await typeCard(seller, old);
+    await join(one.cardId, two.cardId, isFree);
+    const later = isFree ? two : await typeCard(seller, old);
     const runbook = await readFile(new URL('../../../docs/RUNBOOK.md', import.meta.url), 'utf8');
     const undo = [...runbook.matchAll(/```sql\n(.*?)```/gs)]
       .map(([, block = '']) => block)
