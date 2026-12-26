@@ -1,11 +1,12 @@
 import { createServer, type Server, type Socket } from 'node:net';
 import type { AddressInfo } from 'node:net';
+import { setTimeout } from 'node:timers/promises';
 
 import { sql } from 'drizzle-orm';
-import type { Pool } from 'pg';
+import { DatabaseError, type Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
-import { createDatabase, createPool, createReadinessCheck, withTransaction } from '../src/index.ts';
+import { createPool, createReadinessCheck, isDatabaseBusy, withTransaction } from '../src/index.ts';
 import { createEmptyTestDatabase, type TestDatabase } from '../src/testing.ts';
 
 let database: TestDatabase;
@@ -42,9 +43,14 @@ async function dropConnections(): Promise<void> {
 }
 
 describe('createPool', () => {
-  it('limits how long the server works on one statement', async () => {
-    const result = await createDatabase(pool).execute(sql`show statement_timeout`);
-    expect(result.rows).toEqual([{ statement_timeout: '15s' }]);
+  it('limits how long one statement and one lock can take, on every connection', async () => {
+    const settings = `select current_setting('statement_timeout') as statement,
+      current_setting('lock_timeout') as lock,
+      current_setting('max_parallel_workers_per_gather') as workers`;
+    const both = await Promise.all([1, 2].map(() => pool.query(settings)));
+    expect(pool.totalCount).toBe(2);
+    for (const { rows } of both)
+      expect(rows).toEqual([{ statement: '15s', lock: '4s', workers: '0' }]);
   });
 
   it('survives losing its idle connections', async () => {
@@ -55,10 +61,10 @@ describe('createPool', () => {
   });
 });
 
-describe('withTransaction', () => {
-  const add = (body: string) => sql`insert into notes values (${body})`;
-  const notes = () => database.query('select body from notes order by body');
+const add = (body: string) => sql`insert into notes values (${body})`;
+const notes = () => database.query('select body from notes order by body');
 
+describe('withTransaction', () => {
   it('commits what the work did and returns its result', async () => {
     const result = await withTransaction(pool, async (tx) => {
       await tx.execute(add('a'));
@@ -99,6 +105,164 @@ describe('withTransaction', () => {
     await expect(attempt).rejects.toThrow('Failed query');
     await withTransaction(pool, (tx) => tx.execute(add('after')));
     expect(await notes()).toEqual([{ body: 'after' }]);
+  });
+});
+
+describe('a row that somebody holds for long', () => {
+  const NAMES = Array.from({ length: 10 }, (_, index) => `buyer ${index}`);
+  const change = (name: string) => sql`update notes set body = ${name} where body = 'the item'`;
+
+  it('stops only those who want it, and everybody else is served in the meantime', async () => {
+    pool.options.max = NAMES.length; // as many as the API has
+    await database.query(`insert into notes values ('the item')`);
+    const holder = await pool.connect();
+    await holder.query(`begin; select from notes where body = 'the item' for update`);
+    const start = performance.now();
+    const passed = () => performance.now() - start;
+    const outcomes = NAMES.map((name) =>
+      withTransaction(pool, (tx) => tx.execute(change(name))).then(
+        () => 'changed',
+        (error: unknown) => (isDatabaseBusy(error) ? 'busy' : error),
+      ),
+    );
+    await expect.poll(() => pool.waitingCount).toBe(1); // the holder has one of the ten
+    const others = await Promise.all(NAMES.map(() => pool.query('select 1')));
+    expect(others.map(({ rowCount }) => rowCount)).toEqual(NAMES.map(() => 1));
+    expect(passed()).toBeLessThan(5_000); // then they would have given up
+    expect(await Promise.all(outcomes)).toEqual(NAMES.map(() => 'busy'));
+
+    await holder.query('commit');
+    holder.release();
+    await withTransaction(pool, (tx) => tx.execute(change('sold')));
+    expect(await notes()).toEqual([{ body: 'sold' }]);
+  });
+
+  it('also when it is a lock that only we know, such as the one of the catalog', async () => {
+    const lock = sql`select pg_advisory_xact_lock(1)`;
+    const wait = withTransaction(pool, async (tx) => {
+      await tx.execute(lock);
+      await withTransaction(pool, (other) => other.execute(lock));
+    });
+    const error: unknown = await wait.catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ cause: { code: '55P03' } });
+    expect(isDatabaseBusy(error)).toBe(true);
+  });
+});
+
+describe('isDatabaseBusy', () => {
+  const failureOf = (work: Promise<unknown>): Promise<unknown> =>
+    work.then(
+      () => new Error('It did not fail'),
+      (error: unknown) => error,
+    );
+  const at = (url: string) =>
+    createPool(
+      { url, tls: false, poolMax: 1 },
+      { applicationName: 'x', onConnectionError: () => {} },
+    );
+
+  it('knows a server that is not there', async () => {
+    const nobody = at('postgres://user@127.0.0.1:1/app');
+    expect(isDatabaseBusy(await failureOf(nobody.query('select 1')))).toBe(true);
+    const failure = await failureOf(withTransaction(nobody, (tx) => tx.execute(sql`select 1`)));
+    expect(isDatabaseBusy(failure)).toBe(true);
+    await nobody.end();
+  });
+
+  it('knows a server that goes away, before and after it has answered', async () => {
+    const silent = createServer((socket) => void socket.once('data', () => socket.destroy()));
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const { port } = silent.address() as AddressInfo;
+    const closing = at(`postgres://user@127.0.0.1:${port}/app`);
+    expect(isDatabaseBusy(await failureOf(closing.query('select 1')))).toBe(true);
+    await closing.end();
+    silent.close();
+
+    const work = withTransaction(pool, async (tx) => {
+      await dropConnections();
+      await tx.execute(sql`select 1`);
+    });
+    expect(isDatabaseBusy(await failureOf(work))).toBe(true);
+    const client = await pool.connect();
+    const running = failureOf(client.query('select pg_sleep(5)'));
+    await dropConnections();
+    expect(isDatabaseBusy(await running)).toBe(true);
+    expect(isDatabaseBusy(await failureOf(client.query('select 1')))).toBe(true); // it is dead
+    client.release(true);
+  });
+
+  it('knows a pool without a free connection', async () => {
+    pool.options.connectionTimeoutMillis = 100;
+    const clients = [await pool.connect(), await pool.connect()];
+    expect(isDatabaseBusy(await failureOf(pool.query('select 1')))).toBe(true);
+    for (const client of clients) client.release();
+  });
+
+  it('knows a query that takes too long for the server', async () => {
+    const work = withTransaction(pool, async (tx) => {
+      await tx.execute(sql`set local statement_timeout = 100`);
+      await tx.execute(sql`select pg_sleep(2)`);
+    });
+    expect(isDatabaseBusy(await failureOf(work))).toBe(true);
+  });
+
+  it('knows a query that takes too long for us', async () => {
+    pool.options.query_timeout = 200;
+    expect(isDatabaseBusy(await failureOf(pool.query('select pg_sleep(2)')))).toBe(true);
+  });
+
+  it('knows a transaction that was idle for too long', async () => {
+    const work = withTransaction(pool, async (tx) => {
+      await tx.execute(sql`set local idle_in_transaction_session_timeout = 50`);
+      await setTimeout(200);
+      await tx.execute(sql`select 1`);
+    });
+    expect(isDatabaseBusy(await failureOf(work))).toBe(true);
+  });
+
+  it('knows two transactions that wait for each other', async () => {
+    await database.query(`insert into notes values ('a'), ('b')`);
+    const isLocked = Promise.withResolvers<void>();
+    const lock = (body: string) => sql`select from notes where body = ${body} for update`;
+    const both = [
+      withTransaction(pool, async (tx) => {
+        await tx.execute(lock('a'));
+        await isLocked.promise;
+        await tx.execute(lock('b'));
+      }),
+      withTransaction(pool, async (tx) => {
+        await tx.execute(lock('b'));
+        isLocked.resolve();
+        await tx.execute(lock('a'));
+      }),
+    ];
+    const failures = (await Promise.allSettled(both)).filter(({ status }) => status === 'rejected');
+    expect(failures).toMatchObject([{ reason: { cause: { code: '40P01' } } }]);
+    expect(failures.map((one) => 'reason' in one && isDatabaseBusy(one.reason))).toEqual([true]);
+  });
+
+  it('knows a server with too many connections, or one that is starting', () => {
+    for (const code of ['53300', '57P03', '08006']) {
+      const error = Object.assign(new DatabaseError('no', 0, 'error'), { code });
+      expect(isDatabaseBusy(error)).toBe(true);
+    }
+  });
+
+  it('takes nothing else for it: the same request would fail again', async () => {
+    await database.query('create unique index on notes (body)');
+    await withTransaction(pool, (tx) => tx.execute(add('a')));
+    const others = [
+      await failureOf(withTransaction(pool, (tx) => tx.execute(add('a')))),
+      await failureOf(pool.query('selct 1')),
+      await failureOf(pool.query('select * from nowhere')),
+      await failureOf(withTransaction(pool, () => Promise.reject(new Error('timeout')))),
+      // Somebody else is away, and not the database.
+      new Error('Stripe', { cause: Object.assign(new Error('no'), { code: 'ECONNREFUSED' }) }),
+      undefined,
+      'timeout exceeded when trying to connect',
+    ];
+    expect(others.map(isDatabaseBusy)).toEqual(others.map(() => false));
+    await database.query('drop index notes_body_idx');
   });
 });
 

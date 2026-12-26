@@ -7,6 +7,12 @@ import { gunzipSync } from 'node:zlib';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+interface SentEvent {
+  timestamp: number;
+  fingerprint?: string[];
+  exception: { values: { type: string }[] };
+}
+
 const fixture = fileURLToPath(new URL('./process-fixture.ts', import.meta.url));
 
 let sentry: Server;
@@ -82,6 +88,19 @@ describe('a process that is told to stop', () => {
     expect(report).toContain('"release":"abc123"');
     expect(report).toContain('"code":"23505"');
     expect(report).toContain('process-fixture.ts');
+  });
+
+  it('makes a new problem of each alarm on each day, and leaves other errors to Sentry', async () => {
+    await run('alarms');
+    // An envelope: a line about the whole, one about the event, and the event.
+    const events = reports.map((report) => JSON.parse(report.split('\n')[2] ?? '') as SentEvent);
+    const sent = events.map((event) => [event.exception.values[0]?.type, event.fingerprint]);
+    const day = new Date((events[0]?.timestamp ?? 0) * 1_000).toISOString().slice(0, 10);
+    expect(sent).toHaveLength(3);
+    expect(sent).toContainEqual(['MoneyAlarm', ['MoneyAlarm', 'refunds.2', day]]);
+    expect(sent).toContainEqual(['SaleProblem', ['SaleProblem', '', day]]); // not a word, so it stays here
+    expect(sent).toContainEqual(['TypeError', undefined]);
+    expect(reports.join('')).not.toContain('SECRET');
   });
 
   it('exits with 1 when stopping fails', async () => {
