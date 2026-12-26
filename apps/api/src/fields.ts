@@ -145,3 +145,25 @@ export const showSchema = z
 export const publicSellerSchema = z
   .object({ handle: z.string(), displayName: z.string() })
   .meta({ id: 'PublicSeller' });
+
+/** A saved card, as the payment provider calls it. Not a trading card. */
+export const paymentMethodIdSchema = z.string().regex(/^\w{1,100}$/);
+
+/** In the United States, the only place we ship to (PRD section 8). No message repeats what was typed. */
+export const addressSchema = z.strictObject({
+  name: lineSchema(100),
+  line1: lineSchema(100).describe('Street and number'),
+  line2: optionalLineSchema(100).describe('Apartment, suite'),
+  city: lineSchema(60),
+  region: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/)
+    .describe('The state, as TX'),
+  postalCode: z
+    .string()
+    .trim()
+    .regex(/^\d{5}(-\d{4})?$/)
+    .describe('75201 or 75201-1234'),
+});

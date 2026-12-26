@@ -130,7 +130,6 @@ const SALE_ROUTES: Record<string, Route> = {
     body: { clientId: A_CLIENT_ID, priceCents: 500, showId: null },
     expected: theseMembers(201),
   },
-  'GET /v1/sales': { query: '?as=buyer', expected: verified(200) },
   'GET /v1/seller/pnl': { expected: owners(200) },
   'GET /v1/seller/pnl/shows': { expected: owners(200) },
   'GET /v1/seller/pnl/items': { expected: owners(200) },

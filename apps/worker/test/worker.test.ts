@@ -39,6 +39,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
   ).toEqual([
     { name: 'certs.check', cron: '*/15 * * * *', timezone: 'UTC' },
     { name: 'deals.expire', cron: '* * * * *', timezone: 'UTC' },
+    { name: 'payments.check', cron: '*/10 * * * *', timezone: 'UTC' },
     { name: 'photos.clean', cron: '*/5 * * * *', timezone: 'UTC' },
     { name: 'provider.check', cron: '23 * * * *', timezone: 'UTC' },
     { name: 'sales.advance', cron: '* * * * *', timezone: 'UTC' },

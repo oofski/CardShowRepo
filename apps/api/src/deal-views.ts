@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import {
   type Database,
   isHeld,
@@ -12,10 +13,14 @@ import {
 } from '@app/db';
 import {
   DEAL_SIDES,
+  DEAL_STATES,
   type DealSide,
   EXPIRED_BECAUSE,
+  feesOf,
   OFFER_CHANNELS,
   OFFER_STATES,
+  PAYMENT_PROBLEMS,
+  PAYMENT_STATES,
   RELEASE_REASONS,
   type ReleaseReason,
 } from '@app/domain';
@@ -75,11 +80,36 @@ export const offerSchema = z
       })
       .nullable()
       .describe('Only of an accepted offer. The item is held for the buyer while it is active'),
-    saleId: z
-      .uuid()
+    sale: z
+      .object({
+        id: z.uuid(),
+        state: z
+          .enum(DEAL_STATES)
+          .describe('reserved: not paid yet. cancelled: it ended before anyone had paid'),
+        paymentState: z
+          .enum(PAYMENT_STATES)
+          .describe(
+            'failed: the buyer can pay in another way until payBy. none: paid at the booth',
+          ),
+        payBy: z.date().nullable().describe('Only while it is not paid'),
+        problem: z
+          .enum(PAYMENT_PROBLEMS)
+          .nullable()
+          .describe(
+            'Only for the buyer. declined: try another card. confirm: the bank wants to ask you. Both with ' +
+              'POST /sales/{id}/pay',
+          ),
+      })
       .nullable()
       .describe(
-        'The buyer has bought the item with this offer. Then it does not matter how the hold ended',
+        'What came of it: online from the moment when it was accepted, and at the booth when the buyer has ' +
+          'bought it with this offer. Then it does not matter how the hold ended',
+      ),
+    youGetCents: centsSchema
+      .nullable()
+      .describe(
+        'What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your ' +
+          'present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account',
       ),
     askingPriceCents: centsSchema
       .nullable()
@@ -114,13 +144,31 @@ export async function loadOffers(
 ): Promise<OfferView[]> {
   if (offerIds.length === 0) return [];
   const isOver = sql`${reservations.expiresAt} <= now()`;
+  const hasEnded = sql`${sales.state} in ('refunded', 'cancelled')`;
+  // Someone who comes to the table to pay for an online purchase has two with one offer.
+  const sale = db
+    .select({
+      id: sales.id,
+      state: sales.state,
+      paymentState: sales.paymentState,
+      dueAt: sales.dueAt,
+      paymentProblem: sales.paymentProblem,
+      sellerCents: sales.sellerCents,
+    })
+    .from(sales)
+    .where(and(eq(sales.itemId, offers.itemId), eq(sales.offerId, offers.id)))
+    .orderBy(hasEnded)
+    .limit(1)
+    .as('sale');
   const rows = await db
     .select({
       offer: offers,
       status: offerStatus,
       // A block hides it too, or the buyer could tell it from a seller who is suspended (D26).
       isListed: sql<boolean>`app.is_listed(${items.visibility}, ${items.saleState}) and not ${isClosed}`,
-      isBought: sql<boolean>`${sales.buyerId} is not null and ${sales.buyerId} = ${offers.buyerId}`,
+      // In all their turns, and not only in the last one.
+      isBought: sql<boolean>`exists (select from app.sales where sales.item_id = ${offers.itemId}
+        and sales.buyer_id = ${offers.buyerId} and not ${hasEnded})`,
       buyer: { handle: buyers.handle, displayName: buyers.displayName },
       seller: { handle: owners.handle, displayName: owners.displayName },
       hold: {
@@ -130,7 +178,15 @@ export async function loadOffers(
         endedBecause: sql<ReleaseReason | null>`
           case when ${reservations.releasedAt} is null and ${isOver} then 'expired' else ${reservations.releaseReason} end`,
       },
-      saleId: sql<string | null>`case when ${sales.offerId} = ${offers.id} then ${sales.id} end`,
+      sale: {
+        id: sale.id,
+        state: sale.state,
+        paymentState: sale.paymentState,
+        payBy: sale.dueAt,
+        problem: sale.paymentProblem,
+        sellerCents: sale.sellerCents,
+      },
+      plan: sellerAccounts.plan,
       askingPriceCents: items.priceCents,
       handledBy: { handle: staff.handle, displayName: staff.displayName },
       threadId: threads.id,
@@ -142,8 +198,7 @@ export async function loadOffers(
     .innerJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
     .leftJoin(staff, eq(staff.id, offers.sellerUserId))
     .leftJoin(reservations, eq(reservations.offerId, offers.id))
-    // By item, which has at most one: whoever bought it sees it in all their turns, and it has an index.
-    .leftJoin(sales, eq(sales.itemId, offers.itemId))
+    .leftJoinLateral(sale, sql`true`)
     .leftJoin(threads, and(eq(threads.itemId, offers.itemId), eq(threads.buyerId, offers.buyerId)))
     .where(and(inArray(offers.id, [...offerIds]), isPartOfOffer(account)));
 
@@ -152,6 +207,9 @@ export async function loadOffers(
       // Whoever is both, because they joined the staff later, stays the buyer of their own offer.
       const you: DealSide = offer.buyerId === account.id ? 'buyer' : 'seller';
       const isSeller = you === 'seller';
+      const isOwner =
+        isSeller &&
+        account.memberships.some((one) => one.sellerId === offer.sellerId && one.role === 'owner');
       const { hold } = row;
       const seesItem = isSeller || row.isListed || row.isBought || hold?.isActive === true;
       const view = {
@@ -172,7 +230,14 @@ export async function loadOffers(
         isYourTurn: status === 'open' && offer.madeBy !== you,
         parentOfferId: offer.parentOfferId,
         hold,
-        saleId: row.saleId,
+        sale: row.sale && {
+          id: row.sale.id,
+          state: row.sale.state,
+          paymentState: row.sale.paymentState,
+          payBy: row.sale.state === 'reserved' ? row.sale.payBy : null,
+          problem: isSeller ? null : row.sale.problem,
+        },
+        youGetCents: isOwner ? (row.sale?.sellerCents ?? estimateOf(offer, row.plan)) : null,
         askingPriceCents: isSeller ? row.askingPriceCents : null,
         handledBy: isSeller ? row.handledBy : null,
         threadId: row.threadId,
@@ -188,6 +253,24 @@ export async function loadOffers(
     if (view === undefined) return [];
     return [{ ...view, photo: view.itemId === null ? null : (photos.get(view.itemId) ?? null) }];
   });
+}
+
+type SellerPlan = (typeof sellerAccounts.$inferSelect)['plan'];
+
+/** What an online sale costs a seller with this plan. */
+export function feesFor(plan: SellerPlan, charged: { priceCents: number; shippingCents: number }) {
+  const { processing, plans } = businessConfig;
+  return feesOf(charged, { processing, appFeeBps: plans[plan].appFeeBps });
+}
+
+/** What the seller would get if the offer were accepted now. */
+function estimateOf(
+  { channel, amountCents, shippingCents }: typeof offers.$inferSelect,
+  plan: SellerPlan,
+): number {
+  if (channel === 'booth') return amountCents;
+  const fees = feesFor(plan, { priceCents: amountCents, shippingCents });
+  return amountCents + shippingCents - fees.processingCents - fees.appFeeCents;
 }
 
 export interface ViewDependencies {

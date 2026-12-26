@@ -14,6 +14,55 @@
       }
     },
     "schemas": {
+      "Address": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+          },
+          "line1": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+            "description": "Street and number"
+          },
+          "line2": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+          },
+          "region": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "description": "The state, as TX"
+          },
+          "postalCode": {
+            "type": "string",
+            "pattern": "^\\d{5}(-\\d{4})?$",
+            "description": "75201 or 75201-1234"
+          }
+        },
+        "required": [
+          "name",
+          "line1",
+          "line2",
+          "city",
+          "region",
+          "postalCode"
+        ],
+        "additionalProperties": false
+      },
       "AdminUser": {
         "type": "object",
         "properties": {
@@ -178,6 +227,155 @@
             ],
             "description": "Which side you are on"
           },
+          "other": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSeller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = a buyer who paid at the table and whom the app does not know"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "booth",
+              "online"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "reserved",
+              "sold",
+              "shipped",
+              "delivered",
+              "disputed",
+              "completed",
+              "refunded",
+              "cancelled"
+            ],
+            "description": "reserved: not paid yet. cancelled: it ended before anyone had paid"
+          },
+          "paymentState": {
+            "type": "string",
+            "enum": [
+              "none",
+              "processing",
+              "failed",
+              "cancelling",
+              "cancelled",
+              "paid",
+              "payout_pending",
+              "paid_out",
+              "refund_pending",
+              "refunded"
+            ],
+            "description": "failed: the buyer can pay in another way until dueAt. payout_pending: the seller gets the money as soon as the payment provider can pay them"
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the present state ends by itself. Show no time while a payment is processing or an admin decides (dispute.status is admin): these waits have no end, and we only look again then"
+          },
+          "endedBecause": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "payment_failed",
+                  "cancelled_by_buyer",
+                  "cancelled_by_seller",
+                  "sold_at_booth",
+                  "not_shipped",
+                  "dispute",
+                  "money_went_back"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priceCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "shippingPaidBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "buyer",
+                  "seller"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null at a booth"
+          },
+          "shippingCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "What the buyer pays for shipping, on top of the price"
+          },
+          "chargedCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "What the buyer pays in all"
+          },
+          "fees": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SaleFees"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for the owner of the seller account"
+          },
+          "soldBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSeller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who of the seller sold it. Always null for the buyer"
+          },
+          "offerId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "item": {
             "type": "object",
             "properties": {
@@ -208,28 +406,8 @@
             ],
             "additionalProperties": false
           },
-          "other": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PublicSeller"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The other side. null = a buyer who paid at the table and whom the app does not know"
-          },
-          "priceCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000000000,
-            "description": "All that the buyer paid, without tax"
-          },
-          "currency": {
-            "type": "string",
-            "const": "USD"
-          },
           "soldAt": {
+            "description": "Online: when it was paid",
             "type": "string",
             "format": "date-time"
           },
@@ -258,30 +436,6 @@
               }
             ],
             "description": "null = not at a show"
-          },
-          "offerId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The accepted offer that it comes from"
-          },
-          "soldBy": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PublicSeller"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Who of the seller sold it. Always null for the buyer"
           },
           "heldFor": {
             "anyOf": [
@@ -319,20 +473,29 @@
                 "type": "null"
               }
             ],
-            "description": "Someone else had the item on hold, and the sale has ended that. Tell them"
+            "description": "Someone else had the item on hold or had paid for it online, and the sale has ended that. Tell them"
           }
         },
         "required": [
           "id",
           "you",
-          "item",
           "other",
+          "channel",
+          "state",
+          "paymentState",
+          "dueAt",
+          "endedBecause",
           "priceCents",
           "currency",
+          "shippingPaidBy",
+          "shippingCents",
+          "chargedCents",
+          "fees",
+          "soldBy",
+          "offerId",
+          "item",
           "soldAt",
           "show",
-          "offerId",
-          "soldBy",
           "heldFor"
         ],
         "additionalProperties": false
@@ -2600,18 +2763,101 @@
             ],
             "description": "Only of an accepted offer. The item is held for the buyer while it is active"
           },
-          "saleId": {
+          "sale": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "reserved",
+                      "sold",
+                      "shipped",
+                      "delivered",
+                      "disputed",
+                      "completed",
+                      "refunded",
+                      "cancelled"
+                    ],
+                    "description": "reserved: not paid yet. cancelled: it ended before anyone had paid"
+                  },
+                  "paymentState": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "processing",
+                      "failed",
+                      "cancelling",
+                      "cancelled",
+                      "paid",
+                      "payout_pending",
+                      "paid_out",
+                      "refund_pending",
+                      "refunded"
+                    ],
+                    "description": "failed: the buyer can pay in another way until payBy. none: paid at the booth"
+                  },
+                  "payBy": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Only while it is not paid"
+                  },
+                  "problem": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "declined",
+                          "confirm"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Only for the buyer. declined: try another card. confirm: the bank wants to ask you. Both with POST /sales/{id}/pay"
+                  }
+                },
+                "required": [
+                  "id",
+                  "state",
+                  "paymentState",
+                  "payBy",
+                  "problem"
+                ],
+                "additionalProperties": false
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The buyer has bought the item with this offer. Then it does not matter how the hold ended"
+            "description": "What came of it: online from the moment when it was accepted, and at the booth when the buyer has bought it with this offer. Then it does not matter how the hold ended"
+          },
+          "youGetCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account"
           },
           "askingPriceCents": {
             "anyOf": [
@@ -2674,7 +2920,8 @@
           "isYourTurn",
           "parentOfferId",
           "hold",
-          "saleId",
+          "sale",
+          "youGetCents",
           "askingPriceCents",
           "handledBy",
           "threadId",
@@ -2880,18 +3127,101 @@
             ],
             "description": "Only of an accepted offer. The item is held for the buyer while it is active"
           },
-          "saleId": {
+          "sale": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "reserved",
+                      "sold",
+                      "shipped",
+                      "delivered",
+                      "disputed",
+                      "completed",
+                      "refunded",
+                      "cancelled"
+                    ],
+                    "description": "reserved: not paid yet. cancelled: it ended before anyone had paid"
+                  },
+                  "paymentState": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "processing",
+                      "failed",
+                      "cancelling",
+                      "cancelled",
+                      "paid",
+                      "payout_pending",
+                      "paid_out",
+                      "refund_pending",
+                      "refunded"
+                    ],
+                    "description": "failed: the buyer can pay in another way until payBy. none: paid at the booth"
+                  },
+                  "payBy": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Only while it is not paid"
+                  },
+                  "problem": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "declined",
+                          "confirm"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Only for the buyer. declined: try another card. confirm: the bank wants to ask you. Both with POST /sales/{id}/pay"
+                  }
+                },
+                "required": [
+                  "id",
+                  "state",
+                  "paymentState",
+                  "payBy",
+                  "problem"
+                ],
+                "additionalProperties": false
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The buyer has bought the item with this offer. Then it does not matter how the hold ended"
+            "description": "What came of it: online from the moment when it was accepted, and at the booth when the buyer has bought it with this offer. Then it does not matter how the hold ended"
+          },
+          "youGetCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account"
           },
           "askingPriceCents": {
             "anyOf": [
@@ -2961,7 +3291,8 @@
           "isYourTurn",
           "parentOfferId",
           "hold",
-          "saleId",
+          "sale",
+          "youGetCents",
           "askingPriceCents",
           "handledBy",
           "threadId",
@@ -3008,6 +3339,39 @@
           "region",
           "postalCode",
           "country"
+        ],
+        "additionalProperties": false
+      },
+      "PaymentMethod": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string",
+            "description": "visa"
+          },
+          "last4": {
+            "type": "string"
+          },
+          "expMonth": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "expYear": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "brand",
+          "last4",
+          "expMonth",
+          "expYear"
         ],
         "additionalProperties": false
       },
@@ -3520,6 +3884,155 @@
             ],
             "description": "Which side you are on"
           },
+          "other": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSeller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = a buyer who paid at the table and whom the app does not know"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "booth",
+              "online"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "reserved",
+              "sold",
+              "shipped",
+              "delivered",
+              "disputed",
+              "completed",
+              "refunded",
+              "cancelled"
+            ],
+            "description": "reserved: not paid yet. cancelled: it ended before anyone had paid"
+          },
+          "paymentState": {
+            "type": "string",
+            "enum": [
+              "none",
+              "processing",
+              "failed",
+              "cancelling",
+              "cancelled",
+              "paid",
+              "payout_pending",
+              "paid_out",
+              "refund_pending",
+              "refunded"
+            ],
+            "description": "failed: the buyer can pay in another way until dueAt. payout_pending: the seller gets the money as soon as the payment provider can pay them"
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the present state ends by itself. Show no time while a payment is processing or an admin decides (dispute.status is admin): these waits have no end, and we only look again then"
+          },
+          "endedBecause": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "payment_failed",
+                  "cancelled_by_buyer",
+                  "cancelled_by_seller",
+                  "sold_at_booth",
+                  "not_shipped",
+                  "dispute",
+                  "money_went_back"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priceCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "shippingPaidBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "buyer",
+                  "seller"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null at a booth"
+          },
+          "shippingCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "What the buyer pays for shipping, on top of the price"
+          },
+          "chargedCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "What the buyer pays in all"
+          },
+          "fees": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SaleFees"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for the owner of the seller account"
+          },
+          "soldBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicSeller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who of the seller sold it. Always null for the buyer"
+          },
+          "offerId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "item": {
             "type": "object",
             "properties": {
@@ -3550,28 +4063,8 @@
             ],
             "additionalProperties": false
           },
-          "other": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PublicSeller"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The other side. null = a buyer who paid at the table and whom the app does not know"
-          },
-          "priceCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000000000,
-            "description": "All that the buyer paid, without tax"
-          },
-          "currency": {
-            "type": "string",
-            "const": "USD"
-          },
           "soldAt": {
+            "description": "Online: when it was paid",
             "type": "string",
             "format": "date-time"
           },
@@ -3600,43 +4093,28 @@
               }
             ],
             "description": "null = not at a show"
-          },
-          "offerId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The accepted offer that it comes from"
-          },
-          "soldBy": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PublicSeller"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Who of the seller sold it. Always null for the buyer"
           }
         },
         "required": [
           "id",
           "you",
-          "item",
           "other",
+          "channel",
+          "state",
+          "paymentState",
+          "dueAt",
+          "endedBecause",
           "priceCents",
           "currency",
-          "soldAt",
-          "show",
+          "shippingPaidBy",
+          "shippingCents",
+          "chargedCents",
+          "fees",
+          "soldBy",
           "offerId",
-          "soldBy"
+          "item",
+          "soldAt",
+          "show"
         ],
         "additionalProperties": false
       },
@@ -11737,7 +12215,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "booth: only while the item is at a show that is on. online: only for an item that ships. It holds nothing until the seller accepts it, and it is over at expiresAt. A 409 is one of own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and too_many_offers.",
+        "description": "booth: only while the item is at a show that is on. online: only for an item that ships. It holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is required, unknown (list the cards again) or not_at_a_booth. A 409 is one of address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and too_many_offers.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11777,6 +12255,11 @@
                       "booth",
                       "online"
                     ]
+                  },
+                  "paymentMethodId": {
+                    "description": "Required online: the saved card to pay with",
+                    "type": "string",
+                    "pattern": "^\\w{1,100}$"
                   }
                 },
                 "required": [
@@ -12002,7 +12485,32 @@
         "tags": [
           "Offers"
         ],
-        "description": "The item is held for the buyer, and all other offers for it expire. Sending it again changes nothing. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online.",
+        "description": "The item is held for the buyer, and all other offers for it expire. Online this buys the item: the card of the buyer is charged now, so tell a buyer before you send it. Then follow \"sale\". Sending it again changes nothing. A 400 for /paymentMethodId is required (the card of the last offer is gone), unknown, not_at_a_booth or not_for_the_seller. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, address_required (you are the buyer: PUT /me/address first), buyer_not_ready (you are the seller: write to the buyer), too_small and too_large (a card cannot pay this: counter it).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "paymentMethodId": {
+                        "description": "Only for the buyer, online: the saved card to pay with. Without it, the one of your last offer",
+                        "type": "string",
+                        "pattern": "^\\w{1,100}$"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "parameters": [
           {
             "schema": {
@@ -12110,7 +12618,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "Closes it for good and makes a new one, with a full new time, that the other side answers. Send all terms: nothing is taken over, also not who pays for shipping. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online and above_price.",
+        "description": "Closes it for good and makes a new one, with a full new time, that the other side answers. Send all terms: nothing is taken over, also not who pays for shipping. A 400 for /paymentMethodId is the same as when you accept. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, above_price, too_small and too_large.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12143,6 +12651,11 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 1000000000
+                  },
+                  "paymentMethodId": {
+                    "description": "Only for the buyer, online: the saved card to pay with. Without it, the one of your last offer",
+                    "type": "string",
+                    "pattern": "^\\w{1,100}$"
                   }
                 },
                 "required": [
@@ -12486,7 +12999,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "Either side can. The item is free at once, and offers that closed because of the hold stay closed. Sending it again changes nothing. A 409 is hold_over: something else has ended it before.",
+        "description": "Either side can. The item is free at once, and offers that closed because of the hold stay closed. For an online offer it is the same as POST /sales/{id}/cancel, with the same 409. Sending it again changes nothing. A 409 is hold_over, or online too_late or sale_over: load it again.",
         "parameters": [
           {
             "schema": {
@@ -12594,7 +13107,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "What you offered, and what the sellers that you work for were offered. One row for each negotiation, with its last turn, newest first. For the next page, send \"next\" as \"after\".",
+        "description": "What you offered, and what the sellers that you work for were offered. One row for each negotiation, with its last turn, newest first. A purchase stays in \"pending\" until it is paid. After that it is in GET /sales. For the next page, send \"next\" as \"after\".",
         "parameters": [
           {
             "schema": {
@@ -12607,7 +13120,7 @@
             "in": "query",
             "name": "tab",
             "required": true,
-            "description": "pending: open, or accepted and still on hold"
+            "description": "pending: open, or accepted and still on hold or not paid yet"
           },
           {
             "schema": {
@@ -12679,6 +13192,12 @@
                       "maximum": 9007199254740991,
                       "description": "How many open offers wait for your answer, on all pages and for both tabs"
                     },
+                    "paymentProblems": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "How many of your purchases need another card or your word to the bank, whatever you asked for"
+                    },
                     "next": {
                       "type": [
                         "string",
@@ -12689,6 +13208,7 @@
                   "required": [
                     "deals",
                     "waiting",
+                    "paymentProblems",
                     "next"
                   ],
                   "additionalProperties": false
@@ -12765,7 +13285,7 @@
         "tags": [
           "Sales"
         ],
-        "description": "The buyer has paid at the table. Also for a private item, and for one that is on hold: the answer then says for whom it was. An app that was offline sends the time of the sale and its own id. The same id again changes nothing and answers 200. A booth sale is final, so ask the person before you send it. A 409 is one of already_sold (its details have the id of the other sale), no_such_offer (send it again without the offer) and no_such_show (send it again without the show).",
+        "description": "The buyer has paid at the table. Also for a private item, and for one that is on hold: the answer then says for whom it was. An app that was offline sends the time of the sale and its own id. The same id again changes nothing and answers 200. A booth sale is final, so ask the person before you send it. A 409 is one of already_sold (its details have the id of the other sale), sold_online (someone has paid for it in the app: ask the person whether this is the right item, and then send it again with cancelsOnlineSale), no_such_offer (send it again without the offer) and no_such_show (send it again without the show).",
         "requestBody": {
           "required": true,
           "content": {
@@ -12799,7 +13319,7 @@
                     "description": "Where it was sold, also when that show is over. null = not at a show"
                   },
                   "offerId": {
-                    "description": "The accepted offer of the buyer. The only way to say who bought it",
+                    "description": "The accepted offer of the buyer. The only way to say who bought it. An online one only when this sale ends it: the buyer pays at the table after all",
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -12809,6 +13329,11 @@
                     "type": "string",
                     "format": "date-time",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "cancelsOnlineSale": {
+                    "default": false,
+                    "description": "Whoever has paid for it online gets everything back. Only after sold_online",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -12932,13 +13457,245 @@
         }
       }
     },
+    "/v1/sales/{saleId}/pay": {
+      "post": {
+        "summary": "Pay for a purchase whose payment has failed",
+        "tags": [
+          "Sales"
+        ],
+        "description": "Only for the buyer. It asks the payment provider how the payment stands. When paymentState is failed, the app gives the secret to the payment provider, where the buyer takes another card or answers their bank. Then call this again: it says whether that has worked. It is one payment, so nobody can pay twice. While clientSecret is null there is nothing to do: wait while it is processing. Never store or log the secret. A 409 is sale_over: it was cancelled or the time was up, and nothing is charged or all of it goes back.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "saleId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sale": {
+                      "$ref": "#/components/schemas/SaleDetail"
+                    },
+                    "clientSecret": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "sale",
+                    "clientSecret"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sales/{saleId}/cancel": {
+      "post": {
+        "summary": "Cancel an online sale or purchase",
+        "tags": [
+          "Sales"
+        ],
+        "description": "The buyer can until it is paid, and the seller until the card is sent. The buyer gets everything back. What was paid already comes back to the seller as a private item. Sending it again changes nothing. A 409 is too_late (it is paid and you are the buyer, or it is sent) or sale_over (something else has ended it before): load it again.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "saleId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sales": {
       "get": {
         "summary": "List sales or purchases",
         "tags": [
           "Sales"
         ],
-        "description": "Newest first. For the next page, send \"next\" as \"after\".",
+        "description": "Newest first. What was bought online is in here from the moment when it is paid, also when the money went back later. Before that it is in GET /deals. For the next page, send \"next\" as \"after\".",
         "parameters": [
           {
             "schema": {
@@ -13418,6 +14175,490 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/payment-methods": {
+      "post": {
+        "summary": "Begin to save a card",
+        "tags": [
+          "Account"
+        ],
+        "description": "The app sends the card to the payment provider itself, with this secret, and we never see it. Never store or log the secret. After that the card is in the list.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "clientSecret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "clientSecret"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List your saved cards",
+        "tags": [
+          "Account"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "paymentMethods": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PaymentMethod"
+                      }
+                    }
+                  },
+                  "required": [
+                    "paymentMethods"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/payment-methods/{paymentMethodId}": {
+      "delete": {
+        "summary": "Remove a saved card",
+        "tags": [
+          "Account"
+        ],
+        "description": "A 409 is in_use: an open offer or an unpaid purchase would be charged to it. Withdraw the offer, or cancel or pay the purchase first.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\w{1,100}$"
+            },
+            "in": "path",
+            "name": "paymentMethodId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/address": {
+      "get": {
+        "summary": "Show where your cards are sent",
+        "tags": [
+          "Account"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Address"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Say where your cards are sent",
+        "tags": [
+          "Account"
+        ],
+        "description": "Also where a seller gets back a card. For what is accepted from now on: a purchase keeps the address that it was made with.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                  },
+                  "line1": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                    "description": "Street and number"
+                  },
+                  "line2": {
+                    "description": "Apartment, suite",
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                  },
+                  "city": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                  },
+                  "region": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$",
+                    "description": "The state, as TX"
+                  },
+                  "postalCode": {
+                    "type": "string",
+                    "pattern": "^\\d{5}(-\\d{4})?$",
+                    "description": "75201 or 75201-1234"
+                  }
+                },
+                "required": [
+                  "name",
+                  "line1",
+                  "city",
+                  "region",
+                  "postalCode"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Address"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "Default Response",
             "content": {
               "application/json": {

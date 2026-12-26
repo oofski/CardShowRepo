@@ -170,8 +170,8 @@ describe('what a buyer sees of an item', () => {
     await api.db.update(items).set({ saleState: 'completed' }).where(eq(items.id, itemId));
     const seen = { itemId, photo: aLink };
     expect(await look(buyer, [first, last])).toMatchObject([
-      { ...seen, saleId: null },
-      { ...seen, saleId },
+      { ...seen, sale: null },
+      { ...seen, sale: { id: saleId, state: 'completed' } },
     ]);
   });
 

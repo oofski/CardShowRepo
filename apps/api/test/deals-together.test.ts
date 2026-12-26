@@ -1,17 +1,23 @@
 import { randomUUID } from 'node:crypto';
 
-import { blocks, offers, settleDue, threads } from '@app/db';
+import { blocks, offers, sales, settleDue, threads } from '@app/db';
 import { findWrongListings } from '@app/db/testing';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
+import { createSteps, giveCard, type Steps } from './purchase-scene.ts';
 import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
+let steps: Steps;
 beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
+  steps = createSteps(api);
 });
-afterAll(() => api.close());
+afterAll(async () => {
+  await steps.close();
+  await api.close();
+});
 
 const SECONDS = 12;
 const PEOPLE_AT_ONCE = 24;
@@ -21,9 +27,18 @@ const RULES: Record<string, string> = {
   'an item is held exactly when it has one hold': `
     select i.id from app.items i where (i.sale_state = 'reserved') <>
       ((select count(*) from app.reservations r where r.item_id = i.id and r.released_at is null) = 1)`,
-  'an item is sold exactly when it has one sale': `
-    select i.id from app.items i where (i.sale_state = 'completed') <>
-      ((select count(*) from app.sales s where s.item_id = i.id) = 1)`,
+  'an item is where its sale is, when that has not come to nothing': `
+    select i.id from app.items i left join app.sales s
+      on s.item_id = i.id and s.state not in ('refunded', 'cancelled')
+    where i.sale_state <> coalesce(s.state, i.sale_state)
+      or s.id is null and i.sale_state not in ('available', 'reserved')`,
+  'an online sale that waits for money has a hold without an end': `
+    select s.id from app.sales s where (s.state = 'reserved') <> exists (
+      select from app.reservations r where r.offer_id = s.offer_id and r.released_at is null
+        and r.expires_at is null) and s.channel = 'online'`,
+  'no money waits when all jobs are done, unless the buyer has to pay': `
+    select s.id from app.sales s join app.money_moves m on m.sale_id = s.id
+    where m.status in ('waiting', 'sending') and s.payment_state <> 'failed'`,
   'nobody can accept an offer for an item that is held, sold or not public': `
     select o.id from app.offers o join app.items i on i.id = o.item_id
     where o.status = 'open' and (i.sale_state <> 'available' or i.visibility in ('private', 'teaser'))`,
@@ -60,18 +75,26 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     if (one === undefined) throw new Error('Nothing to pick from');
     return one;
   };
-  const [owner, staff] = [await api.addPerson(), await api.addPerson()];
+  const [owner, staff] = [await api.addPerson({}, { verificationLevel: 2 }), await api.addPerson()];
   const sellerId = await api.addSeller(owner, { plan: 'free' });
   await api.addStaff(sellerId, staff);
   const [startsAt, endsAt] = [new Date(Date.now() - DAY), new Date(Date.now() + DAY)];
   const showId = await api.addShow({ startsAt, endsAt });
   await api.addBooth(showId, sellerId);
   const buyers: Person[] = [];
-  for (let count = 0; count < 8; count += 1) buyers.push(await api.addPerson());
+  const cardOf = new Map<Person, string>();
+  for (let count = 0; count < 8; count += 1) {
+    const person = await api.addPerson();
+    buyers.push(person);
+    cardOf.set(person, await giveCard(api, person, count % 3 === 0 ? 'declined' : 'works'));
+  }
   const itemIds: string[] = [];
   const addItem = async () => {
     const cardId = await api.addCard({ player: `Player ${itemIds.length}` });
-    itemIds.push(await api.addItem(sellerId, { cardId, visibility: 'live', priceCents: 5_000 }));
+    const values = { cardId, visibility: 'live', priceCents: 5_000, ships: true } as const;
+    const itemId = await api.addItem(sellerId, values);
+    await api.addPhoto(itemId); // or it could not be published again
+    itemIds.push(itemId);
   };
   for (let count = 0; count < 6; count += 1) await addItem();
   // 48 places of the plan are taken, so those who publish compete for the last ones.
@@ -80,7 +103,6 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
   const known = {
     offers: [] as string[],
     holds: [] as string[],
-
     threads: [] as string[],
   };
   const anItem = () => pick(itemIds.slice(-8));
@@ -99,6 +121,17 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     const buyer = buyers.find(({ id }) => id === found?.buyerId);
     const isForBuyer = (found?.madeBy === 'buyer') !== answers;
     return { id: found?.id ?? randomUUID(), who: (isForBuyer && buyer) || member() };
+  };
+  /** Something that was bought online and is not sent, and who bought it. */
+  const openPurchase = async () => {
+    const [found] = await api.db
+      .select({ id: sales.id, buyerId: sales.buyerId })
+      .from(sales)
+      .where(inArray(sales.state, ['reserved', 'sold']))
+      .orderBy(sql`random()`)
+      .limit(1);
+    const buyer = buyers.find(({ id }) => id === found?.buyerId) ?? pick(buyers);
+    return { id: found?.id ?? randomUUID(), buyer };
   };
   const anyone = () => pick([owner, staff, ...buyers]);
 
@@ -124,22 +157,35 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
   const actions: (() => Promise<unknown>)[] = [
     ...Array.from({ length: 5 }, () => async () => {
       const amountCents = 100 * Math.ceil(Math.random() * 45);
-      const body = { channel: 'booth', amountCents };
-      remember(known.offers, await send(pick(buyers), 'POST', `/items/${anItem()}/offers`, body));
+      const buyer = pick(buyers);
+      const online = { channel: 'online', paymentMethodId: cardOf.get(buyer) };
+      const body = { amountCents, ...pick([{ channel: 'booth' }, online, online]) };
+      remember(known.offers, await send(buyer, 'POST', `/items/${anItem()}/offers`, body));
     }),
     ...Array.from({ length: 3 }, () => async () => {
       const offer = await send(member(), 'POST', `/offers/${recent(known.offers)}/accept`);
       remember(known.holds, offer?.['hold']);
     }),
+    ...Array.from({ length: 2 }, () => () => steps.work({ times: 2 })),
+    ...Array.from({ length: 3 }, () => async () => {
+      const { id, buyer } = await openPurchase();
+      const { clientSecret = null } = (await send(buyer, 'POST', `/sales/${id}/pay`)) ?? {};
+      const [paymentRef] = String(clientSecret).split('_secret');
+      if (clientSecret !== null) await api.payments.finishAsBuyer(paymentRef ?? '');
+    }),
+    async () => {
+      const { id, buyer } = await openPurchase();
+      await send(pick([buyer, member()]), 'POST', `/sales/${id}/cancel`);
+    },
     async () => {
       const { id, who } = await openOffer(true);
       const body = { amountCents: 100 * Math.ceil(Math.random() * 40) };
       remember(known.offers, await send(who, 'POST', `/offers/${id}/counter`, body));
     },
-    async () => {
+    ...Array.from({ length: 3 }, () => async () => {
       const { id, who } = await openOffer(true);
-      await send(who, 'POST', `/offers/${id}/${pick(['accept', 'decline'])}`);
-    },
+      await send(who, 'POST', `/offers/${id}/${pick(['accept', 'accept', 'decline'])}`);
+    }),
     async () => {
       const { id, who } = await openOffer(false);
       await send(who, 'POST', `/offers/${id}/withdraw`);
@@ -147,11 +193,20 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     () => send(anyone(), 'POST', `/reservations/${recent(known.holds)}/cancel`),
     async () => {
       const offerId = Math.random() < 0.3 ? { offerId: recent(known.offers) } : {};
-      const body = { clientId: randomUUID(), priceCents: 900, showId, ...offerId };
+      const cancelsOnlineSale = Math.random() < 0.5;
+      const body = {
+        clientId: randomUUID(),
+        priceCents: 900,
+        showId,
+        cancelsOnlineSale,
+        ...offerId,
+      };
       const sale = await send(member(), 'POST', `/items/${anItem()}/mark-sold`, body);
       if (sale === undefined) return;
       const cardId = await api.addCard({ player: `Player ${itemIds.length}` });
-      remember(itemIds, await send(member(), 'POST', '/items', { cardId, priceCents: 5_000 }));
+      const item = await send(member(), 'POST', '/items', { cardId, priceCents: 5_000 });
+      if (item !== undefined) await api.addPhoto(String(item['id']));
+      remember(itemIds, item);
     },
     async () => {
       const itemId = anItem();
@@ -209,6 +264,9 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     'POST /offers/:id/withdraw done',
     'POST /reservations/:id/cancel done',
     'POST /items/:id/mark-sold done',
+    'POST /items/:id/mark-sold 409',
+    'POST /sales/:id/pay done',
+    'POST /sales/:id/cancel done',
     'PATCH /items/:id done',
     'POST /threads/:id/messages done',
     'POST /blocks done',
@@ -226,8 +284,16 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     }),
   );
   await api.db.transaction((tx) => settleDue(tx, 500));
+  while (await steps.work());
 
   expect(missing()).toEqual([]);
+  expect(steps.failures).toEqual([]);
+  // Whatever the buyers have paid is for something that they get.
+  const running = await api.database.query(
+    `select coalesce(sum(charged_cents), 0)::int as cents from app.sales where state = 'sold'`,
+  );
+  const { buyers: paid } = api.payments.money();
+  expect(Object.values(paid).reduce((sum, cents) => sum + cents, 0)).toBe(running[0]?.['cents']);
   expect(api.reportError.mock.calls).toEqual([]); // a 500, for example a deadlock
   for (const [rule, query] of Object.entries(RULES)) {
     expect({ rule, broken: await api.database.query(query) }).toEqual({ rule, broken: [] });

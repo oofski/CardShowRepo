@@ -7,10 +7,12 @@ import { z } from 'zod';
 import { accountOf, membershipOf } from '../access.ts';
 import { loadOffers, offerSchema } from '../deal-views.ts';
 import { errorBodySchema } from '../errors.ts';
-import { centsSchema } from '../fields.ts';
+import { centsSchema, paymentMethodIdSchema } from '../fields.ts';
 import {
   acceptOffer,
   cancelHold,
+  cardForAnswer,
+  cardForOffer,
   counterOffer,
   createOffer,
   endOffer,
@@ -18,7 +20,7 @@ import {
   findTurns,
   noSuch,
 } from '../offers.ts';
-import type { PhotoRouteOptions } from './photos.ts';
+import type { MoneyRouteOptions } from './money-options.ts';
 
 const id = z.uuid().toLowerCase();
 const terms = {
@@ -36,6 +38,12 @@ const terms = {
     .optional()
     .describe('Required when the buyer pays for shipping, and only then'),
 };
+/** For a buyer who answers an online offer. */
+const ownCard = paymentMethodIdSchema
+  .optional()
+  .describe(
+    'Only for the buyer, online: the saved card to pay with. Without it, the one of your last offer',
+  );
 const offerParams = z.object({ offerId: id });
 const refusals = { 404: errorBodySchema, 409: errorBodySchema };
 const tags = ['Offers'];
@@ -47,9 +55,9 @@ const verified = { access: { who: 'account', minLevel: 1 } } as const;
 const ANSWERS =
   'offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online';
 
-export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> = async (
+export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
-  { pool, storage, reportError },
+  { pool, storage, jobs, payments, reportError },
 ) => {
   const db = createDatabase(pool);
 
@@ -76,18 +84,31 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
         summary: 'Make an offer',
         description:
           'booth: only while the item is at a show that is on. online: only for an item that ships. It ' +
-          'holds nothing until the seller accepts it, and it is over at expiresAt. A 409 is one of own_item, ' +
-          'contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and ' +
-          'too_many_offers.',
+          'holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an ' +
+          'online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is ' +
+          'required, unknown (list the cards again) or not_at_a_booth. A 409 is one of address_required ' +
+          '(PUT /me/address first), too_small and too_large (more or less than a card can pay, with the ' +
+          'shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, ' +
+          'offer_open and too_many_offers.',
         tags,
         params: z.object({ itemId: id }),
-        body: z.strictObject({ ...terms, channel: z.enum(OFFER_CHANNELS) }),
+        body: z.strictObject({
+          ...terms,
+          channel: z.enum(OFFER_CHANNELS),
+          paymentMethodId: paymentMethodIdSchema
+            .optional()
+            .describe('Required online: the saved card to pay with'),
+        }),
         response: { 200: offerSchema, 201: offerSchema, ...refusals },
       },
     },
     async (req, reply) => {
+      const { itemId } = req.params;
+      const { paymentMethodId: _card, ...proposed } = req.body;
+      const person = accountOf(req);
+      const card = await cardForOffer(db, payments, person, itemId, req.body);
       const { offerId, isNew } = await withTransaction(pool, (tx) =>
-        createOffer(tx, accountOf(req), req.params.itemId, req.body),
+        createOffer(tx, person, itemId, proposed, card),
       );
       return reply.code(isNew ? 201 : 200).send(await show(req, offerId));
     },
@@ -127,16 +148,24 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
       schema: {
         summary: 'Accept an offer',
         description:
-          'The item is held for the buyer, and all other offers for it expire. Sending it again changes ' +
-          `nothing. A 409 is one of ${ANSWERS}.`,
+          'The item is held for the buyer, and all other offers for it expire. Online this buys the item: the ' +
+          'card of the buyer is charged now, so tell a buyer before you send it. Then follow "sale". Sending it ' +
+          'again changes nothing. A 400 for /paymentMethodId is required (the card of the last offer is gone), ' +
+          `unknown, not_at_a_booth or not_for_the_seller. A 409 is one of ${ANSWERS}, address_required (you are ` +
+          'the buyer: PUT /me/address first), buyer_not_ready (you are the seller: write to the buyer), too_small ' +
+          'and too_large (a card cannot pay this: counter it).',
         tags,
         params: offerParams,
+        body: z.strictObject({ paymentMethodId: ownCard }).nullish(), // null = sent without one
         response: { 200: offerSchema, ...refusals },
       },
     },
     async (req) => {
       const { offerId } = req.params;
-      await withTransaction(pool, (tx) => acceptOffer(tx, accountOf(req), offerId));
+      const person = accountOf(req);
+      const wanted = req.body?.paymentMethodId;
+      const card = await cardForAnswer(db, payments, person, offerId, wanted);
+      await withTransaction(pool, (tx) => acceptOffer(tx, jobs, person, offerId, card));
       return show(req, offerId);
     },
   );
@@ -149,17 +178,21 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
         summary: 'Answer an offer with other terms',
         description:
           'Closes it for good and makes a new one, with a full new time, that the other side answers. Send ' +
-          `all terms: nothing is taken over, also not who pays for shipping. A 409 is one of ${ANSWERS} and ` +
-          'above_price.',
+          'all terms: nothing is taken over, also not who pays for shipping. A 400 for /paymentMethodId is the ' +
+          `same as when you accept. A 409 is one of ${ANSWERS}, above_price, too_small and too_large.`,
         tags,
         params: offerParams,
-        body: z.strictObject(terms),
+        body: z.strictObject({ ...terms, paymentMethodId: ownCard }),
         response: { 200: offerSchema, 201: offerSchema, ...refusals },
       },
     },
     async (req, reply) => {
+      const { paymentMethodId, ...proposed } = req.body;
+      const { offerId: answered } = req.params;
+      const person = accountOf(req);
+      const card = await cardForAnswer(db, payments, person, answered, paymentMethodId);
       const { offerId, isNew } = await withTransaction(pool, (tx) =>
-        counterOffer(tx, accountOf(req), req.params.offerId, req.body),
+        counterOffer(tx, person, answered, proposed, card),
       );
       return reply.code(isNew ? 201 : 200).send(await show(req, offerId));
     },
@@ -198,7 +231,8 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
         summary: 'End a hold early',
         description:
           'Either side can. The item is free at once, and offers that closed because of the hold stay ' +
-          'closed. Sending it again changes nothing. A 409 is hold_over: something else has ended it before.',
+          'closed. For an online offer it is the same as POST /sales/{id}/cancel, with the same 409. Sending it ' +
+          'again changes nothing. A 409 is hold_over, or online too_late or sale_over: load it again.',
         tags,
         params: z.object({ reservationId: id }),
         response: { 200: offerSchema, ...refusals },
@@ -208,7 +242,7 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
       const { reservationId } = req.params;
       return show(
         req,
-        await withTransaction(pool, (tx) => cancelHold(tx, accountOf(req), reservationId)),
+        await withTransaction(pool, (tx) => cancelHold(tx, jobs, accountOf(req), reservationId)),
       );
     },
   );
@@ -221,13 +255,14 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
         summary: 'List your offers and holds',
         description:
           'What you offered, and what the sellers that you work for were offered. One row for each ' +
-          'negotiation, with its last turn, newest first. For the next page, send "next" as "after".',
+          'negotiation, with its last turn, newest first. A purchase stays in "pending" until it is paid. ' +
+          'After that it is in GET /sales. For the next page, send "next" as "after".',
         tags,
         querystring: z
           .strictObject({
             tab: z
               .enum(['pending', 'closed'])
-              .describe('pending: open, or accepted and still on hold'),
+              .describe('pending: open, or accepted and still on hold or not paid yet'),
             as: z.enum(DEAL_SIDES).optional().describe('Only what you buy, or only what you sell'),
             sellerId: id.optional().describe('Only the offers to this seller. You work for it'),
             after: z.string().max(100).optional(),
@@ -243,6 +278,11 @@ export const offerRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>>
               .int()
               .describe(
                 'How many open offers wait for your answer, on all pages and for both tabs',
+              ),
+            paymentProblems: z
+              .int()
+              .describe(
+                'How many of your purchases need another card or your word to the bank, whatever you asked for',
               ),
             next: z.string().nullable(),
           }),
