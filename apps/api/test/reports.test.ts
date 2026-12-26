@@ -200,6 +200,9 @@ describe('a report', () => {
     await savedBy(await report(buyer, { handle: owner.handle }));
 
     await api.db.update(reports).set({ closedAt: new Date() }).where(eq(reports.subjectId, itemId));
-    expect((await savedBy(await report(buyer, { itemId })))?.id).not.toBe(id);
+    const next = await savedBy(await report(buyer, { itemId }));
+    expect(next?.id).not.toBe(id);
+    const repeat = await report(buyer, { itemId });
+    expect([repeat.statusCode, repeat.json<{ id: string }>().id]).toEqual([200, next?.id]);
   });
 });

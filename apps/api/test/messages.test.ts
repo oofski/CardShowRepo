@@ -591,6 +591,9 @@ describe('the list of conversations', () => {
     }
     expect(await walk(buyer, 'buying')).toEqual(order);
     expect(await walk(owner, 'selling')).toEqual(order);
+    // "next" has no more than milliseconds, so a time with more would hide conversations at a page's end.
+    const isFiner = sql`date_trunc('milliseconds', ${threads.lastMessageAt}) <> ${threads.lastMessageAt}`;
+    expect(await api.db.$count(threads, isFiner)).toBe(0);
     // All in the same millisecond: then the id decides, and still none is missing or there twice.
     const at = new Date('2026-01-02T03:04:05.678Z');
     await api.db.update(threads).set({ lastMessageAt: at }).where(eq(threads.sellerId, sellerId));
