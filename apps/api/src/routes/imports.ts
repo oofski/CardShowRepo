@@ -11,6 +11,7 @@ import { idSchema, lineSchema } from '../fields.ts';
 import { COLUMNS, WARNINGS } from '../import-rows.ts';
 import { importCards, importItems } from '../imports.ts';
 import type { Gate } from '../limits.ts';
+import { LINES_PER_ROW } from '../spreadsheet.ts';
 
 const file = z
   .instanceof(Buffer)
@@ -38,8 +39,9 @@ const columnList = Object.values(COLUMNS)
 const { importRows, importColumns } = businessConfig.inventory;
 const FILE_REFUSALS =
   '400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file. too_many_rows, ' +
-  `more than ${importRows}: import it in parts. too_many_columns, more than ${importColumns}: delete the columns ` +
-  'without a name). 400 invalid_rows: ' +
+  `more than ${importRows}, or more than ${LINES_PER_ROW * importRows} lines with the empty ones: delete the ` +
+  `empty lines, or import it in parts. too_many_columns, more than ${importColumns}: delete the columns without a ` +
+  'name). 400 invalid_rows: ' +
   'nothing was imported. Show details, where the path has the row and the column and known has what we have ' +
   'instead, and let the person correct the file.';
 

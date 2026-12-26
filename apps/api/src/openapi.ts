@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import type { FastifyInstance } from 'fastify';
 
 /**
@@ -16,8 +17,9 @@ the request again. When that is refused too, the person has to sign in again.
 verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and \
 the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST \
 /seller/onboarding. 3 comes from us.
-- 403 second_factor_required: an admin has signed in without a second factor. Ask for the code, and send the \
-request again with the new access token.
+- 403 second_factor_required: an admin has not typed the code of their second factor in the last \
+${businessConfig.moderation.secondFactorHours} hours, also when the access token still says aal2. Ask for the code, \
+and send the request again with the new access token.
 - 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me \
 again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.
 - 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.

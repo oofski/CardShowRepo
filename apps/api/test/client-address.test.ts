@@ -1,7 +1,11 @@
+import { once } from 'node:events';
+import { type AddressInfo, connect } from 'node:net';
+
 import type { ClientAddress } from '@app/config';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { AppDependencies } from '../src/app.ts';
+import type { Count } from '../src/limits.ts';
 import { buildBareApp } from './bare-app.ts';
 import { LOCAL } from './test-api.ts';
 
@@ -136,6 +140,26 @@ describe('when everybody seems to come from a machine of the host', () => {
     expect(await askAll([['127.0.0.1'], ['127.0.0.1'], ['127.0.0.1']])).toEqual([401, 401, 429]);
     expect([complaints(), bare.reportError.mock.calls.length]).toEqual([0, 0]);
   });
+});
+
+it('counts whoever hangs up at once, when there is no address any more', async () => {
+  const counted: string[] = [];
+  const take = (counts: readonly Count[]) => {
+    counted.push(...counts.map(({ key }) => key));
+    return 0;
+  };
+  await start({ from: 'header', name: 'fly-client-ip' }, { limiter: { take } });
+  await bare.app.listen({ host: '127.0.0.1', port: 0 });
+  const { port } = bare.app.server.address() as AddressInfo;
+  for (let n = 0; n < 20; n += 1) {
+    const socket = connect(port, '127.0.0.1');
+    await once(socket, 'connect');
+    socket.write('GET /v1/me HTTP/1.1\r\nhost: x\r\nfly-client-ip: 203.0.113.7\r\n\r\n', () =>
+      socket.resetAndDestroy(),
+    );
+  }
+  await expect.poll(() => counted).toHaveLength(20);
+  expect(counted).toContain('from nowhere'); // otherwise this test has tried nothing
 });
 
 it('never writes an address to a log or a report', async () => {

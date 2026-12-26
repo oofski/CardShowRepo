@@ -35,8 +35,10 @@ const meSchema = z
     hasSecondFactor: z
       .boolean()
       .describe(
-        'Whether this sign-in was confirmed with a second factor. An admin without one has no more rights ' +
-          'than everyone else, and gets 403 second_factor_required: ask for the code',
+        'Whether they have typed the code of a second factor in the last ' +
+          `${businessConfig.moderation.secondFactorHours} hours. A refresh of the access token does not count. An ` +
+          'admin without one has no more rights than everyone else, and gets 403 second_factor_required: ask for ' +
+          'the code',
       ),
     sellers: z.array(membershipSchema).describe('The seller accounts they own or work for'),
     createdAt: z.date(),

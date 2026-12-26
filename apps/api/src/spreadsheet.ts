@@ -94,7 +94,7 @@ const SEPARATORS = [',', ';', '\t', '|'];
 /** Some exports start with a title. */
 const HEADER_SEARCH_ROWS = 10;
 /** For each row that we take, this many lines may be there. The others are empty. */
-const LINES_PER_ROW = 4;
+export const LINES_PER_ROW = 4;
 
 /**
  * Reads a CSV file, or cells that were copied from a spreadsheet. The names say which headers mean which

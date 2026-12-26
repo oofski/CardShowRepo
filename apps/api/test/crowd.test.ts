@@ -24,6 +24,8 @@ import { type Person, startTestApi, type TestApi } from './test-api.ts';
 const CONNECTIONS = 10;
 const HALL = '203.0.113.7';
 const SEARCHES = sql`select pg_advisory_xact_lock(1)`;
+/** Holds up a sale as well, so it is for tests in which nobody sells anything. */
+const LISTINGS_AND_CARDS = sql`lock table app.listings, app.cards in access exclusive mode`;
 
 let api: TestApi;
 let port: number;
@@ -167,24 +169,40 @@ describe('searches that take long', () => {
     expect(api.reportError).not.toHaveBeenCalled();
   });
 
-  it('do not stand in the way of the next one when somebody goes on typing', async () => {
-    const letGo = await hold(SEARCHES);
-    const person = await api.addPerson();
-    const typing = new AbortController();
-    const first = Array.from({ length: 22 }, () =>
-      ask('/v1/listings?q=jord', { who: person, signal: typing.signal }).catch(() => undefined),
+  it('have their places together, whether somebody looks for listings or for cards', async () => {
+    const letGo = await hold(LISTINGS_AND_CARDS);
+    const searches = Array.from({ length: 12 }, (_, n) =>
+      ask(`/v1/${n % 2 === 0 ? 'listings' : 'cards'}?q=ohtani`, { from: `198.51.100.${n}` }),
     );
-    await expect.poll(waiting).toBe(businessConfig.limits.searchesAtOnce.placesEach);
-    await sleep(100);
-    expect((await ask('/v1/listings?q=jorda', { who: person })).status).toBe(503);
-    typing.abort();
-    await Promise.all(first);
-    await sleep(100);
-    const last = ask('/v1/listings?q=jordan', { who: person });
-    await sleep(100);
+    const { places } = businessConfig.limits.searchesAtOnce;
+    await expect.poll(waiting).toBe(places);
+    await sleep(300);
+    expect(await waiting()).toBe(places);
     await letGo();
-    expect((await last).status).toBe(200);
+    expect(statusesOf(await Promise.all(searches))).toEqual([200]);
   });
+
+  it.each(['listings', 'cards'])(
+    'for %s do not stand in the way of the next one when somebody goes on typing',
+    async (what) => {
+      const letGo = await hold(LISTINGS_AND_CARDS);
+      const person = await api.addPerson();
+      const typing = new AbortController();
+      const first = Array.from({ length: 22 }, () =>
+        ask(`/v1/${what}?q=jord`, { who: person, signal: typing.signal }).catch(() => undefined),
+      );
+      await expect.poll(waiting).toBe(businessConfig.limits.searchesAtOnce.placesEach);
+      await sleep(100);
+      expect((await ask(`/v1/${what}?q=jorda`, { who: person })).status).toBe(503);
+      typing.abort();
+      await Promise.all(first);
+      await sleep(100);
+      const last = ask(`/v1/${what}?q=jordan`, { who: person });
+      await sleep(100);
+      await letGo();
+      expect((await last).status).toBe(200);
+    },
+  );
 
   it('of one attacker in the hall slow down nobody else', async () => {
     const person = await api.addPerson();
@@ -279,13 +297,11 @@ describe('when more than 100 wait for the database', () => {
 
 describe('imports', () => {
   it('run one after the other, and nobody has more than three on their way', async () => {
-    const [other, card] = [
-      await api.addPerson(),
-      'Sport,Brand,Year,Set,Player\nGolf,Upper Deck,2001',
-    ];
+    const [other, admin] = [await api.addPerson(), await api.addPerson({}, { isAdmin: true })];
     const otherId = await api.addSeller(other);
-    const send = (who: Person, n: number) =>
-      ask('/v1/items/import', { who, method: 'POST', body: `${card},Golf,Player ${n}` });
+    const card = 'Sport,Brand,Year,Set,Player\nGolf,Upper Deck,2001';
+    const send = (who: Person, n: number, path = '/v1/items/import') =>
+      ask(path, { who, method: 'POST', body: `${card},Golf,Player ${n}` });
     const letGo = await hold(
       sql`select from app.seller_accounts where id in (${sellerId}, ${otherId}) for update`,
     );
@@ -294,9 +310,11 @@ describe('imports', () => {
     const waits = [send(owner, 2), send(owner, 3)];
     await sleep(100);
     const others = send(other, 4);
+    const checklist = send(admin, 6, '/v1/admin/cards/import?source=list'); // no lock would stop it
     expect(await send(owner, 5)).toMatchObject({ status: 503, retryAfter: '2' });
+    expect(await Promise.race([checklist, sleep(500, 'it has to wait')])).toBe('it has to wait');
     expect(await waiting()).toBe(1); // the one of the other seller has not begun
     await letGo();
-    expect(statusesOf(await Promise.all([first, ...waits, others]))).toEqual([200]);
+    expect(statusesOf(await Promise.all([first, ...waits, others, checklist]))).toEqual([200]);
   });
 });

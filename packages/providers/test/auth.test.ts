@@ -182,6 +182,22 @@ describe('verifyToken', () => {
     },
   );
 
+  it('asks a provider that does not answer once in ten seconds, also without any keys', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const token = await server.tokenFor(server.addUser());
+    const check = () => outcome(auth.verifyToken(token));
+    server.mode = 'silent';
+    expect(await Promise.all([check(), check()])).toEqual(['unavailable', 'unavailable']);
+    const start = performance.now();
+    vi.setSystemTime(Date.now() + 9_000);
+    expect(await check()).toBe('unavailable');
+    expect(performance.now() - start).toBeLessThan(1_000); // and not three seconds each
+    server.mode = 'ok';
+    vi.setSystemTime(Date.now() + 1_000);
+    expect(await check()).toBe('accepted');
+    expect(server.requests).toEqual({ '/.well-known/jwks.json': 2 });
+  });
+
   it('keeps the keys for 10 minutes, so a short outage goes unnoticed and a revoked key stops', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const user = server.addUser();
