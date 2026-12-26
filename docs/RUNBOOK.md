@@ -1,14 +1,41 @@
 # Runbook
 
-M7 adds deploy, rollback and failed payments.
+**Something is wrong right now:** [The site is down at a show](#the-site-is-down-at-a-show) · [Someone floods us](#someone-floods-us) · [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore)
+
+**Planned work:** [Deploy](#deploy) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup)
+
+There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
+
+## The site is down at a show
+
+**Switch off the Wi-Fi of your phone and open `https://<the API>/status`.** Then find what you see in this table.
+
+| You see | What it is | What to do |
+| --- | --- | --- |
+| Three times `ok`, and the app works on your phone too | The Wi-Fi of the hall | Tell people to use mobile data. There is nothing to repair |
+| No answer at all | The host, or the API | Restart the API there. If it does not come back, look at the status page of the host |
+| `"database":"down"` | Supabase, or the way to it | Look at [status.supabase.com](https://status.supabase.com). A restart does not help. If `/ready` says `migration`, it does answer, but our tables are not there or the app has no rights to them: [Deploy](#deploy), step 4 |
+| `"worker":"late"` | The worker is gone | Restart the worker. If it ends again at once, look for a `code` in the last line of its log: `migration_missing` means that somebody put a version out without its migration, and `/ready` of the new API says `migration` too. Go to [Deploy](#deploy), step 4. Selling goes on without it. Photos and news wait, and nothing is lost |
+| `"jobs":"late"`, and the worker is `ok` | It has more to do than it can, mostly photos | Wait. A restart does not make it faster. If it gets worse, search its log for `job failed` |
+| All `ok`, but people get "too many requests" or "try again" | Somebody asks too much | [Someone floods us](#someone-floods-us) |
+
+**Did it begin right after a new version?** Then do not look for the reason now: [Roll back](#roll-back).
+
+**What to tell the sellers meanwhile:** go on selling. Write down card, price and time, and mark the cards as sold later: the app takes the real time (`soldAt`). Offers and held cards end by the clock, also while everything is down.
+
+**Who is called:** ______ (phone ______). **Who else can deploy:** ______. An alarm that reaches nobody is none, so fill this in before the first show.
 
 ## Is it working?
 
+**Open `/status`.** One monitor asks it once a minute and wakes a person. Sentry's free plan has one, and it is not set up yet.
+
 | Check | Meaning |
 | --- | --- |
-| `GET /health` returns 200 | The API process runs. Restart it when this fails |
-| `GET /ready` returns 200 | The API reaches the database. On 503 send traffic elsewhere, but do not restart: a restart does not fix a database |
-| `heartbeat` in the worker log, every 5 minutes | The worker takes jobs and schedules fire |
+| `GET /status` returns 200 | Everything works, also in the background. On 503 it names what does not: see the table above. `worker` is late after five minutes without a sign of life, `jobs` when one is due for more than ten. An answer is kept for 15 seconds, so look twice after a repair. A new worker needs up to a minute |
+| `GET /ready` returns 200 | The API can take requests: it reaches the database, and the migration of its version has run. The host asks this every 10 seconds. On 503 it sends traffic elsewhere, but does not restart: a restart fixes neither a database nor a migration. It says nothing about the worker, because a dead worker must not take the API away |
+| `GET /health` returns 200 | The process runs. Only when this fails should the host restart the API |
+
+The worker has no address of its own. It ends when it cannot go on, so the host only has to start it again.
 
 ## Find the cause of an error
 
@@ -16,15 +43,287 @@ M7 adds deploy, rollback and failed payments.
 2. Search the logs for that id, or search Sentry for the tag `requestId`. For a job, use `jobId`.
 3. Messages show as `[message removed]` outside development, because they can quote user data. Use the type, the code and the stack trace.
 
+## Someone floods us
+
+**Wait two minutes and look at `/status`. The app defends itself:** each person and each network has limits (`packages/config/src/business.ts`), and searches take turns, so that one caller cannot take all places. Whoever asks too much gets 429, and everybody else goes on. Do not restart the API: that sets all counters back to zero.
+
+1. **See what it is.** Each line `request completed` in the log of the API has the route, the status and, for a refusal, its `code`. Many `too_many_requests` on one route: the limits hold, and there is nothing to do. Many `unavailable`: the database cannot follow.
+2. **One person with an account:** an admin suspends them ([Accounts](#accounts)). It works from their next request.
+3. **Strangers from many addresses:** only the host can stop them, before they reach us. Switch on its protection against attacks, or put one in front, such as Cloudflare. Then [The address of the caller](#the-address-of-the-caller) changes too. Not tried. We never write an address into the log, so look for it at the host.
+4. **Honest people are refused:** a hall shares one address, and those who are signed in have a limit of their own. Tell them to sign in or to use mobile data. A limit that is too low is one number in `business.ts`, and a new version.
+5. **Somebody uses up the text messages of the sign-in:** nobody can sign up for the rest of the hour, and who is signed in goes on. Switch on the check against bots in Supabase (Authentication, Attack Protection). Not tried, and the app has to show it (M8).
+
+## Deploy
+
+**A person does this, never on the day of a show, and begins with a backup.** The old version runs until the new one answers, so nobody notices. All commands run in the folder of the repository, on `main`. The [Settings](#settings) are in the files `production.env` and `backup.env` in the folder above it, where git cannot take them along.
+
+1. **Check** that CI is green for this commit, and read what has changed in `packages/db/migrations` since the last one:
+
+   ```bash
+   grep -l "^-- contract:" packages/db/migrations/*.sql
+   ```
+
+   A new file in this list takes something away that the version before can need. It goes out alone, at least one version after the code that stopped using it, because after it there is no way back.
+2. **Build.** Keep the former version, its image and its containers: it is the way back.
+
+   ```bash
+   former=<the version that runs now>   # docker ps
+   version=$(git rev-parse --short HEAD)
+   docker build --build-arg RELEASE=$version --tag card-show:$version .
+   ```
+
+3. **Back up,** and wait for the line `backup ...`: see [Backup](#backup).
+4. **Migrate.** The address is the one of the owner of the tables (`postgres`). It never goes into a file of the services. The first line asks for it without showing it.
+
+   ```bash
+   read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL
+   docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show:$version node packages/db/scripts/migrate.ts; echo $?
+   ```
+
+   `0` = done. Anything else: stop here, the old version runs on. See [A migration failed](#a-migration-failed).
+5. **Start the new API** next to the old one, with the first three lines in [Host](#host) and the port that is free. Then ask it:
+
+   ```bash
+   curl http://127.0.0.1:$port/ready
+   ```
+
+   `ready` = let the proxy of the host send the traffic to this port, and stop the old one: `docker stop --timeout=10 api-$former`. `migration` = step 4 is missing. It goes away by itself after the migration.
+6. **Start the new worker** with the last two lines there, and stop the old one: `docker stop --timeout=10 worker-$former`. Two at the same time do no harm: each job is done by one of them.
+7. **Look:** `/status` is 200 within two minutes. Sign in, search, open a photo. No new problem in Sentry. The API and the worker report at their start what is not set up right.
+8. The web app comes after the API (M8). For a way back it is the other way around.
+
+**The very first time** there is nothing to back up, so leave out step 3. After step 4 come two steps that are never needed again: the password of the app (step 6 of [Restore](#restore)) and the bucket for the photos (step 3 there).
+
+## A migration failed
+
+**Nothing has changed, and the old version runs on. Do not start the new one.** All migrations of a version are one transaction. Look for the code in the last line that it wrote:
+
+- **`55P03`:** a table was busy for more than five seconds. A backup or a long query does that. Run step 4 again.
+- **Everything else:** correct the migration and give it a new number. Never edit one that has run somewhere, and never repair the tables by hand.
+- **Our tables are done, and then it stopped at the job queues** (`pgboss` or `pg-boss` in what it wrote): run it again, it goes on where it was.
+- **`MIGRATE_DATABASE_URL: required`:** the variable is empty. Read it in again, as in step 4.
+
+## Roll back
+
+**Start the former version again, first the API and then the worker, and stop the new one.** `docker ps --all` shows both. If there is a web app, it goes back first.
+
+```bash
+former=<the version that was fine>
+version=<the one that is wrong>
+docker start api-$former && docker port api-$former
+```
+
+This says where it is, such as `127.0.0.1:3001`. When `curl http://127.0.0.1:3001/ready` says `ready`, let the proxy of the host send the traffic there. Then:
+
+```bash
+docker start worker-$former
+docker stop --timeout=10 api-$version worker-$version
+```
+
+If its containers are gone, start it as in [Host](#host). `docker images card-show` lists the images.
+
+**The tables stay as they are, also when the migration of the new version already ran.** The former version runs on newer tables, and its `/ready` is 200. Never run a migration backwards.
+
+This does not go back:
+
+- What people have done in the meantime. It stays, and that is right. Money that has moved stays moved.
+- A migration with the line `-- contract:`. The version before it does not work any more. Do not roll back, but correct the new version and deploy again.
+- Data that a wrong version has destroyed. Only a [Restore](#restore) brings it back, and it costs everything since the backup. Correct it by hand when that is possible.
+
+Before a version with a large migration, a person can try the former tests on the new tables. In a second clone:
+
+```bash
+git checkout <the version that runs now> && npm ci
+cp -r <this folder>/packages/db/migrations/. packages/db/migrations/
+npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api/test/sales.test.ts
+```
+
+## Backup
+
+**Run this each day, and each hour on the day of a show:**
+
+```bash
+docker build --tag card-show-backup backup   # once for each version
+docker run --rm --env-file ../backup.env card-show-backup
+```
+
+It ends with a line such as `backup 2027-03-01T094700Z: 26412032 bytes, 44 tables`. Any other end is an error, and the exit code is not 0. It does not disturb anybody. The host starts it by a schedule, for example at 09:47 UTC, before the shows open in the United States.
+
+| In it | Not in it |
+| --- | --- |
+| All our tables, the history and the jobs that wait | The settings of Supabase, all keys, and what is at Stripe and Sentry |
+| The sign-ins, with passwords and second factors | Who is signed in at the moment: after a restore everybody signs in again |
+| All photos. One that somebody has deleted stays for as long as the databases that name it | Uploads that the worker had not looked at yet |
+
+- **Where it is:** in `BACKUP_TO`, at another company than Supabase, because with the project its own backups go too. Supabase makes none on the free plan, and never one of the photos.
+- **It is encrypted** before it leaves the machine, names too. **Without `BACKUP_PASSWORD` nobody can read it, and we cannot help.** It lies at ______ and at ______, neither of them the host or Supabase.
+- **It is kept for `KEEP_DAYS`** (30), from 1 to 9999. There is no "for ever". What people have deleted stays in there for that long, and a day more.
+- **Which ones are there:**
+
+  ```bash
+  docker run --rm --env-file ../backup.env card-show-backup bash -c '. ./settings.sh; rclone lsf safe:db'
+  ```
+
+- **How to notice that it does not run:** a cron monitor in Sentry gives an address. Put it into `BACKUP_PING_URL`, and Sentry writes when a day passes without a backup. Not tried with Sentry.
+- **Every 3 months** a person restores the newest one into a second, empty project, as below, and writes down how long each step took. CI does the same with made-up data for each change (`npm run restore:check`).
+
+## Restore
+
+**Do this only when the data is gone or destroyed.** When Supabase is only away, wait: everything since the last backup is lost with a restore. **Stop the API, the worker and the schedule of the backup first,** so that nobody writes into the old project any more, and no half of the new one becomes the newest backup. Keep the old project until all is well.
+
+Everything goes into a **new, empty** project. `restore.sh` refuses any other one, and a try with a wrong password or one that breaks off in the database changes nothing.
+
+1. **Make a new Supabase project** and set it up as in [Set up the Supabase project](#set-up-the-supabase-project). Do not run the migration there yet.
+2. **Write the new addresses and keys** into `production.env` and `backup.env`. `BACKUP_TO` and `BACKUP_PASSWORD` stay.
+3. **Make the bucket for the photos:**
+
+   ```bash
+   version=<the version that ran last>   # docker images card-show
+   docker run --rm --env-file ../production.env card-show:$version node apps/worker/scripts/prepare-storage.ts
+   ```
+
+4. **Bring everything back.** Without a time it takes the newest backup.
+
+   ```bash
+   docker run --rm --env-file ../backup.env card-show-backup ./restore.sh
+   docker run --rm --env-file ../backup.env card-show-backup ./restore.sh 2027-03-01T094700Z   # or another one
+   ```
+
+   It compares all numbers with those of the backup and stops at a difference. Then it lists what does not fit together. `photos that are missing` should be 0, or a few that somebody deleted while the backup ran. If it breaks off while it copies the photos, the database is there already: `./restore.sh photos` goes on.
+5. **Migrate,** as in step 4 of [Deploy](#deploy). This is needed even when no migration is new: it gives the app its rights.
+6. **Give the app its password.** In the SQL editor of Supabase, with the password that is in `DATABASE_URL`:
+
+   ```sql
+   alter role app_service login password '<the password>';
+   ```
+
+7. **Start the API, wait for `/ready`, then start the worker,** as in [Host](#host). The old containers go first, because they still have the old addresses: `docker rm --force api-$version worker-$version`. `/status` is 200 within two minutes. Sign in, open a photo. Then start the schedule of the backup again.
+8. **Tell people:** everybody signs in again. What they did after the time of the backup is gone: new accounts, items, offers, messages. Cards that they sold at the table since then look unsold, so they mark them as sold again.
+
+**Paid sales get three more days** before their clock goes on, because a seller may have sent a card that the backup does not know of. Ask these sellers to type in the tracking number again. This lists them:
+
+```sql
+select u.handle, s.id, s.due_at from app.sales s join app.seller_accounts a on a.id = s.seller_id
+join app.users u on u.id = a.owner_user_id where s.state = 'sold' and s.due_at is not null order by s.due_at;
+```
+
+**Once payments run,** do this before step 7. Stripe knows what has happened since the backup, and we do not:
+
+- List the payments at Stripe since then. One whose `sale_id` is not in `app.sales` belongs to a sale that is gone. Give all of it back.
+- `select sale_id from app.money_moves where kind = 'charge' and status in ('waiting', 'sending') and provider_ref is null` lists the charges that were under way. Search each `sale_id` at Stripe before the worker starts. Stripe forgets after 24 hours that it has done one already, and would charge it a second time.
+- Disputes from after the backup are gone, and the seller would be paid. Ask the buyers of the sales that are on their way.
+
+Not tried, because no payment has ever run.
+
 ## Settings
 
-All settings are environment variables, listed in `packages/config/src/env.ts`. A service with a wrong setting stops at once and names the variable. In staging and production:
+**A service with a wrong setting stops at once and names it, never its value.** All settings are environment variables. The rules for them are in `packages/config/src/env.ts`, and for the backup in `backup/settings.sh`.
 
-- `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `AUTH_URL`, `AUTH_PUBLISHABLE_KEY`, `STORAGE_URL`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` and `APP_URL` are required. `SUPABASE_SECRET_KEY` opens everything in the project, and the two secrets of Stripe move money. They belong in the secret store of the host and nowhere else.
-- Admins need a second factor. `ADMIN_SECOND_FACTOR=off` switches that off in staging, for as long as the app has no page for the code (M8). Production refuses it.
-- The API and the worker do not start with `APP_ENV=production` until a person allows real payments (Q12). Staging works, with test keys.
-- The database connection always uses TLS and checks the certificate. For Supabase, put its certificate in `DATABASE_CA_CERT`.
-- Use Supabase's direct connection, or its session pooler on port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues.
+Two files, both only in the secret store of the host and in a password manager: `production.env` for the API, the worker and the migration, and `backup.env` for the backup. In a file for Docker there are no quotes, and each value is one line.
+
+| Setting | For | What |
+| --- | --- | --- |
+| `APP_ENV` | API, worker, migration | `production` or `staging`. Everything marked * is needed in both |
+| `PAYMENTS` | API, worker, migration | Production has to say `off`, until a person allows real payments (Q12). In staging it is `on` when it is missing |
+| `DATABASE_URL` * | API, worker, migration | `postgres://app_service:<password>@<host>:5432/postgres`, with the limited user. See [Connections](#connections) for the host |
+| `DATABASE_CA_CERT` | All four | The certificate of Supabase (Database, SSL configuration), in one line with `\n` between its lines. The connection always uses TLS and checks it. Without this only certificates that every browser knows count, and Supabase's is none of them |
+| `DATABASE_POOL_MAX` | API, worker | 10. The worker never takes more than 5 |
+| `MIGRATE_DATABASE_URL` * | Only the migration | The same with the owner of the tables, `postgres`. **It never goes into `production.env`:** with it the app could change its own history |
+| `SENTRY_DSN` * | API, worker, migration | Where error reports go |
+| `AUTH_URL` * | API, worker, migration | `https://<project>.supabase.co/auth/v1` |
+| `AUTH_PUBLISHABLE_KEY` * | API, worker, migration | `sb_publishable_...`. Not a secret |
+| `STORAGE_URL` * | API, worker, migration | `https://<project>.supabase.co/storage/v1` |
+| `SUPABASE_SECRET_KEY` * | API, worker, migration | `sb_secret_...`. **It opens everything in the project** |
+| `APP_URL` * | API, worker, migration | The web app, and the only page in a browser that may use the API |
+| `CLIENT_ADDRESS` * | API, worker, migration | How we learn who is calling: [The address of the caller](#the-address-of-the-caller) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` | API, worker, migration | Staging with `PAYMENTS=on` needs all three, with test keys. Production refuses the first two. A live key is refused everywhere |
+| `ADMIN_SECOND_FACTOR` | API | `off` is only possible in staging, for as long as the app has no page for the code (M8) |
+| `LOG_LEVEL`, `API_HOST`, `API_PORT` | API, worker | `info`, `0.0.0.0` and 3000 |
+| `RELEASE` | API, worker | In the image already: the commit it was built from |
+| `DATABASE_URL` * | Backup | **Another one than above:** with the owner, `postgres`, who may read the sign-ins |
+| `STORAGE_S3_URL` *, `STORAGE_S3_KEY_ID` *, `STORAGE_S3_SECRET` *, `STORAGE_S3_REGION` | Backup | Supabase, Storage, S3: the address (`https://<project>.storage.supabase.co/storage/v1/s3`), a new key, and the region of the project |
+| `BACKUP_TO` * | Backup | Where to, as [rclone](https://rclone.org/s3/) names it: `elsewhere:<bucket>`, with the lines below. It should speak S3, because other kinds of storage lose the type of the photos |
+| `RCLONE_CONFIG_ELSEWHERE_TYPE=s3`, `..._PROVIDER`, `..._ENDPOINT`, `..._ACCESS_KEY_ID`, `..._SECRET_ACCESS_KEY` | Backup | The account at the other company |
+| `BACKUP_PASSWORD` * | Backup | Make one with `openssl rand -base64 30`, and write it down in two places first |
+| `KEEP_DAYS` | Backup | 30. At least 1 |
+| `BACKUP_PING_URL` | Backup | The monitor that misses a backup |
+
+An empty value counts as missing. After a change start the API and then the worker anew, as in [Host](#host). A restart is not enough, because a container keeps the settings that it was made with.
+
+## The address of the caller
+
+**Choose `CLIENT_ADDRESS` before the first start, and again after each change of the host, a proxy or a CDN.** Strangers are counted by their network. When we see the address of a proxy instead of theirs, all visitors share one limit, and one of them can lock out the rest. When we believe a header that anyone can write, there is no limit at all.
+
+| Between us and the caller | Value |
+| --- | --- |
+| Nothing | `socket` |
+| The proxy of the host, with a private address (10.x, 172.16.x, 192.168.x), which adds to `x-forwarded-for` | `forwarded:uniquelocal`. Add `,linklocal` or an IP range when its address is another one |
+| A host that writes the address into a header of its own and removes what the caller wrote there | `header:<name>`, such as `header:fly-client-ip` for Fly.io |
+| Cloudflare in front of the host | `header:cf-connecting-ip`, **only** when the host takes no request that does not come from Cloudflare |
+
+Then try it:
+
+1. The API reports `ClientAddressWrong` when it sees a private address. Then it counts nobody by network, so correct it soon.
+2. Ask more often than a stranger may, and right after that with an address that you make up:
+
+   ```bash
+   url=https://<the API>/v1/shows
+   curl -sZ --parallel-max 50 -o /dev/null -w '%{http_code}\n' "$url#[1-20000]" | sort | uniq -c
+   curl -sZ --parallel-max 50 -o /dev/null -w '%{http_code}\n' -H 'x-forwarded-for: 203.0.113.7' "$url#[1-2000]" | sort | uniq -c
+   ```
+
+   The first one has to end with thousands of 429. If it has none, the answers come too slowly to reach the limit, so use `--parallel-max 200` in both. The second one has to have many 429 too. **2,000 times 200 and no 429 means that anybody can make up an address.** How many get 200 says nothing: a stranger may ask 100 times more each second.
+3. While the first one runs again, open the app on a phone with mobile data a few times. If it is refused too, everybody shares one address.
+
+Tried here with answers that take 5 to 250 ms, and not on a real host.
+
+## Connections
+
+**Set the pool size of Supabase to 45** (Database, Settings, Connection pooling). Its 15 are too few: then requests wait for seconds and fail.
+
+| | Connections |
+| --- | --- |
+| API | 11: 10 for requests, 1 for sending jobs |
+| Worker | 9: 5 for its work, 3 for the queues, 1 for sending jobs |
+| Both twice, during a deploy | 40 |
+| Migration and backup | 1 and 2 |
+
+- **A second API** needs 11 more, 22 during a deploy. Then take the size Small at Supabase, and 60.
+- **Address:** the direct connection when the host has IPv6, else the session pooler. Both have port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues, and the services refuse it.
+- **With the pooler the user is `app_service.<project>`,** as for `postgres.<project>`. We expect that and have not tried it. If it does not work, use the direct connection.
+- **Who has them:**
+
+  ```sql
+  select usename, application_name, state, count(*) from pg_stat_activity where usename is not null group by 1, 2, 3 order by 4 desc;
+  ```
+
+## Host
+
+**One image runs as the API, as the worker and as the migration. The host has to offer:** containers that run all the time, not only while somebody asks. 1 GB of memory for the API and 2 GB for the worker. At least 10 seconds between SIGTERM and the end. Restarts by themselves. The region of the database, because a sale asks it up to 29 times. And Landlock, which keeps the photos of strangers away from our keys:
+
+```bash
+docker run --rm card-show:$version setpriv --no-new-privs --landlock-access=fs --landlock-rule=path-beneath:read-file,read-dir,execute:/usr --landlock-rule=path-beneath:read-file:/etc/ld.so.cache /usr/bin/true; echo $?
+```
+
+`0` = it works there. Anything else: photos work too, but a hole in a photo decoder would open the keys of the worker. The worker reports `PhotoProcessNotLocked` at each start. Choose another host, or accept that in writing.
+
+This is how the two services start. Other hosts call these options read-only disk, dropped capabilities and memory:
+
+```bash
+port=3001   # 3002 when docker ps shows that the version before has 3001
+options="--detach --restart=unless-stopped --env-file ../production.env --read-only --cap-drop=ALL --security-opt=no-new-privileges"
+docker run $options --name api-$version --memory=1g --publish 127.0.0.1:$port:3000 card-show:$version
+docker run $options --name worker-$version --memory=2g card-show:$version node apps/worker/src/main.ts
+docker logs --tail 20 worker-$version
+```
+
+- **Two ports,** because the new API starts while the old one still runs. A proxy on the same machine has the certificate for https and sends everybody to one of them. The proxy is not tried, because it belongs to the host. Many hosts do all of this by themselves.
+- **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it with `docker rm --force api-$version` and start it again as above.
+- Stopped containers of the version before wait for a way back. Remove what is older than that.
+- The health check of the API is `/ready`, the one for restarts `/health` ([Is it working?](#is-it-working)). The worker has none.
+- The image runs without root rights, without npm, and with a disk that it cannot write to. Do not put another program in front of `node`, such as `npm start`: it would swallow the SIGTERM.
+- Keep `NODE_OPTIONS=--disable-sigusr1` when you set options of your own. Without it a signal opens the debugger, and with it every key.
+- `docker stop --timeout=10 api-$version` ends a service. It finishes what it is doing, and the exit code is 0. That takes up to 8 seconds, because some phone is always in the middle of a request. After 6 seconds it is cut off and has to ask again.
 
 ## Set up the Supabase project
 
@@ -508,7 +807,9 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 3. Commit the migration with the schema change. CI fails when one is missing.
 4. If another branch added a migration first, merge that branch. Then delete the folder `packages/db/migrations`, run `git checkout <that branch> -- packages/db/migrations`, and generate yours again. Do not edit `meta/_journal.json`. If you had already run your old migration locally, start over locally (below).
 
-Run `npm run db:migrate` before starting the new version. On production a person does this (AGENTS.md section 2).
+5. The version before has to work on the new tables too: it runs next to the new one during a deploy, and again after a [roll back](#roll-back). So first add, and take away one version later. CI refuses SQL that drops, renames, changes a type or adds a rule, unless the first line of the migration says why the version before does not need it: `-- contract: <why>`.
+
+Run `npm run db:migrate` before starting the new version. On production a person does this: [Deploy](#deploy).
 
 ## Stop
 

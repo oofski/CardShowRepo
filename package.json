@@ -24,6 +24,8 @@
     "photos:check": "node --env-file=.env apps/worker/scripts/check-photos.ts",
     "stripe:prepare": "node --env-file-if-exists=.env packages/providers/scripts/prepare-stripe.ts",
     "stripe:check": "node --env-file=.env packages/providers/scripts/check-stripe.ts",
+    "image:check": "node test/check-image.ts",
+    "restore:check": "node test/check-restore.ts",
     "openapi": "node apps/api/scripts/openapi.ts",
     "openapi:check": "node apps/api/scripts/openapi.ts --check"
   },

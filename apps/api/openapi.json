@@ -9177,7 +9177,7 @@
         "tags": [
           "Operations"
         ],
-        "description": "Checks the database. While this returns 503, send traffic elsewhere.",
+        "description": "Checks the database, and that it has all migrations of this version. While this returns 503, send traffic elsewhere.",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9217,13 +9217,107 @@
                     "reason": {
                       "type": "string",
                       "enum": [
-                        "database"
+                        "database",
+                        "migration"
                       ]
                     }
                   },
                   "required": [
                     "status",
                     "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/status": {
+      "get": {
+        "summary": "Does everything work, also in the background?",
+        "tags": [
+          "Operations"
+        ],
+        "description": "For the one monitor that wakes a person. 503 when something is not ok. The API goes on without the worker, so this is no reason to restart the API or to send traffic elsewhere.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "database": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "down"
+                      ]
+                    },
+                    "worker": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "late"
+                      ],
+                      "description": "late = it has done nothing for five minutes"
+                    },
+                    "jobs": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "late"
+                      ],
+                      "description": "late = one is due for more than ten minutes"
+                    }
+                  },
+                  "required": [
+                    "database",
+                    "worker",
+                    "jobs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "database": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "down"
+                      ]
+                    },
+                    "worker": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "late"
+                      ],
+                      "description": "late = it has done nothing for five minutes"
+                    },
+                    "jobs": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "late"
+                      ],
+                      "description": "late = one is due for more than ten minutes"
+                    }
+                  },
+                  "required": [
+                    "database",
+                    "worker",
+                    "jobs"
                   ],
                   "additionalProperties": false
                 }

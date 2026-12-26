@@ -69,7 +69,7 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
     await pool.end();
     const problem = 'The database is older than this version. Run the migration first';
     logger.error(problem); // the message of an error is not in the log when deployed
-    throw Object.assign(new Error(problem), { name: 'DatabaseTooOld' });
+    throw Object.assign(new Error(problem), { name: 'DatabaseTooOld', code: 'migration_missing' });
   }
 
   // Only here. What a job reports itself, such as money, is reported once and never again, so none may be lost.
