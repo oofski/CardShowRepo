@@ -442,7 +442,7 @@ async function contents(): Promise<unknown> {
 }
 
 it('has a row for every route of the API', () => {
-  const outsideV1 = ['GET /health', 'GET /ready'];
+  const outsideV1 = ['GET /health', 'GET /ready', 'GET /status'];
   expect(operationsOf(api.app).sort()).toEqual([...Object.keys(ROUTES), ...outsideV1].sort());
 });
 

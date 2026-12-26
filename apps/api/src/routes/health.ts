@@ -1,12 +1,70 @@
+import { createSchemaCheck } from '@app/db';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import type { Pool, QueryConfig } from 'pg';
 import { z } from 'zod';
 
 interface HealthOptions {
   isDatabaseReady: () => Promise<boolean>;
+  pool: Pool;
 }
+
+const statusSchema = z.object({
+  database: z.enum(['ok', 'down']),
+  worker: z.enum(['ok', 'late']).describe('late = it has done nothing for five minutes'),
+  jobs: z.enum(['ok', 'late']).describe('late = one is due for more than ten minutes'),
+});
+type Status = z.infer<typeof statusSchema>;
+
+/** Everybody can ask, so one question to the database is the answer for this long. */
+const KEEP_STATUS_MS = 15_000;
+
+// pg supports query_timeout per query, but @types/pg does not list it.
+const STATUS_QUERY: QueryConfig & { query_timeout: number } = {
+  text: `select
+      exists (
+        select from pgboss.job where name = 'system.heartbeat' and state = 'completed'
+          and completed_on > now() - interval '5 minutes'
+      ) as "isWorking",
+      exists (
+        select from pgboss.job where state in ('created', 'retry')
+          and start_after < now() - interval '10 minutes'
+      ) as "isBehind"`,
+  query_timeout: 2_000,
+};
+
+const NOT_READY = {
+  database: 'not ready: the database does not answer',
+  migration: 'not ready: the migration of this version has not run',
+};
 
 /** For the host, not for clients, so these are outside /v1. Successful checks are not logged. */
 export const healthRoutes: FastifyPluginAsyncZod<HealthOptions> = async (app, options) => {
+  const { isDatabaseReady, pool } = options;
+  const isMigrated = createSchemaCheck(pool);
+
+  async function findProblem(): Promise<keyof typeof NOT_READY | undefined> {
+    try {
+      if (!(await isDatabaseReady())) return 'database';
+      return (await isMigrated()) ? undefined : 'migration';
+    } catch {
+      return 'database';
+    }
+  }
+
+  async function readStatus(): Promise<Status> {
+    try {
+      const { rows } = await pool.query<{ isWorking: boolean; isBehind: boolean }>(STATUS_QUERY);
+      return {
+        database: 'ok',
+        worker: rows[0]?.isWorking === true ? 'ok' : 'late',
+        jobs: rows[0]?.isBehind === false ? 'ok' : 'late',
+      };
+    } catch {
+      return { database: 'down', worker: 'late', jobs: 'late' }; // both need the database
+    }
+  }
+  let last: { at: number; status: Promise<Status> } | undefined;
+
   app.get(
     '/health',
     {
@@ -27,18 +85,45 @@ export const healthRoutes: FastifyPluginAsyncZod<HealthOptions> = async (app, op
       logLevel: 'warn',
       schema: {
         summary: 'Can the API serve requests?',
-        description: 'Checks the database. While this returns 503, send traffic elsewhere.',
+        description:
+          'Checks the database, and that it has all migrations of this version. While this returns 503, send traffic elsewhere.',
         tags: ['Operations'],
         response: {
           200: z.object({ status: z.literal('ready') }),
-          503: z.object({ status: z.literal('not_ready'), reason: z.literal('database') }),
+          503: z.object({
+            status: z.literal('not_ready'),
+            reason: z.enum(['database', 'migration']),
+          }),
         },
       },
     },
     async (req, reply) => {
-      if (await options.isDatabaseReady()) return { status: 'ready' as const };
-      req.log.warn('not ready: the database does not answer');
-      return reply.code(503).send({ status: 'not_ready', reason: 'database' });
+      const reason = await findProblem();
+      if (reason === undefined) return { status: 'ready' as const };
+      req.log.warn(NOT_READY[reason]);
+      return reply.code(503).send({ status: 'not_ready', reason });
+    },
+  );
+
+  app.get(
+    '/status',
+    {
+      logLevel: 'warn',
+      schema: {
+        summary: 'Does everything work, also in the background?',
+        description:
+          'For the one monitor that wakes a person. 503 when something is not ok. The API goes on without the worker, so this is no reason to restart the API or to send traffic elsewhere.',
+        tags: ['Operations'],
+        response: { 200: statusSchema, 503: statusSchema },
+      },
+    },
+    async (_req, reply) => {
+      if (last === undefined || Date.now() - last.at > KEEP_STATUS_MS) {
+        last = { at: Date.now(), status: readStatus() };
+      }
+      const status = await last.status;
+      const isFine = Object.values(status).every((part) => part === 'ok');
+      return reply.code(isFine ? 200 : 503).send(status);
     },
   );
 };

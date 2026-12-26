@@ -8,6 +8,7 @@ import {
 } from '@app/observability';
 import { createStripePayments, createSupabaseStorage } from '@app/providers';
 
+import { checkLock } from './photos/lock.ts';
 import { startWorker } from './worker.ts';
 
 const config = loadConfig(process.env);
@@ -24,6 +25,7 @@ initErrorReporting({
 });
 exitOnFatalError(logger);
 
+await checkLock({ logger, reportError }); // before the first photo
 const worker = await startWorker({
   database: config.database,
   logger,

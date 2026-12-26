@@ -120,7 +120,7 @@ export async function buildApp(deps: AppDependencies) {
   });
   if (deps.serveDocs) await app.register(swaggerUi, { routePrefix: '/documentation' });
 
-  await app.register(healthRoutes, { isDatabaseReady: deps.isDatabaseReady });
+  await app.register(healthRoutes, { isDatabaseReady: deps.isDatabaseReady, pool: deps.pool });
   await app.register(v1Routes, { ...deps, prefix: '/v1' });
   return app;
 }
