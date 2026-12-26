@@ -135,6 +135,12 @@ export const businessConfigSchema = z.strictObject({
     /** So many sales from bids that a seller has ended, in so many days, stop them from accepting bids. */
     givenUpLimit: z.int().positive(),
     givenUpDays: z.int().positive(),
+    /**
+     * So many of these do not count, because the bidder came to the table and paid there. Those above it count
+     * like the others: only the seller says that the bidder came, and could otherwise read one name after the
+     * other with the same slab.
+     */
+    atTableLimit: z.int().nonnegative(),
   }),
   /** How old a booth sale can be when a phone sends it. More is probably a wrong year. */
   boothSaleMostDaysAgo: z.int().positive(),
@@ -283,6 +289,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     mixedNames: false,
     givenUpLimit: 2,
     givenUpDays: 30,
+    atTableLimit: 5,
   },
   boothSaleMostDaysAgo: 400,
   messages: { maxLength: 2_000, reportNoteLength: 1_000 },

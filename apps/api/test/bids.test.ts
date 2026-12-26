@@ -5,6 +5,7 @@ import {
   addresses,
   auditLog,
   bids,
+  blocks,
   items,
   offers,
   sales,
@@ -25,7 +26,7 @@ import {
   waitForRoomInTheHour,
 } from './bids-scene.ts';
 import { giveCard } from './purchase-scene.ts';
-import { startTestApi, type TestApi } from './test-api.ts';
+import { type Person, startTestApi, type TestApi } from './test-api.ts';
 import { codeOf, errorOf, minutesFromNow } from './test-deals.ts';
 
 let api: TestApi;
@@ -61,6 +62,16 @@ const isIn = async (bidId: string, tab: 'open' | 'closed') =>
 /** Hours from now, as a whole number. */
 const hoursTo = (time: string | Date | undefined) =>
   Math.round((new Date(time ?? 0).getTime() - Date.now()) / 3_600_000);
+
+const BOX = {
+  sport: 'baseball' as const,
+  brand: 'Topps',
+  year: '2024',
+  name: 'Series 1',
+  boxType: 'hobby_box' as const,
+  source: 'test list',
+  searchWords: ['topps'],
+};
 
 describe('a new bid', () => {
   it('says all that the bidder has to know, and leaves a trace without the payment method', async () => {
@@ -104,18 +115,9 @@ describe('a new bid', () => {
   });
 
   it('is for a sealed box with a barcode too', async () => {
-    const box = {
-      sport: 'baseball' as const,
-      brand: 'Topps',
-      year: '2024',
-      name: 'Series 1',
-      boxType: 'hobby_box' as const,
-      source: 'test list',
-      searchWords: ['topps'],
-    };
     const added = await api.db
       .insert(sealedProducts)
-      .values([{ ...box, upc: '00887521117253' }, box, { ...box, sellerId: shop.sellerId }])
+      .values([{ ...BOX, upc: '00887521117253' }, BOX, { ...BOX, sellerId: shop.sellerId }])
       .returning();
     const [scanned = '', without = '', typed = ''] = added.map(({ id }) => id);
     const { person, card: paymentMethodId } = anna;
@@ -140,6 +142,26 @@ describe('a new bid', () => {
     const { bids: listed } = await tools.listFor(shop.owner);
     expect(listed).toMatchObject([{ slab: null, items: [{ id: itemId, refusal: null }] }]);
     expect(codeOf(await tools.accept(shop.owner, listed[0]?.id ?? '', itemId))).toBe('200');
+  });
+
+  it('is only for boxes that everyone can find', async () => {
+    const [box] = await api.db
+      .insert(sealedProducts)
+      .values({ ...BOX, upc: '00887521117260', source: 'seller' })
+      .returning();
+    const sealedProductId = box?.id ?? '';
+    const bid = async () => {
+      const forBox = { cardId: undefined, slab: undefined, sealedProductId };
+      return codeOf(await tools.place(await tools.addBidder(), cardId, forBox));
+    };
+    expect(await bid()).toBe('404 not_found'); // a seller has typed it in, and nobody has one now
+    const itemId = await api.addItem(shop.sellerId, { cardId: null, sealedProductId });
+    expect(await bid()).toBe('404 not_found');
+    await change(itemId, { visibility: 'next_show' });
+    expect(await bid()).toBe('201');
+    const isOwner = eq(users.id, shop.owner.id);
+    await api.db.update(users).set({ status: 'suspended' }).where(isOwner);
+    expect(await bid()).toBe('404 not_found');
   });
 
   it.each([
@@ -215,10 +237,12 @@ describe('a new bid', () => {
     await tools.addCopy(shop.sellerId, cardId, { grade: '9' });
     expect(codeOf(await tools.place(staff, cardId))).toBe('201'); // a private one is nobody's business
     await change(itemId, { visibility: 'teaser' });
-    const card2 = await api.addCard();
-    await tools.addCopy(shop.sellerId, card2);
+    const live = await api.addCard();
+    await tools.addCopy(shop.sellerId, live);
     for (const who of [owner, staff]) {
-      expect(codeOf(await tools.place(who, card2))).toBe('409 own_item');
+      for (const id of [cardId, live]) {
+        expect(codeOf(await tools.place(who, id))).toBe('409 own_item');
+      }
     }
   });
 
@@ -248,7 +272,18 @@ describe('a new bid', () => {
     await change(itemId, { ...before, saleState: 'available' });
     await api.holdItem(itemId);
     expect(codeOf(await tools.place(await tools.addBidder(), cardId))).toBe('201');
+    // Nor can someone who has blocked the seller, or was blocked. They would get no offer through.
+    await change(itemId, { saleState: 'sold' });
     await change(dearer, { priceCents: 1 });
+    for (const isBySeller of [true, false]) {
+      const other = await tools.addBidder();
+      const two = [shop.owner.id, other.person.id] as const;
+      const [blockerId, blockedId] = isBySeller ? two : two.toReversed();
+      if (blockerId === undefined || blockedId === undefined) throw new Error('Nobody');
+      expect(codeOf(await tools.place(other, cardId))).toBe('409 listed_for_less');
+      await api.db.insert(blocks).values({ blockerId, blockedId });
+      expect(codeOf(await tools.place(other, cardId))).toBe('201');
+    }
     await api.db.update(users).set({ verificationLevel: 1 }).where(eq(users.id, shop.owner.id));
     expect(codeOf(await tools.place(await tools.addBidder(), cardId))).toBe('201');
   });
@@ -260,17 +295,18 @@ describe('a new bid', () => {
     const tooLarge = { amountCents: 100_000_000 };
     expect(codeOf(await tools.place(anna, cardId, tooLarge))).toBe('409 too_large');
     // $10,000 in all, and not a cent more.
-    const [high, low] = [
-      await tools.addBid(anna, cardId, { amountCents: 500_000 }),
-      await tools.addBid(anna, await api.addCard(), { amountCents: 499_999 }),
-    ];
-    const next = { amountCents: 50 };
-    expect(codeOf(await tools.place(anna, await api.addCard(), next))).toBe('409 bids_too_high');
+    const over = { amountCents: 1_000_001 };
+    expect(codeOf(await tools.place(anna, cardId, over))).toBe('409 bids_too_high');
+    const high = await tools.addBid(anna, cardId, { amountCents: 500_000 });
+    const second = await api.addCard();
+    const rest = { amountCents: 500_001 };
+    expect(codeOf(await tools.place(anna, second, rest))).toBe('409 bids_too_high');
+    expect(codeOf(await tools.place(anna, second, { amountCents: 500_000 }))).toBe('201');
     // The one that is replaced does not count.
-    const lower = { amountCents: 499_950, replacesBidId: high.id };
-    expect(codeOf(await tools.place(anna, cardId, lower))).toBe('201');
-    expect(codeOf(await tools.place(anna, await api.addCard(), next))).toBe('201');
-    await tools.post(anna.person, `/bids/${low.id}/withdraw`);
+    const change = (amountCents: number) =>
+      tools.place(anna, cardId, { amountCents, replacesBidId: high.id });
+    expect(codeOf(await change(500_001))).toBe('409 bids_too_high');
+    expect(codeOf(await change(499_999))).toBe('201');
 
     const ben = await tools.addBidder();
     let last = await tools.addBid(ben, cardId, { amountCents: 100 });
@@ -373,6 +409,17 @@ describe('a change', () => {
     expect((await rowOf(mine.id))?.status).toBe('open');
     expect((await rowOf(foreign.id))?.status).toBe('open');
   });
+
+  it('never touches the bid of someone else for the same card and grade', async () => {
+    const theirs = await tools.addBid(await tools.addBidder(), cardId);
+    const before = await rowOf(theirs.id);
+    for (const terms of [{}, { amountCents: 11_000 }, { isAnonymous: false }]) {
+      const answer = await tools.place(anna, cardId, { ...terms, replacesBidId: theirs.id });
+      expect([terms, codeOf(answer)]).toEqual([terms, '404 not_found']);
+    }
+    expect(await rowOf(theirs.id)).toEqual(before);
+    expect(await api.db.$count(bids, eq(bids.buyerId, anna.person.id))).toBe(0);
+  });
 });
 
 describe('a withdrawal', () => {
@@ -380,6 +427,7 @@ describe('a withdrawal', () => {
     const bid = await tools.addBid(anna, cardId);
     const withdraw = (who = anna) => tools.post(who.person, `/bids/${bid.id}/withdraw`);
     expect(codeOf(await withdraw(await tools.addBidder()))).toBe('404 not_found');
+    expect((await rowOf(bid.id))?.status).toBe('open');
     const [first, second] = [await withdraw(), await withdraw()];
     expect(first.json()).toMatchObject({ status: 'withdrawn', endedBecause: 'by_bidder' });
     expect([first.statusCode, second.statusCode, second.json()]).toEqual([200, 200, first.json()]);
@@ -489,6 +537,24 @@ describe('a seller who accepts', () => {
     }
     const withdraw = await tools.post(anna.person, `/offers/${offer.id}/withdraw`);
     expect(codeOf(withdraw)).toBe('409 offer_closed');
+  });
+
+  it('ends an offer of the bidder for the same item, and they do not read that someone else has it', async () => {
+    const itemId = await tools.addCopy(shop.sellerId, cardId);
+    const other = await api.addPerson();
+    const own = await api.addOffer(itemId, { buyerId: anna.person.id });
+    await api.addOffer(itemId, { buyerId: other.id });
+    const bid = await tools.addBid(anna, cardId);
+    expect(codeOf(await tools.accept(shop.owner, bid.id, itemId))).toBe('200');
+    const ended = await api.call(anna.person, 'GET', `/v1/offers/${own}`);
+    expect(ended.json()).toMatchObject({ status: 'expired', expiredBecause: 'other_accepted' });
+    const newsOf = async (who: Person) => {
+      const response = await api.call(who, 'GET', '/v1/notifications');
+      const { notifications } = response.json<{ notifications: { text: string }[] }>();
+      return notifications.map(({ text }) => text);
+    };
+    expect(await newsOf(anna.person)).toEqual(['Your bid was accepted']);
+    expect(await newsOf(other)).toEqual(['An offer is over']);
   });
 
   it('can be the staff, who learn nothing of the fees', async () => {
@@ -622,6 +688,19 @@ describe('the bids for what a seller has', () => {
     expect((await bidsFor(`?itemId=${held}`)).bids[0]?.items).toHaveLength(1);
     expect((await bidsFor(`?itemId=${soldItem}`)).total).toBe(0);
     expect((await bidsFor(`?itemId=${randomUUID()}`)).total).toBe(0);
+  });
+
+  it('name ten items at most, and what is left after the fees of the plan', async () => {
+    const paid = await tools.addShop({ plan: 'team' });
+    for (let count = 0; count < 11; count += 1) await tools.addCopy(paid.sellerId, cardId);
+    await api.addBid({ cardId });
+    const listed = async () => (await tools.listFor(paid.owner)).bids[0];
+    expect((await listed())?.items).toHaveLength(10);
+    expect((await listed())?.youGetCents).toBe(9_680); // only 2.9% and 30 cents
+    // Live and with shipping, but the payout check of the owner is over.
+    await api.db.update(users).set({ verificationLevel: 1 }).where(eq(users.id, paid.owner.id));
+    const refusals = (await listed())?.items.map(({ refusal }) => refusal);
+    expect(new Set(refusals)).toEqual(new Set(['not_sold_online']));
   });
 
   it('come in pages, the highest first, and leave out their own', async () => {

@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import { createDatabase, withTransaction } from '@app/db';
 import { DEAL_SIDES } from '@app/domain';
 import type { FastifyRequest } from 'fastify';
@@ -82,6 +83,7 @@ const boothSaleSchema = saleSchema
   })
   .meta({ id: 'BoothSale' });
 
+const { givenUpLimit, givenUpDays } = businessConfig.bids;
 const tags = ['Sales'];
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
 /** Without a level: whoever is in a deal can follow and end it, also after a new email address (D29). */
@@ -198,6 +200,10 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         description:
           'The buyer can until it is paid, and the seller until the card is sent. The buyer gets everything back. ' +
           'What was paid already comes back to the seller as a private item. Sending it again changes nothing. ' +
+          'A sale from a bid (its offer has a bidId) counts when the seller cancels it: after ' +
+          `${givenUpLimit} of them within ${givenUpDays} days they cannot accept bids until the older ones ` +
+          `are ${givenUpDays} days old, so say this first. One whose payment has failed does not count, and ` +
+          'ends by itself at dueAt when the buyer does not pay. ' +
           'A 409 is too_late (it is paid and you are the buyer, or it is sent) or sale_over (something else has ' +
           'ended it before): load it again.',
         tags,

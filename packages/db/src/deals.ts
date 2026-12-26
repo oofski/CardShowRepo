@@ -125,14 +125,19 @@ async function settle(tx: Transaction, itemIds: string[]): Promise<boolean> {
 
 const isOver = lte(offers.expiresAt, sql`now()`);
 
-/** Lets open offers expire because of something else. The caller holds their items. */
+/**
+ * Lets open offers expire because of something else. The caller holds their items.
+ *
+ * @param soldTo who gets the item. An offer of theirs ends without news, or they would think that they lost it.
+ */
 export async function closeOffers(
   tx: Transaction,
   actorId: string | null,
   where: SQL | undefined,
   because: ExpiredBecause,
+  soldTo?: string,
 ): Promise<void> {
-  await endOffers(tx, actorId, where, { status: 'expired', expiredBecause: because });
+  await endOffers(tx, actorId, where, { status: 'expired', expiredBecause: because }, soldTo);
 }
 
 /** Ends open offers. The caller holds their items, and has checked that this side may do it. */
@@ -141,6 +146,7 @@ export async function endOffers(
   actorId: string | null,
   where: SQL | undefined,
   end: { status: OfferEvent; expiredBecause?: ExpiredBecause; sellerUserId?: string },
+  soldTo?: string,
 ): Promise<string[]> {
   const ended = await tx
     .update(offers)
@@ -161,7 +167,7 @@ export async function endOffers(
   // Other locks can follow after this. That is safe: whoever writes news about this item has to hold it first.
   await tell(
     tx,
-    ended.flatMap((offer) => newsOfEnd(offer, actorId)),
+    ended.flatMap((offer) => (offer.buyerId === soldTo ? [] : newsOfEnd(offer, actorId))),
   );
   return ended.map(({ id }) => id);
 }

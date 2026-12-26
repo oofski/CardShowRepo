@@ -347,6 +347,28 @@ describe('whoever comes first wins, when a seller accepts while', () => {
     }
   });
 
+  it('an admin suspends the owner: the item is not sold online any more', async () => {
+    const [{ owner, sellerId }, cardId] = [
+      await tools.addShop({ payoutsEnabled: true }),
+      await api.addCard(),
+    ];
+    const itemId = await tools.addCopy(sellerId, cardId);
+    const { bidId } = await addBid(cardId);
+    let answer: Promise<Answer> | undefined;
+    await api.db.transaction(async (tx) => {
+      await tx.select().from(items).where(eq(items.id, itemId)).for('update');
+      answer = accept(owner, bidId, itemId);
+      await waitFor(1);
+      const suspended = await send(admin, 'PATCH', `/admin/users/${owner.handle}`, SUSPEND);
+      expect(suspended.code).toBe('200');
+    });
+    expect((await answer)?.code).toBe('not_sold_online');
+    expect(await look([bidId])).toEqual({ accepted: 0, open: 1 });
+    // Their level alone would not have stopped it.
+    const [user] = await api.db.select().from(users).where(eq(users.id, owner.id));
+    expect(user).toMatchObject({ status: 'suspended', verificationLevel: 2 });
+  });
+
   it('a colleague deletes the item', async () => {
     for (const acceptsFirst of [true, false]) {
       const [{ owner, sellerId }, cardId] = [shopAt(3), await api.addCard()];
@@ -452,6 +474,64 @@ describe('whoever comes first wins, when a seller accepts while', () => {
       seen.add(isSold ? 'sold' : 'corrected');
     }
     expect(seen.size).toBe(2);
+  });
+});
+
+describe('a bid with the old id of a card that was joined to another one', () => {
+  const join = (cardId: string, intoCardId: string) =>
+    send(admin, 'POST', `/admin/cards/${cardId}/join`, { intoCardId });
+  const rowOf = async (bidId: string | undefined) =>
+    (
+      await api.db
+        .select()
+        .from(bids)
+        .where(eq(bids.id, bidId ?? ''))
+    )[0];
+
+  it('is for the other card, and an own bid for that one is found', async () => {
+    const [old, into] = [await api.addCard(), await api.addCard({ player: 'Mike Trout' })];
+    const bidder = await tools.addBidder();
+    const before = await place(bidder, old);
+    expect(codes([before, await join(old, into)])).toEqual(['201', '200']);
+    expect(await rowOf(before.id)).toMatchObject({ endedBecause: 'card_corrected', cardId: into });
+    const made = await place(bidder, old);
+    expect(made.code).toBe('201');
+    const row = await rowOf(made.id);
+    expect([row?.cardId, row?.title]).toEqual([into, expect.stringContaining('Mike Trout')]);
+    expect((await place(bidder, into)).code).toBe('bid_open');
+    const change = { amountCents: 9_000, replacesBidId: made.id };
+    expect((await place(bidder, old, change)).code).toBe('201');
+  });
+
+  it('is for the other card too when it waits for the join', async () => {
+    const [old, into] = [await api.addCard(), await api.addCard()];
+    // The join holds both cards when it comes to this bid.
+    const { bidId } = await addBid(old);
+    const bidder = await tools.addBidder();
+    const answers = await atOnce(
+      ['bids', bidId],
+      [() => join(old, into), () => place(bidder, old)],
+    );
+    expect(codes(answers)).toEqual(['200', '201']);
+    expect(await rowOf(answers[1]?.id)).toMatchObject({ status: 'open', cardId: into });
+  });
+
+  it('never stays with the old one, whoever is first', async () => {
+    const seen = new Set<string>();
+    for (let round = 0; round < 40; round += 1) {
+      const [old, into] = [await api.addCard(), await api.addCard()];
+      const bidder = await tools.addBidder();
+      const soon = () => setTimeout(Math.random() * 20);
+      const [placed, joined] = await Promise.all([
+        soon().then(() => place(bidder, old)),
+        soon().then(() => join(old, into)),
+      ]);
+      expect(codes([placed, joined])).toEqual(['201', '200']);
+      const row = await rowOf(placed.id);
+      expect(row?.cardId).toBe(into);
+      seen.add(row?.endedBecause ?? 'open');
+    }
+    expect(seen).toEqual(new Set(['open', 'card_corrected']));
   });
 });
 

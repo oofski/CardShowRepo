@@ -69,7 +69,13 @@ export const offerSchema = z
     shippingCents: centsSchema.describe('What the buyer pays for shipping, on top of the amount'),
     madeBy: z.enum(DEAL_SIDES),
     status: z.enum(OFFER_STATES),
-    expiredBecause: z.enum(EXPIRED_BECAUSE).nullable(),
+    expiredBecause: z
+      .enum(EXPIRED_BECAUSE)
+      .nullable()
+      .describe(
+        'other_accepted: the seller has accepted another offer or a bid for the item. It can be a bid of the ' +
+          'same buyer, so do not say that someone else has it',
+      ),
     expiresAt: z.date(),
     isYourTurn: z
       .boolean()
