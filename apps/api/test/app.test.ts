@@ -321,6 +321,32 @@ describe('documentation', () => {
     }
   });
 
+  it('says at every route who may use it, and what can always come back', async () => {
+    const { paths } = JSON.parse(await renderOpenApi(app)) as {
+      paths: Record<string, Record<string, { 'x-who'?: string; responses: object }>>;
+    };
+    const wrong = [];
+    for (const [path, methods] of Object.entries(paths)) {
+      if (!path.startsWith('/v1/')) continue;
+      for (const [method, { 'x-who': who, responses }] of Object.entries(methods)) {
+        const statuses = [400, 500, 503];
+        if (path !== '/v1/webhooks/stripe') statuses.push(429);
+        if (who !== 'anyone') statuses.push(401, 403);
+        if (['post', 'put', 'patch'].includes(method)) statuses.push(413, 415);
+        const missing = statuses.filter((status) => !(String(status) in responses));
+        if (who === undefined || missing.length > 0) wrong.push([method, path, who, missing]);
+      }
+    }
+    expect(wrong).toEqual([]);
+    const whoMay = (path: string, method: string) => paths[path]?.[method]?.['x-who'];
+    expect([
+      whoMay('/v1/listings', 'get'),
+      whoMay('/v1/me', 'get'),
+      whoMay('/v1/bids', 'post'),
+      whoMay('/v1/admin/overview', 'get'),
+    ]).toEqual(['anyone', 'account', 'account, level 1', 'admin']);
+  });
+
   it('calls a body required only when it cannot be left out', async () => {
     const file = JSON.parse(await renderOpenApi(app)) as {
       paths: Record<string, { post: { requestBody: { required: boolean } } }>;

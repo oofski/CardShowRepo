@@ -23,6 +23,8 @@ export interface ClientNetwork {
   isOurs: boolean;
 }
 
+export type NetworkReader = (req: FastifyRequest) => ClientNetwork;
+
 export interface ClientAddressOptions {
   clientAddress: ClientAddress;
   /** On a developer's machine everybody comes from the same address, and that is right. */
@@ -37,7 +39,7 @@ export function createNetworkReader({
   isLocal,
   logger,
   reportError,
-}: ClientAddressOptions): (req: FastifyRequest) => ClientNetwork {
+}: ClientAddressOptions): NetworkReader {
   const known = new Set<string>();
   function tellOnce(problem: string): void {
     if (known.has(problem)) return;

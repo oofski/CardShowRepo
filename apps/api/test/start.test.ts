@@ -145,6 +145,7 @@ describe('the start', () => {
     expect([service.reported(), local.reported()]).toEqual([[], []]);
     // Each of them counts and answers for itself.
     for (const { url } of [owner, service, local]) {
+      expect((await fetch(`${url}/ready`)).status).toBe(200);
       expect((await fetch(`${url}/v1/shows`)).status).toBe(200);
     }
   });

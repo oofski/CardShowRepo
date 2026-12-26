@@ -251,18 +251,20 @@ describe('when more than 100 wait for the database', () => {
     const ten = Array.from({ length: CONNECTIONS }, () => markSold(wanted));
     await expect.poll(waiting).toBe(CONNECTIONS); // every connection there is
     const card = { sport: 'golf', brand: 'Upper Deck', year: '2001', setName: 'Golf' };
-    const writes = Array.from({ length: 20 }, (_, n) =>
+    const write = (n: number) =>
       ask('/v1/items', {
         who: owner,
         method: 'POST',
         body: { card: { ...card, player: `Player ${n}`, cardNumber: String(n) } },
-      }),
-    );
+      });
+    const writes = Array.from({ length: 20 }, (_, n) => write(n));
     await sleep(200);
     const reads = Array.from({ length: 150 }, () => ask('/v1/me', { who: owner }));
     let answered = 0;
     const counted = Promise.all(reads.map(async (read) => (await read, (answered += 1))));
     await expect.poll(() => answered).toBe(70); // 20 writes and 80 reads wait
+    writes.push(write(20), write(21));
+    await sleep(200);
     await letGo();
     expect(statusesOf(await Promise.all(writes))).toEqual([201]);
     await counted;

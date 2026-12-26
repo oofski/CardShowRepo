@@ -33,7 +33,7 @@ describe('the limiter', () => {
     expect(times(61, ask)).toEqual([...zeros(60), 60]);
   });
 
-  it.each([1, 3, 7, 600, 6_000])('gives exactly %i, however the seconds divide', (max) => {
+  it.each([1, 3, 7, 14, 600, 6_000])('gives exactly %i, however the seconds divide', (max) => {
     const { take } = start();
     const waits = times(max + 1, () => take('a', { max, seconds: 60 }));
     expect(waits.filter((wait) => wait === 0)).toHaveLength(max);

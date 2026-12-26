@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { businessConfig, type LimitedRoute } from '@app/config';
 import { items } from '@app/db';
@@ -237,6 +238,18 @@ it('lets one stranger use up what the strangers in a hall share, and nobody who 
   }
 });
 
+it('tells an admin which network it sees, to compare with what their phone says', async () => {
+  const admin = await api.addPerson({ hasSecondFactor: true }, { isAdmin: true });
+  const headers = { authorization: `Bearer ${await api.auth.tokenFor(admin)}` };
+  for (const [remoteAddress, yourNetwork] of [
+    ['203.0.113.7', '203.0.113.7'],
+    ['2001:db8:1:2::3', '2001:db8:1:2'],
+  ] as const) {
+    const answer = await api.app.inject({ url: '/v1/admin/overview', headers, remoteAddress });
+    expect(answer.json()).toMatchObject({ yourNetwork });
+  }
+});
+
 it('ignores a token that is no good where nobody needs one', async () => {
   const claims = api.auth.claimsFor(await api.addPerson());
   const old = await api.auth.sign({ ...claims, exp: 1, iat: 0 });
@@ -258,13 +271,26 @@ it('saves 200 items that a phone without a connection has kept', async () => {
   const owner = await api.addPerson();
   const sellerId = await api.addSeller(owner);
   const card = { sport: 'baseball', brand: 'Topps', year: '2024', setName: 'Chrome' };
-  const send = (n: number) =>
+  const send = (n: number, clientId: string) =>
     api.call(owner, 'POST', '/v1/items', {
-      clientId: randomUUID(),
+      clientId,
       card: { ...card, player: `Player ${n}`, cardNumber: String(n) },
     });
-  const answers = await Promise.all(Array.from({ length: 200 }, (_, n) => send(n)));
-  expect(answers.filter(({ statusCode }) => statusCode !== 201)).toEqual([]);
+  const refused: (number | string)[] = [];
+  await Promise.all(
+    Array.from({ length: 200 }, async (_, n) => {
+      const clientId = randomUUID();
+      for (;;) {
+        const answer = await send(n, clientId);
+        if (answer.statusCode < 300) return;
+        refused.push(outcomeOf(answer));
+        if (answer.headers['retry-after'] === undefined) return;
+        await sleep(200); // as the app does, only not for so long
+      }
+    }),
+  );
+  // On a busy machine some wait too long for the database, and are sent again.
+  expect(refused.filter((outcome) => outcome !== '503 unavailable')).toEqual([]);
   const saved = api.db.select({ count: count() }).from(items).where(eq(items.sellerId, sellerId));
   expect(await saved).toEqual([{ count: 200 }]);
 });

@@ -28283,12 +28283,17 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
                       "description": "Cards that a seller typed in and nobody has checked. Not in total, because it is never urgent"
+                    },
+                    "yourNetwork": {
+                      "type": "string",
+                      "description": "The address that this request came from, or the first half of it with IPv6. To see that we count people by their own address and not by that of a machine in front of us"
                     }
                   },
                   "required": [
                     "waiting",
                     "total",
-                    "typedCards"
+                    "typedCards",
+                    "yourNetwork"
                   ],
                   "additionalProperties": false
                 }

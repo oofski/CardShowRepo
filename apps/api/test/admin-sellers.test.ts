@@ -229,6 +229,7 @@ describe('the overview', () => {
       waiting: { reports: nothing, answers: nothing, disputes: nothing, sellers: nothing },
       total: 0,
       typedCards: 0,
+      yourNetwork: '127.0.0.1',
     });
     const [one, two, three] = [await api.addPerson(), await api.addPerson(), await api.addPerson()];
     const at = (day: number) => new Date(Date.UTC(2026, 0, day));
@@ -266,6 +267,7 @@ describe('the overview', () => {
       },
       total: 5,
       typedCards: 1,
+      yourNetwork: '127.0.0.1',
     });
   });
 });

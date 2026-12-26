@@ -74,6 +74,11 @@ describe('every answer', () => {
   });
 });
 
+it('gives nobody minutes to send a request', () => {
+  const { headersTimeout, requestTimeout } = app.server;
+  expect([headersTimeout, requestTimeout]).toEqual([10_000, 30_000]);
+});
+
 describe('a page that calls the API from a browser', () => {
   const ask = (origin: string, method: 'OPTIONS' | 'GET' = 'OPTIONS', url = '/v1/me') =>
     app.inject({

@@ -9,6 +9,7 @@ import { accountOf } from '../access.ts';
 import { findByHandle, moderateUser } from '../accounts.ts';
 import { loadOverview, overviewSchema } from '../admin-overview.ts';
 import { adminUserSchema, loadAdminUser } from '../admin-sellers.ts';
+import type { NetworkReader } from '../client-address.ts';
 import { errorBodySchema } from '../errors.ts';
 import { handleSchema, textSchema } from '../fields.ts';
 import { refuseOwnCase } from '../moderation.ts';
@@ -18,9 +19,15 @@ const admin = { access: { who: 'admin' } } as const;
 const adminAction = { ...admin, limit: 'adminActions' } as const;
 const params = z.object({ handle: handleSchema });
 
-export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }> = async (
+interface AdminRouteOptions {
+  pool: Pool;
+  jobs: JobSender;
+  networkFor: NetworkReader;
+}
+
+export const adminRoutes: FastifyPluginAsyncZod<AdminRouteOptions> = async (
   app,
-  { pool, jobs },
+  { pool, jobs, networkFor },
 ) => {
   const db = createDatabase(pool);
   const show = async (adminId: string, handle: string) =>
@@ -37,10 +44,19 @@ export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }>
           'admin route answers 403 second_factor_required to an admin who has signed in without a second ' +
           'factor. Ask for the code, and send the request again with the new access token.',
         tags,
-        response: { 200: overviewSchema },
+        response: {
+          200: overviewSchema.extend({
+            yourNetwork: z
+              .string()
+              .describe(
+                'The address that this request came from, or the first half of it with IPv6. To see that we ' +
+                  'count people by their own address and not by that of a machine in front of us',
+              ),
+          }),
+        },
       },
     },
-    () => loadOverview(db),
+    async (req) => ({ ...(await loadOverview(db)), yourNetwork: networkFor(req).name }),
   );
 
   app.get(

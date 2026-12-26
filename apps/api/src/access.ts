@@ -10,7 +10,7 @@ import type { AccessToken, AuthProvider, PaymentProvider } from '@app/providers'
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { LoadedAccount, Membership } from './accounts.ts';
-import { type ClientNetwork } from './client-address.ts';
+import type { NetworkReader } from './client-address.ts';
 import {
   BusyError,
   errorBodySchema,
@@ -65,7 +65,7 @@ export interface AccessOptions {
   limiter: Limiter;
   limits: BusinessConfig['limits'];
   /** The network that a stranger counts for. */
-  networkFor: (req: FastifyRequest) => ClientNetwork;
+  networkFor: NetworkReader;
   payments: Pick<PaymentProvider, 'isOn'>;
   /** So many wait for the database that it is better to come back later. */
   isBusy: () => boolean;

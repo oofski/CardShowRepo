@@ -152,13 +152,14 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   const photos = { pool, storage, jobs, reportError };
   const money = { ...photos, payments };
   const db = createDatabase(pool);
+  const networkFor = createNetworkReader(deps);
   requireAccess(app, {
     auth,
     loadAccount: (userId) => loadAccount(db, userId),
     adminsNeedSecondFactor,
     limiter: deps.limiter ?? createLimiter(),
     limits: deps.limits,
-    networkFor: createNetworkReader(deps),
+    networkFor,
     payments,
     isBusy: () => pool.waitingCount >= MOST_WAITING,
   });
@@ -191,7 +192,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(wantRoutes, photos);
   await app.register(followRoutes, photos);
   await app.register(noticeRoutes, { pool });
-  await app.register(adminRoutes, { pool, jobs });
+  await app.register(adminRoutes, { pool, jobs, networkFor });
   await app.register(adminReportRoutes, photos);
   await app.register(adminItemRoutes, photos);
   await app.register(adminCardRoutes, { pool, jobs });
