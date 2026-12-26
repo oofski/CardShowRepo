@@ -14,6 +14,7 @@ import { loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
 import {
   cancelSale,
   listSales,
+  isTurnOf,
   loadBoothSale,
   markSold,
   readyToPay,
@@ -250,7 +251,8 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       const seller = as === 'seller' ? membershipOf(req, sellerId) : undefined;
       const side = seller ?? { buyerId: accountOf(req).id };
       const where = salesOf(side, { showId, isOpen: open === 'true' });
-      const { rows, next } = await listSales(db, as, where, page);
+      const isYourTurn = isTurnOf(accountOf(req).id, as);
+      const { rows, next } = await listSales(db, where, page, isYourTurn);
       return { sales: await viewSales(viewsFor(req), seller?.role ?? 'buyer', rows), next };
     },
   );

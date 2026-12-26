@@ -350,15 +350,22 @@ async function simulate(eventsArrive: boolean) {
   const isOpen = inArray(moneyMoves.status, ['waiting', 'sending']);
   const isDone = async () =>
     (await db.$count(moneyMoves, isOpen)) + (await db.$count(sales, isNotNull(sales.dueAt))) === 0;
-  let rounds = 0;
-  do {
-    rounds += 1;
+  async function goThroughADay(): Promise<void> {
     await finishJobs();
     await letADayPass();
     for (const { saleId } of await db.select().from(moneyMoves).where(isOpen))
       await enqueue(saleId);
     await finishJobs();
+  }
+  let rounds = 0;
+  do {
+    rounds += 1;
+    await goThroughADay();
   } while (rounds < MOST_ROUNDS && !(await isDone()));
+  // A refund that came back while the answers were lost leaves nothing open here. The worker looks again each
+  // hour, so give it a look that gets its answers, and another one for what that has set off.
+  payments.chance = { notSent: 0, answerLost: 0, slowMs: 1 };
+  for (let look = 0; look < 2; look += 1) await goThroughADay();
 
   /** More than a day later: sellers can be paid, banks have decided, and what no event told us is looked at. */
   async function letADayPass(): Promise<void> {
@@ -424,7 +431,6 @@ async function simulate(eventsArrive: boolean) {
 
   isOver = true;
   await Promise.all([...workers, ...loops, ...deliveries]);
-  payments.chance = { notSent: 0, answerLost: 0, slowMs: 0 };
   const ofThem = inArray(moneyMoves.saleId, made);
   for (const { kind, status } of await db.select().from(moneyMoves).where(ofThem)) {
     note(`${kind} ${status}`);

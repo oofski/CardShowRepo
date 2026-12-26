@@ -1,4 +1,4 @@
-import { businessConfig, loadConfig } from '@app/config';
+import { businessConfig, loadConfig, refuseProduction } from '@app/config';
 import { createPool, createReadinessCheck, createJobSender } from '@app/db';
 import {
   createLogger,
@@ -12,10 +12,7 @@ import { createStripePayments, createSupabaseAuth, createSupabaseStorage } from 
 import { buildApp } from './app.ts';
 
 const config = loadConfig(process.env);
-const isProduction = config.appEnv === 'production';
-// Stripe is in test mode, and production must not pretend otherwise. Real payments need a person (Q12).
-// Thrown before exitOnFatalError, which would leave out the message.
-if (isProduction) throw new Error('Production has to wait until a person allows real payments');
+refuseProduction(config);
 const logger = createLogger({
   service: 'api',
   level: config.logLevel,
@@ -50,7 +47,7 @@ const app = await buildApp({
   logger,
   reportError,
   isDatabaseReady: createReadinessCheck(pool),
-  serveDocs: !isProduction,
+  serveDocs: config.appEnv !== 'production',
   pool,
   auth,
   payments,

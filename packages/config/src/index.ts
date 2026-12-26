@@ -4,4 +4,10 @@ export {
   businessConfigSchema,
   type PlanId,
 } from './business.ts';
-export { type AppConfig, ConfigError, type DatabaseConfig, loadConfig } from './env.ts';
+export {
+  type AppConfig,
+  ConfigError,
+  type DatabaseConfig,
+  loadConfig,
+  refuseProduction,
+} from './env.ts';

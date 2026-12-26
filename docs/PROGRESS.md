@@ -7,7 +7,7 @@
 | M2 Catalog and inventory | Passed, approved by the founder on 2026-12-25. Branch `m2-catalog`, [pull request 3](https://github.com/oofski/CardShowRepo/pull/3) |
 | M3 Search, listings, shows and booths | Passed. Branch `m3-browse`, [pull request 4](https://github.com/oofski/CardShowRepo/pull/4) |
 | M4 Offers, booth sales, messages, profit and loss | Passed. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
-| M5 Payments, shipping, disputes, ratings, plans | Built, in final review. Not passed before the run on Stripe itself. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
+| M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. Waits for the run on Stripe itself, and does not count as passed before that. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 to M9 | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
@@ -162,9 +162,11 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 
 **Passes when a full test purchase, refund and dispute pass and repeated webhooks change nothing:** `test/milestone-5.test.ts` does it with the real API and the real worker, through the routes only. It also has a case at the bank and a plan. Then every event comes again, in reverse and twice at once, and no table has changed. **Stripe itself is a stand-in there.** The run on Stripe needs the founder's test account, and M5 does not count as passed before that.
 
-**Tests added:** about 1,200, now 4,233 in all. The permission table tries 28 more routes. A simulation makes 300 sales with lost answers and with events that come late, twice or never, and compares each with the money at the provider in the end. As a check on the tests, more than 100 rules were removed one at a time, and tests were added for those that nothing noticed.
+**Tests added:** about 1,200, now about 4,280 in all. The permission table tries 28 more routes. A simulation makes 300 sales with lost answers and with events that come late, twice or never, and compares each with the money at the provider in the end. As a check on the tests, more than 100 rules were removed one at a time, and tests were added for those that nothing noticed.
 
 **Review:** three reviewers checked the parts and found 20 problems, four more checked the whole and found 16 different ones. Two were refuted, and all others are fixed. The most serious: a buyer who had sent a card back could lose the card and the money, a refund by hand that failed later left the buyer with nothing, and after a refund of a part the seller was never paid. The last review also showed that the test of this milestone had failed since the last join, because nobody had run it again.
+
+**Gate:** the project manager agent said no at first. The random simulation of 300 sales failed on GitHub now and then, because it stopped one look too early. The worker would have started in production, although this file and the RUNBOOK said that it does not. And the RUNBOOK could have led someone to pay a seller twice after a refund of a part. All three are corrected.
 
 **Not finished on purpose:** no refund of a part, no tracking from the carriers, nothing that tells people about a payment or a dispute while the app is closed (Q41), and TRUST-5 has only its ratings (Q59).
 

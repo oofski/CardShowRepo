@@ -82,6 +82,19 @@ it('says for each sale whether it is your turn, and counts the same ones', async
   expect(await countFor(await api.addPerson())).toBe(0);
 });
 
+it('is not your turn as the seller of something that you have bought yourself', async () => {
+  // They bought it, and joined the staff later. For this deal they stay the buyer.
+  const [deal, mine] = [await deals.addDeal('sold'), await deals.addDisputed({ status: 'seller' })];
+  for (const { sellerId, buyer, owner, saleId } of [deal, mine]) {
+    await api.addStaff(sellerId, buyer);
+    expect(await countFor(buyer)).toBe(0);
+    expect((await list(buyer, `as=seller&sellerId=${sellerId}`)).sales).toMatchObject([
+      { id: saleId, isYourTurn: false },
+    ]);
+    expect(await countFor(owner)).toBe(1);
+  }
+});
+
 it('can leave out what is over, so that an old deal does not hide behind a busy weekend', async () => {
   const deal = await deals.addDisputed({ status: 'seller' });
   const { owner, buyer, sellerId, saleId, disputeId } = deal;

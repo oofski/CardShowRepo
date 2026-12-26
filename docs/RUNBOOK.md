@@ -98,7 +98,7 @@ The API looks at Stripe at every start, and logs and reports what is not set up 
   | Sent, or received less than 48 hours ago | The buyer reports a problem in the app. The seller or an admin ends it with a refund |
   | Later | You, in the Stripe Dashboard. The app follows by itself, and takes the share of the seller back |
 
-  In the Dashboard give back **all of it, never a part**: after a part the seller is not paid until a person does it (see `partly_refunded` below). When a refund by hand fails, do nothing: the app sends its own. Only the alarm `refund_failed` needs you.
+  In the Dashboard give back **all of it, never a part**. The app has no refund of a part, and a person then has to sort out what the seller gets (see `partly_refunded` below). When a refund by hand fails, do nothing: the app sends its own. Only the alarm `refund_failed` needs you.
 - **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone. More in "Cases at the bank" below. What comes as an alarm is in "Alarms about money".
 - **Give a plan back:** in the Dashboard, refund the payment and cancel the subscription at once. A refund alone does not end the plan.
 
@@ -118,13 +118,21 @@ where m.problem is not null order by m.updated_at desc;
 | --- | --- |
 | `refund_failed` | Our refund came back, for example because the card was closed. The buyer has to be paid in another way: write to them, and pay by hand. The sale stays on `refund_pending`, because the app only believes a refund at Stripe, so note in the ticket that it is settled |
 | `refunded_twice` | The buyer has got the money twice, once from us and once by hand. Ask for it back |
-| `partly_refunded` | Somebody gave back a part in the Dashboard. The sale goes on, but **the seller is not paid**, because nobody has decided who bears the part (Q57). End it in one of two ways: give back the rest in the Dashboard, or pay the seller by hand as below |
+| `partly_refunded` | Somebody gave back a part in the Dashboard, and nobody has decided who bears it (Q57). What to do depends on `payment_state`, see below. **Never pay the seller before you have looked at it** |
 | `taken_after_the_end` | The card was charged after the sale had ended. The app gives it back by itself. Look whether it did |
 | `payment_does_not_fit` | The payment has another amount than the sale, or belongs to another one. This is a mistake in our code. Do not send the card, and report it |
 | `not_taken_back` | The buyer has the money back, and the seller could not return their share in 30 days. It is our loss (Q53) |
 | Another word, such as `amount_too_large` | Stripe refused the payment before any bank was asked. When it did not even want to make it, the sale has ended and the item is free again. Otherwise the buyer has a day to use another card. Look the word up at Stripe: it can be a mistake of ours |
 
-**Pay a seller by hand,** after `partly_refunded`. The Dashboard cannot say which sale a transfer is for, so use the Stripe CLI. The app finds the transfer by the id of the sale, within minutes, and the sale is over. Not tried on Stripe itself yet.
+**After `partly_refunded`,** look at `payment_state` with the query above:
+
+| `payment_state` | What to do |
+| --- | --- |
+| `paid` | The sale still runs. Wait until it is `payout_pending`. A transfer now would not be seen, and nobody would take it back if the buyer returns the card later |
+| `payout_pending` | The seller waits, and gets nothing by themselves. Give back the rest in the Dashboard, or pay the seller by hand as below |
+| `paid_out` | The seller has had their full share before the part went back. Do not pay them again. The part is our loss, unless they agree to something else |
+
+**Pay a seller by hand,** only while the sale is `payout_pending`. The Dashboard cannot say which sale a transfer is for, so use the Stripe CLI. The app finds the transfer by the id of the sale, within minutes, and the sale is over. The page of the seller and their profit report still show the full share. Not tried on Stripe itself yet.
 
 ```bash
 stripe transfers create --amount=<cents> --currency=usd --destination=<acct_... of the seller> --transfer-group=<sale id>

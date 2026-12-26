@@ -19,6 +19,7 @@ As of 2026-12-26, for M0 to M5. The builder keeps this list up to date. The numb
 | Before a pilot | [ ] Find a show and a few sellers who try it, and ask them about bundles and trades (Q46) | M4 | |
 | Before the website | [ ] Product name, domain, budget, launch date (Q15) | M9 | |
 | Before real money | [ ] Confirm the fees with Stripe (Q9), and allow real payments in writing. Until then the app refuses a live key | M5 | |
+| Whenever you like | [ ] Decide whether the repository stays public. Everyone can read the PRD in it, with your name, and this list | All | |
 | Whenever you like | [ ] Read and merge the pull requests, from 1 upwards. Nothing is merged without you | All | |
 
 ## 2. To answer before M5 is merged
@@ -29,7 +30,7 @@ The PRD does not allow these five steps, and a payment needs them. They are buil
 | --- | --- | --- |
 | Q48 | A card is paid online but never sent. Does the buyer get all the money back? | Yes, and the card goes back to the seller |
 | Q47 | A seller sells a card at the table that somebody has just paid online. Who gets it? | The person at the table. The online buyer gets everything back |
-| Q49 | A bank takes the money back months later. May a finished sale still become "refunded"? | Yes, only then |
+| Q49 | The money goes back to the buyer after the sale is over: a bank takes it, or you refund it by hand at Stripe. May a finished sale still become "refunded"? | Yes, but only in these two cases. The app then takes the share of the seller back |
 | Q50 | A payment fails. May the buyer try again? | Yes, for 24 hours |
 | Q51 | May a buyer report that a parcel never came? | Yes, from day 7 |
 
@@ -45,7 +46,7 @@ The PRD does not allow these five steps, and a payment needs them. They are buil
 | Q8 | The times: 24 hours to fix a payment, 5 days to send, 14 days until a parcel counts as delivered, 3 days to answer a dispute, 7 days to send a card back | These |
 | Q54 | Who pays the postage when a card goes back? Does a fake go back to the seller? | The buyer. The seller or an admin decides |
 | Q56 | Are sellers paid each day or each week? | Each week |
-| Q57 | You give back a part by hand, for example $20 for a soft corner. What does the seller get? | Nothing, until a person pays them by hand or gives back the rest |
+| Q57 | You give back a part by hand, for example $20 for a soft corner. What does the seller get? | Not paid yet: nothing, until a person pays them by hand or gives back the rest. Paid already: they keep it all, and we lose the part |
 | Q58 | The $30 plan promises a "booth page" and the $100 plan an "export". Everyone has a booth page, and there is no export. Build it, or change the plans? | As it is |
 | Q19 | A seller goes back to a plan without staff logins. Do the staff lose access? | No, but nobody new can join |
 | Q55 | How long do we keep addresses, tracking numbers and photos of disputes? | For ever, but hidden |

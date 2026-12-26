@@ -292,9 +292,9 @@ const staff = alias(users, 'staff');
 /** Sales, the newest first. Staff and buyers read them too, so nothing about costs belongs in here. */
 export async function listSales(
   db: Reader,
-  you: DealSide,
   where: SQL | undefined,
   { after, limit }: Page,
+  isYourTurn: SQL<boolean> = sql<boolean>`false`,
 ) {
   const rows = await db
     .select({
@@ -306,7 +306,7 @@ export async function listSales(
       show: { id: shows.id, name: shows.name },
       offerTitle: offers.itemTitle,
       dispute: { id: disputes.id, reason: disputes.reason, status: disputes.status },
-      isYourTurn: isTurnOf(you),
+      isYourTurn,
       microseconds: microsecondsOf(sales.soldAt),
     })
     .from(sales)
@@ -345,30 +345,34 @@ export async function listSales(
 const stillRuns = isNotNull(sales.dueAt);
 
 /**
- * Whether nothing goes on before this side has done something. Otherwise the clock ends it for them. Nobody has
- * to be told that a parcel is on its way.
+ * Whether nothing goes on before this person has done something, on this side. Otherwise the clock ends it for
+ * them. Nobody has to be told that a parcel is on its way.
  */
-function isTurnOf(you: DealSide): SQL<boolean> {
+export function isTurnOf(userId: string, you: DealSide): SQL<boolean> {
   const isDisputed = (states: DisputeState[]) =>
     sql`exists (select from app.disputes where disputes.sale_id = sales.id
       and disputes.status in ${states})`;
-  if (you === 'buyer') return sql`(${stillRuns} and ${isDisputed(['return'])})`;
+  if (you === 'buyer') {
+    return sql`(${sales.buyerId} = ${userId} and ${stillRuns} and ${isDisputed(['return'])})`;
+  }
+  // Whoever bought it and joined the staff later stays the buyer of this deal.
+  const isTheirs = sql`${sales.buyerId} is distinct from ${userId}`;
   // While the bank has the money, the card has to stay.
   const canSend = sql`${sales.state} = 'sold' and not exists (select from app.chargebacks
     where chargebacks.sale_id = sales.id and chargebacks.status = 'open' and not chargebacks.is_refundable)`;
-  return sql`(${stillRuns} and (${canSend} or ${isDisputed(['seller', 'returning'])}))`;
+  return sql`(${isTheirs} and ${stillRuns} and (${canSend} or ${isDisputed(['seller', 'returning'])}))`;
 }
 
 /** The sales and purchases that wait for this person, or for anyone who works for the same seller. */
 export async function countWaitingSales(
   db: Pick<Database, '$count'>,
-  account: LoadedAccount,
+  { id, memberships }: LoadedAccount,
 ): Promise<number> {
-  const sellerIds = account.memberships.map(({ sellerId }) => sellerId);
+  const sellerIds = memberships.map(({ sellerId }) => sellerId);
   // Two queries, because each side has an index of its own.
   return (
-    (await db.$count(sales, and(eq(sales.buyerId, account.id), isTurnOf('buyer')))) +
-    (await db.$count(sales, and(inArray(sales.sellerId, sellerIds), isTurnOf('seller'))))
+    (await db.$count(sales, isTurnOf(id, 'buyer'))) +
+    (await db.$count(sales, and(inArray(sales.sellerId, sellerIds), isTurnOf(id, 'seller'))))
   );
 }
 
@@ -440,7 +444,7 @@ export async function loadBoothSale(
   reader: Exclude<SalesReader, 'buyer'>,
   saleId: string,
 ) {
-  const { rows } = await listSales(views.db, 'seller', eq(sales.id, saleId), { limit: 1 });
+  const { rows } = await listSales(views.db, eq(sales.id, saleId), { limit: 1 });
   const [view] = await viewSales(views, reader, rows);
   if (view === undefined) throw noSuchSale();
   return {

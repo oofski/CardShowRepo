@@ -204,3 +204,13 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     },
   };
 }
+
+/**
+ * Stripe is in test mode, and production must not pretend otherwise. Real payments need a person (Q12).
+ * Call it before exitOnFatalError(), which would leave out the message.
+ */
+export function refuseProduction({ appEnv }: Pick<AppConfig, 'appEnv'>): void {
+  if (appEnv === 'production') {
+    throw new Error('Production has to wait until a person allows real payments');
+  }
+}

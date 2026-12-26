@@ -79,7 +79,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q54 | Who pays the postage when a card goes back, and does a fake go back to the seller? | The buyer pays it. The seller or an admin decides in each case. A lawyer should look at it, because a fake that goes back can be sold again |
 | Q55 | How long do we keep addresses, tracking numbers and photos of disputes? | They are hidden once the sale is over, and not deleted. Banks take disputes for about 120 days |
 | Q56 | Should Stripe pay sellers each day or each week? Every payout costs us 25 cents and 0.25% | Weekly, set in the Stripe Dashboard |
-| Q57 | A part of the money went back by hand, for example $20 for a soft corner. What does the seller get? | Nothing until a person pays them by hand or gives back the rest. The app has no refund of a part, and the RUNBOOK advises against it |
+| Q57 | A part of the money went back by hand, for example $20 for a soft corner. What does the seller get? | When they are not paid yet: nothing until a person pays them by hand or gives back the rest. When they are paid already they keep all of it, and the part is our loss. The app has no refund of a part, and the RUNBOOK advises against it |
 | Q58 | The $30 plan lists a "booth page", and the $100 plan "export". Every seller has a booth page today, and there is no export. Corporate lists several locations, access to the API and support: nothing of it is built, and only an admin can give that plan | As it is. Do not sell the $100 plan with "export" before it exists |
 | Q19 | A seller with staff goes back to a plan without staff logins. Do the staff lose access, and when? | They stay. New staff cannot be invited or join |
 
@@ -370,7 +370,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - A payment has two steps: it is made, which moves no money, and its id is saved. Then it is confirmed. So one that nobody wants any more can be stopped for good.
 - **"We do not know" is not "no".** After a lost answer the same key is used again, or Stripe is asked what is true. Only a clear no counts as one.
 - **A webhook only says "look again".** Late, repeated and swapped ones do no harm, and what no webhook told us is found by a job every ten minutes.
-- Only test keys are accepted, in every environment. Production does not start.
+- Only test keys are accepted, in every environment. In production neither the API nor the worker starts.
 
 ### D28. The states of a sale and its money (2026-12-26)
 
@@ -379,7 +379,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **No state waits without an end.** Each has a time (`due_at`) at which the clock ends it. The only exception waits for an admin, and raises an alarm every day.
 - Fees are worked out when the offer is accepted, with the plan of that moment, and never again.
 - Before shipping the seller still has the card, so it goes back to their inventory, private. After shipping a refunded item is closed for good.
-- When somebody has given back a part of the money by hand, the seller is not paid until a person decides what they get (Q57). The app finds what that person does at Stripe.
+- When somebody has given back a part of the money by hand before the payout, the seller is not paid until a person decides what they get (Q57). The app finds what that person does at Stripe once the sale waits for its payout.
 - The clock only ends a payment that has failed. One that was never tried, because the worker was down, is still tried.
 
 ### D29. After the payment (2026-12-26)

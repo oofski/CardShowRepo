@@ -1,4 +1,4 @@
-import { businessConfig, loadConfig } from '@app/config';
+import { businessConfig, loadConfig, refuseProduction } from '@app/config';
 import {
   createLogger,
   exitOnFatalError,
@@ -11,6 +11,7 @@ import { createStripePayments, createSupabaseStorage } from '@app/providers';
 import { startWorker } from './worker.ts';
 
 const config = loadConfig(process.env);
+refuseProduction(config);
 const logger = createLogger({
   service: 'worker',
   level: config.logLevel,
