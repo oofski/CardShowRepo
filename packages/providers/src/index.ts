@@ -6,8 +6,10 @@ export {
   createSupabaseAuth,
   InvalidTokenError,
 } from './auth.ts';
-export type { CompsProvider } from './comps.ts';
+export { type CompsProvider, compsWords } from './comps.ts';
+export { ebay } from './ebay.ts';
 export { InvalidSignatureError, ProviderRefusedError, ProviderUnavailableError } from './errors.ts';
+export { fanaticsCollect } from './fanatics-collect.ts';
 export type { CertAnswer, CertRecord, GraderProvider } from './graders.ts';
 export type { Notifier } from './notifier.ts';
 export type {

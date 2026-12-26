@@ -10,11 +10,13 @@ import type { Notifier } from '@app/providers';
 import type { Pool } from 'pg';
 
 import type { TestApi } from '../apps/api/test/test-api.ts';
+import { registerBidJobs } from '../apps/worker/src/bids.ts';
 import { registerEvidenceJobs } from '../apps/worker/src/evidence.ts';
 import { registerFollowJobs } from '../apps/worker/src/follows.ts';
 import { registerNewsJobs } from '../apps/worker/src/news.ts';
 import { registerPaymentJobs } from '../apps/worker/src/payments.ts';
 import { registerProviderEvents } from '../apps/worker/src/provider-events.ts';
+import { registerReportJobs } from '../apps/worker/src/reports.ts';
 import { registerSaleClock } from '../apps/worker/src/sales.ts';
 import { registerSellerJobs } from '../apps/worker/src/sellers.ts';
 import { registerWantJobs } from '../apps/worker/src/wants.ts';
@@ -59,9 +61,11 @@ export async function startQuickWorker(
   await registerEvidenceJobs(worker, money);
   await registerSellerJobs(worker, money);
   await registerProviderEvents(worker, money);
+  await registerBidJobs(worker, deps);
   await registerWantJobs(worker, deps);
   await registerFollowJobs(worker, deps);
   await registerNewsJobs(worker, deps);
+  await registerReportJobs(worker, deps);
   await worker.handle('deals.expire', (_payload, stopped) => expireDeals(pool, stopped));
 
   const run = async (queue: string, payload: unknown) => {

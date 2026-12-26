@@ -11,7 +11,7 @@ import { codeOf } from './test-deals.ts';
 
 export const SLAB = { grader: 'PSA', grade: '10' } as const;
 /** What an admin sends to suspend someone. */
-export const SUSPEND = { status: 'suspended' };
+export const SUSPEND = { status: 'suspended', reason: 'scam', note: 'You have sold fakes' };
 /** Someone with an address and a saved card. */
 export interface Bidder {
   person: Person;

@@ -16,20 +16,23 @@ import { findListings, LISTING_SORTS, rememberKnownWords } from '../listing-sear
 import { loadListing, loadListings } from '../listings.ts';
 import { loadPublicPhotos } from '../photos.ts';
 import { ratingSummarySchema } from '../ratings.ts';
+import { slabQuerySchema } from '../slabs.ts';
 import type { PhotoRouteOptions } from './photos.ts';
 
 const links = { large: z.string(), thumbnail: z.string() };
 const slab = z.object({ grader: z.enum(GRADERS), grade: z.string().nullable() });
 
 // What stands here is public. AGENTS.md section 9 lists what never is.
+export const publicCardSchema = cardSchema.omit({ makerCode: true, source: true });
+export const publicBoxSchema = sealedProductSchema.omit({ source: true });
 export const listingSchema = z
   .object({
     id: z.uuid(),
     visibility: z
       .enum(['teaser', 'next_show', 'live'])
       .describe('teaser: coming soon. next_show: at the next show of the seller'),
-    card: cardSchema.omit({ makerCode: true, source: true }).nullable(),
-    sealedProduct: sealedProductSchema.omit({ source: true }).nullable(),
+    card: publicCardSchema.nullable(),
+    sealedProduct: publicBoxSchema.nullable(),
     slab: slab.nullable().describe('null = not graded'),
     serial: z.string().nullable().describe('12/99, or /99'),
     price: z.object({
@@ -108,10 +111,15 @@ export const listingRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'
         description:
           'The filters narrow each other. A filter for the price leaves out what has none. When nothing ' +
           'fits because of a typing mistake, this answers for the corrected words, and corrections says ' +
-          'so. For the next page, send the same request with "next" as "after".',
+          'so. With cardId or sealedProductId it has the copies behind the numbers of GET ' +
+          '/cards/{id}/market and GET /boxes/{id}/market. grader, grade and raw need a cardId. For the ' +
+          'next page, send the same request with "next" as "after".',
         tags,
         querystring: z.strictObject({
           q: z.string().max(200).optional().describe('ohtani chrome refractor psa 10'),
+          cardId: z.uuid().optional(),
+          sealedProductId: z.uuid().optional(),
+          ...slabQuerySchema,
           sport: z.enum(SPORTS).optional(),
           graded: flag,
           autograph: flag,

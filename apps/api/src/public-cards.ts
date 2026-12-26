@@ -1,4 +1,12 @@
-import { cards, type Database, items, sellerAccounts, users } from '@app/db';
+import {
+  cards,
+  type Database,
+  items,
+  publicSales,
+  sealedProducts,
+  sellerAccounts,
+  users,
+} from '@app/db';
 import { type CardIdentity, readSearch, toBetterTsQuery, toTsQuery } from '@app/domain';
 import {
   and,
@@ -32,12 +40,21 @@ export interface CardFilter {
   limit: number;
 }
 
-/** What a seller typed in shows only while an item with it is published. */
-export const isPublic = (db: Reader): SQL | undefined =>
+/**
+ * What a seller typed in shows only while an item with it is published, or after a sale that everyone can see.
+ * Without the second part the feed would link to pages that do not exist: an item that an admin has taken down
+ * and put back is private from then on.
+ */
+const shows = (
+  db: Reader,
+  table: typeof cards | typeof sealedProducts,
+  item: typeof items.cardId | typeof items.sealedProductId,
+  sale: typeof publicSales.cardId | typeof publicSales.sealedProductId,
+): SQL | undefined =>
   and(
-    isNull(cards.sellerId),
+    isNull(table.sellerId),
     or(
-      ne(cards.source, FROM_SELLER),
+      ne(table.source, FROM_SELLER),
       exists(
         db
           .select({ one: sql`1` })
@@ -45,15 +62,22 @@ export const isPublic = (db: Reader): SQL | undefined =>
           .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
           .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
           .where(
-            and(
-              eq(items.cardId, cards.id),
-              ne(items.visibility, 'private'),
-              eq(users.status, 'active'),
-            ),
+            and(eq(item, table.id), ne(items.visibility, 'private'), eq(users.status, 'active')),
           ),
+      ),
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(publicSales)
+          .where(eq(sale, table.id)),
       ),
     ),
   );
+
+export const isPublic = (db: Reader): SQL | undefined =>
+  shows(db, cards, items.cardId, publicSales.cardId);
+export const isPublicBox = (db: Reader): SQL | undefined =>
+  shows(db, sealedProducts, items.sealedProductId, publicSales.sealedProductId);
 
 /** What only one copy can have: a grade, a serial number, or being raw. */
 const isAboutCopy = (meaning: string) => /^(?:g:|s:|is:(?:raw|graded|numbered)$)/.test(meaning);
@@ -148,6 +172,14 @@ export async function findPublicCard(db: Reader, cardId: string) {
     .from(cards)
     .where(and(isCard(cardId), isPublic(db)));
   return card;
+}
+
+export async function findPublicBox(db: Reader, boxId: string) {
+  const [box] = await db
+    .select()
+    .from(sealedProducts)
+    .where(and(eq(sealedProducts.id, boxId), isPublicBox(db)));
+  return box;
 }
 
 function withoutWildcards(text: string): string {

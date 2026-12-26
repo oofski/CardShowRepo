@@ -326,13 +326,23 @@ export async function findCard(
   sellerId: string,
   cardId: string,
 ): Promise<CardRow | undefined> {
-  const [card] = await tx
-    .select()
-    .from(cards)
-    .where(and(isCard(cardId), visibleTo(sellerId, cards)))
-    .for('key share');
-  return card;
+  return againIfJoined(async () => {
+    const [card] = await tx
+      .select()
+      .from(cards)
+      .where(and(isCard(cardId), visibleTo(sellerId, cards)))
+      .for('key share');
+    return card;
+  });
 }
+
+/**
+ * Looks a second time when a query with isCard() and a lock finds nothing. It may have waited for an admin who
+ * joined the card to another one at this moment. Only a query that begins after that can see the join.
+ */
+export const againIfJoined = async (
+  find: () => Promise<CardRow | undefined>,
+): Promise<CardRow | undefined> => (await find()) ?? (await find());
 
 /** The same for a box. */
 export async function findBox(

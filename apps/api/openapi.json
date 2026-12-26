@@ -2554,6 +2554,221 @@
         ],
         "additionalProperties": false
       },
+      "Comps": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "sport": {
+                "type": "string",
+                "enum": [
+                  "baseball",
+                  "basketball",
+                  "football",
+                  "hockey",
+                  "soccer",
+                  "golf",
+                  "tennis",
+                  "boxing",
+                  "mma",
+                  "wrestling",
+                  "racing",
+                  "cricket",
+                  "multi_sport",
+                  "other"
+                ]
+              },
+              "brand": {
+                "type": "string"
+              },
+              "year": {
+                "type": "string"
+              },
+              "setName": {
+                "type": "string"
+              },
+              "insertName": {
+                "type": "string"
+              },
+              "cardNumber": {
+                "type": "string"
+              },
+              "variation": {
+                "type": "string"
+              },
+              "parallel": {
+                "type": "string"
+              },
+              "player": {
+                "type": "string"
+              },
+              "isAutograph": {
+                "description": "null = nobody has said",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "isRookie": {
+                "description": "null = nobody has said",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "sport",
+              "brand",
+              "year",
+              "setName",
+              "insertName",
+              "cardNumber",
+              "variation",
+              "parallel",
+              "player",
+              "isAutograph",
+              "isRookie"
+            ],
+            "additionalProperties": false
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How far back the sales go"
+          },
+          "sales": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slab": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "grader": {
+                          "type": "string",
+                          "enum": [
+                            "PSA",
+                            "BGS",
+                            "SGC",
+                            "CGC",
+                            "TAG"
+                          ]
+                        },
+                        "grade": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "grader",
+                        "grade"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null = a card without a slab, whose condition nobody knows, or a box"
+                },
+                "totalCents": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000,
+                  "description": "What the buyer paid, with shipping and without tax"
+                },
+                "soldOn": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "description": "The day of the payment, in UTC"
+                },
+                "source": {
+                  "type": "string",
+                  "const": "own",
+                  "description": "own = made in this app"
+                }
+              },
+              "required": [
+                "slab",
+                "totalCents",
+                "soldOn",
+                "source"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "elsewhere": {
+            "type": "object",
+            "properties": {
+              "words": {
+                "type": "string",
+                "description": "To copy, for a site without a search in its link"
+              },
+              "sites": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "site": {
+                      "type": "string",
+                      "description": "eBay"
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "hasSearch": {
+                      "type": "boolean",
+                      "description": "false = the link opens the first page, and the person types the words"
+                    }
+                  },
+                  "required": [
+                    "site",
+                    "url",
+                    "hasSearch"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "words",
+              "sites"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "card",
+          "currency",
+          "days",
+          "sales",
+          "next",
+          "elsewhere"
+        ],
+        "additionalProperties": false
+      },
       "Dispute": {
         "type": "object",
         "properties": {
@@ -3252,6 +3467,267 @@
           "amountCents",
           "currency",
           "note"
+        ],
+        "additionalProperties": false
+      },
+      "Feed": {
+        "type": "object",
+        "properties": {
+          "sales": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slab": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "grader": {
+                          "type": "string",
+                          "enum": [
+                            "PSA",
+                            "BGS",
+                            "SGC",
+                            "CGC",
+                            "TAG"
+                          ]
+                        },
+                        "grade": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "grader",
+                        "grade"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null = a card without a slab, whose condition nobody knows, or a box"
+                },
+                "totalCents": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000,
+                  "description": "What the buyer paid, with shipping and without tax"
+                },
+                "soldOn": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "description": "The day of the payment, in UTC"
+                },
+                "card": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "sport": {
+                          "type": "string",
+                          "enum": [
+                            "baseball",
+                            "basketball",
+                            "football",
+                            "hockey",
+                            "soccer",
+                            "golf",
+                            "tennis",
+                            "boxing",
+                            "mma",
+                            "wrestling",
+                            "racing",
+                            "cricket",
+                            "multi_sport",
+                            "other"
+                          ]
+                        },
+                        "brand": {
+                          "type": "string"
+                        },
+                        "year": {
+                          "type": "string"
+                        },
+                        "setName": {
+                          "type": "string"
+                        },
+                        "insertName": {
+                          "type": "string"
+                        },
+                        "cardNumber": {
+                          "type": "string"
+                        },
+                        "variation": {
+                          "type": "string"
+                        },
+                        "parallel": {
+                          "type": "string"
+                        },
+                        "player": {
+                          "type": "string"
+                        },
+                        "isAutograph": {
+                          "description": "null = nobody has said",
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "isRookie": {
+                          "description": "null = nobody has said",
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sport",
+                        "brand",
+                        "year",
+                        "setName",
+                        "insertName",
+                        "cardNumber",
+                        "variation",
+                        "parallel",
+                        "player",
+                        "isAutograph",
+                        "isRookie"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "sealedProduct": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "upc": {
+                          "description": "14 digits",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "sport": {
+                          "type": "string",
+                          "enum": [
+                            "baseball",
+                            "basketball",
+                            "football",
+                            "hockey",
+                            "soccer",
+                            "golf",
+                            "tennis",
+                            "boxing",
+                            "mma",
+                            "wrestling",
+                            "racing",
+                            "cricket",
+                            "multi_sport",
+                            "other"
+                          ]
+                        },
+                        "brand": {
+                          "type": "string"
+                        },
+                        "year": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "boxType": {
+                          "type": "string",
+                          "enum": [
+                            "hobby_box",
+                            "jumbo_box",
+                            "blaster",
+                            "mega_box",
+                            "hanger",
+                            "fat_pack",
+                            "cello_pack",
+                            "retail_box",
+                            "tin",
+                            "pack",
+                            "case",
+                            "factory_set",
+                            "other"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "upc",
+                        "sport",
+                        "brand",
+                        "year",
+                        "name",
+                        "boxType"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "currency": {
+                  "type": "string",
+                  "const": "USD"
+                },
+                "buyer": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PublicSeller"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null = anonymous. Show no number or colour that would tell two of them apart"
+                }
+              },
+              "required": [
+                "slab",
+                "totalCents",
+                "soldOn",
+                "card",
+                "sealedProduct",
+                "currency",
+                "buyer"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sales",
+          "next"
         ],
         "additionalProperties": false
       },
@@ -4509,6 +4985,411 @@
           "boothCount",
           "organizer",
           "version"
+        ],
+        "additionalProperties": false
+      },
+      "Market": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "baseball",
+                      "basketball",
+                      "football",
+                      "hockey",
+                      "soccer",
+                      "golf",
+                      "tennis",
+                      "boxing",
+                      "mma",
+                      "wrestling",
+                      "racing",
+                      "cricket",
+                      "multi_sport",
+                      "other"
+                    ]
+                  },
+                  "brand": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": "string"
+                  },
+                  "setName": {
+                    "type": "string"
+                  },
+                  "insertName": {
+                    "type": "string"
+                  },
+                  "cardNumber": {
+                    "type": "string"
+                  },
+                  "variation": {
+                    "type": "string"
+                  },
+                  "parallel": {
+                    "type": "string"
+                  },
+                  "player": {
+                    "type": "string"
+                  },
+                  "isAutograph": {
+                    "description": "null = nobody has said",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "isRookie": {
+                    "description": "null = nobody has said",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "sport",
+                  "brand",
+                  "year",
+                  "setName",
+                  "insertName",
+                  "cardNumber",
+                  "variation",
+                  "parallel",
+                  "player",
+                  "isAutograph",
+                  "isRookie"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sealedProduct": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "upc": {
+                    "description": "14 digits",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "baseball",
+                      "basketball",
+                      "football",
+                      "hockey",
+                      "soccer",
+                      "golf",
+                      "tennis",
+                      "boxing",
+                      "mma",
+                      "wrestling",
+                      "racing",
+                      "cricket",
+                      "multi_sport",
+                      "other"
+                    ]
+                  },
+                  "brand": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "boxType": {
+                    "type": "string",
+                    "enum": [
+                      "hobby_box",
+                      "jumbo_box",
+                      "blaster",
+                      "mega_box",
+                      "hanger",
+                      "fat_pack",
+                      "cello_pack",
+                      "retail_box",
+                      "tin",
+                      "pack",
+                      "case",
+                      "factory_set",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "upc",
+                  "sport",
+                  "brand",
+                  "year",
+                  "name",
+                  "boxType"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "const": "USD"
+          },
+          "bidsShownAt": {
+            "description": "Bids show as they were then. They change once an hour",
+            "type": "string",
+            "format": "date-time"
+          },
+          "grades": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slab": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "grader": {
+                          "type": "string",
+                          "enum": [
+                            "PSA",
+                            "BGS",
+                            "SGC",
+                            "CGC",
+                            "TAG"
+                          ]
+                        },
+                        "grade": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "grader",
+                        "grade"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null = a card without a slab, whose condition nobody knows, or a box"
+                },
+                "asks": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Also those without a price and those on hold"
+                    },
+                    "lowestCents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Without those on hold. null = none of the others says a price. A teaser never does"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "lowestCents"
+                  ],
+                  "additionalProperties": false
+                },
+                "bids": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "All of them, also those that are not in highest"
+                    },
+                    "highest": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "amountCents": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000000000
+                          },
+                          "bidder": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/components/schemas/PublicSeller"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "null = anonymous. Show no number or colour that would tell two of them apart"
+                          }
+                        },
+                        "required": [
+                          "amountCents",
+                          "bidder"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The highest first, and only the first few"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "highest"
+                  ],
+                  "additionalProperties": false
+                },
+                "sales": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "In the last year"
+                    },
+                    "lastCents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000,
+                          "description": "What the buyer paid, with shipping and without tax"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lastSoldOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "description": "The day of the payment, in UTC"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "typical": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "lowCents": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000
+                            },
+                            "medianCents": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000
+                            },
+                            "highCents": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000
+                            },
+                            "sellers": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "It is made of the newest sale of so many sellers"
+                            },
+                            "since": {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                              "description": "The day of the payment, in UTC"
+                            }
+                          },
+                          "required": [
+                            "lowCents",
+                            "medianCents",
+                            "highCents",
+                            "sellers",
+                            "since"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Half of the prices are between low and high. null = too few sellers. Then show the single sales of GET /cards/{id}/comps"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "lastCents",
+                    "lastSoldOn",
+                    "typical"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "slab",
+                "asks",
+                "bids",
+                "sales"
+              ],
+              "additionalProperties": false
+            },
+            "description": "By grader, the best grade first, cards without a slab last. Never add up two grades"
+          }
+        },
+        "required": [
+          "card",
+          "sealedProduct",
+          "currency",
+          "bidsShownAt",
+          "grades"
         ],
         "additionalProperties": false
       },
@@ -7031,6 +7912,10 @@
             "type": "boolean",
             "description": "The buyer has asked their bank for the money. When the seller is not paid yet, that waits for the bank. The rest goes on, but a card can only be sent while \"ship\" is in actions"
           },
+          "isAnonymous": {
+            "type": "boolean",
+            "description": "What everyone else reads about the buyer once the sale is completed: \"anonymous\", or their name. Only the buyer changes it, with PATCH /sales/{id}. It means nothing for a sale at a booth"
+          },
           "ratings": {
             "type": "object",
             "properties": {
@@ -7154,6 +8039,7 @@
           "dispute",
           "photos",
           "isBankDisputeOpen",
+          "isAnonymous",
           "ratings"
         ],
         "additionalProperties": false
@@ -9714,7 +10600,7 @@
         "tags": [
           "Listings"
         ],
-        "description": "The filters narrow each other. A filter for the price leaves out what has none. When nothing fits because of a typing mistake, this answers for the corrected words, and corrections says so. For the next page, send the same request with \"next\" as \"after\".",
+        "description": "The filters narrow each other. A filter for the price leaves out what has none. When nothing fits because of a typing mistake, this answers for the corrected words, and corrections says so. With cardId or sealedProductId it has the copies behind the numbers of GET /cards/{id}/market and GET /boxes/{id}/market. grader, grade and raw need a cardId. For the next page, send the same request with \"next\" as \"after\".",
         "parameters": [
           {
             "schema": {
@@ -9725,6 +10611,64 @@
             "name": "q",
             "required": false,
             "description": "ohtani chrome refractor psa 10"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "cardId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "sealedProductId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PSA",
+                "BGS",
+                "SGC",
+                "CGC",
+                "TAG"
+              ]
+            },
+            "in": "query",
+            "name": "grader",
+            "required": false,
+            "description": "Only together with grade"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "in": "query",
+            "name": "grade",
+            "required": false,
+            "description": "10, 9.5 or 10 Black Label"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "raw",
+            "required": false,
+            "description": "Only cards without a slab. Not with a grade"
           },
           {
             "schema": {
@@ -16776,6 +17720,320 @@
         }
       }
     },
+    "/v1/cards/{cardId}/market": {
+      "get": {
+        "summary": "Show what is asked, bid and paid for a card",
+        "tags": [
+          "Market"
+        ],
+        "description": "By grade. A grade is only there when it has a listing, a bid or a sale, so the list can be empty. The copies for sale are in GET /listings with the same cardId and grade. Only sales that were made online and are over count, and none that was refunded.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "cardId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Market"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/boxes/{boxId}/market": {
+      "get": {
+        "summary": "Show what is asked, bid and paid for a sealed box",
+        "tags": [
+          "Market"
+        ],
+        "description": "The same as for a card, with one group at most. The boxes for sale are in GET /listings with the same id as sealedProductId.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "boxId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Market"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cards/{cardId}/comps": {
+      "get": {
+        "summary": "List what a card was sold for",
+        "tags": [
+          "Market"
+        ],
+        "description": "Our own sales, the newest first, and links to other sites. We take nothing from those sites. Open a link in a new tab with rel=\"noopener noreferrer\". Write \"Look up sold prices\" as the link and the name of the site next to it, because eBay does not allow its name as the link. People may have to sign in there. grader and grade, or raw, choose one grade. For the next page, send the same request with \"next\" as \"after\". When that sale is not public any more, the page is empty: start again.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PSA",
+                "BGS",
+                "SGC",
+                "CGC",
+                "TAG"
+              ]
+            },
+            "in": "query",
+            "name": "grader",
+            "required": false,
+            "description": "Only together with grade"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "in": "query",
+            "name": "grade",
+            "required": false,
+            "description": "10, 9.5 or 10 Black Label"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "raw",
+            "required": false,
+            "description": "Only cards without a slab. Not with a grade"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "description": "The \"next\" of the page before"
+          },
+          {
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "cardId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comps"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/feed": {
+      "get": {
+        "summary": "List what was sold online",
+        "tags": [
+          "Market"
+        ],
+        "description": "A sale shows once it is completed, about two days after the card has arrived. It is gone at once when the money went back. The days can jump, because the order is that of the completion. It never says who sold it. For the next page, send \"next\" as \"after\". When that sale is not public any more, the page is empty: start again.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "description": "The \"next\" of the page before"
+          },
+          {
+            "schema": {
+              "default": 30,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/items/{itemId}/mark-sold": {
       "post": {
         "summary": "Mark an item as sold at the booth",
@@ -17424,6 +18682,131 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Show or hide your name on a purchase",
+        "tags": [
+          "Sales"
+        ],
+        "description": "Only the buyer, before and after the sale is completed, as often as they want. Everyone else gets 404, the seller too. A 409 is not_online: a sale at a booth is never public, so show no switch for it. Next to the switch: \"Everyone will see that you bought this card and what you paid. People may also recognise your rating and other bids of yours.\" When someone hides their name again: \"Someone may have seen it before.\" When someone buys without a name: \"If you sell the same slab here later, people can see that it was you.\"",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "isAnonymous": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "isAnonymous"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "saleId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "Default Response",
             "content": {
               "application/json": {

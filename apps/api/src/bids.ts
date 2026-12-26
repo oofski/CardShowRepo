@@ -19,30 +19,17 @@ import {
 } from '@app/db';
 import { cleanGrade, type Grader } from '@app/domain';
 import type { PaymentProvider } from '@app/providers';
-import {
-  and,
-  eq,
-  exists,
-  gte,
-  inArray,
-  isNull,
-  lte,
-  ne,
-  not,
-  or,
-  type SQL,
-  sql,
-} from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, ne, not, type SQL, sql } from 'drizzle-orm';
 
 import type { LoadedAccount } from './accounts.ts';
 import { findAddress } from './addresses.ts';
-import { describeBox, describeCard, FROM_SELLER } from './catalog.ts';
+import { againIfJoined, describeBox, describeCard, isCard } from './catalog.ts';
 import { buyers, isClosed, owners } from './contacts.ts';
 import { badField, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
 import { SHIPS_FROM_LEVEL } from './listings.ts';
 import { hasCard, refuseCharge, refused } from './offers.ts';
-import { isPublic } from './public-cards.ts';
+import { isPublic, isPublicBox } from './public-cards.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
 export type BidRow = typeof bids.$inferSelect;
@@ -188,11 +175,15 @@ async function lockTarget(
     const { grader } = slab;
     const grade = cleanGrade(grader, slab.grade);
     if (grade === undefined) throw badField('/slab/grade', 'not_a_grade');
-    const isThis = and(eq(cards.id, cardId), isPublic(tx));
-    const [card] = await tx.select().from(cards).where(isThis).for('key share');
+    const isThis = and(isCard(cardId), isPublic(tx));
+    const find = async () => {
+      const [found] = await tx.select().from(cards).where(isThis).for('key share');
+      return found;
+    };
+    const card = await againIfJoined(find);
     if (card === undefined) throw noSuch('card');
     const title = `${describeCard(card)} ${grader} ${grade}`;
-    return { cardId, sealedProductId: null, grader, grade, title };
+    return { cardId: card.id, sealedProductId: null, grader, grade, title };
   }
   if (sealedProductId === undefined) throw badField('/cardId', 'required');
   if (slab !== undefined) throw badField('/slab', 'not_for_a_box');
@@ -203,29 +194,6 @@ async function lockTarget(
   if (box.upc === null) throw refused('no_barcode');
   return { cardId: null, sealedProductId, grader: null, grade: null, title: describeBox(box) };
 }
-
-/** The same rule as for cards: see isPublic(). */
-const isPublicBox = (db: Pick<Database, 'select'>): SQL | undefined =>
-  and(
-    isNull(sealedProducts.sellerId),
-    or(
-      ne(sealedProducts.source, FROM_SELLER),
-      exists(
-        db
-          .select({ one: sql`1` })
-          .from(items)
-          .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
-          .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
-          .where(
-            and(
-              eq(items.sealedProductId, sealedProducts.id),
-              ne(items.visibility, 'private'),
-              eq(users.status, 'active'),
-            ),
-          ),
-      ),
-    ),
-  );
 
 const isListed = sql`app.is_listed(${items.visibility}, ${items.saleState})`;
 

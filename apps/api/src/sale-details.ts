@@ -3,12 +3,15 @@ import {
   type Database,
   disputeEvidence,
   disputes,
+  lockSale,
   offers,
   sales,
   sellerAccounts,
   shows,
   threads,
+  type Transaction,
   users,
+  writeAudit,
 } from '@app/db';
 import {
   DEAL_SIDES,
@@ -182,6 +185,12 @@ export const saleDetailSchema = z
       .describe(
         'The buyer has asked their bank for the money. When the seller is not paid yet, that waits for the ' +
           'bank. The rest goes on, but a card can only be sent while "ship" is in actions',
+      ),
+    isAnonymous: z
+      .boolean()
+      .describe(
+        'What everyone else reads about the buyer once the sale is completed: "anonymous", or their name. ' +
+          'Only the buyer changes it, with PATCH /sales/{id}. It means nothing for a sale at a booth',
       ),
     ratings: saleRatingsSchema,
   })
@@ -370,6 +379,35 @@ export async function loadSaleDetails(
     dispute: deal.dispute === undefined ? null : viewDispute(deal.dispute),
     photos: await loadPhotosFor(views, deal, you),
     isBankDisputeOpen: deal.openCases.length > 0,
+    isAnonymous: sale.isAnonymous,
     ratings: viewRatings(deal, you),
   };
+}
+
+/**
+ * Whether everyone reads the name of the buyer (DEAL-3). Only the buyer says it, at any time: the seller knows
+ * them in any case. The lock keeps it apart from a change of the sale at the same moment.
+ */
+export async function setAnonymous(
+  tx: Transaction,
+  account: Account,
+  saleId: string,
+  isAnonymous: boolean,
+): Promise<void> {
+  const { you } = await findSide(tx, account, saleId);
+  const sale = you === 'buyer' ? (await lockSale(tx, saleId))?.sale : undefined;
+  if (sale === undefined) throw noSuchSale();
+  if (sale.channel !== 'online') {
+    throw new HttpError(409, 'not_online', 'Nobody else sees a sale at a booth');
+  }
+  if (sale.isAnonymous === isAnonymous) return;
+  await tx.update(sales).set({ isAnonymous }).where(eq(sales.id, saleId));
+  await writeAudit(tx, {
+    actorId: account.id,
+    action: 'sale.anonymous_changed',
+    entity: 'sale',
+    entityId: saleId,
+    before: { isAnonymous: sale.isAnonymous },
+    after: { isAnonymous },
+  });
 }

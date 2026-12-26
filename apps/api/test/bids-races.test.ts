@@ -45,6 +45,7 @@ beforeAll(async () => {
     serveDocs: false,
     auth: createSupabaseAuth({ url: api.auth.url, publishableKey: 'test' }),
     storage: api.photoStorage,
+    adminsNeedSecondFactor: false,
   });
   url = await server.listen({ host: '127.0.0.1', port: 0 });
   shops = await times(50, () => tools.addShop());
