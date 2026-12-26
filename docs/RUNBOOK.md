@@ -275,7 +275,7 @@ Then try it:
    The first one has to end with thousands of 429. If it has none, the answers come too slowly to reach the limit, so use `--parallel-max 200` in both. The second one has to have many 429 too. **2,000 times 200 and no 429 means that anybody can make up an address.** How many get 200 says nothing: a stranger may ask 100 times more each second.
 3. While the first one runs again, open the app on a phone with mobile data a few times. If it is refused too, everybody shares one address.
 
-Tried here with answers that take 5 to 250 ms, and not on a real host.
+Tried here with answers that take 5 to 600 ms, and not on a real host.
 
 ## Connections
 

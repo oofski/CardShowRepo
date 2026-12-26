@@ -30,8 +30,8 @@ import {
 const BACKUP_IMAGE = process.env['BACKUP_IMAGE'] ?? 'card-show-backup';
 const API_PORT = `${FIRST_PORT + 8}`;
 const api = `http://127.0.0.1:${API_PORT}`;
-/** Another name for this machine. A database that is not local has to show its certificate. */
-const REMOTE = 'db.example.invalid';
+/** Other names for this machine. A database that is not local has to show a certificate, and it has one for the first. */
+const [REMOTE, STRANGER] = ['db.example.invalid', 'stranger.example.invalid'];
 const store = await mkdtemp(join(tmpdir(), 'backups-'));
 
 const [old, fresh] = [await startServers('old', 10), await startServers('new', 20)];
@@ -67,7 +67,7 @@ function runBackup(servers: Servers, command: string[], change: Record<string, s
     'run',
     '--rm',
     '--network=host',
-    `--add-host=${REMOTE}:127.0.0.1`,
+    ...[REMOTE, STRANGER].map((name) => `--add-host=${name}:127.0.0.1`),
     `--user=${process.getuid?.()}`, // so that we may delete the folder at the end
     `--volume=${store}:/store`,
     ...Object.entries(settings).map(([name, value]) => `--env=${name}=${value}`),
@@ -108,7 +108,7 @@ const saleOf = (itemId: string, saleId: string) => `
   from offer, address, app.seller_accounts account where account.id = offer.seller_id`;
 
 /** People use the app during a backup, so a table that is read later has more in it. */
-const WRITE_FOR_A_SECOND = `do $$ begin for i in 1..200 loop
+const WRITE_FOR_SECONDS = `do $$ begin for i in 1..1000 loop
   insert into app.audit_log (action, entity, entity_id) values ('test', 'test', gen_random_uuid());
   commit; perform pg_sleep(0.005); end loop; end $$`;
 
@@ -165,17 +165,21 @@ try {
   }
 
   say('A database that is not local has to prove who it is');
-  const askAway = (DATABASE_CA_CERT = '') =>
+  const askAway = (name: string, DATABASE_CA_CERT = '') =>
     shell(old, 'run -c "select 1"', {
-      DATABASE_URL: old.owner.replace('127.0.0.1', REMOTE),
+      DATABASE_URL: old.owner.replace('127.0.0.1', name),
       DATABASE_CA_CERT,
     });
-  await rejects(askAway(), /does not support SSL/);
-  const certificate = await old.exec('bash', '-c', MAKE_CERTIFICATE);
+  await rejects(askAway(REMOTE), /does not support SSL/);
+  const certificate = (await old.exec('bash', '-c', MAKE_CERTIFICATE))
+    .trim()
+    .replaceAll('\n', '\\n');
   await old.query('alter system set ssl = on');
   await old.query('select pg_reload_conf()');
-  await rejects(askAway(), /certificate verify failed/);
-  await askAway(certificate.trim().replaceAll('\n', '\\n'));
+  await waitFor('TLS', async () => (await old.query('show ssl')) === 'on');
+  await rejects(askAway(REMOTE), /certificate verify failed/);
+  await rejects(askAway(STRANGER, certificate), /does not match host name/);
+  await askAway(REMOTE, certificate);
 
   say('A second backup has the sale, and still the photo that somebody deleted');
   // The last database of 30 days ago is not 30 days old yet, so what was deleted on that day has to stay as well.
@@ -191,7 +195,7 @@ try {
   );
   let isBusy = true;
   const people = (async () => {
-    while (isBusy) await old.query(WRITE_FOR_A_SECOND);
+    while (isBusy) await old.query(WRITE_FOR_SECONDS);
   })();
   const second = /backup (\S+):/.exec(await runBackup(old, ['./backup.sh']))?.[1] ?? '';
   isBusy = false;
