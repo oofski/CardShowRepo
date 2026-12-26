@@ -70,14 +70,18 @@ export {
   uploadKey,
 } from './photos.ts';
 export {
+  cancelWhen,
   GRANTED_PLANS,
   PAID_PLANS,
   type PaidPlan,
   PAYOUT_NEEDS,
   type PayoutNeed,
   type Plan,
+  planOf,
   PLANS,
   SUBSCRIPTION_STATES,
+  subscriptionAfter,
+  type SubscriptionAnswer,
   type SubscriptionState,
 } from './plans.ts';
 export {
@@ -128,6 +132,7 @@ export {
 export {
   profitReport,
   type ReportDays,
+  REPORTED_STATES,
   reportMoments,
   saleProfit,
   type Takings,

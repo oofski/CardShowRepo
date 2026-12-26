@@ -1,4 +1,4 @@
-import { createDatabase, withTransaction } from '@app/db';
+import { createDatabase, type JobSender, withTransaction } from '@app/db';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -25,7 +25,10 @@ const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
 const params = z.object({ handle: handleSchema });
 
-export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
+export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }> = async (
+  app,
+  { pool, jobs },
+) => {
   const db = createDatabase(pool);
 
   app.get(
@@ -53,7 +56,8 @@ export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
         summary: 'Suspend a user, or grant the trusted level',
         description:
           'A suspended user is locked out with their next request, and so is the staff of their ' +
-          'seller account. Only a user on level 2 can be made trusted. Nobody can change themselves.',
+          'seller account. A plan that they pay for ends with the month, and an open page to buy one is ' +
+          'closed. Only a user on level 2 can be made trusted. Nobody can change themselves.',
         tags,
         params,
         body: z
@@ -68,7 +72,7 @@ export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
     async (req) => {
       const { handle } = req.params;
       const user = await withTransaction(pool, (tx) =>
-        moderateUser(tx, { handle, actorId: accountOf(req).id, ...req.body }),
+        moderateUser(tx, jobs, { handle, actorId: accountOf(req).id, ...req.body }),
       );
       return { ...user, trusted: user.trustedAt !== null };
     },

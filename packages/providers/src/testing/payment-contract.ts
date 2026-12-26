@@ -224,6 +224,8 @@ export const paymentContract: ContractCheck[] = [
       notEqual(refund.status, 'failed');
       equal((await provider.refund({ key: `${id}-refund`, paymentRef })).ref, refund.ref);
       equal((await provider.findRefund(paymentRef))?.ref, refund.ref);
+      equal((await provider.readRefund(refund.ref))?.paymentRef, paymentRef);
+      equal(await provider.readRefund('re_none'), undefined);
       await rejects(provider.refund({ key: `${id}-again`, paymentRef }), ProviderRefusedError);
 
       const payment = await provider.readPayment(paymentRef);

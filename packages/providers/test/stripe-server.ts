@@ -59,10 +59,10 @@ export const refusal = (code: number, error: Body): Answer =>
     },
   });
 
-/** Stripe gives only the id of a charge, unless the request asks for all of it. */
+/** Stripe gives only the id of a charge or a bill, unless the request asks for all of it. */
 function toText(body: Body, expanded: string | undefined): string {
   return JSON.stringify(body, (key, value: Body | string | null) => {
-    const isShort = (key === 'charge' || key === 'latest_charge') && key !== expanded;
+    const isShort = ['charge', 'latest_charge', 'latest_invoice'].includes(key) && key !== expanded;
     return isShort && value instanceof Object ? value['id'] : value;
   });
 }

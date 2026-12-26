@@ -289,6 +289,17 @@ describe('a refund', () => {
       { 'created[gte]': '1797724800', limit: '100', starting_after: 're_9' },
     ]);
   });
+
+  it('is found by its id, and only with a payment', async () => {
+    const ONE = 'GET /v1/refunds/re_1';
+    stripe.on(ONE, refund({ status: 'failed' }), refund({ payment_intent: null }));
+    const failed = { ref: 're_1', paymentRef: 'pi_1', status: 'failed' };
+    expect(await payments.readRefund('re_1')).toEqual(failed);
+    expect(await payments.readRefund('re_1')).toBeUndefined();
+    expect(await payments.readRefund('re_none')).toBeUndefined();
+    stripe.on(ONE, refusal(500, {}));
+    expect(await failureOf(payments.readRefund('re_1'))).toBeInstanceOf(ProviderUnavailableError);
+  });
 });
 
 describe('the share of the seller', () => {
@@ -441,15 +452,15 @@ describe('a seller', () => {
     });
   });
 
-  it('gets the same key again, and another one after a change of the address', async () => {
+  it('gets the same key again, and another one with other words', async () => {
     stripe.on(ACCOUNTS, { id: 'acct_1' });
-    for (const email of [seller.email, seller.email, 'new@example.com']) {
-      await payments.createSellerAccount({ ...seller, email });
+    for (const change of [{}, {}, { email: 'new@example.com' }, { version: 1 }]) {
+      await payments.createSellerAccount({ ...seller, ...change });
     }
     const keys = stripe.requests.map(({ headers }) => headers['idempotency-key']);
     expect(keys[0]).toMatch(/^seller:seller-1:[0-9a-f]{64}$/);
     expect(keys[1]).toBe(keys[0]);
-    expect(keys[2]).not.toBe(keys[0]);
+    expect(new Set(keys).size).toBe(3);
   });
 
   it('gets a link to the check, or to the dashboard', async () => {
@@ -684,6 +695,7 @@ describe('a subscription', () => {
         status: expected,
         periodEndsAt: new Date(END * 1_000),
         endsAt: null,
+        isPaid: false,
       },
     ]);
     expect(stripe.sent('GET /v1/subscriptions')).toMatchObject({
@@ -701,6 +713,17 @@ describe('a subscription', () => {
     expect(found.map(({ endsAt }) => endsAt?.getTime())).toEqual(
       [END, END + 5, END - 5].map((seconds) => seconds * 1_000),
     );
+  });
+
+  it('says whether its last bill is paid, also when it is over', async () => {
+    const words = ['paid', 'open', 'draft', 'uncollectible', 'void'];
+    const found = await read(
+      ...words.map((word) => {
+        const latest_invoice = { id: 'in_1', object: 'invoice', status: word };
+        return subscription({ status: 'canceled', latest_invoice });
+      }),
+    );
+    expect(found.map(({ isPaid }) => isPaid)).toEqual([true, false, false, false, false]);
   });
 
   it('can be made by hand, for something that we do not know', async () => {

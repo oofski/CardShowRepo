@@ -80,7 +80,7 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
   }
 
   return {
-    async createSellerAccount({ sellerId, email, handle }) {
+    async createSellerAccount({ sellerId, email, handle, version = 0 }) {
       const account = await ask((stripe) =>
         stripe.v2.core.accounts.create(
           {
@@ -100,7 +100,7 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
             },
             metadata: { seller_id: sellerId },
           },
-          { idempotencyKey: keyFor(`seller:${sellerId}`, email, handle) },
+          { idempotencyKey: keyFor(`seller:${sellerId}`, email, handle, `${version}`) },
         ),
       );
       return { accountRef: account.id };
@@ -234,6 +234,15 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
         ),
       ),
 
+    async readRefund(ref) {
+      try {
+        return toOwnRefund(await ask((stripe) => stripe.v1.refunds.retrieve(ref)));
+      } catch (error) {
+        if (error instanceof ProviderRefusedError) return undefined;
+        throw error;
+      }
+    },
+
     findTransfer: (saleId) =>
       ask(async (stripe) => {
         const { data } = await stripe.v1.transfers.list({ transfer_group: saleId, limit: 1 });
@@ -272,9 +281,8 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
 
     listRefunds: (since) =>
       ask(async (stripe) =>
-        (await all(stripe.v1.refunds.list(from(since)))).flatMap((refund) =>
-          // Without a payment it is not ours.
-          refund.payment_intent === null ? [] : [toRefund(refund, idOf(refund.payment_intent))],
+        (await all(stripe.v1.refunds.list(from(since)))).flatMap(
+          (refund) => toOwnRefund(refund) ?? [],
         ),
       ),
 
@@ -338,7 +346,12 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
 
     readSubscriptions: (customerRef) =>
       ask(async (stripe) => {
-        const filter = { customer: customerRef, status: 'all', limit: 100 }; // also those that are over
+        const filter = {
+          customer: customerRef,
+          status: 'all', // also those that are over
+          limit: 100,
+          expand: ['data.latest_invoice'],
+        };
         return (await all(stripe.v1.subscriptions.list(filter))).map(toSubscription);
       }),
 
@@ -379,6 +392,10 @@ const from = (since: Date) => ({
   created: { gte: Math.floor(since.getTime() / 1_000) },
   limit: 100,
 });
+
+/** Without a payment it is not ours. */
+const toOwnRefund = (refund: Stripe.Refund) =>
+  refund.payment_intent === null ? undefined : toRefund(refund, idOf(refund.payment_intent));
 
 const findCards = (stripe: Stripe, customerRef: string) =>
   all(stripe.v1.customers.listPaymentMethods(customerRef, { type: 'card', limit: 100 }));

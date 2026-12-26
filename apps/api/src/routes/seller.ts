@@ -1,7 +1,7 @@
 import { createDatabase, withTransaction } from '@app/db';
-import type { PayoutProvider } from '@app/providers';
+import { PAYOUT_NEEDS } from '@app/domain';
+import { syncPayouts, syncPlan } from '@app/payments';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { accountOf, ownSellerIdOf } from '../access.ts';
@@ -11,12 +11,16 @@ import {
   inviteStaff,
   listMembers,
   listPendingInvites,
+  loadPayouts,
   openSellerAccount,
   removeStaff,
   revokeInvite,
   startOnboarding,
 } from '../sellers.ts';
+import { loadPlan } from '../subscriptions.ts';
 import { membershipSchema } from './me.ts';
+import type { MoneyRouteOptions } from './money-options.ts';
+import { planSchema } from './subscriptions.ts';
 
 const memberSchema = z
   .object({
@@ -32,15 +36,30 @@ const inviteSchema = z
   .object({ id: z.uuid(), email: z.string(), expiresAt: z.date() })
   .meta({ id: 'StaffInvite' });
 
+const payoutsSchema = z
+  .object({
+    enabled: z.boolean().describe('We can pay the seller, so they can sell online'),
+    need: z
+      .enum(PAYOUT_NEEDS)
+      .nullable()
+      .describe(
+        'details: send them to POST /seller/onboarding again, also while enabled is still true. review: ' +
+          'they can only wait. support: they have to write to us',
+      ),
+  })
+  .meta({ id: 'Payouts' });
+
 const tags = ['Seller'];
 const owner = { access: { who: 'seller_owner', minLevel: 1 } } as const;
 
 /** Everything here acts on the seller account that the caller owns. Staff have no access to it. */
-export const sellerRoutes: FastifyPluginAsyncZod<{ pool: Pool; payouts: PayoutProvider }> = async (
-  app,
-  { pool, payouts },
-) => {
+export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app, deps) => {
+  const { pool } = deps;
   const db = createDatabase(pool);
+
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.header('cache-control', 'no-store');
+  });
 
   app.post(
     '/seller',
@@ -70,12 +89,53 @@ export const sellerRoutes: FastifyPluginAsyncZod<{ pool: Pool; payouts: PayoutPr
       config: owner,
       schema: {
         summary: 'Start or continue the ID and payout check',
-        description: 'Returns a page of the payment provider to send the seller to.',
+        description:
+          'Gives a page of the payment provider to send the seller to. Once the check is done, it is the one ' +
+          'with their payouts. The link works once and for minutes, so ask for a new one with each tap. When ' +
+          'they are back, call POST /seller/refresh. A 409 is payouts_blocked: only our support can help.',
         tags,
-        response: { 200: z.object({ url: z.url() }) },
+        response: { 200: z.object({ url: z.url() }), 409: errorBodySchema },
       },
     },
-    (req) => startOnboarding(db, payouts, ownSellerIdOf(req)),
+    (req) => startOnboarding(deps, ownSellerIdOf(req)),
+  );
+
+  app.get(
+    '/seller/onboarding',
+    {
+      config: owner,
+      schema: {
+        summary: 'Show how far the ID and payout check is',
+        tags,
+        response: { 200: payoutsSchema },
+      },
+    },
+    (req) => loadPayouts(db, ownSellerIdOf(req)),
+  );
+
+  app.post(
+    '/seller/refresh',
+    {
+      // Without a level, like the plan: both can have changed on a page of the provider.
+      config: { access: { who: 'seller_owner' } },
+      schema: {
+        summary: 'Look at the payment provider again',
+        description:
+          'For the pages where a seller comes back from the check, from buying a plan and from its portal. ' +
+          'Then nobody has to wait until the provider tells us.',
+        tags,
+        response: { 200: z.object({ subscription: planSchema, payouts: payoutsSchema }) },
+      },
+    },
+    async (req) => {
+      const sellerId = ownSellerIdOf(req);
+      await syncPlan(deps, sellerId);
+      await syncPayouts(deps, sellerId);
+      return {
+        subscription: await loadPlan(db, sellerId),
+        payouts: await loadPayouts(db, sellerId),
+      };
+    },
   );
 
   app.get(

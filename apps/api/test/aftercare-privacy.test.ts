@@ -1,6 +1,6 @@
 import { auditLog, createJobSender, createPool, sales } from '@app/db';
 import { createLogger } from '@app/observability';
-import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
+import { createSupabaseAuth } from '@app/providers';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
@@ -44,7 +44,6 @@ beforeAll(async () => {
     serveDocs: false,
     pool,
     auth: createSupabaseAuth({ url: api.auth.url, publishableKey: 'test' }),
-    payouts: createStubPayoutProvider(),
     payments: api.payments.provider,
     storage: api.photoStorage,
     jobs,

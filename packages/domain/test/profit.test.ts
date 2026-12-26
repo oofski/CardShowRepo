@@ -36,21 +36,19 @@ describe('the days of a report', () => {
 });
 
 describe('the profit', () => {
+  const none = { count: 0, revenueCents: 0, feesCents: 0 };
   const nothing: Takings = {
-    knownCount: 0,
-    knownRevenueCents: 0,
-    knownCostCents: 0,
-    unknownCount: 0,
-    unknownRevenueCents: 0,
+    known: { ...none, costCents: 0 },
+    unknown: none,
+    refunded: { count: 0, revenueCents: 0 },
     expensesCents: 0,
   };
-  const known = (count: number, revenue: number, cost: number) => ({
+  const known = (count: number, revenueCents: number, costCents: number, feesCents = 0) => ({
     ...nothing,
-    knownCount: count,
-    knownRevenueCents: revenue,
-    knownCostCents: cost,
+    known: { count, revenueCents, feesCents, costCents },
   });
-  const unknown = { ...nothing, unknownCount: 1, unknownRevenueCents: 2_000 };
+  const unknown = { ...nothing, unknown: { count: 1, revenueCents: 2_000, feesCents: 80 } };
+  const refunded = { ...nothing, refunded: { count: 1, revenueCents: 7_000 } };
   const table = { ...nothing, expensesCents: 15_000 };
 
   it.each([
@@ -61,19 +59,23 @@ describe('the profit', () => {
     ['a sale without a cost', [unknown], 0],
     ['a sale with and one without', [known(1, 12_000, 7_000), unknown], 5_000],
     ['only expenses', [table], -15_000],
-    ['everything', [known(2, 16_500, 13_000), unknown, table], -11_500],
+    ['a sale online, after its fees', [known(1, 10_500, 4_000, 400)], 6_100],
+    ['a sale that was refunded', [refunded], 0],
+    ['everything', [known(2, 16_500, 13_000, 660), unknown, refunded, table], -12_160],
     ['more than fits in 32 bits', [known(3, 3_000_000_000, 1), known(1, 5, 0)], 3_000_000_004],
   ])('%s', (_name, parts, profitCents) => {
     expect(profitReport(parts).profitCents).toBe(profitCents);
   });
 
   it('shows all that it is made of', () => {
-    expect(profitReport([known(2, 16_500, 13_000), unknown, table])).toEqual({
-      sales: { count: 3, revenueCents: 18_500 },
-      ofKnownCost: { count: 2, revenueCents: 16_500, costCents: 13_000 },
-      withoutCost: { count: 1, revenueCents: 2_000 },
+    const parts = [known(2, 16_500, 13_000, 660), unknown, refunded, table];
+    expect(profitReport(parts)).toEqual({
+      sales: { count: 3, revenueCents: 18_500, feesCents: 740 },
+      ofKnownCost: { count: 2, revenueCents: 16_500, feesCents: 660, costCents: 13_000 },
+      withoutCost: { count: 1, revenueCents: 2_000, feesCents: 80 },
+      refunded: { count: 1, revenueCents: 7_000 },
       expensesCents: 15_000,
-      profitCents: -11_500,
+      profitCents: -12_160,
     });
   });
 
