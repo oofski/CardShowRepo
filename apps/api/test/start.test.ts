@@ -9,6 +9,7 @@ import { createLogger } from '@app/observability';
 import {
   createFakePayments,
   type FakeAuth,
+  type FakeAuthUser,
   type FakeStorage,
   startFakeAuth,
   startFakeStorage,
@@ -54,6 +55,17 @@ async function findPort(): Promise<number> {
   return port;
 }
 
+/** An account with a confirmed email address and phone number. */
+async function addAccount({ isAdmin = false } = {}): Promise<FakeAuthUser> {
+  const user = auth.addUser();
+  await database.query(
+    `insert into app.users (id, handle, display_name, verification_level, is_admin, age_confirmed, age_confirmed_at)
+     values ($1, $2, 'Someone', 1, $3, 18, now())`,
+    [user.id, `u_${user.id.slice(0, 8)}`, isAdmin],
+  );
+  return user;
+}
+
 /** The process as a host starts it. */
 async function startProcess(more: Record<string, string> = {}) {
   const process_ = spawn(process.execPath, [`${import.meta.dirname}/../src/main.ts`], {
@@ -86,6 +98,16 @@ describe('the process', () => {
     const headers = { origin: 'https://app.example.com' }; // only the start of APP_URL
     const asked = await fetch(`${url}/v1/shows`, { headers });
     expect(asked.headers.get('access-control-allow-origin')).toBe('https://app.example.com');
+    // There is no key of Stripe, so payments are off. Otherwise the empty body would be what is wrong.
+    const bid = await fetch(`${url}/v1/bids`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${await auth.tokenFor(await addAccount())}`,
+        'content-type': 'application/json',
+      },
+      body: '{}',
+    });
+    expect(await bid.json()).toMatchObject({ error: { code: 'payments_off' } });
 
     const holder = new Client({ connectionString: database.owner.url });
     await holder.connect();
@@ -148,6 +170,29 @@ describe('the start', () => {
       expect((await fetch(`${url}/ready`)).status).toBe(200);
       expect((await fetch(`${url}/v1/shows`)).status).toBe(200);
     }
+  });
+
+  it('goes by the settings for the address of a caller and for the second factor of an admin', async () => {
+    const { reported, url } = await start(
+      {
+        isLocal: false,
+        adminsNeedSecondFactor: true,
+        clientAddress: { from: 'header', name: 'x-client' },
+      },
+      database.config,
+    );
+    const admin = await addAccount({ isAdmin: true });
+    const ask = async (address: string) => {
+      const authorization = `Bearer ${await auth.tokenFor(admin)}`;
+      const headers = { authorization, 'x-client': address };
+      return (await fetch(`${url}/v1/admin/overview`, { headers })).json();
+    };
+    expect(await ask('203.0.113.7')).toMatchObject({ error: { code: 'second_factor_required' } });
+    admin.hasSecondFactor = true;
+    expect(await ask('203.0.113.7')).toMatchObject({ yourNetwork: '203.0.113.7' });
+    expect(reported()).toEqual([]);
+    await ask('10.0.0.1'); // nobody comes from there, except on a developer's machine
+    expect(reported()).toEqual(['ClientAddressWrong: CLIENT_ADDRESS does not fit this host']);
   });
 
   it('says what is wrong at Supabase, and does not stop for it', async () => {

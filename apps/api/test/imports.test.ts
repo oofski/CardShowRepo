@@ -43,6 +43,21 @@ describe('importing an inventory', () => {
     expect(performance.now() - startedAt).toBeLessThan(500);
   });
 
+  it('refuses a few cards above very many empty lines, and the document says how many that are', async () => {
+    const { owner } = await addSeller();
+    const file = (lines: number) =>
+      `Sport,Brand,Year,Set,Player\nGolf,Upper Deck,2001,Golf,Tiger${'\n,,,,'.repeat(lines - 2)}`;
+    expect((await sendItems(owner, file(20_000))).json()).toMatchObject({ imported: 1 });
+    const refused = await sendItems(owner, file(20_001));
+    expect(errorOf(refused)).toEqual(['invalid_file', '/file too_many_rows']);
+    const { paths } = JSON.parse(JSON.stringify(api.app.swagger())) as {
+      paths: Record<string, { post: { description: string } }>;
+    };
+    for (const path of ['/v1/items/import', '/v1/admin/cards/import']) {
+      expect(paths[path]?.post.description).toContain('more than 20000 lines with the empty ones');
+    }
+  });
+
   it('takes 100 items at once, all private, and a free seller still cannot publish a 51st', async () => {
     const { owner, sellerId } = await addSeller();
     const lines = Array.from(

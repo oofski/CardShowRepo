@@ -129,8 +129,12 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
 
   const findKey: JWTVerifyGetKey = async (header, token) => {
     const age = Date.now() - fetchedAt;
-    if (age >= KEYS_COUNT_MS) await fetchKeys();
-    else if (age >= KEYS_ARE_NEW_MS && recentFailure() === undefined && !keys.reloading) {
+    if (age >= KEYS_COUNT_MS) {
+      // Supabase said nothing for three seconds. Nobody waits for that again, not even for a public page.
+      const recent = recentFailure();
+      if (recent?.error instanceof errors.JWKSTimeout) throw recent.error;
+      await fetchKeys();
+    } else if (age >= KEYS_ARE_NEW_MS && recentFailure() === undefined && !keys.reloading) {
       await fetchKeys().catch(() => undefined); // the old ones still count
     }
     try {

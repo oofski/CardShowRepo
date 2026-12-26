@@ -43,3 +43,23 @@ it('lets everyone go on for an hour while nobody can sign in, and tells us ten t
   vi.setSystemTime(Date.now() + MINUTE);
   expect(await ask()).toEqual([200]);
 });
+
+it('keeps nobody waiting who only looks around while Supabase says nothing', async () => {
+  const person = await api.addPerson();
+  api.auth.mode = 'silent';
+  vi.setSystemTime(Date.now() + 61 * MINUTE); // the keys do not count any more
+  const headers = { authorization: `Bearer ${await api.auth.tokenFor(person)}` };
+  const look = async () => {
+    const startedAt = performance.now();
+    const { statusCode } = await api.app.inject({ url: '/v1/shows', headers });
+    return { statusCode, isSlow: performance.now() - startedAt > 1_000 };
+  };
+  expect(await look()).toEqual({ statusCode: 200, isSlow: true }); // finds out, for three seconds
+  for (let n = 0; n < 3; n += 1) {
+    expect(await look()).toEqual({ statusCode: 200, isSlow: false });
+  }
+  expect((await api.app.inject({ url: '/v1/me', headers })).statusCode).toBe(503);
+  api.auth.mode = 'ok';
+  vi.setSystemTime(Date.now() + 10_000);
+  expect((await api.app.inject({ url: '/v1/me', headers })).statusCode).toBe(200);
+});

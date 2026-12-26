@@ -98,6 +98,17 @@ it('is asked for again after 12 hours, however often the session was refreshed',
     expect(await ask(twelveHours + 1, url)).toBe(url.includes('admin') ? 403 : 404);
   }
   expect(await ask(twelveHours + 1, '/v1/me')).toBe(200); // like everyone else
+  // Whoever writes the app must not think that the token says enough.
+  const { info, components } = JSON.parse(JSON.stringify(api.app.swagger())) as {
+    info: { description: string };
+    components: { schemas: { Me: { properties: Record<string, { description?: string }> } } };
+  };
+  const refusal = info.description
+    .split('\n')
+    .find((line) => line.includes('second_factor_required'));
+  for (const text of [refusal, components.schemas.Me.properties['hasSecondFactor']?.description]) {
+    expect(text).toContain('in the last 12 hours');
+  }
 });
 
 describe('the session of an admin', () => {
