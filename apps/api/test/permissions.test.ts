@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { businessConfig } from '@app/config';
-import { items, shows, users } from '@app/db';
+import { expenses, items, sales, shows, users } from '@app/db';
 import { createSupabaseAuth } from '@app/providers';
 import { eq, sql } from 'drizzle-orm';
 import { fastify } from 'fastify';
@@ -188,8 +189,44 @@ const booth = async ({ showId, sellerId }: Scene) => ({
   boothId: await api.addBooth(showId, sellerId, { tableNumber: '214' }),
 });
 
+// Sales, profit and expenses.
+const A_CLIENT_ID = '5b0c6a5e-6f0e-4a52-9d6c-0d5c1f1f7a11';
+async function addSale({ sellerId, itemId }: Scene): Promise<Record<string, string>> {
+  const saleId = randomUUID();
+  await api.db
+    .insert(sales)
+    .values({ id: saleId, itemId, sellerId, priceCents: 500, soldAt: new Date() });
+  await api.db.update(items).set({ saleState: 'completed' }).where(eq(items.id, itemId));
+  return { saleId };
+}
+async function addExpense({ sellerId }: Scene): Promise<Record<string, string>> {
+  const expenseId = randomUUID();
+  const expense = { id: expenseId, sellerId, spentOn: '2026-03-07', amountCents: 500 };
+  await api.db.insert(expenses).values({ ...expense, note: 'Table' });
+  return { expenseId };
+}
+const SALE_ROUTES: Record<string, Route> = {
+  'POST /v1/items/{itemId}/mark-sold': {
+    params: item,
+    body: { clientId: A_CLIENT_ID, priceCents: 500, showId: null },
+    expected: theseMembers(201),
+  },
+  'POST /v1/sales/{saleId}/undo': { params: addSale, expected: theseMembers(200) },
+  'GET /v1/sales': { query: '?as=buyer', expected: verified(200) },
+  'GET /v1/seller/pnl': { expected: owners(200) },
+  'GET /v1/seller/pnl/shows': { expected: owners(200) },
+  'GET /v1/seller/pnl/items': { expected: owners(200) },
+  'GET /v1/seller/expenses': { expected: owners(200) },
+  'POST /v1/seller/expenses': {
+    body: { showId: null, spentOn: '2026-03-07', amountCents: 500, note: 'Table' },
+    expected: owners(201),
+  },
+  'DELETE /v1/seller/expenses/{expenseId}': { params: addExpense, expected: thisOwner(204) },
+};
+
 /** Every route of the API. A new one fails the first test until it has a row here. */
 const ROUTES: Record<string, Route> = {
+  ...SALE_ROUTES,
   'POST /v1/me': {
     body: { handle: 'new_handle', displayName: 'New', confirmedAge: businessConfig.minimumAge },
     expected: { ...everyone('409 account_exists'), ...LOCKED_OUT, newcomer: 201 },
