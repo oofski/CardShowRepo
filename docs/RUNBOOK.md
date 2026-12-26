@@ -91,8 +91,59 @@ The API looks at Stripe at every start, and logs and reports what is not set up 
 ### Every day
 
 - **Give a buyer the money back in the app, not in the Dashboard.** The app finds out about a refund by hand later, and until then the seller can still ship the card.
-- **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone. More in "Cases at the bank" below.
+- **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone. More in "Cases at the bank" below. What comes as an alarm is in "Alarms about money".
 - **Give a plan back:** in the Dashboard, refund the payment and cancel the subscription at once. A refund alone does not end the plan.
+
+## Alarms about money
+
+The app settles nearly everything by itself: it looks at Stripe again and repeats what got no answer. What only a person can settle comes as an error report. Messages of errors never leave the app, so the report only has a code.
+
+**One sale.** Each comes once for each sale. The same word stands next to it:
+
+```sql
+select s.id, s.state, s.payment_state, m.kind, m.problem, m.provider_ref, m.amount_cents, m.updated_at
+from app.money_moves m join app.sales s on s.id = m.sale_id
+where m.problem is not null order by m.updated_at desc;
+```
+
+| Code | What to do |
+| --- | --- |
+| `refund_failed` | The refund came back, for example because the card was closed. The buyer has to be paid in another way: write to them, and pay by hand |
+| `refunded_twice` | The buyer has got the money twice, once from us and once by hand. Ask for it back |
+| `partly_refunded` | Somebody gave back a part in the Dashboard. The sale goes on as if nothing had happened. Refund the rest in the app, or settle the part with both by hand |
+| `taken_after_the_end` | The card was charged after the sale had ended. The app gives it back by itself. Look whether it did |
+| `payment_does_not_fit` | The payment has another amount than the sale, or belongs to another one. This is a mistake in our code. Do not send the card, and report it |
+| `not_taken_back` | The buyer has the money back, and the seller could not return their share in 30 days. It is our loss (Q53) |
+| Another word, such as `card_not_supported` | Stripe refused to make the payment. The buyer sees that it failed, and has a day to use another card |
+
+**All together,** once a day at 14:23 UTC, with the type `MoneyAlarm`. The code counts, for example `refunds.2-disputes.1`. When the worker is down at that time, there is none that day.
+
+| Word | What waits |
+| --- | --- |
+| `charges`, `refunds` | For more than a day |
+| `transfers` | A seller waits for more than 30 days, mostly because Stripe cannot pay them. See `payouts_need` in `app.seller_accounts` |
+| `failed` | Somebody still waits for money that could not be moved. See the codes above |
+| `bank_cases` | A bank wants an answer within 3 days |
+| `disputes`, `oldestHours` | Disputes that wait for an admin, and for how long the oldest one has waited |
+
+**A plan,** with the type `PlanProblem`. The code ends with the id of the subscription at Stripe.
+
+| Code | What to do |
+| --- | --- |
+| `no_row`, `came_back` | A seller pays for a plan that the app does not give them. Refund it, and cancel the subscription in the Dashboard. It also happens when staging and a developer share one sandbox |
+| `paid_and_ended` | The seller paid in the moment in which we ended the plan. Refund it |
+| `unknown_price` | The subscription has a price that we do not know. The seller keeps the plan they had. Run `npm run stripe:prepare` |
+
+**Stripe has closed the account of a seller** (`payouts_need` is `support`). Find out why first, in the Dashboard. When they may sell again, take the old account away. Their next `POST /v1/seller/onboarding` makes a new one, and nothing else has to be reset. Do not do it while a transfer to them has no answer yet (`kind` is `transfer` and `status` is `sending` in `app.money_moves`).
+
+```sql
+with changed as (
+  update app.seller_accounts set provider_account_id = null, updated_at = now()
+  where id = '<seller id>' and payouts_need = 'support' returning id
+)
+insert into app.audit_log (action, entity, entity_id)
+select 'seller.account_taken_away', 'seller_account', id from changed;
+```
 
 ## Disputes
 

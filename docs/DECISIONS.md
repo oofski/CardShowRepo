@@ -344,7 +344,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - Booth sales have no fee. They do not show in the feed, in comps, or in the trusted level, because a seller can type in any number of them.
 - **Profit** is what the seller got for the items with a known cost, minus that cost, minus the expenses. Sales without a cost are counted next to it. As 0 they would invent a profit.
 - The days of a report are those of the time zone in the request. Expenses have a day and no time.
-- Only the owner sees costs, profit and expenses (Q17). Until plans can be bought, every owner can see the report (Q39).
+- Only the owner sees costs, profit and expenses (Q17). Since M5 the report needs a plan (Q39): $30 a month for profit and loss, $100 for profit by show. Without one the answer is 403 `plan_required`. Costs, expenses and the list of sales stay open to every owner.
 
 ### D26. Messages, blocks and reports (2026-12-26)
 
@@ -383,7 +383,9 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **Only the buyer or the clock can say that a card has arrived.** A seller's word would start the 48 hours for a buyer who knows nothing of it. The tracking services of the carriers cost money or do not allow it (rule 9).
 - A dispute needs a note, and a photo unless the parcel never came. The seller can refund, take the card back, or contest. When they do not answer in 3 days, an admin decides. An admin never decides about a deal of their own.
 - When either side is suspended, the clock pays nobody: an admin decides.
-- An open case at the bank stops the payout and nothing else, but a card must not be sent any more.
+- A card that is on its way back stays with the dispute: the buyer cannot withdraw any more, or they would lose the card and the money.
+- The notes of a dispute stay visible to both sides after the sale. Its photos and the addresses do not.
+- An open case at the bank stops the payout and nothing else, but a card must not be sent any more. While the bank only asks, and has not taken the money, it can still be sent.
 - **A block or a suspension never ends a deal**, and nobody needs a verification level to pay, dispute or follow a sale that they are in.
 - Ratings are possible for 14 days after an online sale, once for each side. They are shown when both have rated, or the time is over. Everyone sees the average and the comments of a seller, and never who wrote them.
 

@@ -14,6 +14,10 @@ describe('business config', () => {
     ['a negative price', withChange((c) => (c.plans.seller.monthlyPriceCents = -1))],
     ['a rate written as a fraction', withChange((c) => (c.plans.free.appFeeBps = 0.04))],
     ['a rate over 100%', withChange((c) => (c.processing.rateBps = 10_001))],
+    [
+      'a page for a plan that is over too soon',
+      withChange((c) => (c.windows.planCheckoutMinutes = 34)),
+    ],
     ['a window of zero', withChange((c) => (c.windows.bidMinutes = 0))],
     ['an unknown key', { ...businessConfig, surcharge: 1 }],
   ])('rejects %s', (_name, value) => {

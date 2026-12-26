@@ -65,10 +65,13 @@ export const businessConfigSchema = z.strictObject({
       adminReminderMinutes: minutes,
       /** To rate the other side. */
       ratingMinutes: minutes,
-      /** How long the page where a plan is bought stays open. The provider allows 30 minutes to a day. */
+      /**
+       * How long the page where a plan is bought stays open. The provider allows 30 minutes to a day, counted
+       * from when it hears of it, so a little more than 30 has to be left when it does.
+       */
       planCheckoutMinutes: z
         .int()
-        .min(30)
+        .min(35)
         .max(24 * 60),
       /** How long a seller keeps a plan that they could not pay for. */
       planPastDueMinutes: minutes,

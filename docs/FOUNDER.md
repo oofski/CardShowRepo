@@ -1,0 +1,93 @@
+# What only the founder can do
+
+As of 2026-12-26, for M0 to M5. The builder keeps this list up to date. The numbers Q1 to Q56 lead to the full question in [DECISIONS.md](DECISIONS.md).
+
+## 1. To do
+
+| When | What | From | Costs |
+| --- | --- | --- | --- |
+| **Now** | [ ] Set up a Stripe test account: steps 1 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once). Then say so, and a secure form for the test key opens. Never paste the key into a chat | M5 | Nothing |
+| **Now** | [ ] Answer the five questions in part 2 | M5 | Nothing |
+| Soon, answers take time | [ ] Write to collectors-apis@collectors.com: may we look up PSA and SGC certificates, store the results and show them to buyers, and at what price? (Q3) | M2 | Unknown |
+| Soon | [ ] Find a source for the card checklists that we have the right to use (Q6). Without one the catalog only has what sellers type in | M2 | Unknown |
+| Soon | [ ] Take about 50 photos of real slabs for each grader, with a phone and in normal light. The cutting out of slabs has only been tried on drawn ones (Q25) | M2 | Nothing |
+| Soon | [ ] Find a lawyer and a tax adviser: sales tax, who carries which loss, terms with sellers, how long data is kept (Q12, Q45, Q53, Q54, Q55) | M4, M5, M9 | Yes |
+| Before a pilot | [ ] Choose how people hear of an offer while the app is closed: push, text message or email (Q41). **The biggest risk for the pilot** | M4 | Yes |
+| Before a pilot | [ ] Make a Supabase project (database, sign-in, photos) and choose a service for the codes by text message | M1 | Free at first, text messages cost |
+| Before a pilot | [ ] Make a Sentry project, where error reports arrive | M0 | Free at first |
+| Before a pilot | [ ] Decide where the API and the worker run (Q16) | M7 | Yes |
+| Before a pilot | [ ] Find a show and a few sellers who try it, and ask them about bundles and trades (Q46) | M4 | |
+| Before the website | [ ] Product name, domain, budget, launch date (Q15) | M9 | |
+| Before real money | [ ] Confirm the fees with Stripe (Q9), and allow real payments in writing. Until then the app refuses a live key | M5 | |
+| Whenever you like | [ ] Read and merge the pull requests, from 1 upwards. Nothing is merged without you | All | |
+
+## 2. To answer before M5 is merged
+
+The PRD does not allow these five steps, and a payment needs them. They are built as in the middle column.
+
+| # | Question | Built as |
+| --- | --- | --- |
+| Q48 | A card is paid online but never sent. Does the buyer get all the money back? | Yes, and the card goes back to the seller |
+| Q47 | A seller sells a card at the table that somebody has just paid online. Who gets it? | The person at the table. The online buyer gets everything back |
+| Q49 | A bank takes the money back months later. May a finished sale still become "refunded"? | Yes, only then |
+| Q50 | A payment fails. May the buyer try again? | Yes, for 24 hours |
+| Q51 | May a buyer report that a parcel never came? | Yes, from day 7 |
+
+## 3. Decisions about money, before real payments
+
+| # | Question | Built as |
+| --- | --- | --- |
+| Q52 | A paid sale is cancelled. Stripe keeps its fee, $145.30 on a $5,000 card. Who pays it? | We do, without a limit |
+| Q53 | A buyer gets their money back from the bank after the seller was paid. Who carries the loss? | The seller for 30 days, then we |
+| Q9 | Stripe also charges us about $2 a month for each active seller, and 0.25% + 25¢ for each payout. A $10 sale by a free seller loses money. Is that all right, or is there a minimum price? | Fees as in the PRD |
+| Q10 | Do the 4% also count for shipping? Without a limit someone can ask $1 for a card and $99 for shipping | No, only for the card |
+| Q11 | From what price does a parcel need a signature? | Never |
+| Q8 | The times: 24 hours to fix a payment, 5 days to send, 14 days until a parcel counts as delivered, 3 days to answer a dispute, 7 days to send a card back | These |
+| Q54 | Who pays the postage when a card goes back? Does a fake go back to the seller? | The buyer. The seller or an admin decides |
+| Q56 | Are sellers paid each day or each week? | Each week |
+| Q19 | A seller goes back to a plan without staff logins. Do the staff lose access? | No, but nobody new can join |
+| Q55 | How long do we keep addresses, tracking numbers and photos of disputes? | For ever, but hidden |
+
+## 4. Built with a careful default
+
+Only say something when you want it to be different.
+
+| # | Question | Built as |
+| --- | --- | --- |
+| **M2** | **Catalog and inventory** | |
+| Q4 | May sellers on the free plan tease items? | Yes |
+| Q23 | What is "bulk scan" of the $30 plan? | Everyone can scan without limit |
+| Q5 | Do teasers and "next show" items count towards the 50? | Yes |
+| Q17 | Do staff see cost and profit? | No, only the owner |
+| Q20 | Do 12 of the same box count as 12 items? | Yes |
+| Q21 | What happens to a slab that its grader has withdrawn? | The seller sees a flag |
+| Q22 | Does a slab have a second grade, for the autograph? | No |
+| Q24 | Are photos compared to find copied ones? | No, only certificate numbers |
+| Q26 | The photo shows another certificate number than the item. May it be published? | Yes, and the seller sees a flag |
+| **M3** | **Search and shows** | |
+| Q27 | Who may create a show and assign tables? | Admins create shows. Sellers add themselves, "not confirmed" until the show does it |
+| Q28 | Are table numbers public before the show? | Yes |
+| Q29 | Can an item for the next show also be sold online? | No |
+| Q30 | What does "Recommended" put first? | The best match, then what can be bought now, then the newest |
+| Q31 | Which cards are "Rookies"? | All that the maker marks, also parallels |
+| Q32 | Do cards that were signed later count as autographs? | No |
+| Q33 | Do cards have a team, so that "yankees judge" finds something? | No. Recommended soon after the pilot |
+| Q34 | What do buyers read about the checks of a seller? | Only whether an item ships |
+| **M4** | **Offers and sales** | |
+| Q7 | A held card is sold to somebody else at the table. Does it count against the seller? | No |
+| Q36 | Can buyers make offers before a show and pick the card up there? | No, only write messages |
+| Q37 | Can a buyer offer more than the price? | No |
+| Q38 | Can people make offers for teasers? | No |
+| Q39 | Which plan has the profit reports? | Profit and loss from $30, by show from $100 |
+| Q40 | Is there a button "Buy now"? | No. An offer at the full price does the same |
+| Q42 | A buyer never comes. Do the other offers come back? | No |
+| Q43 | Is there a third role, Manager? | No, only owner and staff |
+| Q44 | May people send phone numbers and links in messages? | Yes. Think about it again before real payments, because a sale outside the app has no fee |
+| Q18 | Do admins need a second factor to sign in? | Not yet. Recommended before launch |
+
+## 5. Next, for M6
+
+| # | Question |
+| --- | --- |
+| Q13 | Who sees the prices of past sales (comps): everyone, or sellers from the $30 plan? |
+| Q14 | Which provider of past sales may we use, and at what cost? Until then we only link to other sites |
