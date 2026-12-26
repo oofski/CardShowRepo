@@ -214,6 +214,82 @@ describe('what everyone reads', () => {
     expect(JSON.stringify(bids)).toContain(open.bids[0]?.id);
   });
 
+  /** All ids that a path can have in this place. A route with another one fails until it has a row here. */
+  const IDS: Record<string, string> = {
+    bidId: 'select id from app.bids',
+    boothId: 'select id from app.booths',
+    boxId: 'select id from app.sealed_products',
+    cardId: 'select id from app.cards',
+    disputeId: 'select id from app.disputes',
+    evidenceId: 'select id from app.dispute_evidence',
+    handle: 'select handle from app.users',
+    itemId: 'select id from app.items',
+    offerId: 'select id from app.offers',
+    saleId: 'select id from app.sales',
+    sellerId: 'select id from app.seller_accounts',
+    showId: 'select id from app.shows',
+    threadId: 'select id from app.threads',
+  };
+  /** What these routes ask for in the query, all of it. */
+  const QUERIES: Record<string, string[]> = {
+    'GET /v1/bids': ['?tab=open', '?tab=closed'],
+    'GET /v1/deals': ['?tab=pending', '?tab=closed'],
+    'GET /v1/sales': ['?as=buyer', '?as=seller'],
+    'GET /v1/threads': ['?side=buying', '?side=selling'],
+    'GET /v1/follows': ['?what=items', '?what=sellers', '?what=shows'],
+  };
+
+  // Whoever makes an account, for free, can ask much more than someone who is signed out.
+  it('tells nothing more to someone with an account who is no part of any deal', async () => {
+    const [onHold] = await list(
+      `select s.item_id from app.sales s where s.state = 'reserved' and s.is_anonymous`,
+    );
+    const held = await tools.must(undefined, 'GET', `/listings/${onHold ?? ''}`);
+    expect(held).toMatchObject({ isOnHold: true });
+    const people = await list('select id from app.users union all select id from app.addresses');
+    const { bystander, watcher, staff } = market;
+    const team = [watcher.owner.id, staff.id];
+    const silent: string[] = [];
+    for (const operation of operationsOf(api.app)) {
+      const [method, path = ''] = operation.split(' ');
+      if (method !== 'GET' || !path.startsWith('/v1') || path.startsWith('/v1/admin/')) continue;
+      if (path.startsWith('/v1/me')) continue; // only about themselves
+      const name = /\{(\w+)\}/.exec(path)?.[1];
+      const ids = name === undefined ? [''] : await list(IDS[name] ?? `no ids for ${name}`);
+      let isAnswered = false;
+      for (const who of [bystander, watcher.owner, staff]) {
+        // The one with items knows what they have paid for them, and who is in the team.
+        const isOwn = who !== bystander && /^\/v1\/(items|seller)/.test(path);
+        for (const id of ids) {
+          for (const query of QUERIES[operation] ?? ['']) {
+            const url = path.replace('/v1', '').replace(/\{\w+\}/, id) + query;
+            const { statusCode, body } = await tools.send(who, 'GET', url);
+            const secrets = tools.findSecrets(
+              isOwn ? body.replaceAll(/"costCents":\d+/g, '') : body,
+            );
+            const others = people.filter(
+              (one) => body.includes(one) && !(isOwn && team.includes(one)),
+            );
+            expect({ url, secrets, others }).toEqual({ url, secrets: [], others: [] });
+            expect([200, 403, 404]).toContain(statusCode);
+            isAnswered ||= statusCode === 200;
+          }
+        }
+      }
+      if (!isAnswered) silent.push(path.replace('/v1', ''));
+    }
+    // Nobody here has a plan with reports, runs the show, or is a part of one of these deals.
+    expect(silent.toSorted()).toEqual([
+      '/offers/{offerId}',
+      '/sales/{saleId}',
+      '/seller/pnl',
+      '/seller/pnl/items',
+      '/seller/pnl/shows',
+      '/shows/{showId}/roster',
+      '/threads/{threadId}/messages',
+    ]);
+  });
+
   /** These people have made the anonymous bids and purchases now, and nobody else ever has. */
   async function putBehind(bidders: readonly string[], buyers = bidders): Promise<void> {
     const { query } = api.database;

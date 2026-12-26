@@ -1,6 +1,6 @@
 # What only the founder can do
 
-As of 2026-12-26, for M0 to M6. The builder keeps this list up to date. The numbers Q1 to Q72 lead to the full question in [DECISIONS.md](DECISIONS.md).
+As of 2026-12-26, for M0 to M6. The builder keeps this list up to date. The numbers Q1 to Q73 lead to the full question in [DECISIONS.md](DECISIONS.md).
 
 ## 1. To do
 
@@ -95,11 +95,12 @@ Only say something when you want it to be different.
 | Q64 | Can people bid on cards without a slab, or on "PSA 9 or better"? | No, only one exact grade, or a sealed box |
 | Q65 | Can a dealer bid on a card that they sell themselves? | No |
 | Q66 | Do buyers show in the feed of sales by name? | No, unless they want it |
-| Q69 | Can an admin stop a paid sale when the card looks fake? | No, but the seller is not paid before an admin decides |
+| Q69 | Can an admin stop a paid sale when the card looks fake? | No, but the seller is not paid before an admin decides. Later than 48 hours after the delivery the seller is paid, and only a refund at Stripe helps |
 | Q13 | Who sees the prices of past sales? | Everyone |
 | Q70 | What are the "advanced alerts" and "market trends" of the $100 plan? | Not built. Alerts are free for everyone. Do not advertise either |
-| Q71 | News in the app is deleted after 90 days. **Please confirm this one**, because it deletes data | Yes. Offers, sales and messages stay |
+| Q71 | News in the app is deleted after 90 days. **Please confirm this one**, because it deletes data | Yes. Offers, sales and messages stay. We also forget then which cards someone was told of, once these are not for sale any more |
 | Q72 | Do followers of a show hear when its hours or its hall change? | No, only of a new day and when it is cancelled |
+| Q73 | Do want lists and price alerts work for sealed boxes? | No, only for cards |
 
 ## 5. Before launch, from M6
 

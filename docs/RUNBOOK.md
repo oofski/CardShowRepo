@@ -237,9 +237,9 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 ## Correct the catalog
 
-- **A card with a mistake:** `GET /v1/admin/cards?state=typed` lists what sellers typed in and nobody has checked. `PATCH /v1/admin/cards/<id>` with the whole card corrects it, or confirms it when nothing is wrong. Open offers and bids for it are closed when more than the spelling changes.
-- **Two cards that are the same:** `409 same_card` names the other one, and `GET /v1/admin/cards/<id>` shows similar ones. `POST /v1/admin/cards/<wrong one>/join` with `{"intoCardId": "<right one>"}`. Items, bids and wants go over, the open bids of the wrong one end, and its old link and name give the right one.
-- **Take a join back.** Only by hand, and best soon: items that were added since stay with the other card, and so do wants and old bids. Closed bids and offers do not come back.
+- **A card with a mistake:** `GET /v1/admin/cards?state=typed` lists what sellers typed in and nobody has checked. `PATCH /v1/admin/cards/<id>` with the whole card corrects it, or confirms it when nothing is wrong. All open offers and bids for it are closed, for good, unless only capitals or accents change. Wants for it go along.
+- **Two cards that are the same:** `409 same_card` names the other one, and `GET /v1/admin/cards/<id>` shows similar ones. `POST /v1/admin/cards/<wrong one>/join` with `{"intoCardId": "<right one>"}`. Items, bids and wants go over, and the open bids of the wrong one end. Its old link gives the right one, and so does its old name when someone adds an item or a want. The search only knows the right name.
+- **Take a join back.** Only by hand, and best soon: items that were added since stay with the other card, and so do wants and old bids. Closed bids and offers do not come back. Cards that were joined to this one before come back to it too.
 
   ```sql
   begin;
@@ -260,6 +260,9 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
     array(select jsonb_array_elements_text(card -> 'searchWords')), (card ->> 'extraWords')::smallint,
     case card ->> 'source' when 'seller' then 'admin' else card ->> 'source' end, (card ->> 'createdBy')::uuid
   from undone;
+  update app.card_joins j set into_card_id = undone.id from undone
+  where j.into_card_id = undone.into_card_id and exists (select from app.audit_log l where l.entity = 'card'
+    and l.entity_id = j.id and l.action = 'card.joined' and l.after ->> 'intoCardId' = undone.id::text);
   update app.items i set card_id = undone.id, version = version + 1 from undone
   where i.card_id = undone.into_card_id and undone.card -> 'itemIds' ? i.id::text;
   insert into app.audit_log (action, entity, entity_id) select 'card.join_undone', 'card', id from undone;
@@ -287,6 +290,18 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
   insert into app.audit_log (action, entity, entity_id) values ('box.corrected', 'sealed_product', '<box id>');
   commit;
   ```
+
+  Unlike with a card, nobody hears that their bid or offer is over. Run this first, and write to them:
+
+  ```sql
+  select u.handle, 'bid' as what from app.bids b join app.users u on u.id = b.buyer_id
+  where b.sealed_product_id = '<box id>' and b.status = 'open'
+  union all
+  select u.handle, 'offer' from app.offers o join app.users u on u.id = o.buyer_id
+  where o.status = 'open' and o.item_id in (select id from app.items where sealed_product_id = '<box id>');
+  ```
+
+  The result can name anonymous bidders. Do not copy it anywhere.
 
 ## Bids and news
 
@@ -341,9 +356,9 @@ An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how mu
 | `warn` | The person only gets a notice |
 | `suspend` | The person is locked out, see "Accounts" below |
 
-All but `none` need a reason and a note, which the person reads. **Never write that somebody has reported them, or who.** With a message, do not name the conversation: the other side would be the only one it could be. The reporter hears nothing. Several reports of one seller are often one rival.
+All but `none` need a reason and a note, which the person reads. When the item or the rating is down already, or the person is locked out, `remove` and `suspend` only close the reports as right, and nobody reads the new note. To say something more, choose `warn`. **Never write that somebody has reported them, or who.** With a message, do not name the conversation: the other side would be the only one it could be. The reporter hears nothing. Several reports of one seller are often one rival.
 
-- **After an item is taken down** nobody finds it, and its open offers are closed. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. Admins see it as it was when it was taken down, and not what the seller has changed since. **A sale that runs goes on.** Once the card is delivered, the seller is not paid: the case comes to "Disputes" with the reason `check`. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
+- **After an item is taken down** nobody finds it, and its open offers are closed. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. Admins see it as it was when it was taken down, and not what the seller has changed since. **A sale that runs goes on.** Once the card is delivered, the seller is not paid: the case comes to "Disputes" with the reason `check`. A buyer who has reported a problem cannot take it back either. **A sale that is completed already is paid,** also when the payout still waits: only a refund at Stripe stops that. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
 - **Without a report:** `POST /v1/admin/items/<itemId>/removal` and `POST /v1/admin/ratings/<ratingId>/removal`, with `{"reason": "...", "note": "..."}`. Take a rating down for an insult or personal data, never because it is bad.
 - **Answers:** each notice can be answered once, also by someone who is suspended. `GET /v1/admin/notices?status=answered` lists what waits. `POST /v1/admin/notices/<id>/decision` with `{"decision": "keep", "note": "..."}` or `withdraw`. Withdrawing undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. It also works before anyone has answered.
 - **`same_cert`:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both (`otherItemId` in `listing`).
@@ -389,7 +404,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   ) ended;
   ```
 
-- **Under 5% of listings are wrongly shown as available.** Found out later: the seller cancelled the online sale, sold the card to someone else or did not send it, a sale at the table reached us more than an hour later, or we took the listing down because the card was gone. Nobody tells us of a card that was sold elsewhere.
+- **Under 5% of listings are wrongly shown as available.** Found out later: the seller cancelled the online sale, sold the card to someone else or did not send it, a sale at the table reached us more than an hour later, or we took the listing down because the card was gone. A sale whose payment had failed does not count. Nobody tells us of a card that was sold elsewhere.
 
   ```sql
   with shown as (
@@ -398,7 +413,9 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   ), wrong as (
     select item_id from app.sales
     where created_at > now() - interval '90 days' and (
-      ended_because in ('cancelled_by_seller', 'sold_at_booth', 'not_shipped')
+      (ended_because in ('cancelled_by_seller', 'sold_at_booth', 'not_shipped') and not exists (
+        select from app.audit_log c where c.entity = 'sale' and c.entity_id = sales.id
+          and c.after ->> 'change' = sales.ended_because and c.before ->> 'paymentState' = 'failed'))
       or (channel = 'booth' and created_at > sold_at + interval '1 hour'))
     union
     select item_id from app.notices
@@ -444,7 +461,16 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
      ```
 
 - **403 `second_factor_required`:** an admin has signed in with the password only. Without the code they have no more rights than everyone else.
-- **An admin has lost their phone:** make sure that it is really them. Then `delete from auth.mfa_factors where user_id = '<user id>'` takes the old factor away, and they add a new one. Take their admin rights away until then: `update app.users set is_admin = false where id = '<user id>'`.
+- **An admin has lost their phone:** make sure that it is really them. Then `delete from auth.mfa_factors where user_id = '<user id>'` takes the old factor away, and they add a new one. Take their admin rights away until then:
+
+  ```sql
+  with changed as (
+    update app.users set is_admin = false where id = '<user id>' and is_admin returning id
+  )
+  insert into app.audit_log (action, entity, entity_id, before, after)
+  select 'user.admin_revoked', 'user', id, '{"isAdmin": true}', '{"isAdmin": false}' from changed;
+  ```
+
 - **Lock someone out:** an admin calls `PATCH /v1/admin/users/<handle>` with `{"status": "suspended", "reason": "scam", "note": "..."}`. The person reads the note and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. Their open bids end, and do not come back when they are let in again. **Their sales go on,** and `GET /v1/admin/users/<handle>` lists them with their dates: a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. `{"status": "active"}` lets them in again and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
 - **Find out who changed something:** the table `app.audit_log` has changes of status, level, trust, admins, sellers and staff, what admins did, and who has read a report, a conversation or a dispute. Sign-ins and changes of an email address, phone number or password are in Supabase's own log, `auth.audit_log_entries`.
 
