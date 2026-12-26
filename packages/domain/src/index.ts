@@ -102,6 +102,13 @@ export {
   visibilityDenial,
 } from './inventory.ts';
 export {
+  profitReport,
+  type ReportDays,
+  reportMoments,
+  saleProfit,
+  type Takings,
+} from './profit.ts';
+export {
   cleanTimeZone,
   localDay,
   readShowDays,
