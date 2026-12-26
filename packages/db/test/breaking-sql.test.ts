@@ -1,6 +1,10 @@
-import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { appendFile, cp, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 
 import { findBreakingSql } from '../scripts/breaking-sql.ts';
 
@@ -13,6 +17,8 @@ it.for([
   `${ITEMS} RENAME TO "things";`,
   `${ITEMS} ALTER COLUMN "price_cents" SET DATA TYPE bigint;`,
   `${ITEMS} alter column price_cents\n  type bigint;`,
+  `${ITEMS} ALTER "price_cents" TYPE bigint;`,
+  `ALTER TABLE IF EXISTS "app"."items" ALTER price_cents SET DATA TYPE bigint;`,
   `ALTER TYPE "app"."kind" ADD VALUE 'new';`,
   `${ITEMS} ALTER COLUMN "price_cents" SET NOT NULL;`,
   `${ITEMS} ADD COLUMN "size" integer NOT NULL;`,
@@ -45,4 +51,24 @@ it('finds what our own migrations have changed', async () => {
     readFile(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8');
   expect(findBreakingSql(await read('0006_payments'))).toBeDefined();
   expect(findBreakingSql(await read('0010_harden'))).toBeUndefined();
+});
+
+it('stops the check that CI runs', async () => {
+  const root = fileURLToPath(new URL('../../..', import.meta.url));
+  const copy = await mkdtemp(join(tmpdir(), 'drift-'));
+  onTestFinished(() => rm(copy, { recursive: true }));
+  await symlink(join(root, 'node_modules'), join(copy, 'node_modules'));
+  const db = join(copy, 'packages/db');
+  await cp(join(root, 'packages/db'), db, { recursive: true });
+  const check = () =>
+    spawnSync(process.execPath, [join(db, 'scripts/check-drift.ts')], { encoding: 'utf8' });
+  expect(check()).toMatchObject({ status: 0, stderr: '' });
+
+  await appendFile(
+    join(db, 'migrations/0010_harden.sql'),
+    `;\n${ITEMS} DROP COLUMN "price_cents";`,
+  );
+  const { status, stderr } = check();
+  expect(stderr).toMatch(/^0010_harden can stop the version .*\(drop: /);
+  expect(status).toBe(1);
 });

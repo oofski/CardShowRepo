@@ -2,7 +2,7 @@
 const BREAKING: Record<string, RegExp> = {
   drop: /\bdrop\b/,
   rename: /\brename\b/,
-  'a new type': /\balter\s+type\b|\balter\s+column\s+\S+\s+(set\s+data\s+)?type\b/,
+  'a new type': /\balter\s+type\b|\balter\s+(column\s+)?\S+\s+(set\s+data\s+)?type\b/,
   'set not null': /\bset\s+not\s+null\b/,
   'a new column that must be filled':
     /\badd\s+(?!constraint\b)(?!.*\b(default|generated)\b).*\bnot\s+null\b/,
