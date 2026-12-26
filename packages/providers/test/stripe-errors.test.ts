@@ -55,6 +55,7 @@ describe('we do not know what happened', () => {
     const failure = await failureOf(refund());
     expect(failure).toBeInstanceOf(ProviderUnavailableError);
     expect(failure).toMatchObject({ cause: { name: type } });
+    expect(stripe.requests).toHaveLength(1); // this client has no retries
   });
 
   it('when there is no answer', async () => {
@@ -107,14 +108,13 @@ it('keeps the payment inside an error for itself', async () => {
   );
 });
 
-it('repeats a request with the same key', async () => {
-  payments = paymentsAt(stripe.url, { retries: 1 });
-  stripe.on(REFUND, refusal(500, {}), example('refund', { payment_intent: 'pi_1' }));
+it('repeats a request as often as we say, with the same key', async () => {
+  payments = paymentsAt(stripe.url, { retries: 2 }); // not 1, because the package does that by itself
+  const failure = refusal(500, {});
+  stripe.on(REFUND, failure, failure, example('refund', { payment_intent: 'pi_1' }));
   expect((await refund()).status).toBe('done');
-  expect(stripe.requests.map(({ headers }) => headers['idempotency-key'])).toEqual([
-    'row:1',
-    'row:1',
-  ]);
+  const keys = stripe.requests.map(({ headers }) => headers['idempotency-key']);
+  expect(keys).toEqual(['row:1', 'row:1', 'row:1']);
 });
 
 describe('the key', () => {

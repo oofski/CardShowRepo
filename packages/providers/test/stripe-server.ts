@@ -59,6 +59,14 @@ export const refusal = (code: number, error: Body): Answer =>
     },
   });
 
+/** Stripe gives only the id of a charge, unless the request asks for all of it. */
+function toText(body: Body, expanded: string | undefined): string {
+  return JSON.stringify(body, (key, value: Body | string | null) => {
+    const isShort = (key === 'charge' || key === 'latest_charge') && key !== expanded;
+    return isShort && value instanceof Object ? value['id'] : value;
+  });
+}
+
 /** Gives fixed answers. A request that nobody expects gets a 404, as at Stripe. */
 export async function startStripe(): Promise<StripeServer> {
   const answers = new Map<string, Answer[]>();
@@ -69,6 +77,7 @@ export async function startStripe(): Promise<StripeServer> {
     for await (const part of req as AsyncIterable<Buffer>) text += part.toString();
     const isJson = req.headers['content-type'] === 'application/json' && text !== '';
     const form = text === '' ? searchParams : new URLSearchParams(text);
+    const expanded = form.get('expand[0]')?.split('.').at(-1); // we never ask for two
     stripe.requests.push({
       method: req.method ?? '',
       path: pathname,
@@ -81,7 +90,7 @@ export async function startStripe(): Promise<StripeServer> {
     if (answer === 'drop') return void req.socket.destroy();
     res
       .writeHead(answer.status, { 'content-type': 'application/json', 'request-id': 'req_1' })
-      .end(JSON.stringify(answer.body));
+      .end(toText(answer.body, expanded));
   }
 
   const server = createServer((req, res) => {

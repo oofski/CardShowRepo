@@ -17,6 +17,7 @@ import {
   toSubscription,
   toSubscriptionStatus,
   toTransfer,
+  toWholeRefund,
 } from './stripe-answers.ts';
 import {
   askStripe,
@@ -221,20 +222,7 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
     findRefund: (paymentRef) =>
       ask(async (stripe) => {
         const filter = { payment_intent: paymentRef, limit: 100, expand: ['data.charge'] };
-        const newestFirst = await all(stripe.v1.refunds.list(filter));
-        const working = newestFirst.filter(
-          (refund) => toRefund(refund, paymentRef).status !== 'failed',
-        );
-        const found = working[0] ?? newestFirst[0];
-        if (found === undefined) return undefined;
-        // Someone can have given back a part by hand. Then the rest still has to follow.
-        const charge = found.charge;
-        if (charge === null || typeof charge === 'string') {
-          throw unavailable('UnexpectedAnswer', 'charge');
-        }
-        const givenBack = working.reduce((sum, { amount }) => sum + amount, 0);
-        if (working.length > 0 && givenBack < charge.amount) return undefined;
-        return toRefund(found, paymentRef);
+        return toWholeRefund(await all(stripe.v1.refunds.list(filter)), paymentRef);
       }),
 
     // No amount means all that is left.

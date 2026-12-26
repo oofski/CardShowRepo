@@ -61,7 +61,9 @@ function toPaymentStatus(intent: Stripe.PaymentIntent): Payment['status'] {
       // The same word before the first try and after a refusal.
       const refusal = intent.last_payment_error;
       if (refusal) return refusal.code === 'authentication_required' ? 'confirm' : 'declined';
-      return CARD_GONE in intent.metadata ? 'declined' : 'unconfirmed';
+      // Any later change of the payment clears the refusal, but the charge stays.
+      const wasTried = intent.latest_charge !== null || CARD_GONE in intent.metadata;
+      return wasTried ? 'declined' : 'unconfirmed';
     }
     case 'requires_capture': // only after a request that we never send
     default:
@@ -82,6 +84,29 @@ const REFUND_STATUS = new Map<string | null, Refund['status']>([
   ['failed', 'failed'],
   ['canceled', 'failed'],
 ]);
+
+/**
+ * How far all the money of a payment has gone back. Someone can have given back a part by hand, so its refunds
+ * only count together. undefined = something is left, and nobody has tried to give that back.
+ * Needs `charge` as an object.
+ */
+export function toWholeRefund(
+  newestFirst: Stripe.Refund[],
+  paymentRef: string,
+): Refund | undefined {
+  const charge = newestFirst[0]?.charge;
+  if (charge === undefined) return undefined;
+  if (charge === null || typeof charge === 'string') throw unexpected('charge');
+  const statusOf = (refund: Stripe.Refund) => toRefund(refund, paymentRef).status;
+  const working = newestFirst.filter((refund) => statusOf(refund) !== 'failed');
+  const left = working.reduce((rest, { amount }) => rest - amount, charge.amount);
+  const found =
+    left > 0
+      ? // Ours is for all that is left. A smaller one that failed was a part by hand.
+        newestFirst.find((refund) => statusOf(refund) === 'failed' && refund.amount >= left)
+      : (working.find((refund) => statusOf(refund) === 'pending') ?? working[0]);
+  return found && toRefund(found, paymentRef);
+}
 
 export function toTransfer(transfer: Stripe.Transfer): Transfer {
   return {

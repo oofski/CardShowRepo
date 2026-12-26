@@ -86,6 +86,12 @@ describe('a payment', () => {
     ['with a question of the bank', intent({ status: 'requires_action' }), 'confirm', SECRET],
     ['that needs the buyer', refused('authentication_required'), 'confirm', SECRET],
     ['that was refused', refused('card_declined'), 'declined', SECRET],
+    [
+      'that was refused, and changed by hand since then',
+      { ...refused('card_declined'), last_payment_error: null },
+      'declined',
+      SECRET,
+    ],
     ['that was stopped', intent({ status: 'canceled' }), 'cancelled', null],
   ])('%s', async (_, answer, expected, clientSecret) => {
     stripe.on('GET /v1/payment_intents/pi_1', answer);
@@ -241,16 +247,36 @@ describe('a refund', () => {
     });
   });
 
-  it('is not found when there is none, or when only a part went back by hand', async () => {
-    const part = refund({ id: 're_2', amount: 1_200 });
-    const rest = refund({ id: 're_3', amount: 3_800, status: 'pending' });
-    const failed = refund({ status: 'failed' });
-    stripe.on('GET /v1/refunds', list(), list(part), list(failed, part), list(rest, part));
+  const all = (status: string) => refund({ id: 're_all', status });
+  const rest = (status: string) => refund({ id: 're_rest', amount: 3_800, status });
+  const byHand = (status: string) => refund({ id: 're_hand', amount: 1_200, status });
+
+  it.each([
+    ['there is none', []],
+    ['only a part went back by hand', [byHand('succeeded')]],
+    ['a part by hand has failed', [byHand('failed')]],
+    [
+      'one part by hand is on its way and another one failed',
+      [byHand('failed'), byHand('pending')],
+    ],
+  ])('is not found when %s', async (_, newestFirst) => {
+    stripe.on('GET /v1/refunds', list(...newestFirst));
     expect(await payments.findRefund('pi_1')).toBeUndefined();
-    expect(await payments.findRefund('pi_1')).toBeUndefined();
-    expect(await payments.findRefund('pi_1')).toBeUndefined();
-    expect(await payments.findRefund('pi_1')).toMatchObject({ ref: 're_3', status: 'pending' });
-    expect(stripe.requests[0]?.params).toMatchObject({ payment_intent: 'pi_1' });
+    expect(stripe.sent('GET /v1/refunds')).toMatchObject({ payment_intent: 'pi_1' });
+  });
+
+  it.each([
+    ['done with all its parts', [rest('succeeded'), byHand('succeeded')], 're_rest', 'done'],
+    ['pending with the rest', [rest('pending'), byHand('succeeded')], 're_rest', 'pending'],
+    ['pending with the part by hand', [rest('succeeded'), byHand('pending')], 're_hand', 'pending'],
+    ['failed with the rest', [rest('failed'), byHand('succeeded')], 're_rest', 'failed'],
+    ['failed, also after another part', [byHand('succeeded'), all('failed')], 're_all', 'failed'],
+    ['failed with the part by hand', [rest('succeeded'), byHand('failed')], 're_hand', 'failed'],
+    ['done by a second try', [all('succeeded'), all('failed')], 're_all', 'done'],
+  ])('is %s', async (_, newestFirst, ref, expected) => {
+    stripe.on('GET /v1/refunds', list(...newestFirst));
+    const found = await payments.findRefund('pi_1');
+    expect(found).toEqual({ ref, paymentRef: 'pi_1', status: expected });
   });
 
   it('is listed since a moment, on every page, and only with a payment', async () => {
@@ -579,7 +605,9 @@ describe('buying a plan', () => {
     ['is missing', list()],
     ['is another one', list(price({ unit_amount: 2_500 }))],
     ['is for a year', list(price({ recurring: { interval: 'year', interval_count: 1 } }))],
+    ['is for two months', list(price({ recurring: { interval: 'month', interval_count: 2 } }))],
     ['is in another currency', list(price({ currency: 'cad' }))],
+    ['was made by hand, without the plan', list(price({ metadata: {} }))],
   ])('is refused when the price %s', async (_, prices) => {
     stripe.on(PRICES, prices);
     const failure = await failureOf(payments.openCheckout(checkout));
