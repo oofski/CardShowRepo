@@ -18,8 +18,8 @@ export interface FakeAuthUser {
 
 export interface FakeAuth {
   url: string;
-  /** What the server does with a request. */
-  mode: 'ok' | 'down' | 'error' | 'html';
+  /** What the server does with a request. silent = it never answers. */
+  mode: 'ok' | 'down' | 'silent' | 'error' | 'html';
   /** Requests by path. */
   requests: Record<string, number>;
   keys: JWK[];
@@ -51,6 +51,7 @@ export async function startFakeAuth(): Promise<FakeAuth> {
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     };
     if (auth.mode === 'down') return void req.socket.destroy();
+    if (auth.mode === 'silent') return;
     if (auth.mode === 'error') return answer(500, { msg: 'broken' });
     if (auth.mode === 'html') return void res.writeHead(200).end('<html>');
     if (path === '/.well-known/jwks.json') return answer(200, { keys: auth.keys });

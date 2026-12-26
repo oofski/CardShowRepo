@@ -5,9 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
-import { runMigrations } from '../src/index.ts';
+import { createPool, createSchemaCheck, isDatabaseBusy, runMigrations } from '../src/index.ts';
 import { createEmptyTestDatabase, createTestDatabase, type TestDatabase } from '../src/testing.ts';
 
 let database: TestDatabase;
@@ -102,4 +103,54 @@ it('0009 keeps what people follow already, and knows whose the items are', async
   await old.query('delete from app.items');
   expect(await read()).toEqual(kept);
   await old.drop();
+});
+
+describe('createSchemaCheck', () => {
+  let young: TestDatabase;
+  let pool: Pool;
+  beforeAll(async () => {
+    young = await createEmptyTestDatabase(inject('databaseServerUrl'));
+    pool = createPool(young.config, { applicationName: 'test', onConnectionError: () => {} });
+  });
+  afterAll(async () => {
+    await pool.end();
+    await young.drop();
+  });
+
+  it('is false until every migration is there, and then true without asking again', async () => {
+    const isThere = createSchemaCheck(pool);
+    expect(await isThere()).toBe(false);
+    await migrateUpTo(8, young.owner.url);
+    expect(await isThere()).toBe(false); // nor has the app its rights yet
+    await young.query('grant usage on schema drizzle to app_service');
+    await young.query('grant select on drizzle.__drizzle_migrations to app_service');
+    expect(await isThere()).toBe(false);
+    await runMigrations(young.owner);
+    expect(await isThere()).toBe(true);
+    await young.query('alter schema drizzle rename to away');
+    expect(await isThere()).toBe(true);
+    expect(await createSchemaCheck(pool)()).toBe(false);
+    await young.query('alter schema away rename to drizzle');
+  });
+
+  it('is true for the version before too, so that it can come back', async () => {
+    await young.query(`insert into drizzle.__drizzle_migrations (hash, created_at)
+      select 'of a newer version', max(created_at) + 1 from drizzle.__drizzle_migrations`);
+    expect(await createSchemaCheck(pool)()).toBe(true);
+  });
+
+  it('is false for tables that came back from a backup without their rights', async () => {
+    await young.query('revoke all on schema drizzle from app_service');
+    expect(await createSchemaCheck(pool)()).toBe(false);
+    await runMigrations(young.owner);
+    expect(await createSchemaCheck(pool)()).toBe(true);
+  });
+
+  it('says nothing about the tables when the database is away', async () => {
+    const config = { url: 'postgres://user@127.0.0.1:1/app', tls: false, poolMax: 1 } as const;
+    const nobody = createPool(config, { applicationName: 'test', onConnectionError: () => {} });
+    const failure: unknown = await createSchemaCheck(nobody)().catch((error: unknown) => error);
+    expect(isDatabaseBusy(failure)).toBe(true);
+    await nobody.end();
+  });
 });

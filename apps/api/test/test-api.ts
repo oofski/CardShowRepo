@@ -56,7 +56,10 @@ export interface TestApi {
   photoStorage: PhotoStorage;
   /** Stands in for Stripe. */
   payments: FakePayments;
+  /** With the few rights of the API. */
   db: Database;
+  /** For what only a person at the database may do, such as making somebody an admin. */
+  asOwner: Database;
   database: TestDatabase;
   reportError: Mock<ReportError>;
   call: (
@@ -152,6 +155,11 @@ export async function startTestApi(
     { applicationName: 'test', onConnectionError: () => {} },
   );
   const db = createDatabase(pool);
+  const ownerPool = createPool(
+    { ...database.owner, poolMax: 1 },
+    { applicationName: 'owner', onConnectionError: () => {} },
+  );
+  const asOwner = createDatabase(ownerPool);
   const reportError = vi.fn<ReportError>();
   const payments = createFakePayments();
   const photoStorage = createSupabaseStorage({
@@ -207,7 +215,7 @@ export async function startTestApi(
     const user = auth.addUser(authValues);
     const handle = account?.handle ?? `u_${randomUUID().slice(0, 13).replace('-', '_')}`;
     const now = new Date();
-    await db.insert(users).values({
+    await (account?.isAdmin ? asOwner : db).insert(users).values({
       id: user.id,
       displayName: 'Test Person',
       email: user.emailConfirmed ? user.email : null,
@@ -351,6 +359,7 @@ export async function startTestApi(
     photoStorage,
     payments,
     db,
+    asOwner,
     database,
     reportError,
     call: async (who, method, url, body) => {
@@ -436,6 +445,7 @@ export async function startTestApi(
       await app.close();
       await jobs.stop();
       await pool.end();
+      await ownerPool.end();
       await database.drop();
       await auth.close();
       await storage.close();

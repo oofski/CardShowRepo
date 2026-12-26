@@ -35,6 +35,8 @@ async function outcome(work: Promise<unknown>): Promise<string> {
 const now = () => Math.floor(Date.now() / 1000);
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
+const claimsWithCode = () => server.claimsFor(server.addUser({ hasSecondFactor: true }));
+
 describe('verifyToken', () => {
   it('returns who signed in, with the plus that Supabase leaves out of a phone number', async () => {
     const user = server.addUser({ email: 'a@example.com', phone: '+12025550100' });
@@ -54,12 +56,48 @@ describe('verifyToken', () => {
   });
 
   it('says whether there was a second factor, and takes nothing else for one', async () => {
-    const claims = server.claimsFor(server.addUser({ hasSecondFactor: true }));
+    const claims = claimsWithCode();
     const check = async (aal: unknown) =>
       (await auth.verifyToken(await server.sign({ ...claims, aal }))).hasSecondFactor;
     expect(await check('aal2')).toBe(true);
     for (const aal of ['aal1', 'aal3', 'AAL2', '', undefined, null, 2, ['aal2']]) {
       expect([aal, await check(aal)]).toEqual([aal, false]);
+    }
+  });
+
+  it.each([
+    { ago: '11 hours and 59 minutes', minutes: 11 * 60 + 59, counts: true },
+    { ago: '12 hours and 1 minute', minutes: 12 * 60 + 1, counts: false },
+    { ago: '90 days', minutes: 90 * 24 * 60, counts: false },
+  ])('a code from $ago ago counts: $counts', async ({ minutes, counts }) => {
+    const code = { method: 'totp', timestamp: now() - minutes * 60 };
+    // The session was renewed a moment ago, and the password was typed again.
+    const amr = [code, { method: 'password', timestamp: now() }];
+    const token = await server.sign({ ...claimsWithCode(), amr });
+    expect((await auth.verifyToken(token)).hasSecondFactor).toBe(counts);
+  });
+
+  it('takes the newest code, and nothing that is not one', async () => {
+    const check = async (amr: unknown) =>
+      (await auth.verifyToken(await server.sign({ ...claimsWithCode(), amr }))).hasSecondFactor;
+    const [old, fresh] = [now() - 13 * 3_600, now()].map((timestamp) => ({
+      method: 'totp',
+      timestamp,
+    }));
+    expect(await check([old, fresh])).toBe(true);
+    expect(await check([fresh, old])).toBe(true);
+    for (const amr of [
+      undefined,
+      null,
+      [],
+      'totp',
+      ['totp'],
+      [{ method: 'totp' }],
+      [{ method: 'totp', timestamp: 'now' }],
+      [{ method: 'password', timestamp: now() }],
+      [old],
+    ]) {
+      expect([amr, await check(amr)]).toEqual([amr, false]);
     }
   });
 
@@ -156,6 +194,125 @@ describe('verifyToken', () => {
     vi.setSystemTime(Date.now() + 2 * 60_000);
     expect(await outcome(auth.verifyToken(await server.tokenFor(user)))).toBe('invalid');
   });
+});
+
+describe('the keys while Supabase is away', () => {
+  const MINUTE = 60_000;
+  const KEYS = '/.well-known/jwks.json';
+  const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
+  let token: () => Promise<string>;
+  const check = async () => outcome(auth.verifyToken(await token()));
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const user = server.addUser();
+    token = () => server.tokenFor(user);
+    await auth.verifyToken(await token()); // so it has the keys
+  });
+
+  it.each(['down', 'error', 'html'] as const)(
+    'count for an hour when it is %s, and then nobody gets in until it is back',
+    async (mode) => {
+      server.mode = mode;
+      pass(11 * MINUTE);
+      const people = await Promise.all(Array.from({ length: 20 }, check));
+      expect(people).toEqual(people.map(() => 'accepted'));
+      pass(48 * MINUTE);
+      expect(await check()).toBe('accepted');
+      pass(MINUTE);
+      expect(await check()).toBe('unavailable');
+      server.mode = 'ok';
+      expect(await check()).toBe('accepted');
+    },
+  );
+
+  it('are asked for once in ten seconds, however many people come', async () => {
+    server.mode = 'down';
+    pass(11 * MINUTE);
+    server.requests = {};
+    for (let second = 0; second < 60; second += 1) {
+      const people = await Promise.all(Array.from({ length: 5 }, check));
+      expect(people).toEqual(people.map(() => 'accepted'));
+      pass(1_000);
+    }
+    expect(server.requests[KEYS]).toBe(6);
+  });
+
+  it('do not make people wait for a server that does not answer', async () => {
+    server.mode = 'silent';
+    pass(11 * MINUTE);
+    const first = check(); // finds out, for three seconds
+    await expect.poll(() => server.requests[KEYS]).toBe(2);
+    const start = performance.now();
+    expect(await Promise.all([check(), check()])).toEqual(['accepted', 'accepted']);
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(await first).toBe('accepted');
+  });
+
+  it('are the new ones as soon as it is back, and a revoked one stops', async () => {
+    server.mode = 'down';
+    pass(30 * MINUTE);
+    expect(await check()).toBe('accepted');
+    server.mode = 'ok';
+    server.keys = server.keys.map((key) => ({ ...key, kid: 'key-2' }));
+    pass(9_000);
+    expect(await check()).toBe('accepted');
+    pass(2_000);
+    expect(await check()).toBe('invalid');
+  });
+
+  it('are not asked for again with each made-up key id', async () => {
+    const claims = server.claimsFor(server.addUser());
+    const tryMadeUp = async (id: string) =>
+      outcome(auth.verifyToken(await server.sign(claims, { kid: id })));
+    server.requests = {};
+    for (let i = 0; i < 50; i += 1) expect(await tryMadeUp(`fresh ${i}`)).toBe('invalid');
+    expect(server.requests[KEYS] ?? 0).toBe(0);
+    pass(MINUTE);
+    for (let i = 0; i < 50; i += 1) expect(await tryMadeUp(`later ${i}`)).toBe('invalid');
+    expect(server.requests[KEYS]).toBe(1);
+
+    // Nobody knows now whether the id is new or made up, so nobody is told to sign in again.
+    server.mode = 'down';
+    server.requests = {};
+    pass(MINUTE);
+    for (let i = 0; i < 50; i += 1) expect(await tryMadeUp(`away ${i}`)).toBe('unavailable');
+    expect(server.requests[KEYS]).toBe(1);
+    expect(await check()).toBe('accepted');
+
+    server.requests = {};
+    pass(11 * MINUTE); // the known ones are old as well
+    expect(await tryMadeUp('old')).toBe('unavailable');
+    expect(server.requests[KEYS]).toBe(1);
+  });
+
+  it('take in a new one at once, when a token has it', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true });
+    server.keys.push({ ...(await exportJWK(publicKey)), kid: 'key-2', alg: 'ES256', use: 'sig' });
+    const claims = server.claimsFor(server.addUser());
+    const renewed = await server.sign(claims, { kid: 'key-2' }, privateKey);
+    pass(31_000);
+    expect(await outcome(auth.verifyToken(renewed))).toBe('accepted');
+  });
+});
+
+describe('checkSession', () => {
+  it('accepts a session that goes on, and refuses one that is over although its token is good', async () => {
+    const user = server.addUser();
+    const token = await server.tokenFor(user);
+    expect(await outcome(auth.checkSession(token))).toBe('accepted');
+    server.removeUser(user);
+    expect(await outcome(auth.verifyToken(token))).toBe('accepted');
+    expect(await outcome(auth.checkSession(token))).toBe('invalid');
+  });
+
+  it.each(['down', 'error', 'html'] as const)(
+    'does not say that it is over when Supabase is %s',
+    async (mode) => {
+      const token = await server.tokenFor(server.addUser());
+      server.mode = mode;
+      expect(await outcome(auth.checkSession(token))).toBe('unavailable');
+    },
+  );
 });
 
 describe('fetchConfirmedContacts', () => {
