@@ -130,6 +130,7 @@ export const paymentsAt = (url: string, options: Partial<StripePaymentsOptions> 
   createStripePayments({
     secretKey: KEY,
     webhookSecret: WEBHOOK_SECRET,
+    isOn: true,
     appUrl: 'https://app.example.com',
     plans: PLANS,
     timeoutMs: 2_000,

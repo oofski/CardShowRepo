@@ -4,6 +4,7 @@ import type { DatabaseConfig } from '@app/config';
 import { Client } from 'pg';
 import { PgBoss } from 'pg-boss';
 
+import { CREATE_SERVICE_ROLE } from './grants.ts';
 import { runMigrations } from './migrate.ts';
 import type { JobPayloads, QueueName } from './queue.ts';
 
@@ -11,8 +12,11 @@ export { findWrongListings } from './testing/listings.ts';
 export { addSampleData, type SampleSize } from './testing/sample-data.ts';
 
 export interface TestDatabase {
+  /** As the API and the worker sign in: as app_service, with its few rights. */
   config: DatabaseConfig;
-  /** Runs statements as an administrator, outside the pool under test. */
+  /** The owner of the tables, for migrations and for what only a person may do. */
+  owner: DatabaseConfig;
+  /** Runs statements as the owner, outside the pool under test. */
   query: (sql: string, values?: unknown[]) => Promise<Record<string, unknown>[]>;
   drop: () => Promise<void>;
 }
@@ -41,11 +45,17 @@ export async function checkTestServer(serverUrl: string): Promise<void> {
 export async function createEmptyTestDatabase(serverUrl: string): Promise<TestDatabase> {
   // CREATE DATABASE takes no parameters. The name is hex digits only, so it needs no quoting.
   const name = `test_${randomBytes(8).toString('hex')}`;
+  await runOnce(serverUrl, CREATE_SERVICE_ROLE);
   await runOnce(serverUrl, `create database ${name}`);
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
+  // app_service gets no password here: on a server of ours it would be one that everybody can read. So the owner
+  // signs in and is app_service from the first moment on, which Postgres only allows an administrator.
+  const service = new URL(url);
+  service.searchParams.set('options', '-c role=app_service');
   return {
-    config: { url: url.href, tls: false, poolMax: 5 },
+    config: { url: service.href, tls: false, poolMax: 5 },
+    owner: { url: url.href, tls: false, poolMax: 5 },
     query: (sql, values) => runOnce(url.href, sql, values),
     drop: async () => {
       await runOnce(serverUrl, `drop database if exists ${name} with (force)`);
@@ -57,7 +67,7 @@ export async function createEmptyTestDatabase(serverUrl: string): Promise<TestDa
 export async function createTestDatabase(serverUrl: string): Promise<TestDatabase> {
   const database = await createEmptyTestDatabase(serverUrl);
   try {
-    await runMigrations(database.config);
+    await runMigrations(database.owner);
   } catch (error) {
     await database.drop();
     throw error;

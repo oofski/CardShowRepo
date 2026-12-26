@@ -62,7 +62,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.delete(bids);
   await db.delete(notifications);
-  await db.delete(auditLog);
+  await database.query('delete from app.audit_log'); // the app cannot
 });
 afterAll(async () => {
   await pool.end();

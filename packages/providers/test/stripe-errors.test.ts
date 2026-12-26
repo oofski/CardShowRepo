@@ -130,21 +130,24 @@ describe('the key', () => {
     expect(() => paymentsAt(stripe.url, { secretKey: 'rk_test_1' })).not.toThrow();
   });
 
-  it('can be missing. Then everything says that it is not available', async () => {
+  it('can be missing. Then everything says that payments are off', async () => {
     const none = createStripePayments({
       secretKey: undefined,
       webhookSecret: undefined,
+      isOn: false,
       appUrl: 'http://127.0.0.1:3001',
       plans: PLANS,
       timeoutMs: 1_000,
       retries: 0,
     });
+    const { isOn, canAsk, ...rest } = none;
+    expect({ isOn, canAsk }).toEqual({ isOn: false, canAsk: false });
     // Each gets something that fits none of them, because it must not look at it.
-    const functions = Object.values(none) as ((nothing: unknown) => unknown)[];
+    const functions = Object.values(rest) as ((nothing: unknown) => unknown)[];
     expect(functions).toHaveLength(28);
     for (const call of functions) {
       const failure = await failureOf(async () => call({ words: [] }));
-      expect(failure).toMatchObject({ name: 'ProviderUnavailableError', cause: { name: 'NoKey' } });
+      expect(failure).toMatchObject({ name: 'PaymentsOffError' });
     }
   });
 

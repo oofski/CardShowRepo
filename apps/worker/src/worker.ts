@@ -2,6 +2,7 @@ import { businessConfig, type DatabaseConfig } from '@app/config';
 import {
   createJobSender,
   createPool,
+  createSchemaCheck,
   type JobSender,
   type QueueWorker,
   settleBids,
@@ -9,7 +10,7 @@ import {
   startQueueWorker,
   withTransaction,
 } from '@app/db';
-import type { ErrorContext, Logger } from '@app/observability';
+import { calm, type ErrorContext, type Logger } from '@app/observability';
 import type { PaymentDependencies } from '@app/payments';
 import type { GraderProvider, Notifier, PaymentProvider, PhotoStorage } from '@app/providers';
 import type { Pool } from 'pg';
@@ -50,28 +51,44 @@ export interface MoneyJobDependencies extends PaymentDependencies {
   storage: PhotoStorage;
 }
 
+/** Jobs mostly wait for something else. The API needs the connections more, and a small database has few. */
+const MOST_CONNECTIONS = 5;
+
 /** Connects to the queues and registers every job. */
 export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueWorker, 'stop'>> {
   const { logger, graders, storage } = deps;
+  const poolMax = Math.min(deps.database.poolMax, MOST_CONNECTIONS);
+  const pool = createPool(
+    { ...deps.database, poolMax },
+    {
+      applicationName: 'worker',
+      onConnectionError: (code) => logger.warn({ code }, 'database connection lost'),
+    },
+  );
+  if (!(await createSchemaCheck(pool)())) {
+    await pool.end();
+    const problem = 'The database is older than this version. Run the migration first';
+    logger.error(problem); // the message of an error is not in the log when deployed
+    throw Object.assign(new Error(problem), { name: 'DatabaseTooOld' });
+  }
+
+  // Only here. What a job reports itself, such as money, is reported once and never again, so none may be lost.
+  const reportFailure = calm(deps.reportError);
   const worker = await startQueueWorker(deps.database, {
     onQueueError: (code) => logger.error({ code }, 'queue error'),
     onQueueWarning: (type) => logger.warn({ type }, 'queue warning'),
     onJobError: (error, context) => {
       logger.error({ err: error, ...context }, 'job failed');
-      deps.reportError(error, context);
+      reportFailure(error, context);
     },
   });
 
-  // Shows in the logs that schedules fire and jobs run, before any real job depends on it.
+  // GET /status looks when the last one was done, and says so when the worker is gone.
   await worker.handle('system.heartbeat', async () => {
     logger.info('heartbeat');
   });
-  await worker.schedule('system.heartbeat', '*/5 * * * *');
+  await worker.schedule('system.heartbeat', '* * * * *');
 
-  const pool = createPool(deps.database, {
-    applicationName: 'worker',
-    onConnectionError: (code) => logger.warn({ code }, 'database connection lost'),
-  });
   await worker.handle('certs.check', (_payload, signal) =>
     checkCerts(pool, graders, businessConfig.certLookupsPerDay, signal),
   );

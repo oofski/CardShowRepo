@@ -5,9 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
-import { runMigrations } from '../src/index.ts';
+import { createPool, createSchemaCheck, isDatabaseBusy, runMigrations } from '../src/index.ts';
 import { createEmptyTestDatabase, createTestDatabase, type TestDatabase } from '../src/testing.ts';
 
 let database: TestDatabase;
@@ -20,8 +21,8 @@ afterAll(async () => {
 });
 
 it('can be started by several processes at the same time, and again later', async () => {
-  await Promise.all(Array.from({ length: 6 }, () => runMigrations(database.config)));
-  await runMigrations(database.config);
+  await Promise.all(Array.from({ length: 6 }, () => runMigrations(database.owner)));
+  await runMigrations(database.owner);
 
   const applied = await database.query('select hash from drizzle.__drizzle_migrations');
   expect(new Set(applied.map((row) => row['hash'])).size).toBe(applied.length);
@@ -39,16 +40,16 @@ it('waits for the index builds that a pg-boss upgrade leaves for later, and fail
      select 'test', version, 'pending', 'job', 'select 1' from pgboss.version`,
   );
   await upgraded.query('update pgboss.version set bam_on = null'); // else it waits 10 seconds first
-  await expect(runMigrations(upgraded.config)).rejects.toThrow(
+  await expect(runMigrations(upgraded.owner)).rejects.toThrow(
     /does not match a pg-boss migration|refused to build/,
   );
   // Also on the next run, which finds the same build.
-  await expect(runMigrations(upgraded.config)).rejects.toThrow('refused to build');
+  await expect(runMigrations(upgraded.owner)).rejects.toThrow('refused to build');
   await upgraded.drop();
 });
 
 it('puts nothing in the public schema, which Supabase serves to the internet', async () => {
-  await runMigrations(database.config);
+  await runMigrations(database.owner);
   const schemas = await database.query(
     `select distinct table_schema from information_schema.tables
      where table_schema not in ('pg_catalog', 'information_schema') order by 1`,
@@ -75,7 +76,7 @@ async function migrateUpTo(last: number, url: string): Promise<void> {
 
 it('0009 keeps what people follow already, and knows whose the items are', async () => {
   const old = await createEmptyTestDatabase(inject('databaseServerUrl'));
-  await migrateUpTo(8, old.config.url);
+  await migrateUpTo(8, old.owner.url);
   await old.query(`
     with owner as (insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at)
         values (gen_random_uuid(), 'the_owner', 'O', 18, now()) returning id),
@@ -93,7 +94,7 @@ it('0009 keeps what people follow already, and knows whose the items are', async
     old.query(`select item_title, low_price_cents, item_id is null as is_seller,
         item_seller_id = (select id from app.seller_accounts) as has_seller
       from app.follows order by item_title`);
-  await runMigrations(old.config);
+  await runMigrations(old.owner);
   const kept = [
     { item_title: 'A box', low_price_cents: 500, is_seller: false, has_seller: true },
     { item_title: null, low_price_cents: null, is_seller: true, has_seller: null },
@@ -102,4 +103,54 @@ it('0009 keeps what people follow already, and knows whose the items are', async
   await old.query('delete from app.items');
   expect(await read()).toEqual(kept);
   await old.drop();
+});
+
+describe('createSchemaCheck', () => {
+  let young: TestDatabase;
+  let pool: Pool;
+  beforeAll(async () => {
+    young = await createEmptyTestDatabase(inject('databaseServerUrl'));
+    pool = createPool(young.config, { applicationName: 'test', onConnectionError: () => {} });
+  });
+  afterAll(async () => {
+    await pool.end();
+    await young.drop();
+  });
+
+  it('is false until every migration is there, and then true without asking again', async () => {
+    const isThere = createSchemaCheck(pool);
+    expect(await isThere()).toBe(false);
+    await migrateUpTo(8, young.owner.url);
+    expect(await isThere()).toBe(false); // nor has the app its rights yet
+    await young.query('grant usage on schema drizzle to app_service');
+    await young.query('grant select on drizzle.__drizzle_migrations to app_service');
+    expect(await isThere()).toBe(false);
+    await runMigrations(young.owner);
+    expect(await isThere()).toBe(true);
+    const asked = vi.spyOn(pool, 'query');
+    expect(await isThere()).toBe(true);
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+
+  it('is true for the version before too, so that it can come back', async () => {
+    await young.query(`update drizzle.__drizzle_migrations set created_at = created_at + 1
+      where created_at = (select max(created_at) from drizzle.__drizzle_migrations)`);
+    expect(await createSchemaCheck(pool)()).toBe(true);
+  });
+
+  it('is false for tables that came back from a backup without their rights', async () => {
+    await young.query('revoke all on schema drizzle from app_service');
+    expect(await createSchemaCheck(pool)()).toBe(false);
+    await runMigrations(young.owner);
+    expect(await createSchemaCheck(pool)()).toBe(true);
+  });
+
+  it('says nothing about the tables when the database is away', async () => {
+    const config = { url: 'postgres://user@127.0.0.1:1/app', tls: false, poolMax: 1 } as const;
+    const nobody = createPool(config, { applicationName: 'test', onConnectionError: () => {} });
+    const failure: unknown = await createSchemaCheck(nobody)().catch((error: unknown) => error);
+    expect(isDatabaseBusy(failure)).toBe(true);
+    await nobody.end();
+  });
 });

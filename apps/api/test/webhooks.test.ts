@@ -42,6 +42,7 @@ beforeAll(async () => {
     payments: createStripePayments({
       secretKey: 'sk_test_none',
       webhookSecret: SECRET,
+      isOn: true,
       appUrl: 'https://app.example.com',
       plans: businessConfig.plans,
       timeoutMs: 1_000,

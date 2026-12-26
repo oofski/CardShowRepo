@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
 
 import { syncPayouts } from '../src/index.ts';
+import { untilWritten } from '../src/payouts.ts';
 import { startTestSellers, type TestSellers } from './test-sellers.ts';
 
 let test: TestSellers;
@@ -103,6 +104,24 @@ it('never lets an old answer replace a newer one', async () => {
   arrives.resolve();
   await slow;
   expect([await payoutsOf(sellerId), await test.levelOf(ownerId)]).toEqual([[false, 'support'], 1]);
+});
+
+it('says that the provider cannot be asked now when too many ask about one seller at once', async () => {
+  const { accountRef, sellerId } = await addSellerWithAccount();
+  const { pool } = test.deps;
+  let tries = 0;
+  const never = untilWritten(pool, sellerId, async () => (tries += 1) < 0);
+  await expect(never).rejects.toThrow(ProviderUnavailableError);
+  expect(tries).toBe(20);
+
+  test.fake.changeSeller(accountRef, WORKS);
+  const crowd = Array.from({ length: 60 }, () => syncPayouts(test.deps, sellerId));
+  const failures = (await Promise.allSettled(crowd)).flatMap((one) =>
+    one.status === 'rejected' ? [one.reason as unknown] : [],
+  );
+  for (const failure of failures) expect(failure).toBeInstanceOf(ProviderUnavailableError);
+  expect(failures.length).toBeLessThan(crowd.length);
+  expect(await payoutsOf(sellerId)).toEqual([true, null]);
 });
 
 it('never waits for an admin who waits for it: 60 rounds', async () => {

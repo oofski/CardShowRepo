@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import Stripe from 'stripe';
 
-import { ProviderRefusedError } from './errors.ts';
+import { PaymentsOffError, ProviderRefusedError } from './errors.ts';
 import type { Payment, PaymentProvider } from './payments.ts';
 import {
   CARD_GONE,
@@ -36,9 +36,11 @@ import {
 
 /** The API waits 8 seconds and repeats once, because someone is looking. The worker 20 seconds, twice. */
 export interface StripePaymentsOptions extends Omit<StripeClientOptions, 'secretKey'> {
-  /** undefined on a developer's machine without one: then every function throws. */
+  /** undefined = every function throws PaymentsOffError. */
   secretKey: string | undefined;
   webhookSecret: string | undefined;
+  /** Whether something new may begin. */
+  isOn: boolean;
   /** The web app, no slash at the end. */
   appUrl: string;
   plans: PlanPrices;
@@ -55,7 +57,7 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
 
   function ask<T>(work: (stripe: Stripe) => Promise<T>): Promise<T> {
     return askStripe(() => {
-      if (client === null) throw unavailable('NoKey');
+      if (client === null) throw new PaymentsOffError();
       return work(client);
     });
   }
@@ -80,6 +82,9 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
   }
 
   return {
+    isOn: options.isOn,
+    canAsk: client !== null,
+
     async createSellerAccount({ sellerId, email, handle, version = 0 }) {
       const account = await ask((stripe) =>
         stripe.v2.core.accounts.create(
@@ -374,7 +379,7 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
     },
 
     readEvent(rawBody, signature) {
-      if (client === null || webhookSecret === undefined) throw unavailable('NoKey');
+      if (client === null || webhookSecret === undefined) throw new PaymentsOffError();
       return readStripeEvent(client, webhookSecret, rawBody, signature);
     },
 
