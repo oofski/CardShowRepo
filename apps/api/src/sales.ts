@@ -1,12 +1,19 @@
+import { randomUUID } from 'node:crypto';
+
 import { businessConfig } from '@app/config';
 import {
   closeOffers,
   type Database,
   endHold,
   items,
+  type JobSender,
   lockItem,
+  lockSale,
+  moneyMoves,
+  moveSale,
   offers,
   reservations,
+  type SaleRow,
   sales,
   sellerAccounts,
   shows,
@@ -15,16 +22,19 @@ import {
   users,
   writeAudit,
 } from '@app/db';
-import { type DealSide, saleStateAfter } from '@app/domain';
-import { and, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
+import { isRunning, saleAfter, saleStateAfter } from '@app/domain';
+import { type PaymentDependencies, readPaymentOf } from '@app/payments';
+import { and, eq, isNotNull, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import { loadThumbnails, type ViewDependencies } from './deal-views.ts';
+import type { LoadedAccount } from './accounts.ts';
+import { feesFor, loadThumbnails, type ViewDependencies } from './deal-views.ts';
 import { describeItems } from './deals.ts';
 import { badField, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
 import { noSuchItem } from './items.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
+import { findSide, noSuchSale } from './sale-details.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -39,33 +49,56 @@ export interface BoothSale {
   showId: string | null;
   offerId?: string | undefined;
   soldAt?: Date | undefined;
+  /** The seller knows that someone has paid for it online, and gets the money back. */
+  cancelsOnlineSale: boolean;
 }
+
+/** The sale of an item that has not come to nothing. The tables allow only one. */
+const isAlive = notInArray(sales.state, ['refunded', 'cancelled']);
 
 /**
  * Marks an item as sold at the booth. The buyer has paid and has left with the card, so a hold for someone
- * else does not stop it (D25). A phone that was offline can send the same sale again at any time. Then
- * nothing changes.
+ * else does not stop it (D25), and neither does an online sale before the card is sent (Q47). A phone that was
+ * offline can send the same sale again at any time. Then nothing changes.
  */
 export async function markSold(
   tx: Transaction,
+  jobs: JobSender,
   userId: string,
   itemId: string,
-  { clientId, priceCents, showId, offerId, soldAt: typedTime }: BoothSale,
+  { clientId, priceCents, showId, offerId, soldAt: typedTime, cancelsOnlineSale }: BoothSale,
 ): Promise<{ saleId: string; isNew: boolean }> {
   const item = await lockItem(tx, itemId);
   if (item === undefined) throw noSuchItem();
   const saleId = idFor(item.id, clientId);
   if ((await tx.$count(sales, eq(sales.id, saleId))) > 0) return { saleId, isNew: false };
 
-  const saleState = saleStateAfter(item.saleState, 'sold_at_booth');
-  if (saleState === undefined) throw await alreadySold(tx, item.id);
+  const [other] = await tx
+    .select()
+    .from(sales)
+    .where(and(eq(sales.itemId, item.id), isAlive));
+  const saleState =
+    other === undefined
+      ? saleStateAfter(item.saleState, 'sold_at_booth')
+      : saleAfter(other, 'sold_at_booth')?.item;
+  if (saleState === undefined) {
+    throw soldBefore('already_sold', 'This item is sold already', other?.id);
+  }
+  if (other?.state === 'sold' && !cancelsOnlineSale) {
+    throw soldBefore('sold_online', 'Someone has paid for this item online', other.id);
+  }
   const soldAt = readSoldAt(typedTime);
   if (showId !== null) await refuseUnknownShow(tx, showId);
-  const buyerId = offerId === undefined ? null : await findBuyer(tx, item.id, offerId);
+  const buyerId =
+    offerId === undefined ? null : await findBuyer(tx, item.id, offerId, other?.offerId);
 
+  // Before moveSale(), which does not know who bought it at the table.
   const hold = await endHold(tx, item.id, (held) =>
     held.buyerId === buyerId ? 'sold' : 'sold_to_other',
   );
+  if (other !== undefined) {
+    await moveSale(tx, jobs, { item, sale: other, change: 'sold_at_booth', actorId: userId });
+  }
   await closeOffers(tx, userId, eq(offers.itemId, item.id), 'sold');
   await tx.insert(sales).values({
     id: saleId,
@@ -97,11 +130,13 @@ export async function markSold(
   return { saleId, isNew: true };
 }
 
-async function alreadySold(tx: Transaction, itemId: string): Promise<HttpError> {
-  const [sale] = await tx.select({ id: sales.id }).from(sales).where(eq(sales.itemId, itemId));
-  const details = sale && [{ path: '/saleId', issue: sale.id }];
-  return new HttpError(409, 'already_sold', 'This item is sold already', details);
-}
+const soldBefore = (code: string, message: string, saleId: string | undefined) =>
+  new HttpError(
+    409,
+    code,
+    message,
+    saleId === undefined ? undefined : [{ path: '/saleId', issue: saleId }],
+  );
 
 /** The clock of a phone can be ahead. */
 function readSoldAt(typed: Date | undefined): Date {
@@ -123,19 +158,125 @@ export async function refuseUnknownShow(tx: Transaction, showId: string): Promis
   }
 }
 
-/** The offer can be older than its hold: the buyer came late, and the item was still there. */
-async function findBuyer(tx: Transaction, itemId: string, offerId: string): Promise<string> {
+/**
+ * The offer can be older than its hold: the buyer came late, and the item was still there. An online one only
+ * counts when this ends its sale: the buyer has come to the table, and pays there.
+ */
+async function findBuyer(
+  tx: Transaction,
+  itemId: string,
+  offerId: string,
+  endedOfferId: string | null | undefined,
+): Promise<string> {
+  const isOfItem = and(eq(offers.itemId, itemId), eq(offers.status, 'accepted'));
   const [offer] = await tx
     .select({ buyerId: offers.buyerId })
     .from(offers)
-    .where(and(eq(offers.id, offerId), eq(offers.itemId, itemId), eq(offers.status, 'accepted')));
+    .where(
+      and(
+        isOfItem,
+        eq(offers.id, offerId),
+        or(eq(offers.channel, 'booth'), endedOfferId ? eq(offers.id, endedOfferId) : undefined),
+      ),
+    );
   if (offer === undefined) {
     throw new HttpError(409, 'no_such_offer', 'There is no accepted offer like this for the item');
   }
   return offer.buyerId;
 }
 
-const noSuchSale = () => new HttpError(404, 'not_found', 'There is no such sale');
+/**
+ * What follows when an online offer is accepted: a sale that nobody has paid for, its charge, and the job for
+ * it. The caller holds the item, and has made the hold.
+ */
+export async function beginSale(
+  tx: Transaction,
+  jobs: JobSender,
+  sale: { offer: typeof offers.$inferSelect; soldBy: string; shipToId: string; cardRef: string },
+  actorId: string,
+): Promise<void> {
+  const { offer, soldBy, shipToId, cardRef } = sale;
+  const { itemId, sellerId, buyerId, shippingPaidBy, shippingCents } = offer;
+  const priceCents = offer.amountCents;
+  // Without a lock: the plan of this moment counts, and nothing changes the fees later (D28).
+  const [seller] = await tx
+    .select({ plan: sellerAccounts.plan })
+    .from(sellerAccounts)
+    .where(eq(sellerAccounts.id, sellerId));
+  if (seller === undefined) throw new Error('There is no such seller');
+  const fees = feesFor(seller.plan, { priceCents, shippingCents });
+  const saleId = randomUUID();
+  const states = { state: 'reserved', paymentState: 'processing' } as const;
+  await tx.insert(sales).values({
+    id: saleId,
+    itemId,
+    sellerId,
+    soldBy,
+    buyerId,
+    offerId: offer.id,
+    channel: 'online',
+    ...states,
+    dueAt: sql`now() + make_interval(mins => ${businessConfig.windows.fixPaymentMinutes})`,
+    priceCents,
+    shippingPaidBy,
+    shippingCents,
+    ...fees,
+    shipToId,
+  });
+  const amountCents = priceCents + shippingCents;
+  const charge = { saleId, kind: 'charge', amountCents, paymentMethodRef: cardRef } as const;
+  await tx.insert(moneyMoves).values(charge);
+  await writeAudit(tx, {
+    actorId,
+    action: 'sale.created',
+    entity: 'sale',
+    entityId: saleId,
+    after: { ...states, itemId, offerId: offer.id, priceCents, shippingCents, ...fees },
+  });
+  await jobs.send(tx, 'payments.step', { saleId });
+}
+
+const saleOver = () => new HttpError(409, 'sale_over', 'This sale has already ended');
+
+/**
+ * The buyer can end a sale until they have paid, and the seller until the card is sent. The item is free at once:
+ * the sale can no longer win, and the job stops the payment or gives the money back.
+ */
+export async function cancelSale(
+  tx: Transaction,
+  jobs: JobSender,
+  account: LoadedAccount,
+  saleId: string,
+): Promise<void> {
+  const { you } = await findSide(tx, account, saleId);
+  const locked = await lockSale(tx, saleId);
+  if (locked === undefined) throw noSuchSale();
+  const change = `cancelled_by_${you}` as const;
+  if (locked.sale.endedBecause === change) return; // the same again
+  if (!isRunning(locked.sale.state)) throw saleOver();
+  if ((await moveSale(tx, jobs, { ...locked, change, actorId: account.id })) === undefined) {
+    throw new HttpError(409, 'too_late', 'It is paid or sent, so this side cannot cancel it');
+  }
+}
+
+/**
+ * Looks at the payment of a purchase now, and gives the buyer what they need to pay in another way. It is the
+ * secret of the same payment each time, so nobody can pay for one card twice.
+ */
+export async function readyToPay(
+  deps: PaymentDependencies,
+  db: Reader,
+  account: LoadedAccount,
+  saleId: string,
+): Promise<{ clientSecret: string | null }> {
+  if ((await findSide(db, account, saleId)).you !== 'buyer') throw noSuchSale();
+  const payment = await readPaymentOf(deps, saleId);
+  const [sale] = await db.select().from(sales).where(eq(sales.id, saleId));
+  if (sale?.state === 'refunded' || sale?.state === 'cancelled') throw saleOver();
+  return {
+    clientSecret: sale?.paymentState === 'failed' ? (payment?.clientSecret ?? null) : null,
+  };
+}
 
 const buyers = alias(users, 'buyer');
 const owners = alias(users, 'owner');
@@ -151,6 +292,7 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
       seller: { handle: owners.handle, displayName: owners.displayName },
       soldBy: { handle: staff.handle, displayName: staff.displayName },
       show: { id: shows.id, name: shows.name },
+      offerTitle: offers.itemTitle,
       microseconds: microsecondsOf(sales.soldAt),
     })
     .from(sales)
@@ -160,6 +302,7 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
     .innerJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
     .innerJoin(staff, eq(staff.id, sales.soldBy))
     .leftJoin(shows, eq(shows.id, sales.showId))
+    .leftJoin(offers, and(eq(offers.id, sales.offerId), eq(sales.channel, 'online')))
     .where(
       and(
         where,
@@ -175,8 +318,11 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
     page.rows.map(({ sale }) => sale.itemId),
   );
   return {
-    // null = a slab that nobody has named
-    rows: page.rows.map((row) => ({ ...row, title: known.get(row.sale.itemId)?.title ?? null })),
+    rows: page.rows.map(({ offerTitle, ...row }) => ({
+      ...row,
+      // An item that came back can be another card by now. null = a slab that nobody has named
+      title: offerTitle ?? known.get(row.sale.itemId)?.title ?? null,
+    })),
     next: page.next,
   };
 }
@@ -193,35 +339,60 @@ export function salesOf(
   );
 }
 
-/** Sales as one side sees them. The buyer sees the photo too, although the item is not public any more. */
+/** Who reads a list of sales. Only the owner sees what a sale costs the seller. */
+export type SalesReader = 'buyer' | 'staff' | 'owner';
+
+/**
+ * Sales as one side sees them. The buyer sees the photo too, although the item is not public any more, but not
+ * when they got their money back: then it is an item of the seller again.
+ */
 export async function viewSales(
   views: ViewDependencies,
-  you: DealSide,
+  reader: SalesReader,
   rows: readonly ListedSale[],
 ) {
+  const isBuyer = reader === 'buyer';
   const photos = await loadThumbnails(
     views,
-    rows.map(({ sale }) => sale.itemId),
+    rows.flatMap(({ sale }) => (isBuyer && sale.state === 'refunded' ? [] : sale.itemId)),
   );
   return rows.map(({ sale, soldAt, title, buyer, seller, soldBy, show }) => ({
     id: sale.id,
-    you,
+    you: isBuyer ? ('buyer' as const) : ('seller' as const),
     item: { id: sale.itemId, title, photo: photos.get(sale.itemId) ?? null },
-    other: you === 'buyer' ? seller : buyer,
+    other: isBuyer ? seller : buyer,
+    channel: sale.channel,
+    state: sale.state,
+    paymentState: sale.paymentState,
+    dueAt: sale.dueAt,
+    endedBecause: sale.endedBecause,
     priceCents: sale.priceCents,
     currency: sale.currency,
+    shippingPaidBy: sale.shippingPaidBy,
+    shippingCents: sale.shippingCents,
+    chargedCents: sale.chargedCents,
+    fees: reader === 'owner' ? feesIn(sale) : null,
     soldAt,
     show,
     offerId: sale.offerId,
-    soldBy: you === 'seller' ? soldBy : null,
+    soldBy: isBuyer ? null : soldBy,
   }));
 }
+const feesIn = ({ processingCents, appFeeCents, sellerCents }: SaleRow) => ({
+  processingCents,
+  appFeeCents,
+  sellerCents,
+});
 
 /** What the seller reads after they have marked an item as sold. */
-export async function loadBoothSale(views: ViewDependencies, saleId: string) {
+export async function loadBoothSale(
+  views: ViewDependencies,
+  reader: Exclude<SalesReader, 'buyer'>,
+  saleId: string,
+) {
   const { rows } = await listSales(views.db, eq(sales.id, saleId), { limit: 1 });
-  const [row, view] = [rows[0], (await viewSales(views, 'seller', rows))[0]];
-  if (row === undefined || view === undefined) throw noSuchSale();
+  const [view] = await viewSales(views, reader, rows);
+  if (view === undefined) throw noSuchSale();
   return {
     ...view,
     heldFor: await findHolder(views.db, saleId),
@@ -229,14 +400,17 @@ export async function loadBoothSale(views: ViewDependencies, saleId: string) {
 }
 
 /**
- * Who had the item on hold and did not get it, also when the sale is sent again. A sale and the hold that it
- * ends are written in one transaction, so both have the same time.
+ * Who had the item on hold or had paid for it online, and did not get it, also when the sale is sent again. A
+ * sale and the hold that it ends are written in one transaction, so both have the same time. An item is sold at
+ * a booth only once, so it has ended at most one online sale.
  */
 async function findHolder(db: Reader, saleId: string) {
+  const online = alias(sales, 'online');
+  const buyerId = sql`coalesce(${reservations.buyerId}, ${online.buyerId})`;
   const [holder] = await db
     .select({ handle: users.handle, displayName: users.displayName, threadId: threads.id })
     .from(sales)
-    .innerJoin(
+    .leftJoin(
       reservations,
       and(
         eq(reservations.itemId, sales.itemId),
@@ -244,11 +418,16 @@ async function findHolder(db: Reader, saleId: string) {
         eq(reservations.releaseReason, 'sold_to_other'),
       ),
     )
-    .innerJoin(users, eq(users.id, reservations.buyerId))
     .leftJoin(
-      threads,
-      and(eq(threads.itemId, sales.itemId), eq(threads.buyerId, reservations.buyerId)),
+      online,
+      and(
+        eq(online.itemId, sales.itemId),
+        eq(online.endedBecause, 'sold_at_booth'),
+        sql`${online.buyerId} is distinct from ${sales.buyerId}`, // they came to the table
+      ),
     )
+    .innerJoin(users, eq(users.id, buyerId))
+    .leftJoin(threads, and(eq(threads.itemId, sales.itemId), eq(threads.buyerId, users.id)))
     .where(eq(sales.id, saleId));
   return holder ?? null;
 }
