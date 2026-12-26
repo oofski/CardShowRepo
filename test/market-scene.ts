@@ -14,6 +14,14 @@ const TROUT = {
   player: 'Mike Trout',
 };
 const OHTANI = { ...TROUT, year: '2018', cardNumber: 'US1', player: 'Shohei Ohtani' };
+const ICHIRO = {
+  sport: 'baseball',
+  brand: 'Topps',
+  year: '2001',
+  setName: 'Traded',
+  cardNumber: 'T99',
+  player: 'Ichiro Suzuki',
+};
 const BOX = {
   upc: '887521124350',
   sport: 'baseball',
@@ -43,7 +51,8 @@ export interface Market {
 /**
  * A market with all that can happen to a bid or a sale, all of it through the routes: sales from offers and from
  * bids, with a name and without, one that gets a name and one that loses it, disputes, ratings, and open bids of
- * which some are changed, taken back, accepted or of someone who is suspended in the middle of the hour.
+ * which some are changed, taken back, accepted or of someone who is suspended in the middle of the hour. One item is
+ * on hold for a bidder whose card was declined.
  */
 export async function fillMarket(
   api: TestApi,
@@ -73,7 +82,7 @@ export async function fillMarket(
     addBuyer(),
   ]);
   const [k0, k1] = await Promise.all([addBuyer(true), addBuyer(true)]);
-  const bystander = await addPerson(true);
+  const [bystander, poor] = [await addPerson(true), await addBuyer(false, 'declined')];
   await settle();
 
   const ten = { grade: '10' };
@@ -212,6 +221,9 @@ export async function fillMarket(
   ] as const) {
     await add(who, bidOnTen, cents);
   }
+  const held = await addCopy(s3, { card: ICHIRO }, ten);
+  const { cardId: ichiroId, itemId } = held;
+  const unpaid = await add(poor, { cardId: ichiroId, ...psa('10') }, 5_000);
   const takenBack = await add(h0, bidOnNine, 15_000);
   await add(h3, bidOnNine, 15_000);
   const changed = await add(h1, box, 9_000);
@@ -222,6 +234,7 @@ export async function fillMarket(
   await mustBid(h1, { ...box, amountCents: 9_500, isAnonymous: true, replacesBidId: changed });
   await add(h4, box, 12_000);
   await accept(s2, h3, 32_000, await tenOf(s2));
+  await must(s3.owner, 'POST', `/bids/${unpaid}/accept`, { itemId });
   await must(admin, 'PATCH', `/admin/users/${h5.handle}`, {
     status: 'suspended',
     reason: 'scam',
@@ -233,5 +246,5 @@ export async function fillMarket(
   await must(h4, 'POST', '/wants', { card: { ...TROUT, setName: SECRET } });
   await settle();
   const people = { watcher, staff, admin, bystander, shopOfOneBid: s2, bidder: h3 };
-  return { cardIds: [troutId, ohtaniId], boxId, showId, boothId: booth.id, ...people };
+  return { cardIds: [troutId, ohtaniId, ichiroId], boxId, showId, boothId: booth.id, ...people };
 }
