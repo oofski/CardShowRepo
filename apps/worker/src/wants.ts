@@ -4,6 +4,8 @@ import type { NewsJobDependencies } from './worker.ts';
 
 /** listings.changed. */
 export async function registerWantJobs(
-  _worker: QueueWorker,
+  worker: QueueWorker,
   _deps: NewsJobDependencies,
-): Promise<void> {}
+): Promise<void> {
+  await worker.handle('listings.changed', async () => {});
+}
