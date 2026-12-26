@@ -1,5 +1,7 @@
 import {
+  bids,
   type Database,
+  endBids,
   type JobSender,
   notices,
   sellerAccounts,
@@ -191,6 +193,9 @@ export async function moderateUser(
     });
     if (status === 'suspended') {
       if (reason === undefined || note === undefined) throw new Error('They have to read why');
+      // For good, or all of them would come back at one moment and show who has made them.
+      const end = { status: 'expired', endedBecause: 'suspended' } as const;
+      await endBids(tx, actorId, eq(bids.buyerId, userId), end);
       await lockOut(tx, jobs, userId);
       await sendNotice(tx, {
         adminId: actorId,

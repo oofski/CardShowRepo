@@ -1,4 +1,13 @@
-import { createDatabase, type Database, moneyMoves, offers, sales, users } from '@app/db';
+import {
+  bids,
+  createDatabase,
+  type Database,
+  isBidOpen,
+  moneyMoves,
+  offers,
+  sales,
+  users,
+} from '@app/db';
 import type { PaymentProvider } from '@app/providers';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
@@ -48,6 +57,7 @@ export async function removeCard(
     eq(offers.status, 'open'),
     gt(offers.expiresAt, sql`now()`),
   );
+  const isBid = and(eq(bids.buyerId, buyerId), eq(bids.paymentMethodRef, cardRef), isBidOpen);
   const isCharged = and(eq(sales.buyerId, buyerId), eq(sales.state, 'reserved'));
   const [unpaid] = await db
     .select({ id: sales.id })
@@ -55,8 +65,12 @@ export async function removeCard(
     .innerJoin(moneyMoves, eq(moneyMoves.saleId, sales.id))
     .where(and(isCharged, eq(moneyMoves.paymentMethodRef, cardRef)))
     .limit(1);
-  if (unpaid !== undefined || (await db.$count(offers, isOffered)) > 0) {
-    throw new HttpError(409, 'in_use', 'An open offer or an unpaid purchase uses this card');
+  const isUsed =
+    unpaid !== undefined ||
+    (await db.$count(offers, isOffered)) > 0 ||
+    (await db.$count(bids, isBid)) > 0;
+  if (isUsed) {
+    throw new HttpError(409, 'in_use', 'An open offer, an open bid or an unpaid purchase uses it');
   }
   const customerRef = user.providerCustomerId;
   if (customerRef === null || !(await payments.removeCard({ customerRef, cardRef }))) {

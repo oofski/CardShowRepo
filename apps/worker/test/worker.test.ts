@@ -38,6 +38,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
   expect(
     await database.query('select name, cron, timezone from pgboss.schedule order by name'),
   ).toEqual([
+    { name: 'bids.tell', cron: '*/5 * * * *', timezone: 'UTC' },
     { name: 'certs.check', cron: '*/15 * * * *', timezone: 'UTC' },
     { name: 'deals.expire', cron: '* * * * *', timezone: 'UTC' },
     { name: 'follows.tell', cron: '41 * * * *', timezone: 'UTC' },
