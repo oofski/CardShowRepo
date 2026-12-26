@@ -20,6 +20,7 @@ afterAll(() => api.close());
 
 const OTHER_NUMBER = '1Z410E7W0392751591';
 const parcel = { carrier: 'ups', trackingNumber: NUMBER };
+const other = { ...parcel, trackingNumber: OTHER_NUMBER };
 const parcelsOf = (saleId: string) =>
   api.db.select().from(shipments).where(eq(shipments.saleId, saleId)).orderBy(shipments.createdAt);
 const openCase = (saleId: string, isRefundable: boolean) =>
@@ -90,6 +91,49 @@ describe('sending a card', () => {
     expect(codeOf(await send(OTHER_NUMBER))).toBe('200');
   });
 
+  it('can be corrected when the buyer says that nothing came', async () => {
+    const WEEKS = 15 * 24 * 60;
+    const lost = [
+      await deals.addDeal('shipped', { shippedAgo: WEEKS }),
+      // The clock has assumed it, but nobody has seen it.
+      await deals.addDeal('delivered', { shippedAgo: WEEKS, deliveredBy: 'deadline' }),
+    ];
+    for (const { owner, buyer, saleId } of lost) {
+      const nothing = { reason: 'not_received', note: 'No scan at all' };
+      expect(codeOf(await deals.post(buyer, `/sales/${saleId}/dispute`, nothing))).toBe('201');
+      const [before] = await parcelsOf(saleId);
+      const { dueAt, actions } = await deals.look(owner, saleId);
+      expect(actions).toContain('correct_tracking');
+      const send = () => deals.post(owner, `/sales/${saleId}/shipment`, other);
+      expect([codeOf(await send()), codeOf(await send())]).toEqual(['201', '200']);
+      const { shipment, ...sale } = await deals.look(buyer, saleId);
+      expect([shipment?.['trackingNumber'], sale.dueAt]).toEqual([OTHER_NUMBER, dueAt]);
+      const { shippedAt, deliveredAt, deliveredBy } = (await parcelsOf(saleId))[1] ?? {};
+      expect({ shippedAt, deliveredAt, deliveredBy }).toEqual({
+        shippedAt: before?.shippedAt,
+        deliveredAt: before?.deliveredAt,
+        deliveredBy: before?.deliveredBy,
+      });
+    }
+  });
+
+  it('can also be corrected by a buyer who sent it back, when the seller contests that', async () => {
+    const back = await deals.addDisputed({ status: 'returning', answer: 'return' });
+    const { owner, buyer, saleId, disputeId } = back;
+    const contest = { answer: 'contest', note: 'Nothing came' };
+    expect(codeOf(await deals.post(owner, `/disputes/${disputeId}/answer`, contest))).toBe('200');
+    expect((await deals.look(buyer, saleId)).actions).toContain('correct_tracking');
+    expect(codeOf(await deals.post(buyer, `/sales/${saleId}/shipment`, other))).toBe('201');
+    expect((await deals.look(buyer, saleId)).returnShipment).toMatchObject({
+      trackingNumber: OTHER_NUMBER,
+    });
+    // The buyer has the first parcel, so its number is what it is.
+    expect((await deals.look(owner, saleId)).actions).not.toContain('correct_tracking');
+    expect(codeOf(await deals.post(owner, `/sales/${saleId}/shipment`, other))).toBe(
+      '409 not_your_turn',
+    );
+  });
+
   it.each([
     ['reserved', '409 not_your_turn'],
     ['delivered', '409 not_your_turn'],
@@ -98,7 +142,6 @@ describe('sending a card', () => {
     ['cancelled', '409 sale_over'],
   ] as const)('is not possible in the state %s', async (state, code) => {
     const { owner, saleId } = await deals.addDeal(state);
-    const other = { ...parcel, trackingNumber: OTHER_NUMBER };
     expect(codeOf(await deals.post(owner, `/sales/${saleId}/shipment`, other))).toBe(code);
   });
 
@@ -169,9 +212,40 @@ describe('a parcel that is there', () => {
   });
 
   it('gives no new 48 hours when the clock has assumed it before', async () => {
-    const { buyer, saleId } = await deals.addDeal('delivered', { deliveredBy: 'deadline' });
-    expect(codeOf(await deals.post(buyer, `/sales/${saleId}/received`))).toBe('200');
+    const { buyer, saleId } = await deals.addDeal('delivered', {
+      deliveredBy: 'deadline',
+      shippedAgo: 15 * 24 * 60,
+    });
+    const [assumed] = await parcelsOf(saleId);
+    const say = () => deals.post(buyer, `/sales/${saleId}/received`);
+    expect(codeOf(await say())).toBe('200');
     expect(await deals.stateOf(saleId)).toMatchObject({ sale: 'delivered/paid', hoursLeft: 1 });
+    // But their word counts from now on, so it cannot be lost any more.
+    const { deliveredAt } = assumed ?? {};
+    expect(await parcelsOf(saleId)).toMatchObject([{ deliveredBy: 'receiver', deliveredAt }]);
+    const lost = { reason: 'not_received', note: 'Nothing came' };
+    const entries = await api.db.$count(auditLog);
+    expect([
+      codeOf(await say()),
+      codeOf(await deals.post(buyer, `/sales/${saleId}/dispute`, lost)),
+      await api.db.$count(auditLog),
+    ]).toEqual(['200', '409 already_received', entries]);
+  });
+
+  it('is not there while the buyer says that it never came, also when the clock had assumed it', async () => {
+    const values = { deliveredBy: 'deadline', shippedAgo: 15 * 24 * 60 } as const;
+    const { buyer, saleId } = await deals.addDeal('delivered', values);
+    const lost = { reason: 'not_received', note: 'Nothing came' };
+    await deals.post(buyer, `/sales/${saleId}/dispute`, lost);
+    expect(codeOf(await deals.post(buyer, `/sales/${saleId}/received`))).toBe('409 dispute_open');
+    const over = await deals.addDeal('completed', values);
+    const late = await deals.post(over.buyer, `/sales/${over.saleId}/received`);
+    expect(codeOf(late)).toBe('409 sale_over');
+    const corrected = await deals.post(over.owner, `/sales/${over.saleId}/shipment`, other);
+    expect(codeOf(corrected)).toBe('409 sale_over');
+    for (const id of [saleId, over.saleId]) {
+      expect(await parcelsOf(id)).toMatchObject([{ deliveredBy: 'deadline' }]);
+    }
   });
 
   it('is never on the word of the seller', async () => {

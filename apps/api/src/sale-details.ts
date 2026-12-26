@@ -42,7 +42,7 @@ import { evidenceSchema, loadEvidence, refuseEvidence } from './evidence.ts';
 import { centsSchema, publicSellerSchema } from './fields.ts';
 import { refuseRating, saleRatingsSchema, viewRatings } from './ratings.ts';
 import {
-  isOnItsWay,
+  canCorrect,
   refuseReceipt,
   refuseShipping,
   shipmentSchema,
@@ -104,7 +104,12 @@ export const saleDetailSchema = z
     item: z.object({
       id: z.uuid(),
       title: z.string().nullable().describe('null = a slab whose card nobody has named'),
-      photo: z.string().nullable().describe('The front, small. The link works for an hour'),
+      photo: z
+        .string()
+        .nullable()
+        .describe(
+          'The front, small. The link works for an hour. null for the buyer once it is refunded or cancelled',
+        ),
     }),
     channel: z.enum(OFFER_CHANNELS),
     state: z
@@ -123,7 +128,13 @@ export const saleDetailSchema = z
         'Only for the buyer. declined: try another card. confirm: the bank wants to ask you. Both with ' +
           'POST /sales/{id}/pay',
       ),
-    dueAt: z.date().nullable().describe('When the present state ends by itself'),
+    dueAt: z
+      .date()
+      .nullable()
+      .describe(
+        'When the present state ends by itself. Show no time while a payment is processing or an admin ' +
+          'decides (dispute.status is admin): these waits have no end, and we only look again then',
+      ),
     endedBecause: z.enum(ENDED_BECAUSE).nullable(),
     priceCents: centsSchema,
     currency: z.literal('USD'),
@@ -148,7 +159,10 @@ export const saleDetailSchema = z
       ),
     shipTo: parcelAddressSchema
       .nullable()
-      .describe('For the buyer until the sale is over, and for the seller until the card is there'),
+      .describe(
+        'For the buyer until the sale is over. For the seller from the payment until the 48 hours after ' +
+          'the delivery are over, or there is a dispute',
+      ),
     returnTo: parcelAddressSchema
       .nullable()
       .describe(
@@ -165,8 +179,8 @@ export const saleDetailSchema = z
     isBankDisputeOpen: z
       .boolean()
       .describe(
-        'The buyer has asked their bank for the money, so the seller is not paid yet. The deal goes on, ' +
-          'but a card that was not sent has to stay',
+        'The buyer has asked their bank for the money. When the seller is not paid yet, that waits for the ' +
+          'bank. The rest goes on, but a card can only be sent while "ship" is in actions',
       ),
     ratings: saleRatingsSchema,
   })
@@ -226,7 +240,7 @@ function actionsOf(deal: Deal, you: DealSide): SaleAction[] {
     pay: isBuyer && sale.paymentState === 'failed',
     cancel: saleAfter(sale, isBuyer ? 'cancelled_by_buyer' : 'cancelled_by_seller') !== undefined,
     ship: refuseShipping(deal, you) === undefined,
-    correct_tracking: isOnItsWay(deal, you),
+    correct_tracking: canCorrect(deal, you),
     confirm_received: refuseReceipt(deal, you) === undefined,
     add_photo: refuseEvidence(deal) === undefined,
     report_problem: isBuyer && refuseReport(deal, 'damaged') === undefined,
@@ -234,7 +248,8 @@ function actionsOf(deal: Deal, you: DealSide): SaleAction[] {
     refund: canAnswer('refund'),
     take_back: canAnswer('return'),
     contest: canAnswer('contest'),
-    withdraw: isBuyer && dispute !== undefined && refuseWithdrawal(dispute) === undefined,
+    withdraw:
+      isBuyer && dispute !== undefined && refuseWithdrawal({ ...deal, dispute }) === undefined,
     rate: refuseRating(deal, you) === undefined,
   };
   return ACTIONS.filter((action) => can[action]);
@@ -242,7 +257,7 @@ function actionsOf(deal: Deal, you: DealSide): SaleAction[] {
 
 /**
  * Where the parcels go, for whoever has to know it now. Nobody reads an address once the sale is over, and the
- * seller only until the card is there.
+ * seller only until there is a dispute.
  */
 async function loadAddresses(db: Reader, { sale, dispute }: Deal, you: DealSide) {
   const isBuyer = you === 'buyer';
@@ -313,9 +328,11 @@ export async function loadSaleDetails(
   // The item can become another card after a deal that came to nothing. The offer keeps what it was.
   const title =
     row.offerTitle ?? (await describeItems(db, [sale.itemId])).get(sale.itemId)?.title ?? null;
-  const photos = await loadThumbnails(views, [sale.itemId]);
-  const deal = await readDeal(db, sale);
   const isSeller = you === 'seller';
+  // Then the item can be private again, with a new photo that the buyer has never seen.
+  const isHidden = !isSeller && (sale.state === 'refunded' || sale.state === 'cancelled');
+  const photos = await loadThumbnails(views, isHidden ? [] : [sale.itemId]);
+  const deal = await readDeal(db, sale);
   return {
     id: sale.id,
     you,

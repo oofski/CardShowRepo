@@ -233,12 +233,14 @@ async function askForReturn(
   await moveDispute(tx, deal, actorId, asked, windows.returnMinutes);
 }
 
-export function refuseWithdrawal(dispute: Dispute): HttpError | undefined {
-  if (dispute.reason === 'check') return conflict('not_yours', 'We are checking this sale');
-  if (dispute.status === 'closed') return disputeClosed();
-  return disputeAfter(dispute.status, 'withdrawn') === undefined
-    ? conflict('return_sent', 'The card is on its way back')
-    : undefined;
+/** Not once the card has gone back, whoever the dispute waits for: the seller would have it and the money. */
+export function refuseWithdrawal(deal: DisputedDeal): HttpError | undefined {
+  const { reason, status } = deal.dispute;
+  if (reason === 'check') return conflict('not_yours', 'We are checking this sale');
+  if (status === 'closed') return disputeClosed();
+  return parcelOf(deal, 'to_seller') === undefined
+    ? undefined
+    : conflict('return_sent', 'You have sent the card back');
 }
 
 /** All is well after all. The seller gets the money. */
@@ -250,7 +252,7 @@ export async function withdrawDispute(
 ): Promise<void> {
   if (you !== 'buyer') throw notYourTurn();
   if (deal.dispute.decision === 'withdrawn') return;
-  const refusal = refuseWithdrawal(deal.dispute);
+  const refusal = refuseWithdrawal(deal);
   if (refusal !== undefined) throw refusal;
   await closeDispute(tx, jobs, deal, actorId, 'withdrawn');
 }

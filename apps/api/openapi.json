@@ -821,6 +821,18 @@
                 },
                 "signatureRequired": {
                   "type": "boolean"
+                },
+                "replacedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "When the sender corrected this number. null: it is the present one"
                 }
               },
               "required": [
@@ -831,7 +843,8 @@
                 "shippedAt",
                 "deliveredAt",
                 "deliveredBy",
-                "signatureRequired"
+                "signatureRequired",
+                "replacedAt"
               ],
               "additionalProperties": false
             }
@@ -3640,7 +3653,7 @@
                 ]
               },
               "photo": {
-                "description": "The front, small. The link works for an hour",
+                "description": "The front, small. The link works for an hour. null for the buyer once it is refunded or cancelled",
                 "type": [
                   "string",
                   "null"
@@ -3716,7 +3729,7 @@
                 "type": "null"
               }
             ],
-            "description": "When the present state ends by itself"
+            "description": "When the present state ends by itself. Show no time while a payment is processing or an admin decides (dispute.status is admin): these waits have no end, and we only look again then"
           },
           "endedBecause": {
             "anyOf": [
@@ -3899,7 +3912,7 @@
                 "type": "null"
               }
             ],
-            "description": "For the buyer until the sale is over, and for the seller until the card is there"
+            "description": "For the buyer until the sale is over. For the seller from the payment until the 48 hours after the delivery are over, or there is a dispute"
           },
           "returnTo": {
             "anyOf": [
@@ -3952,7 +3965,7 @@
           },
           "isBankDisputeOpen": {
             "type": "boolean",
-            "description": "The buyer has asked their bank for the money, so the seller is not paid yet. The deal goes on, but a card that was not sent has to stay"
+            "description": "The buyer has asked their bank for the money. When the seller is not paid yet, that waits for the bank. The rest goes on, but a card can only be sent while \"ship\" is in actions"
           },
           "ratings": {
             "type": "object",
@@ -12835,7 +12848,7 @@
         "tags": [
           "Sales"
         ],
-        "description": "The seller sends what was paid, and the buyer sends a card back that has to go back. Another number while the parcel is on its way corrects the first one. The same number again changes nothing and answers 200. A 409 is one of signature_required (ask the person to order a signature, and send it again with signatureOrdered), payment_disputed (the bank of the buyer wants the money back: tell the seller not to send the card), not_your_turn (load the sale again) and sale_over (nothing has to be sent any more).",
+        "description": "The seller sends what was paid, and the buyer sends a card back that has to go back. Another number corrects the first one, until the receiver has said that the parcel is there. That is also possible in a dispute, and an admin sees both numbers. The same number again changes nothing and answers 200. A 409 is one of signature_required (ask the person to order a signature, and send it again with signatureOrdered), payment_disputed (the bank of the buyer wants the money back: tell the seller not to send the card), not_your_turn (load the sale again) and sale_over (nothing has to be sent any more).",
         "requestBody": {
           "required": true,
           "content": {
@@ -12987,7 +13000,7 @@
         "tags": [
           "Sales"
         ],
-        "description": "The buyer has the card: their 48 hours to report a problem begin. Or the seller has the card back: the buyer gets all their money. Ask the person before you send it. A 409 is one of not_shipped (nothing is on its way), dispute_open (the buyer has said that it never came: offer to withdraw that, or to report another problem) and sale_over (load the sale again).",
+        "description": "The buyer has the card: their 48 hours to report a problem begin. When we had assumed it before, they go on, and not_received is not possible any more. Or the seller has the card back: the buyer gets all their money. Ask the person before you send it. A 409 is one of not_shipped (nothing is on its way), dispute_open (the buyer has said that it never came: offer to withdraw that, or to report another problem) and sale_over (load the sale again).",
         "parameters": [
           {
             "schema": {
@@ -13694,7 +13707,7 @@
         "tags": [
           "Disputes"
         ],
-        "description": "Only the buyer. All is well, and the seller gets the money. This is final, so ask the person first. The same again changes nothing. A 409 is one of not_yours (we are checking this sale ourselves), return_sent (the card is on its way back), dispute_closed (load the sale again) and not_your_turn (you are the seller).",
+        "description": "Only the buyer. All is well, and the seller gets the money. This is final, so ask the person first. The same again changes nothing. A 409 is one of not_yours (we are checking this sale ourselves), return_sent (the card has gone back, so only the seller or an admin can end it), dispute_closed (load the sale again) and not_your_turn (you are the seller).",
         "parameters": [
           {
             "schema": {
@@ -16767,7 +16780,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "With the notes and photos of both sides and the tracking numbers. It is written down who looked. A 409 is own_deal: you bought or sold this card, so another admin has to look at it.",
+        "description": "With the notes and photos of both sides and the tracking numbers. It is written down who looked. A 409 is own_deal: you bought or sold this card, or work for the seller, so another admin has to look at it.",
         "parameters": [
           {
             "schema": {

@@ -7,7 +7,7 @@ import {
   withTransaction,
 } from '@app/db';
 import type { Chargeback } from '@app/providers';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import type { PaymentDependencies } from './dependencies.ts';
 
@@ -61,14 +61,25 @@ export async function copyChargeback(
       await jobs.send(tx, 'payments.step', { saleId }); // a payout or a refund can have waited for it
     }
 
-    // Each hour an open case is read again, so an alarm for the same thing comes once.
-    const isNew = known?.status !== status || known.amountCents !== amountCents;
-    const isRefunded = sale.paymentState === 'refunded' && status !== 'won';
+    // Each hour an open case is read again, so an alarm for the same thing comes once. A question of the bank
+    // that has become a real case is something new.
+    const isNew =
+      known?.status !== status ||
+      known.amountCents !== amountCents ||
+      known.isRefundable !== isRefundable;
+    // Also a refund that is on its way: we cannot stop it any more.
+    const isSent = and(
+      eq(moneyMoves.saleId, saleId),
+      eq(moneyMoves.kind, 'refund'),
+      inArray(moneyMoves.status, ['sending', 'done']),
+    );
+    const isRefunded =
+      sale.paymentState === 'refunded' || (await tx.$count(moneyMoves, isSent)) > 0;
     return [
       // This one comes until it is over: only a person knows what the word means, and the payout waits.
       !seen.isKnown && 'unknown_status',
       isNew && amountCents !== sale.chargedCents && 'other_amount',
-      isNew && isRefunded && 'refunded_already',
+      isNew && isRefunded && status !== 'won' && 'refunded_already',
     ].filter((problem) => problem !== false);
   });
   for (const problem of problems) reportError(new BankCaseAlarm(problem, ref), {});

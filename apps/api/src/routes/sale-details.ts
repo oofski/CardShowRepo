@@ -54,7 +54,8 @@ export const saleDetailRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
         summary: 'Say that a card is on its way',
         description:
           'The seller sends what was paid, and the buyer sends a card back that has to go back. Another ' +
-          'number while the parcel is on its way corrects the first one. The same number again changes ' +
+          'number corrects the first one, until the receiver has said that the parcel is there. That is ' +
+          'also possible in a dispute, and an admin sees both numbers. The same number again changes ' +
           'nothing and answers 200. A 409 is one of signature_required (ask the person to order a ' +
           'signature, and send it again with signatureOrdered), payment_disputed (the bank of the buyer ' +
           'wants the money back: tell the seller not to send the card), not_your_turn (load the sale ' +
@@ -98,8 +99,9 @@ export const saleDetailRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
       schema: {
         summary: 'Say that the card is there',
         description:
-          'The buyer has the card: their 48 hours to report a problem begin. Or the seller has the card ' +
-          'back: the buyer gets all their money. Ask the person before you send it. A 409 is one of ' +
+          'The buyer has the card: their 48 hours to report a problem begin. When we had assumed it before, ' +
+          'they go on, and not_received is not possible any more. Or the seller has the card back: the ' +
+          'buyer gets all their money. Ask the person before you send it. A 409 is one of ' +
           'not_shipped (nothing is on its way), dispute_open (the buyer has said that it never came: ' +
           'offer to withdraw that, or to report another problem) and sale_over (load the sale again).',
         tags,

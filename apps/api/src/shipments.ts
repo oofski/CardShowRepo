@@ -58,9 +58,14 @@ export const shipmentSchema = z
 /** The seller sends a card to the buyer, and the buyer sends it back. */
 const directionFrom = (you: DealSide): Direction => (you === 'seller' ? 'to_buyer' : 'to_seller');
 
-/** A number can be corrected as long as nobody has said that the parcel is there. */
-export const isOnItsWay = ({ sale, dispute }: Deal, you: DealSide): boolean =>
-  you === 'seller' ? sale.state === 'shipped' : dispute?.status === 'returning';
+/**
+ * A number can be corrected until the receiver says that the parcel is there. Also in a dispute: that it never
+ * came is often when someone notices the mistake.
+ */
+export function canCorrect(deal: Deal, you: DealSide): boolean {
+  const parcel = parcelOf(deal, directionFrom(you));
+  return isRunning(deal.sale.state) && parcel !== undefined && parcel.deliveredBy !== 'receiver';
+}
 
 export function refuseShipping(
   { sale, dispute, openCases }: Deal,
@@ -96,13 +101,14 @@ export async function addShipment(
   if (known?.carrier === carrier && known.trackingNumber === trackingNumber) return false;
   const parcel = { saleId: deal.sale.id, direction, carrier, trackingNumber };
 
-  if (known !== undefined && isOnItsWay(deal, you)) {
+  if (known !== undefined && canCorrect(deal, you)) {
     await tx
       .update(shipments)
       .set({ replacedAt: sql`now()` })
       .where(eq(shipments.id, known.id));
-    const { shippedAt, signatureRequired } = known;
-    await tx.insert(shipments).values({ ...parcel, shippedAt, signatureRequired });
+    const { shippedAt, signatureRequired, deliveredAt, deliveredBy } = known;
+    const same = { shippedAt, signatureRequired, deliveredAt, deliveredBy };
+    await tx.insert(shipments).values({ ...parcel, ...same });
     await writeAudit(tx, {
       actorId,
       action: 'sale.tracking_corrected',
@@ -150,8 +156,18 @@ export async function confirmReceipt(
   { id: actorId, you }: Actor,
 ): Promise<void> {
   const direction = directionFrom(you === 'buyer' ? 'seller' : 'buyer');
-  const isThere = (parcelOf(deal, direction)?.deliveredAt ?? null) !== null;
-  if (isThere) return; // they said so before, or the clock did
+  const deliveredBy = parcelOf(deal, direction)?.deliveredBy;
+  if (deliveredBy === 'receiver') return; // the same again
+  if (deliveredBy === 'deadline' && deal.sale.state === 'delivered') {
+    // Their 48 hours go on. From now on it cannot be one that never came.
+    await markReceived(tx, deal.sale.id, direction);
+    return writeAudit(tx, {
+      actorId,
+      action: 'sale.received',
+      entity: 'sale',
+      entityId: deal.sale.id,
+    });
+  }
   const refusal = refuseReceipt(deal, you);
   if (refusal !== undefined) throw refusal;
   await markReceived(tx, deal.sale.id, direction);

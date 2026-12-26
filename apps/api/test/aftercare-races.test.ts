@@ -83,6 +83,9 @@ async function findWrong(): Promise<unknown[]> {
           where m.sale_id = s.id and m.kind = 'transfer' and m.status <> 'cancelled'))
       or (s.state = 'shipped') and exists (select from app.shipments p
           where p.sale_id = s.id and p.direction = 'to_buyer' and p.delivered_at is not null)
+      -- the seller has the card or the money
+      or exists (select from app.disputes d join app.shipments p on p.sale_id = d.sale_id
+          where d.sale_id = s.id and d.decision = 'withdrawn' and p.direction = 'to_seller')
       or (s.state = 'delivered') and exists (select from app.shipments p
           where p.sale_id = s.id and p.direction = 'to_buyer' and p.delivered_at is null and p.replaced_at is null)`);
   return [...wrong, ...api.reportError.mock.calls]; // a deadlock, or a 500
@@ -217,8 +220,7 @@ it('a card cannot be there and lost at the same time', async () => {
 it('the bank takes the money while an admin decides, and nobody else gets it too', async () => {
   const { provider, testCards } = api.payments;
   const { customerRef } = await provider.createCustomer({ userId: 'someone' });
-  const seen = new Set<string>();
-  const ends = await play(1, async () => {
+  const ends = await play(2, async () => {
     const { saleId, disputeId } = await deals.addDisputed({ status: 'admin' });
     const { paymentRef } = await provider.createPayment({
       key: `${saleId}:create`,
@@ -245,17 +247,15 @@ it('the bank takes the money while an admin decides, and nobody else gets it too
           decision,
           note: 'x',
         }),
-      copy,
+      later(copy),
       copy,
     );
-    seen.add(answer);
     const state = await deals.stateOf(saleId);
     expect(state).toMatchObject({ sale: 'refunded/refunded', item: 'refunded' });
     expect(state.dispute?.[0]).toBe('closed');
-    return state.sale;
+    return answer;
   });
-  expect(ends).toEqual(['refunded/refunded']);
-  expect([...seen].toSorted()).toEqual(['200', '409 already_decided']);
+  expect(ends).toEqual(['200', '409 already_decided']);
 });
 
 it('the seller refunds, the buyer withdraws and the time ends: one of them counts', async () => {
@@ -278,11 +278,12 @@ it('the seller refunds, the buyer withdraws and the time ends: one of them count
 it('a card that is back, contested or given up by the clock ends in one way', async () => {
   const ends = await play(2, async () => {
     const deal = await deals.addDisputed({ status: 'returning', answer: 'return' }, { dueIn: -1 });
-    const { owner, staff, saleId, disputeId } = deal;
+    const { buyer, owner, staff, saleId, disputeId } = deal;
     await race(
       () => deals.post(owner, `/sales/${saleId}/received`),
       () =>
         deals.post(staff, `/disputes/${disputeId}/answer`, { answer: 'contest', note: 'Empty' }),
+      () => deals.post(buyer, `/disputes/${disputeId}/withdraw`),
       clock,
     );
     return stateOf(saleId);

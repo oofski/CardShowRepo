@@ -103,6 +103,13 @@ export function dealTools(api: TestApi) {
     sale: Parameters<typeof addDeal>[1] = {},
   ): Promise<Deal & { disputeId: string }> {
     const deal = await addDeal('disputed', sale);
+    if (values.reason !== 'not_received') {
+      // Whoever says what is wrong with a card has it.
+      await db
+        .update(shipments)
+        .set({ deliveredAt: new Date(), deliveredBy: sale.deliveredBy ?? 'receiver' })
+        .where(eq(shipments.saleId, deal.saleId));
+    }
     const disputeId = randomUUID();
     const isReturn = values.status === 'return' || values.status === 'returning';
     await db.insert(disputes).values({

@@ -297,6 +297,34 @@ describe('a case at the bank', () => {
     expect(alarms()).toEqual(['refunded_already', 'refunded_already']); // we have paid twice
   });
 
+  it('that meets our refund on its way calls a person, once', async () => {
+    const { saleId, paymentRef } = await addSale('refunded', 'refund_pending');
+    await db
+      .insert(moneyMoves)
+      .values({ saleId, kind: 'refund', amountCents: PRICE, status: 'sending' });
+    const ref = fake.openChargeback(paymentRef);
+    await copy(ref);
+    expect(alarms()).toEqual(['refunded_already']);
+    await db.update(sales).set({ paymentState: 'refunded' }).where(eq(sales.id, saleId));
+    await copy(ref);
+    fake.changeChargeback(ref, { status: 'won' }); // the proof was good enough
+    await copy(ref);
+    expect(alarms()).toEqual(['refunded_already']);
+  });
+
+  it('that only was a question when we refunded it calls a person once it is a real one', async () => {
+    const { saleId, paymentRef } = await addSale('refunded', 'refund_pending');
+    const ref = fake.openChargeback(paymentRef, { isRefundable: true });
+    await copy(ref);
+    await db.update(sales).set({ paymentState: 'refunded' }).where(eq(sales.id, saleId));
+    await copy(ref);
+    expect(alarms()).toEqual([]);
+    fake.changeChargeback(ref, { isRefundable: false });
+    await copy(ref);
+    await copy(ref);
+    expect([(await caseOf(ref))?.isRefundable, alarms()]).toEqual([false, ['refunded_already']]);
+  });
+
   it('about a plan only calls a person', async () => {
     const paid = fake.addSubscription({ customerRef, plan: 'seller', priceCents: 3_000 });
     expect(paid).toBeDefined();

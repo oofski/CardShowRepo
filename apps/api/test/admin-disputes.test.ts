@@ -114,6 +114,17 @@ describe('the disputes that wait for an admin', () => {
   });
 });
 
+it('shows an admin a number that was corrected, and when', async () => {
+  const deal = await deals.addDisputed({ reason: 'not_received', status: 'admin' });
+  const corrected = { carrier: 'ups', trackingNumber: '1Z410E7W0392751591' };
+  await deals.post(deal.owner, `/sales/${deal.saleId}/shipment`, corrected);
+  const { shipments } = (await get(admin, `/${deal.disputeId}`)).json<{ shipments: object[] }>();
+  expect(shipments).toMatchObject([
+    { trackingNumber: NUMBER, replacedAt: expect.any(String) as string },
+    { ...corrected, replacedAt: null },
+  ]);
+});
+
 describe('a decision', () => {
   it.each([
     [
@@ -235,6 +246,14 @@ describe('a decision', () => {
     // Staff of a suspended seller have no rights there any more, but they are still not neutral.
     await deals.suspend(deal.owner);
     await refused(deal.staff);
+    expect((await deals.stateOf(deal.saleId)).sale).toBe('disputed/paid');
+  });
+
+  it('is never made by the one who sold the card, also not after they left the seller', async () => {
+    const seller = await api.addPerson({}, { isAdmin: true });
+    const deal = await deals.addDisputed({ status: 'admin' }, { soldBy: seller.id });
+    expect(codeOf(await get(seller, `/${deal.disputeId}`))).toBe('409 own_deal');
+    expect(codeOf(await decide(deal.disputeId, 'complete', seller))).toBe('409 own_deal');
     expect((await deals.stateOf(deal.saleId)).sale).toBe('disputed/paid');
   });
 });

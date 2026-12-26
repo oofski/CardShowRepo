@@ -160,7 +160,7 @@ export async function changeDispute(
   });
 }
 
-/** Whoever gets a parcel has it. Nothing changes when it counts as delivered already. */
+/** Whoever gets a parcel has it. When the clock had assumed that before, the time stays. */
 export async function markReceived(
   tx: Transaction,
   saleId: string,
@@ -168,13 +168,12 @@ export async function markReceived(
 ): Promise<void> {
   await tx
     .update(shipments)
-    .set({ deliveredAt: sql`now()`, deliveredBy: 'receiver' })
+    .set({ deliveredAt: sql`coalesce(${shipments.deliveredAt}, now())`, deliveredBy: 'receiver' })
     .where(
       and(
         eq(shipments.saleId, saleId),
         eq(shipments.direction, direction),
         isNull(shipments.replacedAt),
-        isNull(shipments.deliveredAt),
       ),
     );
 }

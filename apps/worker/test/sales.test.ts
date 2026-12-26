@@ -278,20 +278,22 @@ describe('the clock', () => {
     expect((await now(saleId)).state).toBe('delivered/paid');
   });
 
-  it('moves each sale once when two workers run at the same moment', async () => {
-    const all = await Promise.all(
-      Array.from({ length: 12 }, () => addSale(inventory, { state: 'delivered', dueIn: -1 })),
-    );
-    await Promise.all([advance(), advance(), advance()]);
-    await advance(); // what all of them skipped
-    for (const { saleId } of all) {
-      expect(await now(saleId)).toMatchObject({
-        state: 'completed/payout_pending',
-        money: ['charge', 'transfer'],
-      });
-      expect(await stepsOf(saleId)).toBe(1);
-    }
-  });
+  it.each(['on its way for too long', 'looked at for 48 hours'] as const)(
+    'moves each sale one step when several workers run at the same moment: %s',
+    async (name) => {
+      const { from, to } = ENDS[name];
+      const all = await Promise.all(
+        Array.from({ length: 12 }, () => addSale(inventory, { ...from, dueIn: -1 })),
+      );
+      await Promise.all([advance(), advance(), advance()]);
+      await advance(); // what all of them skipped
+      for (const { saleId } of all) {
+        expect(await now(saleId)).toEqual(to);
+        expect(await stepsOf(saleId)).toBe(to.minutesLeft === null ? 1 : 0);
+      }
+      expect(reportError).not.toHaveBeenCalled(); // a second step can also just fail
+    },
+  );
 
   it('writes down what it did, as nobody', async () => {
     const { saleId } = await addSale(inventory, {

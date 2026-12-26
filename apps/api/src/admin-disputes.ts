@@ -11,7 +11,7 @@ import {
   type Transaction,
   writeAudit,
 } from '@app/db';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { conflict } from './aftercare.ts';
 import { buyers, owners } from './contacts.ts';
@@ -74,8 +74,8 @@ export async function listWaiting(
 }
 
 /**
- * The sale of a dispute. An admin who bought the card, or works for the seller, must neither look nor decide.
- * It asks the table: for the staff of a suspended seller the loaded account has no membership.
+ * The sale of a dispute. An admin who bought or sold the card, or works for the seller, must neither look nor
+ * decide. It asks the table: for the staff of a suspended seller the loaded account has no membership.
  */
 export async function findForeignDispute(
   db: Reader,
@@ -83,7 +83,12 @@ export async function findForeignDispute(
   disputeId: string,
 ): Promise<string> {
   const [found] = await db
-    .select({ saleId: sales.id, buyerId: sales.buyerId, memberId: sellerMembers.userId })
+    .select({
+      saleId: sales.id,
+      buyerId: sales.buyerId,
+      soldBy: sales.soldBy,
+      memberId: sellerMembers.userId,
+    })
     .from(disputes)
     .innerJoin(sales, eq(sales.id, disputes.saleId))
     .leftJoin(
@@ -92,7 +97,8 @@ export async function findForeignDispute(
     )
     .where(eq(disputes.id, disputeId));
   if (found === undefined) throw noSuchDispute();
-  if (found.buyerId === adminId || found.memberId !== null) {
+  // Whoever sold it can have left the seller since.
+  if ([found.buyerId, found.soldBy, found.memberId].includes(adminId)) {
     throw conflict('own_deal', 'You are a part of this deal. Another admin has to look at it');
   }
   return found.saleId;
@@ -128,11 +134,12 @@ export async function loadCase({ db, storage, onUnavailable }: ViewDependencies,
     .where(eq(sales.id, saleId));
   if (row === undefined) throw noSuchDispute();
   const { dispute, sale, buyer, seller, sentTo } = row;
+  // With the numbers that were corrected: someone can have done that only after the other side complained.
   const parcels = await db
     .select()
     .from(shipments)
-    .where(and(eq(shipments.saleId, saleId), isNull(shipments.replacedAt)))
-    .orderBy(asc(shipments.shippedAt));
+    .where(eq(shipments.saleId, saleId))
+    .orderBy(asc(shipments.shippedAt), asc(shipments.createdAt));
   const isOfSale = eq(disputeEvidence.saleId, saleId);
   return {
     ...viewDispute(dispute),
@@ -153,6 +160,7 @@ export async function loadCase({ db, storage, onUnavailable }: ViewDependencies,
     shipments: parcels.map((parcel) => ({
       ...describeShipment(parcel),
       direction: parcel.direction,
+      replacedAt: parcel.replacedAt,
     })),
     photos: await loadEvidence(db, storage, isOfSale, onUnavailable),
     bankCases: await db

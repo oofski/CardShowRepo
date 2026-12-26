@@ -70,6 +70,10 @@ const caseSchema = disputeSchema
         deliveredAt: z.date().nullable(),
         deliveredBy: z.enum(['receiver', 'deadline']).nullable(),
         signatureRequired: z.boolean(),
+        replacedAt: z
+          .date()
+          .nullable()
+          .describe('When the sender corrected this number. null: it is the present one'),
       }),
     ),
     photos: z.array(evidenceSchema),
@@ -133,7 +137,8 @@ export const adminDisputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
         summary: 'Look at a dispute',
         description:
           'With the notes and photos of both sides and the tracking numbers. It is written down who ' +
-          'looked. A 409 is own_deal: you bought or sold this card, so another admin has to look at it.',
+          'looked. A 409 is own_deal: you bought or sold this card, or work for the seller, so another ' +
+          'admin has to look at it.',
         tags,
         params,
         response: { 200: caseSchema, 404: errorBodySchema, 409: errorBodySchema },

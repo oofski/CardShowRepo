@@ -108,7 +108,7 @@ A buyer reports a card, and the seller has 3 days to answer. When the two do not
 | `return` | The buyer has 7 days to send the card back, and then gets everything back. Without a parcel the seller is paid. Only once for each sale |
 | `complete` | The seller is paid. Final |
 
-- **"It never came":** open `trackingUrl`, the public page of the carrier. Compare the town and the day with `sentTo`. Delivered there speaks for the seller, no scan at all for the buyer.
+- **"It never came":** open `trackingUrl`, the public page of the carrier. Compare the town and the day with `sentTo`. Delivered there speaks for the seller, no scan at all for the buyer. The seller can have mistyped the number, and can still correct it in the app: give them a day to look. `shipments` keeps each number, and `replacedAt` says when it was corrected. A new number that only came after the dispute was opened needs a closer look.
 - **What came back is wrong** (`answer` is `contest` after a return): `refund` or `complete`. A second return is not possible.
 - **The reason is `check`:** the 48 hours are over and one of the two is suspended, see `status` of `buyer` and `seller`. Nobody has complained, but the suspended one cannot speak. Decide who should have the money. Both sides only read that we look at it, so do not write more in the note.
 - **`address_required`:** the seller has no address for a return. Ask them to add one, or choose another decision.
@@ -127,7 +127,7 @@ A buyer reports a card, and the seller has 3 days to answer. When the two do not
 
 ## Cases at the bank
 
-A buyer can ask their bank for the money, up to about 120 days after they paid. Stripe calls it a dispute. It is not one of ours, and the bank decides, not we. The deal goes on meanwhile, but the seller is not paid, and a card that was not sent yet must stay.
+A buyer can ask their bank for the money, up to about 120 days after they paid. Stripe calls it a dispute. It is not one of ours, and the bank decides, not we. The deal goes on meanwhile, but the seller is not paid. A card that was not sent yet must stay, unless the bank only asks (`is_refundable`).
 
 - **What is open,** with the date until which a person has to answer in the Stripe Dashboard. Without an answer it is lost:
 
@@ -148,7 +148,7 @@ The error reports with the type `BankCaseAlarm` need a person. Their code says w
 | --- | --- |
 | `unknown_status` | Stripe uses a word that the app does not know, such as `prevented`. The seller is not paid until the case is over. Look at it in the Dashboard. When the buyer has the money back, the app finds out by itself and ends the sale. Otherwise ask Stripe. It comes again each hour |
 | `other_amount` | The bank asks for another amount than the buyer paid. When it is lost the whole sale counts as refunded, so settle the rest with both by hand |
-| `refunded_already` | We had given the money back before. Send the proof of the refund, or the buyer gets it twice |
+| `refunded_already` | We have given the money back too, or are just doing it. Send the proof of the refund, or the buyer gets it twice |
 | `case_of_no_sale` | It is about a plan, or a payment that was made by hand |
 
 ## Photos

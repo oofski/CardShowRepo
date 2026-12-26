@@ -29,6 +29,10 @@ const withdraw = ({ buyer, disputeId }: Deal & { disputeId: string }) =>
   deals.post(buyer, `/disputes/${disputeId}/withdraw`);
 const parcelOf = async ({ saleId }: Deal) =>
   (await api.db.select().from(shipments).where(eq(shipments.saleId, saleId)))[0];
+const wentBack = () => deals.addDisputed({ status: 'returning', answer: 'return' });
+/** As the clock does when one side is suspended. */
+const askAdmin = ({ disputeId }: { disputeId: string }) =>
+  api.db.update(disputes).set({ status: 'admin' }).where(eq(disputes.id, disputeId));
 /** All that a request can change. */
 const everything = async () => [
   await api.db.select().from(disputes).orderBy(disputes.id),
@@ -103,10 +107,16 @@ describe('reporting a problem', () => {
   });
 
   it('says that the card is there, when nobody had said so before', async () => {
-    const deal = await deals.addDeal('shipped');
-    await deals.addPhotoOf(deal, deal.buyer);
-    expect(codeOf(await report(deal, { reason: 'wrong_item', note: 'Another card' }))).toBe('201');
-    expect(await parcelOf(deal)).toMatchObject({ deliveredBy: 'receiver' });
+    const [sent, assumed] = [
+      await deals.addDeal('shipped'),
+      await deals.addDeal('delivered', { deliveredBy: 'deadline' }),
+    ];
+    for (const deal of [sent, assumed]) {
+      await deals.addPhotoOf(deal, deal.buyer);
+      const wrong = { reason: 'wrong_item', note: 'Another card' };
+      expect(codeOf(await report(deal, wrong))).toBe('201');
+      expect(await parcelOf(deal)).toMatchObject({ deliveredBy: 'receiver' });
+    }
   });
 
   it.each([
@@ -351,6 +361,23 @@ describe('a dispute that the buyer takes back', () => {
       expect(codeOf(await withdraw(await deals.addDisputed(values)))).toBe(code);
     }
   });
+
+  it('stays refused when an admin has to decide about a card that went back', async () => {
+    // Otherwise the seller would have the card and the money.
+    const contested = await wentBack();
+    const said = { answer: 'contest', note: 'Another card came back' };
+    expect(codeOf(await answer(contested, said))).toBe('200');
+    const lockedOut = await wentBack();
+    await askAdmin(lockedOut);
+    for (const deal of [contested, lockedOut]) {
+      expect((await deals.look(deal.buyer, deal.saleId)).actions).not.toContain('withdraw');
+      expect(codeOf(await withdraw(deal))).toBe('409 return_sent');
+      expect(await deals.stateOf(deal.saleId)).toMatchObject({
+        sale: 'disputed/paid',
+        money: ['charge'],
+      });
+    }
+  });
 });
 
 it('a check tells both sides nothing but that we look at it', async () => {
@@ -406,6 +433,14 @@ it('names an action exactly when its route takes it', async () => {
     ),
     ['late', () => deals.addDisputed({ status: 'admin', answer: 'none' })],
     ['lost', () => deals.addDisputed({ reason: 'not_received' })],
+    [
+      'went back',
+      async () => {
+        const deal = await wentBack();
+        await askAdmin(deal);
+        return deal;
+      },
+    ],
     ['check', () => deals.addDisputed({ reason: 'check', note: null, status: 'admin' })],
   ];
   const wrong: string[] = [];
@@ -423,11 +458,13 @@ it('names an action exactly when its route takes it', async () => {
           actions.includes(action) || (action === 'ship' && actions.includes('correct_tracking'));
         const id = kind === 'sale' ? deal.saleId : deal.disputeId;
         const response = await deals.post(deal[side], `/${kind}s/${id}/${path}`, body);
-        // The same again is taken too, although there is nothing left to do.
+        // The same again is taken too, although there is nothing left to do. So is the word of a buyer after
+        // the clock has assumed that the card is there, but nobody has to ask them for it.
         const isAgain =
           response.statusCode === 200 &&
-          ((action === 'confirm_received' && side === 'buyer' && deal.disputeId === undefined) ||
-            (action === 'report_not_received' && name === 'lost'));
+          ((action === 'confirm_received' && side === 'buyer' && name !== 'lost') ||
+            (action === 'report_not_received' && name === 'lost') ||
+            (action === 'take_back' && name === 'went back'));
         if (response.statusCode < 400) taken += 1;
         if (response.statusCode < 400 !== isNamed && !isAgain) {
           wrong.push(`${name}, ${side}, ${action}: ${isNamed} but ${codeOf(response)}`);

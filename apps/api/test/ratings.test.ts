@@ -1,6 +1,6 @@
 import { businessConfig } from '@app/config';
 import { auditLog, ratings, sales, users } from '@app/db';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { loadRatings } from '../src/ratings.ts';
@@ -58,6 +58,17 @@ describe('rating a sale', () => {
     });
     expect((await deals.look(buyer, saleId)).ratings).toMatchObject({ theirs: { stars: 4 } });
     expect(await publicOf(owner)).toMatchObject({ average: 2, count: 1 });
+  });
+
+  it('hides one that an admin took down, also from the person it is about', async () => {
+    const { buyer, owner, saleId } = await deals.addDeal('completed');
+    await rate(buyer, saleId, { stars: 1, comment: 'an insult' });
+    await rate(owner, saleId, { stars: 4 });
+    const ofBuyer = and(eq(ratings.saleId, saleId), eq(ratings.side, 'buyer'));
+    await api.db.update(ratings).set({ removedAt: new Date() }).where(ofBuyer);
+    const seen = (await deals.look(owner, saleId)).ratings;
+    expect(seen).toMatchObject({ yours: { stars: 4 }, theirs: null });
+    expect((await deals.look(buyer, saleId)).ratings).toMatchObject({ theirs: { stars: 4 } });
   });
 
   it('shows one after 14 days, when the other side says nothing', async () => {
@@ -214,7 +225,7 @@ describe('what everyone reads about a seller', () => {
     await rate(other.owner, other.saleId, { stars: 1, comment: 'Never again' });
     await rate(owner, other.saleId, { stars: 5 });
     expect(await seller()).toEqual({ handle, displayName, rating: null });
-    expect(await publicOf(owner)).toMatchObject({ average: null, count: 0 });
+    expect(await publicOf(owner)).toMatchObject({ average: null, count: 0, ratings: [] });
 
     await addVisible(owner, sellerId, 4, new Date());
     await addVisible(owner, sellerId, 3, new Date());
