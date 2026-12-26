@@ -117,6 +117,9 @@ export const reports = appSchema.table(
       .on(table.subject, table.subjectId, table.reason)
       .where(sql`${table.reporterId} is null`),
     index('reports_subject_index').on(table.subject, table.subjectId, table.createdAt),
+    index('reports_notice_index')
+      .on(table.noticeId)
+      .where(sql`${table.noticeId} is not null`),
     index('reports_reporter_index').on(table.reporterId),
     index('reports_reported_index').on(table.reportedUserId),
   ],

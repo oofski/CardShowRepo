@@ -1,3 +1,6 @@
+import { X509Certificate } from 'node:crypto';
+import { BlockList, isIP } from 'node:net';
+
 import { z } from 'zod';
 
 /**
@@ -9,8 +12,20 @@ const envSchema = z.object({
   APP_ENV: z.enum(['local', 'test', 'staging', 'production']),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent']).default('info'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  /** PEM text of the certificate authority that signed the database's certificate. */
-  DATABASE_CA_CERT: z.string().startsWith('-----BEGIN CERTIFICATE-----').optional(),
+  /**
+   * A secret that only `npm run db:migrate` reads: the address with the owner of the tables. The API and the
+   * worker never get it. They sign in as somebody who cannot change tables or erase the history.
+   */
+  MIGRATE_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
+  /**
+   * PEM text of the certificate authority that signed the database's certificate. In one line with \n between the
+   * lines too, because many hosts only take one line.
+   */
+  DATABASE_CA_CERT: z
+    .string()
+    .transform((text) => text.replaceAll('\\n', '\n'))
+    .refine(isCertificate, 'not a certificate')
+    .optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   /**
    * Supabase Auth, exactly as in the "iss" claim of its tokens: https://<project>.supabase.co/auth/v1
@@ -33,6 +48,12 @@ const envSchema = z.object({
   /** A secret: it opens every file and every table. sb_secret_... */
   SUPABASE_SECRET_KEY: z.string().optional(),
   /**
+   * on: people can pay, buy plans and get their money. off: nothing of that begins, and offers at the table, holds,
+   * booth sales, messages and search go on. With a key, what has begun runs to its end.
+   * Production has to say "off", and has no key, until a person allows real payments (Q12).
+   */
+  PAYMENTS: z.enum(['on', 'off']).optional(),
+  /**
    * A secret: sk_test_... or rk_test_... A live key is refused everywhere, until a person allows real
    * payments (AGENTS.md section 2). Without one a developer's machine runs, but nobody can pay.
    */
@@ -54,6 +75,15 @@ const envSchema = z.object({
    * messages and see who anonymous buyers are. Without this setting it is required when deployed.
    */
   ADMIN_SECOND_FACTOR: z.enum(['required', 'off']).optional(),
+  /**
+   * How we learn the address of a caller, which the limits count by. Behind the proxy of a host everybody has the
+   * address of the proxy, and a header that anyone can write themselves would switch the limits off. So it has no
+   * default when deployed (docs/RUNBOOK.md, "The address of the caller").
+   *   socket             nothing stands between us and the caller
+   *   forwarded:<list>   x-forwarded-for, as far as these write it: IP ranges, or loopback, linklocal, uniquelocal
+   *   header:<name>      a header that the host always writes itself, such as fly-client-ip
+   */
+  CLIENT_ADDRESS: z.string().transform(readClientAddress).optional(),
   API_HOST: z.string().optional(),
   API_PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   /** Checked here because the SDK ignores a DSN it cannot read, and then reports nothing. */
@@ -64,6 +94,55 @@ const envSchema = z.object({
   /** The version that is running, such as a git commit. Shown on error reports. */
   RELEASE: z.string().optional(),
 });
+
+export type ClientAddress =
+  | { from: 'socket' }
+  | { from: 'forwarded'; trusted: string[] }
+  | { from: 'header'; name: string };
+
+const NAMED_RANGES = new Set(['loopback', 'linklocal', 'uniquelocal']);
+
+function readClientAddress(text: string, ctx: z.RefinementCtx): ClientAddress {
+  if (text === 'socket') return { from: 'socket' };
+  const [kind = '', rest = ''] = text.split(/:(.*)/s);
+  if (kind === 'forwarded') {
+    const trusted = rest.split(',').map((range) => range.trim());
+    if (trusted.every((range) => NAMED_RANGES.has(range) || isRange(range))) {
+      return { from: 'forwarded', trusted };
+    }
+  }
+  if (kind === 'header' && /^[a-z0-9-]+$/i.test(rest)) {
+    return { from: 'header', name: rest.toLowerCase() };
+  }
+  ctx.addIssue({
+    code: 'custom',
+    message: 'must be socket, forwarded:<IP ranges> or header:<name>',
+  });
+  return z.NEVER;
+}
+
+/** One address, or a range such as 10.0.0.0/8. A range of everything would trust everybody. */
+function isRange(text: string): boolean {
+  const [address = '', size, more] = text.split('/');
+  const version = isIP(address);
+  if (version === 0 || more !== undefined) return false;
+  if (size === undefined) return true;
+  if (!/^[1-9]\d*$/.test(size)) return false;
+  try {
+    new BlockList().addSubnet(address, Number(size), version === 4 ? 'ipv4' : 'ipv6');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isCertificate(text: string): boolean {
+  try {
+    return new X509Certificate(text).subject !== '';
+  } catch {
+    return false;
+  }
+}
 
 export type AppEnv = z.infer<typeof envSchema>['APP_ENV'];
 
@@ -82,13 +161,18 @@ export interface AppConfig {
   release: string | undefined;
   sentryDsn: string | undefined;
   database: DatabaseConfig;
+  /** With the owner of the tables. Only for the migration. */
+  migrateDatabase: DatabaseConfig | undefined;
   auth: { url: string; publishableKey: string };
   storage: { url: string; secretKey: string };
-  /** Each can only be missing on a developer's machine and in tests. */
+  /** false: nobody can pay online. */
+  payments: { isOn: boolean };
+  /** Both are missing without a key. Then nothing can ask Stripe. */
   stripe: { secretKey: string | undefined; webhookSecret: string | undefined };
   /** No slash at the end. */
   appUrl: string;
   adminsNeedSecondFactor: boolean;
+  clientAddress: ClientAddress;
   api: { host: string; port: number };
 }
 
@@ -132,14 +216,21 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
 
   const values = parsed.data;
   const isLocal = values.APP_ENV === 'local' || values.APP_ENV === 'test';
-  const databaseUrl = new URL(values.DATABASE_URL);
   const problems: string[] = [];
   if (!isLocal && values.SENTRY_DSN === undefined) {
     problems.push(`SENTRY_DSN: required when APP_ENV is ${values.APP_ENV}`);
   }
-  if (databaseUrl.search !== '') {
-    // pg lets URL parameters override the host and the TLS settings, including certificate checks.
-    problems.push('DATABASE_URL: remove everything from the "?", these settings are made in code');
+  for (const name of ['DATABASE_URL', 'MIGRATE_DATABASE_URL'] as const) {
+    const url = values[name] === undefined ? undefined : new URL(values[name]);
+    if (url === undefined) continue;
+    if (url.search !== '') {
+      // pg lets URL parameters override the host and the TLS settings, including certificate checks.
+      problems.push(`${name}: remove everything from the "?", these settings are made in code`);
+    }
+    if (!isLocal && url.port === '6543') {
+      // It gives each transaction another connection, and our locks belong to a connection.
+      problems.push(`${name}: port 6543 breaks migrations and jobs, use 5432`);
+    }
   }
   const authUrl = values.AUTH_URL ?? (isLocal ? LOCAL_AUTH_URL : undefined);
   if (authUrl === undefined) {
@@ -162,13 +253,24 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     // This also keeps the public key of the local server out.
     problems.push('SUPABASE_SECRET_KEY: must be a secret key of the project (sb_secret_...)');
   }
-  if (!isLocal) {
+  const hasKey = values.STRIPE_SECRET_KEY !== undefined;
+  const paymentsOn = (values.PAYMENTS ?? (isLocal && !hasKey ? 'off' : 'on')) === 'on';
+  if (values.APP_ENV === 'production') {
+    // Stripe is in test mode, and production must not pretend otherwise.
+    if (values.PAYMENTS !== 'off') {
+      problems.push('PAYMENTS: must be off in production, until a person allows real payments');
+    }
     for (const name of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'] as const) {
-      if (values[name] === undefined) {
-        problems.push(`${name}: required when APP_ENV is ${values.APP_ENV}`);
+      if (values[name] !== undefined) {
+        problems.push(`${name}: remove it, production takes no payments yet`);
       }
     }
-    if (values.STRIPE_SUPPRESS_NOTICES === undefined) {
+  } else if (paymentsOn || (!isLocal && (hasKey || values.STRIPE_WEBHOOK_SECRET !== undefined))) {
+    if (!hasKey) problems.push('STRIPE_SECRET_KEY: required when PAYMENTS is on');
+    if (!isLocal && values.STRIPE_WEBHOOK_SECRET === undefined) {
+      problems.push('STRIPE_WEBHOOK_SECRET: required with a key of Stripe');
+    }
+    if (!isLocal && values.STRIPE_SUPPRESS_NOTICES === undefined) {
       problems.push('STRIPE_SUPPRESS_NOTICES: must be true');
     }
   }
@@ -181,7 +283,12 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   if (values.APP_ENV === 'production' && values.ADMIN_SECOND_FACTOR === 'off') {
     problems.push('ADMIN_SECOND_FACTOR: cannot be off in production');
   }
+  const clientAddress = values.CLIENT_ADDRESS ?? (isLocal ? { from: 'socket' } : undefined);
+  if (clientAddress === undefined) {
+    problems.push(`CLIENT_ADDRESS: required when APP_ENV is ${values.APP_ENV}`);
+  }
   if (
+    clientAddress === undefined ||
     authUrl === undefined ||
     storageUrl === undefined ||
     appUrl === undefined ||
@@ -191,37 +298,34 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   }
 
   const ca = values.DATABASE_CA_CERT;
+  const databaseAt = (url: string): DatabaseConfig => ({
+    url,
+    tls: LOOPBACK.has(new URL(url).hostname) ? false : ca === undefined ? {} : { ca },
+    poolMax: values.DATABASE_POOL_MAX,
+  });
   return {
     appEnv: values.APP_ENV,
     isLocal,
     logLevel: values.LOG_LEVEL,
     release: values.RELEASE,
     sentryDsn: values.SENTRY_DSN,
-    database: {
-      url: values.DATABASE_URL,
-      tls: LOOPBACK.has(databaseUrl.hostname) ? false : ca === undefined ? {} : { ca },
-      poolMax: values.DATABASE_POOL_MAX,
-    },
+    database: databaseAt(values.DATABASE_URL),
+    migrateDatabase:
+      values.MIGRATE_DATABASE_URL === undefined
+        ? undefined
+        : databaseAt(values.MIGRATE_DATABASE_URL),
     auth: { url: authUrl, publishableKey: values.AUTH_PUBLISHABLE_KEY ?? '' },
     storage: { url: storageUrl, secretKey },
+    payments: { isOn: paymentsOn },
     stripe: { secretKey: values.STRIPE_SECRET_KEY, webhookSecret: values.STRIPE_WEBHOOK_SECRET },
     appUrl,
     adminsNeedSecondFactor:
       (values.ADMIN_SECOND_FACTOR ?? (isLocal ? 'off' : 'required')) === 'required',
+    clientAddress,
     api: {
       // A laptop on show Wi-Fi should not serve a development API to the room.
       host: values.API_HOST ?? (isLocal ? '127.0.0.1' : '0.0.0.0'),
       port: values.API_PORT,
     },
   };
-}
-
-/**
- * Stripe is in test mode, and production must not pretend otherwise. Real payments need a person (Q12).
- * Call it before exitOnFatalError(), which would leave out the message.
- */
-export function refuseProduction({ appEnv }: Pick<AppConfig, 'appEnv'>): void {
-  if (appEnv === 'production') {
-    throw new Error('Production has to wait until a person allows real payments');
-  }
 }

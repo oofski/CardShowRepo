@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client } from 'pg';
 
+import { applyGrants } from './grants.ts';
 import { migrateQueues } from './queue.ts';
 
 const migrationsFolder = fileURLToPath(new URL('../migrations', import.meta.url));
@@ -37,6 +38,7 @@ export async function runMigrations(database: Pick<DatabaseConfig, 'url' | 'tls'
     await client.query(`set lock_timeout = '5s'`);
     await migrate(drizzle(client), { migrationsFolder });
     await migrateQueues(client);
+    await applyGrants(client);
     if (connectionError !== undefined) throw connectionError;
   } finally {
     await client.end(); // releases the lock

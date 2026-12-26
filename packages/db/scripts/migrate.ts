@@ -9,4 +9,8 @@ const config = loadConfig(process.env);
 exitOnFatalError(
   createLogger({ service: 'migrate', level: 'info', rawErrorMessages: config.isLocal }),
 );
-await runMigrations(config.database);
+// The API and the worker sign in as somebody who cannot change tables, so the address is another one.
+if (config.migrateDatabase === undefined && !config.isLocal) {
+  throw new Error('MIGRATE_DATABASE_URL: required, with the owner of the tables');
+}
+await runMigrations(config.migrateDatabase ?? config.database);

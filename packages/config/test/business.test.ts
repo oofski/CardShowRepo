@@ -22,6 +22,12 @@ describe('business config', () => {
       'a typical price that never comes',
       withChange((c) => (c.comps.typicalFromSellers = c.comps.newestSellers + 1)),
     ],
+    ['a limit of nothing', withChange((c) => (c.limits.routes.offers = [{ max: 0, seconds: 60 }]))],
+    ['a kind of request without a limit', withChange((c) => (c.limits.routes.messages = []))],
+    [
+      'more places for one caller than there are',
+      withChange((c) => (c.limits.searchesAtOnce.placesEach = 5)),
+    ],
     ['a window of zero', withChange((c) => (c.windows.bidMinutes = 0))],
     ['an unknown key', { ...businessConfig, surcharge: 1 }],
   ])('rejects %s', (_name, value) => {
@@ -31,6 +37,11 @@ describe('business config', () => {
   it('has what the founder decided about age and the trusted level (D8, D9)', () => {
     expect(businessConfig.minimumAge).toBe(18);
     expect(businessConfig.trustedLevel).toEqual({ completedSales: null });
+  });
+
+  it('never lets one caller have all places for searches', () => {
+    const { places, placesEach } = businessConfig.limits.searchesAtOnce;
+    expect(placesEach).toBeLessThan(places);
   });
 
   it('charges no app fee on any paid plan', () => {

@@ -49,6 +49,8 @@ export const users = appSchema.table(
     index('users_suspended_index')
       .on(table.id)
       .where(sql`${table.status} = 'suspended'`),
+    /** Two handles that look the same, such as dallas_cards and da11as_cards. See app.handle_key(). */
+    uniqueIndex('users_handle_key_index').on(sql`app.handle_key(${table.handle})`),
     check('users_handle_check', sql`${table.handle} ~ '^[a-z0-9_]{3,20}$'`),
     check('users_verification_level_check', sql`${table.verificationLevel} between 0 and 3`),
     check('users_status_check', sql`${table.status} in ('active', 'suspended')`),

@@ -1,4 +1,4 @@
-import { businessConfig, loadConfig, refuseProduction } from '@app/config';
+import { businessConfig, loadConfig } from '@app/config';
 import { createPool, createReadinessCheck, createJobSender } from '@app/db';
 import {
   createLogger,
@@ -12,7 +12,6 @@ import { createStripePayments, createSupabaseAuth, createSupabaseStorage } from 
 import { buildApp } from './app.ts';
 
 const config = loadConfig(process.env);
-refuseProduction(config);
 const logger = createLogger({
   service: 'api',
   level: config.logLevel,

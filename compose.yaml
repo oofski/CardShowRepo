@@ -3,6 +3,8 @@ name: card-show-marketplace
 services:
   postgres:
     image: postgres:17.12
+    # Every test file has a database and connections of its own. The default of 100 is too few for them.
+    command: postgres -c max_connections=300
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -57,6 +59,9 @@ services:
       GOTRUE_SMTP_ADMIN_EMAIL: auth@example.com
       GOTRUE_SMTP_MAX_FREQUENCY: 1s
       GOTRUE_RATE_LIMIT_EMAIL_SENT: 10000
+      # The hosted service counts by address too. Here only `npm run auth:check` sends this header, and without
+      # it nothing is counted.
+      GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For
       # No text messages are sent. These numbers are reserved for fiction, and their code is 123456.
       # Leave the last one free: `npm run auth:check` signs up with it.
       GOTRUE_EXTERNAL_PHONE_ENABLED: 'true'

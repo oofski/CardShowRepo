@@ -38,6 +38,9 @@ export const notices = appSchema.table(
     decidedAt: moment(),
   },
   (table) => [
+    index('notices_rating_index')
+      .on(table.ratingId)
+      .where(sql`${table.ratingId} is not null`),
     index('notices_user_index').on(table.userId, table.createdAt, table.id),
     index('notices_answered_index')
       .on(table.answeredAt, table.id)
