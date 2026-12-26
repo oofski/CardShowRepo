@@ -23,3 +23,4 @@ export type {
 } from './payments.ts';
 export { createStubPayoutProvider, type PayoutProvider } from './payouts.ts';
 export { createSupabaseStorage, PHOTO_TYPES, type PhotoStorage } from './storage.ts';
+export { createStripePayments, type StripePaymentsOptions } from './stripe.ts';

@@ -20,7 +20,7 @@ M7 adds deploy, rollback, failed payments and disputes.
 
 All settings are environment variables, listed in `packages/config/src/env.ts`. A service with a wrong setting stops at once and names the variable. In staging and production:
 
-- `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `AUTH_URL`, `AUTH_PUBLISHABLE_KEY`, `STORAGE_URL` and `SUPABASE_SECRET_KEY` are required. The last one opens everything in the project, so it belongs in the secret store of the host and nowhere else.
+- `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `AUTH_URL`, `AUTH_PUBLISHABLE_KEY`, `STORAGE_URL`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` and `APP_URL` are required. `SUPABASE_SECRET_KEY` opens everything in the project, and the two secrets of Stripe move money. They belong in the secret store of the host and nowhere else.
 - Until M5 the API does not start with `APP_ENV=production`, because payouts are a stand-in. Staging works.
 - The database connection always uses TLS and checks the certificate. For Supabase, put its certificate in `DATABASE_CA_CERT`.
 - Use Supabase's direct connection, or its session pooler on port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues.
@@ -35,6 +35,64 @@ Not done yet. When it is created, a person sets this in its dashboard:
 - [Audit logs](https://supabase.com/docs/guides/auth/audit-logs): written to the project database. "Find out who changed something" below needs them.
 
 The API checks the first two at every start. It logs `Supabase Auth is not set up right` and reports it. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once after a change here, and check that `GET /v1/me` does not answer 401.
+
+## Stripe
+
+Stripe charges the cards of buyers, holds the money until a sale is over, pays the sellers, and sells our plans. Everything here is in test mode: no real card, no real money. The app refuses a live key everywhere, until a person allows real payments (Q12).
+
+Not done yet. Nobody has tried these steps with a real account, so names in Stripe's Dashboard can differ a little.
+
+### Set it up, once
+
+It costs nothing. Only a person can do it.
+
+1. Make an account at [dashboard.stripe.com](https://dashboard.stripe.com): country United States, two-step sign-in on. Do **not** switch on live payments.
+2. Create a sandbox (a separate account for tests) and call it `dev`. For staging, create a second one later. Do everything below inside the sandbox.
+3. **Connect** lets us pay sellers. Open it and start: we are a marketplace, buyers pay us, we pay the sellers, and sellers use the Express dashboard and Stripe's own pages.
+4. In the settings of Connect, accept that **we cover the losses**: when a seller owes money and cannot pay, we do. Without it Stripe makes no seller accounts. If Stripe wants to know who you are, do that too.
+5. **Our own payouts: manual.** Open the balance or payout settings and change the schedule from daily to manual. The money of the sellers is in our balance until a sale is over. With a daily schedule Stripe sends it to our bank, and then sellers cannot be paid and buyers cannot get a refund.
+6. Billing, failed payments: try again automatically, and cancel the subscription after the last try.
+7. Developers, API keys: copy the **secret** key. It starts with `sk_test_`. Put it into `STRIPE_SECRET_KEY`, in `.env` on a developer's machine and in the secret store for staging. Never into a chat, an email or GitHub.
+8. Run `npm run stripe:prepare` with the settings of that environment. It makes the prices of the two plans and the page where sellers manage their plan. Then it says what is still wrong. It can run again at any time, and has to after a change of a price in `packages/config/src/business.ts`. Whoever has a plan already keeps the old price.
+9. Tell Stripe where to report what happens (a webhook). For staging: Developers, webhooks, add a destination.
+   - Events from: your account.
+   - Payload style: **thin**. The other style contains personal data, and we refuse it.
+   - Events: exactly the list that `npm run stripe:prepare` prints.
+   - Address: `https://<address of our API>/v1/webhooks/stripe`.
+   - Stripe then shows a signing secret, `whsec_...`. It goes into `STRIPE_WEBHOOK_SECRET`.
+
+On a developer's machine, install the [Stripe CLI](https://docs.stripe.com/stripe-cli) instead of step 9 and leave this running. It prints the `whsec_...` for `.env`:
+
+```bash
+stripe listen --all-thin --forward-to localhost:3000/v1/webhooks/stripe
+```
+
+### Try it
+
+`npm run stripe:check` pays, refunds and more with test cards, and compares Stripe with the stand-in of our tests. It needs the test key in `.env`. Run it after an update of the package `stripe`, and before a release. It cannot run with a live key.
+
+To become a test seller, open the link that `POST /v1/seller/onboarding` gives. These values are from Stripe's documentation: code by SMS `000-000`, last four digits of the social security number `0000`, date of birth `1901-01-01`, address `address_full_match`, bank routing number `110000000`. Stripe can refuse the way back to a page without https. Then set `APP_URL` to any https address.
+
+### When something is wrong
+
+The API looks at Stripe at every start, and logs and reports what is not set up right. An error of Stripe shows as its type and its code. Never copy more from Stripe into a ticket or a chat: its answers can hold names, email addresses and secrets.
+
+| Code or message | What to do |
+| --- | --- |
+| `StripeConnectionError`, `StripeAPIError` | Stripe is away or slow. The app tries again. See [status.stripe.com](https://status.stripe.com) |
+| `StripeAuthenticationError`, `StripePermissionError` | The key is wrong, was taken back, or is a restricted one without enough rights |
+| `account_creation_liability_unacknowledged`, `account_creation_identity_verification_incomplete`, `connect_profile_not_submitted` | Steps 3 and 4 are not finished, so sellers cannot sign up |
+| `price_not_set_up`, `portal_not_set_up` | Run `npm run stripe:prepare` |
+| `balance_insufficient` on a transfer | Our balance is too low. Look at step 5 first |
+| `balance_insufficient` on taking money back | The seller has been paid out already. The app tries again |
+| `idempotency_error` | A mistake in our code: the same key for two different requests. Report it |
+| Webhooks get a 400 | The secret belongs to another destination, or the payload style is not thin |
+
+### Every day
+
+- **Give a buyer the money back in the app, not in the Dashboard.** The app finds out about a refund by hand later, and until then the seller can still ship the card.
+- **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone.
+- **Give a plan back:** in the Dashboard, refund the payment and cancel the subscription at once. A refund alone does not end the plan.
 
 ## Photos
 
