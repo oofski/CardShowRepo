@@ -226,7 +226,13 @@ The error reports with the type `BankCaseAlarm` need a person. Their code says w
 
 An admin sends a CSV file to `POST /v1/admin/cards/import?source=<name of the list>`. Try it with `dryRun=true` first. Only use a list that we have the right to use.
 
-The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog, and whoever looked for the typed one still does. The list has the number. When the list was wrong, correct its card first and then confirm the typed one (`PATCH` with the card as it is), so that it gets the number back. Before that nobody finds the typed one by its name. Look at `joined` too: rows that became one card with several players.
+The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog, and whoever looked for the typed one still does. The list has the number, unless an admin had confirmed the typed card before: then the card of the list is not added.
+
+- **The list had the wrong number:** correct its card first and then confirm the typed one (`PATCH` with the card as it is), so that it gets the number back. When the correction says `409 same_card`, join the card of the list to that one with `"oldNameExists": true`, and then confirm. With `false` the typed one does not get its number back.
+- **The list had the wrong player:** correct the player, and join the typed card to the one of the list.
+- Until then whoever types the name for an item or a want does not get the typed card. Only the search finds it.
+
+Look at `joined` too: rows that became one card with several players.
 
 The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such as "Auto" and "RC" work too. The list wins: it also changes cards that are in the catalog already, from a seller or from an older list (`confirmed` and `updated`). An empty cell changes nothing. So a list can be sent again after someone has added these columns.
 
@@ -266,7 +272,8 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
   where j.into_card_id = undone.into_card_id and j.id in (
     with recursive last_join as (
       select distinct on (entity_id) entity_id as id, after ->> 'intoCardId' as into_id
-      from app.audit_log where entity = 'card' and action = 'card.joined' order by entity_id, created_at desc
+      from app.audit_log where entity = 'card' and action = 'card.joined'
+        and entity_id not in (select id from app.cards) order by entity_id, created_at desc
     ), back as (
       select id from last_join where into_id = '<old card id>'
       union select l.id from last_join l join back on l.into_id = back.id::text

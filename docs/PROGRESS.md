@@ -8,7 +8,7 @@
 | M3 Search, listings, shows and booths | Passed. Branch `m3-browse`, [pull request 4](https://github.com/oofski/CardShowRepo/pull/4) |
 | M4 Offers, booth sales, messages, profit and loss | Passed. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
-| M6 Bids, market page, news, admin tools | Built and reviewed. The gate is still to come. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
+| M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
 | M7 to M9 | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
@@ -215,4 +215,6 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 
 **Open questions:** Q60 to Q73 in [DECISIONS.md](DECISIONS.md). Q41 stays the most important, and Q71 needs a yes, because it deletes old news.
 
-**Next:** the gate, then M7.
+**Gate:** the project manager agent said no twice. The first time this file counted 27 tests double and left out five requirements, and the reviewer found that people who looked for a base card were moved to the gold one. The second time a rare gap was in no document: a card did not get its number back when a list was wrong about it. All of it is corrected. The third check, with all 5,657 tests green on GitHub, said that M7 may start (2026-12-26).
+
+**Next:** M7.
