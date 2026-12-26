@@ -1,17 +1,40 @@
 import { randomUUID } from 'node:crypto';
 
-import { items, sales, sellerAccounts } from '@app/db';
-import { photoKeys } from '@app/domain';
-import { eq } from 'drizzle-orm';
+import {
+  auditLog,
+  createJobSender,
+  createPool,
+  type JobSender,
+  items,
+  lockSale,
+  moveSale,
+  sales,
+  sellerAccounts,
+  withTransaction,
+} from '@app/db';
+import { DEAL_STATES, photoKeys } from '@app/domain';
+import { and, eq } from 'drizzle-orm';
+import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
+import { giveCard } from './purchase-scene.ts';
 import { AT_BOOTH, type Person, startTestApi, type TestApi } from './test-api.ts';
+import { codeOf, times } from './test-deals.ts';
 
 let api: TestApi;
+let pool: Pool;
+let jobs: JobSender;
 beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
+  const { config } = api.database;
+  pool = createPool(config, { applicationName: 'clock', onConnectionError: () => {} });
+  jobs = createJobSender(config, () => {});
 });
-afterAll(() => api.close());
+afterAll(async () => {
+  await jobs.stop();
+  await pool.end();
+  await api.close();
+});
 
 async function createScene() {
   const [owner, staff, buyer] = [
@@ -161,4 +184,122 @@ it('is nothing for the owner of another seller account, also not for one who is 
   ]);
   expect(unknown.statusCode).toBe(404);
   expect(await api.db.$count(sellerAccounts)).toBeGreaterThan(1);
+});
+
+describe('the name of a buyer', () => {
+  const choose = (who: Person, saleId: string, isAnonymous: boolean) =>
+    api.call(who, 'PATCH', `/v1/sales/${saleId}`, { isAnonymous });
+  const isHidden = async (saleId: string) => {
+    const [sale] = await api.db.select().from(sales).where(eq(sales.id, saleId));
+    return sale?.isAnonymous;
+  };
+  const changesOf = async (saleId: string) => {
+    const isChange = eq(auditLog.action, 'sale.anonymous_changed');
+    const rows = await api.db
+      .select()
+      .from(auditLog)
+      .where(and(isChange, eq(auditLog.entityId, saleId)))
+      .orderBy(auditLog.createdAt);
+    return rows.map(({ actorId, before, after }) => ({ actorId, before, after }));
+  };
+
+  it('is for the buyer to show or hide in every state, and both sides read which it is', async () => {
+    for (const state of DEAL_STATES) {
+      const { owner, staff, buyer, itemId } = await createScene();
+      const { saleId } = await api.addOnlineSale(itemId, { state, buyerId: buyer.id });
+      expect(await look(buyer, saleId)).toMatchObject({ isAnonymous: true });
+      const shown = await choose(buyer, saleId, false);
+      expect([shown.statusCode, shown.headers['cache-control']]).toEqual([200, 'no-store']);
+      expect(shown.json()).toEqual(await look(buyer, saleId));
+      for (const who of [buyer, owner, staff]) {
+        expect(await look(who, saleId)).toMatchObject({ state, isAnonymous: false });
+      }
+      expect(codeOf(await choose(buyer, saleId, false))).toBe('200'); // the same again
+      expect((await choose(buyer, saleId, true)).json()).toMatchObject({ isAnonymous: true });
+      const [hidden, named] = [{ isAnonymous: true }, { isAnonymous: false }];
+      expect(await changesOf(saleId)).toEqual([
+        { actorId: buyer.id, before: hidden, after: named },
+        { actorId: buyer.id, before: named, after: hidden },
+      ]);
+    }
+  });
+
+  it('is nothing that the seller, an admin or anyone else can change', async () => {
+    const { owner, staff, buyer, itemId } = await createScene();
+    const { saleId } = await api.addOnlineSale(itemId, { buyerId: buyer.id });
+    const admin = await api.addPerson({}, { isAdmin: true });
+    const unknown = await choose(buyer, randomUUID(), false);
+    const withoutId = (body: string) => body.replace(/"requestId":"[^"]+"/, '');
+    for (const who of [owner, staff, admin, await api.addPerson()]) {
+      const refused = await choose(who, saleId, false);
+      expect([refused.statusCode, withoutId(refused.body)]).toEqual([404, withoutId(unknown.body)]);
+    }
+    expect([await isHidden(saleId), await changesOf(saleId)]).toEqual([true, []]);
+    const body = { isAnonymous: 'no' };
+    const wrong = await api.call(buyer, 'PATCH', `/v1/sales/${saleId}`, body);
+    expect(codeOf(wrong)).toBe('400 invalid_request');
+  });
+
+  it('is never public for a sale at a booth', async () => {
+    const { owner, buyer, sellerId, itemId } = await createScene();
+    const offerId = await api.addOffer(itemId, { buyerId: buyer.id, status: 'accepted' });
+    const [id, soldAt] = [randomUUID(), new Date()];
+    const sale = { id, itemId, sellerId, soldBy: owner.id, buyerId: buyer.id, offerId };
+    await api.db.insert(sales).values({ ...AT_BOOTH, ...sale, soldAt, priceCents: 900 });
+    expect(codeOf(await choose(buyer, id, false))).toBe('409 not_online');
+    expect(codeOf(await choose(owner, id, false))).toBe('404 not_found');
+    expect(await isHidden(id)).toBe(true);
+  });
+
+  it('is hidden at first after an offer', async () => {
+    const shop = await api.addPerson({}, { verificationLevel: 2 });
+    const sellerId = await api.addSeller(shop);
+    const buyer = await api.addPerson();
+    const paymentMethodId = await giveCard(api, buyer);
+    const itemId = await api.addItem(sellerId, { visibility: 'live', ships: true });
+    const terms = { channel: 'online', amountCents: 10_000, paymentMethodId };
+    const made = await api.call(buyer, 'POST', `/v1/items/${itemId}/offers`, terms);
+    const accept = `/v1/offers/${made.json<{ id: string }>().id}/accept`;
+    const { sale } = (await api.call(shop, 'POST', accept)).json<{ sale: { id: string } }>();
+    expect(await isHidden(sale.id)).toBe(true);
+  });
+
+  it('changes once when the same choice is sent many times at once', async () => {
+    for (let round = 0; round < 10; round += 1) {
+      const { buyer, itemId } = await createScene();
+      const { saleId } = await api.addOnlineSale(itemId, { buyerId: buyer.id });
+      const results = await times(10, () => choose(buyer, saleId, false));
+      expect(new Set(results.map(codeOf))).toEqual(new Set(['200']));
+      expect(await changesOf(saleId)).toHaveLength(1);
+    }
+  });
+
+  it('stays as chosen when the sale is completed at the same moment, 200 times', async () => {
+    const complete = (saleId: string) =>
+      withTransaction(pool, async (tx) => {
+        const locked = await lockSale(tx, saleId);
+        if (locked === undefined) throw new Error('No sale');
+        return moveSale(tx, jobs, { ...locked, change: 'inspection_over', actorId: null });
+      });
+    for (let round = 0; round < 20; round += 1) {
+      const deals = await times(10, async () => {
+        const { buyer, itemId } = await createScene();
+        const state = { state: 'delivered', buyerId: buyer.id } as const;
+        return { buyer, ...(await api.addOnlineSale(itemId, state)) };
+      });
+      const results = await Promise.all(
+        deals.flatMap(({ buyer, saleId }, index) => {
+          const chosen = choose(buyer, saleId, false).then(codeOf);
+          const done = complete(saleId).then((sale) => sale?.state);
+          return index % 2 === 0 ? [chosen, done] : [done, chosen];
+        }),
+      );
+      expect(new Set(results)).toEqual(new Set(['200', 'completed']));
+      for (const { saleId } of deals) {
+        const [sale] = await api.db.select().from(sales).where(eq(sales.id, saleId));
+        expect(sale).toMatchObject({ state: 'completed', isAnonymous: false });
+      }
+    }
+    expect(api.reportError).not.toHaveBeenCalled();
+  });
 });

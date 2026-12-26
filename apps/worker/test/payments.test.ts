@@ -149,6 +149,7 @@ it('charges, pays out and gives back in the worker, also what nobody has asked f
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: () => {},
     graders: [],
+    notifiers: [],
     payments: payments.provider,
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   });

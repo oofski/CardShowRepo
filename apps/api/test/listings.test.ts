@@ -5,16 +5,20 @@ import {
   auditLog,
   blocks,
   booths,
+  cardJoins,
   certLookups,
   chargebacks,
   disputeEvidence,
   disputes,
   expenses,
+  follows,
   graderCalls,
   itemImports,
   items,
   messages,
   moneyMoves,
+  notices,
+  notifications,
   ratings,
   reports,
   sales,
@@ -25,9 +29,11 @@ import {
   subscriptions,
   threads,
   users,
+  wantItems,
+  wantMatches,
   webhookEvents,
 } from '@app/db';
-import { photoKeys, type SaleState, type Visibility } from '@app/domain';
+import { type CardIdentity, photoKeys, type SaleState, type Visibility } from '@app/domain';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
@@ -102,7 +108,7 @@ const COLUMNS: Record<string, string> = {
     'id upc sport brand year name box_type | created_at updated_at seller_id search_words source created_by',
   // The price of a teaser and the number of a slab in a list have tests of their own below.
   items:
-    'id card_id sealed_product_id serial grader grade cert_number price_cents currency visibility ships first_listed_at | created_at updated_at seller_id cost_cents sale_state version',
+    'id card_id sealed_product_id serial grader grade cert_number price_cents currency visibility ships first_listed_at | created_at updated_at seller_id cost_cents sale_state version removed_at',
   item_photos:
     'id kind rendering item_id | created_at updated_at status problem corners settings checks confirmed_cert original_type stored_bytes',
   item_imports: '| id created_at updated_at seller_id user_id file_hash item_count',
@@ -115,11 +121,11 @@ const COLUMNS: Record<string, string> = {
   booths: 'id show_id table_number status | created_at updated_at seller_id show_agrees',
   // Whether an item is held shows, and nothing else of a deal. The ids are those of public items and shows.
   offers:
-    'item_id | id created_at updated_at seller_id buyer_id seller_user_id payment_method_ref made_by parent_offer_id item_title channel amount_cents currency shipping_paid_by shipping_cents status expired_because expires_at',
+    'item_id | id created_at updated_at seller_id buyer_id seller_user_id payment_method_ref made_by parent_offer_id item_title channel amount_cents currency shipping_paid_by shipping_cents status expired_because expires_at bid_id',
   reservations:
     'item_id | id created_at updated_at buyer_id offer_id expires_at released_at release_reason',
   sales:
-    'item_id show_id | id created_at updated_at seller_id sold_by buyer_id offer_id channel state payment_state payment_problem due_at sold_at completed_at ended_because price_cents currency shipping_paid_by shipping_cents processing_cents app_fee_cents charged_cents seller_cents ship_to_id',
+    'item_id show_id | id created_at updated_at seller_id sold_by buyer_id offer_id channel state payment_state payment_problem due_at sold_at completed_at ended_because price_cents currency shipping_paid_by shipping_cents processing_cents app_fee_cents charged_cents seller_cents ship_to_id is_anonymous',
   addresses:
     '| id created_at updated_at user_id name line1 line2 city region postal_code country replaced_at',
   money_moves:
@@ -143,8 +149,20 @@ const COLUMNS: Record<string, string> = {
   messages: '| id created_at updated_at thread_id sender_id number body',
   blocks: '| id created_at updated_at blocker_id blocked_id',
   reports:
-    'subject_id | id created_at updated_at reporter_id subject reported_user_id reason note listing closed_at',
+    'subject_id | id created_at updated_at reporter_id subject reported_user_id reason note listing closed_at decision decided_by notice_id',
   audit_log: '| id created_at updated_at actor_id action entity entity_id before after',
+  // The card and the grade are those of public items.
+  bids: 'card_id sealed_product_id grader grade | id created_at updated_at buyer_id title amount_cents currency is_anonymous payment_method_ref status ended_because expires_at ended_at told_at',
+  card_joins: 'into_card_id | id created_at updated_at identity_key made_by',
+  follows:
+    'show_id item_id | id created_at updated_at user_id seller_id item_title item_seller_id told_until low_price_cents currency',
+  notices:
+    'item_id | id created_at updated_at user_id kind reason note rating_id about made_by status answer answered_at decided_by decision_note decided_at',
+  notifications:
+    '| id created_at updated_at user_id kind seller_id group_id ref_id count happened_at read_at send_at sent_at',
+  want_items:
+    '| id created_at updated_at user_id product_key card copy grader grade max_price_cents currency',
+  want_matches: 'item_id | id created_at updated_at want_id',
 };
 
 describe('what a listing never tells', () => {
@@ -368,7 +386,81 @@ describe('what a listing never tells', () => {
       reportedUserId: owner.id,
       reason: 'other',
       note: 'hidden note',
+      listing: { title: 'hidden listing of a report' },
     });
+    const bid = {
+      buyerId: buyer.id,
+      cardId,
+      grader: SLAB.grader,
+      grade: SLAB.grade,
+      title: 'hidden title of a bid',
+      amountCents: 65_432_109,
+      paymentMethodRef: 'hidden_card_of_a_bid',
+    };
+    await api.addBid({ ...bid, isAnonymous: true, expiresAt: at(2089), toldAt: at(1978) });
+    await api.addBid({
+      ...bid,
+      isAnonymous: false,
+      status: 'withdrawn',
+      endedBecause: 'replaced',
+      expiresAt: at(2085),
+      endedAt: at(1977),
+    });
+    await api.db.insert(cardJoins).values({
+      id: randomUUID(),
+      intoCardId: cardId,
+      identityKey: 'hidden|joined|identity',
+      madeBy: owner.id,
+    });
+    await api.db.insert(follows).values([
+      {
+        userId: buyer.id,
+        itemId: live,
+        itemTitle: 'hidden followed item',
+        itemSellerId: sellerId,
+        lowPriceCents: 54_321_099,
+      },
+      { userId: buyer.id, sellerId, toldUntil: at(1976) },
+    ]);
+    await api.db.insert(notices).values({
+      userId: owner.id,
+      kind: 'item_removed',
+      reason: 'stolen',
+      note: 'hidden note of a notice',
+      itemId: live,
+      about: 'hidden item of a notice',
+      madeBy: staff.id,
+      status: 'kept',
+      answer: 'hidden answer',
+      answeredAt: at(1975),
+      decidedBy: staff.id,
+      decisionNote: 'hidden decision',
+      decidedAt: at(1974),
+    });
+    await api.db.insert(notifications).values({
+      userId: owner.id,
+      kind: 'offer_received',
+      sellerId,
+      groupId: randomUUID(),
+      refId: randomUUID(),
+      count: 87_654_323,
+      happenedAt: at(1973),
+      readAt: at(1972),
+      sentAt: at(1971),
+    });
+    const wanted = { sport: 'baseball', brand: 'hidden brand' } as unknown as CardIdentity;
+    const [want] = await api.db
+      .insert(wantItems)
+      .values({
+        userId: buyer.id,
+        productKey: 'hidden|wanted',
+        card: wanted,
+        copy: 'any',
+        maxPriceCents: 43_210_988,
+      })
+      .returning({ id: wantItems.id });
+    if (want === undefined) throw new Error('no want');
+    await api.db.insert(wantMatches).values({ wantId: want.id, itemId: live });
     for (const table of Object.keys(COLUMNS).filter((name) => name !== 'listings')) {
       await api.database.query(
         `update app.${table} set created_at = '1996-02-03T04:05:06.789123Z', updated_at = '1997-02-03T04:05:06.789123Z'`,

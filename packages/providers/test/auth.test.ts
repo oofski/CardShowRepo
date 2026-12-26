@@ -42,13 +42,25 @@ describe('verifyToken', () => {
       userId: user.id,
       email: 'a@example.com',
       phone: '+12025550100',
+      hasSecondFactor: false,
     });
     const empty = server.addUser({ email: null, phone: null });
     expect(await auth.verifyToken(await server.tokenFor(empty))).toEqual({
       userId: empty.id,
       email: null,
       phone: null,
+      hasSecondFactor: false,
     });
+  });
+
+  it('says whether there was a second factor, and takes nothing else for one', async () => {
+    const claims = server.claimsFor(server.addUser());
+    const check = async (aal: unknown) =>
+      (await auth.verifyToken(await server.sign({ ...claims, aal }))).hasSecondFactor;
+    expect(await check('aal2')).toBe(true);
+    for (const aal of ['aal1', 'aal3', 'AAL2', '', undefined, null, 2, ['aal2']]) {
+      expect([aal, await check(aal)]).toEqual([aal, false]);
+    }
   });
 
   it('refuses claims that are missing or not for us', async () => {

@@ -1,6 +1,6 @@
 import { businessConfig } from '@app/config';
 import { createDatabase, withTransaction } from '@app/db';
-import { GRADERS, SALE_STATES, VISIBILITIES } from '@app/domain';
+import { GRADERS, REPORT_REASONS, SALE_STATES, VISIBILITIES } from '@app/domain';
 import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -73,6 +73,20 @@ const itemSchema = z
         'Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: ' +
           'the grader knows it with another grade. photo_differs: a photo shows another certificate',
       ),
+    removal: z
+      .object({
+        noticeId: z.uuid(),
+        reason: z.enum(REPORT_REASONS),
+        note: z.string().describe('From us, as plain text'),
+        at: z.date(),
+        canAnswer: z
+          .boolean()
+          .describe('Only the owner can, and once: POST /me/notices/{noticeId}/answer'),
+      })
+      .nullable()
+      .describe(
+        'We have taken it down. It stays private and cannot be deleted, but it can be corrected',
+      ),
     version: z.int(),
     createdAt: z.date(),
     updatedAt: z.date(),
@@ -84,7 +98,12 @@ const sellerId = z
   .optional()
   .describe('Required for someone who belongs to several sellers');
 const product = {
-  cardId: z.uuid().optional(),
+  cardId: z
+    .uuid()
+    .optional()
+    .describe(
+      'When this card was joined to another one, the item gets the other one: see card.id in the answer',
+    ),
   card: cardInputSchema.optional(),
   sealedProductId: z.uuid().optional(),
   sealedProduct: sealedProductInputSchema.optional(),
@@ -93,7 +112,12 @@ const product = {
 };
 const terms = {
   priceCents: centsSchema.nullable().optional().describe('null = "Ask me"'),
-  costCents: centsSchema.nullable().optional().describe('Only the owner can set and see it'),
+  costCents: centsSchema
+    .nullable()
+    .optional()
+    .describe(
+      'Only the owner can set and see it. From the staff it is refused with 403 owner_only',
+    ),
   ships: z.boolean().optional(),
 };
 const params = z.object({ itemId: z.uuid() });
@@ -123,7 +147,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         description:
           'Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its ' +
           'certificate number can be saved before its card is known. The item is private until it is published. An app that was ' +
-          'offline can send a clientId of its own: the same one again adds nothing and answers 200.',
+          'offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is ' +
+          'catalog_conflict: the catalog has another player or box under this number, and details have its id. ' +
+          'Ask the person whether it is that one, and send the id, or else a variation.',
         tags,
         body: z.strictObject({ clientId: z.uuid().optional(), sellerId, ...product, ...terms }),
         response: {
@@ -202,7 +228,12 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Change, publish or take down an item',
         description:
           'Send the version that you have seen. Fields that you leave out stay as they are. The slab ' +
-          'is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost.',
+          'is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 ' +
+          'is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the ' +
+          'catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its ' +
+          'visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, so show ' +
+          'its "removal". With details, /itemId is another item of this seller with the same certificate that we ' +
+          'have taken down: load that one, and show its "removal".',
         tags,
         params,
         body: z.strictObject({
@@ -219,7 +250,7 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       const { sellerId: id, role } = await membershipForItem(db, req, itemId);
       refuseCostFromStaff(role, req.body.costCents);
       const author = { sellerId: id, userId: accountOf(req).id };
-      await withTransaction(pool, (tx) => changeItem(tx, author, itemId, req.body));
+      await withTransaction(pool, (tx) => changeItem(tx, jobs, author, itemId, req.body));
       return show(req, itemId, role);
     },
   );
@@ -232,7 +263,8 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Delete an item',
         description:
           'Not possible once it is reserved or sold (not_available), nor once someone has made an offer for ' +
-          'it, also when that offer is closed (has_offers). Take it down instead.',
+          'it, also when that offer is closed (has_offers). Take it down instead. An item that we have taken down ' +
+          'stays too (removed).',
         tags,
         params,
         response: { 204: z.null(), 404: errorBodySchema, 409: errorBodySchema },
@@ -255,7 +287,8 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Publish or take down many items',
         description:
           'Each item is decided on its own, in the order that you send. When the plan is full, the ' +
-          'rest is refused with plan_limit.',
+          'rest is refused with plan_limit. removed: we have taken it down, so show its "removal", or that of ' +
+          'removedItemId when it is there.',
         tags,
         body: z.strictObject({
           sellerId,
@@ -271,12 +304,20 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
                 reason: z.enum([
                   'not_found',
                   'not_available',
+                  'removed',
                   'not_identified',
                   'photo_required',
                   'payouts_required',
                   'plan_limit',
                   'catalog_conflict',
                 ]),
+                removedItemId: z
+                  .uuid()
+                  .optional()
+                  .describe(
+                    'Only with removed: another item of this seller with the same certificate, which we have ' +
+                      'taken down',
+                  ),
               }),
             ),
           }),
@@ -291,7 +332,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         userId: accountOf(req).id,
       };
       const unique = [...new Set(itemIds.map((id) => id.toLowerCase()))];
-      return withTransaction(pool, (tx) => setVisibility(tx, author, unique, req.body.visibility));
+      return withTransaction(pool, (tx) =>
+        setVisibility(tx, jobs, author, unique, req.body.visibility),
+      );
     },
   );
 };

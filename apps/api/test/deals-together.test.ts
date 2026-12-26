@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-import { blocks, offers, sales, settleDue, threads } from '@app/db';
+import { bids, blocks, items, offers, sales, settleBids, settleDue, threads } from '@app/db';
 import { findWrongListings } from '@app/db/testing';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
+// oxlint-disable-next-line no-restricted-imports -- the real job has to run against real requests
+import { tellSellers } from '../../worker/src/bids.ts';
+import { SLAB, SUSPEND } from './bids-scene.ts';
 import { createSteps, giveCard, type Steps } from './purchase-scene.ts';
 import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
 
@@ -56,6 +59,17 @@ const RULES: Record<string, string> = {
     union all
     select s.id from app.sales s join app.offers o on o.id = s.offer_id
     where o.status <> 'accepted' or o.item_id <> s.item_id or o.buyer_id <> s.buyer_id`,
+  'a bid is accepted exactly when it has a sale': `
+    select b.id from app.bids b left join app.offers o on o.bid_id = b.id
+      left join app.sales s on s.offer_id = o.id and s.channel = 'online'
+    where (b.status = 'accepted') <> (s.id is not null)`,
+  'nobody has open bids with and without a name, or more than they may': `
+    select buyer_id from app.bids where status = 'open' group by 1
+    having bool_or(is_anonymous) and not bool_and(is_anonymous)
+      or count(*) > 25 or sum(amount_cents) > 1000000`,
+  'nobody who is suspended has an open bid': `
+    select b.id from app.bids b join app.users u on u.id = b.buyer_id
+    where b.status = 'open' and u.status = 'suspended'`,
   'the messages of a conversation are numbered without gaps': `
     select t.id from app.threads t where t.message_count <>
       (select count(*) from app.messages m where m.thread_id = t.id)`,
@@ -78,6 +92,7 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
   const [owner, staff] = [await api.addPerson({}, { verificationLevel: 2 }), await api.addPerson()];
   const sellerId = await api.addSeller(owner, { plan: 'free' });
   await api.addStaff(sellerId, staff);
+  const admin = await api.addPerson({}, { isAdmin: true });
   const [startsAt, endsAt] = [new Date(Date.now() - DAY), new Date(Date.now() + DAY)];
   const showId = await api.addShow({ startsAt, endsAt });
   await api.addBooth(showId, sellerId);
@@ -89,9 +104,12 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     cardOf.set(person, await giveCard(api, person, count % 3 === 0 ? 'declined' : 'works'));
   }
   const itemIds: string[] = [];
+  // Slabs, so that people can bid on them too.
+  const newSlab = () => ({ ...SLAB, certNumber: String(10_000_000 + itemIds.length) });
   const addItem = async () => {
     const cardId = await api.addCard({ player: `Player ${itemIds.length}` });
-    const values = { cardId, visibility: 'live', priceCents: 5_000, ships: true } as const;
+    const terms = { visibility: 'live', priceCents: 5_000, ships: true } as const;
+    const values = { cardId, ...newSlab(), ...terms };
     const itemId = await api.addItem(sellerId, values);
     await api.addPhoto(itemId); // or it could not be published again
     itemIds.push(itemId);
@@ -134,6 +152,28 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     return { id: found?.id ?? randomUUID(), buyer };
   };
   const anyone = () => pick([owner, staff, ...buyers]);
+  /** An open bid, who made it, and an item that it fits. */
+  const openBid = async () => {
+    const [found] = await api.db
+      .select({ id: bids.id, buyerId: bids.buyerId, cardId: bids.cardId, itemId: items.id })
+      .from(bids)
+      .innerJoin(items, eq(items.cardId, bids.cardId))
+      .where(eq(bids.status, 'open'))
+      .orderBy(sql`random()`)
+      .limit(1);
+    const bidder = buyers.find(({ id }) => id === found?.buyerId) ?? pick(buyers);
+    const { id = randomUUID(), itemId = randomUUID(), cardId = randomUUID() } = found ?? {};
+    return { id, itemId, cardId, bidder };
+  };
+  const bidOn = (bidder: Person, cardId: unknown, more: Record<string, unknown> = {}) =>
+    send(bidder, 'POST', '/bids', {
+      cardId,
+      slab: SLAB,
+      amountCents: 100 * Math.ceil(Math.random() * 45),
+      isAnonymous: buyers.indexOf(bidder) % 2 === 0 || Math.random() < 0.1,
+      paymentMethodId: cardOf.get(bidder),
+      ...more,
+    });
 
   async function send(
     who: Person,
@@ -204,7 +244,8 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
       const sale = await send(member(), 'POST', `/items/${anItem()}/mark-sold`, body);
       if (sale === undefined) return;
       const cardId = await api.addCard({ player: `Player ${itemIds.length}` });
-      const item = await send(member(), 'POST', '/items', { cardId, priceCents: 5_000 });
+      const added = { cardId, slab: newSlab(), priceCents: 5_000 };
+      const item = await send(member(), 'POST', '/items', added);
       if (item !== undefined) await api.addPhoto(String(item['id']));
       remember(itemIds, item);
     },
@@ -243,6 +284,31 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
       const who = [owner, ...buyers].find(({ id }) => id === found?.blockerId) ?? owner;
       await send(who, 'DELETE', `/blocks/${found?.id ?? randomUUID()}`);
     },
+    ...Array.from({ length: 4 }, () => async () => {
+      const [item] = await api.db.select().from(items).where(eq(items.id, anItem()));
+      await bidOn(pick(buyers), item?.cardId);
+    }),
+    async () => {
+      const { id, cardId, bidder } = await openBid();
+      await bidOn(bidder, cardId, { replacesBidId: id });
+    },
+    ...Array.from({ length: 3 }, () => async () => {
+      const { id, itemId } = await openBid();
+      const offer = await send(member(), 'POST', `/bids/${id}/accept`, { itemId });
+      remember(known.holds, offer?.['hold']);
+    }),
+    async () => {
+      const { id, bidder } = await openBid();
+      await send(bidder, 'POST', `/bids/${id}/withdraw`);
+    },
+    async () => {
+      if (Math.random() < 0.8) return;
+      const path = `/admin/users/${pick(buyers).handle}`;
+      await send(admin, 'PATCH', path, SUSPEND);
+      await send(admin, 'PATCH', path, { status: 'active' });
+    },
+    () => send(member(), 'GET', '/seller/bids'),
+    () => send(pick(buyers), 'GET', `/bids?tab=${pick(['open', 'closed'])}`),
     () => send(anyone(), 'GET', `/deals?tab=${pick(['pending', 'closed'])}`),
     () => send(owner, 'GET', '/seller/pnl'),
     () => send(member(), 'GET', '/sales?as=seller'),
@@ -253,6 +319,19 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
          and id in (select id from app.offers where status = 'open' for update skip locked)`,
       ),
     () => api.db.transaction((tx) => settleDue(tx, 50)),
+    () =>
+      api.database.query(
+        `update app.bids set expires_at = now() where status = 'open' and random() < 0.05
+         and id in (select id from app.bids where status = 'open' for update skip locked)`,
+      ),
+    () => api.db.transaction((tx) => settleBids(tx, 50)),
+    () => tellSellers(steps.deps.pool, new AbortController().signal),
+    // Whoever gives up twice in a month cannot go on, so here a month is over in a moment.
+    () =>
+      api.database.query(
+        `update app.sales set created_at = created_at - interval '31 days'
+         where ended_because is not null and created_at > now() - interval '30 days'`,
+      ),
   ];
 
   // The day only proves something when each of these has really happened. On a slow computer it is longer.
@@ -271,6 +350,11 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     'POST /threads/:id/messages done',
     'POST /blocks done',
     'DELETE /blocks/:id done',
+    'POST /bids done',
+    'POST /bids 409',
+    'POST /bids/:id/accept done',
+    'POST /bids/:id/accept 409',
+    'POST /bids/:id/withdraw done',
   ];
   const missing = () => wanted.filter((what) => !answers.has(what));
   const start = Date.now();
@@ -284,6 +368,11 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     }),
   );
   await api.db.transaction((tx) => settleDue(tx, 500));
+  await api.db.transaction((tx) => settleBids(tx, 500));
+  while (await steps.work());
+  // The provider tells us when a buyer has paid. Nobody does that here, so we ask about each sale once more.
+  const waiting = await api.database.query(`select id from app.sales where state = 'reserved'`);
+  for (const { id } of waiting) await steps.step(String(id));
   while (await steps.work());
 
   expect(missing()).toEqual([]);

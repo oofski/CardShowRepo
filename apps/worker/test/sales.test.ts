@@ -228,6 +228,42 @@ describe('the clock', () => {
     await suspend(ofOwner.ownerId, 'active');
   });
 
+  it('never pays for a card that an admin has taken down', async () => {
+    const remove = (saleId: string) =>
+      inventory.db
+        .update(items)
+        .set({ removedAt: new Date(), visibility: 'private' })
+        .where(sql`${items.id} = (select item_id from app.sales where id = ${saleId})`);
+    const delivered = await addSale(inventory, { state: 'delivered', dueIn: -1 });
+    const notReturned = await addSale(inventory, {
+      state: 'disputed',
+      dueIn: -1,
+      dispute: { status: 'return', answer: 'return' },
+    });
+    const cameBack = await addSale(inventory, {
+      state: 'disputed',
+      dueIn: -1,
+      dispute: { status: 'returning', answer: 'return' },
+    });
+    const notSent = await addSale(inventory, { state: 'sold', dueIn: -1 });
+    for (const { saleId } of [delivered, notReturned, cameBack, notSent]) await remove(saleId);
+    await advance();
+    expect(await now(delivered.saleId)).toMatchObject({
+      state: 'disputed/paid',
+      dispute: ['check', 'admin', null, null],
+      money: ['charge'],
+    });
+    expect(await now(notReturned.saleId)).toMatchObject({
+      state: 'disputed/paid',
+      dispute: ['fake', 'admin', 'return', null],
+      money: ['charge'],
+    });
+    // The buyer gets the money back, so there is nothing to stop.
+    for (const { saleId } of [cameBack, notSent]) {
+      expect(await now(saleId)).toMatchObject({ state: 'refunded/refund_pending' });
+    }
+  });
+
   it.each(['return', 'returning'] as const)(
     'also lets an admin decide when one of them is locked out during a return: %s',
     async (status) => {
@@ -365,6 +401,7 @@ it('runs as a job each minute', async () => {
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError,
     graders: [],
+    notifiers: [],
     payments: createFakePayments().provider,
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   });

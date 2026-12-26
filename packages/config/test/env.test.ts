@@ -127,6 +127,26 @@ describe('loadConfig', () => {
     },
   );
 
+  it('asks admins for a second factor when deployed, and never without in production', () => {
+    const isNeeded = (env: Record<string, string>) => loadConfig(env).adminsNeedSecondFactor;
+    expect([isNeeded(LOCAL), isNeeded({ ...LOCAL, ADMIN_SECOND_FACTOR: 'required' })]).toEqual([
+      false,
+      true,
+    ]);
+    const staging = { ...PRODUCTION, APP_ENV: 'staging' };
+    expect([isNeeded(staging), isNeeded({ ...staging, ADMIN_SECOND_FACTOR: 'off' })]).toEqual([
+      true,
+      false,
+    ]);
+    expect(isNeeded(PRODUCTION)).toBe(true);
+    expect(problemsIn({ ...PRODUCTION, ADMIN_SECOND_FACTOR: 'off' })).toContain(
+      'ADMIN_SECOND_FACTOR: cannot be off',
+    );
+    expect(problemsIn({ ...LOCAL, ADMIN_SECOND_FACTOR: 'maybe' })).toContain(
+      'ADMIN_SECOND_FACTOR: ',
+    );
+  });
+
   it('lists every problem at once', () => {
     const problems = problemsIn({ API_PORT: 'http' });
     expect(problems).toContain('APP_ENV: required');

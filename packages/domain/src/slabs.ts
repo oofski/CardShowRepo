@@ -99,6 +99,24 @@ export const GRADES: Record<Grader, readonly string[]> = {
   TAG: ['10 Pristine', '10', '9', ...numbersFrom(8.5), 'Authentic'],
 };
 
+/** A copy in a slab. null = a copy without one. */
+export interface Slab {
+  grader: Grader;
+  grade: string;
+}
+
+/**
+ * How the page of a card puts its copies in order: by grader, the best grade first, those without a slab last.
+ * The grades of two graders are never mixed, because a 9.5 of one is not a 9.5 of another.
+ */
+export function compareSlabs(a: Slab | null, b: Slab | null): number {
+  if (a === null || b === null) return Number(a === null) - Number(b === null);
+  const byGrader = GRADERS.indexOf(a.grader) - GRADERS.indexOf(b.grader);
+  if (byGrader !== 0) return byGrader;
+  const grades = GRADES[a.grader];
+  return grades.indexOf(a.grade) - grades.indexOf(b.grade);
+}
+
 /** Words that only repeat what the number says. */
 const REPEATS = /^(?:GEM|GM|(?:MT|MINT|NM|EX|EXCELLENT|VG|GOOD|GD)\+?|NEAR|VERY|FAIR|FR)$/;
 const NAMES: Record<string, string> = {

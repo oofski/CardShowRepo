@@ -59,6 +59,10 @@ export const cards = appSchema.table(
     check('cards_year_check', sql`${table.year} ~ '^[12][0-9]{3}(-[0-9]{2})?$'`),
     check('cards_maker_code_check', sql`${table.makerCode} ~ '^CMP[0-9]{6}$'`),
     index('cards_maker_code_index').on(table.makerCode),
+    // What sellers typed in, for an admin to look at.
+    index('cards_typed_index')
+      .on(table.createdAt, table.id)
+      .where(sql`${table.sellerId} is null and ${table.source} = 'seller'`),
     index('cards_search_index').using(
       'gin',
       sql`app.card_words(${table.searchWords}, ${table.isAutograph}, ${table.isRookie})`,

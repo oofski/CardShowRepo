@@ -7,8 +7,9 @@
 | M2 Catalog and inventory | Passed, approved by the founder on 2026-12-25. Branch `m2-catalog`, [pull request 3](https://github.com/oofski/CardShowRepo/pull/3) |
 | M3 Search, listings, shows and booths | Passed. Branch `m3-browse`, [pull request 4](https://github.com/oofski/CardShowRepo/pull/4) |
 | M4 Offers, booth sales, messages, profit and loss | Passed. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
-| M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. Waits for the run on Stripe itself, and does not count as passed before that. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
-| M6 to M9 | Not started |
+| M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
+| M6 Bids, market page, news, admin tools | Built and reviewed. The gate is still to come. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
+| M7 to M9 | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
 
@@ -179,3 +180,39 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 **Open questions:** Q8 to Q12, Q19 and Q47 to Q59 in [DECISIONS.md](DECISIONS.md). Q47 to Q51 need an answer before this is merged.
 
 **Next:** M6.
+
+## M6 Bids, market page, news, admin tools (2026-12-26)
+
+**Requirements:** DEAL-2, DEAL-3, DEAL-5, DEAL-7 and DEAL-9 for bids, COMP-1 and COMP-2, SELL-2, the market view of the PRD, TRUST-4 and the Admin part, and the Bids, Sales, Trust, Reports and Admin rows of AGENTS.md section 9.
+
+**What changed:**
+
+- People bid on a card in one exact grade, or on a sealed box, with their name or without. Everyone sees bids as they were at the last full hour. A seller who has the card accepts, and then it is a sale like any other in M5.
+- The page of a card shows what it costs now, what people bid, and what it was sold for online. The feed shows the last sales. The buyer decides whether their name is there.
+- One list of news in the app for offers, bids, sales, messages, tables, shows and want lists. Nothing leaves the app yet (Q41).
+- Want lists with a highest price, also for cards that nobody has listed. People follow sellers, items and shows.
+- Admins sign in with a second factor. They decide about reports, take items and ratings down, warn and suspend, correct and join cards. Everyone can answer once. Nobody decides about their own case.
+- Our own check finds the same certificate at two sellers, and photos of someone else's slab.
+
+**Passes when the anonymous identity never appears in public responses:** `test/milestone-6.test.ts` was written by an agent that had built none of it. It takes the list of public routes from the app, so a new one is noticed. It fills a market through the routes, reads every public page, puts other people behind all anonymous bids and sales, and reads again: the bytes are the same. It searches public answers, answers to sellers, refusals, logs, error reports, jobs and the history for private values. `test/milestone-6-races.test.ts` lets everyone write at once, and then checks the rules in the tables.
+
+**Tests added:** about 1,370, now 5,657 in all. The permission table tries the new routes as 18 kinds of caller. The test of this milestone also reads every route as someone with an account who has no part in any deal. In the last review 134 rules were removed one at a time. A test failed for 116 of them, nine others were real gaps and have tests now, and the rest cannot be seen from outside.
+
+**Review:** four reviewers checked the parts and found 27 problems. Four more checked the whole and found 24, and those who checked them refuted 2 and found 9 more. Other agents then tried each correction, and found 12 more. The two reviewers of the gate found 9, and trying the corrections brought 3 more. All are fixed or written down as known limits in DECISIONS.md. No name was public at any time. The most serious:
+
+- By asking about bids that had just ended, a seller could learn which of them came from one person, and with luck who it was.
+- A buyer who took a dispute back made us pay the seller of a card that an admin had taken down as a fake.
+- Two unpaid purchases did not stop a bidder when the seller had ended the sales.
+- When an admin corrected a card, everyone who looked for it heard nothing any more. The first correction let any seller write into the want lists of strangers. The second moved everyone who looked for the base card to the gold one, when a seller had typed the wrong name. Now the admin is asked whether there is a card with the old name too.
+
+**Not finished on purpose:** want lists and price alerts for boxes (Q73). The order of listings by the number of bids. A page or a route that corrects or joins boxes, which needs SQL. A choice of which news someone gets, and news about payouts, plans, ratings and people who join a team. Prices from other markets: we only link to them (Q14). Nothing leaves the app (Q41).
+
+**Not verified:** the second factor on a hosted Supabase project, and whether the terms of the linked markets allow the links.
+
+**For M7:** `no-store` on all routes, not only the new ones. Rate limits also for searches, bids, reports and new conversations. A check that each refusal is explained at its route, before the contract is frozen. A switch that runs the app without payments: the founder wants those to be one of the last things, and today production does not start without them.
+
+**For M8:** say before a cancel that a sale from a bid counts. Send the `offerId` with "sold" at the table. Use the id in the answer when a card was joined. Ask the admin whether there is a card with the old name too, before a card is renamed or joined.
+
+**Open questions:** Q60 to Q73 in [DECISIONS.md](DECISIONS.md). Q41 stays the most important, and Q71 needs a yes, because it deletes old news.
+
+**Next:** the gate, then M7.

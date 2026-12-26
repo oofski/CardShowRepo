@@ -96,21 +96,23 @@ type ProductIds = Pick<ItemRow, 'cardId' | 'sealedProductId'>;
  */
 export async function resolveProduct(
   tx: Transaction,
-  { cardId, card, sealedProductId, sealedProduct }: CleanProduct,
+  { card, sealedProductId, sealedProduct, ...ids }: CleanProduct,
   author: Author,
   present?: ProductIds,
 ): Promise<ProductIds> {
   const { sellerId } = author;
+  let { cardId } = ids;
   if (cardId !== undefined && cardId !== present?.cardId) {
     const found = await findCard(tx, sellerId, cardId);
     if (found === undefined) refuse([{ path: '/cardId', issue: 'not_found' }]);
+    cardId = found?.id; // another one, when an admin has joined the two
   }
   if (sealedProductId !== undefined && sealedProductId !== present?.sealedProductId) {
     const found = await findBox(tx, sellerId, sealedProductId);
     if (found === undefined) refuse([{ path: '/sealedProductId', issue: 'not_found' }]);
   }
   if (card !== undefined) {
-    if (present?.cardId && (await correctCard(tx, sellerId, present.cardId, card))) return present;
+    if (present?.cardId && (await correctCard(tx, author, present.cardId, card))) return present;
     const found = (await findOrCreateCards(tx, [card], author)).get(card.identityKey);
     if (found === undefined) throw new Error('The card was not saved');
     refuse(playerProblems(card, found));
@@ -118,7 +120,7 @@ export async function resolveProduct(
   }
   if (sealedProduct !== undefined) {
     const old = present?.sealedProductId;
-    if (old && (await correctSealedProduct(tx, sellerId, old, sealedProduct))) return present;
+    if (old && (await correctSealedProduct(tx, author, old, sealedProduct))) return present;
     const [found] = await findOrCreateSealedProducts(tx, [sealedProduct], author);
     if (found === undefined) throw new Error('The sealed product was not saved');
     if (compareBoxes(sealedProduct, found) !== 'same') refuse(boxProblems(found));

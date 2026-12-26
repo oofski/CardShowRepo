@@ -9,8 +9,13 @@ import { fastify } from 'fastify';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { requireAccess } from '../src/access.ts';
+import { renderOpenApi } from '../src/openapi.ts';
+import { rows as adminRows } from './permission-rows/admin.ts';
 import { rows as aftercareRows } from './permission-rows/aftercare.ts';
+import { rows as bidRows } from './permission-rows/bids.ts';
+import { rows as marketRows } from './permission-rows/market.ts';
 import { rows as moneyRows } from './permission-rows/money.ts';
+import { rows as newsRows } from './permission-rows/news.ts';
 import { rows as planRows } from './permission-rows/plans.ts';
 import { rows as webhookRows } from './permission-rows/webhooks.ts';
 import {
@@ -21,6 +26,7 @@ import {
   type Expected,
   LOCKED_OUT,
   members,
+  operationsOf,
   owners,
   type Role,
   ROLES,
@@ -35,7 +41,7 @@ import { DAY, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
-  api = await startTestApi(inject('databaseServerUrl'));
+  api = await startTestApi(inject('databaseServerUrl'), { adminsNeedSecondFactor: true });
 });
 afterAll(() => api.close());
 
@@ -206,6 +212,10 @@ const ROUTES: Record<string, Route> = {
   ...aftercareRows,
   ...planRows,
   ...webhookRows,
+  ...bidRows,
+  ...marketRows,
+  ...newsRows,
+  ...adminRows,
   'POST /v1/me': {
     body: { handle: 'new_handle', displayName: 'New', confirmedAge: businessConfig.minimumAge },
     expected: { ...everyone('409 account_exists'), ...LOCKED_OUT, newcomer: 201 },
@@ -410,7 +420,7 @@ const ROUTES: Record<string, Route> = {
   },
   'PATCH /v1/admin/users/{handle}': {
     params: async (scene) => ({ handle: scene.bystander.handle }),
-    body: { status: 'suspended' },
+    body: { status: 'suspended', reason: 'scam', note: 'You have sold fakes' },
     expected: admins(200),
   },
 };
@@ -431,30 +441,32 @@ async function contents(): Promise<unknown> {
   return (await api.db.execute(sql.raw(`select ${parts.join(', ')}`))).rows;
 }
 
-/** Reads the tree that Fastify prints. It also has routes that are hidden from the documentation. */
-function registeredOperations(): string[] {
-  const path: string[] = [];
-  const tree = api.app.printRoutes().replace('(empty root node)', ''); // there with a route '*'
-  const lines = tree.trimEnd().split('\n');
-  return lines.flatMap((line) => {
-    const [, indent, part, methods] = /^(.*)[├└]── (\S*)(?: \(([A-Z, ]+)\))?$/.exec(line) ?? [];
-    if (indent === undefined || part === undefined) throw new Error(`Cannot read: ${line}`);
-    path.splice(indent.length / 4, Infinity, part);
-    const url = path.join('').replaceAll(/:(\w+)/g, '{$1}');
-    const names = methods?.split(', ').filter((method) => method !== 'HEAD') ?? [];
-    return names.map((method) => `${method} ${url}`);
-  });
-}
-
 it('has a row for every route of the API', () => {
   const outsideV1 = ['GET /health', 'GET /ready'];
-  expect(registeredOperations().sort()).toEqual([...Object.keys(ROUTES), ...outsideV1].sort());
+  expect(operationsOf(api.app).sort()).toEqual([...Object.keys(ROUTES), ...outsideV1].sort());
+});
+
+it('names the level that a route needs in its description, and only there', async () => {
+  const { paths } = JSON.parse(await renderOpenApi(api.app)) as {
+    paths: Record<string, Record<string, { description?: string }>>;
+  };
+  const wrong = Object.entries(ROUTES).filter(([operation, { expected }]) => {
+    const [method = '', path = ''] = operation.split(' ');
+    const { description = '' } = paths[path]?.[method.toLowerCase()] ?? {};
+    const isNeeded = expected.unverifiedOwner === '403 verification_required';
+    return description.split('verificationLevel 1').length !== (isNeeded ? 2 : 1);
+  });
+  expect(wrong.map(([operation]) => operation)).toEqual([]);
 });
 
 it('refuses to start with a route that does not say who may use it', () => {
   const app = fastify();
   const auth = createSupabaseAuth({ url: api.auth.url, publishableKey: '' });
-  requireAccess(app, { auth, loadAccount: async () => undefined });
+  requireAccess(app, {
+    auth,
+    loadAccount: async () => undefined,
+    adminsNeedSecondFactor: false,
+  });
   expect(() => app.get('/open', async () => 'hello')).toThrow('GET /open does not say who');
 });
 

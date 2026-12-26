@@ -44,8 +44,10 @@ export async function describeItems(
   return found;
 }
 
-export const loadTitle = async (db: Reader, itemId: string): Promise<string | undefined> =>
-  (await describeItems(db, [itemId])).get(itemId)?.title;
+export async function loadTitle(db: Reader, itemId: string): Promise<string | undefined> {
+  const [found] = (await describeItems(db, [itemId])).values(); // not by the id, which can be in capitals
+  return found?.title;
+}
 
 /**
  * Closes the open offers for items that a change has made something else. A buyer must not get another card

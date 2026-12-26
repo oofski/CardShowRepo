@@ -4,6 +4,7 @@ import {
   type Database,
   disputeEvidence,
   disputes,
+  items,
   sales,
   sellerAccounts,
   sellerMembers,
@@ -118,6 +119,7 @@ export async function loadCase({ db, storage, onUnavailable }: ViewDependencies,
     .select({
       dispute: disputes,
       sale: sales,
+      itemRemovedAt: items.removedAt,
       ...people,
       sentTo: {
         city: addresses.city,
@@ -127,13 +129,14 @@ export async function loadCase({ db, storage, onUnavailable }: ViewDependencies,
     })
     .from(disputes)
     .innerJoin(sales, eq(sales.id, disputes.saleId))
+    .innerJoin(items, eq(items.id, sales.itemId))
     .innerJoin(buyers, eq(buyers.id, sales.buyerId))
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, sales.sellerId))
     .innerJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))
     .innerJoin(addresses, eq(addresses.id, sales.shipToId))
     .where(eq(sales.id, saleId));
   if (row === undefined) throw noSuchDispute();
-  const { dispute, sale, buyer, seller, sentTo } = row;
+  const { dispute, sale, itemRemovedAt, buyer, seller, sentTo } = row;
   // With the numbers that were corrected: someone can have done that only after the other side complained.
   const parcels = await db
     .select()
@@ -152,6 +155,8 @@ export async function loadCase({ db, storage, onUnavailable }: ViewDependencies,
       priceCents: sale.priceCents,
       chargedCents: sale.chargedCents,
       soldAt: sale.soldAt,
+      itemId: sale.itemId,
+      itemRemovedAt,
     },
     buyer,
     seller,

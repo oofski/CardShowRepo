@@ -29,6 +29,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: ignore,
     graders: [],
+    notifiers: [],
     payments: createFakePayments().provider,
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   });
@@ -37,11 +38,16 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
   expect(
     await database.query('select name, cron, timezone from pgboss.schedule order by name'),
   ).toEqual([
+    { name: 'bids.tell', cron: '*/5 * * * *', timezone: 'UTC' },
     { name: 'certs.check', cron: '*/15 * * * *', timezone: 'UTC' },
     { name: 'deals.expire', cron: '* * * * *', timezone: 'UTC' },
+    { name: 'follows.tell', cron: '41 * * * *', timezone: 'UTC' },
+    { name: 'news.clean', cron: '19 9 * * *', timezone: 'UTC' },
+    { name: 'news.send', cron: '* * * * *', timezone: 'UTC' },
     { name: 'payments.check', cron: '*/10 * * * *', timezone: 'UTC' },
     { name: 'photos.clean', cron: '*/5 * * * *', timezone: 'UTC' },
     { name: 'provider.check', cron: '23 * * * *', timezone: 'UTC' },
+    { name: 'reports.find', cron: '17 * * * *', timezone: 'UTC' },
     { name: 'sales.advance', cron: '* * * * *', timezone: 'UTC' },
     { name: 'system.heartbeat', cron: '*/5 * * * *', timezone: 'UTC' },
   ]);

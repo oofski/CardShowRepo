@@ -12,11 +12,16 @@ export interface Change {
     | 'show'
     | 'booth'
     | 'offer'
+    | 'bid'
     | 'expense'
     | 'block'
     | 'sale'
     | 'dispute'
     | 'rating'
+    | 'notice'
+    | 'report'
+    | 'card'
+    | 'thread'
     | 'subscription';
   entityId: string;
   /** Only the fields that changed. No contact details, addresses or message texts. */

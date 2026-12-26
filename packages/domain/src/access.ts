@@ -23,6 +23,8 @@ export type Caller =
 export interface AccessRule {
   who: 'anyone' | 'signed_in' | 'account' | 'seller_member' | 'seller_owner' | 'admin';
   minLevel?: VerificationLevel;
+  /** Only for reading why, and for answering it. */
+  evenSuspended?: true;
 }
 
 export type AccessDenial =
@@ -37,7 +39,7 @@ export function accessDenial(rule: AccessRule, caller: Caller): AccessDenial | u
   if (rule.who === 'anyone') return undefined;
   if (!caller.signedIn) return 'sign_in_required';
   const { account } = caller;
-  if (account?.status === 'suspended') return 'account_suspended';
+  if (account?.status === 'suspended' && rule.evenSuspended !== true) return 'account_suspended';
   if (rule.who === 'signed_in') return undefined;
   if (account === undefined) return 'account_required';
   if (rule.who === 'admin' && !account.isAdmin) return 'forbidden';

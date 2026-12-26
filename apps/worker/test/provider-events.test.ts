@@ -206,6 +206,7 @@ it('runs as a job, and so do the copies of a seller and the level', async () => 
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: deps.reportError,
     graders: [],
+    notifiers: [],
     payments: deps.payments,
     storage: deps.storage,
   });

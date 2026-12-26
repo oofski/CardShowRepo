@@ -26,6 +26,7 @@ beforeAll(async () => {
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: api.reportError,
     graders: [],
+    notifiers: [],
     storage: api.photoStorage,
     payments: api.payments.provider,
   });
@@ -286,6 +287,9 @@ it('a plan: bought, and it takes the 4% away', async () => {
   expect(await get(owner, '/subscriptions')).toMatchObject({ plan: 'seller' });
 });
 
+/** When news went to a phone. The job for it runs every minute, whatever else happens. */
+const OF_THE_CLOCK = ['send_at', 'sent_at', 'updated_at'];
+
 /** Every row of every table, except the list of events itself. */
 async function allTables({ except = [] as string[] } = {}): Promise<Record<string, unknown[]>> {
   const names = await api.database.query(
@@ -296,7 +300,7 @@ async function allTables({ except = [] as string[] } = {}): Promise<Record<strin
   for (const { name } of names) {
     rows[String(name)] = await api.database.query(
       `select to_jsonb(t) - $1::text[] as row from app."${String(name)}" t order by to_jsonb(t) ->> 'id'`,
-      [except],
+      [name === 'notifications' ? [...except, ...OF_THE_CLOCK] : except],
     );
   }
   return rows;

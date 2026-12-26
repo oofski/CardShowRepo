@@ -2,7 +2,7 @@
 // use a stand-in for the server (packages/providers/src/testing), so this shows that the two agree.
 // Needs the containers of `npm run dev`. Cleans up after itself.
 import { deepStrictEqual } from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 
 import { businessConfig, loadConfig } from '@app/config';
 import { createJobSender, createPool } from '@app/db';
@@ -39,9 +39,35 @@ async function ask(method: string, url: string, body?: object, token?: string): 
 const askAuth = (method: string, path: string, body?: object, token?: string) =>
   ask(method, config.auth.url + path, body, token);
 
-async function signIn(): Promise<string> {
-  const answer = await askAuth('POST', '/token?grant_type=password', { email, password });
-  return z.object({ access_token: z.string() }).parse(answer).access_token;
+const readToken = (answer: unknown) =>
+  z.object({ access_token: z.string() }).parse(answer).access_token;
+const signIn = async () =>
+  readToken(await askAuth('POST', '/token?grant_type=password', { email, password }));
+
+/** The code that an app on a phone shows for a secret (RFC 6238). */
+function codeFor(secret: string): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = Array.from(secret, (one) => letters.indexOf(one).toString(2).padStart(5, '0')).join(
+    '',
+  );
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const hash = createHmac('sha1', key).update(counter).digest();
+  const number = hash.readUInt32BE((hash[19] ?? 0) & 15) & 0x7fffffff;
+  return String(number % 1_000_000).padStart(6, '0');
+}
+
+/** The three requests of the RUNBOOK. The answer is a token of a sign-in with a second factor. */
+async function addFactor(token: string): Promise<string> {
+  const added = await askAuth('POST', '/factors', { factor_type: 'totp' }, token);
+  const { id, totp } = z
+    .object({ id: z.string(), totp: z.object({ secret: z.string() }) })
+    .parse(added);
+  const asked = await askAuth('POST', `/factors/${id}/challenge`, {}, token);
+  const challenge = z.object({ id: z.string() }).parse(asked);
+  const answer = { challenge_id: challenge.id, code: codeFor(totp.secret) };
+  return readToken(await askAuth('POST', `/factors/${id}/verify`, answer, token));
 }
 
 /** The link in the mail holds it. The link itself opens the web app, which does not exist yet. */
@@ -80,6 +106,7 @@ const app = await buildApp({
   payments: createFakePayments().provider,
   storage: createSupabaseStorage({ ...config.storage, maxBytes: 0 }), // not used here
   jobs: createJobSender(config.database, () => {}),
+  adminsNeedSecondFactor: true,
 });
 const callMe = async (method: 'GET' | 'POST', token: string, body?: object) => {
   const headers = { authorization: `Bearer ${token}` };
@@ -109,7 +136,17 @@ try {
   const confirmed = await callMe('GET', await signIn());
   deepStrictEqual([confirmed['phone'], confirmed['verificationLevel']], [phone, 1]);
 
-  process.stdout.write('Sign-up, email, phone and level: the real sign-in server works.\n');
+  // It counts for the sign-in that had it, and not for the next one with only the password.
+  const strong = await addFactor(await signIn());
+  const second = [await callMe('GET', strong), await callMe('GET', await signIn())];
+  deepStrictEqual(
+    second.map((one) => one['hasSecondFactor']),
+    [true, false],
+  );
+
+  process.stdout.write(
+    'Sign-up, email, phone, level and second factor: the real sign-in server works.\n',
+  );
 } finally {
   await removeUsers();
   await app.close();

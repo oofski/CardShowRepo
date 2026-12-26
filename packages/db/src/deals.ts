@@ -1,7 +1,16 @@
-import type { ExpiredBecause, OfferEvent, OfferState, SaleState } from '@app/domain';
+import {
+  dealNews,
+  type ExpiredBecause,
+  HOLD_NEWS,
+  type News,
+  type OfferEvent,
+  type OfferState,
+  type SaleState,
+} from '@app/domain';
 import { and, asc, eq, inArray, isNull, lte, type SQL, sql } from 'drizzle-orm';
 
 import { writeAudit } from './audit.ts';
+import { tell } from './news.ts';
 import type { Transaction } from './pool.ts';
 import { items, offers, reservations } from './schema/index.ts';
 
@@ -107,19 +116,28 @@ async function settle(tx: Transaction, itemIds: string[]): Promise<boolean> {
       after: { saleState: 'available', reservationId: hold.id, reason: 'expired' },
     })),
   );
+  await tellOfHolds(
+    tx,
+    ended.map((hold) => hold.id),
+  );
   return true;
 }
 
 const isOver = lte(offers.expiresAt, sql`now()`);
 
-/** Lets open offers expire because of something else. The caller holds their items. */
+/**
+ * Lets open offers expire because of something else. The caller holds their items.
+ *
+ * @param soldTo who gets the item. An offer of theirs ends without news, or they would think that they lost it.
+ */
 export async function closeOffers(
   tx: Transaction,
   actorId: string | null,
   where: SQL | undefined,
   because: ExpiredBecause,
+  soldTo: string | null = null,
 ): Promise<void> {
-  await endOffers(tx, actorId, where, { status: 'expired', expiredBecause: because });
+  await endOffers(tx, actorId, where, { status: 'expired', expiredBecause: because }, soldTo);
 }
 
 /** Ends open offers. The caller holds their items, and has checked that this side may do it. */
@@ -128,12 +146,13 @@ export async function endOffers(
   actorId: string | null,
   where: SQL | undefined,
   end: { status: OfferEvent; expiredBecause?: ExpiredBecause; sellerUserId?: string },
+  soldTo: string | null = null,
 ): Promise<string[]> {
   const ended = await tx
     .update(offers)
     .set(end)
     .where(and(eq(offers.status, 'open'), where))
-    .returning({ id: offers.id });
+    .returning();
   await writeAudit(
     tx,
     ended.map(({ id }) => ({
@@ -145,7 +164,28 @@ export async function endOffers(
       after: { ...end },
     })),
   );
+  // Other locks can follow after this. That is safe: whoever writes news about this item has to hold it first.
+  await tell(
+    tx,
+    ended.flatMap((offer) => (offer.buyerId === soldTo ? [] : newsOfEnd(offer, actorId))),
+  );
   return ended.map(({ id }) => id);
+}
+
+/** None of one that was taken back, or countered: the counteroffer is news itself. */
+function newsOfEnd(offer: typeof offers.$inferSelect, by: string | null): News[] {
+  const about = { groupId: offer.itemId, refId: offer.id, by };
+  switch (offer.status) {
+    case 'accepted':
+    case 'declined':
+      return dealNews({ kind: `offer_${offer.status}`, ...about }, [offer.madeBy], offer);
+    case 'expired':
+      return dealNews({ kind: 'offer_ended', ...about }, ['buyer'], offer);
+    case 'countered':
+    case 'withdrawn':
+    case 'open':
+      return [];
+  }
 }
 
 /**
@@ -169,5 +209,23 @@ export async function endHold(
     .set({ releasedAt: sql`now()`, releaseReason: reasonFor(hold) })
     .where(eq(reservations.id, hold.id))
     .returning();
+  // One without a time belongs to an online sale.
+  if (hold.expiresAt !== null) await tellOfHolds(tx, [hold.id]);
   return ended;
+}
+
+async function tellOfHolds(tx: Transaction, holdIds: string[]): Promise<void> {
+  const ended = await tx
+    .select({ hold: reservations, sellerId: items.sellerId })
+    .from(reservations)
+    .innerJoin(items, eq(items.id, reservations.itemId))
+    .where(inArray(reservations.id, holdIds));
+  await tell(
+    tx,
+    ended.flatMap(({ hold: { itemId, offerId, buyerId, releaseReason }, sellerId }) => {
+      const about = { kind: 'hold_ended', groupId: itemId, refId: offerId, by: null } as const;
+      const sides = releaseReason === null ? [] : HOLD_NEWS[releaseReason];
+      return dealNews(about, sides, { sellerId, buyerId });
+    }),
+  );
 }

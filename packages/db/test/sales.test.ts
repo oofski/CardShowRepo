@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
-import { isRunning, SALE_CHANGES, saleAfter, type SaleChange } from '@app/domain';
+import { isRunning, SALE_CHANGES, SALE_NEWS, saleAfter, type SaleChange } from '@app/domain';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -20,11 +20,13 @@ import {
   lockSale,
   moneyMoves,
   moveSale,
+  notifications,
   offers,
   reservations,
   type SaleRow,
   sales,
   sellerAccounts,
+  sellerMembers,
   users,
   withTransaction,
 } from '../src/index.ts';
@@ -50,6 +52,7 @@ beforeAll(async () => {
     await db.insert(users).values({ id, handle, displayName: handle, ...age });
   }
   await db.insert(sellerAccounts).values({ id: seller.sellerId, ownerUserId: seller.userId });
+  await db.insert(sellerMembers).values({ ...seller, role: 'owner' });
   await db.insert(cards).values({
     id: cardId,
     sport: 'baseball',
@@ -132,18 +135,31 @@ async function addSale(): Promise<{ saleId: string; itemId: string }> {
   return { saleId, itemId };
 }
 
-/** Does these one after the other. The last answer: the sale, or undefined when it was not possible. */
+const moveAs = (actorId: string | null, saleId: string, change: SaleChange) =>
+  withTransaction(pool, async (tx) => {
+    const locked = await lockSale(tx, saleId);
+    if (locked === undefined) throw new Error('No sale');
+    return moveSale(tx, jobs, { ...locked, change, actorId });
+  });
+/** The seller does these one after the other. The last answer: the sale, or undefined when it was not possible. */
 async function move(saleId: string, ...changes: SaleChange[]): Promise<SaleRow | undefined> {
   let moved: SaleRow | undefined;
-  for (const change of changes) {
-    moved = await withTransaction(pool, async (tx) => {
-      const locked = await lockSale(tx, saleId);
-      if (locked === undefined) throw new Error('No sale');
-      return moveSale(tx, jobs, { ...locked, change, actorId: seller.userId });
-    });
-  }
+  for (const change of changes) moved = await moveAs(seller.userId, saleId, change);
   return moved;
 }
+/** Who has been told about a sale, and how often. */
+const newsOf = async (saleId: string) => {
+  const rows = await db.select().from(notifications).where(eq(notifications.groupId, saleId));
+  const names = new Map<string, string>([
+    [seller.userId, 'seller'],
+    [buyer.userId, 'buyer'],
+  ]);
+  return rows
+    .flatMap(({ userId, kind, count, refId }) =>
+      Array.from({ length: count }, () => [names.get(userId), kind, refId === saleId].join(' ')),
+    )
+    .toSorted();
+};
 const itemOf = async (itemId: string) => {
   const [item] = await db.select().from(items).where(eq(items.id, itemId));
   return item && [item.saleState, item.visibility, item.version];
@@ -212,8 +228,30 @@ describe('every change in every state', () => {
         expect((await releaseOf(itemId)) === null).toBe(stored?.state === 'reserved');
         const written = and(eq(auditLog.entityId, saleId), eq(auditLog.action, 'sale.changed'));
         expect(await db.$count(auditLog, written)).toBe(way.length + (to === undefined ? 0 : 1));
+        // The seller has done all of it, so only the buyer is told, and only of what has happened.
+        const done = to === undefined ? way : [...way, change];
+        const kinds = done.flatMap((one) => SALE_NEWS[one]?.kind ?? []);
+        expect(await newsOf(saleId)).toEqual(kinds.map((kind) => `buyer ${kind} true`).toSorted());
       }
     },
+  );
+});
+
+it('tells the side that has not done it, and both when it was the clock or the provider', async () => {
+  const steps = async (...actors: [SaleChange, string | null][]) => {
+    const { saleId } = await addSale();
+    for (const [change, actorId] of actors) await moveAs(actorId, saleId, change);
+    return newsOf(saleId);
+  };
+  expect(await steps(['cancelled_by_buyer', buyer.userId])).toEqual(['seller sale_cancelled true']);
+  expect(await steps(['given_up', null])).toEqual([
+    'buyer sale_cancelled true',
+    'seller sale_cancelled true',
+  ]);
+  const paid = ['buyer sale_paid true', 'seller sale_paid true'];
+  expect(await steps(['paid', null])).toEqual(paid);
+  expect(await steps(['paid', null], ['shipped', null], ['delivered', buyer.userId])).toEqual(
+    [...paid, 'buyer sale_shipped true', 'seller sale_delivered true'].toSorted(),
   );
 });
 

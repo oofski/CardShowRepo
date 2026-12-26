@@ -14,6 +14,7 @@ import {
   items,
   lockItem,
   lockItems,
+  notifications,
   offers,
   offerStatus,
   reservations,
@@ -151,6 +152,16 @@ describe('a hold and an offer', () => {
       { action: 'item.released', actorId: null },
       { action: 'offer.expired', actorId: null },
     ]);
+    // Once, although two transactions have looked.
+    const news = await db
+      .select({ kind: notifications.kind, count: notifications.count, refId: notifications.refId })
+      .from(notifications)
+      .where(eq(notifications.groupId, itemId))
+      .orderBy(asc(notifications.kind));
+    expect(news).toEqual([
+      { kind: 'hold_ended', count: 1, refId: hold?.offerId },
+      { kind: 'offer_ended', count: 1, refId: openId },
+    ]);
   });
 
   it('are written down by a job that never waits for anyone', async () => {
@@ -223,4 +234,5 @@ it('closes thousands of offers at once', async () => {
   const closed = and(eq(offers.itemId, itemId), eq(offers.expiredBecause, 'unavailable'));
   const ids = db.select({ id: offers.id }).from(offers).where(closed);
   expect(await db.$count(auditLog, inArray(auditLog.entityId, ids))).toBe(count + 1);
+  expect(await db.$count(notifications, eq(notifications.groupId, itemId))).toBe(count + 1);
 });

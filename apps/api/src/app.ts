@@ -17,8 +17,18 @@ import type { Pool } from 'pg';
 import { requireAccess } from './access.ts';
 import { loadAccount } from './accounts.ts';
 import { handleErrors, type ReportError, sendError } from './errors.ts';
+import { DESCRIPTION } from './openapi.ts';
 import { RequestLog } from './request-log.ts';
 import { adminDisputeRoutes } from './routes/admin-disputes.ts';
+import { adminCardRoutes } from './routes/admin-cards.ts';
+import { adminItemRoutes } from './routes/admin-items.ts';
+import { adminReportRoutes } from './routes/admin-reports.ts';
+import { bidRoutes } from './routes/bids.ts';
+import { followRoutes } from './routes/follows.ts';
+import { marketRoutes } from './routes/market.ts';
+import { noticeRoutes } from './routes/notices.ts';
+import { notificationRoutes } from './routes/notifications.ts';
+import { wantRoutes } from './routes/wants.ts';
 import { adminSellerRoutes } from './routes/admin-sellers.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { boothRoutes } from './routes/booths.ts';
@@ -54,6 +64,8 @@ export interface AppDependencies {
   payments: PaymentProvider;
   storage: PhotoStorage;
   jobs: JobSender;
+  /** Without one an admin has no more rights than everyone else (D34). */
+  adminsNeedSecondFactor: boolean;
   /** Serve the API documentation at /documentation. */
   serveDocs: boolean;
 }
@@ -87,7 +99,11 @@ export async function buildApp(deps: AppDependencies) {
   await app.register(swagger, {
     openapi: {
       openapi: '3.1.0',
-      info: { title: 'Card Show Marketplace API', version: '1.0.0' },
+      info: {
+        title: 'Card Show Marketplace API',
+        version: '1.0.0',
+        description: DESCRIPTION,
+      },
       components: {
         securitySchemes: {
           bearerAuth: {
@@ -111,11 +127,15 @@ export async function buildApp(deps: AppDependencies) {
 
 /** Everything that clients use. Nothing in here can be reached without passing requireAccess. */
 async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<void> {
-  const { pool, auth, payments, storage, jobs, reportError } = deps;
+  const { pool, auth, payments, storage, jobs, reportError, adminsNeedSecondFactor } = deps;
   const photos = { pool, storage, jobs, reportError };
   const money = { ...photos, payments };
   const db = createDatabase(pool);
-  requireAccess(app, { auth, loadAccount: (userId) => loadAccount(db, userId) });
+  requireAccess(app, {
+    auth,
+    loadAccount: (userId) => loadAccount(db, userId),
+    adminsNeedSecondFactor,
+  });
   await app.register(meRoutes, { pool, auth });
   await app.register(sellerRoutes, money);
   await app.register(inviteRoutes, { pool, auth });
@@ -128,6 +148,8 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(showRoutes, { pool });
   await app.register(boothRoutes, { pool });
   await app.register(offerRoutes, money);
+  await app.register(bidRoutes, money);
+  await app.register(marketRoutes, { pool });
   await app.register(saleRoutes, money);
   await app.register(saleDetailRoutes, money);
   await app.register(paymentMethodRoutes, money);
@@ -137,7 +159,14 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(pnlRoutes, { pool });
   await app.register(messageRoutes, { pool });
   await app.register(safetyRoutes, { pool });
+  await app.register(notificationRoutes, { pool });
+  await app.register(wantRoutes, photos);
+  await app.register(followRoutes, photos);
+  await app.register(noticeRoutes, { pool });
   await app.register(adminRoutes, { pool, jobs });
+  await app.register(adminReportRoutes, photos);
+  await app.register(adminItemRoutes, photos);
+  await app.register(adminCardRoutes, { pool, jobs });
   await app.register(adminDisputeRoutes, money);
   await app.register(adminSellerRoutes, money);
   await app.register(webhookRoutes, money);

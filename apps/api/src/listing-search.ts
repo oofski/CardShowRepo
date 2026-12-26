@@ -1,5 +1,5 @@
 import { businessConfig } from '@app/config';
-import { type Database, publicBooths, sellerAccounts, users } from '@app/db';
+import { cards, type Database, items, publicBooths, sellerAccounts, users } from '@app/db';
 import {
   type CardIdentity,
   correctSearch,
@@ -10,8 +10,10 @@ import {
 } from '@app/domain';
 import { and, type Column, eq, type SQL, sql } from 'drizzle-orm';
 
-import { HttpError } from './errors.ts';
+import { isCard } from './catalog.ts';
+import { badQuery, HttpError } from './errors.ts';
 import { isAtBooth, listing, SHIPS_FROM_LEVEL } from './listings.ts';
+import { hasSlab, readSlabQuery, type SlabQuery } from './slabs.ts';
 
 type Reader = Pick<Database, 'select' | 'execute'>;
 
@@ -21,8 +23,10 @@ type Sort = (typeof LISTING_SORTS)[number];
 /** A flag is either 'true' or left out. */
 type Flag = 'true' | undefined;
 
-export interface ListingFilter {
+export interface ListingFilter extends SlabQuery {
   q?: string | undefined;
+  cardId?: string | undefined;
+  sealedProductId?: string | undefined;
   sport?: CardIdentity['sport'] | undefined;
   graded?: Flag;
   autograph?: Flag;
@@ -68,15 +72,17 @@ export async function findListings(
   let search = readSearch(filter.q ?? '');
   const order = filter.sort === 'recommended' && search.needs.length > 0 ? 'match' : filter.sort;
   const after = filter.after === undefined ? undefined : readCursor(filter.after, order);
+  const isProduct = readProduct(filter);
   const places = await findPlaces(db, filter);
   if (places?.length === 0) return NOTHING;
 
-  let fits = conditionsOf(filter, search, places);
+  let fits = and(isProduct, conditionsOf(filter, search, places));
   let count = await countListings(db, fits, countUpTo + 1);
   if (count === 0) {
+    if (search.needs.length === 0) return NOTHING; // nobody typed a word that could be wrong
     search = correctSearch(search, await knownWords());
     if (!search.needs.some((need) => need.correctedTo !== undefined)) return NOTHING;
-    fits = conditionsOf(filter, search, places);
+    fits = and(isProduct, conditionsOf(filter, search, places));
     count = await countListings(db, fits, countUpTo + 1);
     if (count === 0) return NOTHING;
   }
@@ -161,6 +167,25 @@ function conditionsOf(filter: ListingFilter, search: Search, places: Places): SQ
         ${filter.ships ? `or owner.verification_level < ${SHIPS_FROM_LEVEL}` : ''}`),
     )})`,
   );
+}
+
+/**
+ * The copies of one card or box, also with the id of a card that was joined to this one. Not by their words, because
+ * those of a 9 are also in a 9 OC.
+ */
+function readProduct(filter: ListingFilter): SQL | undefined {
+  const { cardId, sealedProductId } = filter;
+  const slab = readSlabQuery(filter);
+  if (slab !== undefined && cardId === undefined) throw badQuery('/cardId', 'required');
+  if (cardId === undefined && sealedProductId === undefined) return undefined;
+  const isIt = and(
+    cardId === undefined
+      ? undefined
+      : sql`${items.cardId} = (select ${cards.id} from ${cards} where ${isCard(cardId)})`,
+    sealedProductId === undefined ? undefined : eq(items.sealedProductId, sealedProductId),
+    hasSlab(items, slab),
+  );
+  return sql`${listing.itemId} in (select id from ${items} where ${isIt})`;
 }
 
 /** Inside a query of its own, so that Postgres expects few matches and always uses the index of the words. */

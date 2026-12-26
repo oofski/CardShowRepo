@@ -30,6 +30,7 @@ beforeAll(async () => {
     logger: createLogger({ service: 'api', level: 'silent', rawErrorMessages: false }),
     isDatabaseReady: () => Promise.resolve(true),
     serveDocs: false,
+    adminsNeedSecondFactor: false,
     auth: createSupabaseAuth({ url: api.auth.url, publishableKey: 'test' }),
     storage: api.photoStorage,
   });

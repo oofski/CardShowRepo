@@ -69,7 +69,13 @@ export const offerSchema = z
     shippingCents: centsSchema.describe('What the buyer pays for shipping, on top of the amount'),
     madeBy: z.enum(DEAL_SIDES),
     status: z.enum(OFFER_STATES),
-    expiredBecause: z.enum(EXPIRED_BECAUSE).nullable(),
+    expiredBecause: z
+      .enum(EXPIRED_BECAUSE)
+      .nullable()
+      .describe(
+        'other_accepted: the seller has accepted another offer or a bid for the item. It can be a bid of the ' +
+          'same buyer, so do not say that someone else has it',
+      ),
     expiresAt: z.date(),
     isYourTurn: z
       .boolean()
@@ -77,6 +83,10 @@ export const offerSchema = z
         'You can accept, counter or decline it. When it is false and the offer is open, you can withdraw it',
       ),
     parentOfferId: z.uuid().nullable().describe('The offer that this one answers'),
+    bidId: z
+      .uuid()
+      .nullable()
+      .describe('The bid that a seller accepted. Such an offer is accepted from the beginning'),
     hold: z
       .object({
         id: z.uuid(),
@@ -245,6 +255,7 @@ export async function loadOffers(
         expiresAt: offer.expiresAt,
         isYourTurn: status === 'open' && offer.madeBy !== you,
         parentOfferId: offer.parentOfferId,
+        bidId: offer.bidId,
         hold,
         sale: row.sale && {
           id: row.sale.id,

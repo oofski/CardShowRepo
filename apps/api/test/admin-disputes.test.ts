@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
-import { codeOf, dealTools, errorOf, NUMBER } from './test-deals.ts';
+import { codeOf, dealTools, errorOf, MINUTE, NUMBER } from './test-deals.ts';
 
 const { windows } = businessConfig;
 let api: TestApi;
@@ -96,7 +96,13 @@ describe('the disputes that wait for an admin', () => {
       note: 'The label is wrong',
       answerNote: 'It is real',
       canReturn: true,
-      sale: { id: deal.saleId, state: 'disputed', priceCents: 10_000 },
+      sale: {
+        id: deal.saleId,
+        state: 'disputed',
+        priceCents: 10_000,
+        itemId: deal.itemId,
+        itemRemovedAt: null,
+      },
       buyer: { handle: deal.buyer.handle, status: 'active' },
       seller: { handle: deal.owner.handle, status: 'suspended' },
       sentTo: { city: 'Plano', region: 'TX', postalCode: '75023' },
@@ -123,6 +129,19 @@ it('shows an admin a number that was corrected, and when', async () => {
     { trackingNumber: NUMBER, replacedAt: expect.any(String) as string },
     { ...corrected, replacedAt: null },
   ]);
+});
+
+it('says when we have taken the item down, which is why most checks are opened', async () => {
+  const deal = await deals.addDisputed({ reason: 'check', note: null, status: 'admin' });
+  const words = { reason: 'fake', note: 'The label is not real' };
+  await deals.post(admin, `/admin/items/${deal.itemId}/removal`, words);
+  const saleOf = async () =>
+    (await get(admin, `/${deal.disputeId}`)).json<{ sale: { itemRemovedAt: string } }>().sale;
+  const { itemRemovedAt } = await saleOf();
+  expect(Date.now() - Date.parse(itemRemovedAt)).toBeLessThan(MINUTE);
+  const url = `/v1/admin/items/${deal.itemId}/removal`;
+  await api.call(admin, 'DELETE', url, { note: 'It is real' });
+  expect(await saleOf()).toMatchObject({ itemId: deal.itemId, itemRemovedAt: null });
 });
 
 describe('a decision', () => {

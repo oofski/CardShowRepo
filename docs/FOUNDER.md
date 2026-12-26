@@ -1,13 +1,11 @@
 # What only the founder can do
 
-As of 2026-12-26, for M0 to M5. The builder keeps this list up to date. The numbers Q1 to Q59 lead to the full question in [DECISIONS.md](DECISIONS.md).
+As of 2026-12-26, for M0 to M6. The builder keeps this list up to date. The numbers Q1 to Q73 lead to the full question in [DECISIONS.md](DECISIONS.md).
 
 ## 1. To do
 
 | When | What | From | Costs |
 | --- | --- | --- | --- |
-| **Now** | [ ] Set up a Stripe test account: steps 1 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once). Then say so, and a secure form for the test key opens. Never paste the key into a chat | M5 | Nothing |
-| **Now** | [ ] Answer the five questions in part 2 | M5 | Nothing |
 | Soon, answers take time | [ ] Write to collectors-apis@collectors.com: may we look up PSA and SGC certificates, store the results and show them to buyers, and at what price? (Q3) | M2 | Unknown |
 | Soon | [ ] Find a source for the card checklists that we have the right to use (Q6). Without one the catalog only has what sellers type in | M2 | Unknown |
 | Soon | [ ] Take about 50 photos of real slabs for each grader, with a phone and in normal light. The cutting out of slabs has only been tried on drawn ones (Q25) | M2 | Nothing |
@@ -18,6 +16,8 @@ As of 2026-12-26, for M0 to M5. The builder keeps this list up to date. The numb
 | Before a pilot | [ ] Decide where the API and the worker run (Q16) | M7 | Yes |
 | Before a pilot | [ ] Find a show and a few sellers who try it, and ask them about bundles and trades (Q46) | M4 | |
 | Before the website | [ ] Product name, domain, budget, launch date (Q15) | M9 | |
+| When you are ready for payments | [ ] Set up Stripe for tests. The account exists since 2026-12-26. Steps 2 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once) are left, above all Connect, which pays the sellers. Then say so, and a secure form for the test key opens. Never paste a key into a chat | M5 | Nothing |
+| When you are ready for payments | [ ] Answer the five questions in part 2 | M5 | Nothing |
 | Before real money | [ ] Confirm the fees with Stripe (Q9), and allow real payments in writing. Until then the app refuses a live key | M5 | |
 | Whenever you like | [ ] Decide whether the repository stays public. Everyone can read the PRD in it, with your name, and this list | All | |
 | Whenever you like | [ ] Read and merge the pull requests, from 1 upwards. Nothing is merged without you | All | |
@@ -87,11 +87,26 @@ Only say something when you want it to be different.
 | Q43 | Is there a third role, Manager? | No, only owner and staff |
 | Q44 | May people send phone numbers and links in messages? | Yes. Think about it again before real payments, because a sale outside the app has no fee |
 | Q59 | Do people see how fast a seller answers and who did not come (TRUST-5)? | Not built, only ratings |
-| Q18 | Do admins need a second factor to sign in? | Not yet. Recommended before launch |
+| **M6** | **Bids, prices and alerts** | |
+| Q60 | May the public list of bids be up to an hour old, and is it all right that one person has either named or anonymous bids? | Yes to both. Otherwise people who watch the page can find out who bids anonymously |
+| Q61 | When does a seller learn who an anonymous bidder is? | When they accept. After two accepted bids in 30 days that they did not go through with, they cannot accept more. It does not count when the payment failed, or for the first five a month who pay at the table |
+| Q62 | How much can someone promise with open bids? What happens to those who do not pay? | 25 bids and $10,000 in all. After two unpaid purchases no new bids for up to 30 days. They have 24 hours to fix a payment, unless the seller ends the sale before that, and learn of it only in the app until Q41 is decided |
+| Q63 | The seller always pays the shipping on a bid. Is that all right? | Yes. Offers can say something else |
+| Q64 | Can people bid on cards without a slab, or on "PSA 9 or better"? | No, only one exact grade, or a sealed box |
+| Q65 | Can a dealer bid on a card that they sell themselves? | No |
+| Q66 | Do buyers show in the feed of sales by name? | No, unless they want it |
+| Q69 | Can an admin stop a paid sale when the card looks fake? | No, but the seller is not paid before an admin decides. Later than 48 hours after the delivery the seller is paid, and only a refund at Stripe helps |
+| Q13 | Who sees the prices of past sales? | Everyone |
+| Q70 | What are the "advanced alerts" and "market trends" of the $100 plan? | Not built. Alerts are free for everyone. Do not advertise either |
+| Q71 | News in the app is deleted after 90 days. **Please confirm this one**, because it deletes data | Yes. Offers, sales and messages stay. We also forget then which cards someone was told of, once these are not for sale any more |
+| Q72 | Do followers of a show hear when its hours or its hall change? | No, only of a new day and when it is cancelled |
+| Q73 | Do want lists and price alerts work for sealed boxes? | No, only for cards |
 
-## 5. Next, for M6
+## 5. Before launch, from M6
 
 | # | Question |
 | --- | --- |
-| Q13 | Who sees the prices of past sales (comps): everyone, or sellers from the $30 plan? |
-| Q14 | Which provider of past sales may we use, and at what cost? Until then we only link to other sites |
+| Q14 | Someone has to read the terms of eBay and Fanatics Collect: may we link to their pages of past sales? Until then we only link, and show nothing from there. The links can be switched off with one setting |
+| Q67 | The terms for sellers have to say that the price of each online sale is public |
+| Q68 | Ask the lawyer about the INFORM Consumers Act: must we collect and show more about sellers with many sales? |
+| Q18 | Admins need a second factor to sign in, and there have to be two admins, because nobody decides about their own case. Please look in the dashboard of Supabase whether the second factor is free in your plan: nobody has confirmed it |

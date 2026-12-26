@@ -81,6 +81,20 @@ it('asks for a verification level after the role', () => {
   expect(accessDenial(rule, CALLERS.user)).toBe('forbidden');
 });
 
+it('lets a suspended person read why, and nothing else about the rule changes', () => {
+  const rule: AccessRule = { who: 'account', evenSuspended: true };
+  const allowed = Object.entries(CALLERS).filter(([, caller]) => !accessDenial(rule, caller));
+  expect(allowed.map(([name]) => name)).toEqual([
+    'user',
+    'staff',
+    'owner',
+    'admin',
+    'suspendedOwner',
+    'suspendedAdmin',
+  ]);
+  expect(accessDenial(rule, CALLERS.anonymous)).toBe('sign_in_required');
+});
+
 describe('the seller that a request is for', () => {
   const own = { sellerId: 'own', role: 'owner' } as const;
   const job = { sellerId: 'job', role: 'staff' } as const;
