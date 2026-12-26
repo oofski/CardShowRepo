@@ -55,7 +55,7 @@ import { isAtBooth, listing, loadListing } from './listings.ts';
 import { findPublicItem, noSuchListing } from './messages.ts';
 import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 import { listCards } from './payment-methods.ts';
-import { beginSale, cancelSale } from './sales.ts';
+import { beginSale, cancelSale, countWaitingSales } from './sales.ts';
 
 type OfferRow = typeof offers.$inferSelect;
 
@@ -529,6 +529,7 @@ export async function findDeals(
   offerIds: string[];
   waiting: number;
   paymentProblems: number;
+  waitingSales: number;
   next: string | null;
 }> {
   const isBuyer = eq(offers.buyerId, account.id);
@@ -568,7 +569,8 @@ export async function findDeals(
   const { rows, next } = cutPage(found, limit, (offer) => offer);
   const isUnpaid = and(eq(sales.buyerId, account.id), eq(sales.paymentState, 'failed'));
   const paymentProblems = await db.$count(sales, isUnpaid);
-  return { offerIds: rows.map(({ id }) => id), waiting, paymentProblems, next };
+  const waitingSales = await countWaitingSales(db, account);
+  return { offerIds: rows.map(({ id }) => id), waiting, paymentProblems, waitingSales, next };
 }
 
 /** What still runs: open offers, and accepted ones whose hold has not ended. See isHeld for the second part. */

@@ -1,6 +1,6 @@
 # What only the founder can do
 
-As of 2026-12-26, for M0 to M5. The builder keeps this list up to date. The numbers Q1 to Q56 lead to the full question in [DECISIONS.md](DECISIONS.md).
+As of 2026-12-26, for M0 to M5. The builder keeps this list up to date. The numbers Q1 to Q59 lead to the full question in [DECISIONS.md](DECISIONS.md).
 
 ## 1. To do
 
@@ -45,6 +45,8 @@ The PRD does not allow these five steps, and a payment needs them. They are buil
 | Q8 | The times: 24 hours to fix a payment, 5 days to send, 14 days until a parcel counts as delivered, 3 days to answer a dispute, 7 days to send a card back | These |
 | Q54 | Who pays the postage when a card goes back? Does a fake go back to the seller? | The buyer. The seller or an admin decides |
 | Q56 | Are sellers paid each day or each week? | Each week |
+| Q57 | You give back a part by hand, for example $20 for a soft corner. What does the seller get? | Nothing, until a person pays them by hand or gives back the rest |
+| Q58 | The $30 plan promises a "booth page" and the $100 plan an "export". Everyone has a booth page, and there is no export. Build it, or change the plans? | As it is |
 | Q19 | A seller goes back to a plan without staff logins. Do the staff lose access? | No, but nobody new can join |
 | Q55 | How long do we keep addresses, tracking numbers and photos of disputes? | For ever, but hidden |
 
@@ -83,6 +85,7 @@ Only say something when you want it to be different.
 | Q42 | A buyer never comes. Do the other offers come back? | No |
 | Q43 | Is there a third role, Manager? | No, only owner and staff |
 | Q44 | May people send phone numbers and links in messages? | Yes. Think about it again before real payments, because a sale outside the app has no fee |
+| Q59 | Do people see how fast a seller answers and who did not come (TRUST-5)? | Not built, only ratings |
 | Q18 | Do admins need a second factor to sign in? | Not yet. Recommended before launch |
 
 ## 5. Next, for M6

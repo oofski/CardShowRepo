@@ -1,5 +1,4 @@
-// Pure business rules. Later: fees (M5) and state machines (M4). No I/O and no other packages; lint
-// enforces it.
+// Pure business rules. No I/O and no other packages; lint enforces it.
 export {
   type AccessDenial,
   accessDenial,

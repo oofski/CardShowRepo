@@ -593,14 +593,14 @@ describe('the share of the seller', () => {
   });
 
   it('is found after a lost answer, also when something would be in the way of a new one', async () => {
-    for (const change of ['a part went back', 'the seller cannot be paid any more']) {
+    for (const isPartBack of [true, false]) {
       const saleId = await addPayout();
       test.payments.disturbNext('transfer', 'answer_lost');
       await expect(step(saleId)).rejects.toThrow(ProviderUnavailableError);
-      if (change === 'a part went back') test.payments.refundByHand(paymentOf(saleId).ref, 1_000);
+      if (isPartBack) test.payments.refundByHand(paymentOf(saleId).ref, 1_000);
       else await setPayouts(false);
       await step(saleId);
-      expect(await test.stateOf(saleId), change).toBe('completed/paid_out, item completed');
+      expect(await test.stateOf(saleId)).toBe('completed/paid_out, item completed');
     }
     await setPayouts(true);
   });

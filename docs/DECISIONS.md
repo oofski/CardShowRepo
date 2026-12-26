@@ -79,6 +79,8 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q54 | Who pays the postage when a card goes back, and does a fake go back to the seller? | The buyer pays it. The seller or an admin decides in each case. A lawyer should look at it, because a fake that goes back can be sold again |
 | Q55 | How long do we keep addresses, tracking numbers and photos of disputes? | They are hidden once the sale is over, and not deleted. Banks take disputes for about 120 days |
 | Q56 | Should Stripe pay sellers each day or each week? Every payout costs us 25 cents and 0.25% | Weekly, set in the Stripe Dashboard |
+| Q57 | A part of the money went back by hand, for example $20 for a soft corner. What does the seller get? | Nothing until a person pays them by hand or gives back the rest. The app has no refund of a part, and the RUNBOOK advises against it |
+| Q58 | The $30 plan lists a "booth page", and the $100 plan "export". Every seller has a booth page today, and there is no export. Corporate lists several locations, access to the API and support: nothing of it is built, and only an admin can give that plan | As it is. Do not sell the $100 plan with "export" before it exists |
 | Q19 | A seller with staff goes back to a plan without staff logins. Do the staff lose access, and when? | They stay. New staff cannot be invited or join |
 
 ### Needed before M6 (market view)
@@ -94,6 +96,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | --- | --- |
 | Q15 | Product name, budget, team size, launch date (PRD section 11). The code uses the neutral name `@app` |
 | Q16 | Where will the API and worker run? Needed for M7. The process that decodes photos should then run without the keys of the worker, for example as a service of its own. Today a hole in the decoder would open them |
+| Q59 | TRUST-5 asks for more than ratings: response time and no-show history. Neither is built. In which milestone, or not at all? A no-show is a hold that nobody picked up, and the seller can end one too, so it needs a rule for who is to blame |
 | Q18 | Must admins sign in with a second factor? Supabase supports it. Recommended before launch, because an admin can lock people out |
 
 ## Gaps in the data model
@@ -328,7 +331,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 ### D24. What each side of a deal sees (2026-12-26)
 
-- Every answer with an offer comes from `loadOffers`. The buyer sees the seller and never who of the staff acted. The seller's side sees it on each offer (`handledBy`) and each sale (`soldBy`), because staff can sell at any price (Q43). The seller sees the handle and name of the buyer, and nothing else about them.
+- Every answer with an offer comes from `loadOffers`. The buyer sees the seller and never who of the staff acted. The seller's side sees it on each offer (`handledBy`) and each sale (`soldBy`), because staff can sell at any price (Q43). The seller sees the handle and name of the buyer and how others have rated them, and after an online payment the address to send the card to.
 - **Nobody learns of other offers**: not that there are any, not how high, not who. "It went to someone else" is all.
 - Once an item is not public any more, the buyer sees what it was called when they made the offer, without a link or a photo. Someone who holds or bought it still sees it.
 - An offer of someone else and one that does not exist give the same 404.
@@ -376,6 +379,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **No state waits without an end.** Each has a time (`due_at`) at which the clock ends it. The only exception waits for an admin, and raises an alarm every day.
 - Fees are worked out when the offer is accepted, with the plan of that moment, and never again.
 - Before shipping the seller still has the card, so it goes back to their inventory, private. After shipping a refunded item is closed for good.
+- When somebody has given back a part of the money by hand, the seller is not paid until a person decides what they get (Q57). The app finds what that person does at Stripe.
 - The clock only ends a payment that has failed. One that was never tried, because the worker was down, is still tried.
 
 ### D29. After the payment (2026-12-26)

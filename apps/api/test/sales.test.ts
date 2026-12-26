@@ -134,6 +134,8 @@ describe('marking an item as sold', () => {
       state: 'completed',
       paymentState: 'none',
       dueAt: null,
+      isYourTurn: false,
+      dispute: null,
       endedBecause: null,
       priceCents: 4_200,
       currency: 'USD',

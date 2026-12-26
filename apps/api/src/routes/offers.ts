@@ -284,6 +284,12 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
               .describe(
                 'How many of your purchases need another card or your word to the bank, whatever you asked for',
               ),
+            waitingSales: z
+              .int()
+              .describe(
+                'How many sales and purchases wait for you, whatever you asked for: a card to send, a dispute to ' +
+                  'answer, a card to send back. Show them with GET /sales and open=true: isYourTurn says which',
+              ),
             next: z.string().nullable(),
           }),
           404: errorBodySchema,

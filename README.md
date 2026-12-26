@@ -30,6 +30,8 @@ It has been run on Linux only. macOS and Windows are untested.
 | `npm run format` | Formats the code |
 | `npm run db:generate -- --name <name>` | Writes a migration after a change in `packages/db/src/schema` |
 | `npm run photos:check` | The same for photos and the local storage server |
+| `npm run stripe:prepare` | Sets up prices and pages in a Stripe sandbox. Needs a test key, see [the RUNBOOK](docs/RUNBOOK.md#stripe) |
+| `npm run stripe:check` | Pays and refunds with test cards on Stripe itself. The same |
 | `npm run db:seed` | Fills an empty local database with made-up sellers, listings and shows |
 | `npm run openapi` | Updates `apps/api/openapi.json` after a change to a route |
 
@@ -39,9 +41,10 @@ It has been run on Linux only. macOS and Windows are untested.
 | --- | --- |
 | `apps/api` | HTTP routes |
 | `apps/worker` | Background jobs |
-| `packages/domain` | Pure business rules: who may do what, what makes two cards the same, what an item needs to be published. Later fees |
+| `packages/domain` | Pure business rules: who may do what, what makes two cards the same, what an item needs to be published, fees, and which step a sale can take |
+| `packages/payments` | What moves money, for the API and the worker: charge, refund, payout, bank cases, plans |
 | `packages/db` | Schema, migrations, connection pool, job queues |
-| `packages/providers` | Interfaces and adapters for outside services: sign-in, photo storage, payouts, graders. Later comps |
+| `packages/providers` | Interfaces and adapters for outside services: sign-in, photo storage, payments (Stripe), graders. Later comps |
 | `packages/config` | `env.ts`: settings per environment. `business.ts`: fees, limits, expiry windows, plan prices |
 | `packages/observability` | Logs, error reports, clean exit |
 

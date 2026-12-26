@@ -376,6 +376,56 @@
               }
             ]
           },
+          "isYourTurn": {
+            "type": "boolean",
+            "description": "Nothing goes on before you have done something: send the card, answer a dispute, look at a card that came back, or as the buyer send it back. GET /deals counts them as waitingSales"
+          },
+          "dispute": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "damaged",
+                      "fake",
+                      "wrong_item",
+                      "not_received",
+                      "check"
+                    ],
+                    "description": "check: we look at this sale ourselves. Say no more than that to both sides"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "seller",
+                      "admin",
+                      "return",
+                      "returning",
+                      "closed"
+                    ],
+                    "description": "Whom it waits for: the seller, an admin, the buyer (return: send the card back), or both (returning: the card is on its way back)"
+                  }
+                },
+                "required": [
+                  "id",
+                  "reason",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rest is on the page of the sale"
+          },
           "item": {
             "type": "object",
             "properties": {
@@ -493,6 +543,8 @@
           "fees",
           "soldBy",
           "offerId",
+          "isYourTurn",
+          "dispute",
           "item",
           "soldAt",
           "show",
@@ -4081,6 +4133,56 @@
               }
             ]
           },
+          "isYourTurn": {
+            "type": "boolean",
+            "description": "Nothing goes on before you have done something: send the card, answer a dispute, look at a card that came back, or as the buyer send it back. GET /deals counts them as waitingSales"
+          },
+          "dispute": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "damaged",
+                      "fake",
+                      "wrong_item",
+                      "not_received",
+                      "check"
+                    ],
+                    "description": "check: we look at this sale ourselves. Say no more than that to both sides"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "seller",
+                      "admin",
+                      "return",
+                      "returning",
+                      "closed"
+                    ],
+                    "description": "Whom it waits for: the seller, an admin, the buyer (return: send the card back), or both (returning: the card is on its way back)"
+                  }
+                },
+                "required": [
+                  "id",
+                  "reason",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rest is on the page of the sale"
+          },
           "item": {
             "type": "object",
             "properties": {
@@ -4160,6 +4262,8 @@
           "fees",
           "soldBy",
           "offerId",
+          "isYourTurn",
+          "dispute",
           "item",
           "soldAt",
           "show"
@@ -13246,6 +13350,12 @@
                       "maximum": 9007199254740991,
                       "description": "How many of your purchases need another card or your word to the bank, whatever you asked for"
                     },
+                    "waitingSales": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "How many sales and purchases wait for you, whatever you asked for: a card to send, a dispute to answer, a card to send back. Show them with GET /sales and open=true: isYourTurn says which"
+                    },
                     "next": {
                       "type": [
                         "string",
@@ -13257,6 +13367,7 @@
                     "deals",
                     "waiting",
                     "paymentProblems",
+                    "waitingSales",
                     "next"
                   ],
                   "additionalProperties": false
@@ -13778,6 +13889,18 @@
             "in": "query",
             "name": "showId",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "open",
+            "required": false,
+            "description": "Only what is not over: to send, on its way, being looked at, or disputed"
           },
           {
             "schema": {

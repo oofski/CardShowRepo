@@ -4,6 +4,7 @@ import { businessConfig } from '@app/config';
 import {
   closeOffers,
   type Database,
+  disputes,
   endHold,
   items,
   type JobSender,
@@ -22,9 +23,15 @@ import {
   users,
   writeAudit,
 } from '@app/db';
-import { type DealSide, isRunning, saleAfter, saleStateAfter } from '@app/domain';
+import {
+  type DealSide,
+  type DisputeState,
+  isRunning,
+  saleAfter,
+  saleStateAfter,
+} from '@app/domain';
 import { type PaymentDependencies, readPaymentOf } from '@app/payments';
-import { and, eq, isNotNull, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { LoadedAccount } from './accounts.ts';
@@ -283,7 +290,12 @@ const owners = alias(users, 'owner');
 const staff = alias(users, 'staff');
 
 /** Sales, the newest first. Staff and buyers read them too, so nothing about costs belongs in here. */
-export async function listSales(db: Reader, where: SQL | undefined, { after, limit }: Page) {
+export async function listSales(
+  db: Reader,
+  you: DealSide,
+  where: SQL | undefined,
+  { after, limit }: Page,
+) {
   const rows = await db
     .select({
       sale: sales,
@@ -293,9 +305,12 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
       soldBy: { handle: staff.handle, displayName: staff.displayName },
       show: { id: shows.id, name: shows.name },
       offerTitle: offers.itemTitle,
+      dispute: { id: disputes.id, reason: disputes.reason, status: disputes.status },
+      isYourTurn: isTurnOf(you),
       microseconds: microsecondsOf(sales.soldAt),
     })
     .from(sales)
+    .leftJoin(disputes, eq(disputes.saleId, sales.id))
     .innerJoin(items, eq(items.id, sales.itemId))
     .leftJoin(buyers, eq(buyers.id, sales.buyerId))
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, sales.sellerId))
@@ -326,16 +341,48 @@ export async function listSales(db: Reader, where: SQL | undefined, { after, lim
     next: page.next,
   };
 }
+/** Paid and not over yet. Only with it Postgres can use the index of what still runs. */
+const stillRuns = isNotNull(sales.dueAt);
+
+/**
+ * Whether nothing goes on before this side has done something. Otherwise the clock ends it for them. Nobody has
+ * to be told that a parcel is on its way.
+ */
+function isTurnOf(you: DealSide): SQL<boolean> {
+  const isDisputed = (states: DisputeState[]) =>
+    sql`exists (select from app.disputes where disputes.sale_id = sales.id
+      and disputes.status in ${states})`;
+  if (you === 'buyer') return sql`(${stillRuns} and ${isDisputed(['return'])})`;
+  // While the bank has the money, the card has to stay.
+  const canSend = sql`${sales.state} = 'sold' and not exists (select from app.chargebacks
+    where chargebacks.sale_id = sales.id and chargebacks.status = 'open' and not chargebacks.is_refundable)`;
+  return sql`(${stillRuns} and (${canSend} or ${isDisputed(['seller', 'returning'])}))`;
+}
+
+/** The sales and purchases that wait for this person, or for anyone who works for the same seller. */
+export async function countWaitingSales(
+  db: Pick<Database, '$count'>,
+  account: LoadedAccount,
+): Promise<number> {
+  const sellerIds = account.memberships.map(({ sellerId }) => sellerId);
+  // Two queries, because each side has an index of its own.
+  return (
+    (await db.$count(sales, and(eq(sales.buyerId, account.id), isTurnOf('buyer')))) +
+    (await db.$count(sales, and(inArray(sales.sellerId, sellerIds), isTurnOf('seller'))))
+  );
+}
+
 type ListedSale = Awaited<ReturnType<typeof listSales>>['rows'][number];
 
 /** The sales of one side. */
 export function salesOf(
   side: { sellerId: string } | { buyerId: string },
-  showId: string | undefined,
+  { showId, isOpen }: { showId?: string | undefined; isOpen?: boolean } = {},
 ): SQL | undefined {
   return and(
     'sellerId' in side ? eq(sales.sellerId, side.sellerId) : eq(sales.buyerId, side.buyerId),
     showId === undefined ? undefined : eq(sales.showId, showId),
+    isOpen === true ? stillRuns : undefined,
   );
 }
 
@@ -357,7 +404,7 @@ export async function viewSales(
     views,
     rows.flatMap(({ sale }) => (isBuyer && sale.state === 'refunded' ? [] : sale.itemId)),
   );
-  return rows.map(({ sale, soldAt, title, buyer, seller, soldBy, show }) => ({
+  return rows.map(({ sale, soldAt, title, buyer, seller, soldBy, show, dispute, isYourTurn }) => ({
     id: sale.id,
     you,
     item: { id: sale.itemId, title, photo: photos.get(sale.itemId) ?? null },
@@ -366,6 +413,8 @@ export async function viewSales(
     state: sale.state,
     paymentState: paymentStateFor(you, sale.paymentState),
     dueAt: sale.dueAt,
+    isYourTurn,
+    dispute,
     endedBecause: sale.endedBecause,
     priceCents: sale.priceCents,
     currency: sale.currency,
@@ -391,7 +440,7 @@ export async function loadBoothSale(
   reader: Exclude<SalesReader, 'buyer'>,
   saleId: string,
 ) {
-  const { rows } = await listSales(views.db, eq(sales.id, saleId), { limit: 1 });
+  const { rows } = await listSales(views.db, 'seller', eq(sales.id, saleId), { limit: 1 });
   const [view] = await viewSales(views, reader, rows);
   if (view === undefined) throw noSuchSale();
   return {

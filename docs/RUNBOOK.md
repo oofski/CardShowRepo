@@ -21,7 +21,7 @@ M7 adds deploy, rollback and failed payments.
 All settings are environment variables, listed in `packages/config/src/env.ts`. A service with a wrong setting stops at once and names the variable. In staging and production:
 
 - `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `AUTH_URL`, `AUTH_PUBLISHABLE_KEY`, `STORAGE_URL`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` and `APP_URL` are required. `SUPABASE_SECRET_KEY` opens everything in the project, and the two secrets of Stripe move money. They belong in the secret store of the host and nowhere else.
-- Until M5 the API does not start with `APP_ENV=production`, because payouts are a stand-in. Staging works.
+- The API and the worker do not start with `APP_ENV=production` until a person allows real payments (Q12). Staging works, with test keys.
 - The database connection always uses TLS and checks the certificate. For Supabase, put its certificate in `DATABASE_CA_CERT`.
 - Use Supabase's direct connection, or its session pooler on port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues.
 
@@ -90,7 +90,15 @@ The API looks at Stripe at every start, and logs and reports what is not set up 
 
 ### Every day
 
-- **Give a buyer the money back in the app, not in the Dashboard.** The app finds out about a refund by hand later, and until then the seller can still ship the card. When a refund by hand fails, do nothing: the app sends its own. Only the alarm `refund_failed` needs you.
+- **Give a buyer the money back.** The way depends on where the sale is:
+
+  | The sale | Who does it |
+  | --- | --- |
+  | Paid, not sent | The seller cancels it in the app |
+  | Sent, or received less than 48 hours ago | The buyer reports a problem in the app. The seller or an admin ends it with a refund |
+  | Later | You, in the Stripe Dashboard. The app follows by itself, and takes the share of the seller back |
+
+  In the Dashboard give back **all of it, never a part**: after a part the seller is not paid until a person does it (see `partly_refunded` below). When a refund by hand fails, do nothing: the app sends its own. Only the alarm `refund_failed` needs you.
 - **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone. More in "Cases at the bank" below. What comes as an alarm is in "Alarms about money".
 - **Give a plan back:** in the Dashboard, refund the payment and cancel the subscription at once. A refund alone does not end the plan.
 
@@ -110,18 +118,24 @@ where m.problem is not null order by m.updated_at desc;
 | --- | --- |
 | `refund_failed` | Our refund came back, for example because the card was closed. The buyer has to be paid in another way: write to them, and pay by hand. The sale stays on `refund_pending`, because the app only believes a refund at Stripe, so note in the ticket that it is settled |
 | `refunded_twice` | The buyer has got the money twice, once from us and once by hand. Ask for it back |
-| `partly_refunded` | Somebody gave back a part in the Dashboard. The sale goes on as if nothing had happened. Refund the rest in the app, or settle the part with both by hand |
+| `partly_refunded` | Somebody gave back a part in the Dashboard. The sale goes on, but **the seller is not paid**, because nobody has decided who bears the part (Q57). End it in one of two ways: give back the rest in the Dashboard, or pay the seller by hand as below |
 | `taken_after_the_end` | The card was charged after the sale had ended. The app gives it back by itself. Look whether it did |
 | `payment_does_not_fit` | The payment has another amount than the sale, or belongs to another one. This is a mistake in our code. Do not send the card, and report it |
 | `not_taken_back` | The buyer has the money back, and the seller could not return their share in 30 days. It is our loss (Q53) |
-| Another word, such as `card_not_supported` | Stripe refused to make the payment. The buyer sees that it failed, and has a day to use another card |
+| Another word, such as `amount_too_large` | Stripe refused the payment before any bank was asked. When it did not even want to make it, the sale has ended and the item is free again. Otherwise the buyer has a day to use another card. Look the word up at Stripe: it can be a mistake of ours |
+
+**Pay a seller by hand,** after `partly_refunded`. The Dashboard cannot say which sale a transfer is for, so use the Stripe CLI. The app finds the transfer by the id of the sale, within minutes, and the sale is over. Not tried on Stripe itself yet.
+
+```bash
+stripe transfers create --amount=<cents> --currency=usd --destination=<acct_... of the seller> --transfer-group=<sale id>
+```
 
 **All together,** once a day at 14:23 UTC, with the type `MoneyAlarm`. The code counts, for example `refunds.2-disputes.1`. When the worker is down at that time, there is none that day.
 
 | Word | What waits |
 | --- | --- |
 | `charges`, `refunds` | For more than a day |
-| `transfers` | A seller waits for more than 30 days, mostly because Stripe cannot pay them. See `payouts_need` in `app.seller_accounts` |
+| `transfers` | A seller waits for more than 30 days. Either Stripe cannot pay them (`payouts_need` in `app.seller_accounts`), or a part was refunded by hand (`partly_refunded` above) |
 | `failed` | Somebody still waits for money that could not be moved. See the codes above |
 | `bank_cases` | A bank wants an answer within 3 days |
 | `disputes`, `oldestHours` | Disputes that wait for an admin, and for how long the oldest one has waited |
@@ -134,7 +148,7 @@ where m.problem is not null order by m.updated_at desc;
 | `paid_and_ended` | The seller paid in the moment in which we ended the plan. Refund it |
 | `unknown_price` | The subscription has a price that we do not know. The seller keeps the plan they had. Run `npm run stripe:prepare` |
 
-**Stripe has closed the account of a seller** (`payouts_need` is `support`). Find out why first, in the Dashboard. When they may sell again, take the old account away. Their next `POST /v1/seller/onboarding` makes a new one, and nothing else has to be reset. Do not do it while a transfer to them has no answer yet (`kind` is `transfer` and `status` is `sending` in `app.money_moves`).
+**Stripe has closed the account of a seller** (`payouts_need` is `support`). Find out why first, in the Dashboard. When they may sell again, take the old account away. Their next `POST /v1/seller/onboarding` makes a new one, and nothing else has to be reset. When a transfer to them has no answer yet (`kind` is `transfer` and `status` is `sending` in `app.money_moves`), wait until a day after its `updated_at`: by then the app has found it, or Stripe has forgotten it.
 
 ```sql
 with changed as (
@@ -190,7 +204,7 @@ A buyer can ask their bank for the money, up to about 120 days after they paid. 
   ```
 
 - **What to send:** the tracking number (`app.shipments`) and what the two wrote to each other. For a small sale an answer costs more than it brings.
-- `is_refundable` is true: the bank only asks. When the buyer is right, refund them through a dispute in the app. That ends the case too.
+- `is_refundable` is true: the bank only asks. When the buyer is right, give them all the money back, see "Every day" above. That ends the case too.
 - **Lost:** the sale becomes `refunded` by itself, and the app tries to take the money back from the seller.
 
 The error reports with the type `BankCaseAlarm` need a person. Their code says what it is:

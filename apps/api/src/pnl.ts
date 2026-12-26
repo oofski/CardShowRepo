@@ -59,7 +59,7 @@ function readFilter(sellerId: string, { from, to, timeZone: typedZone, showId }:
   const { start, end } = timeZone === undefined ? {} : reportMoments({ from, to }, timeZone);
   return {
     sold: and(
-      salesOf({ sellerId }, showId),
+      salesOf({ sellerId }, { showId }),
       start === undefined ? undefined : gte(sales.soldAt, start),
       end === undefined ? undefined : lt(sales.soldAt, end),
     ),
@@ -170,7 +170,7 @@ export async function listSaleReports(
   { after, limit, ...filter }: ReportFilter & Page,
 ) {
   const { sold } = readFilter(sellerId, filter);
-  const { rows, next } = await listSales(db, and(sold, isReported), { after, limit });
+  const { rows, next } = await listSales(db, 'seller', and(sold, isReported), { after, limit });
   const itemIds = rows.map(({ sale }) => sale.itemId);
   const costs = await db
     .select({ id: items.id, costCents: items.costCents })

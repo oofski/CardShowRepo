@@ -235,6 +235,10 @@ export const sales = appSchema.table(
     index('sales_buyer_id_sold_at_index')
       .on(table.buyerId, table.soldAt, table.id)
       .where(sql`${table.buyerId} is not null`),
+    // What of a seller still runs. Every sale that is not over has a time at which the clock looks at it.
+    index('sales_seller_running_index')
+      .on(table.sellerId, table.soldAt, table.id)
+      .where(sql`${table.dueAt} is not null`),
     index('sales_due_index')
       .on(table.dueAt)
       .where(sql`${table.dueAt} is not null`),

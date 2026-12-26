@@ -7,10 +7,12 @@
 | M2 Catalog and inventory | Passed, approved by the founder on 2026-12-25. Branch `m2-catalog`, [pull request 3](https://github.com/oofski/CardShowRepo/pull/3) |
 | M3 Search, listings, shows and booths | Passed. Branch `m3-browse`, [pull request 4](https://github.com/oofski/CardShowRepo/pull/4) |
 | M4 Offers, booth sales, messages, profit and loss | Passed. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
-| M5 Payments, shipping, disputes, ratings, plans | Design has started |
+| M5 Payments, shipping, disputes, ratings, plans | Built, in final review. Not passed before the run on Stripe itself. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 to M9 | Not started |
 
-Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now.
+Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
+
+The founder's order of 2026-12-26: build M6 to M9 one after the other. A project manager agent, which has built nothing, checks each milestone before the next one starts. Where a decision is missing, a careful default is built and the question written down.
 
 ## M0 Foundation (2026-12-25)
 
@@ -143,3 +145,35 @@ Each milestone has a branch of its own, on top of the one before. The founder ha
 **Open questions:** Q36 to Q47 in [DECISIONS.md](DECISIONS.md). The most important is Q41: nothing tells a seller about an offer while the app is closed.
 
 **Next:** M5.
+
+## M5 Payments, shipping, disputes, ratings, plans (2026-12-26)
+
+**Requirements:** DEAL-4, DEAL-7, PAY-1 to PAY-3, TRUST-1 to TRUST-3, the ratings of TRUST-5, the plan table of PRD section 6, sections 6 to 8 of AGENTS.md, and the Account, Offers, Sales, Trust and Billing rows of its section 9.
+
+**What changed:**
+
+- A buyer saves a card and an address, and makes an online offer. When it is accepted the card is charged. We hold the money until 48 hours after delivery, and then pay the seller their share.
+- A payment that fails can be fixed for 24 hours. A sale that is cancelled, or not sent in 5 days, gives all the money back.
+- Sellers ship with a tracking number. Buyers report a damaged, fake or wrong card with photos, or a parcel that never came. The two settle it, or an admin decides.
+- Both sides rate each other, and see it when both have done so, or after 14 days.
+- Sellers pass the check for payouts and buy the $30 or $100 plan on pages of Stripe. Without a plan the profit reports are closed (Q39).
+- Webhooks only make the app look again. What none has told us is found by jobs. What only a person can settle raises an alarm, see the [RUNBOOK](RUNBOOK.md#alarms-about-money).
+- Only test keys are accepted, and production does not start.
+
+**Passes when a full test purchase, refund and dispute pass and repeated webhooks change nothing:** `test/milestone-5.test.ts` does it with the real API and the real worker, through the routes only. It also has a case at the bank and a plan. Then every event comes again, in reverse and twice at once, and no table has changed. **Stripe itself is a stand-in there.** The run on Stripe needs the founder's test account, and M5 does not count as passed before that.
+
+**Tests added:** about 1,200, now 4,233 in all. The permission table tries 28 more routes. A simulation makes 300 sales with lost answers and with events that come late, twice or never, and compares each with the money at the provider in the end. As a check on the tests, more than 100 rules were removed one at a time, and tests were added for those that nothing noticed.
+
+**Review:** three reviewers checked the parts and found 20 problems, four more checked the whole and found 16 different ones. Two were refuted, and all others are fixed. The most serious: a buyer who had sent a card back could lose the card and the money, a refund by hand that failed later left the buyer with nothing, and after a refund of a part the seller was never paid. The last review also showed that the test of this milestone had failed since the last join, because nobody had run it again.
+
+**Not finished on purpose:** no refund of a part, no tracking from the carriers, nothing that tells people about a payment or a dispute while the app is closed (Q41), and TRUST-5 has only its ratings (Q59).
+
+**Not verified:** Stripe itself. Above all: whether another card can finish a payment that was declined, and the steps in the RUNBOOK.
+
+**For M7:** rate limits also for the routes that ask Stripe: `/seller/refresh`, `/seller/onboarding`, `/subscriptions`, `/me/payment-methods` and `/sales/{id}/pay`. Fifteen refreshes of one seller at the same moment already bring errors 500.
+
+**For M8:** show prices and limits of the plans from the settings, and `GET /sales?open=true` as the list of what is to do.
+
+**Open questions:** Q8 to Q12, Q19 and Q47 to Q59 in [DECISIONS.md](DECISIONS.md). Q47 to Q51 need an answer before this is merged.
+
+**Next:** M6.

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { accountOf, membershipOf } from '../access.ts';
 import type { ViewDependencies } from '../deal-views.ts';
 import { errorBodySchema } from '../errors.ts';
+import { disputeSchema } from '../disputes.ts';
 import { centsSchema, publicSellerSchema } from '../fields.ts';
 import { membershipForItem } from '../items.ts';
 import { loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
@@ -51,6 +52,16 @@ const saleSchema = saleDetailSchema
     offerId: true,
   })
   .extend({
+    isYourTurn: z
+      .boolean()
+      .describe(
+        'Nothing goes on before you have done something: send the card, answer a dispute, look at a card that ' +
+          'came back, or as the buyer send it back. GET /deals counts them as waitingSales',
+      ),
+    dispute: disputeSchema
+      .pick({ id: true, reason: true, status: true })
+      .nullable()
+      .describe('The rest is on the page of the sale'),
     item: soldItemSchema.extend({
       photo: z.string().nullable().describe('The front, small. The link works for an hour'),
     }),
@@ -218,6 +229,10 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
               .optional()
               .describe('Only as seller. Required for someone who belongs to several sellers'),
             showId: z.uuid().optional(),
+            open: z
+              .literal('true')
+              .optional()
+              .describe('Only what is not over: to send, on its way, being looked at, or disputed'),
             after: z.string().max(100).optional(),
             limit: z.coerce.number().int().min(1).max(100).default(30),
           })
@@ -231,10 +246,11 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       },
     },
     async (req) => {
-      const { as, sellerId, showId, ...page } = req.query;
+      const { as, sellerId, showId, open, ...page } = req.query;
       const seller = as === 'seller' ? membershipOf(req, sellerId) : undefined;
       const side = seller ?? { buyerId: accountOf(req).id };
-      const { rows, next } = await listSales(db, salesOf(side, showId), page);
+      const where = salesOf(side, { showId, isOpen: open === 'true' });
+      const { rows, next } = await listSales(db, as, where, page);
       return { sales: await viewSales(viewsFor(req), seller?.role ?? 'buyer', rows), next };
     },
   );

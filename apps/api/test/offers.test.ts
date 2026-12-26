@@ -1022,7 +1022,13 @@ describe('what the other side and strangers see', () => {
     for (const who of [stranger, otherOwner])
       expect(await tryAll(who, id, holdId)).toEqual(unknown);
     const list = await api.call(otherOwner, 'GET', '/v1/deals?tab=pending');
-    expect(list.json()).toEqual({ deals: [], waiting: 0, paymentProblems: 0, next: null });
+    expect(list.json()).toEqual({
+      deals: [],
+      waiting: 0,
+      paymentProblems: 0,
+      waitingSales: 0,
+      next: null,
+    });
     expect(view(await answer(owner, id, 'decline')).status).toBe('declined');
   });
 

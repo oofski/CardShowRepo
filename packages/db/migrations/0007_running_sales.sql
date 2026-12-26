@@ -1,0 +1,1 @@
+CREATE INDEX "sales_seller_running_index" ON "app"."sales" USING btree ("seller_id","sold_at","id") WHERE "app"."sales"."due_at" is not null;
