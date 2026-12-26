@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 import { bidTools } from '../apps/api/test/bids-scene.ts';
 import { type Person, startTestApi, type TestApi } from '../apps/api/test/test-api.ts';
 import { dealTools, NUMBER, type SaleBody } from '../apps/api/test/test-deals.ts';
+import { findReports } from '../apps/worker/src/reports.ts';
 import { type QuickWorker, startQuickWorker } from './quick-worker.ts';
 
 // The work of an admin together with the jobs, through the real routes. Only Stripe, Supabase and the clock are
@@ -52,6 +53,13 @@ async function passTime(saleId: string): Promise<void> {
   await settle();
 }
 
+/** The hourly job, and never at the hour of its daily alarm, whenever this test runs. */
+const findFakes = () =>
+  findReports(
+    { pool: worker.pool, reportError: api.reportError },
+    new Date('2026-12-26T03:17:00Z'),
+  );
+
 interface Line {
   reportId: string;
   title: string | null;
@@ -77,9 +85,9 @@ it('an item that was sold from a bid is reported, found, taken down and decided 
     { itemId },
   );
   // It is on hold, and everyone still sees it. Once it is paid it is gone, and the case stays.
-  await worker.run('reports.find', {});
+  await findFakes();
   await settle();
-  await worker.run('reports.find', {});
+  await findFakes();
   const listFor = async (who: Person) =>
     (await send<{ cases: Line[] }>(who, 'GET', '/admin/reports')).cases;
   const title = '2024 Topps Chrome #1 Zebedee Quokka (base) PSA 10';
@@ -133,7 +141,7 @@ it('an item that was sold from a bid is reported, found, taken down and decided 
   await settle();
   const [over] = await api.db.select().from(sales).where(eq(sales.id, sale.id));
   expect([over?.state, over?.paymentState]).toEqual(['refunded', 'refunded']);
-  await worker.run('reports.find', {});
+  await findFakes();
   expect(await listFor(admin)).toEqual([]);
   expect(api.reportError).not.toHaveBeenCalled();
 });
