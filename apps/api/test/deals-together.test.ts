@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { blocks, offers, settleDue } from '@app/db';
+import { blocks, offers, settleDue, threads } from '@app/db';
 import { findWrongListings } from '@app/db/testing';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
@@ -177,10 +177,11 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     },
     () => send(anyone(), 'POST', `/threads/${recent(known.threads)}/messages`, { body: 'Yes' }),
     async () => {
-      if (Math.random() < 0.3) {
-        const threadId = recent(known.threads);
-        await send(pick([owner, ...buyers]), 'POST', '/blocks', { threadId });
-      }
+      if (Math.random() < 0.7) return; // or everyone would be blocked soon
+      const who = pick([owner, ...buyers]);
+      const isTheirs = who === owner ? undefined : eq(threads.buyerId, who.id);
+      const [thread] = await api.db.select().from(threads).where(isTheirs).limit(1);
+      if (thread !== undefined) await send(who, 'POST', '/blocks', { threadId: thread.id });
     },
     async () => {
       const [found] = await api.db.select().from(blocks).limit(1);
@@ -199,33 +200,37 @@ it('keeps every rule while everyone does everything at once', { timeout: 60_000 
     () => api.db.transaction((tx) => settleDue(tx, 50)),
   ];
 
-  const end = Date.now() + SECONDS * 1_000;
+  // The day only proves something when each of these has really happened. On a slow computer it is longer.
+  const wanted = [
+    'POST /items/:id/offers done',
+    'POST /offers/:id/accept done',
+    'POST /offers/:id/counter done',
+    'POST /offers/:id/decline done',
+    'POST /offers/:id/withdraw done',
+    'POST /reservations/:id/cancel done',
+    'POST /items/:id/mark-sold done',
+    'PATCH /items/:id done',
+    'POST /threads/:id/messages done',
+    'POST /blocks done',
+    'DELETE /blocks/:id done',
+  ];
+  const missing = () => wanted.filter((what) => !answers.has(what));
+  const start = Date.now();
+  const isOver = () => {
+    const seconds = (Date.now() - start) / 1_000;
+    return seconds > 3 * SECONDS || (seconds > SECONDS && missing().length === 0);
+  };
   await Promise.all(
     Array.from({ length: PEOPLE_AT_ONCE }, async () => {
-      while (Date.now() < end) await pick(actions)();
+      while (!isOver()) await pick(actions)();
     }),
   );
   await api.db.transaction((tx) => settleDue(tx, 500));
 
+  expect(missing()).toEqual([]);
   expect(api.reportError.mock.calls).toEqual([]); // a 500, for example a deadlock
   for (const [rule, query] of Object.entries(RULES)) {
     expect({ rule, broken: await api.database.query(query) }).toEqual({ rule, broken: [] });
   }
   expect(await findWrongListings(api.database)).toEqual([]);
-  // It only proves something when each of these really happened.
-  for (const what of [
-    'POST /items/:id/offers',
-    'POST /offers/:id/accept',
-    'POST /offers/:id/counter',
-    'POST /offers/:id/decline',
-    'POST /offers/:id/withdraw',
-    'POST /reservations/:id/cancel',
-    'POST /items/:id/mark-sold',
-    'PATCH /items/:id',
-    'POST /threads/:id/messages',
-    'POST /blocks',
-    'DELETE /blocks/:id',
-  ]) {
-    expect({ what, done: (answers.get(`${what} done`) ?? 0) > 0 }).toEqual({ what, done: true });
-  }
 });

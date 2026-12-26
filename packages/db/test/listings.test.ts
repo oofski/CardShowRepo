@@ -349,13 +349,17 @@ describe('many changes', () => {
     return { change };
   }
 
-  it('leave every listing right when they come one after the other', async () => {
-    const { change } = await startWorld(random(7));
-    for (let round = 0; round < 250; round += 1) {
-      expect(await change()).toEqual([]);
-      expect(await findWrongListings(database)).toEqual([]);
-    }
-  });
+  it(
+    'leave every listing right when they come one after the other',
+    { timeout: 60_000 },
+    async () => {
+      const { change } = await startWorld(random(7));
+      for (let round = 0; round < 250; round += 1) {
+        expect(await change()).toEqual([]);
+        expect(await findWrongListings(database)).toEqual([]);
+      }
+    },
+  );
 
   it('never show a wrong listing when they come at the same moment, and none fails', async () => {
     const { change } = await startWorld(random(8));

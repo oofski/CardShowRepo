@@ -6,7 +6,9 @@
 | M1 Accounts | Passed. Branch `m1-accounts`, [pull request 2](https://github.com/oofski/CardShowRepo/pull/2) |
 | M2 Catalog and inventory | Passed, approved by the founder on 2026-12-25. Branch `m2-catalog`, [pull request 3](https://github.com/oofski/CardShowRepo/pull/3) |
 | M3 Search, listings, shows and booths | Passed. Branch `m3-browse`, [pull request 4](https://github.com/oofski/CardShowRepo/pull/4) |
-| M4 to M9 | Not started |
+| M4 Offers, booth sales, messages, profit and loss | In review. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
+| M5 Payments, shipping, disputes, ratings, plans | Design has started |
+| M6 to M9 | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now.
 
@@ -107,3 +109,37 @@ Each milestone has a branch of its own, on top of the one before. The founder ha
 **Open questions:** Q27 to Q34 in [DECISIONS.md](DECISIONS.md).
 
 **Next:** M4, offers, reservations, booth sales and messages.
+
+## M4 Offers, booth sales, messages, profit and loss (2026-12-26)
+
+**Requirements:** DEAL-1, DEAL-4, DEAL-6, DEAL-7, DEAL-8 and DEAL-10, PAY-1, SELL-1, SELL-3, and the Offers, Sales, Trust and Messages rows of AGENTS.md section 9 as far as they need no payment.
+
+**What changed:**
+
+- Offers and counteroffers, in person (30 minutes, then held for 30 minutes) and online (48 hours). One accept holds the item and closes all other offers. `GET /v1/deals` shows what is open and whose turn it is.
+- The clock ends offers and holds. A job each minute writes it down, and nothing depends on it.
+- An offer closes when its item is taken down, becomes another card, stops shipping or gets cheaper than the offer.
+- Booth sales with the price that was paid, also hours later from a phone that was offline. **A booth sale is final** (decided by the founder, Q35).
+- Sales and purchases, profit and loss in all, for each show and for each item, and expenses. Only the owner sees them. An unknown cost is never counted as 0.
+- One conversation for each buyer and item. Blocks work in both directions and close the open offers between the two. Reports are read in the database until M6, see the [RUNBOOK](RUNBOOK.md#reports).
+- The seller sees who of the staff answered an offer or sold an item. The buyer never does.
+
+**Passes when 50 simultaneous accepts on one item give exactly one reservation:** they do, over real HTTP and in every round. Tried with 50 offers accepted at once, one offer accepted 50 times, and a mix of the seller and buyers.
+
+**Tests added:** about 770, now 3,020 in all. The permission table tries 23 more routes as 18 kinds of caller. One test does everything of a busy day at once and then checks eight rules in the tables. As a check on the tests, 60 rules were removed one at a time, and a test fails for each of them, except one that only matters when two transactions begin in the same microsecond.
+
+**Review:** three reviewers checked the parts and found 10 problems, four more checked the whole and found 17. One was refuted, two went away with the decision that a sale is final, and all others are fixed. The most serious: correcting a card that the seller has several copies of left the offers for the other copies open, so a buyer could have got another card.
+
+**A test of M3 was wrong:** it changed items that it had not locked, which the API never does, and ended in a deadlock about once in 18 runs.
+
+**Not finished on purpose:** nobody can sell online before M5. Accepting an online offer holds the item and charges nothing.
+
+**Not verified:** a real show with bad reception, and phones. No app exists yet.
+
+**For M7:** rate limits also for reports and new conversations. One person can open one for every public item. The list of pending offers takes about 20 ms for a seller with 1,700 open offers.
+
+**For M8:** the app has to ask before it marks an item as sold.
+
+**Open questions:** Q36 to Q47 in [DECISIONS.md](DECISIONS.md). The most important is Q41: nothing tells a seller about an offer while the app is closed.
+
+**Next:** M5.
