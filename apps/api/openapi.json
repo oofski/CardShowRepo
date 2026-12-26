@@ -2021,7 +2021,7 @@
                 "type": "null"
               }
             ],
-            "description": "Who of the seller made this offer or answered it. Always null for the buyer, and when a block closed it"
+            "description": "Who of the seller made this offer or answered it. A block does not change it. Always null for the buyer"
           },
           "threadId": {
             "anyOf": [
@@ -2300,7 +2300,7 @@
                 "type": "null"
               }
             ],
-            "description": "Who of the seller made this offer or answered it. Always null for the buyer, and when a block closed it"
+            "description": "Who of the seller made this offer or answered it. A block does not change it. Always null for the buyer"
           },
           "threadId": {
             "anyOf": [

@@ -47,7 +47,7 @@ Q1, Q2 and Q35 are answered: see D8, D9 and D25.
 | Q37 | Can a buyer offer more than the price, when several want the same card? | No. It protects against a typing mistake. The seller can raise the price |
 | Q38 | May people make offers for teasers? | No, only write messages |
 | Q42 | The buyer whose offer was accepted never comes. Should the offers that closed because of it come back? | No. The seller sees them and can write to these people |
-| Q43 | The prototype has a third role, Manager, and lets staff sell at the asking price only | Two roles. Staff can accept offers and sell at any price, and every step shows the owner who did it |
+| Q43 | The prototype has a third role, Manager, and lets staff sell at the asking price only | Two roles. Staff can accept offers and sell at any price. The owner sees on each offer and each sale who did it. Who ended a hold or blocked someone is only in the audit log |
 | Q39 | Profit and loss is part of the $30 plan in PRD section 6, and SELL-1 gives it to every seller | Every owner sees it until plans can be bought (M5) |
 | Q44 | May people send phone numbers and links in messages? | Yes. Decide again before online payments start, because a sale outside the app has no fee and no protection |
 | Q45 | Who reads reports, how fast, and how long do we keep messages and reports? | Someone with access to the database, until the admin page in M6. Nothing is deleted. A lawyer has to name a period (with Q12) |

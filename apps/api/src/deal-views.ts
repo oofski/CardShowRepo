@@ -89,7 +89,7 @@ export const offerSchema = z
     handledBy: publicSellerSchema
       .nullable()
       .describe(
-        'Who of the seller made this offer or answered it. Always null for the buyer, and when a block closed it',
+        'Who of the seller made this offer or answered it. A block does not change it. Always null for the buyer',
       ),
     threadId: z.uuid().nullable().describe('The conversation about it'),
     createdAt: z.date(),

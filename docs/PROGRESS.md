@@ -6,7 +6,7 @@
 | M1 Accounts | Passed. Branch `m1-accounts`, [pull request 2](https://github.com/oofski/CardShowRepo/pull/2) |
 | M2 Catalog and inventory | Passed, approved by the founder on 2026-12-25. Branch `m2-catalog`, [pull request 3](https://github.com/oofski/CardShowRepo/pull/3) |
 | M3 Search, listings, shows and booths | Passed. Branch `m3-browse`, [pull request 4](https://github.com/oofski/CardShowRepo/pull/4) |
-| M4 Offers, booth sales, messages, profit and loss | In review. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
+| M4 Offers, booth sales, messages, profit and loss | Passed. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
 | M5 Payments, shipping, disputes, ratings, plans | Design has started |
 | M6 to M9 | Not started |
 
@@ -126,9 +126,9 @@ Each milestone has a branch of its own, on top of the one before. The founder ha
 
 **Passes when 50 simultaneous accepts on one item give exactly one reservation:** they do, over real HTTP and in every round. Tried with 50 offers accepted at once, one offer accepted 50 times, and a mix of the seller and buyers.
 
-**Tests added:** about 770, now 3,020 in all. The permission table tries 23 more routes as 18 kinds of caller. One test does everything of a busy day at once and then checks eight rules in the tables. As a check on the tests, 60 rules were removed one at a time, and a test fails for each of them, except one that only matters when two transactions begin in the same microsecond.
+**Tests added:** about 780, now 3,031 in all. The permission table tries 24 more routes as 18 kinds of caller. One test does everything of a busy day at once and then checks eight rules in the tables. As a check on the tests, 60 rules were removed one at a time, and a test fails for each of them, except one that only matters when two transactions begin in the same microsecond.
 
-**Review:** three reviewers checked the parts and found 10 problems, four more checked the whole and found 17. One was refuted, two went away with the decision that a sale is final, and all others are fixed. The most serious: correcting a card that the seller has several copies of left the offers for the other copies open, so a buyer could have got another card.
+**Review:** three reviewers checked the parts and found 10 problems, four more checked the whole and found 17. One was refuted, two went away with the decision that a sale is final, and all others are fixed. An eighth reviewer checked the corrections and approved the milestone. The most serious: correcting a card that the seller has several copies of left the offers for the other copies open, so a buyer could have got another card.
 
 **A test of M3 was wrong:** it changed items that it had not locked, which the API never does, and ended in a deadlock about once in 18 runs.
 
