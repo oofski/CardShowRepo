@@ -65,7 +65,7 @@ const marketSchema = z
               .nullable()
               .describe(
                 'Half of the prices are between low and high. null = too few sellers. Then show the single ' +
-                  'sales of GET /cards/{id}/comps',
+                  'sales of GET /cards/{id}/comps. A box has none: show lastCents, lastSoldOn and count',
               ),
           }),
         }),
@@ -77,6 +77,10 @@ const marketSchema = z
   .meta({ id: 'Market' });
 
 const saleSchema = z.object({ slab: slabSchema, totalCents, soldOn });
+
+const OLD_LINK =
+  'The id of an old link can be that of a card that was joined to another one. The answer is then about the ' +
+  'other card: use the id in "card" from there on, also in the address of your page.';
 
 const tags = ['Market'];
 const anyone = { access: { who: 'anyone' } } as const;
@@ -110,7 +114,7 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
         description:
           'By grade. A grade is only there when it has a listing, a bid or a sale, so the list can be empty. ' +
           'The copies for sale are in GET /listings with the same cardId and grade. Only sales that were made ' +
-          'online and are over count, and none that was refunded.',
+          `online and are over count, and none that was refunded. ${OLD_LINK}`,
         tags,
         params: z.object({ cardId: z.uuid() }),
         response: { 200: marketSchema, 404: errorBodySchema, ...errors },
@@ -129,8 +133,8 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
       schema: {
         summary: 'Show what is asked, bid and paid for a sealed box',
         description:
-          'The same as for a card, with one group at most. The boxes for sale are in GET /listings with ' +
-          'the same id as sealedProductId.',
+          'The same as for a card, with one group at most and no comps. The boxes for sale are in GET ' +
+          '/listings with the same id as sealedProductId.',
         tags,
         params: z.object({ boxId: z.uuid() }),
         response: { 200: marketSchema, 404: errorBodySchema, ...errors },
@@ -159,7 +163,7 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           'name of the site next to it, because eBay does not allow its name as the link. People may have to ' +
           'sign in there. grader and grade, or raw, choose one grade. For the next page, send the same ' +
           'request with "next" as "after". When that sale is not public any more, the page is empty: start ' +
-          'again.',
+          `again. ${OLD_LINK}`,
         tags,
         params: z.object({ cardId: z.uuid() }),
         querystring: z.strictObject({ ...slabQuerySchema, ...pageQuery(20) }),

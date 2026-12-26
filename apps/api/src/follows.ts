@@ -17,10 +17,10 @@ import { buyers, hasBlocked, owners } from './contacts.ts';
 import type { ViewDependencies } from './deal-views.ts';
 import { loadTitle } from './deals.ts';
 import { HttpError } from './errors.ts';
+import { loadTiles } from './listings.ts';
 import { findPublicItem, noSuchListing } from './messages.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 import { loadShow, publicShow, withLocalDays } from './shows.ts';
-import { loadTiles } from './wants.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
 type Account = Pick<LoadedAccount, 'id' | 'memberships'>;

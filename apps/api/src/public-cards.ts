@@ -65,12 +65,8 @@ const shows = (
             and(eq(item, table.id), ne(items.visibility, 'private'), eq(users.status, 'active')),
           ),
       ),
-      exists(
-        db
-          .select({ one: sql`1` })
-          .from(publicSales)
-          .where(eq(sale, table.id)),
-      ),
+      // "offset 0" makes Postgres ask for one card at a time. Without it each search reads all public sales.
+      sql`exists (select from ${publicSales} where ${sale} = ${table.id} offset 0)`,
     ),
   );
 

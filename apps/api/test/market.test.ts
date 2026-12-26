@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
-import { items, reservations, sealedProducts, users } from '@app/db';
+import { items, listings, reservations, sealedProducts, users } from '@app/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
@@ -197,4 +197,56 @@ it('is nothing for a box that a seller typed in and has not published', async ()
   expect(await statusOf(privateId)).toBe(200);
   await api.db.update(users).set({ status: 'suspended' }).where(eq(users.id, owner.id));
   expect((await api.call(undefined, 'GET', `/v1/boxes/${privateId}/market`)).statusCode).toBe(404);
+});
+
+it('has no ask for a private item that a mistake has left in the list', async () => {
+  const cardId = await api.addCard();
+  const { sellerId } = await addSeller();
+  const itemId = await api.addItem(sellerId, { cardId, visibility: 'live', priceCents: 5_000 });
+  expect((await marketOf(cardId)).grades).toHaveLength(1);
+  // Without the trigger that takes it out of the list.
+  await api.database.query(`begin; set local session_replication_role = replica;
+    update app.items set visibility = 'private' where id = '${itemId}'; commit`);
+  expect(await api.db.$count(listings, eq(listings.itemId, itemId))).toBe(1);
+  expect((await marketOf(cardId)).grades).toEqual([]);
+});
+
+it('is that of the other card under the id of one that an admin has joined to it', async () => {
+  const [oldId, cardId] = [await api.addCard({ player: 'Shohei Otani' }), await api.addCard()];
+  const { sellerId } = await addSeller();
+  const live = { visibility: 'live' } as const;
+  for (const [index, id] of [oldId, cardId].entries()) {
+    await api.addItem(sellerId, { ...slab('PSA', '9'), ...live, cardId: id, priceCents: 5_000 });
+    await api.addItem(sellerId, { ...live, cardId: id, priceCents: 700 });
+    const soldId = await api.addItem(sellerId, { ...slab('PSA', '9'), ...live, cardId: id });
+    await api.addPublicSale(soldId, { priceCents: 6_000 + index });
+  }
+  await api.addItem(sellerId, { ...slab('BGS', '9'), ...live, cardId: oldId });
+  // The join ends it. Like every bid that has ended, it shows until the next full hour.
+  await api.addBid({ cardId: oldId, grade: '9' });
+  const admin = await api.addPerson({}, { isAdmin: true });
+  const into = { intoCardId: cardId };
+  const joined = await api.call(admin, 'POST', `/v1/admin/cards/${oldId}/join`, into);
+  expect(joined.statusCode).toBe(200);
+
+  for (const path of [
+    (id: string) => `/cards/${id}/market`,
+    (id: string) => `/cards/${id}/comps`,
+    (id: string) => `/listings?cardId=${id}`,
+    (id: string) => `/listings?cardId=${id}&grader=PSA&grade=9`,
+  ]) {
+    expect(await read(path(oldId))).toEqual(await read(path(cardId)));
+    expect(await read(path(oldId.toUpperCase()))).toEqual(await read(path(cardId)));
+  }
+  const { card, grades } = await marketOf(oldId);
+  expect(card).toMatchObject({ id: cardId });
+  expect(grades.map(({ asks, bids, sales }) => [asks.count, bids.count, sales.count])).toEqual([
+    [2, 1, 2],
+    [1, 0, 0],
+    [2, 0, 0],
+  ]);
+  await compareWithSearch(`cardId=${oldId}`, grades);
+  const { sales } = await read<{ sales: { card: { id: string } | null }[] }>('/feed');
+  const sold = sales.map((sale) => sale.card?.id);
+  expect([sold.includes(oldId), sold.filter((id) => id === cardId).length]).toEqual([false, 2]);
 });

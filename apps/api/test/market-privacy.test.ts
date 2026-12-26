@@ -228,3 +228,59 @@ it('tells nothing of a sale but the card, the grade, what was paid and the day',
   await api.db.update(users).set({ status: 'suspended' }).where(eq(users.id, buyer.id));
   expect((await api.call(undefined, 'GET', '/v1/feed')).body).toBe(feed.body);
 });
+
+it('gives the id of a sale only as the mark of a page, where it stands next to no person', async () => {
+  const owner = await api.addPerson({}, { verificationLevel: 2 });
+  const [buyer, named] = [
+    await api.addPerson({}, { displayName: 'Hidden Buyer' }),
+    await api.addPerson({}, { displayName: 'Open Buyer' }),
+  ];
+  const [sellerId, cardId, showId] = [
+    await api.addSeller(owner),
+    await api.addCard(),
+    await api.addShow(),
+  ];
+  const boothId = await api.addBooth(showId, sellerId);
+  const addItem = () => api.addItem(sellerId, { cardId, visibility: 'live', priceCents: 900 });
+  const listingId = await addItem();
+  const { saleId } = await api.addPublicSale(await addItem(), { buyerId: buyer.id });
+  const before = new Date(Date.now() - DAY);
+  const older = { buyerId: named.id, isAnonymous: false, soldAt: before, completedAt: before };
+  await api.addPublicSale(await addItem(), older);
+  // Everyone reads the rating of the buyer once both have rated.
+  for (const who of [buyer, owner]) {
+    const rated = await api.call(who, 'POST', `/v1/sales/${saleId}/rating`, { stars: 5 });
+    expect(rated.statusCode).toBe(201);
+  }
+
+  const marked = [];
+  for (const url of [
+    '/shows',
+    `/shows/${showId}`,
+    `/shows/${showId}/booths`,
+    `/booths/${boothId}`,
+    `/sellers/${owner.handle}/ratings`,
+    '/listings',
+    `/listings/${listingId}`,
+    '/cards',
+    `/cards/${cardId}`,
+    `/cards/${cardId}/market`,
+    `/cards/${cardId}/comps?limit=1`,
+    '/feed?limit=1',
+  ]) {
+    const response = await api.call(undefined, 'GET', `/v1${url}`);
+    expect([url, response.statusCode]).toEqual([url, 200]);
+    const { next, ...page } = response.json<{ next?: string | null }>();
+    const text = JSON.stringify(page);
+    for (const secret of [saleId, buyer.id, buyer.handle, 'Hidden Buyer']) {
+      expect(text).not.toContain(secret);
+    }
+    if (next === saleId) marked.push({ url, hasPerson: text.includes('"handle"') });
+  }
+  expect(marked).toEqual([
+    { url: `/cards/${cardId}/comps?limit=1`, hasPerson: false },
+    { url: '/feed?limit=1', hasPerson: false },
+  ]);
+  // And it opens nothing for others.
+  expect((await api.call(named, 'GET', `/v1/sales/${saleId}`)).statusCode).toBe(404);
+});

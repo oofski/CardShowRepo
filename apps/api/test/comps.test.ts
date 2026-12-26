@@ -204,6 +204,18 @@ describe('the typical price', () => {
     });
   });
 
+  it('is none while too few sellers have sold, however many sales they have', async () => {
+    const cardId = await api.addCard();
+    const count = typicalFromSellers * 2;
+    for (let seller = 1; seller < typicalFromSellers; seller += 1) {
+      const sellerId = await addSeller();
+      for (let index = 0; index < count; index += 1) {
+        await sell(sellerId, { cardId }, 900_000, index);
+      }
+      expect(await salesOf(cardId)).toMatchObject({ count: seller * count, typical: null });
+    }
+  });
+
   it(`is that of the ${newestSellers} sellers who sold last`, async () => {
     const cardId = await api.addCard();
     for (let index = 0; index < newestSellers + 5; index += 1) {

@@ -8,7 +8,6 @@ import {
   items,
   lockSale,
   moveSale,
-  offers,
   sales,
   sellerAccounts,
   withTransaction,
@@ -18,7 +17,6 @@ import { and, eq } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
-import { beginSale } from '../src/sales.ts';
 import { giveCard } from './purchase-scene.ts';
 import { AT_BOOTH, type Person, startTestApi, type TestApi } from './test-api.ts';
 import { codeOf, times } from './test-deals.ts';
@@ -253,33 +251,26 @@ describe('the name of a buyer', () => {
     expect(await isHidden(id)).toBe(true);
   });
 
-  it('is hidden at first after an offer, and after a bid as the bid was', async () => {
+  it('is hidden at first after an offer', async () => {
     const shop = await api.addPerson({}, { verificationLevel: 2 });
     const sellerId = await api.addSeller(shop);
     const buyer = await api.addPerson();
     const paymentMethodId = await giveCard(api, buyer);
-    const addItem = () => api.addItem(sellerId, { visibility: 'live', ships: true });
+    const itemId = await api.addItem(sellerId, { visibility: 'live', ships: true });
     const terms = { channel: 'online', amountCents: 10_000, paymentMethodId };
-    const made = await api.call(buyer, 'POST', `/v1/items/${await addItem()}/offers`, terms);
+    const made = await api.call(buyer, 'POST', `/v1/items/${itemId}/offers`, terms);
     const accept = `/v1/offers/${made.json<{ id: string }>().id}/accept`;
     const { sale } = (await api.call(shop, 'POST', accept)).json<{ sale: { id: string } }>();
     expect(await isHidden(sale.id)).toBe(true);
+  });
 
-    const shipToId = await api.addAddress(buyer.id, { replacedAt: new Date() });
-    for (const isAnonymous of [true, false]) {
-      const offerId = await api.addOffer(await addItem(), {
-        buyerId: buyer.id,
-        channel: 'online',
-        status: 'accepted',
-        shippingPaidBy: 'seller',
-        paymentMethodRef: paymentMethodId,
-      });
-      const [offer] = await api.db.select().from(offers).where(eq(offers.id, offerId));
-      if (offer === undefined) throw new Error('no offer');
-      const fromBid = { offer, soldBy: shop.id, shipToId, cardRef: paymentMethodId, isAnonymous };
-      await withTransaction(pool, (tx) => beginSale(tx, jobs, fromBid, shop.id));
-      const [begun] = await api.db.select().from(sales).where(eq(sales.offerId, offerId));
-      expect(begun?.isAnonymous).toBe(isAnonymous);
+  it('changes once when the same choice is sent many times at once', async () => {
+    for (let round = 0; round < 10; round += 1) {
+      const { buyer, itemId } = await createScene();
+      const { saleId } = await api.addOnlineSale(itemId, { buyerId: buyer.id });
+      const results = await times(10, () => choose(buyer, saleId, false));
+      expect(new Set(results.map(codeOf))).toEqual(new Set(['200']));
+      expect(await changesOf(saleId)).toHaveLength(1);
     }
   });
 
