@@ -133,12 +133,16 @@ async function lockShared(tx: Transaction, keys: readonly string[]): Promise<Map
       joins.map(({ cardId }) => cardId),
     ),
   );
+  // A card that has another name by then is not found, but stays locked. Whoever publishes waits for the catalog
+  // next, and the admin who has that can be waiting for this card. So nothing is held when nothing was found.
+  await tx.execute(sql`savepoint before_cards`);
   const rows = await tx
     .select()
     .from(cards)
     .where(and(isNull(cards.sellerId), isWanted))
     .orderBy(cards.identityKey)
     .for('key share');
+  if (rows.length === 0) await tx.execute(sql`rollback to savepoint before_cards`);
   const found = new Map(rows.map((card) => [card.identityKey, card]));
   for (const { key, cardId } of joins) {
     const card = rows.find(({ id }) => id === cardId);

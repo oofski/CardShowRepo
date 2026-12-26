@@ -51,6 +51,8 @@ const post = (who: Person, path: string, body: Record<string, unknown> | string)
   api.call(who, 'POST', `/v1${path}`, body);
 const join = (cardId: string, intoCardId: string) =>
   post(admin, `/admin/cards/${cardId}/join`, { intoCardId });
+const correct = (cardId: string, card: CardIdentity) =>
+  api.call(admin, 'PATCH', `/v1/admin/cards/${cardId}`, { ...card });
 const addCard = (card: CardIdentity, source = 'test list') =>
   api.addCard({ ...card, source, identityKey: cardIdentityKey(card) });
 /** Two cards of the catalog that are the same, and an item with the wrong one, which a seller has typed in. */
@@ -78,6 +80,11 @@ const wantsOf = async ({ old, right }: Pair) => {
     isSaid: cardIdentityKey(card) === productKey,
   }));
 };
+const wantsBy = ({ id }: Person) =>
+  api.db
+    .select({ productKey: wantItems.productKey, card: wantItems.card })
+    .from(wantItems)
+    .where(eq(wantItems.userId, id));
 
 const isWaiting = sql`datname = current_database() and wait_event_type = 'Lock'`;
 const waitFor = (waiting: number) =>
@@ -182,6 +189,29 @@ describe('while a join is being saved', () => {
   });
 });
 
+it.each(['joins it to', 'gives it the name of'])(
+  'a want that is saved while an admin %s another card of the list is that one',
+  async (change) => {
+    const { right, oldId, rightId } = await addPair();
+    const isJoin = change === 'joins it to';
+    const card = isJoin ? right : nextCard();
+    const who = await api.addPerson();
+    const { id } = (await post(who, '/wants', { card })).json<{ id: string }>();
+    const { adding } = await withTransaction(pool, async (tx) => {
+      // What fits is looked up in there, after the want was saved and before the answer is read.
+      await tx.execute(sql`lock table app.blocks in access exclusive mode`);
+      const request = post(who, '/wants', { cardId: oldId, maxPriceCents: 700 });
+      await waitFor(1);
+      expect(codeOf(await (isJoin ? join(oldId, rightId) : correct(oldId, card)))).toBe('200');
+      return { adding: request }; // and not the promise alone, which would be awaited in here
+    });
+    const answer = await adding;
+    expect(codeOf(answer)).toBe('200');
+    expect(answer.json()).toMatchObject({ id, card, maxPriceCents: 700 });
+    expect(await wantsBy(who)).toEqual([{ productKey: cardIdentityKey(card), card }]);
+  },
+);
+
 describe('joins next to people who begin to look for the cards', () => {
   const isGood = (code: string) => code === '200' || code === '201';
 
@@ -235,6 +265,19 @@ describe('joins next to people who begin to look for the cards', () => {
   }, 60_000);
 });
 
+it('an item gets the old name of a card that an admin corrects twice, and none of the three fails', async () => {
+  const [old, owner] = [nextCard(), await api.addPerson()];
+  const [cardId, other] = [await addCard(old), await addCard(nextCard())];
+  const sellerId = await api.addSeller(owner);
+  const itemId = await api.addItem(sellerId, { cardId: other, visibility: 'live' });
+  const change = () => correct(cardId, nextCard());
+  const answers = await during(old, change, [
+    () => api.call(owner, 'PATCH', `/v1/items/${itemId}`, { version: 1, card: old }),
+    change,
+  ]);
+  expect(answers.map(codeOf)).toEqual(['200', '200']);
+});
+
 /** A card that a seller has typed in and shows, and somebody who looks for it. */
 async function addTyped() {
   const owner = await api.addPerson();
@@ -262,7 +305,7 @@ const CHANGES: Record<string, (typed: Typed) => Change> = {
   'an admin corrects it': ({ cardId }) => {
     const right = { ...nextCard(), player: 'Eldrick Woods' };
     return {
-      send: () => api.call(admin, 'PATCH', `/v1/admin/cards/${cardId}`, { ...right }),
+      send: () => correct(cardId, right),
       right,
       becomes: { productKey: cardIdentityKey(right), card: right },
       codes: ['200', '201'], // no card has the old name
@@ -288,11 +331,6 @@ const CHANGES: Record<string, (typed: Typed) => Change> = {
     };
   },
 };
-const wantsBy = ({ id }: Person) =>
-  api.db
-    .select({ productKey: wantItems.productKey, card: wantItems.card })
-    .from(wantItems)
-    .where(eq(wantItems.userId, id));
 
 describe.each(Object.entries(CHANGES))('when %s', (_name, changeOf) => {
   const begin = async () => {

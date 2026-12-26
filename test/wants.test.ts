@@ -336,6 +336,21 @@ describe('the want list', () => {
     }
   });
 
+  it.each(['cardId', 'card'])('has the player that is named last, here by %s', async (by) => {
+    const [{ sellerId }, reader, card] = [await addSeller(), await api.addPerson(), newCard()];
+    const mistake = { ...card, player: 'Mike Truot' };
+    const mine = await want(reader, { card: mistake, maxPriceCents: 400 }, 201);
+    const cardId = await addCard(card);
+    const first = await api.addItem(sellerId, { cardId, visibility: 'live' });
+    const right = await want(reader, by === 'card' ? { card } : { cardId }, 200);
+    const title = mine.title.replace('Truot', 'Trout');
+    expect(right).toMatchObject({ id: mine.id, title, cardId, offered: { count: 1 } });
+
+    const second = await api.addItem(sellerId, { cardId, visibility: 'live' });
+    await tell(first, second); // the first one was in the answer
+    expect(await newsOf(reader)).toEqual([{ kind: 'want_offered', count: 1, refId: second }]);
+  });
+
   it('refuses what makes no sense, before the database sees it', async () => {
     const { reader, cardId } = await createScene();
     const card = { ...newCard(), year: 'last year' };

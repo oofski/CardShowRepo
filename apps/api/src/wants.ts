@@ -40,7 +40,8 @@ import { loadShow } from './shows.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
 
-const noSuchWant = () => new HttpError(404, 'not_found', 'There is no such card on your list');
+export const noSuchWant = () =>
+  new HttpError(404, 'not_found', 'There is no such card on your list');
 
 export interface WantInput {
   /** One of the two. */
@@ -55,9 +56,11 @@ export interface WantInput {
 }
 
 /**
- * Puts a card on the list of someone. When it is there already it only gets the new price. Call rememberMatches()
- * in another transaction after this one: a card that is published at this moment is then either found by it, or
- * told by the job.
+ * Puts a card on the list of someone. When its number is there already, that entry only gets the new price. If it was
+ * for another player it becomes this card, because one of the two was a mistake.
+ *
+ * Call rememberMatches() in another transaction after this one: a card that is published at this moment is then either
+ * found by it, or told by the job.
  */
 export async function addWant(
   tx: Transaction,
@@ -82,8 +85,10 @@ export async function addWant(
     )
     .for('update');
   if (known !== undefined) {
-    if (known.maxPriceCents !== maxPriceCents) {
-      await tx.update(wantItems).set({ maxPriceCents }).where(eq(wantItems.id, known.id));
+    const isRight = isSamePlayer(known.card, wanted.card);
+    if (!isRight || known.maxPriceCents !== maxPriceCents) {
+      const card = isRight ? known.card : wanted.card;
+      await tx.update(wantItems).set({ card, maxPriceCents }).where(eq(wantItems.id, known.id));
     }
     return { wantId: known.id, isNew: false };
   }
@@ -230,9 +235,8 @@ async function viewWants(db: Reader, rows: readonly WantRow[]) {
   });
 }
 
-export async function loadWant(db: Reader, userId: string, wantId: string) {
+export async function findWant(db: Reader, userId: string, wantId: string) {
   const [want] = await viewWants(db, await readWants(db, isWantOf(userId, wantId)));
-  if (want === undefined) throw noSuchWant();
   return want;
 }
 

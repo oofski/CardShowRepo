@@ -26,6 +26,8 @@ interface Want {
   id: string;
   card: CardIdentity;
   cardId: string | null;
+  grader: string | null;
+  grade: string | null;
   maxPriceCents: number | null;
   offered: { count: number };
 }
@@ -146,6 +148,25 @@ describe('a card that an admin corrects', () => {
     await want(fan, { cardId });
     await correct(cardId, right);
     expect(await wantsOf(fan)).toMatchObject([{ card: right, cardId, offered: { count: 1 } }]);
+  });
+
+  it('is on the list once for each grade that someone looks for', async () => {
+    const [shop, fan] = [await addShop(), await api.addPerson()];
+    const [wrong, right] = [newCard(), newCard()];
+    const slab = (grader: string, grade: string) => ({ copy: 'slab', grader, grade });
+    await want(fan, { card: right, ...slab('PSA', '10') });
+    const { cardId } = await publish(shop, wrong);
+    for (const kind of [slab('PSA', '9'), slab('PSA', '10'), slab('BGS', '9')]) {
+      await want(fan, { cardId, ...kind });
+    }
+    await correct(cardId, right);
+    const list = await wantsOf(fan);
+    expect(list.map(({ grader, grade }) => `${grader} ${grade}`).toSorted()).toEqual([
+      'BGS 9',
+      'PSA 10',
+      'PSA 9',
+    ]);
+    for (const one of list) expect(one).toMatchObject({ card: right, cardId });
   });
 
   it('changes no want when it was right as it is', async () => {
