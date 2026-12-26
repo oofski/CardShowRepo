@@ -15,6 +15,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { HttpError } from './errors.ts';
+import { loadRatings } from './ratings.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -40,20 +41,25 @@ export const isAtBooth = sql`${publicBooths.sellerId} = ${listing.sellerId}
 export async function loadListings(db: Reader, itemIds: readonly string[]) {
   const found = await readListings(db, itemIds);
   // The number of a slab is only on its page, so that no list hands out thousands of real ones for fakes.
-  return found.map(({ certNumber: _certNumber, ...listed }) => listed);
+  return found.map(({ certNumber: _certNumber, ownerId: _ownerId, ...listed }) => listed);
 }
 
 /** The page of one listing. The same answer for everything that is not public, whatever the reason. */
 export async function loadListing(db: Reader, itemId: string) {
   const [found] = await readListings(db, [itemId]);
   if (found === undefined) throw new HttpError(404, 'not_found', 'There is no such listing');
-  const { certNumber, ...listed } = found;
-  return { ...listed, slab: listed.slab && { ...listed.slab, certNumber } };
+  const { certNumber, ownerId, ...listed } = found;
+  const rating = (await loadRatings(db, [ownerId], 'seller')).get(ownerId) ?? null;
+  return {
+    ...listed,
+    seller: { ...listed.seller, rating },
+    slab: listed.slab && { ...listed.slab, certNumber },
+  };
 }
 
 /**
  * All in one query. With two, an item that a seller changes in between would show the booths of before.
- * Never add a column here that is not public (AGENTS.md section 9).
+ * Never add a column here that is not public (AGENTS.md section 9), unless both functions above take it out.
  */
 async function readListings(db: Reader, itemIds: readonly string[]) {
   if (itemIds.length === 0) return [];
@@ -73,6 +79,7 @@ async function readListings(db: Reader, itemIds: readonly string[]) {
       ships: sql<boolean>`${items.visibility} = 'live' and ${items.ships} and ${users.verificationLevel} >= ${SHIPS_FROM_LEVEL}`,
       isOnHold: isHeld,
       seller: { handle: users.handle, displayName: users.displayName },
+      ownerId: users.id,
       card: {
         id: cards.id,
         sport: cards.sport,

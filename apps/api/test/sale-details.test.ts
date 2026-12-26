@@ -70,7 +70,8 @@ describe('a sale', () => {
       expect(JSON.stringify(toBuyer)).not.toContain(secret);
     }
     const everything = JSON.stringify([toBuyer, toStaff, toOwner]);
-    for (const secret of ['777123', 'pm_test', 'pi_', buyer.id, buyer.email, 'Main St', '75201']) {
+    // Who sees the address and for how long is in shipments.test.ts.
+    for (const secret of ['777123', 'pm_test', 'pi_', buyer.id, buyer.email]) {
       expect(everything).not.toContain(secret);
     }
   });

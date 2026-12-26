@@ -167,6 +167,13 @@ export {
   type SaleStates,
 } from './sales.ts';
 export {
+  type Carrier,
+  CARRIERS,
+  cleanTrackingNumber,
+  looksWrong,
+  trackingUrl,
+} from './tracking.ts';
+export {
   type VerificationFacts,
   type VerificationLevel,
   verificationLevel,

@@ -131,9 +131,9 @@ const COLUMNS: Record<string, string> = {
   disputes:
     '| id created_at updated_at sale_id reason note status answer answer_note return_to_id decision decided_by decision_note closed_at',
   dispute_evidence: '| id created_at updated_at sale_id user_id side status problem',
-  // This one is not visible yet.
+  // Only the average, and how many there are.
   ratings:
-    '| id created_at updated_at sale_id side rater_id ratee_id stars comment visible_at removed_at',
+    'stars | id created_at updated_at sale_id side rater_id ratee_id comment visible_at removed_at',
   subscriptions:
     '| id created_at updated_at seller_id plan price_cents currency state checkout_expires_at provider_checkout_id provider_subscription_id period_ends_at ends_at past_due_since',
   webhook_events: '| id created_at updated_at provider event_id type about object_ref processed_at',
@@ -312,16 +312,11 @@ describe('what a listing never tells', () => {
     await api.db
       .insert(disputeEvidence)
       .values({ saleId, userId: buyer.id, side: 'buyer', problem: 'hidden problem' });
-    await api.db.insert(ratings).values({
-      saleId,
-      side: 'buyer',
-      raterId: buyer.id,
-      rateeId: owner.id,
-      stars: 4,
-      comment: 'hidden comment', // it is not visible yet
-      visibleAt: at(2089),
-      removedAt: at(1983),
-    });
+    const rating = { saleId, stars: 4, comment: 'hidden comment', visibleAt: at(1979) };
+    await api.db.insert(ratings).values([
+      { ...rating, side: 'buyer', raterId: buyer.id, rateeId: owner.id },
+      { ...rating, side: 'seller', raterId: owner.id, rateeId: buyer.id, removedAt: at(1983) },
+    ]);
     await api.db.insert(subscriptions).values({
       sellerId,
       plan: 'team',

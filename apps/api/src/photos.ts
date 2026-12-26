@@ -295,7 +295,7 @@ export async function loadPublicPhotos(
     .sort((a, b) => PHOTO_KINDS.indexOf(a.kind) - PHOTO_KINDS.indexOf(b.kind));
 }
 
-async function makeLinks(
+export async function makeLinks(
   storage: PhotoStorage,
   photos: readonly Pick<PhotoRow, 'id' | 'rendering' | 'originalType'>[],
   onUnavailable: (error: ProviderUnavailableError) => void,

@@ -15,6 +15,7 @@ import {
 import { findListings, LISTING_SORTS, rememberKnownWords } from '../listing-search.ts';
 import { loadListing, loadListings } from '../listings.ts';
 import { loadPublicPhotos } from '../photos.ts';
+import { ratingSummarySchema } from '../ratings.ts';
 import type { PhotoRouteOptions } from './photos.ts';
 
 const links = { large: z.string(), thumbnail: z.string() };
@@ -65,6 +66,11 @@ const listingSchema = z
 const listingPageSchema = listingSchema
   .extend({
     slab: slab.extend({ certNumber: z.string().nullable() }).nullable(),
+    seller: publicSellerSchema.extend({
+      rating: ratingSummarySchema
+        .nullable()
+        .describe('By buyers, after online sales. null = nobody has rated this seller yet'),
+    }),
     photos: z.array(z.object({ kind: z.enum(PHOTO_KINDS), ...links })),
   })
   .meta({ id: 'ListingPage' });

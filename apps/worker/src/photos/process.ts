@@ -2,6 +2,7 @@ import { businessConfig } from '@app/config';
 import {
   createDatabase,
   type Database,
+  disputeEvidence,
   hasNoJob,
   itemPhotos,
   items,
@@ -24,7 +25,7 @@ export interface PhotoDependencies {
   jobs: Pick<JobSender, 'send'>;
 }
 
-type Made = Awaited<ReturnType<typeof runPictures>>;
+export type Made = Awaited<ReturnType<typeof runPictures>>;
 
 /** The slowest photo that we accept takes a few seconds. */
 const TIMEOUT_MS = 20_000;
@@ -62,9 +63,6 @@ export async function processPhoto(
 
   let made: Made;
   try {
-    const file = await storage.download(isAgain ? old.original : uploadKey(photoId));
-    if (file === undefined) throw new BadPhotoError('missing');
-    if (file === 'too_large') throw new BadPhotoError('too_large');
     const slab =
       grader === null || photo.kind === 'other'
         ? null
@@ -73,7 +71,8 @@ export async function processPhoto(
             corners: knownCorners(photo),
             settings: photo.settings ?? DEFAULT_STUDIO_SETTINGS,
           };
-    made = await runTwice({ file, slab }, signal);
+    const file = isAgain ? old.original : uploadKey(photoId);
+    made = await makePicturesOf(storage, file, slab, signal);
   } catch (error) {
     if (!(error instanceof BadPhotoError)) throw error;
     await reject(db, photoId, error.problem);
@@ -84,13 +83,11 @@ export async function processPhoto(
   const rendering = photo.rendering + 1;
   const keys = photoKeys(photoId, rendering);
   const { large, thumbnail, original, corners, checks } = made.pictures;
-  const bytes = (file: Buffer) => new Uint8Array(file);
   await Promise.all([
-    storage.upload(keys.large, bytes(large), 'image/webp'),
-    storage.upload(keys.thumbnail, bytes(thumbnail), 'image/webp'),
-    ...(original === null || isAgain
-      ? []
-      : [storage.upload(keys.original, bytes(original.file), original.type)]),
+    storePictures(storage, keys, made),
+    original === null || isAgain
+      ? undefined
+      : storage.upload(keys.original, new Uint8Array(original.file), original.type),
   ]);
 
   const isSaved = await withTransaction(pool, async (tx) => {
@@ -119,6 +116,31 @@ export async function processPhoto(
   } else if ((await db.$count(itemPhotos, eq(itemPhotos.id, photoId))) === 0) {
     await removePhotos(storage, [photoId]); // deleted in the meantime, or a newer one is shown
   }
+}
+
+/** Makes the pictures of a file in the storage. Throws BadPhotoError when the file is to blame. */
+export async function makePicturesOf(
+  storage: PhotoStorage,
+  key: string,
+  slab: PictureRequest['slab'],
+  signal: AbortSignal,
+): Promise<Made> {
+  const file = await storage.download(key);
+  if (file === undefined) throw new BadPhotoError('missing');
+  if (file === 'too_large') throw new BadPhotoError('too_large');
+  return runTwice({ file, slab }, signal);
+}
+
+/** What people see. */
+export async function storePictures(
+  storage: PhotoStorage,
+  keys: { large: string; thumbnail: string },
+  { pictures }: Made,
+): Promise<void> {
+  await Promise.all([
+    storage.upload(keys.large, new Uint8Array(pictures.large), 'image/webp'),
+    storage.upload(keys.thumbnail, new Uint8Array(pictures.thumbnail), 'image/webp'),
+  ]);
 }
 
 /** Only a person who asks for it starts a new search. Another backdrop must not lose the slab. */
@@ -229,6 +251,7 @@ export async function cleanPhotos({
   );
   const stuck = await db.select({ id: itemPhotos.id }).from(itemPhotos).where(isStuck);
   for (const { id } of stuck) await reject(db, id, 'failed');
+  await cleanEvidence(db, storage);
 
   await cleanUploads(db, storage);
 
@@ -241,16 +264,43 @@ export async function cleanPhotos({
   }
 }
 
+/** The same for the photos of disputes. The rejected ones stay in the table, without files. */
+async function cleanEvidence(db: Database, storage: PhotoStorage): Promise<void> {
+  const { id, status, updatedAt } = disputeEvidence;
+  const before = (age: number) => lt(updatedAt, new Date(Date.now() - age));
+  await db.delete(disputeEvidence).where(and(eq(status, 'waiting'), before(UPLOAD_MS)));
+  const isStuck = and(
+    eq(status, 'processing'),
+    before(PROCESSING_MS),
+    hasNoJob('evidence.process', 'evidenceId', id),
+  );
+  const stuck = await db
+    .update(disputeEvidence)
+    .set({ status: 'rejected', problem: 'failed' })
+    .where(isStuck)
+    .returning({ id });
+  await removePhotos(
+    storage,
+    stuck.map((photo) => photo.id), // a try that failed halfway can have left a picture
+  );
+}
+
 async function cleanUploads(db: Database, storage: PhotoStorage): Promise<void> {
   const PAGE = 1_000;
   for (;;) {
     const files = await storage.list('incoming', PAGE);
     const old = files.filter((file) => file.createdAt.getTime() < Date.now() - UPLOAD_MS);
     // Even now a photo can still be waiting for its turn.
-    const waiting = await db
-      .select({ id: itemPhotos.id })
-      .from(itemPhotos)
-      .where(eq(itemPhotos.status, 'processing'));
+    const waiting = [
+      ...(await db
+        .select({ id: itemPhotos.id })
+        .from(itemPhotos)
+        .where(eq(itemPhotos.status, 'processing'))),
+      ...(await db
+        .select({ id: disputeEvidence.id })
+        .from(disputeEvidence)
+        .where(eq(disputeEvidence.status, 'processing'))),
+    ];
     const needed = new Set(waiting.map((photo) => uploadKey(photo.id)));
     const useless = old.map((file) => file.key).filter((key) => !needed.has(key));
     await storage.remove(useless);
