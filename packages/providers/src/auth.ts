@@ -89,11 +89,11 @@ const TOKEN_FAULTS = new Set<string>([
 
 /** No longer, says Supabase, so that a key that was revoked stops working. */
 const KEYS_ARE_NEW_MS = 10 * 60_000;
-/** While Supabase is away, for as long as a token lives. Otherwise nobody could go on after ten minutes. */
+/** While Supabase is away: as long as a token lives. Otherwise nobody could go on after ten minutes. */
 const KEYS_COUNT_MS = 60 * 60_000;
-/** A token with a key that we do not know: it can be a new one, or made up. */
+/** How often a token with an unknown key id makes us look for new keys. Anyone can make one up. */
 const LOOK_FOR_NEW_KEY_MS = 30_000;
-const AFTER_FAILURE_MS = 10_000;
+const ASK_AGAIN_MS = 10_000;
 
 export interface SupabaseAuthOptions {
   /** Also the issuer of the tokens: https://<project>.supabase.co/auth/v1, no slash at the end. */
@@ -112,6 +112,9 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
   let fetchedAt = -Infinity;
   let failure: { at: number; error: unknown } | undefined;
 
+  const recentFailure = () =>
+    failure !== undefined && Date.now() - failure.at < ASK_AGAIN_MS ? failure : undefined;
+
   /** Requests at the same moment share one fetch. */
   async function fetchKeys(): Promise<void> {
     try {
@@ -126,18 +129,18 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
 
   const findKey: JWTVerifyGetKey = async (header, token) => {
     const age = Date.now() - fetchedAt;
-    const hasJustFailed = failure !== undefined && Date.now() - failure.at < AFTER_FAILURE_MS;
     if (age >= KEYS_COUNT_MS) await fetchKeys();
-    else if (age >= KEYS_ARE_NEW_MS && !hasJustFailed && !keys.reloading) {
+    else if (age >= KEYS_ARE_NEW_MS && recentFailure() === undefined && !keys.reloading) {
       await fetchKeys().catch(() => undefined); // the old ones still count
     }
     try {
       return await keys(header, token);
     } catch (error) {
-      const isUnknown = error instanceof errors.JWKSNoMatchingKey;
-      if (!isUnknown || Date.now() - fetchedAt < LOOK_FOR_NEW_KEY_MS) throw error;
-      // Nobody can say now whether it is a new key, so this is not the fault of the caller.
-      if (failure !== undefined && Date.now() - failure.at < AFTER_FAILURE_MS) throw failure.error;
+      if (!(error instanceof errors.JWKSNoMatchingKey)) throw error;
+      if (Date.now() - fetchedAt < LOOK_FOR_NEW_KEY_MS) throw error;
+      // Nobody can say now whether it is a new key, so it is not the fault of the caller.
+      const recent = recentFailure();
+      if (recent !== undefined) throw recent.error;
       await fetchKeys();
       return keys(header, token);
     }

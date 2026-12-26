@@ -36,6 +36,16 @@ const actions: Record<string, () => void> = {
     reportError(error, { requestId: 'request-1', route: '/items/:id' });
     process.kill(process.pid, 'SIGTERM');
   },
+  alarms: () => {
+    for (const [name, code] of [
+      ['MoneyAlarm', 'refunds.2'],
+      ['SaleProblem', secret + ' at home'],
+      ['TypeError', 'refunds.2'],
+    ] as const) {
+      reportError(Object.assign(new Error(secret), { name, code }));
+    }
+    process.kill(process.pid, 'SIGTERM');
+  },
   'stop fails': () => process.kill(process.pid, 'SIGTERM'),
   'stop hangs': () => process.kill(process.pid, 'SIGTERM'),
 };

@@ -26,6 +26,19 @@ export interface ErrorContext {
   jobId?: string;
 }
 
+/**
+ * What a person has to look at. Each code of each day is a problem of its own at Sentry. Otherwise the alarm of
+ * today joins the one of yesterday, and brings no mail.
+ */
+const FOR_A_PERSON = new Set([
+  'MoneyAlarm',
+  'AdminAlarm',
+  'BankCaseAlarm',
+  'PlanProblem',
+  'SaleProblem',
+  'PhotoProcessNotLocked',
+]);
+
 const TAGS = ['service', 'requestId', 'method', 'route', 'queue', 'jobId'] as const;
 
 // A second line of defence behind beforeSend. `satisfies` makes the type check fail when an SDK update
@@ -91,6 +104,7 @@ function sanitizeEvent(event: ErrorEvent, hint: EventHint): ErrorEvent {
   return {
     type: undefined,
     ...pick(event, ['event_id', 'timestamp', 'platform', 'level', 'environment', 'release']),
+    ...fingerprintOf(hint.originalException),
     sdk: { settings: { infer_ip: 'never' } },
     tags: pick(event.tags ?? {}, TAGS),
     contexts: {
@@ -106,6 +120,12 @@ function sanitizeEvent(event: ErrorEvent, hint: EventHint): ErrorEvent {
       })),
     },
   };
+}
+
+function fingerprintOf(error: unknown): { fingerprint?: string[] } {
+  if (!(error instanceof Error) || !FOR_A_PERSON.has(error.name)) return {};
+  const day = new Date().toISOString().slice(0, 10);
+  return { fingerprint: [error.name, errorFacts(error)['code'] ?? '', day] };
 }
 
 /**

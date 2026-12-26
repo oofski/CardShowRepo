@@ -1,7 +1,7 @@
 import Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
 
-import { InvalidSignatureError, ProviderUnavailableError } from '../src/index.ts';
+import { InvalidSignatureError, PaymentsOffError } from '../src/index.ts';
 import { type Body, failureOf, KEY, paymentsAt, WEBHOOK_SECRET } from './stripe-server.ts';
 
 const payments = paymentsAt('http://127.0.0.1:1'); // an event is checked without a request
@@ -95,6 +95,6 @@ it('cannot be checked without the secret', async () => {
   const none = paymentsAt('http://127.0.0.1:1', { webhookSecret: undefined });
   const text = JSON.stringify(PAID);
   expect(await failureOf(() => none.readEvent(bytes(text), sign(text)))).toBeInstanceOf(
-    ProviderUnavailableError,
+    PaymentsOffError,
   );
 });

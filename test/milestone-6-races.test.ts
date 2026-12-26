@@ -168,7 +168,10 @@ async function atOnce<T>(
     for (const request of requests) {
       running.push(request());
       await expect
-        .poll(async () => (await list(isWaiting)).length, { timeout: 5_000, interval: 5 })
+        .poll(async () => (await api.database.query(isWaiting)).length, {
+          timeout: 5_000,
+          interval: 5,
+        })
         .toBe(running.length);
     }
   });
