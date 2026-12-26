@@ -1,5 +1,7 @@
 import {
+  bids,
   type Database,
+  endBids,
   type JobSender,
   sellerAccounts,
   sellerMembers,
@@ -151,6 +153,9 @@ export async function moderateUser(
       after: { status },
     });
     if (status === 'suspended') {
+      // For good, or all of them would come back at one moment and show who has made them.
+      const end = { status: 'expired', endedBecause: 'suspended' } as const;
+      await endBids(tx, actorId, eq(bids.buyerId, user.id), end);
       // They cannot cancel their plan themselves any more, and would go on paying for it.
       const isTheirs = eq(sellerAccounts.ownerUserId, user.id);
       const owned = await tx.select({ id: sellerAccounts.id }).from(sellerAccounts).where(isTheirs);

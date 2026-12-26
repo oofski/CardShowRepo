@@ -74,8 +74,8 @@ export const paymentMethodRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asy
       schema: {
         summary: 'Remove a saved card',
         description:
-          'A 409 is in_use: an open offer or an unpaid purchase would be charged to it. Withdraw the offer, or ' +
-          'cancel or pay the purchase first.',
+          'A 409 is in_use: an open offer, an open bid or an unpaid purchase would be charged to it. ' +
+          'Withdraw the offer or the bid, or cancel or pay the purchase first.',
         tags,
         params: z.object({ paymentMethodId: paymentMethodIdSchema }),
         response: { 204: z.null(), 404: errorBodySchema, 409: errorBodySchema },
