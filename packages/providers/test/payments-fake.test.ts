@@ -312,7 +312,7 @@ describe('refunds', () => {
     fake.finishRefund(smallOne, 'failed');
     expect(await provider.findRefund(other.paymentRef)).toBeUndefined(); // nobody tried the whole yet
     const listed = await provider.listRefunds(new Date(Date.now() - HOUR));
-    expect(listed.map((refund) => refund.ref)).toEqual([ref, byHand]);
+    expect(listed.map((refund) => refund.ref)).toEqual([smallOne, ref, byHand]);
     expect(() => fake.refundByHand(paymentRef)).toThrow('charge_already_refunded');
   });
 });
