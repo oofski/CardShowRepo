@@ -56,6 +56,7 @@ export {
   type StudioSettings,
   uploadKey,
 } from './photos.ts';
+export { PAID_PLANS, type PaidPlan, type Plan, PLANS } from './plans.ts';
 export {
   checkSide,
   type FoundNumber,

@@ -5,3 +5,23 @@ export class ProviderUnavailableError extends Error {
     this.name = 'ProviderUnavailableError';
   }
 }
+
+/** An outside service has answered with a clear no. The same request would be refused again. */
+export class ProviderRefusedError extends Error {
+  /** The word of the service, such as balance_insufficient. Never its text, which can have personal data. */
+  readonly code: string;
+
+  constructor(provider: string, code: string) {
+    super(`${provider} refused it: ${code}`);
+    this.name = 'ProviderRefusedError';
+    this.code = code;
+  }
+}
+
+/** Someone else sent this, or it was changed or is too old. */
+export class InvalidSignatureError extends Error {
+  constructor() {
+    super('The signature is not valid');
+    this.name = 'InvalidSignatureError';
+  }
+}
