@@ -90,7 +90,8 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
         description:
           'Gives a page of the payment provider to send the seller to. Once the check is done, it is the one ' +
           'with their payouts. The link works once and for minutes, so ask for a new one with each tap. When ' +
-          'they are back, call POST /seller/refresh. A 409 is payouts_blocked: only our support can help.',
+          'they are back, call POST /seller/refresh. A 409 is payouts_blocked (only our support can help) or ' +
+          'payments_off (nobody can begin the check at the moment, and whoever has begun can go on).',
         tags,
         response: { 200: z.object({ url: z.url() }), 409: errorBodySchema },
       },
@@ -120,9 +121,12 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
         summary: 'Look at the payment provider again',
         description:
           'For the pages where a seller comes back from the check, from buying a plan and from its portal. ' +
-          'Then nobody has to wait until the provider tells us.',
+          'Then nobody has to wait until the provider tells us. A 409 is payments_off.',
         tags,
-        response: { 200: z.object({ subscription: planSchema, payouts: payoutsSchema }) },
+        response: {
+          200: z.object({ subscription: planSchema, payouts: payoutsSchema }),
+          409: errorBodySchema,
+        },
       },
     },
     async (req) => {

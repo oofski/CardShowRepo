@@ -16,6 +16,7 @@ const READY: ListingFacts = {
   ships: true,
   hasFrontPhoto: true,
   sellerLevel: 2,
+  paymentsOn: true,
 };
 
 describe('changing the visibility of an item (LIST-3)', () => {
@@ -41,6 +42,7 @@ describe('what an item needs for its visibility', () => {
     ships: true,
     hasFrontPhoto: false,
     sellerLevel: 1,
+    paymentsOn: false,
   };
 
   it('is nothing while it is private', () => {
@@ -70,12 +72,17 @@ describe('what an item needs for its visibility', () => {
     },
   );
 
+  it('is that people can pay online, before anything that the seller could do about it', () => {
+    expect(listingDenial({ ...UNREADY, isIdentified: true }, 'live')).toBe('payments_off');
+    expect(listingDenial(UNREADY, 'live')).toBe('not_identified');
+  });
+
   it.each([
     ['sold at the booth only', { ships: false }, 'live'],
     ['a teaser', {}, 'teaser'],
     ['kept for the next show', {}, 'next_show'],
-  ] as const)('is neither of those for an item that is %s', (_, change, to) => {
-    const item = { ...READY, hasFrontPhoto: false, sellerLevel: 1, ...change } as const;
+  ] as const)('is none of those for an item that is %s', (_, change, to) => {
+    const item = { ...UNREADY, isIdentified: true, ...change };
     expect(listingDenial(item, to)).toBeUndefined();
   });
 });

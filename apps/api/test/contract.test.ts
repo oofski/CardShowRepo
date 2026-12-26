@@ -1,0 +1,355 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+import { type ApiDocument, checkContract, findBreaks, refuseFreeze } from '../src/contract.ts';
+
+const text = readFileSync(new URL('../openapi.json', import.meta.url), 'utf8');
+const read = () => JSON.parse(text) as ApiDocument;
+
+type Schema = ApiDocument['components']['schemas'][string];
+function there<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('The API has changed. Take another example');
+  return value;
+}
+/** The parts of a document that the cases change. */
+function partsOf(api: ApiDocument) {
+  const operation = (name: string) => {
+    const [method = '', path = ''] = name.split(' ');
+    return there(api.paths[`/v1${path}`]?.[method.toLowerCase()]);
+  };
+  const schema = (name: string) => there(api.components.schemas[name]);
+  return {
+    paths: api.paths,
+    info: api.info,
+    operation,
+    schema,
+    /** A field of a named schema. */
+    field: (name: string, field: string) => there(schema(name).properties?.[field]),
+    body: (name: string) => there(operation(name).requestBody?.content['application/json']).schema,
+    query: (name: string, parameter: string) =>
+      there(operation(name).parameters?.find((one) => one.name === parameter)).schema,
+  };
+}
+type Parts = ReturnType<typeof partsOf>;
+const drop = (list: string[] | undefined, value: string) => {
+  const at = there(list).indexOf(value);
+  if (at < 0) throw new Error(`There is no ${value}`);
+  list?.splice(at, 1);
+};
+const TEXT: Schema = { type: 'string' };
+
+const BREAKS: [what: string, change: (now: Parts) => void, says: string][] = [
+  ['a path is gone', ({ paths }) => delete paths['/v1/feed'], 'GET /v1/feed: is gone'],
+  ['a method is gone', ({ paths }) => delete paths['/v1/me']?.['patch'], 'PATCH /v1/me: is gone'],
+  [
+    'a field of an answer is gone',
+    ({ schema }) => delete schema('Me').properties?.['phone'],
+    'GET /v1/me: 200/phone is gone',
+  ],
+  [
+    'a field of an answer can be missing',
+    ({ schema }) => drop(schema('Me').required, 'phone'),
+    'GET /v1/me: 200/phone can be missing',
+  ],
+  [
+    'a field of an answer can be null',
+    ({ field }) => (field('Me', 'isAdmin').type = ['boolean', 'null']),
+    'GET /v1/me: 200/isAdmin can be null',
+  ],
+  [
+    'a list in an answer can be null',
+    ({ schema, field }) => {
+      const sellers = { anyOf: [field('Me', 'sellers'), { type: 'null' }] };
+      Object.assign(there(schema('Me').properties), { sellers });
+    },
+    'GET /v1/me: 200/sellers can be null',
+  ],
+  [
+    'a field is gone from something that can be null',
+    ({ schema }) => delete schema('Card').properties?.['player'],
+    'GET /v1/items/{itemId}: 200/card/player is gone',
+  ],
+  [
+    'a field of an answer has another type',
+    ({ field }) => (field('Me', 'verificationLevel').type = 'string'),
+    'GET /v1/me: 200/verificationLevel can be string',
+  ],
+  [
+    'an answer has a new value',
+    ({ field }) => there(field('SellerMembership', 'plan').enum).push('gold'),
+    'GET /v1/me: 200/sellers[]/plan can be gold',
+  ],
+  [
+    'a field of an answer has another format',
+    ({ field }) => (field('Me', 'createdAt')['format'] = 'date'),
+    'GET /v1/me: 200/createdAt has another format',
+  ],
+  [
+    'a body has a new field that it needs',
+    ({ body }) => {
+      const { properties, required } = body('PATCH /me');
+      Object.assign(there(properties), { nickname: TEXT });
+      there(required).push('nickname');
+    },
+    'PATCH /v1/me: body/nickname is required',
+  ],
+  [
+    'a body does not take a field any more',
+    ({ body }) => delete body('POST /scan/upc').properties?.['format'],
+    'POST /v1/scan/upc: body/format is gone',
+  ],
+  [
+    'a body needs a field that could be left out',
+    ({ body }) => there(body('POST /scan/cert').required).push('grader'),
+    'POST /v1/scan/cert: body/grader is required',
+  ],
+  [
+    'a text can only be shorter',
+    ({ body }) => (there(body('PATCH /me').properties?.['displayName'])['maxLength'] = 30),
+    'PATCH /v1/me: body/displayName has a narrower maxLength',
+  ],
+  [
+    'a text has to be longer',
+    ({ body }) => (there(body('PATCH /me').properties?.['displayName'])['minLength'] = 2),
+    'PATCH /v1/me: body/displayName has a narrower minLength',
+  ],
+  [
+    'a body does not take a value any more',
+    ({ body }) => drop(body('POST /scan/cert').properties?.['grader']?.enum as string[], 'TAG'),
+    'POST /v1/scan/cert: body/grader takes no TAG',
+  ],
+  [
+    'a text has another pattern',
+    ({ body }) => (there(body('POST /me').properties?.['handle'])['pattern'] = '^[a-z]{3,20}$'),
+    'POST /v1/me: body/handle has another pattern',
+  ],
+  [
+    'a word that nobody has thought of is new',
+    ({ body }) => (there(body('POST /items/bulk').properties?.['itemIds'])['uniqueItems'] = true),
+    'POST /v1/items/bulk: body/itemIds has another uniqueItems',
+  ],
+  [
+    'a query needs something new',
+    ({ operation }) => {
+      const one = { in: 'query', name: 'near', required: true, schema: TEXT };
+      there(operation('GET /feed').parameters).push(one);
+    },
+    'GET /v1/feed: query near is required',
+  ],
+  [
+    'a query does not take something any more',
+    ({ operation }) => {
+      const { parameters } = operation('GET /listings');
+      there(parameters).splice(
+        there(parameters).findIndex(({ name }) => name === 'rookie'),
+        1,
+      );
+    },
+    'GET /v1/listings: query rookie is gone',
+  ],
+  [
+    'a query means something else when it is left out',
+    ({ query }) => (query('GET /cards', 'limit')['default'] = 10),
+    'GET /v1/cards: query limit has another default',
+  ],
+  [
+    'a page can only be smaller',
+    ({ query }) => (query('GET /cards', 'limit')['maximum'] = 20),
+    'GET /v1/cards: query limit has a narrower maximum',
+  ],
+  [
+    'a route needs a sign-in',
+    ({ operation }) => (operation('GET /feed').security = [{ bearerAuth: [] }]),
+    'GET /v1/feed: needs a sign-in',
+  ],
+  [
+    'a route is for fewer people',
+    ({ operation }) => (operation('GET /me')['x-who'] = 'admin'),
+    'GET /v1/me: is for admin, and was for account',
+  ],
+  [
+    'a route needs a higher level',
+    ({ operation }) => (operation('POST /seller')['x-who'] = 'account, level 2'),
+    'POST /v1/seller: is for account, level 2, and was for account, level 1',
+  ],
+  [
+    'success has another status',
+    ({ operation }) => {
+      const { responses } = operation('POST /offers/{offerId}/accept');
+      Object.assign(responses, { 201: responses['200'] });
+      delete responses['200'];
+    },
+    'POST /v1/offers/{offerId}/accept: 200 is gone',
+  ],
+  [
+    'a refusal has another code',
+    ({ operation }) => {
+      const route = operation('POST /me');
+      route.description = there(route.description).replaceAll('handle_taken', 'handle_used');
+    },
+    'POST /v1/me: handle_taken is not in the text any more',
+  ],
+  [
+    'a refusal of all routes has another code',
+    ({ info }) =>
+      (info.description = info.description.replaceAll('too_many_requests', 'slow_down')),
+    'every route: too_many_requests is not in the text any more',
+  ],
+  [
+    'a file has another type',
+    ({ operation }) => {
+      const { content } = there(operation('POST /items/import').requestBody);
+      Object.assign(content, { 'text/plain': content['text/csv'] });
+      delete content['text/csv'];
+    },
+    'POST /v1/items/import: body is not text/csv any more',
+  ],
+];
+
+const HARMLESS: [what: string, change: (now: Parts) => void][] = [
+  ['a new path', ({ paths }) => Object.assign(paths, { '/v1/new': paths['/v1/feed'] })],
+  [
+    'a new field in an answer',
+    ({ schema }) => {
+      Object.assign(there(schema('Me').properties), { nickname: TEXT });
+      there(schema('Me').required).push('nickname');
+    },
+  ],
+  [
+    'an answer that has a value less',
+    ({ field }) => drop(field('SellerMembership', 'plan').enum as string[], 'corporate'),
+  ],
+  [
+    'a new field in a body that can be left out',
+    ({ body }) => Object.assign(there(body('PATCH /me').properties), { nickname: TEXT }),
+  ],
+  [
+    'a field in a body that can be left out now',
+    ({ body }) => drop(body('PATCH /me').required, 'displayName'),
+  ],
+  [
+    'a query that takes something new',
+    ({ operation }) =>
+      there(operation('GET /feed').parameters).push({ in: 'query', name: 'near', schema: TEXT }),
+  ],
+  [
+    'a text that can be longer',
+    ({ body }) => (there(body('PATCH /me').properties?.['displayName'])['maxLength'] = 80),
+  ],
+  [
+    'a text without a pattern',
+    ({ body }) => delete there(body('PATCH /me').properties?.['displayName'])['pattern'],
+  ],
+  [
+    'a body that takes a new value',
+    ({ body }) => there(body('POST /scan/cert').properties?.['grader']?.enum).push('ISA'),
+  ],
+  [
+    'a body that takes null',
+    ({ body }) => (there(body('POST /scan/cert').properties?.['grader']).type = ['string', 'null']),
+  ],
+  [
+    'other words for people',
+    ({ operation, field }) => {
+      const route = operation('POST /me');
+      route.description = `New words. ${route.description}`;
+      field('Me', 'id')['description'] = 'New words';
+    },
+  ],
+  [
+    'a new refusal',
+    ({ operation }) => {
+      const { responses } = operation('GET /feed');
+      Object.assign(responses, { 409: responses['400'] });
+    },
+  ],
+  [
+    'a route that needs no sign-in any more',
+    ({ operation }) => {
+      const route = operation('GET /shows/{showId}/roster');
+      delete route.security;
+      route['x-who'] = 'anyone';
+    },
+  ],
+  [
+    'a route that needs a lower level',
+    ({ operation }) => (operation('POST /seller')['x-who'] = 'account'),
+  ],
+  [
+    'a schema that lost its name',
+    ({ operation, schema }) => {
+      const answer = there(operation('GET /me').responses['200']?.content?.['application/json']);
+      answer.schema = structuredClone(schema('Me'));
+    },
+  ],
+];
+
+it('finds nothing in the same document', () => {
+  expect(findBreaks(read(), read())).toEqual([]);
+});
+
+it.each(BREAKS)('finds that %s', (_, change, says) => {
+  const now = read();
+  change(partsOf(now));
+  expect(findBreaks(read(), now)).toContain(says);
+});
+
+it.each(HARMLESS)('accepts %s', (_, change) => {
+  const now = read();
+  change(partsOf(now));
+  expect(now).not.toEqual(read());
+  expect(findBreaks(read(), now)).toEqual([]);
+});
+
+describe('the frozen copy', () => {
+  const versioned = (version: string) => {
+    const api = read();
+    api.info.version = version;
+    return api;
+  };
+  const broken = (version: string) => {
+    const api = versioned(version);
+    delete api.paths['/v1/feed'];
+    return api;
+  };
+
+  it('has to be there from version 1.0.0 on', () => {
+    expect(checkContract(undefined, versioned('0.9.0'))).toEqual([]);
+    expect(checkContract(undefined, versioned('1.0.0'))).toEqual([
+      'apps/api/contract.json is gone. Bring it back from git',
+    ]);
+  });
+
+  it('is what each change is compared with', () => {
+    const frozen = versioned('1.0.0');
+    expect(checkContract(frozen, frozen)).toEqual([]);
+    for (const version of ['0.9.0', '1.0.0', '1.1.0', '2.0.0']) {
+      expect(checkContract(frozen, broken(version))).toEqual(['GET /v1/feed: is gone']);
+    }
+  });
+
+  it('can only be replaced with a new version, and only a person can accept a break', () => {
+    const [frozen, more] = [versioned('1.0.0'), versioned('1.1.0')];
+    const changed = versioned('1.0.0');
+    changed.info.description += ' More words';
+    const tries = [
+      refuseFreeze(undefined, versioned('0.9.0'), true),
+      refuseFreeze(undefined, frozen, false),
+      refuseFreeze(frozen, versioned('1.0.0'), false), // nothing has changed
+      refuseFreeze(frozen, changed, true),
+      refuseFreeze(frozen, more, false),
+      refuseFreeze(frozen, broken('2.0.0'), false),
+      refuseFreeze(frozen, broken('2.0.0'), true),
+    ];
+    expect(tries).toEqual([
+      ['Set the version in apps/api/src/app.ts to 1.0.0 first'],
+      [],
+      [],
+      ['Give it a new version in apps/api/src/app.ts first'],
+      [],
+      ['GET /v1/feed: is gone'],
+      [],
+    ]);
+  });
+});

@@ -44,7 +44,7 @@ export async function checkProvider(
   now: Date,
 ): Promise<void> {
   const db = createDatabase(deps.pool);
-  const parts = [checkChargebacks, checkRefunds, checkSellers];
+  const parts = deps.payments.canAsk ? [checkChargebacks, checkRefunds, checkSellers] : [];
   if (now.getUTCHours() === ALARM_HOUR) parts.push(raiseAlarms);
   for (const part of parts) {
     if (signal.aborted) return;

@@ -10,6 +10,7 @@ import {
 import { copyChargeback, stepSale, syncPayouts, syncPlan } from '@app/payments';
 import { eq, or, sql } from 'drizzle-orm';
 
+import { asFarAsPossible } from './without-key.ts';
 import type { MoneyJobDependencies } from './worker.ts';
 
 /** provider.event. */
@@ -17,7 +18,11 @@ export async function registerProviderEvents(
   worker: QueueWorker,
   deps: MoneyJobDependencies,
 ): Promise<void> {
-  await worker.handle('provider.event', ({ eventId }) => handleEvent(deps, eventId), 5);
+  await worker.handle(
+    'provider.event',
+    ({ eventId }) => asFarAsPossible(handleEvent(deps, eventId)),
+    5,
+  );
 }
 
 type EventRow = typeof webhookEvents.$inferSelect;

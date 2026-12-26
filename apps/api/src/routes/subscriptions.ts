@@ -98,7 +98,8 @@ export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
         summary: 'Open the page to change the plan or the card',
         description:
           'A page of the payment provider, also with the invoices. When the seller is back, call POST ' +
-          '/seller/refresh. A 409 is no_subscription: they never had a plan to pay for, so offer them one.',
+          '/seller/refresh. A 409 is no_subscription (they never had a plan to pay for, so offer them one) or ' +
+          'payments_off.',
         tags,
         response: { 200: linkSchema, 409: errorBodySchema },
       },
@@ -115,7 +116,7 @@ export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
         description:
           'It runs to the end of the month that is paid, or ends now when the last renewal could not be ' +
           'paid. A page to buy one that is still open is closed. Items and staff stay. A 409 is ' +
-          'no_subscription: there was never one, so show the plan again.',
+          'no_subscription (there was never one, so show the plan again) or payments_off.',
         tags,
         response: { 200: planSchema, 409: errorBodySchema },
       },

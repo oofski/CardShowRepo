@@ -64,6 +64,8 @@ export interface ItemImport {
   file: Buffer;
   /** For a list without a column for it. */
   sport?: Sport | undefined;
+  /** The same. */
+  ships: boolean;
   /** Import a file that was imported before. */
   repeat: boolean;
   /** Costs are for the owner only. */
@@ -74,7 +76,7 @@ export interface ItemImport {
 export async function importItems(
   tx: Transaction,
   author: Author,
-  { file, sport, repeat, isOwner }: ItemImport,
+  { file, sport, ships, repeat, isOwner }: ItemImport,
 ): Promise<ImportResult> {
   const { sellerId, userId } = author;
   const { importRows } = businessConfig.inventory;
@@ -83,7 +85,7 @@ export async function importItems(
     throw new HttpError(403, 'owner_only', 'Only the owner of the seller account can set the cost');
   }
   const report = new Report();
-  const readings = table.rows.flatMap((row) => readRow(row, sport, report) ?? []);
+  const readings = table.rows.flatMap((row) => readRow(row, { sport, ships }, report) ?? []);
   const total = readings.reduce((sum, { quantity }) => sum + quantity, 0);
   if (total > importRows) report.problems.push({ path: '/file', issue: 'too_many_items' });
   compareRows(readings, report);
@@ -271,7 +273,8 @@ export async function importCards(
   const report = new Report();
   const { listed, joined } = joinPlayers(
     table.rows.flatMap(
-      ({ row, cells }) => readRow({ row, cells: onlyCard(cells) }, sport, report) ?? [],
+      ({ row, cells }) =>
+        readRow({ row, cells: onlyCard(cells) }, { sport, ships: false }, report) ?? [],
     ),
     report,
   );

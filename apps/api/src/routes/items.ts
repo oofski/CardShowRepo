@@ -30,7 +30,8 @@ import {
   setVisibility,
   withPhotos,
 } from '../items.ts';
-import { type PhotoRouteOptions, photoSchema } from './photos.ts';
+import type { MoneyRouteOptions } from './money-options.ts';
+import { photoSchema } from './photos.ts';
 
 const visibility = z
   .enum(VISIBILITIES)
@@ -117,16 +118,19 @@ const terms = {
     .describe(
       'Only the owner can set and see it. From the staff it is refused with 403 owner_only',
     ),
-  ships: z.boolean().optional(),
+  ships: z
+    .boolean()
+    .optional()
+    .describe('A new item ships when this is left out, unless payments are off (GET /settings)'),
 };
 const params = z.object({ itemId: idSchema });
 const tags = ['Inventory'];
 const OWNER_ONLY = 'A 403 is also owner_only: whoever works there cannot send costCents.';
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
 
-export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
+export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
-  { pool, storage, jobs, reportError },
+  { pool, storage, jobs, payments, reportError },
 ) => {
   const db = createDatabase(pool);
 
@@ -165,7 +169,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       const { sellerId: id, role } = membershipOf(req, wanted);
       refuseCostFromStaff(role, input.costCents);
       const author = { sellerId: id, userId: accountOf(req).id };
-      const { itemId, isNew } = await withTransaction(pool, (tx) => addItem(tx, author, input));
+      // While nobody can pay online, an item that ships could not be published.
+      const item = { ...input, ships: input.ships ?? payments.isOn };
+      const { itemId, isNew } = await withTransaction(pool, (tx) => addItem(tx, author, item));
       return reply.code(isNew ? 201 : 200).send(await show(req, itemId, role));
     },
   );
@@ -231,7 +237,8 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 ' +
           'is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the ' +
           'catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its ' +
-          'visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, so show ' +
+          'visibility: not_identified, payments_off (send ships=false with it), photo_required, ' +
+          'payouts_required. removed: we have taken it down, so show ' +
           'its "removal". With details, /itemId is another item of this seller with the same certificate that we ' +
           `have taken down: load that one, and show its "removal". ${OWNER_ONLY}`,
         tags,
@@ -250,7 +257,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       const { sellerId: id, role } = await membershipForItem(db, req, itemId);
       refuseCostFromStaff(role, req.body.costCents);
       const author = { sellerId: id, userId: accountOf(req).id };
-      await withTransaction(pool, (tx) => changeItem(tx, jobs, author, itemId, req.body));
+      await withTransaction(pool, (tx) =>
+        changeItem(tx, { jobs, payments }, author, itemId, req.body),
+      );
       return show(req, itemId, role);
     },
   );
@@ -287,7 +296,8 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Publish or take down many items',
         description:
           'Each item is decided on its own, in the order that you send. When the plan is full, the ' +
-          'rest is refused with plan_limit. removed: we have taken it down, so show its "removal", or that of ' +
+          'rest is refused with plan_limit. payments_off: it ships, and nobody can pay online at the moment. ' +
+          'Offer to publish it for the table alone, with ships=false in PATCH /items/{itemId}. removed: we have taken it down, so show its "removal", or that of ' +
           'removedItemId when it is there.',
         tags,
         body: z.strictObject({
@@ -306,6 +316,7 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
                   'not_available',
                   'removed',
                   'not_identified',
+                  'payments_off',
                   'photo_required',
                   'payouts_required',
                   'plan_limit',
@@ -331,7 +342,7 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         userId: accountOf(req).id,
       };
       return withTransaction(pool, (tx) =>
-        setVisibility(tx, jobs, author, [...new Set(itemIds)], req.body.visibility),
+        setVisibility(tx, { jobs, payments }, author, [...new Set(itemIds)], req.body.visibility),
       );
     },
   );

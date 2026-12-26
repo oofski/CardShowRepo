@@ -51,7 +51,8 @@ const verified = { access: { who: 'account', minLevel: 1 } } as const;
 
 /** Why an answer to an offer is refused. */
 const ANSWERS =
-  'offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online';
+  'offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, payments_off ' +
+  '(online: it can still be declined or withdrawn, and ends by itself)';
 
 export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
@@ -79,7 +80,7 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'booth: only while the item is at a show that is on. online: only for an item that ships. It ' +
           'holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an ' +
           'online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is ' +
-          'required, unknown (list the cards again) or not_at_a_booth. A 409 is one of address_required ' +
+          'required, unknown (list the cards again) or not_at_a_booth. A 409 is one of payments_off (online), address_required ' +
           '(PUT /me/address first), too_small and too_large (more or less than a card can pay, with the ' +
           'shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, ' +
           'offer_open and too_many_offers.',
@@ -158,7 +159,9 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       const person = accountOf(req);
       const wanted = req.body?.paymentMethodId;
       const card = await cardForAnswer(db, payments, person, offerId, wanted);
-      await withTransaction(pool, (tx) => acceptOffer(tx, jobs, person, offerId, card));
+      await withTransaction(pool, (tx) =>
+        acceptOffer(tx, { jobs, payments }, person, offerId, card),
+      );
       return show(req, offerId);
     },
   );
@@ -185,7 +188,7 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       const person = accountOf(req);
       const card = await cardForAnswer(db, payments, person, answered, paymentMethodId);
       const { offerId, isNew } = await withTransaction(pool, (tx) =>
-        counterOffer(tx, person, answered, proposed, card),
+        counterOffer(tx, payments, person, answered, proposed, card),
       );
       return reply.code(isNew ? 201 : 200).send(await show(req, offerId));
     },

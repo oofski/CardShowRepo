@@ -2,6 +2,7 @@ import { withTransaction } from '@app/db';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
+import { errorBodySchema } from '../errors.ts';
 import { keepEvent, readEvent } from '../webhooks.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
@@ -25,10 +26,11 @@ export const webhookRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         summary: 'Take an event of the payment provider',
         description:
           'Only for Stripe, which signs what it sends in the header stripe-signature. Anything else gets a 400 ' +
-          'with invalid_signature.',
+          'with invalid_signature. A 409 is payments_off: we have no key, and nobody expects an event.',
         tags: ['Webhooks'],
         response: {
           200: z.object({ received: z.literal(true) }),
+          409: errorBodySchema,
         },
       },
     },

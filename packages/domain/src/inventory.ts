@@ -42,12 +42,15 @@ export interface ListingFacts {
   hasFrontPhoto: boolean;
   /** The level of the owner of the seller account, also when staff make the change. */
   sellerLevel: VerificationLevel;
+  /** People can pay online. */
+  paymentsOn: boolean;
 }
 
 export type ListingDenial =
   | 'removed'
   | 'not_available'
   | 'not_identified'
+  | 'payments_off'
   | 'photo_required'
   | 'payouts_required';
 
@@ -65,6 +68,8 @@ export function listingDenial(
   if (item.isRemoved) return 'removed';
   if (!item.isIdentified) return 'not_identified';
   const sellsOnline = visibility === 'live' && item.ships;
+  // First, because neither a photo nor the check of the seller would help.
+  if (sellsOnline && !item.paymentsOn) return 'payments_off';
   if (sellsOnline && !item.hasFrontPhoto) return 'photo_required'; // LIST-5
   if (sellsOnline && item.sellerLevel < 2) return 'payouts_required'; // TRUST-2
   return undefined;

@@ -70,6 +70,7 @@ const PUBLIC: Record<string, (all: Market) => Promise<string[]> | string[]> = {
     list(`select '/listings/' || id from app.items order by id`),
   'GET /v1/sellers/{handle}/ratings': async () =>
     list(`select '/sellers/' || handle || '/ratings' from app.users order by id`),
+  'GET /v1/settings': () => ['/settings'],
   'GET /v1/shows': () => ['/shows'],
   'GET /v1/shows/{showId}': ({ showId }) => [`/shows/${showId}`],
   'GET /v1/shows/{showId}/booths': ({ showId }) => [`/shows/${showId}/booths`],

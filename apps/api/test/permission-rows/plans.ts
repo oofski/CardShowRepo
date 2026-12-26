@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import {
   admins,
   type Caller,
+  everyone,
   type Expected,
   owners,
   type Route,
@@ -43,6 +44,7 @@ async function subscribe({ api }: Scene, caller: Caller): Promise<Record<string,
 }
 
 export const rows: Record<string, Route> = {
+  'GET /v1/settings': { expected: everyone(200) },
   'GET /v1/seller/onboarding': { expected: owners(200) },
   'POST /v1/seller/refresh': { expected: everyOwner(200) },
 

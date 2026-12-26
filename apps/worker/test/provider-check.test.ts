@@ -4,7 +4,17 @@ import { chargebacks, disputes, moneyMoves, sales, sellerAccounts, subscriptions
 import { copyChargeback } from '@app/payments';
 import { ProviderUnavailableError } from '@app/providers';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  inject,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 import { checkProvider } from '../src/provider-check.ts';
 import { startTestMoney, type TestMoney } from './test-money.ts';
@@ -260,6 +270,19 @@ describe('the alarm', () => {
     expect(alarms()).toEqual([
       ['MoneyAlarm', 'charges.2-refunds.1-transfers.1-failed.1-bank_cases.1'],
     ]);
+  });
+
+  it('stays without a key, and nobody asks the provider then', async () => {
+    await money.addSeller({ providerAccountId: 'acct_3' });
+    const { saleId } = await money.addSale('refunded', 'refund_pending');
+    await addMove(saleId, { kind: 'refund', status: 'waiting' }, 1.1);
+    money.fake.canAsk = false;
+    onTestFinished(() => void (money.fake.canAsk = true));
+    await check();
+    expect(alarms()).toEqual([]);
+    await check(MORNING);
+    expect(alarms()).toEqual([['MoneyAlarm', 'refunds.1']]);
+    expect(await money.jobsIn('sellers.sync')).toEqual([]);
   });
 
   it('also tells of the disputes that only an admin can end', async () => {
