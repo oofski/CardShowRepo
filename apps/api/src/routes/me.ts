@@ -5,7 +5,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
-import { accountOf, signedInOf } from '../access.ts';
+import { accountOf, type SignedIn, signedInOf } from '../access.ts';
 import { createAccount, type LoadedAccount, renameUser, saveContacts } from '../accounts.ts';
 import { errorBodySchema } from '../errors.ts';
 import { newHandleSchema, lineSchema } from '../fields.ts';
@@ -32,6 +32,12 @@ const meSchema = z
       .max(3)
       .describe('0 = new, 1 = email and phone, 2 = also ID and payout account, 3 = trusted'),
     isAdmin: z.boolean(),
+    hasSecondFactor: z
+      .boolean()
+      .describe(
+        'Whether this sign-in was confirmed with a second factor. An admin without one has no more rights ' +
+          'than everyone else, and gets 403 second_factor_required: ask for the code',
+      ),
     sellers: z.array(membershipSchema).describe('The seller accounts they own or work for'),
     createdAt: z.date(),
   })
@@ -40,8 +46,12 @@ const meSchema = z
 const displayName = lineSchema(50);
 const tags = ['Account'];
 
-function toMe(user: LoadedAccount['user'], sellers: LoadedAccount['memberships']) {
-  return { ...user, sellers };
+function toMe(
+  user: LoadedAccount['user'],
+  sellers: LoadedAccount['memberships'],
+  { hasSecondFactor }: SignedIn['claims'],
+) {
+  return { ...user, sellers, hasSecondFactor };
 }
 
 export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }> = async (
@@ -58,7 +68,8 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
         summary: 'Create the account',
         description:
           'After signing up with Supabase Auth. Nothing else works before this. The person confirms ' +
-          `that they are ${businessConfig.minimumAge} or older. The handle cannot be changed later.`,
+          `that they are ${businessConfig.minimumAge} or older. The handle cannot be changed later. A 409 is ` +
+          'handle_taken (ask for another one) or account_exists (load GET /me, and go on).',
         tags,
         body: z.object({
           handle: newHandleSchema,
@@ -83,7 +94,7 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
           contacts,
         }),
       );
-      return reply.code(201).send(toMe(user, []));
+      return reply.code(201).send(toMe(user, [], claims));
     },
   );
 
@@ -104,10 +115,10 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
       const { token, claims } = signedInOf(req);
       const { id, user, memberships } = accountOf(req);
       if (claims.email === user.email && claims.phone === user.phone)
-        return toMe(user, memberships);
+        return toMe(user, memberships, claims);
       const contacts = await auth.fetchConfirmedContacts(token);
       const updated = await withTransaction(pool, (tx) => saveContacts(tx, id, contacts));
-      return toMe(updated, memberships);
+      return toMe(updated, memberships, claims);
     },
   );
 
@@ -125,7 +136,8 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
     },
     async (req) => {
       const { id, memberships } = accountOf(req);
-      return toMe(await renameUser(db, id, req.body.displayName), memberships);
+      const user = await renameUser(db, id, req.body.displayName);
+      return toMe(user, memberships, signedInOf(req).claims);
     },
   );
 };

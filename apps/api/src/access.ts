@@ -18,10 +18,15 @@ declare module 'fastify' {
   }
 }
 
-const MESSAGES: Record<Exclude<AccessDenial, 'sign_in_required'>, string> = {
+/** What each of them means for the app is in openapi.ts. */
+export const DENIALS: Record<
+  Exclude<AccessDenial, 'sign_in_required'> | 'second_factor_required',
+  string
+> = {
   account_required: 'Create an account first',
   account_suspended: 'This account is suspended',
   forbidden: 'You are not allowed to do this',
+  second_factor_required: 'Confirm your sign-in with your second factor first',
   verification_required: 'Your account needs a higher verification level for this',
 };
 
@@ -38,6 +43,7 @@ const signedIn = new WeakMap<FastifyRequest, SignedIn>();
 export interface AccessOptions {
   auth: AuthProvider;
   loadAccount: (userId: string) => Promise<LoadedAccount | undefined>;
+  adminsNeedSecondFactor: boolean;
 }
 
 /**
@@ -51,8 +57,11 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
       throw new Error(`${String(route.method)} ${route.url} does not say who may use it`);
     }
     if (access.who === 'anyone') return;
+    const { minLevel = 0 } = access;
+    const needs = minLevel > 0 && `The person needs verificationLevel ${minLevel} or more.`;
     route.schema = {
       ...route.schema,
+      description: [route.schema?.description, needs].filter(Boolean).join(' '),
       security: [{ bearerAuth: [] }],
       response: {
         400: errorBodySchema,
@@ -72,10 +81,17 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
     const token = /^Bearer +([^ ]+) *$/i.exec(req.headers.authorization ?? '')?.[1];
     if (token === undefined) throw signInRequired();
     const claims = await options.auth.verifyToken(token);
-    const account = await options.loadAccount(claims.userId);
+    let account = await options.loadAccount(claims.userId);
+    if (account?.isAdmin && options.adminsNeedSecondFactor && !claims.hasSecondFactor) {
+      // Like everyone else, on every route: an admin can also change the show of someone else (D34).
+      account = { ...account, isAdmin: false };
+    }
     const denial = accessDenial(access, { signedIn: true, account });
     if (denial === 'sign_in_required') throw signInRequired();
-    if (denial !== undefined) throw new HttpError(403, denial, MESSAGES[denial]);
+    if (denial === 'forbidden' && access.who === 'admin' && account?.user.isAdmin) {
+      throw new HttpError(403, 'second_factor_required', DENIALS.second_factor_required);
+    }
+    if (denial !== undefined) throw new HttpError(403, denial, DENIALS[denial]);
     signedIn.set(req, { token, claims, account });
   });
 }

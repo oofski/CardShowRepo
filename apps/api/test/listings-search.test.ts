@@ -17,6 +17,7 @@ interface Page {
   next: string | null;
 }
 type Filter = Partial<ListingFilter>;
+const ID = '00000000-0000-4000-8000-000000000000';
 
 const ask = (api: TestApi, filter: Filter) => {
   const values = Object.entries(filter).map(([key, value]) => [key, String(value)]);
@@ -326,6 +327,17 @@ describe('a search', () => {
     'seller=No%20one',
     'showId=1',
     'sort=cost',
+    `cardId=${ID}&grader=PSA`,
+    `cardId=${ID}&grade=9`,
+    `cardId=${ID}&grader=PSA&grade=11`,
+    `cardId=${ID}&grader=PSA&grade=9%00`,
+    `cardId=${ID}&grader=PSA&grade=9&raw=true`,
+    `cardId=${ID}&raw=false`,
+    'grader=PSA&grade=9',
+    'raw=true',
+    'raw=true&seller=somebody_else',
+    `sealedProductId=${ID}&raw=true`,
+    'cardId=1',
   ])('refuses ?%s', async (query) => {
     expect((await api.call(undefined, 'GET', `/v1/listings?${query}`)).statusCode).toBe(400);
   });
@@ -453,6 +465,7 @@ describe('every page together', () => {
             {},
             { grader: 'PSA', grade: '10', certNumber: '1' },
             { grader: 'PSA', grade: '9', certNumber: '2' },
+            { grader: 'PSA', grade: '9 OC', certNumber: '3' },
           ] as const),
         })),
       );
@@ -464,7 +477,11 @@ describe('every page together', () => {
 
     const maybe = <T>(value: T, oneIn = 4) => (random(oneIn) === 0 ? value : undefined);
     const makeFilter = (): Filter => {
+      const cardId = maybe(pick(cardIds));
+      const copy = pick([{}, { grader: 'PSA', grade: '9' }, { raw: 'true' }] as const);
       const filter: Filter = {
+        cardId,
+        ...(cardId !== undefined && copy),
         q: random(3) === 0 ? undefined : pick(Object.keys(TEXTS)),
         sport: maybe(pick(['baseball', 'football', 'hockey'] as const)),
         graded: maybe('true'),
@@ -496,6 +513,9 @@ describe('every page together', () => {
       const where = [
         `visibility <> 'private' and sale_state in ('available', 'reserved') and status = 'active'`,
         fits,
+        filter.cardId && `c.id = '${filter.cardId}'`,
+        filter.grade && `grader = '${filter.grader}' and grade = '${filter.grade}'`,
+        filter.raw && 'grader is null',
         filter.sport && `sport = '${filter.sport}'`,
         filter.graded && 'grader is not null',
         filter.autograph && 'is_autograph',
@@ -539,7 +559,7 @@ describe('every page together', () => {
       return rows.map((row) => String(row['id']));
     }
 
-    const seen = { nothing: 0, many: 0, corrected: 0 };
+    const seen = { nothing: 0, many: 0, corrected: 0, ofOneCard: 0 };
     for (let round = 0; round < 150; round += 1) {
       const filter = makeFilter();
       const expected = await findPlainly(filter);
@@ -560,6 +580,7 @@ describe('every page together', () => {
       if (expected.length === 0) seen.nothing += 1;
       if (expected.length > 25) seen.many += 1;
       if (isCorrected) seen.corrected += 1;
+      if (filter.cardId !== undefined && expected.length > 0) seen.ofOneCard += 1;
     }
     // Otherwise this test says little.
     expect(Math.min(...Object.values(seen))).toBeGreaterThan(4);

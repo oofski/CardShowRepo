@@ -3,14 +3,16 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   booths,
   type Database,
+  follows,
   publicBooths,
   shows,
+  tell,
   type Transaction,
   users,
   writeAudit,
 } from '@app/db';
 import { boothAfter, cleanTimeZone, localDay, readShowDays, type ShowDay } from '@app/domain';
-import { and, asc, eq, getTableColumns, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gt, inArray, ne, sql } from 'drizzle-orm';
 
 import { type LoadedAccount, findByHandle } from './accounts.ts';
 import { badField, HttpError } from './errors.ts';
@@ -279,7 +281,27 @@ export async function changeShow(
   });
   const oldDates = new Set(oldDays.map((day) => day.date));
   const newDays = updated.days.map((day) => localDay(day, updated.timeZone));
-  if (newDays.some((day) => !oldDates.has(day.date))) await askSellersAgain(tx, account.id, showId);
+  const isMoved = newDays.some((day) => !oldDates.has(day.date));
+  if (isMoved) await askSellersAgain(tx, account.id, showId);
+  if (isMoved || isCancelled) await tellOfShow(tx, account.id, showId);
+}
+
+/** Everyone who has a table there or is invited, and everyone who follows the show. */
+async function tellOfShow(tx: Transaction, by: string, showId: string): Promise<void> {
+  const tables = await tx
+    .select({ id: booths.id, sellerId: booths.sellerId })
+    .from(booths)
+    .where(and(eq(booths.showId, showId), ne(booths.status, 'refused')));
+  const followers = await tx
+    .select({ userId: follows.userId })
+    .from(follows)
+    .where(eq(follows.showId, showId));
+  const booth = { kind: 'booth_changed', by, to: 'seller' } as const;
+  const show = { kind: 'show_changed', groupId: showId, refId: showId, by, to: 'person' } as const;
+  await tell(tx, [
+    ...tables.map(({ id, sellerId }) => ({ ...booth, groupId: id, refId: id, sellerId })),
+    ...followers.map(({ userId }) => ({ ...show, userId })),
+  ]);
 }
 
 /** The sellers agreed to the old days. Nobody may be shown on a day that they did not agree to. */

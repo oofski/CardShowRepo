@@ -54,6 +54,9 @@ export const inviteRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvide
       config: verified,
       schema: {
         summary: 'Join the staff of a seller',
+        description:
+          'A 409 is plan_required (the seller has no plan with staff logins any more: the person has to ask ' +
+          'them) or already_member (load GET /me).',
         tags,
         params: z.object({ inviteId: z.uuid() }),
         response: { 200: membershipSchema, 404: errorBodySchema, 409: errorBodySchema },

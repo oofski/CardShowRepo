@@ -199,7 +199,10 @@ describe('a report', () => {
     await savedBy(await report(await api.addPerson(), { itemId }));
     await savedBy(await report(buyer, { handle: owner.handle }));
 
-    await api.db.update(reports).set({ closedAt: new Date() }).where(eq(reports.subjectId, itemId));
+    await api.db
+      .update(reports)
+      .set({ closedAt: new Date(), decision: 'none' })
+      .where(eq(reports.subjectId, itemId));
     const next = await savedBy(await report(buyer, { itemId }));
     expect(next?.id).not.toBe(id);
     const repeat = await report(buyer, { itemId });

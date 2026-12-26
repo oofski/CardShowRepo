@@ -1,4 +1,4 @@
-// Interfaces and adapters for outside services. Later: comps (M6).
+// Interfaces and adapters for outside services.
 export {
   type AccessToken,
   type AuthProvider,
@@ -6,8 +6,12 @@ export {
   createSupabaseAuth,
   InvalidTokenError,
 } from './auth.ts';
+export { type CompsProvider, compsWords } from './comps.ts';
+export { ebay } from './ebay.ts';
 export { InvalidSignatureError, ProviderRefusedError, ProviderUnavailableError } from './errors.ts';
+export { fanaticsCollect } from './fanatics-collect.ts';
 export type { CertAnswer, CertRecord, GraderProvider } from './graders.ts';
+export type { Notifier } from './notifier.ts';
 export type {
   Chargeback,
   Checkout,

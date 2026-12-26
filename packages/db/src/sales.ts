@@ -1,9 +1,12 @@
 import { businessConfig } from '@app/config';
 import {
+  DEAL_SIDES,
+  dealNews,
   type EndedBecause,
   isRunning,
   type PaymentProblem,
   type ReleaseReason,
+  SALE_NEWS,
   saleAfter,
   type SaleChange,
 } from '@app/domain';
@@ -11,6 +14,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { writeAudit } from './audit.ts';
 import { endHold, lockItem } from './deals.ts';
+import { tell } from './news.ts';
 import type { Transaction } from './pool.ts';
 import type { JobSender } from './queue.ts';
 import { disputes, items, moneyMoves, sales, sellerAccounts } from './schema/index.ts';
@@ -78,7 +82,7 @@ interface Move extends LockedSale {
 
 /**
  * The only way to change the states of a sale. It writes everything that follows: the item, the hold, the
- * money that has to move, the end of a dispute, the history, and the job that asks the provider.
+ * money that has to move, the end of a dispute, the history, the job that asks the provider, and the news.
  *
  * The caller holds the item, and has read the sale after that: see lockSale().
  *
@@ -140,7 +144,12 @@ export async function moveSale(
     action: 'sale.changed',
     entity: 'sale',
     entityId: sale.id,
-    before: { state: sale.state, paymentState: sale.paymentState },
+    before: {
+      state: sale.state,
+      paymentState: sale.paymentState,
+      // Bids ask for it after the end, and the sale itself has forgotten it by then.
+      ...(sale.paymentProblem && { paymentProblem: sale.paymentProblem }),
+    },
     after: { state, paymentState, change, itemId: item.id, ...(problem && { problem }) },
   });
 
@@ -155,6 +164,11 @@ export async function moveSale(
       .from(sellerAccounts)
       .where(eq(sellerAccounts.id, sale.sellerId));
     if (seller !== undefined) await jobs.send(tx, 'users.level', seller);
+  }
+  const news = SALE_NEWS[change];
+  if (news !== null) {
+    const about = { kind: news.kind, groupId: sale.id, refId: sale.id, by: actorId };
+    await tell(tx, dealNews(about, news.to === 'both' ? DEAL_SIDES : ['buyer'], sale));
   }
   return moved;
 }

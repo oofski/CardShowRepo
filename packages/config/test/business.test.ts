@@ -18,6 +18,10 @@ describe('business config', () => {
       'a page for a plan that is over too soon',
       withChange((c) => (c.windows.planCheckoutMinutes = 34)),
     ],
+    [
+      'a typical price that never comes',
+      withChange((c) => (c.comps.typicalFromSellers = c.comps.newestSellers + 1)),
+    ],
     ['a window of zero', withChange((c) => (c.windows.bidMinutes = 0))],
     ['an unknown key', { ...businessConfig, surcharge: 1 }],
   ])('rejects %s', (_name, value) => {

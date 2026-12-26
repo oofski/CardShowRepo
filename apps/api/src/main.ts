@@ -53,6 +53,7 @@ const app = await buildApp({
   payments,
   storage,
   jobs,
+  adminsNeedSecondFactor: config.adminsNeedSecondFactor,
 });
 
 await app.listen({ host: config.api.host, port: config.api.port });

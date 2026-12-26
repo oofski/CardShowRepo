@@ -1,6 +1,9 @@
 import {
+  bids,
   type Database,
+  endBids,
   type JobSender,
+  notices,
   sellerAccounts,
   sellerMembers,
   type Transaction,
@@ -11,9 +14,10 @@ import {
 } from '@app/db';
 import type { Account } from '@app/domain';
 import type { ConfirmedContacts } from '@app/providers';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 
 import { HttpError } from './errors.ts';
+import { endNotice, lockNotice, sendNotice, type Words } from './notices.ts';
 
 type Reader = Pick<Database, 'select'>;
 type UserRow = typeof users.$inferSelect;
@@ -123,27 +127,64 @@ export async function findByHandle(db: Reader, handle: string): Promise<UserRow>
 }
 
 export interface Moderation {
-  handle: string;
+  userId: string;
   actorId: string;
   status?: UserRow['status'] | undefined;
   trusted?: boolean | undefined;
+  /** Needed with suspended. */
+  reason?: Words['reason'] | undefined;
+  /** What the person reads: why they are suspended, or why not any more. */
+  note?: string | undefined;
 }
 
-/** An admin suspends someone or decides about level 3. */
+const isSuspensionOf = (userId: string) =>
+  and(eq(notices.userId, userId), eq(notices.kind, 'suspended'), ne(notices.status, 'withdrawn'));
+
+/** The notice of someone who is suspended. null = it was before M6. */
+export async function findSuspension(db: Reader, userId: string): Promise<string | null> {
+  const [notice] = await db.select({ id: notices.id }).from(notices).where(isSuspensionOf(userId));
+  return notice?.id ?? null;
+}
+
+/**
+ * A person whom an admin is about to change, and the admin. Both in one statement and in one order: two admins who
+ * suspend each other then do it one after the other, and the second one is locked out by then. Otherwise there
+ * would be none left.
+ */
+export async function lockForAdmin(
+  tx: Transaction,
+  actorId: string,
+  userId: string,
+): Promise<UserRow> {
+  const people = await tx
+    .select()
+    .from(users)
+    .where(inArray(users.id, [actorId, userId]))
+    .orderBy(asc(users.id))
+    .for(USER_LOCK);
+  const actor = people.find(({ id }) => id === actorId);
+  const user = people.find(({ id }) => id === userId);
+  if (user === undefined) throw noSuchUser();
+  if (actor?.status !== 'active' || !actor.isAdmin) {
+    throw new HttpError(403, 'forbidden', 'You are not an admin any more');
+  }
+  return user;
+}
+
+/** An admin suspends someone, lets them in again, or decides about level 3. */
 export async function moderateUser(
   tx: Transaction,
   jobs: JobSender,
-  { handle, actorId, status, trusted }: Moderation,
-): Promise<UserRow> {
-  const [user] = await tx.select().from(users).where(eq(users.handle, handle)).for(USER_LOCK);
-  if (user === undefined) throw noSuchUser();
-  if (user.id === actorId) {
+  { userId, actorId, status, trusted, reason, note }: Moderation,
+): Promise<void> {
+  if (userId === actorId) {
     throw new HttpError(409, 'own_account', 'Another admin has to change your account');
   }
-  const change = { actorId, entity: 'user', entityId: user.id } as const;
+  const user = await lockForAdmin(tx, actorId, userId);
+  const change = { actorId, entity: 'user', entityId: userId } as const;
 
   if (status !== undefined && status !== user.status) {
-    await tx.update(users).set({ status }).where(eq(users.id, user.id));
+    await tx.update(users).set({ status }).where(eq(users.id, userId));
     await writeAudit(tx, {
       ...change,
       action: 'user.status_changed',
@@ -151,12 +192,20 @@ export async function moderateUser(
       after: { status },
     });
     if (status === 'suspended') {
-      // They cannot cancel their plan themselves any more, and would go on paying for it.
-      const isTheirs = eq(sellerAccounts.ownerUserId, user.id);
-      const owned = await tx.select({ id: sellerAccounts.id }).from(sellerAccounts).where(isTheirs);
-      for (const { id } of owned) {
-        await jobs.send(tx, 'sellers.sync', { sellerId: id, what: 'plan' });
-      }
+      if (reason === undefined || note === undefined) throw new Error('They have to read why');
+      // For good, or all of them would come back at one moment and show who has made them.
+      const end = { status: 'expired', endedBecause: 'suspended' } as const;
+      await endBids(tx, actorId, eq(bids.buyerId, userId), end);
+      await lockOut(tx, jobs, userId);
+      await sendNotice(tx, {
+        adminId: actorId,
+        userId,
+        words: { reason, note },
+        kind: 'suspended',
+      });
+    } else {
+      const notice = await lockNotice(tx, isSuspensionOf(userId));
+      if (notice !== undefined) await endNotice(tx, actorId, notice, 'withdrawn', note ?? null);
     }
   }
   const wasTrusted = user.trustedAt !== null;
@@ -165,7 +214,7 @@ export async function moderateUser(
       throw new HttpError(409, 'level_too_low', 'The ID and payout account are not checked yet');
     }
     const trustedAt = trusted ? sql`now()` : null;
-    await tx.update(users).set({ trustedAt }).where(eq(users.id, user.id));
+    await tx.update(users).set({ trustedAt }).where(eq(users.id, userId));
     await writeAudit(tx, {
       ...change,
       action: 'user.trust_changed',
@@ -173,7 +222,17 @@ export async function moderateUser(
       after: { trusted },
     });
   }
-  return updateVerificationLevel(tx, user.id, actorId);
+  await updateVerificationLevel(tx, userId, actorId);
+}
+
+/** What a person who is suspended cannot end themselves any more. The caller holds them. */
+async function lockOut(tx: Transaction, jobs: JobSender, userId: string): Promise<void> {
+  // They would go on paying for their plan.
+  const isTheirs = eq(sellerAccounts.ownerUserId, userId);
+  const owned = await tx.select({ id: sellerAccounts.id }).from(sellerAccounts).where(isTheirs);
+  for (const { id } of owned) {
+    await jobs.send(tx, 'sellers.sync', { sellerId: id, what: 'plan' });
+  }
 }
 
 function noSuchUser(): HttpError {

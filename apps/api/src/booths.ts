@@ -7,6 +7,7 @@ import {
   publicBooths,
   sellerAccounts,
   shows,
+  tell,
   type Transaction,
   users,
   writeAudit,
@@ -208,6 +209,9 @@ async function save(
     before: { showId, sellerId, status: booth.status, tableNumber: booth.tableNumber },
     after: { status, tableNumber },
   });
+  // Of what the show has said. What the seller does themselves is no news for them.
+  const about = { kind: 'booth_changed', groupId: id, refId: id, by: actorId } as const;
+  await tell(tx, { ...about, to: 'seller', sellerId });
 }
 
 /** Two sellers can share a table, but only the show can say so. */

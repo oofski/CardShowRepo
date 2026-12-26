@@ -9,6 +9,14 @@ export {
   ownedSellerId,
   type SellerRole,
 } from './access.ts';
+export {
+  BID_ENDED,
+  BID_STATES,
+  bidAfter,
+  type BidEnded,
+  type BidEvent,
+  type BidState,
+} from './bids.ts';
 export { BOOTH_STATES, boothAfter, type BoothEvent, type BoothState } from './booths.ts';
 export {
   type CardIdentity,
@@ -108,10 +116,12 @@ export {
   certPage,
   cleanCertNumber,
   cleanGrade,
+  compareSlabs,
   type Grader,
   GRADERS,
   GRADES,
   readSlabCode,
+  type Slab,
   type SlabCode,
 } from './slabs.ts';
 export {
@@ -151,7 +161,40 @@ export {
   tablesClash,
   tablesIn,
 } from './table-numbers.ts';
-export { REPORT_REASONS, REPORT_SUBJECTS } from './reports.ts';
+export {
+  addressNews,
+  dealNews,
+  HOLD_NEWS,
+  type News,
+  NEWS,
+  NEWS_KINDS,
+  NEWS_TARGETS,
+  type NewsKind,
+  type NewsRow,
+  newsSide,
+  newsTarget,
+  type NewsTarget,
+  SALE_NEWS,
+} from './news.ts';
+export {
+  NOTICE_KINDS,
+  NOTICE_STATES,
+  noticeAfter,
+  type NoticeEvent,
+  type NoticeKind,
+  type NoticeState,
+} from './notices.ts';
+export {
+  FOUND_REASONS,
+  isReasonFor,
+  isRemovable,
+  REPORT_DECISIONS,
+  REPORT_REASONS,
+  REPORT_SUBJECTS,
+  type ReportDecision,
+  type ReportReason,
+  type ReportSubject,
+} from './reports.ts';
 export {
   DEAL_STATES,
   type DealState,
@@ -177,6 +220,7 @@ export {
   looksWrong,
   trackingUrl,
 } from './tracking.ts';
+export { WANT_COPIES, type WantCopy } from './wants.ts';
 export {
   type VerificationFacts,
   type VerificationLevel,

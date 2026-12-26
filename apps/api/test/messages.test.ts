@@ -734,6 +734,7 @@ describe('a text and a note', () => {
       reportError: () => {},
       isDatabaseReady: async () => true,
       serveDocs: false,
+      adminsNeedSecondFactor: false,
       pool,
       auth: createSupabaseAuth({ url: api.auth.url, publishableKey: 'test' }),
       payments: createFakePayments().provider,

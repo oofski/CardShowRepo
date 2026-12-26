@@ -56,6 +56,7 @@ it('writes down what is over, and leaves the rest alone', async () => {
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: () => {},
     graders: [],
+    notifiers: [],
     payments: createFakePayments().provider,
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   });

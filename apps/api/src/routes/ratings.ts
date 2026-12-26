@@ -89,6 +89,7 @@ export const ratingRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
             count: z.int(),
             ratings: z.array(
               z.object({
+                id: z.uuid().describe('Only to report it. It says nothing about the sale'),
                 stars: z.int(),
                 comment: z.string().nullable(),
                 month: z.string().describe('2026-12'),

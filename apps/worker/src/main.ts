@@ -34,6 +34,7 @@ const worker = await startWorker({
     maxBytes: businessConfig.photos.uploadBytes,
   }),
   graders: [], // none has allowed it yet (question Q3)
+  notifiers: [], // none has been chosen yet (question Q41)
   payments: createStripePayments({
     ...config.stripe,
     appUrl: config.appUrl,

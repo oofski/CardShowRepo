@@ -67,7 +67,9 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
       config: { access: { who: 'account', minLevel: 1 } },
       schema: {
         summary: 'Open a seller account',
-        description: 'On the free plan. Needs a confirmed email address and phone number.',
+        description:
+          'On the free plan. Needs a confirmed email address and phone number. A 409 is seller_exists: they ' +
+          'have one already, so load GET /me.',
         tags,
         response: { 201: membershipSchema, 409: errorBodySchema },
       },
@@ -191,9 +193,9 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
       schema: {
         summary: 'Invite someone to the staff',
         description:
-          'Needs a plan with staff logins. Whoever confirms this email address, and a phone number, ' +
-          'can accept. The app does not send the invite, so tell the person. Inviting them again ' +
-          'starts the time anew.',
+          'Needs a plan with staff logins, and is refused with 403 plan_required without one: offer the plans. ' +
+          'Whoever confirms this email address, and a phone number, can accept. The app does not send the ' +
+          'invite, so tell the person. Inviting them again starts the time anew.',
         tags,
         body: z.object({ email: emailSchema }),
         response: { 201: inviteSchema },

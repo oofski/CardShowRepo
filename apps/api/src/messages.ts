@@ -5,11 +5,12 @@ import {
   items,
   messages,
   sellerAccounts,
+  tell,
   threads,
   type Transaction,
   users,
 } from '@app/db';
-import type { DealSide } from '@app/domain';
+import { dealNews, type DealSide } from '@app/domain';
 import { and, asc, desc, eq, gt, inArray, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
@@ -308,5 +309,8 @@ export async function writeMessage(
     body,
     createdAt: last.sentAt,
   });
+  const about = { kind: 'message_received', groupId: thread.id, refId: thread.id } as const;
+  const reader = senderId === thread.buyerId ? 'seller' : 'buyer';
+  await tell(tx, dealNews({ ...about, by: senderId }, [reader], thread));
   return { messageId: id, isNew: true };
 }

@@ -1,4 +1,4 @@
-import { REPORT_REASONS, REPORT_SUBJECTS } from '@app/domain';
+import { FOUND_REASONS, REPORT_DECISIONS, REPORT_REASONS, REPORT_SUBJECTS } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { check, index, integer, jsonb, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -6,6 +6,7 @@ import { sellerAccounts, users } from './accounts.ts';
 import { appSchema } from './app-schema.ts';
 import { moment, oneOf, standardColumns } from './columns.ts';
 import { items } from './inventory.ts';
+import { notices } from './moderation.ts';
 
 /** A conversation between a buyer and a seller about one item. All their offers for it belong to it too. */
 export const threads = appSchema.table(
@@ -78,9 +79,8 @@ export const reports = appSchema.table(
   'reports',
   {
     ...standardColumns(),
-    reporterId: uuid()
-      .notNull()
-      .references(() => users.id),
+    /** null = our own check has found it. */
+    reporterId: uuid().references(() => users.id),
     subject: text({ enum: REPORT_SUBJECTS }).notNull(),
     /** An item, a message or a user. Without a foreign key, because a seller can delete the item. */
     subjectId: uuid().notNull(),
@@ -88,19 +88,36 @@ export const reports = appSchema.table(
     reportedUserId: uuid()
       .notNull()
       .references(() => users.id),
-    reason: text({ enum: REPORT_REASONS }).notNull(),
+    reason: text({ enum: [...REPORT_REASONS, ...FOUND_REASONS] }).notNull(),
     /** As private as a message. */
     note: text(),
     /** What everyone saw of the item at that moment, because the seller can change it. */
     listing: jsonb().$type<Record<string, unknown>>(),
     /** null = nobody has decided yet. */
     closedAt: moment(),
+    decision: text({ enum: REPORT_DECISIONS }),
+    decidedBy: uuid().references(() => users.id),
+    /** What the reported person was told. */
+    noticeId: uuid().references(() => notices.id),
   },
   (table) => [
     uniqueIndex('reports_one_open')
       .on(table.reporterId, table.subject, table.subjectId)
       .where(sql`${table.closedAt} is null`),
     oneOf('reports_subject_check', table.subject, REPORT_SUBJECTS),
-    oneOf('reports_reason_check', table.reason, REPORT_REASONS),
+    oneOf('reports_reason_check', table.reason, [...REPORT_REASONS, ...FOUND_REASONS]),
+    oneOf('reports_decision_check', table.decision, REPORT_DECISIONS),
+    check(
+      'reports_found_check',
+      sql`(${table.reporterId} is null) = (${table.reason} in ('same_cert', 'photo_of_other'))`,
+    ),
+    check('reports_closed_check', sql`(${table.closedAt} is null) = (${table.decision} is null)`),
+    // Also closed ones: what an admin found fine does not come back.
+    uniqueIndex('reports_found_once')
+      .on(table.subject, table.subjectId, table.reason)
+      .where(sql`${table.reporterId} is null`),
+    index('reports_subject_index').on(table.subject, table.subjectId, table.createdAt),
+    index('reports_reporter_index').on(table.reporterId),
+    index('reports_reported_index').on(table.reportedUserId),
   ],
 );

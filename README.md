@@ -44,7 +44,7 @@ It has been run on Linux only. macOS and Windows are untested.
 | `packages/domain` | Pure business rules: who may do what, what makes two cards the same, what an item needs to be published, fees, and which step a sale can take |
 | `packages/payments` | What moves money, for the API and the worker: charge, refund, payout, bank cases, plans |
 | `packages/db` | Schema, migrations, connection pool, job queues |
-| `packages/providers` | Interfaces and adapters for outside services: sign-in, photo storage, payments (Stripe), graders. Later comps |
+| `packages/providers` | Interfaces and adapters for outside services: sign-in, photo storage, payments (Stripe), graders, links to past sales elsewhere, messages to phones (none yet) |
 | `packages/config` | `env.ts`: settings per environment. `business.ts`: fees, limits, expiry windows, plan prices |
 | `packages/observability` | Logs, error reports, clean exit |
 

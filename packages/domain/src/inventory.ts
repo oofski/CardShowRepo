@@ -33,6 +33,8 @@ export function saleStateAfter(state: SaleState, event: SaleEvent): SaleState | 
 
 export interface ListingFacts {
   saleState: SaleState;
+  /** An admin has taken it down, or another item with the same certificate. */
+  isRemoved: boolean;
   /** We know which card or sealed box it is. A scanned slab can be saved before that. */
   isIdentified: boolean;
   /** The seller sells it online too, and not only at the booth. */
@@ -43,6 +45,7 @@ export interface ListingFacts {
 }
 
 export type ListingDenial =
+  | 'removed'
   | 'not_available'
   | 'not_identified'
   | 'photo_required'
@@ -59,6 +62,7 @@ export function listingDenial(
   visibility: Visibility,
 ): ListingDenial | undefined {
   if (visibility === 'private') return undefined;
+  if (item.isRemoved) return 'removed';
   if (!item.isIdentified) return 'not_identified';
   const sellsOnline = visibility === 'live' && item.ships;
   if (sellsOnline && !item.hasFrontPhoto) return 'photo_required'; // LIST-5

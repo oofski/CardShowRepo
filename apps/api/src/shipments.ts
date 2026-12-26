@@ -144,7 +144,7 @@ export function refuseReceipt({ sale, dispute }: Deal, you: DealSide): HttpError
   if (isAwaited) return undefined;
   if (!isRunning(sale.state)) return saleOver();
   return you === 'buyer' && dispute !== undefined
-    ? conflict('dispute_open', 'Withdraw the dispute, or give another reason')
+    ? conflict('dispute_open', 'There is a dispute about this sale')
     : conflict('not_shipped', 'Nothing is on its way to you');
 }
 

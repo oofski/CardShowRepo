@@ -106,7 +106,7 @@ export async function markSold(
   if (other !== undefined) {
     await moveSale(tx, jobs, { item, sale: other, change: 'sold_at_booth', actorId: userId });
   }
-  await closeOffers(tx, userId, eq(offers.itemId, item.id), 'sold');
+  await closeOffers(tx, userId, eq(offers.itemId, item.id), 'sold', buyerId);
   await tx.insert(sales).values({
     id: saleId,
     itemId: item.id,
@@ -199,10 +199,17 @@ async function findBuyer(
 export async function beginSale(
   tx: Transaction,
   jobs: JobSender,
-  sale: { offer: typeof offers.$inferSelect; soldBy: string; shipToId: string; cardRef: string },
+  sale: {
+    offer: typeof offers.$inferSelect;
+    soldBy: string;
+    shipToId: string;
+    cardRef: string;
+    /** What everyone reads about the buyer. They can change it at any time. */
+    isAnonymous: boolean;
+  },
   actorId: string,
 ): Promise<void> {
-  const { offer, soldBy, shipToId, cardRef } = sale;
+  const { offer, soldBy, shipToId, cardRef, isAnonymous } = sale;
   const { itemId, sellerId, buyerId, shippingPaidBy, shippingCents } = offer;
   const priceCents = offer.amountCents;
   // Without a lock: the plan of this moment counts, and nothing changes the fees later (D28).
@@ -228,6 +235,7 @@ export async function beginSale(
     shippingPaidBy,
     shippingCents,
     ...fees,
+    isAnonymous,
     shipToId,
   });
   const amountCents = priceCents + shippingCents;

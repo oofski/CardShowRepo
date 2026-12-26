@@ -2,24 +2,31 @@ import { businessConfig, type DatabaseConfig } from '@app/config';
 import {
   createJobSender,
   createPool,
+  type JobSender,
   type QueueWorker,
+  settleBids,
   settleDue,
   startQueueWorker,
   withTransaction,
 } from '@app/db';
 import type { ErrorContext, Logger } from '@app/observability';
 import type { PaymentDependencies } from '@app/payments';
-import type { GraderProvider, PaymentProvider, PhotoStorage } from '@app/providers';
+import type { GraderProvider, Notifier, PaymentProvider, PhotoStorage } from '@app/providers';
 import type { Pool } from 'pg';
 
+import { registerBidJobs } from './bids.ts';
 import { checkCerts } from './certs.ts';
 import { registerEvidenceJobs } from './evidence.ts';
+import { registerFollowJobs } from './follows.ts';
+import { registerNewsJobs } from './news.ts';
 import { registerPaymentJobs } from './payments.ts';
 import { cleanPhotos, processPhoto, removePhotos } from './photos/process.ts';
 import { registerProviderCheck } from './provider-check.ts';
 import { registerProviderEvents } from './provider-events.ts';
+import { registerReportJobs } from './reports.ts';
 import { registerSaleClock } from './sales.ts';
 import { registerSellerJobs } from './sellers.ts';
+import { registerWantJobs } from './wants.ts';
 
 export interface WorkerDependencies {
   database: DatabaseConfig;
@@ -28,6 +35,14 @@ export interface WorkerDependencies {
   graders: readonly GraderProvider[];
   storage: PhotoStorage;
   payments: PaymentProvider;
+  /** What reaches people while the app is closed. Empty until the founder has chosen a service (Q41). */
+  notifiers: readonly Notifier[];
+}
+
+/** For the jobs about bids, wants, follows, news and reports. */
+export interface NewsJobDependencies extends Pick<WorkerDependencies, 'notifiers' | 'reportError'> {
+  pool: Pool;
+  jobs: JobSender;
 }
 
 /** For the jobs that end up at the payment provider. */
@@ -85,6 +100,13 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   await registerProviderEvents(worker, money);
   await registerProviderCheck(worker, money);
 
+  const news = { pool, jobs, notifiers: deps.notifiers, reportError };
+  await registerBidJobs(worker, news);
+  await registerWantJobs(worker, news);
+  await registerFollowJobs(worker, news);
+  await registerNewsJobs(worker, news);
+  await registerReportJobs(worker, news);
+
   return {
     stop: async (timeoutMs) => {
       await worker.stop(timeoutMs);
@@ -95,9 +117,11 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
 }
 
 /**
- * Writes down which offers and holds are over. Only for order in the tables: whoever reads or changes one asks
+ * Writes down which offers, holds and bids are over. Only for order in the tables: whoever reads or changes one asks
  * the clock, so nothing goes wrong when this is late. Each batch is a transaction, so no item is locked for long.
  */
 export async function expireDeals(pool: Pool, signal: AbortSignal): Promise<void> {
-  while (!signal.aborted && (await withTransaction(pool, (tx) => settleDue(tx, 500))) > 0);
+  for (const settle of [settleDue, settleBids]) {
+    while (!signal.aborted && (await withTransaction(pool, (tx) => settle(tx, 500))) > 0);
+  }
 }

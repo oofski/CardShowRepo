@@ -1,4 +1,12 @@
-import { cards, type Database, items, sellerAccounts, users } from '@app/db';
+import {
+  cards,
+  type Database,
+  items,
+  publicSales,
+  sealedProducts,
+  sellerAccounts,
+  users,
+} from '@app/db';
 import { type CardIdentity, readSearch, toBetterTsQuery, toTsQuery } from '@app/domain';
 import {
   and,
@@ -14,7 +22,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import { FROM_SELLER } from './catalog.ts';
+import { FROM_SELLER, isCard } from './catalog.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -32,12 +40,21 @@ export interface CardFilter {
   limit: number;
 }
 
-/** What a seller typed in shows only while an item with it is published. */
-const isPublic = (db: Reader): SQL | undefined =>
+/**
+ * What a seller typed in shows only while an item with it is published, or after a sale that everyone can see.
+ * Without the second part the feed would link to pages that do not exist: an item that an admin has taken down
+ * and put back is private from then on.
+ */
+const shows = (
+  db: Reader,
+  table: typeof cards | typeof sealedProducts,
+  item: typeof items.cardId | typeof items.sealedProductId,
+  sale: typeof publicSales.cardId | typeof publicSales.sealedProductId,
+): SQL | undefined =>
   and(
-    isNull(cards.sellerId),
+    isNull(table.sellerId),
     or(
-      ne(cards.source, FROM_SELLER),
+      ne(table.source, FROM_SELLER),
       exists(
         db
           .select({ one: sql`1` })
@@ -45,15 +62,18 @@ const isPublic = (db: Reader): SQL | undefined =>
           .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
           .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
           .where(
-            and(
-              eq(items.cardId, cards.id),
-              ne(items.visibility, 'private'),
-              eq(users.status, 'active'),
-            ),
+            and(eq(item, table.id), ne(items.visibility, 'private'), eq(users.status, 'active')),
           ),
       ),
+      // "offset 0" makes Postgres ask for one card at a time. Without it each search reads all public sales.
+      sql`exists (select from ${publicSales} where ${sale} = ${table.id} offset 0)`,
     ),
   );
+
+export const isPublic = (db: Reader): SQL | undefined =>
+  shows(db, cards, items.cardId, publicSales.cardId);
+export const isPublicBox = (db: Reader): SQL | undefined =>
+  shows(db, sealedProducts, items.sealedProductId, publicSales.sealedProductId);
 
 /** What only one copy can have: a grade, a serial number, or being raw. */
 const isAboutCopy = (meaning: string) => /^(?:g:|s:|is:(?:raw|graded|numbered)$)/.test(meaning);
@@ -82,14 +102,21 @@ function readCardSearch(typed: string) {
   };
 }
 
+const has = (query: string) =>
+  sql`app.card_words(${cards.searchWords}, ${cards.isAutograph}, ${cards.isRookie}) @@ ${query}::tsquery`;
+
+/** The cards that have all these words, for a list in another order. */
+export function hasCardWords(typed: string): SQL | undefined {
+  const { words } = readCardSearch(typed);
+  return words === undefined ? undefined : has(words);
+}
+
 export async function listCards(db: Reader, filter: CardFilter) {
   const same = (
     column: typeof cards.brand | typeof cards.setName | typeof cards.cardNumber,
     text: string | undefined,
   ) => (text === undefined ? undefined : sql`lower(${column}) = lower(${text})`);
   const search = filter.q === undefined ? undefined : readCardSearch(filter.q);
-  const has = (query: string) =>
-    sql`app.card_words(${cards.searchWords}, ${cards.isAutograph}, ${cards.isRookie}) @@ ${query}::tsquery`;
   // In the column and not with has(), which makes all words of the card again for each name.
   const hasName = (meanings: string[]) =>
     or(...meanings.map((words) => arrayContains(cards.searchWords, words.split(' '))));
@@ -134,12 +161,21 @@ export async function listCards(db: Reader, filter: CardFilter) {
     .limit(filter.limit);
 }
 
+/** Also with the id of a card that was joined to this one. Use the id of the answer from there on. */
 export async function findPublicCard(db: Reader, cardId: string) {
   const [card] = await db
     .select()
     .from(cards)
-    .where(and(eq(cards.id, cardId), isPublic(db)));
+    .where(and(isCard(cardId), isPublic(db)));
   return card;
+}
+
+export async function findPublicBox(db: Reader, boxId: string) {
+  const [box] = await db
+    .select()
+    .from(sealedProducts)
+    .where(and(eq(sealedProducts.id, boxId), isPublicBox(db)));
+  return box;
 }
 
 function withoutWildcards(text: string): string {

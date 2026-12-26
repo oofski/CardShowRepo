@@ -96,8 +96,8 @@
       }
     },
     {
-      // The tests of a milestone run the API and the worker together.
-      "files": ["test/milestone-*.test.ts"],
+      // The tests in here run the API and the worker together.
+      "files": ["test/*.ts"],
       "rules": { "eslint/no-restricted-imports": "off" }
     },
     {

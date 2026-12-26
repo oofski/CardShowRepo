@@ -34,6 +34,7 @@ import {
   moveDispute,
   notYourTurn,
   parcelOf,
+  tellOfDispute,
 } from './aftercare.ts';
 import type { HttpError } from './errors.ts';
 
@@ -171,6 +172,7 @@ const EVENT_OF = { refund: 'refunded', return: 'return_agreed', contest: 'contes
 
 const disputeClosed = () => conflict('dispute_closed', 'This dispute is over');
 const notReturnable = () => conflict('not_returnable', 'This card cannot be sent back');
+const notYours = () => conflict('not_yours', 'We are checking this sale');
 
 export function refuseAnswer(dispute: Dispute, answer: Answer): HttpError | undefined {
   if (dispute.status === 'closed') return disputeClosed();
@@ -203,7 +205,11 @@ export async function answerDispute(
     case 'return':
       return askForReturn(tx, deal, actorId, said);
     case 'contest':
-      if (dispute.status === 'admin') return changeDispute(tx, deal, actorId, said);
+      if (dispute.status === 'admin') {
+        // Late, so it still waits for the admin, and for no longer than before.
+        await changeDispute(tx, deal, actorId, said);
+        return tellOfDispute(tx, deal, actorId);
+      }
       return moveDispute(
         tx,
         deal,
@@ -233,14 +239,19 @@ async function askForReturn(
   await moveDispute(tx, deal, actorId, asked, windows.returnMinutes);
 }
 
-/** Not once the card has gone back, whoever the dispute waits for: the seller would have it and the money. */
+/**
+ * Not once the card has gone back, whoever the dispute waits for: the seller would have it and the money. Nor for a
+ * card that we have taken down: it can be a fake, and the two can belong together. From each state it comes to an
+ * admin or to a refund.
+ */
 export function refuseWithdrawal(deal: DisputedDeal): HttpError | undefined {
   const { reason, status } = deal.dispute;
-  if (reason === 'check') return conflict('not_yours', 'We are checking this sale');
+  if (reason === 'check') return notYours();
   if (status === 'closed') return disputeClosed();
-  return parcelOf(deal, 'to_seller') === undefined
-    ? undefined
-    : conflict('return_sent', 'You have sent the card back');
+  if (parcelOf(deal, 'to_seller') !== undefined) {
+    return conflict('return_sent', 'You have sent the card back');
+  }
+  return deal.removedAt === null ? undefined : notYours();
 }
 
 /** All is well after all. The seller gets the money. */

@@ -48,6 +48,7 @@ beforeAll(async () => {
     reportError: api.reportError,
     isDatabaseReady: async () => true,
     serveDocs: false,
+    adminsNeedSecondFactor: false,
     pool,
     auth: createSupabaseAuth({ url: api.auth.url, publishableKey: 'test' }),
     payments: api.payments.provider,
@@ -135,6 +136,9 @@ async function addSubscriber(plan = 'seller') {
   return { ...seller, ref };
 }
 /** What a request asked the provider for. */
+/** Whoever is suspended has to read why. */
+const statusOf = (status: string) =>
+  status === 'suspended' ? { status, reason: 'scam', note: 'You have sold fakes' } : { status };
 const spyOn = (request: FakeRequest) => vi.spyOn(api.payments.provider, request);
 
 describe('the plan of a seller', () => {
@@ -623,7 +627,7 @@ describe('a plan from an admin', () => {
       const status = round % 2 === 0 ? 'suspended' : 'active';
       const visibility = round % 2 === 0 ? 'live' : 'private';
       const answers = await Promise.all([
-        send(admins[0], 'PATCH', `/admin/users/${owner.handle}`, { status }),
+        send(admins[0], 'PATCH', `/admin/users/${owner.handle}`, statusOf(status)),
         grant(admins[1], owner, round % 3 === 0 ? 'team' : null),
         refresh(owner),
         send(owner, 'POST', '/items/bulk', { itemIds: [itemId], visibility }),
@@ -637,7 +641,7 @@ describe('a plan from an admin', () => {
 
 describe('a purchase of someone who is suspended', () => {
   const suspend = (admin: Person, owner: Person) =>
-    send(admin, 'PATCH', `/admin/users/${owner.handle}`, { status: 'suspended' });
+    send(admin, 'PATCH', `/admin/users/${owner.handle}`, statusOf('suspended'));
 
   it('is over with the next job, and its page cannot be paid', async () => {
     const admin = await api.addPerson({}, { isAdmin: true });
@@ -675,7 +679,7 @@ describe('a purchase of someone who is suspended', () => {
         const decide = async () => {
           await setTimeout((round % 20) * 4);
           const path = round % 2 === 0 ? 'users' : 'sellers';
-          const change = round % 2 === 0 ? { status: 'suspended' } : { grantedPlan: 'team' };
+          const change = round % 2 === 0 ? statusOf('suspended') : { grantedPlan: 'team' };
           expect(
             (await send(admin, 'PATCH', `/admin/${path}/${owner.handle}`, change)).status,
           ).toBe(200);

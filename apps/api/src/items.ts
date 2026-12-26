@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { businessConfig, type PlanId } from '@app/config';
 import {
+  auditLog,
   cards,
   certLookups,
   closeOffers,
@@ -10,6 +11,7 @@ import {
   type JobSender,
   lockItem,
   lockItems,
+  notices,
   offers,
   saleStateNow,
   sealedProducts,
@@ -23,6 +25,7 @@ import {
   COUNTED_SALE_STATES,
   type ListingDenial,
   listingDenial,
+  noticeAfter,
   publicationsLeft,
   type VerificationLevel,
   type Visibility,
@@ -39,6 +42,7 @@ import { type Author, findCatalogConflicts, inChunks, shareProducts } from './ca
 import { closeMistakenOffers, closeUnfitOffers, describeItems } from './deals.ts';
 import { HttpError, type Problem } from './errors.ts';
 import { idFor } from './ids.ts';
+import { isRemovalNotice } from './notices.ts';
 import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 import { itemsWithFront, loadPhotos, type PhotoView, removePhotoFiles } from './photos.ts';
 import {
@@ -151,6 +155,8 @@ const isIdentified = (item: ItemRow) =>
 type Refusal = ListingDenial | 'plan_limit' | 'catalog_conflict';
 const DENIALS: Record<Refusal | 'has_offers', string> = {
   not_available: 'This item is reserved or sold',
+  removed:
+    'We have taken this item down, or another one with this certificate. You can answer our message about it',
   not_identified:
     'First say which card this is. A slab also needs its grade and certificate number',
   photo_required: 'An item that you ship needs a photo of the front',
@@ -159,12 +165,56 @@ const DENIALS: Record<Refusal | 'has_offers', string> = {
   plan_limit: 'Your plan does not allow more published items',
   has_offers: 'Someone has made an offer for this item. Take it down instead',
 };
-const denied = (reason: keyof typeof DENIALS) => new HttpError(409, reason, DENIALS[reason]);
+const denied = (reason: keyof typeof DENIALS, becauseOf?: string) => {
+  const details = becauseOf === undefined ? undefined : [{ path: '/itemId', issue: becauseOf }];
+  return new HttpError(409, reason, DENIALS[reason], details);
+};
 
 export interface BulkResult {
   done: string[];
-  refused: { itemId: string; reason: Refusal | 'not_found' }[];
+  refused: {
+    itemId: string;
+    reason: Refusal | 'not_found';
+    removedItemId?: string | undefined;
+  }[];
 }
+
+const slabKey = (grader: unknown, certNumber: unknown) => `${String(grader)} ${String(certNumber)}`;
+
+/**
+ * The slabs of a seller that an admin has taken down: as they are now, and as they were then. The seller could add the
+ * same one again as another item, and give the first one another number. The caller holds the seller, and so does
+ * whoever takes an item down.
+ *
+ * @returns the item that is down by the key of its slab
+ */
+async function findRemovedSlabs(tx: Transaction, sellerId: string): Promise<Map<string, string>> {
+  const removed = await tx
+    .select({ item: items, removal: auditLog.after })
+    .from(sellerAccounts)
+    .innerJoin(notices, and(eq(notices.userId, sellerAccounts.ownerUserId), isRemovalNotice))
+    .innerJoin(items, eq(items.id, notices.itemId))
+    .innerJoin(
+      auditLog,
+      and(
+        eq(auditLog.entity, 'item'),
+        eq(auditLog.entityId, items.id),
+        eq(auditLog.action, 'item.removed'),
+      ),
+    )
+    .where(eq(sellerAccounts.id, sellerId));
+  const slabs = new Map<string, string>();
+  for (const { item, removal } of removed) {
+    for (const { grader, certNumber } of [item, removal ?? {}]) {
+      if (certNumber) slabs.set(slabKey(grader, certNumber), item.id);
+    }
+  }
+  return slabs;
+}
+
+/** The other item that keeps this one down. undefined when it is down itself, and says why. */
+const findOtherRemoved = (item: ItemRow, removedSlabs: ReadonlyMap<string, string>) =>
+  item.removedAt === null ? removedSlabs.get(slabKey(item.grader, item.certNumber)) : undefined;
 
 /**
  * Publishes or takes down many items (LIST-3). Each item is decided on its own, in the order given, so
@@ -172,6 +222,7 @@ export interface BulkResult {
  */
 export async function setVisibility(
   tx: Transaction,
+  jobs: JobSender,
   { sellerId, userId }: Author,
   itemIds: readonly string[],
   visibility: Visibility,
@@ -184,6 +235,7 @@ export async function setVisibility(
   const byId = new Map(rows.map((row) => [row.id, row]));
   let left = await countPublicationsLeft(tx, seller);
   const fronts = await itemsWithFront(tx, itemIds);
+  const removedSlabs = await findRemovedSlabs(tx, sellerId);
   const conflicts =
     visibility === 'private' ? new Map() : await findCatalogConflicts(tx, sellerId, rows);
 
@@ -199,10 +251,13 @@ export async function setVisibility(
       result.done.push(itemId);
       continue;
     }
-    const denial = visibilityDenial(factsOf(item, seller, fronts.has(itemId)), visibility);
+    const facts = factsOf(item, seller, fronts.has(itemId), removedSlabs);
+    const denial = visibilityDenial(facts, visibility);
     const isNewlyPublished = item.visibility === 'private';
-    if (denial !== undefined) result.refused.push({ itemId, reason: denial });
-    else if (conflicts.has(itemId)) result.refused.push({ itemId, reason: 'catalog_conflict' });
+    if (denial !== undefined) {
+      const removedItemId = denial === 'removed' ? findOtherRemoved(item, removedSlabs) : undefined;
+      result.refused.push({ itemId, reason: denial, removedItemId });
+    } else if (conflicts.has(itemId)) result.refused.push({ itemId, reason: 'catalog_conflict' });
     else if (isNewlyPublished && left < 1) result.refused.push({ itemId, reason: 'plan_limit' });
     else {
       if (isNewlyPublished) left -= 1;
@@ -237,12 +292,21 @@ export async function setVisibility(
       after: { visibility },
     })),
   );
+  if (visibility !== 'private') {
+    await jobs.send(tx, 'listings.changed', { itemIds: changed.map((item) => item.id) });
+  }
   return result;
 }
 
-function factsOf(item: ItemRow, seller: Seller, hasFrontPhoto: boolean) {
+function factsOf(
+  item: ItemRow,
+  seller: Seller,
+  hasFrontPhoto: boolean,
+  removedSlabs: ReadonlyMap<string, string>,
+) {
   return {
     saleState: item.saleState,
+    isRemoved: item.removedAt !== null || findOtherRemoved(item, removedSlabs) !== undefined,
     isIdentified: isIdentified(item),
     ships: item.ships,
     hasFrontPhoto,
@@ -256,6 +320,7 @@ export type ItemChange = ProductInput &
 /** Changes an item. The version says which state the person has seen. */
 export async function changeItem(
   tx: Transaction,
+  jobs: JobSender,
   author: Author,
   itemId: string,
   { version, visibility, ...change }: ItemChange,
@@ -293,11 +358,15 @@ export async function changeItem(
   if (changesMore) {
     // Also when only the shipping changes: a listed item must keep what its visibility needs.
     const fronts = await itemsWithFront(tx, [itemId]);
-    const facts = factsOf(updated, seller, fronts.has(itemId));
+    const removedSlabs = await findRemovedSlabs(tx, sellerId);
+    const facts = factsOf(updated, seller, fronts.has(itemId), removedSlabs);
     const denial = listingDenial(facts, updated.visibility);
     // Payouts can end while an item is live. It is not sold online then, and its price can still change.
     const sellsAnew = updated.visibility !== item.visibility || updated.ships !== item.ships;
-    if (denial !== undefined && (denial !== 'payouts_required' || sellsAnew)) throw denied(denial);
+    if (denial !== undefined && (denial !== 'payouts_required' || sellsAnew)) {
+      const other = denial === 'removed' ? findOtherRemoved(updated, removedSlabs) : undefined;
+      throw denied(denial, other);
+    }
   }
   const isPublished = updated.visibility !== 'private';
   if (isPublished) {
@@ -319,6 +388,12 @@ export async function changeItem(
   if (changesMore) {
     await closeMistakenOffers(tx, userId, before);
     await closeUnfitOffers(tx, userId, [itemId]);
+    // The copies too: a correction makes all of them what somebody else looks for.
+    const listed = copies.filter(({ id, ...copy }) =>
+      id === itemId ? isPublished : copy.visibility !== 'private',
+    );
+    const itemIds = listed.map(({ id }) => id);
+    if (itemIds.length > 0) await jobs.send(tx, 'listings.changed', { itemIds });
   }
   if (updated.visibility !== item.visibility) {
     await writeAudit(tx, {
@@ -395,6 +470,7 @@ export async function deleteItem(
   const item = await lockItem(tx, itemId);
   if (item === undefined) throw noSuchItem();
   if (item.saleState !== 'available') throw denied('not_available');
+  if (item.removedAt !== null) throw denied('removed'); // or our message would be about nothing
   // The buyer must still find what they offered, and what was said about it.
   if ((await tx.$count(offers, eq(offers.itemId, itemId))) > 0) throw denied('has_offers');
   await removePhotoFiles(tx, jobs, itemId);
@@ -463,7 +539,7 @@ function flagsOf(
 }
 
 /** Items as the seller sees them. Costs are for the owner only (SELL-1, Q17). */
-async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, limit: number) {
+async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, limit: number) {
   const rows = await db
     .select({
       item: { ...getTableColumns(items), saleState: saleStateNow },
@@ -471,6 +547,7 @@ async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, 
       sealedProduct: sealedProducts,
       hasDuplicateCert,
       lookup: certLookups,
+      notice: notices,
       microseconds: microsecondsOf(items.createdAt),
     })
     .from(items)
@@ -480,12 +557,13 @@ async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, 
       certLookups,
       and(eq(certLookups.grader, items.grader), eq(certLookups.certNumber, items.certNumber)),
     )
+    .leftJoin(notices, and(eq(notices.itemId, items.id), isRemovalNotice))
     .where(where)
     .orderBy(sql`${items.createdAt} desc`, sql`${items.id} desc`)
     .limit(limit);
   return rows.map(({ item: { costCents, ...item }, card, sealedProduct, ...row }) => ({
     ...item,
-    ...(showCost ? { costCents } : {}),
+    ...(isOwner ? { costCents } : {}),
     card,
     sealedProduct,
     slab:
@@ -498,13 +576,27 @@ async function loadItems(db: Reader, where: SQL | undefined, showCost: boolean, 
             check: row.lookup?.status ?? ('not_checked' as const),
           },
     flags: flagsOf(item, row.lookup, row.hasDuplicateCert),
+    removal: removalOf(item, row.notice, isOwner),
     microseconds: row.microseconds,
   }));
 }
+
+/** Staff read why, and only the owner answers: the notice is theirs. */
+function removalOf(
+  { removedAt }: Pick<ItemRow, 'removedAt'>,
+  notice: typeof notices.$inferSelect | null,
+  isOwner: boolean,
+) {
+  if (removedAt === null || notice === null) return null;
+  const { id: noticeId, reason, note, status } = notice;
+  const canAnswer = isOwner && noticeAfter(status, 'answered') !== undefined;
+  return { noticeId, reason, note, at: removedAt, canAnswer };
+}
+
 export type ItemView = Awaited<ReturnType<typeof loadItems>>[number];
 
-export async function loadItem(db: Reader, itemId: string, showCost: boolean): Promise<ItemView> {
-  const [item] = await loadItems(db, eq(items.id, itemId), showCost, 1);
+export async function loadItem(db: Reader, itemId: string, isOwner: boolean): Promise<ItemView> {
+  const [item] = await loadItems(db, eq(items.id, itemId), isOwner, 1);
   if (item === undefined) throw noSuchItem();
   return item;
 }
@@ -541,7 +633,7 @@ export interface ItemFilter {
 export async function listItems(
   db: Reader,
   { sellerId, visibility, isSold, after, limit }: ItemFilter,
-  showCost: boolean,
+  isOwner: boolean,
 ): Promise<{ items: ItemView[]; next: string | null }> {
   const page = await loadItems(
     db,
@@ -553,7 +645,7 @@ export async function listItems(
         : (isSold ? notInArray : inArray)(items.saleState, [...COUNTED_SALE_STATES]),
       comesAfter(items.createdAt, items.id, after),
     ),
-    showCost,
+    isOwner,
     limit + 1,
   );
   const { rows, next } = cutPage(page, limit, (item) => item);

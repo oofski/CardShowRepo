@@ -36,6 +36,18 @@ export interface JobPayloads {
   'evidence.process': { evidenceId: string };
   /** Works out the level of someone who has sold something. */
   'users.level': { userId: string };
+  /** Tells sellers about the bids that show since the last full hour. */
+  'bids.tell': Record<string, never>;
+  /** Finds who looks for items that are published or cheaper now. */
+  'listings.changed': { itemIds: string[] };
+  /** Tells followers what a seller has published. */
+  'follows.tell': Record<string, never>;
+  /** Sends news to phones, as soon as there is a service for it (Q41). */
+  'news.send': Record<string, never>;
+  /** Deletes old news. */
+  'news.clean': Record<string, never>;
+  /** Finds listings that an admin should look at. */
+  'reports.find': Record<string, never>;
 }
 export type QueueName = keyof JobPayloads;
 
@@ -78,6 +90,12 @@ const queues: Record<QueueName, Omit<Queue, 'name' | 'partition'>> = {
     expireInSeconds: 120,
   },
   'users.level': { retryLimit: 10, retryDelay: 5, retryBackoff: true },
+  'bids.tell': { policy: 'exclusive', retryLimit: 0 },
+  'listings.changed': { retryLimit: 10, retryDelay: 5, retryDelayMax: 600, retryBackoff: true },
+  'follows.tell': { policy: 'exclusive', retryLimit: 0 },
+  'news.send': { policy: 'exclusive', retryLimit: 0 },
+  'news.clean': { policy: 'exclusive', retryLimit: 0 },
+  'reports.find': { policy: 'exclusive', retryLimit: 0 },
 };
 
 /** Creates or updates pg-boss's own tables and our queues. Part of the migration, so services never do it. */

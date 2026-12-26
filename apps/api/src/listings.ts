@@ -14,7 +14,9 @@ import type { Visibility } from '@app/domain';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
+import type { ViewDependencies } from './deal-views.ts';
 import { HttpError } from './errors.ts';
+import { loadPublicPhotos } from './photos.ts';
 import { loadRatings } from './ratings.ts';
 
 type Reader = Pick<Database, 'select'>;
@@ -27,12 +29,15 @@ export const SHIPS_FROM_LEVEL = 2;
 
 export const listing = alias(listings, 'listing');
 
+/** The seller keeps it for their next show. */
+export const isForNextShow = sql`${listing.words} @@ '''=next_show'''`;
+
 /**
  * What is at a public booth: everything that its seller has published, but what is kept for the next show
  * only at the next show. Every list and every count of the items of a booth uses this.
  */
 export const isAtBooth = sql`${publicBooths.sellerId} = ${listing.sellerId}
-  and (${publicBooths.isNext} or not ${listing.words} @@ '''=next_show''')`;
+  and (${publicBooths.isNext} or not ${isForNextShow})`;
 
 /**
  * What everyone may see of these items, in the same order. It reads the real tables and not what the search
@@ -42,6 +47,20 @@ export async function loadListings(db: Reader, itemIds: readonly string[]) {
   const found = await readListings(db, itemIds);
   // The number of a slab is only on its page, so that no list hands out thousands of real ones for fakes.
   return found.map(({ certNumber: _certNumber, ownerId: _ownerId, ...listed }) => listed);
+}
+
+/** The same with their photo, for the search and every other list. */
+export async function loadTiles(
+  { db, storage, onUnavailable }: ViewDependencies,
+  itemIds: readonly string[],
+) {
+  const tiles = await loadListings(db, itemIds);
+  const wanted = { itemIds: tiles.map(({ id }) => id), kinds: ['front'] as const };
+  const fronts = await loadPublicPhotos(db, storage, wanted, onUnavailable);
+  return tiles.map((tile) => ({
+    ...tile,
+    photo: fronts.find((photo) => photo.itemId === tile.id) ?? null,
+  }));
 }
 
 /** The page of one listing. The same answer for everything that is not public, whatever the reason. */

@@ -1,5 +1,14 @@
 export { type Change, writeAudit } from './audit.ts';
 export {
+  bidsShownAt,
+  closeBidsFor,
+  endBids,
+  isBidOpen,
+  isBidPublic,
+  isBidShown,
+  settleBids,
+} from './bids.ts';
+export {
   closeOffers,
   endHold,
   endOffers,
@@ -12,6 +21,7 @@ export {
 } from './deals.ts';
 export { updateVerificationLevel, USER_LOCK } from './levels.ts';
 export { runMigrations } from './migrate.ts';
+export { tell } from './news.ts';
 export {
   createDatabase,
   createPool,
@@ -23,14 +33,17 @@ export {
 export {
   addresses,
   auditLog,
+  bids,
   blocks,
   booths,
+  cardJoins,
   cards,
   certLookups,
   chargebacks,
   disputeEvidence,
   disputes,
   expenses,
+  follows,
   graderCalls,
   itemImports,
   itemPhotos,
@@ -38,8 +51,11 @@ export {
   listings,
   messages,
   moneyMoves,
+  notices,
+  notifications,
   offers,
   publicBooths,
+  publicSales,
   ratings,
   reports,
   reservations,
@@ -53,6 +69,8 @@ export {
   subscriptions,
   threads,
   users,
+  wantItems,
+  wantMatches,
   webhookEvents,
 } from './schema/index.ts';
 export { type LockedSale, lockSale, moveSale, type SaleRow } from './sales.ts';
@@ -65,3 +83,4 @@ export {
   type QueueWorker,
   startQueueWorker,
 } from './queue.ts';
+export { mayHearOf, offeredItems, rememberMatches } from './wants.ts';

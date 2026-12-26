@@ -12,6 +12,8 @@ export interface FakeAuthUser {
   phoneConfirmed: boolean;
   email: string | null;
   emailConfirmed: boolean;
+  /** Their next token comes from a sign-in with a second factor. */
+  hasSecondFactor: boolean;
 }
 
 export interface FakeAuth {
@@ -81,6 +83,7 @@ export async function startFakeAuth(): Promise<FakeAuth> {
         emailConfirmed: true,
         phone: `+1555555${String(count).padStart(4, '0')}`,
         phoneConfirmed: true,
+        hasSecondFactor: false,
         ...values,
       };
       users.set(user.id, user);
@@ -97,6 +100,7 @@ export async function startFakeAuth(): Promise<FakeAuth> {
         email: user.email ?? '',
         phone: user.phone?.slice(1) ?? '',
         is_anonymous: false,
+        aal: user.hasSecondFactor ? 'aal2' : 'aal1',
         user_metadata: { email_verified: true, phone_verified: true, role: 'admin' },
         iat: now,
         exp: now + 3_600,

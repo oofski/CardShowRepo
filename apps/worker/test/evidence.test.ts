@@ -140,6 +140,7 @@ describe('a photo for a dispute', () => {
       logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
       reportError: () => {},
       graders: [],
+      notifiers: [],
       payments: createFakePayments().provider,
       storage,
     });

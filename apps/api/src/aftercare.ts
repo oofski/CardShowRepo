@@ -2,6 +2,7 @@ import {
   chargebacks,
   type Database,
   disputes,
+  items,
   type JobSender,
   type LockedSale,
   lockSale,
@@ -10,10 +11,11 @@ import {
   type SaleRow,
   sales,
   shipments,
+  tell,
   type Transaction,
   writeAudit,
 } from '@app/db';
-import type { DealSide, SaleChange } from '@app/domain';
+import { DEAL_SIDES, dealNews, type DealSide, type SaleChange } from '@app/domain';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 
@@ -33,6 +35,8 @@ export interface Deal {
   sale: SaleRow;
   /** Of the database, whose clock decides about every deadline. */
   now: Date;
+  /** When we took the item down. The seller is then not paid before an admin has decided (D34). */
+  removedAt: Date | null;
   /** The present parcel in each direction. */
   shipments: Shipment[];
   dispute: Dispute | undefined;
@@ -52,15 +56,16 @@ export interface Actor {
 }
 
 export async function readDeal(db: Pick<Database, 'select'>, sale: SaleRow): Promise<Deal> {
-  const [clock] = await db
-    .select({ now: sql<Date>`now()`.mapWith(sales.createdAt) })
+  const [found] = await db
+    .select({ now: sql<Date>`now()`.mapWith(sales.createdAt), removedAt: items.removedAt })
     .from(sales)
+    .innerJoin(items, eq(items.id, sales.itemId))
     .where(eq(sales.id, sale.id));
-  if (clock === undefined) throw new Error('The sale is gone');
+  if (found === undefined) throw new Error('The sale is gone');
   const [dispute] = await db.select().from(disputes).where(eq(disputes.saleId, sale.id));
   return {
     sale,
-    now: clock.now,
+    ...found,
     dispute,
     shipments: await db
       .select()
@@ -102,7 +107,7 @@ export async function moveDeal(
   }
 }
 
-/** Changes a dispute without ending it. It then waits for someone else, for this long. */
+/** Changes a dispute without ending it. It then waits for someone else, for this long, and they learn of it. */
 export async function moveDispute(
   tx: Transaction,
   deal: DisputedDeal,
@@ -115,6 +120,17 @@ export async function moveDispute(
     .update(sales)
     .set({ dueAt: sql`now() + make_interval(mins => ${minutes})` })
     .where(eq(sales.id, deal.sale.id));
+  await tellOfDispute(tx, deal, actorId);
+}
+
+/** Both sides, without the one that has done something. An admin is on neither. */
+export async function tellOfDispute(
+  tx: Transaction,
+  { sale }: DisputedDeal,
+  actorId: string,
+): Promise<void> {
+  const about = { kind: 'dispute', groupId: sale.id, refId: sale.id, by: actorId } as const;
+  await tell(tx, dealNews(about, DEAL_SIDES, sale));
 }
 
 export async function closeDispute(

@@ -227,7 +227,7 @@ export const disputeRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         description:
           'Only the buyer. All is well, and the seller gets the money. This is final, so ask the person ' +
           'first. The same again changes nothing. A 409 is one of not_yours (we are checking this sale ' +
-          'ourselves), return_sent (the card has gone back, so only the seller or an admin can end it), ' +
+          'ourselves, so it goes on: load the sale again, and say no more than that), return_sent (the card has gone back, so only the seller or an admin can end it), ' +
           'dispute_closed (load the sale again) and not_your_turn (you are the seller).',
         tags,
         params: ofDispute,

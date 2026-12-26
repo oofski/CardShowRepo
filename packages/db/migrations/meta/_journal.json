@@ -57,6 +57,20 @@
       "when": 1798266919868,
       "tag": "0007_running_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798273823384,
+      "tag": "0008_market",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798282377665,
+      "tag": "0009_kept_follows",
+      "breakpoints": true
     }
   ]
 }

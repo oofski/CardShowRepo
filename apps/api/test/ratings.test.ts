@@ -187,10 +187,12 @@ describe('what everyone reads about a seller', () => {
       if (page.next === null) break;
       after = `&after=${page.next}`;
     }
+    // The id is only for a report. It is that of the rating, and not of the sale.
+    const id = expect.any(String) as string;
     expect(found).toEqual([
-      { stars: 5, comment: null, month: '2026-05' },
-      { stars: 5, comment: null, month: '2026-05' },
-      { stars: 4, comment: 'Great shop', month: '2026-03' },
+      { id, stars: 5, comment: null, month: '2026-05' },
+      { id, stars: 5, comment: null, month: '2026-05' },
+      { id, stars: 4, comment: 'Great shop', month: '2026-03' },
     ]);
     const [buyer] = await api.db.select().from(users).where(eq(users.id, buyerId));
     const all = pages.join('\n');
