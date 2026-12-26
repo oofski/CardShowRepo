@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { accountOf } from '../access.ts';
 import { lockDeal } from '../aftercare.ts';
 import { errorBodySchema } from '../errors.ts';
-import { findSide, loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
+import { findSide, loadSaleDetails, saleDetailSchema, setAnonymous } from '../sale-details.ts';
 import { addShipment, confirmReceipt } from '../shipments.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
@@ -44,6 +44,34 @@ export const saleDetailRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
       },
     },
     (req) => show(req, req.params.saleId),
+  );
+
+  app.patch(
+    '/sales/:saleId',
+    {
+      config: party,
+      schema: {
+        summary: 'Show or hide your name on a purchase',
+        description:
+          'Only the buyer, before and after the sale is completed, as often as they want. Everyone else gets ' +
+          '404, the seller too. A 409 is not_online: a sale at a booth is never public, so show no switch ' +
+          'for it. Next to the switch: "Everyone will see that you bought this card and what you paid. ' +
+          'People may also recognise your rating and other bids of yours." When someone hides their name ' +
+          'again: "Someone may have seen it before." When someone buys without a name: "If you sell the ' +
+          'same slab here later, people can see that it was you."',
+        tags,
+        params,
+        body: z.strictObject({ isAnonymous: z.boolean() }),
+        response: { 200: saleDetailSchema, 404: errorBodySchema, 409: errorBodySchema },
+      },
+    },
+    async (req) => {
+      const { saleId } = req.params;
+      await withTransaction(pool, (tx) =>
+        setAnonymous(tx, accountOf(req), saleId, req.body.isAnonymous),
+      );
+      return show(req, saleId);
+    },
   );
 
   app.post(
