@@ -1,6 +1,5 @@
 import {
   bids,
-  isBidOpen,
   isBidShown,
   items,
   type QueueWorker,
@@ -30,13 +29,16 @@ export async function tellSellers(pool: Pool, signal: AbortSignal): Promise<void
 /**
  * Tells the sellers who have what is bid on, but not before everyone sees the bid: the moment of the news would
  * tell when it was made. Everyone in the team is told but the bidder. When their colleagues heard nothing, they
- * would know who it was. 0 = nothing is left.
+ * would know who it was.
+ *
+ * A bid that has ended since the full hour counts too, as in their list. A lower number would say that one of
+ * them is over. 0 = nothing is left.
  */
 async function tellOfShown(tx: Transaction, limit: number): Promise<number> {
   const shown = await tx
     .select({ id: bids.id })
     .from(bids)
-    .where(and(isBidOpen, isBidShown, isNull(bids.toldAt)))
+    .where(and(isBidShown, isNull(bids.toldAt)))
     .orderBy(asc(bids.id))
     .limit(limit)
     .for('update', { skipLocked: true });
@@ -69,7 +71,6 @@ async function tellOfShown(tx: Transaction, limit: number): Promise<number> {
       count: newBids,
       by: buyerId,
       butNot: buyerId,
-      evenOwn: true,
     })),
   );
   return shown.length;

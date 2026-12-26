@@ -155,7 +155,8 @@ async function lockBoth(tx: Transaction, account: LoadedAccount, bidId: string, 
 /**
  * How many sales from bids this seller did not go through with. Each has shown them who had bid (Q61). It does
  * not count when the payment had failed before the seller ended it, and neither do the first ones whose bidder
- * has come to the table and paid there.
+ * has come to the table and paid there. The seller is not told why a payment has failed, so it makes no
+ * difference whether the card was declined or the bank wants to ask the bidder.
  */
 async function countGivenUp(tx: Transaction, sellerId: string): Promise<number> {
   const isAtTable = sql`exists (select from app.sales booth where booth.item_id = sales.item_id

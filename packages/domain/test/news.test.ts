@@ -51,7 +51,7 @@ describe('who is told', () => {
   });
 
   it('tells the colleagues of a bidder too, or their silence would say who it was', () => {
-    const bid = { ...toShop, kind: 'bid_received', butNot: 'staff', evenOwn: true } as const;
+    const bid = { ...toShop, kind: 'bid_received', butNot: 'staff' } as const;
     expect(readers({ ...bid, by: 'staff' })).toEqual(['owner']);
   });
 

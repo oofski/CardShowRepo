@@ -106,7 +106,7 @@ export async function markSold(
   if (other !== undefined) {
     await moveSale(tx, jobs, { item, sale: other, change: 'sold_at_booth', actorId: userId });
   }
-  await closeOffers(tx, userId, eq(offers.itemId, item.id), 'sold');
+  await closeOffers(tx, userId, eq(offers.itemId, item.id), 'sold', buyerId);
   await tx.insert(sales).values({
     id: saleId,
     itemId: item.id,

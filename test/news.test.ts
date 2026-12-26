@@ -382,6 +382,20 @@ describe('a deal at a booth', () => {
     expect(await told()).toEqual([]);
   });
 
+  it('that is over, when the same buyer pays at the table after all', async () => {
+    const scene = await createScene();
+    const { owner, buyer, other, itemId } = scene;
+    const offer = await offerAtBooth(buyer, scene);
+    const { hold } = await post<{ hold: { id: string } }>(owner, `/offers/${offer.id}/accept`);
+    await post(buyer, `/reservations/${hold.id}/cancel`);
+    await offerAtBooth(buyer, scene);
+    await offerAtBooth(other, scene);
+    await told();
+    const sale = { clientId: crypto.randomUUID(), priceCents: 1_000, showId: null };
+    await post(owner, `/items/${itemId}/mark-sold`, { ...sale, offerId: offer.id });
+    expect(await told()).toEqual(['other offer_ended']); // the buyer has the card, and has lost nothing
+  });
+
   it('that is declined, taken back or forgotten', async () => {
     const scene = await createScene();
     const { owner, buyer, other, itemId } = scene;

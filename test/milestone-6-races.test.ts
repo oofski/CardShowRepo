@@ -69,6 +69,8 @@ const RULES: Record<string, string> = {
   'nothing uses a card that was joined to another one': `
     select j.id from app.card_joins j where exists (select from app.cards where id = j.id)
       or exists (select from app.items where card_id = j.id) or exists (select from app.bids where card_id = j.id)`,
+  'nobody looks for a card under the name that it had before it was joined': `
+    select w.id from app.want_items w join app.card_joins j on j.identity_key = w.product_key`,
   'the sellers were told of every open bid that shows': `
     select id from app.bids where status = 'open' and told_at is null and expires_at > now()
       and created_at <= date_bin('1 hour', now(), 'epoch')`,
@@ -386,7 +388,7 @@ it('keeps every rule while everyone writes at once', { timeout: 80_000 }, async 
         const block = threadId && (await ask(buyer, 'POST', '/blocks', { threadId }));
         if (block) await ask(buyer, 'DELETE', `/blocks/${String(block['id'])}`);
       }),
-      ...times(3, () => () => want(pick(buyers), corrected)),
+      ...times(3, () => () => want(pick(buyers), pick(cardIds))),
       ...times(3, () => async () => {
         const buyer = pick(buyers);
         const isTheirs = 'select id from app.want_items where user_id = $1';

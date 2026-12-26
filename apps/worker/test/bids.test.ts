@@ -106,13 +106,18 @@ it('tells everything once after a day without a worker, and nothing twice', asyn
   await inventory.addItem({ sellerId: other.sellerId, cardId, ...slab, grade: '9' });
   await inventory.addItem({ sellerId: other.sellerId, cardId, ...slab, saleState: 'sold' });
   const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
+  let seen = '';
   for (const [index, id] of [...mine, ...mine, ...mine].entries()) {
-    await addBid({ cardId: id, createdAt: ago(index * 4 + 2) });
+    seen = await addBid({ cardId: id, createdAt: ago(index * 4 + 2) });
   }
   const over = { status: 'withdrawn', endedBecause: 'by_bidder', endedAt: ago(5) } as const;
+  // One of them is over by now, but everyone sees it until the next full hour. A lower number would say so.
+  await inventory.db
+    .update(bids)
+    .set({ ...over, endedAt: new Date(Date.now() + HOUR) }) // surely after the last full hour
+    .where(eq(bids.id, seen));
   const untold = [
     await addBid({ cardId, ...over, createdAt: ago(9) }),
-    await addBid({ cardId, ...over, endedAt: new Date(), createdAt: ago(9) }), // others still see it
     await addBid({ cardId, expiresAt: ago(1), createdAt: ago(9) }), // nobody has written that down
     await addBid({ cardId, createdAt: new Date() }), // nobody can see it yet
   ];

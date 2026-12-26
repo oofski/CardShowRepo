@@ -198,10 +198,11 @@ export type News = {
   | {
       to: 'seller' | 'owner';
       sellerId: string;
-      /** The buyer of this deal. Whoever joined the staff later stays the buyer, and is told as that. */
+      /**
+       * The buyer of this deal, or who has bid. Whoever joined the staff later stays the buyer, and is told as
+       * that. Their colleagues are told too: from the silence they would learn who it was.
+       */
       butNot?: string | null;
-      /** Also when one of them has done it. Otherwise the others learn who it was from the silence. */
-      evenOwn?: boolean;
     }
 );
 
@@ -258,10 +259,10 @@ export function addressNews(news: readonly News[], membersOf: Members): NewsRow[
 
 function readersOf(news: News, membersOf: Members): string[] {
   if (news.to === 'person') return news.userId === news.by ? [] : [news.userId];
-  const { by, butNot = null, evenOwn = false } = news;
+  const { by, butNot = null } = news;
   const members = membersOf.get(news.sellerId) ?? [];
   const isOwn = by !== null && by !== butNot && members.some(({ userId }) => userId === by);
-  if (isOwn && !evenOwn) return [];
+  if (isOwn) return [];
   return members
     .filter(({ userId, role }) => userId !== butNot && (news.to === 'seller' || role === 'owner'))
     .map(({ userId }) => userId);

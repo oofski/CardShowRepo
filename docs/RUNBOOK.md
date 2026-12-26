@@ -288,6 +288,25 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
   commit;
   ```
 
+## Bids and news
+
+- **A seller cannot accept a bid** (`409 accepting_paused`): in the last 30 days they have accepted two bids and then not sold, because they cancelled, did not send the card, or sold it to someone else. Accepting shows them who has bid, so this is on purpose. It ends by itself. A sale whose payment had failed does not count. When the bidder pays at the table, the app has to send the `offerId` with "sold", and then the first five a month do not count either. Offers still work.
+- **A person cannot bid:** they have a payment that failed, or two purchases in 30 days that ended unpaid.
+- **The bids on a card look old:** everyone sees them as they were at the last full hour, the sellers too (D31).
+- **Past prices, feed and market page** read the sales themselves. They have no job and no copy. To take an invented sale out everywhere, take its item down.
+- **These jobs catch up by themselves** after the worker was down, and tell nobody twice:
+
+  | Job | When | What |
+  | --- | --- | --- |
+  | `bids.tell` | every 5 minutes | Tells sellers of new bids for cards that they have, once everyone sees these |
+  | `listings.changed` | after a change | Tells who looks for a card, or follows it. When it has failed for good, the next change of the price sends it again |
+  | `follows.tell` | minute 41 | Tells who follows a seller of new cards |
+  | `reports.find` | minute 17 | Looks for the same certificate twice, and for photos of other slabs |
+  | `news.send` | every minute | Gives news to the services in the list `notifiers`. The list is empty, so it only ticks the news off (Q41) |
+  | `news.clean` | 09:19 UTC | Deletes news that is older than 90 days (Q71) |
+
+- **Add a service for messages (Q41):** write an adapter for `Notifier` (`packages/providers`) and put it into the list in `apps/worker/src/main.ts`. Send text messages only to people who have agreed to them: a confirmed phone number is not a yes, and nothing stores one yet.
+
 ## Shows
 
 - **Add a show:** an admin calls `POST /v1/shows` with its time zone and local hours. `organizerHandle` names someone who can run this show and no other.
@@ -426,7 +445,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 
 - **403 `second_factor_required`:** an admin has signed in with the password only. Without the code they have no more rights than everyone else.
 - **An admin has lost their phone:** make sure that it is really them. Then `delete from auth.mfa_factors where user_id = '<user id>'` takes the old factor away, and they add a new one. Take their admin rights away until then: `update app.users set is_admin = false where id = '<user id>'`.
-- **Lock someone out:** an admin calls `PATCH /v1/admin/users/<handle>` with `{"status": "suspended", "reason": "scam", "note": "..."}`. The person reads the note and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. **Their sales go on,** and `GET /v1/admin/users/<handle>` lists them with their dates: a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. `{"status": "active"}` lets them in again and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
+- **Lock someone out:** an admin calls `PATCH /v1/admin/users/<handle>` with `{"status": "suspended", "reason": "scam", "note": "..."}`. The person reads the note and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. Their open bids end, and do not come back when they are let in again. **Their sales go on,** and `GET /v1/admin/users/<handle>` lists them with their dates: a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. `{"status": "active"}` lets them in again and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
 - **Find out who changed something:** the table `app.audit_log` has changes of status, level, trust, admins, sellers and staff, what admins did, and who has read a report, a conversation or a dispute. Sign-ins and changes of an email address, phone number or password are in Supabase's own log, `auth.audit_log_entries`.
 
   ```sql

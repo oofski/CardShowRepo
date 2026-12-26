@@ -100,6 +100,8 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q68 | Does the INFORM Consumers Act apply to us? It asks marketplaces for checked bank, tax and contact data of sellers from 200 sales and $5,000 a year on. Whether cards count is for a lawyer (with Q12) | Nothing more is collected than Stripe does |
 | Q69 | Should an admin be able to stop a paid sale when the card looks fake? | Not in the app. The seller is not paid before an admin decides, and a person can refund it at Stripe |
 | Q70 | What are "advanced alerts" and "market trends" in the $100 plan? | Not built, like the export (Q58). Alerts are free for everyone, 500 wants each |
+| Q71 | How long do people keep their news? AGENTS.md asks a person before anything is deleted | 90 days, a setting (`notifications.keepDays`). Offers, sales and messages stay |
+| Q72 | Should followers of a show also hear when its hours or its hall change? | No, only of a new day and when it is cancelled. The sellers there hear the same |
 
 ### Any time
 
@@ -153,6 +155,7 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M6 | `comps` is only for a licensed source. There is none (Q14) | No table yet. Our own sales come from the view `public_sales` |
 | M6 | Nothing tells people what has happened | `notifications` |
 | M6 | An admin takes something down, and the person must be able to answer | `notices`, `removed_at` on `items`, and `decision`, `decided_by` and `notice_id` on `reports` |
+| M6 | A follow that goes with its item tells that the item was deleted (D33) | No foreign key on `follows.item_id`, and `item_seller_id` on `follows` for the rule about blocks |
 | M6 | Two cards in the catalog can be the same | `card_joins`, so that old links and names still find the card |
 
 ## Decisions
@@ -428,14 +431,17 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **Everyone sees bids as they were at the last full hour, without an id, an age or a time**, and one person has only named or only anonymous bids. With live bids, a watcher in a trial market of 60 people named 51% of the anonymous bids whose maker also bid under a name. With these rules it was none (Q60).
 - **The list for sellers shows the same bids as the public page.** A seller could otherwise put a private item for every card into the app and watch.
 - No answer to a seller says more than "this bid cannot be accepted at the moment" when the reason lies with the bidder. A block by the seller does not stop an accept, because a seller could block one person after the other and try. A block by the bidder does.
-- Accepting shows the name. So a seller who accepts and then does not sell, twice in 30 days, cannot accept more (Q61).
+- Accepting shows the name. So a seller who accepts and then does not sell, twice in 30 days, cannot accept more (Q61). A sale whose payment had failed when the seller ended it does not count. Neither do the first five in 30 days whose bidder paid at the table: only the seller says that they came, so those above five count.
+- Whether a bid is over is the last thing that an accept says, so nobody can ask for it before the full hour. Once everyone sees that a bid is over, its bidder is not looked at any more. Otherwise all old bids of one person would change their answer together.
+- The number in the news for sellers is that of their list, also when one of the bids is over by then.
 - Locks: a bid is locked last, after the item. The other way round, sellers who corrected a card ended in a deadlock.
-- **Known limits:** two anonymous bids of one person can still be linked with luck (7% in a market of 300, 31% with 60), without a name. When one of a linked group gets a name, the others have it too.
+- **Known limits:** two anonymous bids of one person can still be linked with luck (7% in a market of 300, 31% with 60), without a name. When one of a linked group gets a name, the others have it too. With one slab, a seller who lies about sales at the table can read seven names in 30 days. A seller who has accepted one more bid of someone whose bank asks them to confirm can cancel it without it counting.
 
 ### D32. Market page, comps and feed (2026-12-26)
 
 - **A sale is public when it was made online and is completed.** A refund, a removal or a suspended seller takes it away at once. Booth sales never count, because a seller can type in any number of them (D25).
 - Everything public about sales reads the view `public_sales`. It has no buyer of an anonymous sale, so no query can show one.
+- A card or box that a seller typed in stays public as long as one of its sales is, also when an admin has taken the item down and put it back.
 - Shown are the card, the grade, what the buyer paid with shipping, and the day. Never the seller, the item, the photo, the certificate or the time. The buyer only when they want it, and they can change it at any time.
 - The typical price is the middle of the newest sale of each seller, from five sellers on. No average: one wrong price would move it.
 - Grades of different graders are never mixed.
@@ -449,15 +455,24 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - The text is the same in the app and on a locked phone: never a card, an amount, a name or a reason.
 - Nothing leaves the app yet (Q41). The interface `Notifier` is ready, and its list is empty.
 - **A want is private.** Nobody else sees one, not even a number, a log or an admin. A price alert is a want with a price. It keeps what the person said and not the id of a card, so people can look for cards that nobody has listed yet.
-- Each item is told once for each want, for good. A followed item only when it gets cheaper than all prices that the person knew.
+- When an admin joins the card to another one, the want goes along.
+- Each item is told once for each want, for good. A followed item only when it gets cheaper than all prices that the person knew. An item that is on hold when its price changes is not told later. The same alert comes again after a day at the earliest.
+- The list of what fits says since when someone could know of an item, and never a time before they looked for it at this price. Otherwise it would tell how long the item has been listed (D21).
+- What someone follows stays when its item is deleted. It looks the same as an item that was taken down.
+- Followers of a show hear when it gets a new day or is cancelled, and not of other hours or another hall (Q72).
+- Whoever joins or leaves a seller changes sides. Their unread news about the same item becomes the news of the new side, and is counted again. **Known limit:** when someone joins a seller with an unread answer to an offer of their own, the next news of the shop about that item takes its place. The offer is still among their deals.
+- News is deleted after 90 days (Q71).
 - Lists leave out sellers whom the reader has blocked, and not those who have blocked the reader: that would tell them (D26).
 
 ### D34. Admins (2026-12-26)
 
 - **Admins need a second factor** when the app is deployed, and it cannot be switched off in production (Q18). Without it they are treated like everyone else.
-- **Nobody decides about their own case**: not the reporter, the reported person, or anyone who works for the seller. So there have to be two admins before the pilot.
+- **Nobody decides about their own case**: not the reporter, the reported person, or anyone who works for the seller. The same goes for locking someone out without a report. They do not read the note, the answer or the reason of the decision either. So there have to be two admins before the pilot.
 - An admin takes an item or a rating down, warns or suspends. The person gets a notice with a reason and can answer once, also when suspended. A notice never says that somebody has reported them, and the reporter hears nothing.
-- **An item that was taken down stays in the inventory and cannot be published**, also not as another item with the same certificate. A sale that runs goes on, but the seller is not paid before an admin has decided.
+- **An item that was taken down stays in the inventory and cannot be published**, also not as another item with the certificate that it had then. A sale that runs goes on, but the seller is not paid before an admin has decided.
+- An admin sees of an item only what everyone sees, or what it was when it was taken down. When its seller has made it private, its page says nothing, and what people saw is in the report.
 - It is written down who opened a report, a conversation or a dispute.
+- The daily alarm counts reports, answers and disputes. It leaves out sellers who need us, whom `GET /v1/admin/overview` shows.
 - Our own check finds two sellers with the same certificate, and photos that show the number of another slab (TRUST-4, Q24). Pictures are not compared: two honest copies of a card look as alike as a copied photo.
-- Admins can correct and join cards. Whoever has an old link or types the old name gets the other card.
+- Admins can correct and join cards. Whoever has an old link or types the old name gets the other card, also in the search for listings, on their want list, and while the join is being saved. To take a join back needs SQL (RUNBOOK).
+- **Known limits:** when a seller has published one slab twice and only one of the two is taken down, the other stays up. A seller who hears of trouble can give the item another certificate number before we take it down: then that one is blocked. A photo that they delete is gone for us too.

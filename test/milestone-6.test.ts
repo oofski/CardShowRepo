@@ -565,8 +565,8 @@ it('shows bids as they were at the last full hour, whatever happens in the middl
   await addBid('2'); // over in the middle of the hour
   await clock.goTo(40);
   await addBid('10');
-  await addBid('9', false);
-  const [changed, renewed, takenBack, accepted, hidden, known] = [
+  const [named, changed, renewed, takenBack, accepted, hidden, known] = [
+    await addBid('9', false),
     await addBid('8'),
     await addBid('7'),
     await addBid('6'),
@@ -581,6 +581,8 @@ it('shows bids as they were at the last full hour, whatever happens in the middl
   ]);
 
   await clock.goTo(48 * 60 + 5);
+  // Between the full hour and the news. A lower number than in the list would say that one is over.
+  await must(takenBack.who, 'POST', `/bids/${takenBack.id}/withdraw`);
   await worker.run('bids.tell', {});
   let shown = await look();
   expect(shown.page.map(({ grade }) => grade)).toEqual(grades);
@@ -605,7 +607,7 @@ it('shows bids as they were at the last full hour, whatever happens in the middl
       const again = { ...renewed.terms, amountCents: 7_000, replacesBidId: renewed.id };
       expect((await tools.bid(renewed.who, again)).statusCode).toBe(200);
     },
-    'one is taken back': () => must(takenBack.who, 'POST', `/bids/${takenBack.id}/withdraw`),
+    'one is taken back': () => must(named.who, 'POST', `/bids/${named.id}/withdraw`),
     'a seller accepts one': () =>
       must(selling.owner, 'POST', `/bids/${accepted.id}/accept`, { itemId }),
     'it is paid': settle,

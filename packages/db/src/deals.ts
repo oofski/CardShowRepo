@@ -135,7 +135,7 @@ export async function closeOffers(
   actorId: string | null,
   where: SQL | undefined,
   because: ExpiredBecause,
-  soldTo?: string,
+  soldTo: string | null = null,
 ): Promise<void> {
   await endOffers(tx, actorId, where, { status: 'expired', expiredBecause: because }, soldTo);
 }
@@ -146,7 +146,7 @@ export async function endOffers(
   actorId: string | null,
   where: SQL | undefined,
   end: { status: OfferEvent; expiredBecause?: ExpiredBecause; sellerUserId?: string },
-  soldTo?: string,
+  soldTo: string | null = null,
 ): Promise<string[]> {
   const ended = await tx
     .update(offers)
