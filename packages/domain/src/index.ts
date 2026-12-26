@@ -1,5 +1,4 @@
-// Pure business rules. Later: fees (M5) and state machines (M4). No I/O and no other packages; lint
-// enforces it.
+// Pure business rules. No I/O and no other packages; lint enforces it.
 export {
   type AccessDenial,
   accessDenial,
@@ -24,6 +23,19 @@ export {
   type Sport,
   SPORTS,
 } from './cards.ts';
+export {
+  DISPUTE_ANSWERS,
+  DISPUTE_DECISIONS,
+  DISPUTE_REASONS,
+  DISPUTE_STATES,
+  disputeAfter,
+  type DisputeAnswer,
+  type DisputeDecision,
+  type DisputeEvent,
+  type DisputeReason,
+  type DisputeState,
+} from './disputes.ts';
+export { type FeeRates, feesOf } from './fees.ts';
 export {
   DEAL_SIDES,
   type DealSide,
@@ -56,6 +68,21 @@ export {
   type StudioSettings,
   uploadKey,
 } from './photos.ts';
+export {
+  cancelWhen,
+  GRANTED_PLANS,
+  PAID_PLANS,
+  type PaidPlan,
+  PAYOUT_NEEDS,
+  type PayoutNeed,
+  type Plan,
+  planOf,
+  PLANS,
+  SUBSCRIPTION_STATES,
+  subscriptionAfter,
+  type SubscriptionAnswer,
+  type SubscriptionState,
+} from './plans.ts';
 export {
   checkSide,
   type FoundNumber,
@@ -104,6 +131,7 @@ export {
 export {
   profitReport,
   type ReportDays,
+  REPORTED_STATES,
   reportMoments,
   saleProfit,
   type Takings,
@@ -124,6 +152,31 @@ export {
   tablesIn,
 } from './table-numbers.ts';
 export { REPORT_REASONS, REPORT_SUBJECTS } from './reports.ts';
+export {
+  DEAL_STATES,
+  type DealState,
+  ENDED_BECAUSE,
+  type EndedBecause,
+  isRunning,
+  MONEY_MOVES,
+  MONEY_STATES,
+  type MoneyMove,
+  PAYMENT_PROBLEMS,
+  PAYMENT_STATES,
+  type PaymentProblem,
+  type PaymentState,
+  SALE_CHANGES,
+  saleAfter,
+  type SaleChange,
+  type SaleStates,
+} from './sales.ts';
+export {
+  type Carrier,
+  CARRIERS,
+  cleanTrackingNumber,
+  looksWrong,
+  trackingUrl,
+} from './tracking.ts';
 export {
   type VerificationFacts,
   type VerificationLevel,

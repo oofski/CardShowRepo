@@ -1,2 +1,12 @@
 export { type FakeAuth, type FakeAuthUser, startFakeAuth } from './auth.ts';
+export { type ContractCheck, type ContractHelpers, paymentContract } from './payment-contract.ts';
+export {
+  createFakePayments,
+  type FakeCard,
+  type FakeMoney,
+  type FakePayments,
+  type FakeRequest,
+  type FakeTrouble,
+  type SignedEvent,
+} from './payments.ts';
 export { type FakeStorage, startFakeStorage } from './storage.ts';

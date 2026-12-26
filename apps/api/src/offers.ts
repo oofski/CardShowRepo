@@ -7,10 +7,12 @@ import {
   endHold,
   endOffers,
   items,
+  type JobSender,
   lockItem,
   offers,
   publicBooths,
   reservations,
+  sales,
   sellerAccounts,
   sellerMembers,
   type Transaction,
@@ -24,6 +26,7 @@ import {
   type OfferEvent,
   saleStateAfter,
 } from '@app/domain';
+import type { PaymentProvider } from '@app/providers';
 import {
   and,
   desc,
@@ -39,9 +42,10 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
-import { unionAll } from 'drizzle-orm/pg-core';
+import { alias, unionAll } from 'drizzle-orm/pg-core';
 
 import type { LoadedAccount } from './accounts.ts';
+import { findAddress } from './addresses.ts';
 import { lockPair, openThread, refuseIfClosed } from './contacts.ts';
 import { isPartOfOffer } from './deal-views.ts';
 import { loadTitle } from './deals.ts';
@@ -50,6 +54,8 @@ import { idFor } from './ids.ts';
 import { isAtBooth, listing, loadListing } from './listings.ts';
 import { findPublicItem, noSuchListing } from './messages.ts';
 import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
+import { listCards } from './payment-methods.ts';
+import { beginSale, cancelSale, countWaitingSales } from './sales.ts';
 
 type OfferRow = typeof offers.$inferSelect;
 
@@ -65,6 +71,10 @@ const REFUSALS = {
   offer_closed: 'This offer is not open any more',
   not_your_turn: 'Only the other side can do this',
   hold_over: 'This hold has already ended',
+  address_required: 'Save the address first where the card is sent',
+  buyer_not_ready: 'The buyer cannot get the card at the moment. Write to them',
+  too_small: 'This is less than a card payment can be',
+  too_large: 'This is more than a card payment can be',
 };
 const refused = (code: keyof typeof REFUSALS) => new HttpError(409, code, REFUSALS[code]);
 
@@ -84,6 +94,73 @@ export interface Terms {
   shippingCents?: number | undefined;
 }
 
+/** A card of someone else is as unknown as one that does not exist. */
+async function hasCard(payments: PaymentProvider, account: LoadedAccount, cardRef: string) {
+  return (await listCards(payments, account)).some(({ id }) => id === cardRef);
+}
+
+/**
+ * The card for a new offer, or null at a booth. It is checked here, before the transaction, because nothing asks
+ * the provider inside of one.
+ */
+export async function cardForOffer(
+  db: Reader,
+  payments: PaymentProvider,
+  account: LoadedAccount,
+  itemId: string,
+  offer: {
+    channel: OfferChannel;
+    clientId?: string | undefined;
+    paymentMethodId?: string | undefined;
+  },
+): Promise<string | null> {
+  const { channel, clientId, paymentMethodId } = offer;
+  if (channel === 'booth') {
+    if (paymentMethodId !== undefined) throw badField('/paymentMethodId', 'not_at_a_booth');
+    return null;
+  }
+  if (paymentMethodId === undefined) throw badField('/paymentMethodId', 'required');
+  // A phone that sends its offer again gets it back, although the card can be gone since.
+  const isRepeated = await isSaved(db, newId(account, itemId, clientId));
+  if (!isRepeated && !(await hasCard(payments, account, paymentMethodId))) {
+    throw badField('/paymentMethodId', 'unknown');
+  }
+  return paymentMethodId;
+}
+
+/**
+ * The card of a buyer who answers an online offer: the one they name now, or that of their offer before. Checked
+ * before the transaction too. null = this answer needs none.
+ */
+export async function cardForAnswer(
+  db: Reader,
+  payments: PaymentProvider,
+  account: LoadedAccount,
+  offerId: string,
+  paymentMethodId: string | undefined,
+): Promise<string | null> {
+  const before = alias(offers, 'before');
+  const [found] = await db
+    .select({ offer: offers, usualCard: before.paymentMethodRef })
+    .from(offers)
+    .leftJoin(before, eq(before.id, offers.parentOfferId))
+    .where(and(eq(offers.id, offerId), isPartOfOffer(account)));
+  if (found === undefined) throw noSuch('offer');
+  const { offer, usualCard } = found;
+  const side = sideOf(account, offer);
+  if (paymentMethodId !== undefined) {
+    if (offer.channel === 'booth') throw badField('/paymentMethodId', 'not_at_a_booth');
+    if (side === 'seller') throw badField('/paymentMethodId', 'not_for_the_seller');
+  }
+  const isTheirTurn = side === 'buyer' && offer.madeBy === 'seller' && offer.status === 'open';
+  if (offer.channel === 'booth' || !isTheirTurn) return null;
+  const cardRef = paymentMethodId ?? usualCard;
+  if (cardRef === null || !(await hasCard(payments, account, cardRef))) {
+    throw badField('/paymentMethodId', paymentMethodId === undefined ? 'required' : 'unknown');
+  }
+  return cardRef;
+}
+
 /** isNew: false when the phone had sent it before. */
 export interface SentOffer {
   offerId: string;
@@ -99,6 +176,7 @@ export async function createOffer(
   account: LoadedAccount,
   itemId: string,
   { channel, ...terms }: Terms & { channel: OfferChannel },
+  cardRef: string | null,
 ): Promise<SentOffer> {
   const { amountCents } = terms;
   const shipping = shippingOf(channel, terms);
@@ -119,6 +197,10 @@ export async function createOffer(
   if (channel === 'booth' && !(await isAtShowNow(tx, item.id))) throw refused('show_not_on');
   if (channel === 'online' && !ships) throw refused('not_sold_online');
   if (price.cents !== null && amountCents > price.cents) throw refused('above_price');
+  if (channel === 'online') {
+    refuseCharge(amountCents + shipping.shippingCents);
+    if ((await findAddress(tx, account.id)) === undefined) throw refused('address_required');
+  }
   const ofBuyer = and(eq(offers.buyerId, account.id), isOpen);
   if ((await tx.$count(offers, and(ofBuyer, eq(offers.itemId, item.id)))) > 0) {
     throw refused('offer_open');
@@ -132,7 +214,7 @@ export async function createOffer(
   if (itemTitle === undefined) throw new Error('A listed item has no name');
   const two = { itemId: item.id, sellerId: item.sellerId, buyerId: account.id };
   const offer = { id: offerId, ...two, itemTitle, channel, amountCents, ...shipping };
-  await insertOffer(tx, account.id, { ...offer, madeBy: 'buyer' });
+  await insertOffer(tx, account.id, { ...offer, madeBy: 'buyer', paymentMethodRef: cardRef });
   await openThread(tx, { ...two, about: itemTitle });
   return { offerId, isNew: true };
 }
@@ -143,6 +225,7 @@ export async function counterOffer(
   account: LoadedAccount,
   parentOfferId: string,
   terms: Terms,
+  cardRef: string | null,
 ): Promise<SentOffer> {
   const { amountCents } = terms;
   const { offer, item, side } = await lockOffer(tx, account, parentOfferId);
@@ -154,6 +237,7 @@ export async function counterOffer(
   refuseAnswer(offer, side, 'countered');
   await refuseDeal(tx, offer);
   if (item.priceCents !== null && amountCents > item.priceCents) throw refused('above_price');
+  if (channel === 'online') refuseCharge(amountCents + shipping.shippingCents);
   const sellerUserId = side === 'seller' ? { sellerUserId: account.id } : {};
   await endOffers(tx, account.id, eq(offers.id, parentOfferId), {
     status: 'countered',
@@ -170,16 +254,24 @@ export async function counterOffer(
     amountCents,
     ...shipping,
     madeBy: side,
+    paymentMethodRef: cardRef,
     ...sellerUserId,
   });
   return { offerId, isNew: true };
 }
 
-/** Holds the item for the buyer (DEAL-8). Everyone else who made an offer for it is out. */
+/**
+ * Holds the item for the buyer (DEAL-8). Everyone else who made an offer for it is out. Online the card of the
+ * buyer is charged at once, by a job.
+ *
+ * @param cardRef of a buyer who accepts: see cardForAnswer().
+ */
 export async function acceptOffer(
   tx: Transaction,
+  jobs: JobSender,
   account: LoadedAccount,
   offerId: string,
+  cardRef: string | null,
 ): Promise<void> {
   const { offer, item, side } = await lockOffer(tx, account, offerId);
   if (isRepeated(offer, side, 'accepted')) return;
@@ -187,21 +279,28 @@ export async function acceptOffer(
   await refuseDeal(tx, offer);
   const saleState = saleStateAfter(item.saleState, 'offer_accepted');
   if (saleState === undefined) throw refused('on_hold');
+  const isOnline = offer.channel === 'online';
+  const shipTo = isOnline ? await findAddress(tx, offer.buyerId) : undefined;
+  if (isOnline) refuseCharge(offer.amountCents + offer.shippingCents);
+  if (isOnline && shipTo === undefined) {
+    // The seller does not learn what is missing.
+    throw refused(side === 'buyer' ? 'address_required' : 'buyer_not_ready');
+  }
 
   await endOffers(tx, account.id, eq(offers.id, offerId), {
     status: 'accepted',
     ...(side === 'seller' && { sellerUserId: account.id }),
   });
   await closeOffers(tx, account.id, eq(offers.itemId, item.id), 'other_accepted');
-  const { buyerId, channel, amountCents } = offer;
+  const { buyerId, amountCents } = offer;
   const reservationId = randomUUID();
   await tx.insert(reservations).values({
     id: reservationId,
     itemId: item.id,
     buyerId,
     offerId,
-    // Online the payment decides, and not the clock (M5).
-    expiresAt: channel === 'booth' ? inMinutes(windows.boothHoldMinutes) : null,
+    // Online the payment decides, and not the clock.
+    expiresAt: isOnline ? null : inMinutes(windows.boothHoldMinutes),
   });
   await tx.update(items).set({ saleState }).where(eq(items.id, item.id));
   await writeAudit(tx, {
@@ -212,6 +311,13 @@ export async function acceptOffer(
     before: { saleState: item.saleState },
     after: { saleState, reservationId, offerId, buyerId, amountCents },
   });
+  if (shipTo === undefined) return;
+  // Whoever made the offer has agreed to it before: someone of the seller, or the buyer with their card.
+  const [soldBy, card] =
+    side === 'seller' ? [account.id, offer.paymentMethodRef] : [offer.sellerUserId, cardRef];
+  if (soldBy === null || card === null) throw new Error('Nobody sells it, or nobody pays');
+  const sale = { offer, soldBy, shipToId: shipTo.id, cardRef: card };
+  await beginSale(tx, jobs, sale, account.id);
 }
 
 /** Declining and withdrawing always work, also between people who may not have anything to do any more. */
@@ -230,19 +336,30 @@ export async function endOffer(
   });
 }
 
-/** Either side ends a hold early. Gives back the offer that it came from. */
+/** Either side ends a hold early, and with it an online sale. Gives back the offer that it came from. */
 export async function cancelHold(
   tx: Transaction,
+  jobs: JobSender,
   account: LoadedAccount,
   reservationId: string,
 ): Promise<string> {
   const isThis = eq(reservations.id, reservationId);
   const [found] = await tx
-    .select({ itemId: offers.itemId, offerId: offers.id, buyerId: offers.buyerId })
+    .select({
+      itemId: offers.itemId,
+      offerId: offers.id,
+      buyerId: offers.buyerId,
+      saleId: sales.id,
+    })
     .from(reservations)
     .innerJoin(offers, eq(offers.id, reservations.offerId))
+    .leftJoin(sales, and(eq(sales.offerId, offers.id), eq(sales.channel, 'online')))
     .where(and(isThis, isPartOfOffer(account)));
   if (found === undefined) throw noSuch('hold');
+  if (found.saleId !== null) {
+    await cancelSale(tx, jobs, account, found.saleId);
+    return found.offerId;
+  }
   const item = await lockItem(tx, found.itemId);
   const [hold] = await tx.select().from(reservations).where(isThis); // as it is after the wait
   if (item === undefined || hold === undefined) throw noSuch('hold');
@@ -309,6 +426,13 @@ async function refuseDeal(tx: Transaction, offer: OfferRow): Promise<void> {
   }
 }
 
+/** What the payment provider would refuse, with the shipping. */
+function refuseCharge(chargeCents: number): void {
+  const { smallestChargeCents, largestChargeCents } = businessConfig.payments;
+  if (chargeCents < smallestChargeCents) throw refused('too_small');
+  if (chargeCents > largestChargeCents) throw refused('too_large');
+}
+
 /** The caller has locked the pair before the item, so refuseIfClosed does not wait here. */
 async function refuseTheseTwo(tx: Transaction, buyerId: string, sellerId: string): Promise<void> {
   const isMember = and(eq(sellerMembers.sellerId, sellerId), eq(sellerMembers.userId, buyerId));
@@ -348,8 +472,8 @@ function shippingOf(channel: OfferChannel, { shippingPaidBy, shippingCents }: Te
 const newId = (account: LoadedAccount, about: string, clientId: string | undefined) =>
   clientId === undefined ? randomUUID() : idFor(`${account.id}:${about}`, clientId);
 
-const isSaved = async (tx: Transaction, offerId: string) =>
-  (await tx.$count(offers, eq(offers.id, offerId))) > 0;
+const isSaved = async (db: Pick<Database, '$count'>, offerId: string) =>
+  (await db.$count(offers, eq(offers.id, offerId))) > 0;
 
 /** The caller holds the item, and has checked that the offer fits. */
 async function insertOffer(
@@ -358,7 +482,7 @@ async function insertOffer(
   offer: Omit<typeof offers.$inferInsert, 'expiresAt'> & { id: string },
 ): Promise<void> {
   await tx.insert(offers).values({ ...offer, expiresAt: inMinutes(OFFER_MINUTES[offer.channel]) });
-  const { id, itemTitle: _itemTitle, ...after } = offer;
+  const { id, itemTitle: _itemTitle, paymentMethodRef: _paymentMethodRef, ...after } = offer;
   await writeAudit(tx, { actorId, action: 'offer.created', entity: 'offer', entityId: id, after });
 }
 
@@ -401,7 +525,13 @@ export async function findDeals(
   db: Reader,
   account: LoadedAccount,
   { tab, as, sellerId, after, limit }: DealFilter,
-): Promise<{ offerIds: string[]; waiting: number; next: string | null }> {
+): Promise<{
+  offerIds: string[];
+  waiting: number;
+  paymentProblems: number;
+  waitingSales: number;
+  next: string | null;
+}> {
   const isBuyer = eq(offers.buyerId, account.id);
   const parts: { where: SQL | undefined; answers: DealSide }[] = [];
   if (as !== 'seller' && sellerId === undefined) parts.push({ where: isBuyer, answers: 'seller' });
@@ -437,7 +567,10 @@ export async function findDeals(
   const placeOf = ({ microseconds, id }: (typeof found)[number]) => `${microseconds}|${id}`;
   found.sort((a, b) => (placeOf(a) < placeOf(b) ? 1 : -1));
   const { rows, next } = cutPage(found, limit, (offer) => offer);
-  return { offerIds: rows.map(({ id }) => id), waiting, next };
+  const isUnpaid = and(eq(sales.buyerId, account.id), eq(sales.paymentState, 'failed'));
+  const paymentProblems = await db.$count(sales, isUnpaid);
+  const waitingSales = await countWaitingSales(db, account);
+  return { offerIds: rows.map(({ id }) => id), waiting, paymentProblems, waitingSales, next };
 }
 
 /** What still runs: open offers, and accepted ones whose hold has not ended. See isHeld for the second part. */

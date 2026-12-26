@@ -6,16 +6,14 @@ import { setTimeout } from 'node:timers/promises';
 
 import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
-import {
-  createStubPayoutProvider,
-  createSupabaseAuth,
-  createSupabaseStorage,
-} from '@app/providers';
+import { createSupabaseAuth, createSupabaseStorage } from '@app/providers';
+import { createFakePayments } from '@app/providers/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { buildApp } from '../src/app.ts';
 import { errorBodySchema, HttpError } from '../src/errors.ts';
+import { renderOpenApi } from '../src/openapi.ts';
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 let logs: string;
@@ -28,7 +26,7 @@ const pool = createPool(database, { applicationName: 'test', onConnectionError: 
 const outside = {
   pool,
   auth: createSupabaseAuth({ url: 'http://127.0.0.1:1', publishableKey: '' }),
-  payouts: createStubPayoutProvider(),
+  payments: createFakePayments().provider,
   storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   jobs: createJobSender(database, () => {}),
 };
@@ -255,6 +253,15 @@ describe('closing', () => {
 describe('documentation', () => {
   it('is served', async () => {
     expect((await app.inject('/documentation/')).statusCode).toBe(200);
+  });
+
+  it('calls a body required only when it cannot be left out', async () => {
+    const file = JSON.parse(await renderOpenApi(app)) as {
+      paths: Record<string, { post: { requestBody: { required: boolean } } }>;
+    };
+    const isRequired = (path: string) => file.paths[path]?.post.requestBody.required;
+    expect(isRequired('/v1/offers/{offerId}/accept')).toBe(false);
+    expect(isRequired('/v1/offers/{offerId}/counter')).toBe(true);
   });
 
   it('is not served when turned off', async () => {

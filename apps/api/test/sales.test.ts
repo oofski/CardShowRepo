@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { loadAccount } from '../src/accounts.ts';
 import { loadOffers } from '../src/deal-views.ts';
 import { loadTitle } from '../src/deals.ts';
-import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
+import { AT_BOOTH, DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -130,8 +130,19 @@ describe('marking an item as sold', () => {
         photo: expect.stringMatching(/^http/) as string,
       },
       other: null,
+      channel: 'booth',
+      state: 'completed',
+      paymentState: 'none',
+      dueAt: null,
+      isYourTurn: false,
+      dispute: null,
+      endedBecause: null,
       priceCents: 4_200,
       currency: 'USD',
+      shippingPaidBy: null,
+      shippingCents: 0,
+      chargedCents: 4_200,
+      fees: null, // only the owner sees them
       soldAt: sale.soldAt,
       show: { id: showId, name: 'Dallas Card Show' },
       offerId: null,
@@ -314,10 +325,11 @@ describe('an item that is on hold', () => {
 
   it('is bought by a buyer who came late, whatever became of the hold', async () => {
     const { owner, holder, itemId, offerId } = await addHeld({ expiresAt: daysAgo(1) });
-    expect(await lookAtOffer(holder, offerId)).toMatchObject({ saleId: null });
+    expect(await lookAtOffer(holder, offerId)).toMatchObject({ sale: null });
     const { id } = saleOf(await sell(owner, itemId, { offerId }));
     for (const who of [owner, holder]) {
-      const seen = { saleId: id, hold: { endedBecause: 'expired' } };
+      const sale = { id, state: 'completed', paymentState: 'none', payBy: null, problem: null };
+      const seen = { sale, hold: { endedBecause: 'expired' } };
       expect(await lookAtOffer(who, offerId)).toMatchObject(seen);
     }
   });
@@ -444,12 +456,12 @@ describe('a sale that reaches us late', () => {
   });
 
   it('is saved once, whatever happened since', async () => {
-    const { owner, staff, sellerId } = await addShop();
+    const { staff, sellerId } = await addShop();
     const itemId = await api.addItem(sellerId, { visibility: 'live' });
     const showId = await api.addShow();
     const boothId = await api.addBooth(showId, sellerId);
     const body = { clientId: randomUUID(), showId };
-    const first = saleOf(await sell(owner, itemId, body));
+    const first = saleOf(await sell(staff, itemId, body));
     const again = async (id = itemId, clientId: string = body.clientId) => {
       const response = await sell(staff, id, { ...body, clientId, priceCents: 1 });
       expect(response.statusCode).toBe(200);
@@ -569,6 +581,7 @@ describe('the list of sales', () => {
       .returning({ id: items.id });
     const added = rows.map(({ id: itemId }, index) => ({
       id: randomUUID(),
+      ...AT_BOOTH,
       itemId,
       sellerId,
       soldBy: owner.id,

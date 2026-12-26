@@ -12,7 +12,8 @@ import {
   withTransaction,
 } from '@app/db';
 import { createLogger } from '@app/observability';
-import { createStubPayoutProvider, createSupabaseAuth } from '@app/providers';
+import { createSupabaseAuth } from '@app/providers';
+import { createFakePayments } from '@app/providers/testing';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
@@ -46,7 +47,7 @@ beforeAll(async () => {
     serveDocs: false,
     pool,
     auth: createSupabaseAuth({ url: api.auth.url, publishableKey: 'test' }),
-    payouts: createStubPayoutProvider(),
+    payments: createFakePayments().provider,
     storage: api.photoStorage,
     jobs,
   });

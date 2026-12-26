@@ -14,6 +14,10 @@ const PRODUCTION = {
   AUTH_PUBLISHABLE_KEY: 'sb_publishable_1',
   STORAGE_URL: 'https://project.supabase.co/storage/v1',
   SUPABASE_SECRET_KEY: 'sb_secret_1',
+  STRIPE_SECRET_KEY: 'sk_test_1',
+  STRIPE_WEBHOOK_SECRET: 'whsec_1',
+  STRIPE_SUPPRESS_NOTICES: 'true',
+  APP_URL: 'https://app.example.com',
 };
 
 function problemsIn(env: Record<string, string | undefined>): string {
@@ -85,6 +89,44 @@ describe('loadConfig', () => {
     expect(loadConfig(PRODUCTION).storage.secretKey).toBe('sb_secret_1');
   });
 
+  it('needs Stripe when deployed, and not on a developer machine', () => {
+    const none = { secretKey: undefined, webhookSecret: undefined };
+    expect(loadConfig(LOCAL)).toMatchObject({ stripe: none, appUrl: 'http://127.0.0.1:3001' });
+    const { APP_ENV: _, ...staging } = PRODUCTION;
+    expect(loadConfig({ APP_ENV: 'staging', ...staging })).toMatchObject({
+      stripe: { secretKey: 'sk_test_1', webhookSecret: 'whsec_1' },
+      appUrl: 'https://app.example.com',
+    });
+    for (const name of [
+      'STRIPE_SECRET_KEY',
+      'STRIPE_WEBHOOK_SECRET',
+      'STRIPE_SUPPRESS_NOTICES',
+      'APP_URL',
+    ]) {
+      const problems = problemsIn({ APP_ENV: 'staging', ...staging, [name]: undefined });
+      expect(problems.split('\n')).toHaveLength(2);
+      expect(problems).toContain(`${name}: `);
+    }
+  });
+
+  it.each(['sk_live_HIDDEN', 'rk_live_HIDDEN', 'pk_test_HIDDEN', 'HIDDEN'])(
+    'refuses %s as the key of Stripe everywhere, without showing it',
+    (STRIPE_SECRET_KEY) => {
+      for (const APP_ENV of ['local', 'test', 'staging', 'production']) {
+        const problems = problemsIn({ ...PRODUCTION, APP_ENV, STRIPE_SECRET_KEY });
+        expect(problems).toContain('STRIPE_SECRET_KEY: must be a test key');
+        expect(problems).not.toContain('HIDDEN');
+      }
+    },
+  );
+
+  it.each(['http://app.example.com', 'https://localhost', 'https://app.example.com/'])(
+    'refuses %s as the address of the app when deployed',
+    (APP_URL) => {
+      expect(problemsIn({ ...PRODUCTION, APP_ENV: 'staging', APP_URL })).toContain('APP_URL: ');
+    },
+  );
+
   it('lists every problem at once', () => {
     const problems = problemsIn({ API_PORT: 'http' });
     expect(problems).toContain('APP_ENV: required');
@@ -118,12 +160,14 @@ describe('loadConfig', () => {
 
   it('never repeats a value, because some of them are secrets', () => {
     const problems = problemsIn({
-      APP_ENV: 'SECRET-env',
-      DATABASE_URL: 'mysql://app:SECRET-password@db/app',
-      DATABASE_CA_CERT: 'SECRET-cert',
-      SENTRY_DSN: 'SECRET-dsn',
+      APP_ENV: 'HIDDEN-env',
+      DATABASE_URL: 'mysql://app:HIDDEN-password@db/app',
+      DATABASE_CA_CERT: 'HIDDEN-cert',
+      SENTRY_DSN: 'HIDDEN-dsn',
+      STRIPE_SECRET_KEY: 'sk_live_HIDDEN',
+      STRIPE_WEBHOOK_SECRET: 'HIDDEN-webhook',
     });
-    expect(problems.split('\n')).toHaveLength(5);
-    expect(problems).not.toContain('SECRET');
+    expect(problems.split('\n')).toHaveLength(7);
+    expect(problems).not.toContain('HIDDEN');
   });
 });

@@ -208,6 +208,24 @@ describe('admins', () => {
     ]);
   });
 
+  it('who suspend a seller also end the plan that the seller pays for', async () => {
+    const [admin, owner] = [await api.addPerson({}, { isAdmin: true }), await api.addPerson()];
+    const [sellerId, buyer] = [await api.addSeller(owner), await api.addPerson()];
+    const change = (person: Person, status: string) =>
+      api.call(admin, 'PATCH', `/v1/admin/users/${person.handle}`, { status });
+    const jobs = async () => {
+      const query = `select data from pgboss.job where name = 'sellers.sync'`;
+      return (await api.database.query(query)).map((job) => job['data']);
+    };
+    await change(owner, 'suspended');
+    expect(await jobs()).toEqual([{ sellerId, what: 'plan' }]);
+    // Not again, not when they come back, and not for someone who sells nothing.
+    await change(owner, 'suspended');
+    await change(owner, 'active');
+    await change(buyer, 'suspended');
+    expect(await jobs()).toHaveLength(1);
+  });
+
   it('grant and withdraw level 3, but only on top of level 2', async () => {
     const [admin, person] = [await api.addPerson({}, { isAdmin: true }), await api.addPerson()];
     const url = `/v1/admin/users/${person.handle}`;

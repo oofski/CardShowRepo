@@ -295,7 +295,9 @@ export async function changeItem(
     const fronts = await itemsWithFront(tx, [itemId]);
     const facts = factsOf(updated, seller, fronts.has(itemId));
     const denial = listingDenial(facts, updated.visibility);
-    if (denial !== undefined) throw denied(denial);
+    // Payouts can end while an item is live. It is not sold online then, and its price can still change.
+    const sellsAnew = updated.visibility !== item.visibility || updated.ships !== item.ships;
+    if (denial !== undefined && (denial !== 'payouts_required' || sellsAnew)) throw denied(denial);
   }
   const isPublished = updated.visibility !== 'private';
   if (isPublished) {

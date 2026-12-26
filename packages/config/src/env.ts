@@ -32,6 +32,23 @@ const envSchema = z.object({
     .optional(),
   /** A secret: it opens every file and every table. sb_secret_... */
   SUPABASE_SECRET_KEY: z.string().optional(),
+  /**
+   * A secret: sk_test_... or rk_test_... A live key is refused everywhere, until a person allows real
+   * payments (AGENTS.md section 2). Without one a developer's machine runs, but nobody can pay.
+   */
+  STRIPE_SECRET_KEY: z
+    .string()
+    .regex(/^(sk|rk)_test_/, 'must be a test key (sk_test_... or rk_test_...)')
+    .optional(),
+  /** A secret: whsec_... It proves that a webhook comes from Stripe. */
+  STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),
+  /** The Stripe package reads it by itself. Without it, messages of Stripe get into our log. */
+  STRIPE_SUPPRESS_NOTICES: z.literal('true').optional(),
+  /** The web app, where people come back to from the pages of Stripe. */
+  APP_URL: z
+    .url({ protocol: /^https?$/ })
+    .regex(/^[^?#]*[^/?#]$/, 'remove the slash or the "?" at the end')
+    .optional(),
   API_HOST: z.string().optional(),
   API_PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   /** Checked here because the SDK ignores a DSN it cannot read, and then reports nothing. */
@@ -62,6 +79,10 @@ export interface AppConfig {
   database: DatabaseConfig;
   auth: { url: string; publishableKey: string };
   storage: { url: string; secretKey: string };
+  /** Each can only be missing on a developer's machine and in tests. */
+  stripe: { secretKey: string | undefined; webhookSecret: string | undefined };
+  /** No slash at the end. */
+  appUrl: string;
   api: { host: string; port: number };
 }
 
@@ -79,6 +100,8 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 const LOCAL_AUTH_URL = 'http://127.0.0.1:54330';
 /** The port of "storage" in compose.yaml. */
 const LOCAL_STORAGE_URL = 'http://127.0.0.1:54332';
+/** Where the web app will run (M8). */
+const LOCAL_APP_URL = 'http://127.0.0.1:3001';
 /** Public on purpose. Signed with the key in compose.yaml, so it only opens the local server. */
 const LOCAL_SECRET_KEY =
   'eyJhbGciOiJFUzI1NiIsImtpZCI6ImxvY2FsLWRldmVsb3BtZW50LW9ubHkifQ.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoibG9jYWwtZGV2ZWxvcG1lbnQtb25seSIsImlhdCI6MTc5ODIxNDkyNywiZXhwIjo0MTAyNDQ0ODAwfQ.rMv1nH6ZsTKaCQSFYIsqM5jlvFMaYMpt6b6RHqDA4awNKVbF5AmRCHcBaWBaFdRy-mWFSN-ggP60eFdRgTCEwA';
@@ -133,7 +156,28 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     // This also keeps the public key of the local server out.
     problems.push('SUPABASE_SECRET_KEY: must be a secret key of the project (sb_secret_...)');
   }
-  if (authUrl === undefined || storageUrl === undefined || problems.length > 0) {
+  if (!isLocal) {
+    for (const name of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'] as const) {
+      if (values[name] === undefined) {
+        problems.push(`${name}: required when APP_ENV is ${values.APP_ENV}`);
+      }
+    }
+    if (values.STRIPE_SUPPRESS_NOTICES === undefined) {
+      problems.push('STRIPE_SUPPRESS_NOTICES: must be true');
+    }
+  }
+  const appUrl = values.APP_URL ?? (isLocal ? LOCAL_APP_URL : undefined);
+  if (appUrl === undefined) {
+    problems.push(`APP_URL: required when APP_ENV is ${values.APP_ENV}`);
+  } else if (!isLocal && !isRemoteHttps(appUrl)) {
+    problems.push('APP_URL: must be the https address of the web app');
+  }
+  if (
+    authUrl === undefined ||
+    storageUrl === undefined ||
+    appUrl === undefined ||
+    problems.length > 0
+  ) {
     throw new ConfigError(problems);
   }
 
@@ -151,10 +195,22 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     },
     auth: { url: authUrl, publishableKey: values.AUTH_PUBLISHABLE_KEY ?? '' },
     storage: { url: storageUrl, secretKey },
+    stripe: { secretKey: values.STRIPE_SECRET_KEY, webhookSecret: values.STRIPE_WEBHOOK_SECRET },
+    appUrl,
     api: {
       // A laptop on show Wi-Fi should not serve a development API to the room.
       host: values.API_HOST ?? (isLocal ? '127.0.0.1' : '0.0.0.0'),
       port: values.API_PORT,
     },
   };
+}
+
+/**
+ * Stripe is in test mode, and production must not pretend otherwise. Real payments need a person (Q12).
+ * Call it before exitOnFatalError(), which would leave out the message.
+ */
+export function refuseProduction({ appEnv }: Pick<AppConfig, 'appEnv'>): void {
+  if (appEnv === 'production') {
+    throw new Error('Production has to wait until a person allows real payments');
+  }
 }

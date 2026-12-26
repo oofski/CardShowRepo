@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
 import {
+  addresses,
   booths,
   cards,
   createDatabase,
@@ -10,26 +11,26 @@ import {
   type Database,
   itemPhotos,
   items,
+  moneyMoves,
   offers,
   reservations,
+  sales,
   sellerAccounts,
   sellerInvites,
   sellerMembers,
   shows,
   users,
 } from '@app/db';
+import { type DealState, isRunning, type PaymentState } from '@app/domain';
 import { createTestDatabase, type TestDatabase } from '@app/db/testing';
 import { cardWords, countExtraWords } from '@app/domain';
 import { createLogger } from '@app/observability';
+import { createSupabaseAuth, createSupabaseStorage, type PhotoStorage } from '@app/providers';
 import {
-  createStubPayoutProvider,
-  createSupabaseAuth,
-  createSupabaseStorage,
-  type PhotoStorage,
-} from '@app/providers';
-import {
+  createFakePayments,
   type FakeAuth,
   type FakeAuthUser,
+  type FakePayments,
   type FakeStorage,
   startFakeAuth,
   startFakeStorage,
@@ -52,6 +53,8 @@ export interface TestApi {
   storage: FakeStorage;
   /** What the API uses to read it. */
   photoStorage: PhotoStorage;
+  /** Stands in for Stripe. */
+  payments: FakePayments;
   db: Database;
   database: TestDatabase;
   reportError: Mock<ReportError>;
@@ -95,6 +98,16 @@ export interface TestApi {
   addOffer: (itemId: string, values?: Partial<typeof offers.$inferInsert>) => Promise<string>;
   /** Holds the item for the buyer of an accepted offer, for half an hour. */
   holdItem: (itemId: string, values?: Partial<typeof reservations.$inferInsert>) => Promise<string>;
+  /** Where someone gets their cards. */
+  addAddress: (userId: string, values?: Partial<typeof addresses.$inferInsert>) => Promise<string>;
+  /**
+   * An online sale in any state, with its accepted offer, its charge and its item in the same state. Without
+   * the checks of a request, and without anything at the payment provider.
+   */
+  addOnlineSale: (
+    itemId: string,
+    values?: Partial<typeof sales.$inferInsert>,
+  ) => Promise<{ saleId: string; offerId: string; buyerId: string }>;
   /** The dates of a show, as its page shows them. */
   datesOf: (showId: string) => Promise<string[]>;
   close: () => Promise<void>;
@@ -102,7 +115,15 @@ export interface TestApi {
 
 export const DAY = 24 * 60 * 60 * 1_000;
 
-/** The whole API on a database of its own. Only Supabase Auth and the payout provider are stand-ins. */
+/** The columns of a sale at a booth that are always the same. */
+export const AT_BOOTH = {
+  channel: 'booth',
+  state: 'completed',
+  paymentState: 'none',
+  completedAt: new Date(),
+} as const;
+
+/** The whole API on a database of its own. Only Supabase and Stripe are stand-ins. */
 export async function startTestApi(databaseServerUrl: string): Promise<TestApi> {
   const [auth, storage] = [await startFakeAuth(), await startFakeStorage()];
   const database = await createTestDatabase(databaseServerUrl);
@@ -112,6 +133,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
   });
   const db = createDatabase(pool);
   const reportError = vi.fn<ReportError>();
+  const payments = createFakePayments();
   const photoStorage = createSupabaseStorage({
     url: storage.url,
     secretKey: 'sb_secret_test',
@@ -126,7 +148,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     serveDocs: false,
     pool,
     auth: createSupabaseAuth({ url: auth.url, publishableKey: 'test' }),
-    payouts: createStubPayoutProvider(),
+    payments: payments.provider,
     storage: photoStorage,
     jobs,
   });
@@ -196,11 +218,91 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     return id;
   };
 
+  const addAddress: TestApi['addAddress'] = async (userId, values) => {
+    const id = randomUUID();
+    const place = { line1: '1 Main St', city: 'Dallas', region: 'TX', postalCode: '75201' };
+    await db.insert(addresses).values({ id, userId, name: 'Someone', ...place, ...values });
+    return id;
+  };
+
+  const PAYMENT_OF: Record<DealState, PaymentState> = {
+    reserved: 'processing',
+    sold: 'paid',
+    shipped: 'paid',
+    delivered: 'paid',
+    disputed: 'paid',
+    completed: 'payout_pending',
+    refunded: 'refund_pending',
+    cancelled: 'cancelling',
+  };
+  const addOnlineSale: TestApi['addOnlineSale'] = async (itemId, values) => {
+    const saleId = values?.id ?? randomUUID();
+    const buyerId = values?.buyerId ?? (await addPerson()).id;
+    const [item] = await db.select().from(items).where(eq(items.id, itemId));
+    if (item === undefined) throw new Error('No item');
+    const [seller] = await db
+      .select()
+      .from(sellerAccounts)
+      .where(eq(sellerAccounts.id, item.sellerId));
+    if (seller === undefined) throw new Error('No seller');
+    const state = values?.state ?? 'sold';
+    const paymentState = values?.paymentState ?? PAYMENT_OF[state];
+    const wasPaid = state !== 'reserved' && state !== 'cancelled';
+    const sale = {
+      priceCents: 10_000,
+      shippingPaidBy: 'seller' as const,
+      processingCents: 320,
+      appFeeCents: 80,
+      ...values,
+    };
+    const paymentMethodRef = 'pm_test';
+    const offerId = await addOffer(itemId, {
+      buyerId,
+      channel: 'online',
+      status: 'accepted',
+      amountCents: sale.priceCents,
+      shippingPaidBy: sale.shippingPaidBy,
+      shippingCents: sale.shippingCents ?? 0,
+      paymentMethodRef,
+    });
+    await db.insert(sales).values({
+      sellerId: item.sellerId,
+      soldBy: seller.ownerUserId,
+      channel: 'online',
+      state,
+      paymentState,
+      paymentProblem: paymentState === 'failed' ? 'declined' : null,
+      dueAt: isRunning(state) ? new Date(Date.now() + DAY) : null,
+      soldAt: wasPaid ? new Date() : null,
+      completedAt: state === 'completed' ? new Date() : null,
+      endedBecause: state === 'refunded' || state === 'cancelled' ? 'cancelled_by_seller' : null,
+      shipToId: values?.shipToId ?? (await addAddress(buyerId, { replacedAt: new Date() })),
+      ...sale,
+      id: saleId,
+      itemId,
+      buyerId,
+      offerId,
+    });
+    await db.insert(moneyMoves).values({
+      saleId,
+      kind: 'charge',
+      amountCents: sale.priceCents + (sale.shippingCents ?? 0),
+      paymentMethodRef,
+      status: wasPaid ? 'done' : 'waiting',
+      providerRef: wasPaid ? `pi_${saleId}` : null,
+    });
+    if (state === 'reserved') await db.insert(reservations).values({ itemId, buyerId, offerId });
+    const saleState = state === 'cancelled' ? 'available' : state;
+    await db.update(items).set({ saleState }).where(eq(items.id, itemId));
+    return { saleId, offerId, buyerId };
+  };
+
   return {
     app,
     auth,
     storage,
     photoStorage,
+    payments,
     db,
     database,
     reportError,
@@ -266,6 +368,8 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
       return id;
     },
     addOffer,
+    addAddress,
+    addOnlineSale,
     holdItem: async (itemId, values) => {
       const id = randomUUID();
       const buyerId = values?.buyerId ?? (await addPerson()).id;

@@ -16,7 +16,7 @@ export const SALE_STATES = [
 ] as const;
 export type SaleState = (typeof SALE_STATES)[number];
 
-/** What happens to an item that is for sale. M5 adds paying, sending and disputes. */
+/** What happens to an item that is for sale. After an online payment it follows its sale, see sales.ts. */
 export type SaleEvent = 'offer_accepted' | 'hold_ended' | 'sold_at_booth';
 
 const AFTER: Record<SaleEvent, Partial<Record<SaleState, SaleState>>> = {

@@ -1,13 +1,22 @@
 import { randomUUID } from 'node:crypto';
 
-import { blocks, items, reservations, sales, sellerMembers, threads, users } from '@app/db';
+import {
+  blocks,
+  items,
+  ratings,
+  reservations,
+  sales,
+  sellerMembers,
+  threads,
+  users,
+} from '@app/db';
 import { photoKeys } from '@app/domain';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { loadAccount } from '../src/accounts.ts';
 import { loadOffers, type OfferView } from '../src/deal-views.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { AT_BOOTH, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -71,6 +80,40 @@ describe('an offer', () => {
     }
   });
 
+  it('shows how others have rated the other side, in the part that they have here', async () => {
+    const { owner, staff, buyer, stranger, sellerId, itemId } = await createScene();
+    const offerId = await api.addOffer(itemId, { buyerId: buyer.id });
+    const other = async (person: Person) => (await lookOne(person, offerId))?.other;
+    expect(await other(buyer)).toEqual({
+      handle: owner.handle,
+      displayName: 'The Shop',
+      rating: null,
+    });
+
+    /** From a sale of its own. Each side of it is somebody else in the end. */
+    const rate = async (values: Partial<typeof ratings.$inferInsert>) => {
+      const sold = await api.addItem(sellerId, { visibility: 'live' });
+      const { saleId } = await api.addOnlineSale(sold, { buyerId: stranger.id });
+      const row = { saleId, side: 'buyer', raterId: stranger.id, rateeId: owner.id } as const;
+      await api.db.insert(ratings).values({ ...row, stars: 5, visibleAt: new Date(), ...values });
+    };
+    await rate({ stars: 5 });
+    await rate({ stars: 4 });
+    // As a buyer the owner was awful. That is nothing for someone who buys from them.
+    await rate({ side: 'seller', stars: 1 });
+    await rate({ stars: 1, visibleAt: minutes(60) });
+    await rate({ stars: 1, removedAt: new Date() });
+    await rate({ side: 'seller', rateeId: buyer.id, stars: 3 });
+    await rate({ side: 'buyer', rateeId: buyer.id, stars: 1 }); // when they sold something
+    expect(await other(buyer)).toMatchObject({ rating: { average: 4.5, count: 2 } });
+    for (const member of [owner, staff]) {
+      expect(await other(member)).toMatchObject({
+        handle: buyer.handle,
+        rating: { average: 3, count: 1 },
+      });
+    }
+  });
+
   it('is missing for everyone else, and the order stays', async () => {
     const { buyer, stranger, owner, itemId } = await createScene();
     const mine = await api.addOffer(itemId, { buyerId: buyer.id });
@@ -125,6 +168,7 @@ describe('what a buyer sees of an item', () => {
       await api.addOffer(itemId, { buyerId: stranger.id, status: 'accepted' }),
     ];
     const sale = {
+      ...AT_BOOTH,
       itemId,
       sellerId,
       soldBy: owner.id,
@@ -156,6 +200,7 @@ describe('what a buyer sees of an item', () => {
     });
     const saleId = randomUUID();
     await api.db.insert(sales).values({
+      ...AT_BOOTH,
       id: saleId,
       itemId,
       sellerId,
@@ -168,8 +213,8 @@ describe('what a buyer sees of an item', () => {
     await api.db.update(items).set({ saleState: 'completed' }).where(eq(items.id, itemId));
     const seen = { itemId, photo: aLink };
     expect(await look(buyer, [first, last])).toMatchObject([
-      { ...seen, saleId: null },
-      { ...seen, saleId },
+      { ...seen, sale: null },
+      { ...seen, sale: { id: saleId, state: 'completed' } },
     ]);
   });
 

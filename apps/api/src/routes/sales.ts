@@ -7,10 +7,21 @@ import { z } from 'zod';
 import { accountOf, membershipOf } from '../access.ts';
 import type { ViewDependencies } from '../deal-views.ts';
 import { errorBodySchema } from '../errors.ts';
+import { disputeSchema } from '../disputes.ts';
 import { centsSchema, publicSellerSchema } from '../fields.ts';
 import { membershipForItem } from '../items.ts';
-import { listSales, loadBoothSale, markSold, salesOf, viewSales } from '../sales.ts';
-import type { PhotoRouteOptions } from './photos.ts';
+import { loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
+import {
+  cancelSale,
+  listSales,
+  isTurnOf,
+  loadBoothSale,
+  markSold,
+  readyToPay,
+  salesOf,
+  viewSales,
+} from '../sales.ts';
+import type { MoneyRouteOptions } from './money-options.ts';
 
 export const soldItemSchema = z.object({
   id: z.uuid(),
@@ -21,26 +32,42 @@ export const saleShowSchema = z
   .nullable()
   .describe('null = not at a show');
 
-const saleSchema = z
-  .object({
-    id: z.uuid(),
-    you: z.enum(DEAL_SIDES).describe('Which side you are on'),
+/** The same fields as in the page of one sale, so that an app needs one way to show both. */
+const saleSchema = saleDetailSchema
+  .pick({
+    id: true,
+    you: true,
+    other: true,
+    channel: true,
+    state: true,
+    paymentState: true,
+    dueAt: true,
+    endedBecause: true,
+    priceCents: true,
+    currency: true,
+    shippingPaidBy: true,
+    shippingCents: true,
+    chargedCents: true,
+    fees: true,
+    soldBy: true,
+    offerId: true,
+  })
+  .extend({
+    isYourTurn: z
+      .boolean()
+      .describe(
+        'Nothing goes on before you have done something: send the card, answer a dispute, look at a card that ' +
+          'came back, or as the buyer send it back. GET /deals counts them as waitingSales',
+      ),
+    dispute: disputeSchema
+      .pick({ id: true, reason: true, status: true })
+      .nullable()
+      .describe('The rest is on the page of the sale'),
     item: soldItemSchema.extend({
       photo: z.string().nullable().describe('The front, small. The link works for an hour'),
     }),
-    other: publicSellerSchema
-      .nullable()
-      .describe(
-        'The other side. null = a buyer who paid at the table and whom the app does not know',
-      ),
-    priceCents: centsSchema.describe('All that the buyer paid, without tax'),
-    currency: z.literal('USD'),
-    soldAt: z.date(),
+    soldAt: z.date().describe('Online: when it was paid'),
     show: saleShowSchema,
-    offerId: z.uuid().nullable().describe('The accepted offer that it comes from'),
-    soldBy: publicSellerSchema
-      .nullable()
-      .describe('Who of the seller sold it. Always null for the buyer'),
   })
   .meta({ id: 'Sale' });
 
@@ -49,16 +76,22 @@ const boothSaleSchema = saleSchema
     heldFor: publicSellerSchema
       .extend({ threadId: z.uuid().nullable().describe('The conversation with them') })
       .nullable()
-      .describe('Someone else had the item on hold, and the sale has ended that. Tell them'),
+      .describe(
+        'Someone else had the item on hold or had paid for it online, and the sale has ended that. Tell them',
+      ),
   })
   .meta({ id: 'BoothSale' });
 
 const tags = ['Sales'];
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
+/** Without a level: whoever is in a deal can follow and end it, also after a new email address (D29). */
+const account = { access: { who: 'account' } } as const;
+const saleParams = z.object({ saleId: z.uuid() });
+const refusals = { 404: errorBodySchema, 409: errorBodySchema };
 
-export const saleRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
+export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
-  { pool, storage, reportError },
+  { pool, storage, jobs, payments, reportError },
 ) => {
   const db = createDatabase(pool);
   const viewsFor = (req: FastifyRequest): ViewDependencies => ({
@@ -82,8 +115,9 @@ export const saleRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'answer then says for whom it was. An app that was offline sends the time of the sale and its ' +
           'own id. The same id again changes nothing and answers 200. A booth sale is final, so ask the ' +
           'person before you send it. A 409 is one of already_sold (its details have the id of the other ' +
-          'sale), no_such_offer (send it again without the offer) and no_such_show (send it again without ' +
-          'the show).',
+          'sale), sold_online (someone has paid for it in the app: ask the person whether this is the right ' +
+          'item, and then send it again with cancelsOnlineSale), no_such_offer (send it again without the offer) ' +
+          'and no_such_show (send it again without the show).',
         tags,
         params: z.object({ itemId: z.uuid() }),
         body: z.strictObject({
@@ -96,38 +130,97 @@ export const saleRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           offerId: z
             .uuid()
             .optional()
-            .describe('The accepted offer of the buyer. The only way to say who bought it'),
+            .describe(
+              'The accepted offer of the buyer. The only way to say who bought it. An online one only when this ' +
+                'sale ends it: the buyer pays at the table after all',
+            ),
           soldAt: z.iso
             .datetime({ offset: true })
             .transform((time) => new Date(time))
             .optional()
             .describe('Leave it out for now. A time in the future counts as now'),
+          cancelsOnlineSale: z
+            .boolean()
+            .default(false)
+            .describe(
+              'Whoever has paid for it online gets everything back. Only after sold_online',
+            ),
         }),
-        response: {
-          200: boothSaleSchema,
-          201: boothSaleSchema,
-          404: errorBodySchema,
-          409: errorBodySchema,
-        },
+        response: { 200: boothSaleSchema, 201: boothSaleSchema, ...refusals },
       },
     },
     async (req, reply) => {
       const { itemId } = req.params;
-      await membershipForItem(db, req, itemId);
+      const { role } = await membershipForItem(db, req, itemId);
       const { saleId, isNew } = await withTransaction(pool, (tx) =>
-        markSold(tx, accountOf(req).id, itemId, req.body),
+        markSold(tx, jobs, accountOf(req).id, itemId, req.body),
       );
-      return reply.code(isNew ? 201 : 200).send(await loadBoothSale(viewsFor(req), saleId));
+      return reply.code(isNew ? 201 : 200).send(await loadBoothSale(viewsFor(req), role, saleId));
+    },
+  );
+
+  app.post(
+    '/sales/:saleId/pay',
+    {
+      config: account,
+      schema: {
+        summary: 'Pay for a purchase whose payment has failed',
+        description:
+          'Only for the buyer. It asks the payment provider how the payment stands. When paymentState is failed, ' +
+          'the app gives the secret to the payment provider, where the buyer takes another card or answers their ' +
+          'bank. Then call this again: it says whether that has worked. It is one payment, so nobody can pay ' +
+          'twice. While clientSecret is null there is nothing to do: wait while it is processing. Never store or ' +
+          'log the secret. A 409 is sale_over: it was cancelled or the time was up, and nothing is charged or all ' +
+          'of it goes back.',
+        tags,
+        params: saleParams,
+        response: {
+          200: z.object({ sale: saleDetailSchema, clientSecret: z.string().nullable() }),
+          ...refusals,
+        },
+      },
+    },
+    async (req) => {
+      const { saleId } = req.params;
+      const person = accountOf(req);
+      const deps = { pool, jobs, payments, reportError };
+      const { clientSecret } = await readyToPay(deps, db, person, saleId);
+      return { sale: await loadSaleDetails(viewsFor(req), person, saleId), clientSecret };
+    },
+  );
+
+  app.post(
+    '/sales/:saleId/cancel',
+    {
+      config: account,
+      schema: {
+        summary: 'Cancel an online sale or purchase',
+        description:
+          'The buyer can until it is paid, and the seller until the card is sent. The buyer gets everything back. ' +
+          'What was paid already comes back to the seller as a private item. Sending it again changes nothing. ' +
+          'A 409 is too_late (it is paid and you are the buyer, or it is sent) or sale_over (something else has ' +
+          'ended it before): load it again.',
+        tags,
+        params: saleParams,
+        response: { 200: saleDetailSchema, ...refusals },
+      },
+    },
+    async (req) => {
+      const { saleId } = req.params;
+      await withTransaction(pool, (tx) => cancelSale(tx, jobs, accountOf(req), saleId));
+      return loadSaleDetails(viewsFor(req), accountOf(req), saleId);
     },
   );
 
   app.get(
     '/sales',
     {
-      config: { access: { who: 'account', minLevel: 1 } },
+      config: account,
       schema: {
         summary: 'List sales or purchases',
-        description: 'Newest first. For the next page, send "next" as "after".',
+        description:
+          'Newest first. What was bought online is in here from the moment when it is paid, also when the money ' +
+          'went back later. Before that it is in GET /deals. For the next page, send "next" as "after".',
         tags,
         querystring: z
           .strictObject({
@@ -137,6 +230,10 @@ export const saleRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
               .optional()
               .describe('Only as seller. Required for someone who belongs to several sellers'),
             showId: z.uuid().optional(),
+            open: z
+              .literal('true')
+              .optional()
+              .describe('Only what is not over: to send, on its way, being looked at, or disputed'),
             after: z.string().max(100).optional(),
             limit: z.coerce.number().int().min(1).max(100).default(30),
           })
@@ -150,13 +247,13 @@ export const saleRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       },
     },
     async (req) => {
-      const { as, sellerId, showId, ...page } = req.query;
-      const side =
-        as === 'buyer'
-          ? { buyerId: accountOf(req).id }
-          : { sellerId: membershipOf(req, sellerId).sellerId };
-      const { rows, next } = await listSales(db, salesOf(side, showId), page);
-      return { sales: await viewSales(viewsFor(req), as, rows), next };
+      const { as, sellerId, showId, open, ...page } = req.query;
+      const seller = as === 'seller' ? membershipOf(req, sellerId) : undefined;
+      const side = seller ?? { buyerId: accountOf(req).id };
+      const where = salesOf(side, { showId, isOpen: open === 'true' });
+      const isYourTurn = isTurnOf(accountOf(req).id, as);
+      const { rows, next } = await listSales(db, where, page, isYourTurn);
+      return { sales: await viewSales(viewsFor(req), seller?.role ?? 'buyer', rows), next };
     },
   );
 };

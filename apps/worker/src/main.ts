@@ -1,4 +1,4 @@
-import { businessConfig, loadConfig } from '@app/config';
+import { businessConfig, loadConfig, refuseProduction } from '@app/config';
 import {
   createLogger,
   exitOnFatalError,
@@ -6,11 +6,12 @@ import {
   initErrorReporting,
   reportError,
 } from '@app/observability';
-import { createSupabaseStorage } from '@app/providers';
+import { createStripePayments, createSupabaseStorage } from '@app/providers';
 
 import { startWorker } from './worker.ts';
 
 const config = loadConfig(process.env);
+refuseProduction(config);
 const logger = createLogger({
   service: 'worker',
   level: config.logLevel,
@@ -33,6 +34,13 @@ const worker = await startWorker({
     maxBytes: businessConfig.photos.uploadBytes,
   }),
   graders: [], // none has allowed it yet (question Q3)
+  payments: createStripePayments({
+    ...config.stripe,
+    appUrl: config.appUrl,
+    plans: businessConfig.plans,
+    timeoutMs: 20_000,
+    retries: 2,
+  }),
 });
 exitOnSignal({ logger, deadlineMs: 8_000, stop: () => worker.stop(6_000) });
 logger.info('worker ready'); // scripts/dev.mjs waits for this line

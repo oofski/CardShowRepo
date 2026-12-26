@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { createDatabase, type JobSender } from '@app/db';
-import type { AuthProvider, PayoutProvider, PhotoStorage } from '@app/providers';
+import type { AuthProvider, PaymentProvider, PhotoStorage } from '@app/providers';
 import { fastify, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import {
   jsonSchemaTransform,
@@ -18,9 +18,12 @@ import { requireAccess } from './access.ts';
 import { loadAccount } from './accounts.ts';
 import { handleErrors, type ReportError, sendError } from './errors.ts';
 import { RequestLog } from './request-log.ts';
+import { adminDisputeRoutes } from './routes/admin-disputes.ts';
+import { adminSellerRoutes } from './routes/admin-sellers.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { boothRoutes } from './routes/booths.ts';
 import { cardRoutes } from './routes/cards.ts';
+import { disputeRoutes } from './routes/disputes.ts';
 import { healthRoutes } from './routes/health.ts';
 import { importRoutes } from './routes/imports.ts';
 import { inviteRoutes } from './routes/invites.ts';
@@ -29,13 +32,18 @@ import { listingRoutes } from './routes/listings.ts';
 import { meRoutes } from './routes/me.ts';
 import { messageRoutes } from './routes/messages.ts';
 import { offerRoutes } from './routes/offers.ts';
+import { paymentMethodRoutes } from './routes/payment-methods.ts';
 import { photoRoutes } from './routes/photos.ts';
 import { pnlRoutes } from './routes/pnl.ts';
+import { ratingRoutes } from './routes/ratings.ts';
 import { safetyRoutes } from './routes/safety.ts';
+import { saleDetailRoutes } from './routes/sale-details.ts';
 import { saleRoutes } from './routes/sales.ts';
 import { scanRoutes } from './routes/scan.ts';
 import { sellerRoutes } from './routes/seller.ts';
 import { showRoutes } from './routes/shows.ts';
+import { subscriptionRoutes } from './routes/subscriptions.ts';
+import { webhookRoutes } from './routes/webhooks.ts';
 
 export interface AppDependencies {
   logger: FastifyBaseLogger;
@@ -43,7 +51,7 @@ export interface AppDependencies {
   isDatabaseReady: () => Promise<boolean>;
   pool: Pool;
   auth: AuthProvider;
-  payouts: PayoutProvider;
+  payments: PaymentProvider;
   storage: PhotoStorage;
   jobs: JobSender;
   /** Serve the API documentation at /documentation. */
@@ -103,12 +111,13 @@ export async function buildApp(deps: AppDependencies) {
 
 /** Everything that clients use. Nothing in here can be reached without passing requireAccess. */
 async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<void> {
-  const { pool, auth, payouts, storage, jobs, reportError } = deps;
+  const { pool, auth, payments, storage, jobs, reportError } = deps;
   const photos = { pool, storage, jobs, reportError };
+  const money = { ...photos, payments };
   const db = createDatabase(pool);
   requireAccess(app, { auth, loadAccount: (userId) => loadAccount(db, userId) });
   await app.register(meRoutes, { pool, auth });
-  await app.register(sellerRoutes, { pool, payouts });
+  await app.register(sellerRoutes, money);
   await app.register(inviteRoutes, { pool, auth });
   await app.register(cardRoutes, { pool });
   await app.register(listingRoutes, photos);
@@ -118,12 +127,20 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(scanRoutes, { pool });
   await app.register(showRoutes, { pool });
   await app.register(boothRoutes, { pool });
-  await app.register(offerRoutes, photos);
-  await app.register(saleRoutes, photos);
+  await app.register(offerRoutes, money);
+  await app.register(saleRoutes, money);
+  await app.register(saleDetailRoutes, money);
+  await app.register(paymentMethodRoutes, money);
+  await app.register(disputeRoutes, money);
+  await app.register(ratingRoutes, money);
+  await app.register(subscriptionRoutes, money);
   await app.register(pnlRoutes, { pool });
   await app.register(messageRoutes, { pool });
   await app.register(safetyRoutes, { pool });
-  await app.register(adminRoutes, { pool });
+  await app.register(adminRoutes, { pool, jobs });
+  await app.register(adminDisputeRoutes, money);
+  await app.register(adminSellerRoutes, money);
+  await app.register(webhookRoutes, money);
 }
 
 /**

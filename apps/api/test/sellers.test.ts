@@ -52,35 +52,6 @@ describe('a seller account', () => {
     const [{ sellerId }] = me.json<{ sellers: [{ sellerId: string }] }>().sellers;
     expect(await auditOf(sellerId)).toEqual([{ actorId: person.id, action: 'seller.opened' }]);
   });
-
-  it('gets one account at the payout provider, however often onboarding starts', async () => {
-    const { owner, sellerId } = await addTeam();
-    const urls = await Promise.all(
-      Array.from({ length: 3 }, async () => {
-        const response = await api.call(owner, 'POST', '/v1/seller/onboarding');
-        return response.json<{ url: string }>().url;
-      }),
-    );
-    expect(new Set(urls).size).toBe(1);
-    const [seller] = await api.db
-      .select()
-      .from(sellerAccounts)
-      .where(eq(sellerAccounts.id, sellerId));
-    expect(urls[0]).toContain(seller?.providerAccountId);
-    expect(seller?.payoutsEnabled).toBe(false);
-  });
-
-  it('keeps the payout account that it has', async () => {
-    const owner = await api.addPerson();
-    const sellerId = await api.addSeller(owner, { providerAccountId: 'acct_first' });
-    const response = await api.call(owner, 'POST', '/v1/seller/onboarding');
-    expect(response.json<{ url: string }>().url).toContain('acct_first');
-    const [seller] = await api.db
-      .select()
-      .from(sellerAccounts)
-      .where(eq(sellerAccounts.id, sellerId));
-    expect(seller?.providerAccountId).toBe('acct_first');
-  });
 });
 
 describe('staff', () => {

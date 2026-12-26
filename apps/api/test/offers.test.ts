@@ -20,6 +20,7 @@ import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
 import type { OfferView } from '../src/deal-views.ts';
+import { giveCard } from './purchase-scene.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
@@ -35,6 +36,9 @@ const { windows, openOffersPerBuyer } = businessConfig;
 type Body = Record<string, unknown>;
 type ItemValues = Partial<typeof items.$inferInsert>;
 
+/** The saved card of each person. */
+const cardOf = new Map<string, string>();
+
 /** A seller whose show is on, and who has passed the payout check, with an item for $50. */
 async function createScene(item?: ItemValues) {
   const [owner, staff, buyer, stranger] = [
@@ -48,6 +52,9 @@ async function createScene(item?: ItemValues) {
   const showId = await api.addShow({ startsAt: minutes(-60), endsAt: minutes(60) });
   await api.addBooth(showId, sellerId);
   const itemId = await addItem(sellerId, item);
+  for (const person of [owner, staff, buyer, stranger]) {
+    cardOf.set(person.id, await giveCard(api, person));
+  }
   return { owner, staff, buyer, stranger, sellerId, showId, itemId };
 }
 type Scene = Awaited<ReturnType<typeof createScene>>;
@@ -56,8 +63,12 @@ const addItem = (sellerId: string, values?: ItemValues) =>
 
 const post = (who: Person | undefined, path: string, body?: Body) =>
   api.call(who, 'POST', `/v1${path}`, body);
-const offerFor = (who: Person | undefined, itemId: string, body?: Body) =>
-  post(who, `/items/${itemId}/offers`, { channel: 'booth', amountCents: 1_000, ...body });
+/** Online it is paid with the saved card, unless the body names another one. */
+const offerFor = (who: Person | undefined, itemId: string, body?: Body) => {
+  const card = body?.['channel'] === 'online' && { paymentMethodId: cardOf.get(who?.id ?? '') };
+  const offer = { channel: 'booth', amountCents: 1_000, ...card, ...body };
+  return post(who, `/items/${itemId}/offers`, offer);
+};
 const answer = (who: Person | undefined, offerId: string, how: string, body?: Body) =>
   post(who, `/offers/${offerId}/${how}`, body);
 
@@ -462,7 +473,11 @@ describe('a negotiation', () => {
       expect(first.status).toBe(event);
       const { updatedAt } = await readOffer(id);
       const entries = await recorded(id, itemId);
-      expect(view(await answer(by[1], id, how))).toEqual(first);
+      // Only the owner sees what they get.
+      expect({ ...view(await answer(by[1], id, how)), youGetCents: null }).toEqual({
+        ...first,
+        youGetCents: null,
+      });
       expect((await readOffer(id)).updatedAt).toEqual(updatedAt);
       expect(await recorded(id, itemId)).toEqual(entries);
       expect(refusal(await answer(other, id, how))).toBe('409 offer_closed');
@@ -953,7 +968,7 @@ describe('what the other side and strangers see', () => {
     const never = (people: Person[]) =>
       people.flatMap((person) => [person.id, person.email, person.phone]);
     const secrets = [...never([owner, staff, buyer, stranger]), sellerId, '777123', '99887766'];
-    const fromRival = [stranger.handle, 'Secret Rival', '4321', rival.id];
+    const fromRival = [stranger.handle, 'Secret Rival', ':4321', rival.id];
     const read = async (who: Person) => {
       const paths = [`/offers/${mine.id}`, `/offers/${back.id}`, '/deals?tab=pending'];
       const all = [...paths, '/deals?tab=closed'];
@@ -972,12 +987,12 @@ describe('what the other side and strangers see', () => {
     // Whose offer was turned down learns that, and not for whom or for how much.
     const lost = await api.call(stranger, 'GET', `/v1/offers/${rival.id}`);
     expect(lost.json()).toMatchObject({ status: 'expired', expiredBecause: 'other_accepted' });
-    for (const secret of [...secrets, buyer.handle, '1234', '4444', mine.id, back.id]) {
+    for (const secret of [...secrets, buyer.handle, ':1234', ':4444', mine.id, back.id]) {
       expect(lost.body).not.toContain(secret);
     }
     // The public page only says that it is on hold.
     const listed = await api.call(undefined, 'GET', `/v1/listings/${itemId}`);
-    for (const secret of ['4321', '4444', '1234', buyer.handle, stranger.handle]) {
+    for (const secret of [':4321', ':4444', ':1234', buyer.handle, stranger.handle]) {
       expect(listed.body).not.toContain(secret);
     }
   });
@@ -1007,7 +1022,13 @@ describe('what the other side and strangers see', () => {
     for (const who of [stranger, otherOwner])
       expect(await tryAll(who, id, holdId)).toEqual(unknown);
     const list = await api.call(otherOwner, 'GET', '/v1/deals?tab=pending');
-    expect(list.json()).toEqual({ deals: [], waiting: 0, next: null });
+    expect(list.json()).toEqual({
+      deals: [],
+      waiting: 0,
+      paymentProblems: 0,
+      waitingSales: 0,
+      next: null,
+    });
     expect(view(await answer(owner, id, 'decline')).status).toBe('declined');
   });
 

@@ -2,6 +2,7 @@ import { createTestDatabase, sendTestJob, type TestDatabase } from '@app/db/test
 import { startQueueWorker } from '@app/db';
 import { createLogger } from '@app/observability';
 import { createSupabaseStorage } from '@app/providers';
+import { createFakePayments } from '@app/providers/testing';
 import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
 
 import { startWorker } from '../src/worker.ts';
@@ -28,6 +29,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
     logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
     reportError: ignore,
     graders: [],
+    payments: createFakePayments().provider,
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   });
   const id = await sendTestJob(database, 'system.heartbeat', {});
@@ -37,7 +39,10 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
   ).toEqual([
     { name: 'certs.check', cron: '*/15 * * * *', timezone: 'UTC' },
     { name: 'deals.expire', cron: '* * * * *', timezone: 'UTC' },
+    { name: 'payments.check', cron: '*/10 * * * *', timezone: 'UTC' },
     { name: 'photos.clean', cron: '*/5 * * * *', timezone: 'UTC' },
+    { name: 'provider.check', cron: '23 * * * *', timezone: 'UTC' },
+    { name: 'sales.advance', cron: '* * * * *', timezone: 'UTC' },
     { name: 'system.heartbeat', cron: '*/5 * * * *', timezone: 'UTC' },
   ]);
   await worker.stop(1_000);

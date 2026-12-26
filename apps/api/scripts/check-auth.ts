@@ -7,11 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { businessConfig, loadConfig } from '@app/config';
 import { createJobSender, createPool } from '@app/db';
 import { createLogger } from '@app/observability';
-import {
-  createStubPayoutProvider,
-  createSupabaseAuth,
-  createSupabaseStorage,
-} from '@app/providers';
+import { createSupabaseAuth, createSupabaseStorage } from '@app/providers';
+import { createFakePayments } from '@app/providers/testing';
 import { z } from 'zod';
 
 import { buildApp } from '../src/app.ts';
@@ -80,7 +77,7 @@ const app = await buildApp({
   serveDocs: false,
   pool,
   auth,
-  payouts: createStubPayoutProvider(),
+  payments: createFakePayments().provider,
   storage: createSupabaseStorage({ ...config.storage, maxBytes: 0 }), // not used here
   jobs: createJobSender(config.database, () => {}),
 });

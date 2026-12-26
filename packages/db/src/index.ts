@@ -10,6 +10,7 @@ export {
   saleStateNow,
   settleDue,
 } from './deals.ts';
+export { updateVerificationLevel, USER_LOCK } from './levels.ts';
 export { runMigrations } from './migrate.ts';
 export {
   createDatabase,
@@ -20,11 +21,15 @@ export {
   withTransaction,
 } from './pool.ts';
 export {
+  addresses,
   auditLog,
   blocks,
   booths,
   cards,
   certLookups,
+  chargebacks,
+  disputeEvidence,
+  disputes,
   expenses,
   graderCalls,
   itemImports,
@@ -32,8 +37,10 @@ export {
   items,
   listings,
   messages,
+  moneyMoves,
   offers,
   publicBooths,
+  ratings,
   reports,
   reservations,
   sales,
@@ -41,10 +48,14 @@ export {
   sellerAccounts,
   sellerInvites,
   sellerMembers,
+  shipments,
   shows,
+  subscriptions,
   threads,
   users,
+  webhookEvents,
 } from './schema/index.ts';
+export { type LockedSale, lockSale, moveSale, type SaleRow } from './sales.ts';
 export {
   createJobSender,
   hasNoJob,

@@ -20,6 +20,10 @@ const planSchema = z.strictObject({
   appFeeBps: basisPoints,
   /** Whether the owner can invite staff to sell under the seller account. */
   staffLogins: z.boolean(),
+  /** Whether the owner sees profit and loss. What they typed in is theirs in every plan. */
+  profitReport: z.boolean(),
+  /** Also for each show. */
+  profitByShow: z.boolean(),
 });
 
 export const businessConfigSchema = z.strictObject({
@@ -36,19 +40,67 @@ export const businessConfigSchema = z.strictObject({
     team: planSchema,
     corporate: planSchema,
   }),
-  windows: z.strictObject({
-    boothOfferMinutes: minutes,
-    boothHoldMinutes: minutes,
-    onlineOfferMinutes: minutes,
-    bidMinutes: minutes,
-    /** Time after delivery to report a problem. The payout waits for it. */
-    inspectionMinutes: minutes,
-    staffInviteMinutes: minutes,
-  }),
+  windows: z
+    .strictObject({
+      boothOfferMinutes: minutes,
+      boothHoldMinutes: minutes,
+      onlineOfferMinutes: minutes,
+      bidMinutes: minutes,
+      /** Time after delivery to report a problem. The payout waits for it. */
+      inspectionMinutes: minutes,
+      staffInviteMinutes: minutes,
+      /** To pay online: from the accepted offer, and again when a payment has failed (Q8). */
+      fixPaymentMinutes: minutes,
+      /** To send what was paid. Then the buyer gets the money back. */
+      shipMinutes: minutes,
+      /** From when it was sent. Without a word from the buyer it then counts as delivered. */
+      deliveryMinutes: minutes,
+      /** From when it was sent. Only then a buyer can say that it never came. */
+      notReceivedAfterMinutes: minutes,
+      /** For a seller to answer a dispute. Then an admin decides. */
+      disputeAnswerMinutes: minutes,
+      /** For a buyer to send a card back. */
+      returnMinutes: minutes,
+      /** How often a dispute that waits for an admin raises an alarm. */
+      adminReminderMinutes: minutes,
+      /** To rate the other side. */
+      ratingMinutes: minutes,
+      /**
+       * How long the page where a plan is bought stays open. The provider allows 30 minutes to a day, counted
+       * from when it hears of it, so a little more than 30 has to be left when it does.
+       */
+      planCheckoutMinutes: z
+        .int()
+        .min(35)
+        .max(24 * 60),
+      /** How long a seller keeps a plan that they could not pay for. */
+      planPastDueMinutes: minutes,
+    })
+    .refine((times) => times.notReceivedAfterMinutes < times.deliveryMinutes, {
+      message: 'A buyer could never say that a parcel did not come',
+    }),
   /** How many open offers one buyer can have, on all items together. */
   openOffersPerBuyer: z.int().positive(),
   /** How old a booth sale can be when a phone sends it. More is probably a wrong year. */
   boothSaleMostDaysAgo: z.int().positive(),
+  payments: z.strictObject({
+    /** For one sale, with shipping. The limits of the provider. */
+    smallestChargeCents: z.int().positive(),
+    largestChargeCents: z.int().positive(),
+  }),
+  shipping: z.strictObject({
+    /** From this price of the item a parcel needs a signature (PAY-3). null = never, not decided yet (Q11). */
+    signatureFromCents: z.int().positive().nullable(),
+  }),
+  disputes: z.strictObject({
+    photosPerSide: z.int().positive(),
+    /** In characters. */
+    noteLength: z.int().positive(),
+  }),
+  ratings: z.strictObject({
+    /** In characters. */
+    commentLength: z.int().positive(),
+  }),
   messages: z.strictObject({
     /** In characters. */
     maxLength: z.int().positive(),
@@ -97,19 +149,37 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   processing: { rateBps: 290, fixedCents: 30 }, // PRD section 6: 2.9% + 30 cents
   plans: {
     // PRD section 6. The ids are internal names: the PRD only names plans by price.
-    free: { monthlyPriceCents: 0, publishedItemLimit: 50, appFeeBps: 400, staffLogins: false },
+    free: {
+      monthlyPriceCents: 0,
+      publishedItemLimit: 50,
+      appFeeBps: 400,
+      staffLogins: false,
+      profitReport: false,
+      profitByShow: false,
+    },
     seller: {
       monthlyPriceCents: 3_000,
       publishedItemLimit: null,
       appFeeBps: 0,
       staffLogins: false,
+      profitReport: true,
+      profitByShow: false,
     },
-    team: { monthlyPriceCents: 10_000, publishedItemLimit: null, appFeeBps: 0, staffLogins: true },
+    team: {
+      monthlyPriceCents: 10_000,
+      publishedItemLimit: null,
+      appFeeBps: 0,
+      staffLogins: true,
+      profitReport: true,
+      profitByShow: true,
+    },
     corporate: {
       monthlyPriceCents: null,
       publishedItemLimit: null,
       appFeeBps: 0,
       staffLogins: true,
+      profitReport: true,
+      profitByShow: true,
     },
   },
   windows: {
@@ -119,10 +189,24 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     bidMinutes: 48 * HOUR, // DEAL-7
     inspectionMinutes: 48 * HOUR, // PAY-2, TRUST-3
     staffInviteMinutes: 7 * 24 * HOUR,
+    fixPaymentMinutes: 24 * HOUR,
+    shipMinutes: 5 * 24 * HOUR,
+    deliveryMinutes: 14 * 24 * HOUR,
+    notReceivedAfterMinutes: 7 * 24 * HOUR,
+    disputeAnswerMinutes: 72 * HOUR,
+    returnMinutes: 7 * 24 * HOUR,
+    adminReminderMinutes: 24 * HOUR,
+    ratingMinutes: 14 * 24 * HOUR,
+    planCheckoutMinutes: HOUR,
+    planPastDueMinutes: 14 * 24 * HOUR,
   },
   openOffersPerBuyer: 25,
   boothSaleMostDaysAgo: 400,
   messages: { maxLength: 2_000, reportNoteLength: 1_000 },
+  payments: { smallestChargeCents: 50, largestChargeCents: 99_999_999 },
+  shipping: { signatureFromCents: null },
+  disputes: { photosPerSide: 10, noteLength: 1_000 },
+  ratings: { commentLength: 500 },
   certLookupsPerDay: 25,
   photos: {
     uploadBytes: 1_800_000,
