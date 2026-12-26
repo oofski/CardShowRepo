@@ -159,7 +159,13 @@ describe('the fees of an online sale', () => {
 
 describe('a dispute', () => {
   it('takes these steps and no others', () => {
-    const events = ['contested', 'not_answered', 'return_agreed', 'return_sent'] as const;
+    const events = [
+      'contested',
+      'not_answered',
+      'return_agreed',
+      'return_sent',
+      'locked_out',
+    ] as const;
     const steps = DISPUTE_STATES.map((state) => [
       state,
       [...events, ...DISPUTE_DECISIONS].flatMap((event) => {
@@ -185,12 +191,18 @@ describe('a dispute', () => {
       ],
       return: [
         'return_sent: returning',
+        'locked_out: admin',
         'refunded: closed',
         'withdrawn: closed',
         'not_returned: closed',
         'money_went_back: closed',
       ],
-      returning: ['contested: admin', 'refunded: closed', 'money_went_back: closed'],
+      returning: [
+        'contested: admin',
+        'locked_out: admin',
+        'refunded: closed',
+        'money_went_back: closed',
+      ],
       closed: [],
     });
   });

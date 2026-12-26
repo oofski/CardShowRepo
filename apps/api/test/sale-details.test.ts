@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { items, sales, sellerAccounts } from '@app/db';
+import { photoKeys } from '@app/domain';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -70,7 +71,8 @@ describe('a sale', () => {
       expect(JSON.stringify(toBuyer)).not.toContain(secret);
     }
     const everything = JSON.stringify([toBuyer, toStaff, toOwner]);
-    for (const secret of ['777123', 'pm_test', 'pi_', buyer.id, buyer.email, 'Main St', '75201']) {
+    // Who sees the address and for how long is in shipments.test.ts.
+    for (const secret of ['777123', 'pm_test', 'pi_', buyer.id, buyer.email]) {
       expect(everything).not.toContain(secret);
     }
   });
@@ -99,6 +101,28 @@ describe('a sale', () => {
     await api.db.update(items).set({ cardId }).where(eq(items.id, itemId));
     const { item } = await look(buyer, saleId);
     expect(item).toMatchObject({ title: '2024 Topps Chrome #1 Test Player (base)' });
+  });
+
+  it("shows the buyer no photo of an item that is the seller's again", async () => {
+    const seen: unknown[] = [];
+    for (const state of ['completed', 'refunded', 'cancelled'] as const) {
+      const { owner, buyer, itemId } = await createScene();
+      const { saleId } = await api.addOnlineSale(itemId, { buyerId: buyer.id, state });
+      // Perhaps they have taken a new one since, of another card. The item is private.
+      const { large, thumbnail } = photoKeys(await api.addPhoto(itemId), 1);
+      const file = { body: Buffer.from(''), contentType: 'image/webp', createdAt: new Date() };
+      for (const key of [large, thumbnail]) api.storage.files.set(key, file);
+      const photoFor = async (who: Person) => {
+        const { photo } = (await look(who, saleId))['item'] as { photo: string | null };
+        return photo?.includes(thumbnail) ?? null;
+      };
+      seen.push([state, await photoFor(buyer), await photoFor(owner)]);
+    }
+    expect(seen).toEqual([
+      ['completed', true, true],
+      ['refunded', null, true],
+      ['cancelled', null, true],
+    ]);
   });
 
   it('at a booth has no other side when nobody knows who bought it', async () => {

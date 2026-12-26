@@ -1,23 +1,53 @@
-import { type Database, offers, sales, sellerAccounts, shows, threads, users } from '@app/db';
+import {
+  addresses,
+  type Database,
+  disputeEvidence,
+  disputes,
+  offers,
+  sales,
+  sellerAccounts,
+  shows,
+  threads,
+  users,
+} from '@app/db';
 import {
   DEAL_SIDES,
   DEAL_STATES,
   type DealSide,
   ENDED_BECAUSE,
+  isRunning,
   OFFER_CHANNELS,
   PAYMENT_PROBLEMS,
   PAYMENT_STATES,
+  saleAfter,
 } from '@app/domain';
 import { and, eq, inArray, or, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 import type { LoadedAccount } from './accounts.ts';
+import { type Deal, readDeal } from './aftercare.ts';
 import { buyers, owners } from './contacts.ts';
 import { loadThumbnails, type ViewDependencies } from './deal-views.ts';
 import { describeItems } from './deals.ts';
+import {
+  disputeSchema,
+  refuseAnswer,
+  refuseReport,
+  refuseWithdrawal,
+  viewDispute,
+} from './disputes.ts';
 import { HttpError } from './errors.ts';
+import { evidenceSchema, loadEvidence, refuseEvidence } from './evidence.ts';
 import { centsSchema, publicSellerSchema } from './fields.ts';
+import { refuseRating, saleRatingsSchema, viewRatings } from './ratings.ts';
+import {
+  canCorrect,
+  refuseReceipt,
+  refuseShipping,
+  shipmentSchema,
+  viewShipment,
+} from './shipments.ts';
 
 type Reader = Pick<Database, 'select'>;
 type Account = Pick<LoadedAccount, 'id' | 'memberships'>;
@@ -33,6 +63,36 @@ const feesSchema = z
   })
   .meta({ id: 'SaleFees' });
 
+const parcelAddressSchema = z
+  .object({
+    name: z.string(),
+    line1: z.string(),
+    line2: z.string().nullable(),
+    city: z.string(),
+    region: z.string().describe('The state'),
+    postalCode: z.string(),
+    country: z.literal('US'),
+  })
+  .meta({ id: 'ParcelAddress' });
+
+/** What someone can do with a sale now. Each has a route. */
+const ACTIONS = [
+  'pay',
+  'cancel',
+  'ship',
+  'correct_tracking',
+  'confirm_received',
+  'add_photo',
+  'report_problem',
+  'report_not_received',
+  'refund',
+  'take_back',
+  'contest',
+  'withdraw',
+  'rate',
+] as const;
+type SaleAction = (typeof ACTIONS)[number];
+
 /** Everything that the two sides see of a sale. What only one of them may see is null for the other. */
 export const saleDetailSchema = z
   .object({
@@ -44,7 +104,12 @@ export const saleDetailSchema = z
     item: z.object({
       id: z.uuid(),
       title: z.string().nullable().describe('null = a slab whose card nobody has named'),
-      photo: z.string().nullable().describe('The front, small. The link works for an hour'),
+      photo: z
+        .string()
+        .nullable()
+        .describe(
+          'The front, small. The link works for an hour. null for the buyer once it is refunded or cancelled',
+        ),
     }),
     channel: z.enum(OFFER_CHANNELS),
     state: z
@@ -63,7 +128,13 @@ export const saleDetailSchema = z
         'Only for the buyer. declined: try another card. confirm: the bank wants to ask you. Both with ' +
           'POST /sales/{id}/pay',
       ),
-    dueAt: z.date().nullable().describe('When the present state ends by itself'),
+    dueAt: z
+      .date()
+      .nullable()
+      .describe(
+        'When the present state ends by itself. Show no time while a payment is processing or an admin ' +
+          'decides (dispute.status is admin): these waits have no end, and we only look again then',
+      ),
     endedBecause: z.enum(ENDED_BECAUSE).nullable(),
     priceCents: centsSchema,
     currency: z.literal('USD'),
@@ -79,10 +150,44 @@ export const saleDetailSchema = z
       .describe('Who of the seller sold it. Always null for the buyer'),
     offerId: z.uuid().nullable(),
     threadId: z.uuid().nullable().describe('The conversation about it'),
+    actions: z
+      .array(z.enum(ACTIONS))
+      .describe(
+        'What you can do now. ship: also a buyer who sends a card back. report_problem: the card is ' +
+          'damaged, fake or another one, and needs a photo. refund, take_back and contest: answer the ' +
+          'dispute',
+      ),
+    shipTo: parcelAddressSchema
+      .nullable()
+      .describe(
+        'For the buyer until the sale is over. For the seller from the payment until the 48 hours after ' +
+          'the delivery are over, or there is a dispute',
+      ),
+    returnTo: parcelAddressSchema
+      .nullable()
+      .describe(
+        'Where the buyer has to send the card back. Only for the buyer, while they have to',
+      ),
+    shipment: shipmentSchema.nullable(),
+    returnShipment: shipmentSchema.nullable().describe('The card on its way back to the seller'),
+    dispute: disputeSchema.nullable(),
+    photos: z
+      .array(evidenceSchema)
+      .describe(
+        'For a dispute. Your own, and those of the other side once there is one. Empty when the sale is over',
+      ),
+    isBankDisputeOpen: z
+      .boolean()
+      .describe(
+        'The buyer has asked their bank for the money. When the seller is not paid yet, that waits for the ' +
+          'bank. The rest goes on, but a card can only be sent while "ship" is in actions',
+      ),
+    ratings: saleRatingsSchema,
   })
   .meta({ id: 'SaleDetail' });
 
 export const noSuchSale = () => new HttpError(404, 'not_found', 'There is no such sale');
+export const noSuchDispute = () => new HttpError(404, 'not_found', 'There is no such dispute');
 
 /** The sales that someone may see: what they bought, and those of the sellers that they work for. */
 export const isPartOfSale = (account: Account): SQL | undefined => {
@@ -108,6 +213,87 @@ export async function findSide(
     sellerId: sale.sellerId,
     isOwner: you === 'seller' && membership?.role === 'owner',
   };
+}
+
+/** The sale of a dispute, and which side someone is on. The same answer for one that does not exist. */
+export async function findDispute(
+  db: Reader,
+  account: Account,
+  disputeId: string,
+): Promise<{ you: DealSide; saleId: string }> {
+  const [found] = await db
+    .select({ saleId: disputes.saleId, buyerId: sales.buyerId })
+    .from(disputes)
+    .innerJoin(sales, eq(sales.id, disputes.saleId))
+    .where(and(eq(disputes.id, disputeId), isPartOfSale(account)));
+  if (found === undefined) throw noSuchDispute();
+  return { you: found.buyerId === account.id ? 'buyer' : 'seller', saleId: found.saleId };
+}
+
+/** From the rules that the routes ask, so a button never does something else than its route. */
+function actionsOf(deal: Deal, you: DealSide): SaleAction[] {
+  const { sale, dispute } = deal;
+  const isBuyer = you === 'buyer';
+  const canAnswer = (answer: Parameters<typeof refuseAnswer>[1]) =>
+    !isBuyer && dispute !== undefined && refuseAnswer(dispute, answer) === undefined;
+  const can: Record<SaleAction, boolean> = {
+    pay: isBuyer && sale.paymentState === 'failed',
+    cancel: saleAfter(sale, isBuyer ? 'cancelled_by_buyer' : 'cancelled_by_seller') !== undefined,
+    ship: refuseShipping(deal, you) === undefined,
+    correct_tracking: canCorrect(deal, you),
+    confirm_received: refuseReceipt(deal, you) === undefined,
+    add_photo: refuseEvidence(deal) === undefined,
+    report_problem: isBuyer && refuseReport(deal, 'damaged') === undefined,
+    report_not_received: isBuyer && refuseReport(deal, 'not_received') === undefined,
+    refund: canAnswer('refund'),
+    take_back: canAnswer('return'),
+    contest: canAnswer('contest'),
+    withdraw:
+      isBuyer && dispute !== undefined && refuseWithdrawal({ ...deal, dispute }) === undefined,
+    rate: refuseRating(deal, you) === undefined,
+  };
+  return ACTIONS.filter((action) => can[action]);
+}
+
+/**
+ * Where the parcels go, for whoever has to know it now. Nobody reads an address once the sale is over, and the
+ * seller only until there is a dispute.
+ */
+async function loadAddresses(db: Reader, { sale, dispute }: Deal, you: DealSide) {
+  const isBuyer = you === 'buyer';
+  const seesTarget = isBuyer
+    ? isRunning(sale.state)
+    : ['sold', 'shipped', 'delivered'].includes(sale.state);
+  const isGoingBack = dispute?.status === 'return' || dispute?.status === 'returning';
+  const shipToId = seesTarget ? sale.shipToId : null;
+  const returnToId = isBuyer && isGoingBack ? dispute.returnToId : null;
+  const ids = [shipToId, returnToId].filter((id) => id !== null);
+  const found = await db
+    .select({
+      id: addresses.id,
+      address: {
+        name: addresses.name,
+        line1: addresses.line1,
+        line2: addresses.line2,
+        city: addresses.city,
+        region: addresses.region,
+        postalCode: addresses.postalCode,
+        country: addresses.country,
+      },
+    })
+    .from(addresses)
+    .where(inArray(addresses.id, ids));
+  const of = (id: string | null) => found.find((row) => row.id === id)?.address ?? null;
+  return { shipTo: of(shipToId), returnTo: of(returnToId) };
+}
+
+/** What someone sees of the photos: their own, and those of the other side once a dispute is open. */
+async function loadPhotosFor(views: ViewDependencies, { sale, dispute }: Deal, you: DealSide) {
+  if (!isRunning(sale.state)) return [];
+  const isMine = eq(disputeEvidence.side, you);
+  const isShown = dispute === undefined ? isMine : or(isMine, eq(disputeEvidence.status, 'ready'));
+  const where = and(eq(disputeEvidence.saleId, sale.id), isShown);
+  return loadEvidence(views.db, views.storage, where, views.onUnavailable);
 }
 
 /** A sale as this person sees it. One of someone else gives the same answer as one that does not exist. */
@@ -142,8 +328,11 @@ export async function loadSaleDetails(
   // The item can become another card after a deal that came to nothing. The offer keeps what it was.
   const title =
     row.offerTitle ?? (await describeItems(db, [sale.itemId])).get(sale.itemId)?.title ?? null;
-  const photos = await loadThumbnails(views, [sale.itemId]);
   const isSeller = you === 'seller';
+  // Then the item can be private again, with a new photo that the buyer has never seen.
+  const isHidden = !isSeller && (sale.state === 'refunded' || sale.state === 'cancelled');
+  const photos = await loadThumbnails(views, isHidden ? [] : [sale.itemId]);
+  const deal = await readDeal(db, sale);
   return {
     id: sale.id,
     you,
@@ -173,5 +362,13 @@ export async function loadSaleDetails(
     soldBy: isSeller ? row.soldBy : null,
     offerId: sale.offerId,
     threadId: row.threadId,
+    actions: actionsOf(deal, you),
+    ...(await loadAddresses(db, deal, you)),
+    shipment: viewShipment(deal, 'to_buyer', you),
+    returnShipment: viewShipment(deal, 'to_seller', you),
+    dispute: deal.dispute === undefined ? null : viewDispute(deal.dispute),
+    photos: await loadPhotosFor(views, deal, you),
+    isBankDisputeOpen: deal.openCases.length > 0,
+    ratings: viewRatings(deal, you),
   };
 }

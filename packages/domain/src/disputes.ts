@@ -20,14 +20,20 @@ export const DISPUTE_DECISIONS = [
 ] as const;
 export type DisputeDecision = (typeof DISPUTE_DECISIONS)[number];
 
-/** What moves a dispute without ending it. */
-export type DisputeEvent = 'contested' | 'not_answered' | 'return_agreed' | 'return_sent';
+/** What moves a dispute without ending it. locked_out: the time is up, and one side is suspended (D29). */
+export type DisputeEvent =
+  | 'contested'
+  | 'not_answered'
+  | 'return_agreed'
+  | 'return_sent'
+  | 'locked_out';
 
 const MOVES: Record<DisputeEvent, Partial<Record<DisputeState, DisputeState>>> = {
   contested: { seller: 'admin', returning: 'admin' },
   not_answered: { seller: 'admin' },
   return_agreed: { seller: 'return', admin: 'return' },
   return_sent: { return: 'returning' },
+  locked_out: { return: 'admin', returning: 'admin' },
 };
 const ENDS: Record<DisputeDecision, readonly DisputeState[]> = {
   refunded: ['seller', 'admin', 'return', 'returning'],
