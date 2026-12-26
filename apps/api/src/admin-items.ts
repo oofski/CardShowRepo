@@ -1,0 +1,182 @@
+import { type Database, items, ratings, reports, sales, sellerAccounts, users } from '@app/db';
+import {
+  cleanCertNumber,
+  DEAL_SIDES,
+  GRADERS,
+  PHOTO_KINDS,
+  REPORT_REASONS,
+  SALE_STATES,
+  VISIBILITIES,
+} from '@app/domain';
+import { and, asc, desc, eq, ne, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
+
+import type { ViewDependencies } from './deal-views.ts';
+import { describeItems } from './deals.ts';
+import { cardSchema, centsSchema, sealedProductSchema } from './fields.ts';
+import { type ItemView, ITEM_FLAGS, loadItem, noSuchItem, withPhotos } from './items.ts';
+import { adminPerson, adminPersonSchema, findListedItem, noSuchRating } from './moderation.ts';
+import { CERT_CHECKS, type PhotoView } from './photos.ts';
+
+type Reader = Pick<Database, 'select' | '$count'>;
+
+const sameCertSchema = z
+  .object({
+    id: z.uuid(),
+    title: z.string().nullable(),
+    seller: adminPersonSchema,
+    firstListedAt: z.date().nullable(),
+  })
+  .meta({ id: 'SameCertificate' });
+export const sameCertsSchema = z
+  .array(sameCertSchema)
+  .describe('What is published with the same certificate, or with a number that a photo shows');
+
+/** What everyone sees or saw of an item, and what an admin needs to decide. Never what it cost. */
+export const adminItemSchema = z
+  .object({
+    id: z.uuid(),
+    title: z.string().nullable(),
+    owner: adminPersonSchema.describe('The owner of the seller account'),
+    card: cardSchema.nullable(),
+    sealedProduct: sealedProductSchema.nullable(),
+    slab: z
+      .object({
+        grader: z.enum(GRADERS),
+        certNumber: z.string().nullable(),
+        grade: z.string().nullable(),
+      })
+      .nullable(),
+    serial: z.string().nullable(),
+    priceCents: centsSchema.nullable().describe('null = "Ask me", or a teaser'),
+    currency: z.literal('USD'),
+    ships: z.boolean(),
+    visibility: z.enum(VISIBILITIES),
+    saleState: z.enum(SALE_STATES),
+    firstListedAt: z.date().nullable(),
+    removal: z
+      .object({
+        noticeId: z.uuid(),
+        reason: z.enum(REPORT_REASONS),
+        note: z.string(),
+        at: z.date(),
+      })
+      .nullable()
+      .describe('null = nobody has taken it down'),
+    flags: z.array(z.enum(ITEM_FLAGS).exclude(['duplicate_cert'])),
+    photos: z.array(
+      z.object({
+        id: z.uuid(),
+        kind: z.enum(PHOTO_KINDS),
+        large: z.string(),
+        thumbnail: z.string(),
+        certCheck: z.enum(CERT_CHECKS).nullable(),
+      }),
+    ),
+    sameCert: sameCertsSchema,
+    saleId: z.uuid().nullable().describe('Its last sale, to find it in the database'),
+    earlierReports: z.int().describe('How many people have reported it so far, open ones too'),
+  })
+  .meta({ id: 'AdminItem' });
+
+/** An item for an admin. One that was never public is as unknown as one that does not exist. */
+export async function loadAdminItem(
+  { db, storage, onUnavailable }: Omit<ViewDependencies, 'db'> & { db: Reader },
+  itemId: string,
+): Promise<z.input<typeof adminItemSchema>> {
+  const listed = await findListedItem(db, itemId);
+  if (listed === undefined) throw noSuchItem();
+  const loaded = await loadItem(db, itemId, false);
+  const [item] = await withPhotos(db, storage, [loaded], onUnavailable);
+  if (item === undefined) throw noSuchItem();
+  const [owner] = await db.select(adminPerson).from(users).where(eq(users.id, listed.personId));
+  if (owner === undefined) throw new Error('An item without an owner');
+  const [sale] = await db
+    .select({ id: sales.id })
+    .from(sales)
+    .where(eq(sales.itemId, itemId))
+    .orderBy(desc(sales.createdAt))
+    .limit(1);
+  const isAboutIt = and(eq(reports.subject, 'item'), eq(reports.subjectId, itemId));
+  return {
+    ...item,
+    title: (await describeItems(db, [itemId])).get(itemId)?.title ?? null,
+    owner,
+    priceCents: item.visibility === 'teaser' ? null : item.priceCents,
+    // Another item with this number can be a private one, and then nobody is told (D34).
+    flags: item.flags.filter((flag) => flag !== 'duplicate_cert'),
+    // Without the original, which shows what is around the slab, such as a home.
+    photos: item.photos.flatMap(({ id, kind, links, certCheck }) =>
+      links === null ? [] : { id, kind, large: links.large, thumbnail: links.thumbnail, certCheck },
+    ),
+    sameCert: await findSameCerts(db, item),
+    saleId: sale?.id ?? null,
+    earlierReports: await db.$count(reports, isAboutIt),
+  };
+}
+
+/** Published items with the number of this one, or with one that was read in its photos: a copied photo has it. */
+async function findSameCerts(
+  db: Reader,
+  { id, slab, photos }: ItemView & { photos: PhotoView[] },
+): Promise<z.input<typeof sameCertsSchema>> {
+  const seen = photos.flatMap(({ checks }) => checks?.numbers ?? []);
+  const slabs = [
+    { grader: slab?.grader, certNumber: slab?.certNumber ?? undefined },
+    ...seen.map(({ grader, number }) => {
+      const by = grader ?? slab?.grader;
+      return { grader: by, certNumber: by && cleanCertNumber(by, number) };
+    }),
+  ].flatMap(({ grader, certNumber }) =>
+    grader === undefined || certNumber === undefined ? [] : { grader, certNumber },
+  );
+  if (slabs.length === 0) return [];
+  const isOne = slabs.map(({ grader, certNumber }) =>
+    and(eq(items.grader, grader), eq(items.certNumber, certNumber)),
+  );
+  const found = await db
+    .select({ id: items.id, seller: adminPerson, firstListedAt: items.firstListedAt })
+    .from(items)
+    .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
+    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
+    .where(
+      and(
+        or(...isOne),
+        ne(items.id, id),
+        sql`app.is_listed(${items.visibility}, ${items.saleState})`,
+        eq(users.status, 'active'),
+      ),
+    )
+    .orderBy(asc(items.firstListedAt));
+  const known = await describeItems(
+    db,
+    found.map((one) => one.id),
+  );
+  return found.map((one) => ({ ...one, title: known.get(one.id)?.title ?? null }));
+}
+
+export const adminRatingSchema = z
+  .object({
+    id: z.uuid(),
+    from: z.enum(DEAL_SIDES).describe('Which side of the sale wrote it'),
+    about: adminPersonSchema,
+    stars: z.int(),
+    comment: z.string().nullable(),
+    visibleAt: z.date(),
+    removedAt: z.date().nullable(),
+  })
+  .meta({ id: 'AdminRating' });
+
+export async function loadAdminRating(
+  db: Reader,
+  ratingId: string,
+): Promise<z.input<typeof adminRatingSchema>> {
+  const [found] = await db
+    .select({ rating: ratings, about: adminPerson })
+    .from(ratings)
+    .innerJoin(users, eq(users.id, ratings.rateeId))
+    .where(eq(ratings.id, ratingId));
+  if (found === undefined) throw noSuchRating();
+  const { id, side: from, stars, comment, visibleAt, removedAt } = found.rating;
+  return { id, from, about: found.about, stars, comment, visibleAt, removedAt };
+}

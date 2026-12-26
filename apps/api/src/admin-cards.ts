@@ -1,0 +1,389 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import {
+  bids,
+  cardJoins,
+  cards,
+  closeBidsFor,
+  type Database,
+  items,
+  type JobSender,
+  lockItems,
+  type Transaction,
+  users,
+  wantItems,
+  withTransaction,
+  writeAudit,
+} from '@app/db';
+import { type CardIdentity, isSamePlayer } from '@app/domain';
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+
+import { conflict } from './aftercare.ts';
+import {
+  type CardInput,
+  cleanCard,
+  describeCard,
+  FROM_SELLER,
+  isSameText,
+  lockCatalog,
+} from './catalog.ts';
+import { closeMistakenOffers, describeItems } from './deals.ts';
+import { HttpError, type Problem } from './errors.ts';
+import { cardSchema, publicSellerSchema } from './fields.ts';
+import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
+import { refuse } from './products.ts';
+import { hasCardWords } from './public-cards.ts';
+
+type Reader = Pick<Database, 'select'>;
+type CardRow = typeof cards.$inferSelect;
+
+/** Of a card that an admin has checked, one by one. */
+const FROM_ADMIN = 'admin';
+
+const countsSchema = {
+  items: z.int().describe('Of all sellers, private ones too'),
+  published: z.int(),
+};
+export const listedCardSchema = z
+  .object({
+    card: cardSchema,
+    typedBy: publicSellerSchema.nullable().describe('null = it comes from a list'),
+    ...countsSchema,
+  })
+  .meta({ id: 'AdminListedCard' });
+export const adminCardSchema = z
+  .object({
+    card: cardSchema,
+    ...countsSchema,
+    similar: z
+      .array(cardSchema)
+      .describe('Of the same sport and year with the same number, or the same player without one'),
+    joined: z
+      .array(z.object({ id: z.uuid(), at: z.date() }))
+      .describe('Cards that were joined to this one. Their ids and names still find it'),
+  })
+  .meta({ id: 'AdminCard' });
+
+/** Only the catalog for everyone: nobody learns what a seller has typed in and never published (D14). */
+const isShared = isNull(cards.sellerId);
+const noSuchCard = () => new HttpError(404, 'not_found', 'There is no such card');
+const counts = {
+  items: sql<number>`(select count(*)::int from app.items i where i.card_id = cards.id)`,
+  published: sql<number>`(select count(*)::int from app.items i where i.card_id = cards.id
+    and app.is_listed(i.visibility, i.sale_state))`,
+};
+
+export const CARD_STATES = ['typed', 'all'] as const;
+
+/** Cards, the newest first. typed: what a seller typed in and nobody has checked. */
+export async function listAdminCards(
+  db: Reader,
+  {
+    state,
+    q,
+    after,
+    limit,
+  }: Page & { state: (typeof CARD_STATES)[number]; q?: string | undefined },
+) {
+  const found = await db
+    .select({
+      card: cards,
+      typedBy: { handle: users.handle, displayName: users.displayName },
+      ...counts,
+      microseconds: microsecondsOf(cards.createdAt),
+    })
+    .from(cards)
+    .leftJoin(users, and(eq(users.id, cards.createdBy), eq(cards.source, FROM_SELLER)))
+    .where(
+      and(
+        isShared,
+        state === 'typed' ? eq(cards.source, FROM_SELLER) : undefined,
+        q === undefined ? undefined : hasCardWords(q),
+        comesAfter(cards.createdAt, cards.id, after),
+      ),
+    )
+    .orderBy(desc(cards.createdAt), desc(cards.id))
+    .limit(limit + 1);
+  const { rows, next } = cutPage(found, limit, ({ card, microseconds }) => ({
+    id: card.id,
+    microseconds,
+  }));
+  return { cards: rows, next };
+}
+
+const SIMILAR = 50;
+
+export async function loadAdminCard(
+  db: Reader,
+  cardId: string,
+): Promise<z.input<typeof adminCardSchema>> {
+  const [found] = await db
+    .select({ card: cards, ...counts })
+    .from(cards)
+    .where(and(eq(cards.id, cardId), isShared));
+  if (found === undefined) throw noSuchCard();
+  const { sport, year, cardNumber, player } = found.card;
+  const similar = await db
+    .select()
+    .from(cards)
+    .where(
+      and(
+        isShared,
+        ne(cards.id, cardId),
+        eq(cards.sport, sport),
+        sql`left(${cards.year}, 4) = ${year.slice(0, 4)}`,
+        sql`lower(${cards.cardNumber}) = lower(${cardNumber})`,
+        cardNumber === '' ? sql`lower(${cards.player}) = lower(${player})` : undefined,
+      ),
+    )
+    .orderBy(asc(cards.brand), asc(cards.setName), asc(cards.id))
+    .limit(SIMILAR);
+  const joined = await db
+    .select({ id: cardJoins.id, at: cardJoins.createdAt })
+    .from(cardJoins)
+    .where(eq(cardJoins.intoCardId, cardId))
+    .orderBy(asc(cardJoins.createdAt));
+  return { ...found, similar, joined };
+}
+
+/** Someone has added an item with this card while we waited for the lock of the card. */
+class ItemAddedError extends Error {}
+const TRIES = 3;
+
+/**
+ * Changes a card with all its items held, because offers for them can close. Whoever has an item takes its card
+ * afterwards, so the items come first. In between a new one can slip in: then it starts again.
+ *
+ * @param cardIds the card itself, and others that are changed or only have to stay.
+ */
+async function withCard(
+  pool: Pool,
+  cardIds: readonly [string, ...string[]],
+  change: (tx: Transaction, held: { rows: CardRow[]; itemIds: string[] }) => Promise<void>,
+): Promise<void> {
+  for (let tries = 0; tries < TRIES; tries += 1) {
+    try {
+      return await withTransaction(pool, async (tx) => {
+        const isOfCard = eq(items.cardId, cardIds[0]);
+        const itemIds = (await lockItems(tx, isOfCard)).map(({ id }) => id);
+        await lockCatalog(tx);
+        const rows = await tx
+          .select()
+          .from(cards)
+          .where(and(inArray(cards.id, [...cardIds]), isShared))
+          .orderBy(asc(cards.identityKey))
+          .for('update');
+        if (rows.length < cardIds.length) throw noSuchCard();
+        if ((await tx.$count(items, and(isOfCard, notInArray(items.id, itemIds)))) > 0) {
+          throw new ItemAddedError();
+        }
+        await change(tx, { rows, itemIds });
+      });
+    } catch (error) {
+      if (!(error instanceof ItemAddedError)) throw error;
+    }
+  }
+  throw conflict('busy', 'People are adding this card at the moment. Try again');
+}
+
+const sameCard = (cardId: string) =>
+  conflict('same_card', 'Another card is the same as this one. Join them', [
+    { path: '/cardId', issue: cardId },
+  ]);
+
+/** Corrects a card, or says that it is right as it is. From then on it counts as checked. */
+export async function correctAdminCard(
+  pool: Pool,
+  jobs: JobSender,
+  adminId: string,
+  cardId: string,
+  input: CardInput,
+): Promise<void> {
+  const problems: Problem[] = [];
+  const card = cleanCard(input, '', problems);
+  refuse(problems);
+  await withCard(pool, [cardId], async (tx, { rows: [present], itemIds }) => {
+    if (present === undefined) throw noSuchCard();
+    // A list can have taken the number for another player. Then this one stands next to it (see importCards).
+    const asideKey = `${card.identityKey}|${cardId}`;
+    const isAside = present.identityKey === asideKey && isSamePlayer(present, card);
+    const identityKey = isAside ? asideKey : card.identityKey;
+    await freeKey(tx, cardId, identityKey);
+
+    const before = await describeItems(tx, itemIds);
+    const source = present.source === FROM_SELLER ? FROM_ADMIN : present.source;
+    const { makerCode = null, isAutograph = null, isRookie = null } = card;
+    const values = { ...card, identityKey, makerCode, isAutograph, isRookie, source };
+    if (isDeepStrictEqual(factsOf(values), factsOf(present))) return;
+    await tx.update(cards).set(values).where(eq(cards.id, cardId));
+    await writeAudit(tx, {
+      actorId: adminId,
+      action: 'card.corrected',
+      entity: 'card',
+      entityId: cardId,
+      before: factsOf(present),
+      after: factsOf(values),
+    });
+    if (
+      present.sport !== values.sport ||
+      !isSameText(describeCard(present), describeCard(values))
+    ) {
+      await closeBidsFor(tx, adminId, { cardId });
+    }
+    await closeMistakenOffers(tx, adminId, before);
+    await tellWantLists(tx, jobs, itemIds);
+  });
+}
+
+/** What a card is, for the history. */
+function factsOf(card: Pick<CardRow, Fact>) {
+  const { makerCode, isAutograph, isRookie, source, identityKey } = card;
+  return { ...identityOf(card), makerCode, isAutograph, isRookie, source, identityKey };
+}
+type Fact =
+  | keyof CardIdentity
+  | 'makerCode'
+  | 'isAutograph'
+  | 'isRookie'
+  | 'source'
+  | 'identityKey';
+
+/** The caller holds the catalog, so nobody else takes the key meanwhile. */
+async function freeKey(tx: Transaction, cardId: string, identityKey: string): Promise<void> {
+  const isKey = and(eq(cards.identityKey, identityKey), isShared, ne(cards.id, cardId));
+  const [other] = await tx.select({ id: cards.id }).from(cards).where(isKey);
+  if (other !== undefined) throw sameCard(other.id);
+  const isJoin = eq(cardJoins.identityKey, identityKey);
+  const [join] = await tx.select().from(cardJoins).where(isJoin);
+  if (join === undefined) return;
+  if (join.intoCardId !== cardId) throw sameCard(join.intoCardId);
+  // The card gets the name that was joined to it. The old link still needs its row, but not the name.
+  await tx
+    .update(cardJoins)
+    .set({ identityKey: `${identityKey}|${join.id}` })
+    .where(isJoin);
+}
+
+/** @returns whether the first card is gone already because it was joined to the other one. */
+async function isJoined(db: Reader, cardId: string, intoCardId: string): Promise<boolean> {
+  const isThis = and(eq(cardJoins.id, cardId), eq(cardJoins.intoCardId, intoCardId));
+  const found = await db.select({ id: cardJoins.id }).from(cardJoins).where(isThis);
+  return found.length > 0;
+}
+
+/**
+ * Joins a card to another one that is the same. All that points to it goes over, and whoever has its old link or types
+ * its old name gets the other card.
+ */
+export async function joinCards(
+  pool: Pool,
+  db: Reader,
+  jobs: JobSender,
+  adminId: string,
+  cardId: string,
+  intoCardId: string,
+): Promise<void> {
+  if (cardId === intoCardId) throw conflict('same_card', 'This is the same card already');
+  if (await isJoined(db, cardId, intoCardId)) return;
+  await withCard(pool, [cardId, intoCardId], async (tx, { rows, itemIds }) => {
+    const old = rows.find(({ id }) => id === cardId);
+    const into = rows.find(({ id }) => id === intoCardId);
+    if (old === undefined || into === undefined) throw noSuchCard();
+    const before = await describeItems(tx, itemIds);
+    await tx
+      .update(items)
+      .set({ cardId: intoCardId, version: sql`${items.version} + 1` })
+      .where(eq(items.cardId, cardId));
+    await moveBids(tx, adminId, cardId, intoCardId);
+    await moveWants(tx, old, into);
+    await closeMistakenOffers(tx, adminId, before);
+
+    if (into.source === FROM_SELLER) {
+      // Or it would be forgotten as soon as no item uses it.
+      await tx.update(cards).set({ source: FROM_ADMIN }).where(eq(cards.id, intoCardId));
+    }
+    await tx.update(cardJoins).set({ intoCardId }).where(eq(cardJoins.intoCardId, cardId));
+    await tx.delete(cards).where(eq(cards.id, cardId));
+    const { identityKey } = old;
+    await tx.insert(cardJoins).values({ id: cardId, intoCardId, identityKey, madeBy: adminId });
+    const { searchWords, extraWords, createdBy } = old;
+    await writeAudit(tx, {
+      actorId: adminId,
+      action: 'card.joined',
+      entity: 'card',
+      entityId: cardId,
+      // All that a person needs to undo it (docs/RUNBOOK.md).
+      before: { ...factsOf(old), searchWords, extraWords, createdBy, itemIds },
+      after: { intoCardId },
+    });
+    await tellWantLists(tx, jobs, itemIds);
+  });
+}
+
+/** Nobody is bound to a card with another name, so the open ones end. The others keep their history. */
+async function moveBids(
+  tx: Transaction,
+  adminId: string,
+  cardId: string,
+  intoCardId: string,
+): Promise<void> {
+  const isOfOld = eq(bids.cardId, cardId);
+  await tx.select({ id: bids.id }).from(bids).where(isOfOld).orderBy(asc(bids.id)).for('update');
+  await closeBidsFor(tx, adminId, { cardId });
+  await tx.update(bids).set({ cardId: intoCardId }).where(isOfOld);
+}
+
+/**
+ * Whoever looks for the old card looks for the other one now. Where someone has both, the one for the other card stays.
+ * A want with another player under the same number is about something else. In no log and no audit entry (D33).
+ */
+async function moveWants(tx: Transaction, old: CardRow, into: CardRow): Promise<void> {
+  const { productKey, id } = wantItems;
+  const wants = await tx
+    .select()
+    .from(wantItems)
+    .where(inArray(productKey, [old.identityKey, into.identityKey]))
+    .orderBy(asc(id))
+    .for('update');
+  const slotOf = (want: (typeof wants)[number]) =>
+    [want.userId, want.copy, want.grader, want.grade].join('|');
+  const taken = new Set(wants.filter((want) => want.productKey === into.identityKey).map(slotOf));
+  const moving = wants.filter(
+    (want) => want.productKey === old.identityKey && isSamePlayer(want.card, old),
+  );
+  const [doubles, others] = [
+    moving.filter((want) => taken.has(slotOf(want))),
+    moving.filter((want) => !taken.has(slotOf(want))),
+  ];
+  const isOne = (some: typeof wants) =>
+    inArray(
+      id,
+      some.map((want) => want.id),
+    );
+  await tx.delete(wantItems).where(isOne(doubles));
+  await tx
+    .update(wantItems)
+    .set({ productKey: into.identityKey, card: identityOf(into) })
+    .where(isOne(others));
+}
+
+function identityOf(card: CardIdentity): CardIdentity {
+  const { sport, brand, year, setName, insertName, cardNumber, variation, parallel, player } = card;
+  return { sport, brand, year, setName, insertName, cardNumber, variation, parallel, player };
+}
+
+/** The items are what somebody else looks for by now. */
+async function tellWantLists(
+  tx: Transaction,
+  jobs: JobSender,
+  itemIds: readonly string[],
+): Promise<void> {
+  const listed = await tx
+    .select({ id: items.id })
+    .from(items)
+    .where(and(inArray(items.id, [...itemIds]), ne(items.visibility, 'private')));
+  if (listed.length === 0) return;
+  await jobs.send(tx, 'listings.changed', { itemIds: listed.map(({ id }) => id) });
+}

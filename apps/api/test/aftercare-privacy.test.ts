@@ -42,6 +42,7 @@ beforeAll(async () => {
     reportError,
     isDatabaseReady: () => Promise.resolve(true),
     serveDocs: false,
+    adminsNeedSecondFactor: false,
     pool,
     auth: createSupabaseAuth({ url: api.auth.url, publishableKey: 'test' }),
     payments: api.payments.provider,

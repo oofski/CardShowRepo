@@ -39,7 +39,7 @@ import { DAY, startTestApi, type TestApi } from './test-api.ts';
 
 let api: TestApi;
 beforeAll(async () => {
-  api = await startTestApi(inject('databaseServerUrl'));
+  api = await startTestApi(inject('databaseServerUrl'), { adminsNeedSecondFactor: true });
 });
 afterAll(() => api.close());
 
@@ -418,7 +418,7 @@ const ROUTES: Record<string, Route> = {
   },
   'PATCH /v1/admin/users/{handle}': {
     params: async (scene) => ({ handle: scene.bystander.handle }),
-    body: { status: 'suspended' },
+    body: { status: 'suspended', reason: 'scam', note: 'You have sold fakes' },
     expected: admins(200),
   },
 };
@@ -462,7 +462,11 @@ it('has a row for every route of the API', () => {
 it('refuses to start with a route that does not say who may use it', () => {
   const app = fastify();
   const auth = createSupabaseAuth({ url: api.auth.url, publishableKey: '' });
-  requireAccess(app, { auth, loadAccount: async () => undefined });
+  requireAccess(app, {
+    auth,
+    loadAccount: async () => undefined,
+    adminsNeedSecondFactor: false,
+  });
   expect(() => app.get('/open', async () => 'hello')).toThrow('GET /open does not say who');
 });
 

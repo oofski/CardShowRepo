@@ -10,6 +10,8 @@ export interface AccessToken {
   /** As they were when the token was made. Being here does not mean that they are confirmed. */
   email: string | null;
   phone: string | null;
+  /** They have proved it with something else than their password too, such as a code from an app. */
+  hasSecondFactor: boolean;
 }
 
 /** Only what the person has proved to own: a value and its date are both set or both null. */
@@ -49,6 +51,8 @@ const claimsSchema = z.object({
   is_anonymous: z.literal(false),
   /** Set on a token for another company's app, through Supabase's OAuth server. */
   client_id: z.never().optional(),
+  /** aal1 = a password or a code by mail. aal2 = also a second factor. */
+  aal: z.unknown().optional(),
 });
 
 const userSchema = z.object({
@@ -126,8 +130,13 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
       }
       const claims = claimsSchema.safeParse(payload);
       if (!claims.success) throw new InvalidTokenError(claims.error);
-      const { sub, email, phone } = claims.data;
-      return { userId: sub, email: email || null, phone: withPlus(phone) };
+      const { sub, email, phone, aal } = claims.data;
+      return {
+        userId: sub,
+        email: email || null,
+        phone: withPlus(phone),
+        hasSecondFactor: aal === 'aal2',
+      };
     },
 
     async fetchConfirmedContacts(token) {

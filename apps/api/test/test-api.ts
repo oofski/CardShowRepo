@@ -132,13 +132,19 @@ export const AT_BOOTH = {
 } as const;
 
 /** The whole API on a database of its own. Only Supabase and Stripe are stand-ins. */
-export async function startTestApi(databaseServerUrl: string): Promise<TestApi> {
+export async function startTestApi(
+  databaseServerUrl: string,
+  {
+    adminsNeedSecondFactor = false,
+    connections = 5,
+  }: { adminsNeedSecondFactor?: boolean; connections?: number } = {},
+): Promise<TestApi> {
   const [auth, storage] = [await startFakeAuth(), await startFakeStorage()];
   const database = await createTestDatabase(databaseServerUrl);
-  const pool = createPool(database.config, {
-    applicationName: 'test',
-    onConnectionError: () => {},
-  });
+  const pool = createPool(
+    { ...database.config, poolMax: connections },
+    { applicationName: 'test', onConnectionError: () => {} },
+  );
   const db = createDatabase(pool);
   const reportError = vi.fn<ReportError>();
   const payments = createFakePayments();
@@ -159,6 +165,7 @@ export async function startTestApi(databaseServerUrl: string): Promise<TestApi> 
     payments: payments.provider,
     storage: photoStorage,
     jobs,
+    adminsNeedSecondFactor,
   });
   await app.ready();
 

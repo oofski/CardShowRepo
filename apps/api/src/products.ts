@@ -96,14 +96,16 @@ type ProductIds = Pick<ItemRow, 'cardId' | 'sealedProductId'>;
  */
 export async function resolveProduct(
   tx: Transaction,
-  { cardId, card, sealedProductId, sealedProduct }: CleanProduct,
+  { card, sealedProductId, sealedProduct, ...ids }: CleanProduct,
   author: Author,
   present?: ProductIds,
 ): Promise<ProductIds> {
   const { sellerId } = author;
+  let { cardId } = ids;
   if (cardId !== undefined && cardId !== present?.cardId) {
     const found = await findCard(tx, sellerId, cardId);
     if (found === undefined) refuse([{ path: '/cardId', issue: 'not_found' }]);
+    cardId = found?.id; // another one, when an admin has joined the two
   }
   if (sealedProductId !== undefined && sealedProductId !== present?.sealedProductId) {
     const found = await findBox(tx, sellerId, sealedProductId);

@@ -14,7 +14,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import { FROM_SELLER } from './catalog.ts';
+import { FROM_SELLER, isCard } from './catalog.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -82,14 +82,21 @@ function readCardSearch(typed: string) {
   };
 }
 
+const has = (query: string) =>
+  sql`app.card_words(${cards.searchWords}, ${cards.isAutograph}, ${cards.isRookie}) @@ ${query}::tsquery`;
+
+/** The cards that have all these words, for a list in another order. */
+export function hasCardWords(typed: string): SQL | undefined {
+  const { words } = readCardSearch(typed);
+  return words === undefined ? undefined : has(words);
+}
+
 export async function listCards(db: Reader, filter: CardFilter) {
   const same = (
     column: typeof cards.brand | typeof cards.setName | typeof cards.cardNumber,
     text: string | undefined,
   ) => (text === undefined ? undefined : sql`lower(${column}) = lower(${text})`);
   const search = filter.q === undefined ? undefined : readCardSearch(filter.q);
-  const has = (query: string) =>
-    sql`app.card_words(${cards.searchWords}, ${cards.isAutograph}, ${cards.isRookie}) @@ ${query}::tsquery`;
   // In the column and not with has(), which makes all words of the card again for each name.
   const hasName = (meanings: string[]) =>
     or(...meanings.map((words) => arrayContains(cards.searchWords, words.split(' '))));
@@ -134,11 +141,12 @@ export async function listCards(db: Reader, filter: CardFilter) {
     .limit(filter.limit);
 }
 
+/** Also with the id of a card that was joined to this one. Use the id of the answer from there on. */
 export async function findPublicCard(db: Reader, cardId: string) {
   const [card] = await db
     .select()
     .from(cards)
-    .where(and(eq(cards.id, cardId), isPublic(db)));
+    .where(and(isCard(cardId), isPublic(db)));
   return card;
 }
 

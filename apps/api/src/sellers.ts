@@ -111,7 +111,7 @@ export async function loadPayouts(db: Reader, sellerId: string) {
  * What was copied from the provider last. Our support takes a closed account away (docs/RUNBOOK.md). Then that
  * was about the old one, and the seller begins again.
  */
-function payoutsOf(seller: typeof sellerAccounts.$inferSelect) {
+export function payoutsOf(seller: typeof sellerAccounts.$inferSelect) {
   const { providerAccountId, payoutsEnabled: enabled, payoutsNeed: need } = seller;
   return providerAccountId === null ? { enabled: false, need: null } : { enabled, need };
 }

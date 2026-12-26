@@ -84,7 +84,10 @@ export const ROLES = {
       .where(eq(shows.id, scene.showId));
     return person;
   },
-  admin: ({ api }: Scene): Promise<Caller> => api.addPerson({}, { isAdmin: true }),
+  admin: ({ api }: Scene): Promise<Caller> =>
+    api.addPerson({ hasSecondFactor: true }, { isAdmin: true }),
+  /** Signed in with a password alone, where admins need more than that. */
+  adminWithoutFactor: ({ api }: Scene): Promise<Caller> => api.addPerson({}, { isAdmin: true }),
   suspendedUser: ({ api }: Scene): Promise<Caller> => api.addPerson({}, SUSPENDED),
   suspendedOwner: async ({ api }: Scene): Promise<Caller> => {
     const person = await api.addPerson({}, SUSPENDED);
@@ -92,7 +95,7 @@ export const ROLES = {
     return person;
   },
   suspendedAdmin: ({ api }: Scene): Promise<Caller> =>
-    api.addPerson({}, { ...SUSPENDED, isAdmin: true }),
+    api.addPerson({ hasSecondFactor: true }, { ...SUSPENDED, isAdmin: true }),
 };
 export type Role = keyof typeof ROLES;
 
@@ -137,7 +140,19 @@ export const thisOwner = (status: number): Expected => ({
   otherOwner: '404 not_found',
   ownerAndStaff: '404 not_found',
 });
-export const admins = (status: number): Expected => ({ ...nobody, admin: status });
+export const admins = (status: number): Expected => ({
+  ...nobody,
+  admin: status,
+  adminWithoutFactor: '403 second_factor_required',
+});
+/** For what a suspended person can still do: read what we have decided, and answer. */
+export const evenSuspended = (status: number | string): Expected => ({
+  ...accounts(status),
+  suspendedUser: status,
+  suspendedOwner: status,
+  suspendedOrganizer: status,
+  suspendedAdmin: status,
+});
 /** For the inventory of a seller that the caller belongs to. */
 export const members = (status: number): Expected => ({
   ...owners(status),

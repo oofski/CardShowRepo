@@ -28,7 +28,10 @@ const starsSchema = z.object({ stars: z.int(), comment: z.string().nullable() })
 /** What the two sides of a sale see of its ratings. */
 export const saleRatingsSchema = z.object({
   yours: starsSchema.nullable(),
-  theirs: starsSchema.nullable().describe('null until both have rated, or the time is over'),
+  theirs: starsSchema
+    .extend({ id: z.uuid().describe('To report it') })
+    .nullable()
+    .describe('null until both have rated, or the time is over'),
   hasOtherRated: z.boolean(),
   until: z.date().nullable().describe('null = this sale cannot be rated yet, or never'),
 });
@@ -110,13 +113,14 @@ export function viewRatings(deal: Deal, you: DealSide): z.input<typeof saleRatin
   const isShown = other !== undefined && other.removedAt === null && other.visibleAt <= deal.now;
   return {
     yours: mine === undefined ? null : { stars: mine.stars, comment: mine.comment },
-    theirs: isShown ? { stars: other.stars, comment: other.comment } : null,
+    theirs: isShown ? { id: other.id, stars: other.stars, comment: other.comment } : null,
     hasOtherRated: other !== undefined,
     until: ratableUntil(deal),
   };
 }
 
-const isVisible = and(isNull(ratings.removedAt), lte(ratings.visibleAt, sql`now()`));
+/** Both have rated, or the time is over, and no admin has taken it down. */
+export const isVisible = and(isNull(ratings.removedAt), lte(ratings.visibleAt, sql`now()`));
 
 /**
  * How others have rated these people, without those that nobody has rated.
@@ -185,7 +189,7 @@ export async function listRatings(
   return {
     average: summary?.average ?? null,
     count: summary?.count ?? 0,
-    ratings: page.map(({ stars, comment, month }) => ({ stars, comment, month })),
+    ratings: page,
     next: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
   };
 }

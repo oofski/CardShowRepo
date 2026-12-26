@@ -1,9 +1,10 @@
-import { withTransaction } from '@app/db';
+import { createDatabase, withTransaction } from '@app/db';
 import { GRANTED_PLANS, PLANS } from '@app/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
+import { adminSellerSchema, listSellers, SELLER_LISTS } from '../admin-sellers.ts';
 import { errorBodySchema } from '../errors.ts';
 import { handleSchema } from '../fields.ts';
 import { grantPlan } from '../sellers.ts';
@@ -15,9 +16,35 @@ export const adminSellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async
   app,
   { pool, jobs },
 ) => {
+  const db = createDatabase(pool);
+
   app.addHook('onRequest', async (_req, reply) => {
     reply.header('cache-control', 'no-store');
   });
+
+  app.get(
+    '/admin/sellers',
+    {
+      config: { access: { who: 'admin' } },
+      schema: {
+        summary: 'Review sellers',
+        description:
+          'needs_us: Stripe has closed their account, and only a person can help. trusted: those with the decision ' +
+          'of an admin. Stripe checks the identity of a seller, so we never see a document. The newest first. For ' +
+          'the next page, send "next" as "after".',
+        tags: ['Admin'],
+        querystring: z.strictObject({
+          show: z.enum(SELLER_LISTS),
+          after: z.string().max(100).optional(),
+          limit: z.coerce.number().int().min(1).max(100).default(30),
+        }),
+        response: {
+          200: z.object({ sellers: z.array(adminSellerSchema), next: z.string().nullable() }),
+        },
+      },
+    },
+    (req) => listSellers(db, req.query),
+  );
 
   app.patch(
     '/admin/sellers/:handle',

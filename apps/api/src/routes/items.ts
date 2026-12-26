@@ -1,6 +1,6 @@
 import { businessConfig } from '@app/config';
 import { createDatabase, withTransaction } from '@app/db';
-import { GRADERS, SALE_STATES, VISIBILITIES } from '@app/domain';
+import { GRADERS, REPORT_REASONS, SALE_STATES, VISIBILITIES } from '@app/domain';
 import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -72,6 +72,20 @@ const itemSchema = z
       .describe(
         'Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: ' +
           'the grader knows it with another grade. photo_differs: a photo shows another certificate',
+      ),
+    removal: z
+      .object({
+        noticeId: z.uuid(),
+        reason: z.enum(REPORT_REASONS),
+        note: z.string().describe('From us, as plain text'),
+        at: z.date(),
+        canAnswer: z
+          .boolean()
+          .describe('Only the owner can, and once: POST /me/notices/{noticeId}/answer'),
+      })
+      .nullable()
+      .describe(
+        'We have taken it down. It stays private and cannot be deleted, but it can be corrected',
       ),
     version: z.int(),
     createdAt: z.date(),
@@ -202,7 +216,11 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Change, publish or take down an item',
         description:
           'Send the version that you have seen. Fields that you leave out stay as they are. The slab ' +
-          'is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost.',
+          'is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 ' +
+          'is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the ' +
+          'catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its ' +
+          'visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, or ' +
+          'another item of this seller with the same certificate. Show "removal".',
         tags,
         params,
         body: z.strictObject({
@@ -232,7 +250,8 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Delete an item',
         description:
           'Not possible once it is reserved or sold (not_available), nor once someone has made an offer for ' +
-          'it, also when that offer is closed (has_offers). Take it down instead.',
+          'it, also when that offer is closed (has_offers). Take it down instead. An item that we have taken down ' +
+          'stays too (removed).',
         tags,
         params,
         response: { 204: z.null(), 404: errorBodySchema, 409: errorBodySchema },
@@ -255,7 +274,8 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Publish or take down many items',
         description:
           'Each item is decided on its own, in the order that you send. When the plan is full, the ' +
-          'rest is refused with plan_limit.',
+          'rest is refused with plan_limit. removed: we have taken it down, or another item of this seller with ' +
+          'the same certificate.',
         tags,
         body: z.strictObject({
           sellerId,
