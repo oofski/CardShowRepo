@@ -65,6 +65,20 @@ const countJobs = async (saleId: string) => {
   const isJob = `name = 'payments.step' and data ->> 'saleId' = $1`;
   return (await test.database.query(`select from pgboss.job where ${isJob}`, [saleId])).length;
 };
+const addCase = (saleId: string, status: 'open' | 'lost', isRefundable = false) =>
+  test.db.insert(chargebacks).values({
+    saleId,
+    providerRef: `du_${saleId}`,
+    status,
+    isRefundable,
+    amountCents: PRICE,
+    reason: 'fraudulent',
+  });
+/** The bank has decided for the buyer. */
+async function loseCase(saleId: string) {
+  await addCase(saleId, 'lost');
+  await test.move(saleId, 'money_went_back');
+}
 const setPayouts = (payoutsEnabled: boolean) =>
   test.db
     .update(sellerAccounts)
@@ -337,6 +351,23 @@ describe('money for a buyer who does not get the card', () => {
     expect(test.reportError).not.toHaveBeenCalled();
   });
 
+  it('is sent again when it did not arrive and we never heard of the first', async () => {
+    const saleId = await addPaid();
+    await test.move(saleId, 'cancelled_by_seller');
+    test.payments.disturbNext('refund', 'answer_lost');
+    await expect(step(saleId)).rejects.toThrow(ProviderUnavailableError);
+    const first = await test.payments.provider.findRefund(paymentOf(saleId).ref);
+    test.payments.finishRefund(first?.ref ?? '', 'failed');
+    // The provider repeats its first answer for the same key: "done".
+    await step(saleId);
+    expect(await test.stateOf(saleId)).toBe('refunded/refund_pending, item available');
+    expect(await rowOf(saleId, 'refund')).toEqual(['waiting', 2, 'refund_failed']);
+    await step(saleId);
+    expect(await test.stateOf(saleId)).toBe('refunded/refunded, item available');
+    expect(await moneyOf(saleId)).toEqual({ paid: 0, seller: 0 });
+    expect(test.reportError).not.toHaveBeenCalled();
+  });
+
   it('needs a person when it comes back days later, and is not sent again', async () => {
     const saleId = await addPaid();
     await test.move(saleId, 'cancelled_by_seller');
@@ -352,6 +383,19 @@ describe('money for a buyer who does not get the card', () => {
     test.payments.refundByHand(paymentOf(saleId).ref);
     await step(saleId);
     expect(await test.stateOf(saleId)).toBe('refunded/refunded, item available');
+  });
+
+  it('is not needed any more when it comes back after the bank has paid the buyer too', async () => {
+    const saleId = await addPaid();
+    await test.move(saleId, 'cancelled_by_seller');
+    await step(saleId);
+    const row = await test.rowOf(saleId, 'refund');
+    await addCase(saleId, 'lost');
+    test.payments.finishRefund(row?.providerRef ?? '', 'failed');
+    await step(saleId);
+    expect(await test.stateOf(saleId)).toBe('refunded/refunded, item available');
+    expect(await rowOf(saleId, 'refund')).toEqual(['done', 1, null]);
+    expect(test.reportError).not.toHaveBeenCalled();
   });
 
   it('is only what is left after someone has given back a part', async () => {
@@ -376,6 +420,116 @@ describe('money that someone gave back by hand', () => {
       expect(await test.stateOf(saleId)).toBe('refunded/refunded, item available');
       expect((await test.read(saleId)).endedBecause).toBe('money_went_back');
     }
+  });
+
+  it('leaves nothing with the seller, whether they were paid already or not', async () => {
+    for (const isPaidOut of [false, true]) {
+      const saleId = await addPaid();
+      await test.move(saleId, ...TO_PAYOUT);
+      if (isPaidOut) await step(saleId);
+      const paymentState = isPaidOut ? 'paid_out' : 'payout_pending';
+      expect(await test.stateOf(saleId)).toBe(`completed/${paymentState}, item completed`);
+      test.payments.refundByHand(paymentOf(saleId).ref);
+      await step(saleId);
+      await step(saleId);
+      expect(await test.stateOf(saleId)).toBe('refunded/refunded, item refunded');
+      expect((await rowOf(saleId, 'transfer'))?.[0]).toBe(isPaidOut ? 'done' : 'cancelled');
+      expect((await rowOf(saleId, 'reversal'))?.[0]).toBe(isPaidOut ? 'done' : undefined);
+      expect(await moneyOf(saleId)).toEqual({ paid: 0, seller: 0 });
+    }
+  });
+
+  it.each([
+    ['after it was done', false, [PRICE]],
+    ['before it was done', true, [PRICE]],
+    ['in both of its parts', false, [500, PRICE - 500]],
+  ])('is sent again by us when it comes back %s', async (_when, isPending, parts) => {
+    const saleId = await addPaid();
+    test.payments.areRefundsPending = isPending;
+    const { ref } = paymentOf(saleId);
+    const refunds = parts.map((amountCents) => test.payments.refundByHand(ref, amountCents));
+    await step(saleId);
+    await step(saleId);
+    expect(await test.stateOf(saleId)).toBe('refunded/refunded, item available');
+    expect(await rowOf(saleId, 'refund')).toBeUndefined();
+
+    for (const refund of refunds) test.payments.finishRefund(refund, 'failed');
+    test.payments.areRefundsPending = false;
+    await step(saleId);
+    expect(await test.stateOf(saleId)).toBe('refunded/refund_pending, item available');
+    await Promise.all([step(saleId), step(saleId), step(saleId)]);
+    await step(saleId);
+    expect(await test.stateOf(saleId)).toBe('refunded/refunded, item available');
+    expect(await rowOf(saleId, 'refund')).toEqual(['done', 1, null]);
+    expect(await moneyOf(saleId)).toEqual({ paid: 0, seller: 0 });
+    expect(test.reportError).not.toHaveBeenCalled();
+  });
+
+  it('is sent again once, also when a slow job hears of it after ours has arrived', async () => {
+    const saleId = await addPaid();
+    const byHand = test.payments.refundByHand(paymentOf(saleId).ref);
+    await step(saleId);
+    test.payments.finishRefund(byHand, 'failed');
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const findRefund = vi.spyOn(test.payments.provider, 'findRefund');
+    test.payments.disturbNext('findRefund', promise);
+    const slow = step(saleId);
+    await expect.poll(() => findRefund.mock.calls.length).toBe(1);
+    await step(saleId);
+    await step(saleId);
+    resolve();
+    await slow;
+    expect(await test.stateOf(saleId)).toBe('refunded/refunded, item available');
+    expect(await rowOf(saleId, 'refund')).toEqual(['done', 1, null]);
+    expect(test.reportError).not.toHaveBeenCalled();
+  });
+
+  it('needs a person when ours comes back too, and the seller still does not keep their share', async () => {
+    const addPayout = async () => {
+      const saleId = await addPaid();
+      await test.move(saleId, ...TO_PAYOUT);
+      return saleId;
+    };
+    const [paidOut, onItsWay] = [await addPayout(), await addPayout()];
+    await step(paidOut);
+    test.payments.disturbNext('transfer', 'answer_lost');
+    await expect(step(onItsWay)).rejects.toThrow(ProviderUnavailableError);
+
+    for (const saleId of [paidOut, onItsWay]) {
+      test.payments.emptyBalance(test.seller.accountRef);
+      const byHand = test.payments.refundByHand(paymentOf(saleId).ref);
+      await readPaymentOf(test.deps, saleId); // it only sees the refund
+      test.payments.finishRefund(byHand, 'failed');
+      await step(saleId);
+      await step(saleId);
+      const ours = await test.rowOf(saleId, 'refund');
+      test.payments.finishRefund(ours?.providerRef ?? '', 'failed');
+      await step(saleId);
+      expect((await rowOf(saleId, 'reversal'))?.[0]).toBe('waiting');
+      test.payments.refillBalance(test.seller.accountRef);
+      await test.setRow(saleId, 'reversal', { updatedAt: ago(DAY) });
+      await step(saleId);
+      expect(await test.stateOf(saleId)).toBe('refunded/refund_pending, item refunded');
+      expect(await rowOf(saleId, 'refund')).toEqual(['failed', 1, 'refund_failed']);
+      expect((await rowOf(saleId, 'reversal'))?.[0]).toBe('done');
+      expect(await moneyOf(saleId)).toEqual({ paid: PRICE, seller: 0 });
+    }
+    expect(reported()).toEqual(['refund_failed', 'refund_failed']);
+  });
+
+  it('is not sent again by us when the bank has paid the buyer meanwhile', async () => {
+    const saleId = await addPaid();
+    test.payments.areRefundsPending = true;
+    const { ref } = paymentOf(saleId);
+    test.payments.refundByHand(ref);
+    await step(saleId);
+    // The provider ends a refund that is on its way when the bank takes the money.
+    const bankCase = test.payments.openChargeback(ref);
+    test.payments.changeChargeback(bankCase, { status: 'lost' });
+    await addCase(saleId, 'lost');
+    await step(saleId);
+    expect(await test.stateOf(saleId)).toBe('refunded/refunded, item available');
+    expect(await rowOf(saleId, 'refund')).toBeUndefined();
   });
 
   it('stops the payout when it is a part, and a person hears of it once', async () => {
@@ -436,22 +590,13 @@ describe('the share of the seller', () => {
 });
 
 describe('an open case at the bank', () => {
-  const openCase = (saleId: string, isRefundable: boolean) =>
-    test.db.insert(chargebacks).values({
-      saleId,
-      providerRef: `du_${saleId}`,
-      status: 'open',
-      isRefundable,
-      amountCents: PRICE,
-      reason: 'fraudulent',
-    });
   const closeCase = (saleId: string) =>
     test.db.update(chargebacks).set({ status: 'won' }).where(eq(chargebacks.saleId, saleId));
 
   it('stops the payout, also when it is only a question', async () => {
     for (const isRefundable of [true, false]) {
       const saleId = await addPaid();
-      await openCase(saleId, isRefundable);
+      await addCase(saleId, 'open', isRefundable);
       await test.move(saleId, ...TO_PAYOUT);
       await step(saleId);
       expect(await rowOf(saleId, 'transfer')).toEqual(['waiting', 1, null]);
@@ -463,8 +608,8 @@ describe('an open case at the bank', () => {
 
   it('stops a refund only when the bank has the money already', async () => {
     const [question, taken] = [await addPaid(), await addPaid()];
-    await openCase(question, true);
-    await openCase(taken, false);
+    await addCase(question, 'open', true);
+    await addCase(taken, 'open');
     for (const saleId of [question, taken]) {
       await test.move(saleId, 'not_shipped');
       await step(saleId);
@@ -485,7 +630,7 @@ describe('when the bank takes the money while something is on its way', () => {
     await test.move(saleId, ...TO_PAYOUT);
     test.payments.disturbNext('transfer', trouble);
     await expect(step(saleId)).rejects.toThrow(ProviderUnavailableError);
-    await test.move(saleId, 'money_went_back');
+    await loseCase(saleId);
     return saleId;
   }
 
@@ -518,14 +663,15 @@ describe('when the bank takes the money while something is on its way', () => {
     test.payments.disturbNext('transfer', 'not_sent');
     await expect(step(saleId)).rejects.toThrow(ProviderUnavailableError);
     const before = await readSale(test.deps, saleId);
-    await test.move(saleId, 'money_went_back');
+    await loseCase(saleId);
     await payOut(test.deps, before, paymentOf(saleId));
     expect((await moneyOf(saleId)).seller).toBe(0);
   });
 
   it('a payout that was refused at that moment is not tried again', async () => {
     const saleId = await addPaid();
-    await test.move(saleId, ...TO_PAYOUT, 'money_went_back');
+    await test.move(saleId, ...TO_PAYOUT);
+    await loseCase(saleId);
     await test.setRow(saleId, 'transfer', { status: 'waiting', attempt: 2 });
     await step(saleId);
     expect(await rowOf(saleId, 'transfer')).toEqual(['cancelled', 2, null]);
@@ -536,7 +682,7 @@ describe('when the bank takes the money while something is on its way', () => {
     await test.move(saleId, 'not_shipped');
     test.payments.disturbNext('refund', 'answer_lost');
     await expect(step(saleId)).rejects.toThrow(ProviderUnavailableError);
-    await test.move(saleId, 'money_went_back');
+    await loseCase(saleId);
     await step(saleId);
     await step(saleId);
     expect(await rowOf(saleId, 'refund')).toEqual(['done', 1, 'refunded_twice']);
@@ -548,7 +694,7 @@ describe('when the bank takes the money while something is on its way', () => {
     await test.move(saleId, 'not_shipped');
     test.payments.areRefundsPending = true;
     await step(saleId);
-    await test.move(saleId, 'money_went_back');
+    await loseCase(saleId);
     await test.setRow(saleId, 'refund', { updatedAt: ago(DAY) });
     await step(saleId);
     expect(await rowOf(saleId, 'refund')).toEqual(['sending', 1, null]);
@@ -559,7 +705,7 @@ describe('when the bank takes the money while something is on its way', () => {
     await test.move(saleId, 'not_shipped');
     test.payments.disturbNext('refund', 'not_sent');
     await expect(step(saleId)).rejects.toThrow(ProviderUnavailableError);
-    await test.move(saleId, 'money_went_back');
+    await loseCase(saleId);
     await step(saleId);
     expect(await rowOf(saleId, 'refund')).toEqual(['sending', 1, null]);
     await test.setRow(saleId, 'refund', { updatedAt: ago(11 * 60_000) });
@@ -574,7 +720,7 @@ describe('taking money back from a seller', () => {
     await test.move(saleId, ...TO_PAYOUT);
     await step(saleId);
     test.payments.emptyBalance(test.seller.accountRef);
-    await test.move(saleId, 'money_went_back');
+    await loseCase(saleId);
     await step(saleId);
     return saleId;
   }
@@ -630,7 +776,7 @@ it('changes no row when it looks again at something that waits or is over', asyn
   await test.move(refunded, 'not_shipped');
   const all = [failed, cancelled, paid, paidOut, refunded, takenBack];
   for (const saleId of all) await step(saleId);
-  await test.move(takenBack, 'money_went_back');
+  await loseCase(takenBack);
   await step(takenBack);
 
   const everything = async () => {
@@ -671,7 +817,7 @@ it('holds no connection to the database while it asks the provider', async () =>
   await stepSale(deps, refunded);
   await test.move(paidOut, ...TO_PAYOUT);
   await stepSale(deps, paidOut);
-  await test.move(paidOut, 'money_went_back');
+  await loseCase(paidOut);
   await stepSale(deps, paidOut);
   await test.move(refunded, 'not_shipped');
   await stepSale(deps, refunded);

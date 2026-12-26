@@ -14,7 +14,7 @@ import {
 import type { SaleChange } from '@app/domain';
 import { type Chargeback, ProviderUnavailableError } from '@app/providers';
 import type { FakeCard } from '@app/providers/testing';
-import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
 import type { OfferView } from '../src/deal-views.ts';
@@ -204,6 +204,8 @@ async function simulate(eventsArrive: boolean) {
 
   /** The case at the bank of each sale that has one. null = the bank has decided, for good. */
   const cases = new Map<string, string | null>();
+  /** What someone has given back by hand, and did not come back yet. */
+  const byHand = new Map<string, string>();
   /** Something happens to a sale. Several at once see the same state, and only one of them can be right. */
   async function happen(saleId: string, itemId: string, seller: Seller, buyer: Buyer) {
     const [sale] = await db.select().from(sales).where(eq(sales.id, saleId));
@@ -274,7 +276,7 @@ async function simulate(eventsArrive: boolean) {
       [
         isPaid && !cases.has(saleId) ? 0.4 : 0,
         () => {
-          payments.refundByHand(payment?.ref ?? '');
+          byHand.set(saleId, payments.refundByHand(payment?.ref ?? ''));
           note('someone gives it back by hand');
         },
       ],
@@ -381,15 +383,30 @@ async function simulate(eventsArrive: boolean) {
         payments.changeChargeback(ref, { status: pick(['won', 'lost']) });
       }
       for (const one of await provider.listChargebacks(longAgo)) await copyCase(one);
+      // Only one that has ended a sale. Ours counts another as its own, and that would be for a person.
+      const ended = and(
+        inArray(sales.id, [...byHand.keys()]),
+        eq(sales.endedBecause, 'money_went_back'),
+      );
+      for (const { id } of await db.select().from(sales).where(ended)) {
+        payments.finishRefund(byHand.get(id) ?? '', 'failed');
+        byHand.delete(id);
+        note('and it comes back');
+      }
       const backs = await provider.listRefunds(longAgo);
       for (const { ref, status } of backs) if (status === 'pending') finishRefund(ref);
       const paymentRefs = backs.map(({ paymentRef }) => paymentRef);
+      const failed = backs.filter(({ status }) => status === 'failed');
+      const failedRefs = failed.map(({ paymentRef }) => paymentRef);
       const unseen = await db
         .select({ id: sales.id })
         .from(sales)
         .innerJoin(moneyMoves, eq(moneyMoves.saleId, sales.id))
         .where(
-          and(inArray(moneyMoves.providerRef, paymentRefs), ne(sales.paymentState, 'refunded')),
+          and(
+            inArray(moneyMoves.providerRef, paymentRefs),
+            or(ne(sales.paymentState, 'refunded'), inArray(moneyMoves.providerRef, failedRefs)),
+          ),
         );
       for (const { id } of unseen) await enqueue(id);
     } catch (error) {

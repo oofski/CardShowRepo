@@ -2,7 +2,7 @@ import type { Payment } from '@app/providers';
 
 import { copyPayment, stepCharge } from './charge.ts';
 import type { PaymentDependencies } from './dependencies.ts';
-import { giveBack, payOut, settleRest } from './money-out.ts';
+import { endPayout, giveBack, payOut, settleRefund } from './money-out.ts';
 import { readSale } from './rows.ts';
 
 /**
@@ -13,10 +13,11 @@ export async function stepSale(deps: PaymentDependencies, saleId: string): Promi
   const payment = await stepCharge(deps, saleId);
   if (payment === undefined) return; // nothing was charged, so nothing else can move
   const now = await readSale(deps, saleId);
-  const { paymentState } = now.sale;
+  const { state, paymentState } = now.sale;
   if (paymentState === 'refund_pending') await giveBack(deps, now, payment);
   if (paymentState === 'payout_pending') await payOut(deps, now, payment);
-  if (paymentState === 'refunded') await settleRest(deps, now, payment);
+  if (paymentState === 'refunded') await settleRefund(deps, now, payment);
+  if (state === 'refunded') await endPayout(deps, now); // also while the buyer still waits for theirs
 }
 
 /**

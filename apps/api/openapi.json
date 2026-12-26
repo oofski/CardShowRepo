@@ -273,7 +273,7 @@
               "refund_pending",
               "refunded"
             ],
-            "description": "failed: the buyer can pay in another way until dueAt. payout_pending: the seller gets the money as soon as the payment provider can pay them"
+            "description": "failed: the buyer can pay in another way until dueAt. payout_pending: the seller gets the money as soon as the payment provider can pay them. This and paid_out are only for the seller: the buyer reads paid"
           },
           "dueAt": {
             "anyOf": [
@@ -2188,7 +2188,7 @@
                       "refund_pending",
                       "refunded"
                     ],
-                    "description": "failed: the buyer can pay in another way until payBy. none: paid at the booth"
+                    "description": "failed: the buyer can pay in another way until payBy. none: paid at the booth. payout_pending and paid_out: only for the seller, and the buyer reads paid"
                   },
                   "payBy": {
                     "anyOf": [
@@ -2552,7 +2552,7 @@
                       "refund_pending",
                       "refunded"
                     ],
-                    "description": "failed: the buyer can pay in another way until payBy. none: paid at the booth"
+                    "description": "failed: the buyer can pay in another way until payBy. none: paid at the booth. payout_pending and paid_out: only for the seller, and the buyer reads paid"
                   },
                   "payBy": {
                     "anyOf": [
@@ -3227,7 +3227,7 @@
               "refund_pending",
               "refunded"
             ],
-            "description": "failed: the buyer can pay in another way until dueAt. payout_pending: the seller gets the money as soon as the payment provider can pay them"
+            "description": "failed: the buyer can pay in another way until dueAt. payout_pending: the seller gets the money as soon as the payment provider can pay them. This and paid_out are only for the seller: the buyer reads paid"
           },
           "dueAt": {
             "anyOf": [
@@ -3507,7 +3507,7 @@
               "refund_pending",
               "refunded"
             ],
-            "description": "failed: the buyer can pay in another way until dueAt. payout_pending: the seller gets the money as soon as the payment provider can pay them"
+            "description": "failed: the buyer can pay in another way until dueAt. payout_pending: the seller gets the money as soon as the payment provider can pay them. This and paid_out are only for the seller: the buyer reads paid"
           },
           "paymentProblem": {
             "anyOf": [
@@ -11134,7 +11134,7 @@
         ],
         "description": "The item is held for the buyer, and all other offers for it expire. Online this buys the item: the card of the buyer is charged now, so tell a buyer before you send it. Then follow \"sale\". Sending it again changes nothing. A 400 for /paymentMethodId is required (the card of the last offer is gone), unknown, not_at_a_booth or not_for_the_seller. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, address_required (you are the buyer: PUT /me/address first), buyer_not_ready (you are the seller: write to the buyer), too_small and too_large (a card cannot pay this: counter it).",
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
