@@ -11,10 +11,10 @@ As of 2026-12-27, for M0 to M8. The builder keeps this list up to date. The numb
 | Soon | [ ] Take about 50 photos of real slabs for each grader, with a phone and in normal light. The cutting out of slabs has only been tried on drawn ones (Q25) | M2 | Nothing |
 | Soon | [ ] Find a lawyer and a tax adviser: sales tax, who carries which loss, terms with sellers, what people agree to when they sign up, how long data is kept (Q12, Q45, Q53, Q54, Q55, Q94) | M4, M5, M8, M9 | Yes |
 | Before a pilot | [ ] Choose the address (domain) of the app. **It has to be final before the first QR code for a table is printed.** Printed codes and apps on phones keep it for ever (Q90) | M8 | A little each year |
-| Before a pilot | [ ] Set up an email address where people write to for help, and say who reads it each day. The app shows it, and does not start without it (Q91) | M8 | Little or nothing |
+| Before a pilot | [ ] Set up an email address for people who need help, and say who reads it each day. The app shows it, and cannot run without it (Q91) | M8 | Little or nothing |
 | Before a pilot | [ ] Take an iPhone, an Android phone and a second person, and go through [part 4 of the list](SIGN_OFF.md#4-try-it-with-two-phones-before-the-first-show). So far only a computer has used the app (Q93). Above all: does news reach a phone in a pocket? It is built and free, but an offer at the table ends after 30 minutes (Q41, Q92). **The biggest risk for the pilot** | M4, M8 | About three hours |
 | Before a pilot | [ ] Make a Supabase project (database, sign-in, photos), choose its plan (Q74), and a service for the codes by text message and email (Q76). Without the one for email nobody can sign in, because there are no passwords | M1, M7, M8 | $25 a month for Pro, which is recommended, and each text message |
-| Before a pilot | [ ] Make two Sentry projects, where error reports arrive: one for the server and one for the app. Without the second one nobody learns that a page is broken on some phones (Q100) | M0, M8 | Free at first |
+| Before a pilot | [ ] Make two projects at Sentry, the service where error reports arrive: one for the server and one for the app. Without the second one nobody learns that a page is broken on some phones (Q100) | M0, M8 | Free at first |
 | Before a pilot | [ ] Decide where the server runs (Q16) | M7 | Yes |
 | Before a pilot | [ ] Choose a place for the backups, and two people who have their password (Q75) | M7 | A few dollars a month |
 | Before a pilot | [ ] Say who is called when the site is down at a show (Q78) | M7 | |
@@ -23,7 +23,7 @@ As of 2026-12-27, for M0 to M8. The builder keeps this list up to date. The numb
 | After the start, every 3 months | [ ] Somebody tries whether a backup can be brought back: [Restore drill](RUNBOOK.md#restore-drill). It holds the data of real people, so it is deleted the same day | M7 | A second Supabase project for a day |
 | After the start, once a month and before a large show | [ ] Look at the size of the database: [the RUNBOOK](RUNBOOK.md#the-database-is-full) says where | M7 | |
 | Before the website | [ ] Product name, budget, launch date (Q15). Until then "Show Floor" stands under the icon of the app. Phones that have it may keep that name | M9 | |
-| When you are ready for payments | [ ] Set up Stripe for tests. The account exists since 2026-12-26. Steps 2 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once) are left, above all Connect, which pays the sellers. Then say so, and a secure form for the test key opens. Never paste a key into a chat. Until then buying in the app is only tried with a stand-in for Stripe | M5, M8 | Nothing |
+| When you are ready for payments | [ ] Set up Stripe for tests. The account exists since 2026-12-26. Steps 2 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once) are left, above all Connect, which pays the sellers. Then say so, and a secure form for the test key opens. Never paste a key into a chat. Until then nobody has tried to buy something in the app with the real Stripe | M5, M8 | Nothing |
 | When you are ready for payments | [ ] Answer the five questions in part 2 | M5 | Nothing |
 | Before real money | [ ] Confirm the fees with Stripe (Q9), and allow real payments in writing. Until then the app refuses a live key | M5 | |
 | Whenever you like | [ ] On GitHub, Settings, Security: switch on "Private vulnerability reporting". `SECURITY.md` promises people who report a hole an answer within 3 days and a plan within 14. Say so if that is too short | M7 | Nothing |
@@ -122,15 +122,15 @@ Only say something when you want it to be different.
 | Q86 | When payments come, are the items from before sold online too? | No, only when the seller switches shipping on |
 | Q87 | May the app run on a host that cannot lock the photo process in? | Yes, with a warning |
 | **M8** | **The app** | |
-| Q89 | Do people sign in without a password? | Yes. They type a code from an email or a text message. There is nothing to forget, but each sign-in needs a message in the hall |
-| Q90 | Do the app and the server share one address? | That is up to the place where the server runs. One is recommended. Two also work, and are slower |
-| Q91 | Where do people write to for help? | To the address that you choose, see part 1. A full free plan, a new email address and deleting an account all end there |
+| Q89 | Do people sign in without a password? | Yes. They type a code from an email or a text message. There is nothing to forget, but the message has to reach them in the hall |
+| Q90 | Is one address enough, or does our server need one of its own? | One, if the place where the server runs can do it. Two also work, and are slower |
+| Q91 | Where do people write to for help? | To the address that you choose, see part 1. The app sends them there when they need more than 50 cards, have a new email address, or want to delete their account |
 | Q92 | Is news on the phone enough, or do text messages come on top? They cost money | News only. On an iPhone it needs the app on the home screen. When the phone of a seller stays silent, the app says so during the show |
 | Q93 | Who tries the app with real phones and real slabs? | Nobody yet, see part 1 |
 | Q94 | What do people agree to when they sign up? | Only that they are 18 or older. Links to the terms show as soon as there are any, with the words "Please read our terms and what we do with your data". Ask the lawyer whether that is enough |
 | Q95 | Somebody signs out while sales wait on their phone, because there was no reception. What happens to them? | They stay there, after a question, and are sent when the same person signs in on that phone again |
 | Q96 | May the phone of the owner remember what each card has cost? | Yes, but never in a list, so that a buyer does not see it. It goes with the sign-out |
-| Q97 | How does each slab get the name of its card? The scan only gives the number. 100 slabs need about an hour, as long as we have no list of cards (Q6) and no grader (Q3) | By hand, or with a spreadsheet |
+| Q97 | How does each slab get the name of its card? The scan only gives its number | The seller types it, or brings a spreadsheet. 100 slabs take about an hour, as long as we have no list of cards (Q6) and no grader (Q3) |
 | Q98 | Does a sale need a second tap, and does only the seller see a new card at first? | Yes to both. A sale cannot be taken back |
 | Q99 | How long do people stay signed in? | Until they sign out. Whoever has lost a phone can sign out everywhere at once |
 | Q100 | Does the app report its errors to a place of its own? | Yes, see part 1. It never sends a name, an address or what somebody has typed |

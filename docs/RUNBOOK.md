@@ -18,6 +18,8 @@
 
 There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
 
+**"Try again" on this page** stands for three sentences of the app: "The app is very busy. We try again.", "It still does not work. Try again.", and "No connection.", which people also read when we do not answer.
+
 ## The site is down at a show
 
 **Switch off the Wi-Fi of your phone and open `https://<the API>/status`.** Then find what you see in this table.
@@ -34,7 +36,7 @@ There is no host and no Supabase project yet. The commands below ran on one mach
 | All `ok`, but nobody can sign in, and admins get "try again" | Supabase Auth is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Who is signed in goes on for up to an hour, and nobody has to sign in again afterwards. The app needs up to a minute and a half to notice that Supabase is back. **Do not restart the API:** a new one does not know the keys for the sign-ins, and then they cannot go on either |
 | All `ok`, but new pictures are missing, and nobody can add a photo | Supabase Storage is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Everything else works |
 | All `ok`, but people get "try again" when they save something | Somebody holds a lock in the database | [Somebody holds a lock](#somebody-holds-a-lock) |
-| All `ok`, but people get "too many requests", or "try again" when they look | Too many ask at once | [Someone floods us](#someone-floods-us) |
+| All `ok`, but people read "That was a lot in a short time", or get "try again" when they look | Too many ask at once | [Someone floods us](#someone-floods-us) |
 
 **Did it begin right after a new version?** Then do not look for the reason now: [Roll back](#roll-back).
 
@@ -64,7 +66,7 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 | The photo storage is slow | Every page with a picture that needs a new link takes up to 2 seconds longer. We use a link for half an hour | Nothing |
 | The photo storage is away, or needs more than 2 seconds | New pictures are missing at once, and all others within half an hour. Every few seconds one page takes 2 seconds longer. No new photos | Nothing |
 | Supabase Auth is away | Nobody can sign in or sign up, and admins can do nothing. Who is signed in goes on until their sign-in has to be renewed, an hour at most. After a restart of the API nobody who is signed in can go on | Nothing |
-| The database is read-only | Everybody can look. Whoever saves something gets "try again", and nobody can sign in | Nothing. The app sends it again |
+| The database is read-only | Everybody can look. Whoever saves something gets "try again", and nobody can sign in | Nothing. Sales, new cards and photos wait on the phone. Everything else people have to send again |
 | Somebody holds a lock in the database | Whoever needs the same rows gets "try again" after some seconds. The rest goes on | Nothing |
 | Stripe is slow or away | No new cards, bids or online offers. What was accepted is charged later | Nothing |
 | More people than we can serve | Whoever looks gets "try again". Sales, offers and messages go first and take some seconds | Nothing |
@@ -162,7 +164,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 
 ## Deploy
 
-**A person does this, never on the day of a show, and begins with a backup.** The old version runs until the new one answers, so nobody notices. All commands run in the folder of the repository, on `main`. The [Settings](#settings) are in the files `production.env` and `backup.env` in the folder above it, where git cannot take them along.
+**A person does this, never on the day of a show, and begins with a backup.** The old version runs until the new one answers, so nobody notices. All commands run in the folder of the repository, on `main`. The [Settings](#settings) are in the files `production.env`, `web.env` and `backup.env` in the folder above it, where git cannot take them along.
 
 1. **Get the new version:**
 
@@ -343,7 +345,7 @@ Not tried on a real phone.
 
 | The app says | What it is | What to do |
 | --- | --- | --- |
-| "We cannot send another mail right now. Try again in a minute." | Our limit of mails for the hour is used up, or the mail service does not work | When several people have it: Supabase, Authentication, Rate Limits, and the page of the mail service. Is it an attack? [Someone floods us](#someone-floods-us), step 5 |
+| "We cannot send another mail right now. Try again in a minute." | Our limit of mails for the hour is used up | When several people have it: Supabase, Authentication, Rate Limits. Is it an attack? [Someone floods us](#someone-floods-us), step 5 |
 | "A code may be on its way already." | They have asked twice in a minute | Look for the mail, also in the folder for spam, and tap "I have a code". Or wait a minute |
 | "We cannot send text messages right now." | The limit of the hour or of the day is used up, or the number is not from the United States | Sign in by email |
 | "Too many tries. Go on in 5 minutes." | Too many tries from their network | Mobile data, or wait |
@@ -352,7 +354,8 @@ Not tried on a real phone.
 | "The check that you are a person did not load." | Cloudflare is away, or blocked in this network | Mobile data. When everybody has it, switch the check off |
 | "This number belongs to another account.", or "This email address ..." | They have a second account. We cannot join the two | Sign in with the other one |
 | "This account is locked. Please write to us." | Somebody has banned them at Supabase | Authentication, Users |
-| "That did not work. Try again.", for everybody | Supabase Auth is away | [The site is down at a show](#the-site-is-down-at-a-show) |
+| "That did not work. Try again.", or "No connection." with good reception, for everybody | Supabase Auth is away, or the mail service does not work | Does it work with a phone number? Then look at the page of the mail service. If not: [The site is down at a show](#the-site-is-down-at-a-show) |
+| Nothing is wrong, but the app on the home screen of an iPhone asks for a sign-in again | It has a sign-in of its own, and knows nothing of the one in Safari | Sign in there once more |
 
 After the sign-in an admin can also be asked for the code of their authenticator app: [Accounts](#accounts).
 
@@ -379,7 +382,7 @@ It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 44
 | In it | Not in it |
 | --- | --- |
 | All our tables, the history and the jobs that wait | The settings of Supabase, all keys, and what is at Stripe and Sentry |
-| The sign-ins, with passwords and second factors | Who is signed in at the moment: after a restore everybody signs in again |
+| The sign-ins: email addresses, phone numbers and second factors | Who is signed in at the moment: after a restore everybody signs in again |
 | All photos. One that somebody has deleted stays for as long as the databases that name it | Uploads that the worker had not looked at yet |
 
 - **Where it is:** in `BACKUP_TO`, at another company than Supabase, because with the project its own backups go too. Supabase makes none on the free plan, and never one of the photos.
@@ -853,7 +856,7 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    Do not do it in the SQL editor. Supabase writes such a command into its log, with the password.
 
 5. **Make the bucket for the photos,** as in step 3 of [Restore](#restore).
-6. **Start the API and look at its log.** When it says that something `is not set up right`, the same line names the problem, and it is reported too. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once in the app. The mail has a code of 8 digits and no link, and Your account opens with your name. When the app says "Please sign in again" instead, the two do not fit. Do that after each change here.
+6. **Start the API and look at its log.** When it says that something `is not set up right`, the same line names the problem, and it is reported too. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So start the web app too, as in [Host](#host), and sign in once. The mail has a code of 8 digits and no link, and Your account opens with your name. When the app says "Please sign in again" instead, the two do not fit. Do that after each change here.
 7. **Try the limit for wrong passwords.** Nobody has one in the app, but Supabase still takes them. 60 at once: about 30 are answered with 400, and the others with 429.
 
    ```bash
@@ -1341,7 +1344,7 @@ The result names anonymous buyers. Do not copy it anywhere.
 **A few things have no page in the app:** a checklist for the catalog, a rating that has to go without a report, and a show after a new rule for the clock. They need a call with the sign-in of an admin, which works for up to an hour.
 
 1. On a computer, sign in to the app as an admin. Open Your account, "Reports, people and shows", and type the code.
-2. Open the console of the browser (F12 in most of them) and type this. It copies the sign-in:
+2. Open the console of the browser (F12 in most of them) and type this. It copies the sign-in. Chrome refuses text that is pasted there until you have typed `allow pasting`:
 
    ```js
    copy(JSON.parse(localStorage.getItem('session')).accessToken)
@@ -1431,7 +1434,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
      where u.handle = '<handle>';
      ```
 
-     Something else is there, or nothing? Take the rights away again, as below, and begin anew.
+     Something else is there, or nothing? Take the rights away again and delete these lines, both as below, and begin anew.
 
 - **"Type the code from your authenticator app":** the app asks an admin for it after each sign-in and every 12 hours. Without the code they have no more rights than everyone else (`second_factor_required`).
 - **An admin has lost their phone:** make sure that it is really them. With a second phone for codes they can go on, but the lost one still gives codes. So take all of them away in any case, `delete from auth.mfa_factors where user_id = '<user id>'`, and then do steps 2, 4 and 5 again at once. If they cannot do it now, take their admin rights away until then:
@@ -1575,7 +1578,7 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
    | --- | --- |
    | `user.status_changed` | In the app, on the page of the person: "Open the account again". Their open bids do not come back |
    | `item.removed` | On the page `/admin/items/<id>`: "Put it back". The seller publishes it again |
-   | `rating.removed`, `notice.sent` | On the page of the person: "Take it back" |
+   | `rating.removed`, `notice.sent` | On the page of the person: "Take it back". The column `after` of `notice.sent` has their `userId`, and `select handle from app.users where id = '<userId>'` gives the short name for "Find a person" |
    | `dispute.changed` | [Disputes](#disputes). Money that was given back does not return. A sale that waits for its payout can still be stopped |
    | `card.corrected`, `card.joined` | [Correct the catalog](#correct-the-catalog) |
    | `seller.plan_granted`, `user.trust_changed` | On the page of the person: "Give them a plan", "Trust this seller" |
