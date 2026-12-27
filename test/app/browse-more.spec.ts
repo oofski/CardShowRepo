@@ -1,15 +1,15 @@
 import type { Page } from '@playwright/test';
 
 import type { Answer } from '../../apps/web/src/api/call.ts';
-import { check, expect, type Person, takePicture, test } from './person.ts';
+import { check, expect, letters, type Person, takePicture, test } from './person.ts';
 
 // What needs an account on the pages that everybody sees, what somebody watches, and what payments add.
-
-const letters = () => crypto.randomUUID().replaceAll(/[\d-]/g, '');
 
 /** They have typed their code. The words for that belong to another test. */
 async function signIn(page: Page, person: Person): Promise<void> {
   await expect(page).toHaveURL(/\/sign-in\?next=/);
+  // One that comes later finds the session by itself, and loading it again cuts off what it does then.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in or sign up');
   const session = JSON.stringify(await person.signIn());
   await page.evaluate((text) => localStorage.setItem('session', text), session);
   await page.reload();
@@ -85,7 +85,7 @@ test('a stranger comes back to the same place, and to what they wanted', async (
 
 test('a card is on the want list until somebody ends it', async ({ people }) => {
   const seller = await people.addSeller();
-  const cardNumber = letters().slice(0, 8);
+  const cardNumber = letters(8);
   const player = `Marcus ${letters()}`;
   const card = {
     sport: 'basketball' as const,
@@ -230,7 +230,10 @@ test('hearts for cards, sellers and shows are on one page', async ({ people, wor
   await world.query('update app.shows set cancelled_at = now() where id = $1', [seller.showId]);
   await page.reload();
   await expect(page.getByRole('listitem').filter({ hasText: 'Cancelled' })).toBeVisible();
-  await page.getByRole('button', { name: /^Follow Card Show/ }).click();
+  // Which hearts are full comes with an answer of its own. An empty one would only be filled.
+  const heart = page.getByRole('button', { name: /^Follow Card Show/ });
+  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await heart.click();
   await expect(page.getByText('Follow a show, and we tell you when it moves.')).toBeVisible();
 });
 
@@ -385,6 +388,7 @@ test('somebody reports a card and a seller, blocks them, and an admin looks at b
 });
 
 test('every page fits a small phone, a computer and a large text', async ({ people }) => {
+  test.slow(); // 36 times a whole page is looked at, which takes GitHub more than half a minute
   const seller = await people.addSeller({ displayName: 'Northside Cards and Collectibles' });
   const { id } = await people.addItem(seller, {
     player: 'Bartholomew Featherstonehaugh-Cholmondeley',
@@ -488,6 +492,8 @@ test('what buyers have written is behind the stars, as text', async ({ people })
 
 test.describe('with payments', () => {
   test.use({ payments: 'on' });
+  /** The worker looks for something to do every two seconds, and a payment goes through its hands several times. */
+  const SOON = { timeout: 25_000 };
 
   test('bids by grade, what was sold, and nobody without a name is known by it', async ({
     people,
@@ -514,7 +520,10 @@ test.describe('with payments', () => {
     };
     await bid(quiet, 38_500, true);
     await bid(loud, 36_000, false);
-    await world.query(`update app.bids set created_at = now() - interval '2 hours'`);
+    await world.query(
+      `update app.bids set created_at = now() - interval '2 hours' where buyer_id = any($1)`,
+      [[quiet.id, loud.id]], // and not those of a test beside this one
+    );
 
     await page.goto(`/items/${item.id}`);
     await expect(page.getByText('High bid $385')).toBeVisible();
@@ -567,7 +576,7 @@ test.describe('with payments', () => {
       const { sales } = await quiet.ask('GET /v1/sales', { query: { as: 'buyer' } });
       return sales[0];
     };
-    await expect.poll(async () => (await readSale())?.paymentState).toBe('paid');
+    await expect.poll(async () => (await readSale())?.paymentState, SOON).toBe('paid');
     const path = { saleId: (await readSale())?.id ?? '' };
     await seller.ask('POST /v1/sales/{saleId}/shipment', {
       path,
@@ -576,7 +585,7 @@ test.describe('with payments', () => {
     await quiet.ask('POST /v1/sales/{saleId}/received', { path });
     await world.query('update app.sales set due_at = now() where id = $1', [path.saleId]);
     await world.runJob('sales.advance');
-    await expect.poll(async () => (await readSale())?.state).toBe('completed');
+    await expect.poll(async () => (await readSale())?.state, SOON).toBe('completed');
 
     await page.goto('/sold');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sold online');
@@ -589,7 +598,8 @@ test.describe('with payments', () => {
     await sale.getByRole('link').click();
     await page.getByText('Sold prices').click();
     const paid = page.locator('details');
-    await expect(paid.getByRole('term')).toHaveText(/^PSA 10, \w{3} \d+$/);
+    // With its year when the day is in the next one already, and not on this phone.
+    await expect(paid.getByRole('term')).toHaveText(/^PSA 10, \w{3} \d+(, \d{4})?$/);
     await expect(paid.getByRole('definition')).toHaveText('$410');
     // Somebody who gives a name can be told from another one with the same.
     await world.query('update app.sales set is_anonymous = false where id = $1', [path.saleId]);
