@@ -69,6 +69,13 @@ export interface Item {
 const HOUR = 60 * 60_000;
 const word = () =>
   Array.from({ length: 7 }, () => String.fromCodePoint(randomInt(97, 123))).join('');
+let cardsMade = 0;
+/**
+ * The catalog of a run knows one player for each number, and refuses another one. So no two cards may have the same, and
+ * a random one of a million is not enough for hundreds of cards. Each process that runs tests has an index of its own.
+ */
+const cardNumber = () =>
+  String((Number(process.env['TEST_WORKER_INDEX']) + 1) * 100_000 + (cardsMade += 1));
 
 /** RFC 6238, as every app for codes does it. */
 export function codeOf(secret: string): string {
@@ -394,7 +401,7 @@ function createPeople(
           brand: 'Panini',
           year: '2024-25',
           setName: 'Prizm',
-          cardNumber: String(randomInt(1, 1e6)), // the catalog knows one player for each
+          cardNumber: cardNumber(),
           parallel,
           player,
         },
