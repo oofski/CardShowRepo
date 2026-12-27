@@ -2,16 +2,16 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 import { ApiError, type Call } from '../src/api/call.ts';
 import { callFor, presentNeed } from '../src/api/needs.ts';
+import { pretendBrowser } from './browser.ts';
 
 const refused = (code: string) => new ApiError('GET /v1/admin/overview', 403, { code });
 
 /** Whoever is signed in on this phone, as GET /me said last. */
 function knowPerson(verificationLevel: number): void {
-  const kept = new Map([
-    ['session', '{"userId":"sam"}'],
-    ['u:sam:me', JSON.stringify({ verificationLevel })],
-  ]);
-  vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null });
+  pretendBrowser({
+    session: '{"userId":"sam"}',
+    'u:sam:me': JSON.stringify({ verificationLevel }),
+  });
 }
 beforeEach(() => {
   knowPerson(0);

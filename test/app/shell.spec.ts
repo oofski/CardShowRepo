@@ -856,8 +856,15 @@ test('says from when something is, and loads it again when the connection is bac
   context,
 }) => {
   const seller = await addSeller();
-  await openTry(page, 'items', seller, seller.item);
+  await openTry(page, 'items', seller);
+  const link = page.getByRole('link', { name: '$420' });
+  await expect(link).toBeVisible();
+  await context.setOffline(true);
+  await link.click();
+  await expect(page.getByRole('alert')).toContainText('No connection.');
+  await context.setOffline(false);
   await expect(page.getByText('Price: $420')).toBeVisible();
+
   await context.setOffline(true);
   await comeBack(page);
   const old = page.locator('.old');
