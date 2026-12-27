@@ -355,18 +355,19 @@ test('a screen that is broken loads the version that repairs it', async ({
   await loadAgain();
   await expect.poll(() => nameOf(page)).toBe('Two');
 
-  // Also when the phone has not heard of it, and when there is none.
+  // Also when the phone has not heard of it. And nobody waits for ever where nothing arrives.
   await breaks();
   await host.deploy({ settings: { APP_NAME: 'Three' } });
   await loadAgain();
   await expect.poll(() => nameOf(page)).toBe('Three');
   await breaks();
-  host.front.app = undefined;
+  host.front.isStuck = true;
   await page.unroute('**/v1/**');
   await loadAgain();
-  await expect(page.getByText('This page did not open.')).toHaveCount(0);
+  const text = page.getByText('This page did not open.');
+  await expect(text).toHaveCount(0, { timeout: 15_000 });
   expect(await nameOf(page)).toBe('Three');
-  errors.splice(0);
+  errors.splice(0); // what broke the screen
 });
 
 test('SERVICE_WORKER=off: everything comes from the server again, and what waits is still there', async ({

@@ -16,6 +16,8 @@ interface Front {
   url: string;
   /** The web server that answers now. undefined = nobody does. */
   app: string | undefined;
+  /** A hall full of people: the phone has a connection, and no answer ever comes. */
+  isStuck: boolean;
   /** Gives another web server for this path, or null when the file is missing. */
   detour: (path: string) => string | null | undefined;
   close: () => void;
@@ -23,6 +25,7 @@ interface Front {
 
 async function startFront(apiUrl: string): Promise<Front> {
   const server = http.createServer((request, response) => {
+    if (front.isStuck) return;
     const path = request.url ?? '/';
     const other = front.detour(path);
     if (other === null) {
@@ -48,6 +51,7 @@ async function startFront(apiUrl: string): Promise<Front> {
   const front: Front = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     app: undefined,
+    isStuck: false,
     detour: () => undefined,
     close: () => {
       server.closeAllConnections();
