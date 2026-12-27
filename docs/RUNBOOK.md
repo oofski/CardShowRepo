@@ -41,7 +41,7 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 
 | What happens | What people see | What is lost |
 | --- | --- | --- |
-| Postgres restarts | "Try again" for a few seconds. The app sends the same request again | Nothing, also when the power fails |
+| Postgres restarts | "Try again" for a few seconds. The app sends the same request again | Nothing, also when it crashes |
 | A worker dies | A payment stays "processing" for up to 3 minutes, and other work of that worker for up to 15. The rest goes on as soon as another worker runs | Nothing. A card is charged once |
 | An API stops while another one runs | Nothing | Nothing |
 | The photo storage is slow or away | Pages without pictures that nobody has opened in the last half hour. Every few seconds one page takes 2 seconds longer. No new photos | Nothing |
@@ -317,14 +317,14 @@ Tried here with answers that take 5 to 250 ms, and not on a real host.
 | To begin with | API | Worker | Supabase |
 | --- | --- | --- | --- |
 | The first show | 1, with 1 processor and 1 GB | 1, with 2 processors and 2 GB | Micro or Small |
-| 20 shows on a weekend | 3 | 2 | Small has enough connections. A size with processors of its own is steadier |
+| 20 shows on a weekend | 3 | 2 | A size with 4 processors of its own. With 2 it is nearly full |
 
-One API answers about 130 requests a second. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
+Measured: a request takes about 5 ms of a processor in the API and 8 to 10 ms in the database. So one API is at 70% with about 140 requests a second, and the weekend above keeps 1.8 processors of the database busy. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
 
 - **It gets tight** when many lines "request completed" have the code `unavailable`, or when the log has `55P03` or "timeout exceeded when trying to connect". Look at the processors of the API and of the database.
 - **The API is above 70%:** start another one. Count the [connections](#connections) first. More of them do not help when the database is the one that is full.
 - **The database is above 70%:** take a larger size at Supabase.
-- **The morning of a show:** one worker makes the pictures of 100 slabs in 2 to 4 minutes. When ten sellers begin at once, start a second worker. Nobody has to wait for the photos of somebody else: the first ten of each seller come first.
+- **The morning of a show:** one worker makes the pictures of 100 slabs in 2 to 4 minutes. When ten sellers begin at once, start a second worker. Nobody waits long for the photos of somebody else: the first ten of each seller come first.
 - **`too_many_uploads`:** 200 photos of this seller are not uploaded or not ready yet. If the seller has not sent that many, their phone has asked for links and lost its connection. They delete those photos, or wait: links that nobody has used go after 3 hours.
 - **Import checklists when no show is on.** An import holds the catalog for some seconds, and whoever publishes a card that they typed in may have to try again.
 
@@ -345,7 +345,7 @@ It starts the real API and worker as processes, with stand-ins for Supabase Auth
 | overload | 150, from 50 addresses | 1 and 1 | Only 503, only for whoever looks. No sale, offer or message is refused |
 | quick | 20, from one address, on 10,000 listings | 2 and 2. A worker is killed, and an API stops | Everything is right, and 95 of 100 answers come in 3 seconds. It says nothing about speed |
 
-**Run it with nothing else on the computer.** It says so when something else is busy, and then its times mean little. It is not the hosted Supabase: that has never been tried under load. The last report is in [PROGRESS.md](PROGRESS.md).
+**Run it with nothing else on the computer.** The weekend needs nearly all of 4 processors, so it misses its targets when a test runs next to it. It says so when something else is busy, and then its times mean little. The hosted Supabase has never been tried under load. The last report is in [PROGRESS.md](PROGRESS.md).
 
 ## Host
 
