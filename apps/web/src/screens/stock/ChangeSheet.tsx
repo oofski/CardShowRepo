@@ -76,7 +76,7 @@ function SaleFields({ entry, onDone }: { entry: SaleEntry; onDone: () => void })
   );
 }
 
-/** Everything but the price that is missing in a body: { sport: 'golf' } becomes a whole draft. */
+/** { sport: 'golf' } as a whole draft, in which everything else is empty. */
 const filled = <T extends object>(empty: T, known: object | undefined): T => ({
   ...empty,
   ...Object.fromEntries(
@@ -119,14 +119,11 @@ function AddFields({ entry, onDone }: { entry: AddEntry; onDone: () => void }) {
     if (!isSaved) await tooLate();
   }
 
-  /** What the API has said about a field, or that it is empty. */
-  const problemsIn = (what: 'card' | 'sealedProduct', values: object, optional: string[] = []) => {
-    const all = Object.entries(values);
-    return (name: string) => {
-      const isEmpty = all.some(([field, value]) => field === name && value === '');
-      const isWrong = isMissing && isEmpty && !optional.includes(name);
-      return isWrong ? 'Please fill this in.' : refused(`/${what}/${name}`);
-    };
+  /** The browser says itself that a text is missing. A list has no such word. */
+  const problemsIn = (what: string, { sport, boxType }: { sport: string; boxType?: string }) => {
+    const empty = [sport === '' && 'sport', boxType === '' && 'boxType'];
+    return (name: string) =>
+      isMissing && empty.includes(name) ? 'Please choose one.' : refused(`/${what}/${name}`);
   };
 
   return (
@@ -157,13 +154,7 @@ function AddFields({ entry, onDone }: { entry: AddEntry; onDone: () => void }) {
         onCents={setCents}
         problem={refused('/priceCents')}
       />
-      {card && (
-        <CardFields
-          value={card}
-          onChange={setCard}
-          problems={problemsIn('card', card, MAY_BE_EMPTY)}
-        />
-      )}
+      {card && <CardFields value={card} onChange={setCard} problems={problemsIn('card', card)} />}
       {box && (
         <BoxFields value={box} onChange={setBox} problems={problemsIn('sealedProduct', box)} />
       )}
@@ -173,4 +164,3 @@ function AddFields({ entry, onDone }: { entry: AddEntry; onDone: () => void }) {
     </Form>
   );
 }
-const MAY_BE_EMPTY = ['cardNumber', 'parallel', 'insertName', 'variation', 'makerCode'];

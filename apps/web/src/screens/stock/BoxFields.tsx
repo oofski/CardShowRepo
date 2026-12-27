@@ -53,6 +53,7 @@ export function BoxFields({ value, onChange, problems }: BoxFieldsProps) {
       />
       <Field
         label="Year"
+        isRequired
         hint="2024 or 2024-25"
         value={value.year}
         onValue={(year) => onChange({ ...value, year })}
@@ -60,6 +61,7 @@ export function BoxFields({ value, onChange, problems }: BoxFieldsProps) {
       />
       <Field
         label="Brand"
+        isRequired
         hint="Such as Topps or Panini"
         value={value.brand}
         onValue={(brand) => onChange({ ...value, brand })}
@@ -67,6 +69,7 @@ export function BoxFields({ value, onChange, problems }: BoxFieldsProps) {
       />
       <Field
         label="Name"
+        isRequired
         hint="Such as Chrome or Prizm"
         value={value.name}
         onValue={(name) => onChange({ ...value, name })}
