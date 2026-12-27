@@ -18,6 +18,8 @@ export default defineConfig({
   retries: 0,
   workers: 2,
   timeout: 60_000,
+  // As long as the app itself waits for an answer. A slow machine must not fail what the app still puts up with.
+  expect: { timeout: 15_000 },
   reporter: isCI ? [['list'], ['github']] : 'list',
   use: { trace: 'retain-on-failure' },
   projects: [
