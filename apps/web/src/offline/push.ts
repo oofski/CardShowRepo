@@ -40,7 +40,7 @@ const PATIENCE_MS = 15_000;
 
 /** The address of this phone, from the service of the browser. */
 async function askBrowser(pushKey: string): Promise<PushSubscriptionJSON> {
-  // On a bad connection it did not arrive at the start of the app, and then `ready` alone would wait for ever.
+  // On a bad connection the service worker did not arrive at the start, and `ready` alone would wait for ever.
   await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
   const { pushManager } = await navigator.serviceWorker.ready;
   const before = await pushManager.getSubscription();

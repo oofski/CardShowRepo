@@ -72,19 +72,20 @@ export function ByCode({
   const [takesFocus, setTakesFocus] = useState(isNext);
   /** When a code went out, or may have. */
   const lastSentAt = useRef(sentAt ?? 0);
-  /** The code was right. Another one can still be on its way then, and nobody needs it. */
-  const isOver = useRef(false);
+  /** Goes up when nobody needs a code any more that is on its way: the one before was right, or the address is wrong. */
+  const round = useRef(0);
   const forget = () => {
     sending.forget();
     confirming.forget();
   };
   const change = (next: CodeStep) => {
+    round.current += 1;
     forget();
     setTakesFocus(true);
     onStep(next);
   };
   const finish = async () => {
-    isOver.current = true;
+    round.current += 1;
     await onDone?.();
   };
 
@@ -92,12 +93,14 @@ export function ByCode({
     forget();
     return sending.run(async () => {
       const startedAt = Date.now();
+      const startedIn = round.current;
       try {
         if ((await send(contact, proof.take())) === 'known') return await finish();
       } catch (error) {
-        if (!(error instanceof AuthError) || isOver.current) throw error;
+        if (!(error instanceof AuthError)) throw error;
         const { status, code } = error;
         if (status === 0 || status >= 500) lastSentAt.current = startedAt;
+        if (round.current !== startedIn) return;
         // The server has one name for "once a minute" and for "no more for anybody".
         const isTooSoon = startedAt - lastSentAt.current < NEXT_AFTER_MS;
         if (isTooSoon && code.endsWith('_send_rate_limit')) throw new AuthError(429, 'too_soon');
@@ -107,8 +110,8 @@ export function ByCode({
         if (!(await loadNewVersion())) onStep({ ...step, to: contact });
         throw error;
       }
-      if (isOver.current) return;
       lastSentAt.current = Date.now();
+      if (round.current !== startedIn) return;
       onStep({ to: contact, sentAt: lastSentAt.current });
       if (isAgain) toast('A new code is on its way.');
     });

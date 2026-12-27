@@ -422,6 +422,32 @@ test('the first code is good while the next one is asked for, and nobody forgets
   });
 });
 
+test('a code to the wrong address comes too late to take away what somebody types now', async ({
+  page,
+  world,
+}) => {
+  const step = { next: '/cards', to: { email: 'wrong@example.com' }, sentAt: Date.now() - 61_000 };
+  await page.goto('/health');
+  await page.evaluate(
+    (kept) => localStorage.setItem('signin', JSON.stringify({ ...kept, savedAt: Date.now() })),
+    step,
+  );
+  await page.goto('/sign-in');
+  const { wait, letGo } = hold();
+  await page.route(`${world.authUrl}/otp`, (route) =>
+    route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {} }),
+  );
+  await page.route(`${world.authUrl}/otp`, wait);
+  await page.getByRole('button', { name: 'Send it again', exact: true }).click();
+  await page.getByRole('button', { name: 'Use another address' }).click();
+  await page.getByLabel('Email').fill('right@example.com');
+  const send = page.getByRole('button', { name: 'Send the code' });
+  await expect(send).toHaveAttribute('aria-busy', 'true');
+  letGo();
+  await expect(send).toHaveAttribute('aria-busy', 'false');
+  await expect(page.getByLabel('Email')).toHaveValue('right@example.com');
+});
+
 test('the texts of the sign-in server, where they can be read', async ({ page, world }) => {
   await page.goto('/sign-in');
   let code: string | undefined = 'over_email_send_rate_limit';
@@ -555,7 +581,7 @@ test('an admin sets up the second step, and is asked for it at the next sign-in'
   page.on('request', (request) => asked.push(request.url()));
   await page.setViewportSize({ width: 320, height: 640 });
   await page.getByRole('button', { name: 'Set it up' }).click();
-  // The field for the code below it has the focus, and the page does not run away with it.
+  // The field for the code has the focus, and the page does not run away to it.
   await expect(
     page.getByRole('img', { name: /^A code for your authenticator app/ }),
   ).toBeInViewport({ ratio: 1 });
@@ -963,6 +989,8 @@ test('all pages about the person fit on each screen, with a long name and a long
       await phone.goto(address);
       await expect(heading(phone)).toBeVisible();
       await expect(phone.locator('main').getByText('Loading')).toBeHidden();
+      // The phone does not keep it, so it comes a moment later than the rest.
+      if (address === '/account/profile') await expect(phone.getByText(email)).toBeVisible();
       await look(phone, name);
     };
     await visit(visitor, '/sign-in', 'sign-in');
