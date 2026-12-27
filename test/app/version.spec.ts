@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
+import type { Answer } from '../../apps/web/src/api/call.ts';
 import { test } from './front.ts';
 import { expect, refuse, talkNonsense } from './person.ts';
 
@@ -244,8 +245,10 @@ test('a list that loads its next page does not hold up a new version', async ({
   await page.route('**/v1/listings?*', async (route) => {
     if (route.request().url().includes('after=')) return; // it never comes
     const answer = await route.fetch();
-    const found = (await answer.json()) as object;
-    await route.fulfill({ response: answer, json: { ...found, next: 'more' } });
+    const found = (await answer.json()) as Answer<'GET /v1/listings'>;
+    // One card, so that the end of the list is on the screen however many the other tests have made.
+    const listings = found.listings.slice(0, 1);
+    await route.fulfill({ response: answer, json: { ...found, listings, next: 'more' } });
   });
   await host.deploy({ settings: { APP_NAME: 'One' } });
   await install(page);
