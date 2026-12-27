@@ -12,6 +12,11 @@ export const ConfirmSheet: typeof Real = ({ isOpen, onClose, onDone }) => {
   const { auth, call } = useServices();
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  const [isSent, setSent] = useState(false);
+  const send = async () => {
+    await auth.addContact({ phone });
+    setSent(true);
+  };
   const confirm = async () => {
     await auth.confirmContact({ phone }, code);
     await call('GET /v1/me');
@@ -20,9 +25,13 @@ export const ConfirmSheet: typeof Real = ({ isOpen, onClose, onDone }) => {
   return (
     <Sheet title="Confirm it is you" isOpen={isOpen} onClose={onClose}>
       <Field label="Phone number" value={phone} onValue={setPhone} />
-      <Button onTap={() => auth.addContact({ phone })}>Send the code</Button>
-      <Field label="Code" value={code} onValue={setCode} />
-      <Button onTap={confirm}>Go on</Button>
+      <Button onTap={send}>Send the code</Button>
+      {isSent && (
+        <>
+          <Field label="Code" value={code} onValue={setCode} />
+          <Button onTap={confirm}>Go on</Button>
+        </>
+      )}
     </Sheet>
   );
 };

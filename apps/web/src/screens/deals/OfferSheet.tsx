@@ -54,9 +54,11 @@ const isAtShow = ({ booths }: Listing): boolean =>
 const termsOfSale = ({ price, isOnHold }: Listing) => `${priceText(price)} ${isOnHold}`;
 
 function OfferForm({
-  listing: opened,
+  listing: given,
   amountCents,
 }: Pick<OfferSheetProps, 'listing' | 'amountCents'>) {
+  // As it was when this person began. The page behind the sheet hears of a change too.
+  const [opened] = useState(given);
   const { call } = useServices();
   const queries = useQueryClient();
   const who = useWho();
@@ -65,7 +67,7 @@ function OfferForm({
   const input = { path: { itemId: opened.id } };
   // It can cost less by now, or somebody else has it, while this person thinks about an amount.
   const asked = useAnswer(LISTING, input, { every: WATCH_MS });
-  const listing = asked.data ?? opened;
+  const listing = asked.data ?? given;
   const { cents: priceCents } = listing.price;
 
   const canMeet = isAtShow(listing);

@@ -44,10 +44,8 @@
 }
 
 /* A conversation */
-html:has(.talk) {
-  overflow-anchor: none; /* place.ts does it, for all browsers in the same way */
-}
 .frame:has(.talk) {
+  overflow-anchor: none; /* place.ts does it, for all browsers in the same way */
   padding-bottom: var(--keyboard, 0);
 }
 .frame:has(.talk) .bar {
