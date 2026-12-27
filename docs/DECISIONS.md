@@ -595,7 +595,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - The app decides nothing about money, permissions or states. It shows what the API says, and each refusal in plain words. A code that it does not know shows the message of the API, so the API can grow while old apps are open. The only amount that it works out itself is offer plus shipping, to say what will be charged before the offer exists.
 - **What a state means stands in one file for both sides** (`src/text/states.ts`), and a second time in its test, so nobody changes a meaning by accident. A state that an old app does not know says that something is new, and never a code.
 - A list and an offer know less about a sale than its page. Where they do not know whether somebody has to act, or whether a card may be sent, they say so and lead to the sale.
-- **A number of `business.ts` comes from the API, or the text does without it:** cancelling counts "too often". One exception: "They change every hour" below the bids belongs to `bids.shownEveryMinutes`. The numbers in the texts of the sign-in belong to `supabase/config.toml`.
+- **A number of `business.ts` comes from the API, or the text does without it:** cancelling counts "too often". The numbers in the texts of the sign-in belong to `supabase/config.toml`.
 - People type "1,250", "$40" and "40.5". The app does not guess what "1,25" means, because it can be 1.25 or a slip in 1,250. **Known limit:** whoever has a keyboard with a comma and no point can only type whole dollars.
 
 **When it asks and sends**
