@@ -50,7 +50,7 @@ Q1, Q2 and Q35 are answered: see D8, D9 and D25.
 | Q43 | The prototype has a third role, Manager, and lets staff sell at the asking price only | Two roles. Staff can accept offers and sell at any price. The owner sees on each offer and each sale who did it. Who ended a hold or blocked someone is only in the audit log |
 | Q39 | Profit and loss is part of the $30 plan in PRD section 6, and profit by show of the $100 plan. SELL-1 gives both to every seller | As in the plan table since plans can be bought (M5). What a seller typed in, and their sales, stay open in every plan |
 | Q44 | May people send phone numbers and links in messages? | Yes. Decide again before online payments start, because a sale outside the app has no fee and no protection |
-| Q45 | Who reads reports, how fast, and how long do we keep messages and reports? | An admin, since M6 through the API (D34). Nothing is deleted. A lawyer has to name a period (with Q12) |
+| Q45 | Who reads reports, how fast, and how long do we keep messages and reports? | An admin, in the app (D34). Nothing is deleted. A lawyer has to name a period (with Q12) |
 | Q46 | Do sellers need one price for several cards, and trades (a card plus cash)? Both are common at shows, and the PRD names neither | Neither. Each card is sold with its own price, also $0. Ask the pilot sellers |
 
 ### Needed before M5 is merged
@@ -60,7 +60,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | # | Question | Until answered |
 | --- | --- | --- |
 | Q48 | An item that was paid online but not sent: may it go back from `sold` to `available`, with all the money for the buyer? This happens when the seller cancels, or does not send it in time | Yes. Without it the money of the buyer would be stuck |
-| Q47 | The seller sells a card at the table that is already paid online. Who gets it? | The cash sale stands, and the online buyer gets everything back (`sold` to `completed`). The app has to ask first, because a booth sale is final |
+| Q47 | The seller sells a card at the table that is already paid online. Who gets it? | The cash sale stands, and the online buyer gets everything back (`sold` to `completed`). The app asks first, because a booth sale is final |
 | Q49 | A bank can take money back months later. May a sale go from `sold`, `shipped`, `delivered` or `completed` to `refunded` then? | Yes, only when a bank or a person at Stripe did it |
 | Q50 | A failed payment is an end in AGENTS.md. May the buyer try again for a while? | Yes, for 24 hours (Q8). Two more words for the money: `cancelling` and `refund_pending`, while we wait for Stripe |
 | Q51 | TRUST-3 names damaged, fake and wrong cards. May a buyer also say that a parcel never came? | Yes, from day 7. Otherwise the seller would be paid for a parcel that never came. It is not a return, so TRUST-3 stays as decided |
@@ -111,8 +111,8 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q16 | Where do the API and the worker run? It costs money. It also decides how we see the address of a caller, whether the process that decodes photos can be locked in, and how fast a sale is: a write asks the database up to 29 times, so both belong in one region | One image that runs on any host for containers. `CLIENT_ADDRESS` has no default when deployed, so nothing starts before somebody has chosen it |
 | Q74 | Which plan of Supabase for the pilot? Free is paused after 7 quiet days, has no backups, and its 1 GB holds the photos of about 1,150 slabs. Its database may have 500 MB: a market with 320,000 items and 21,000 people has 600 | Both work. Pro is recommended before the first real seller |
 | Q75 | Where do the backups go, and which two people have their password? It should be another company than Supabase. Without the password nobody can read a backup | The script writes encrypted files to a place that must be named, and does not run without a password |
-| Q76 | Which service sends the codes by text message and email, and how much may they cost a day? The mail that Supabase brings along sends 2 an hour | At most 300 text messages and 300 emails an hour, text messages only to US numbers. Supabase takes the number for emails only by hand, after there is a mail service |
-| Q77 | May the sign-up ask for a check against bots, such as Cloudflare Turnstile? Without one a single person can use up our text messages of an hour, and nobody else at the show can sign up. It needs one more account | No. It is a switch at Supabase, and M8 has to show it. Recommended before the first show |
+| Q76 | Which service sends the codes by text message and email, and how much may they cost a day? Every sign-in needs a code (Q89), and the mail that Supabase brings along sends 2 an hour | At most 1,000 emails and 300 text messages an hour, text messages only to US numbers. 300 visitors (Q79) can come in one hour, and some need two mails. A code by text message works for 5 minutes, because in a hall one minute is too short. A person sets the emails and the 5 minutes at Supabase by hand |
+| Q77 | May the sign-in ask for a check against bots, such as Cloudflare Turnstile? Without one a single person can use up our emails of an hour, and then nobody at the show can sign in, or our text messages, and then nobody new can make an offer. It needs one more account | No. The app has the place for it, and two settings switch it on. Tried with a stand-in only. Recommended before the first show |
 | Q78 | Who is called when the site is down at a show, and who may put a new version out? | The founder, as the only person |
 | Q79 | How many people come to the first show, and how many shows are on one weekend in the first year? | 300 visitors and 40 sellers at the first one, 20 shows with 6,000 visitors on a weekend. All sizes and the load test follow from these numbers |
 | Q80 | Which plan do sellers have while nobody can buy one? Someone with 200 slabs reaches the 50 of the free plan on the first morning | Free. An admin gives the $30 plan to those who need more |
@@ -132,7 +132,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q89 | May people sign in with a code only, without a password? Nothing to forget and four screens less, but each sign-in needs a mail in the hall | Yes. A code by email first, by text message second. Admins also type the code of their authenticator app |
 | Q90 | Which address (domain) does the app get, and can the host send one part of it to the API? The printed QR codes for tables and every installed app keep this address, so it cannot be changed afterwards (with Q15, Q16) | A setting. One address for both is recommended, two also work and are slower |
 | Q91 | Which address do people write to for help? A full free plan, a new email address, deleting an account and blocked payouts all end there | A setting. The app does not start in production without it |
-| Q92 | Is news on the phone (push) enough for an offer that lasts 30 minutes, or do text messages come on top (with Q41)? On an iPhone push only works from the home screen | Push only. It is free. A phone that has not allowed it says so on the page Deals |
+| Q92 | Is news on the phone (push) enough for an offer that lasts 30 minutes, or do text messages come on top (with Q41)? On an iPhone push only works from the home screen | Push only. It is free. While the show of a seller is on, the page Deals says when this phone stays silent |
 | Q93 | Who tries the app with real phones and real slabs before the first show? It takes about three hours. Camera, reading of codes, storage and push were only tried in a browser on a computer, with drawn slabs | Everything has a second way: type the number, the phone's own camera, a photo from the library |
 | Q94 | What do people agree to when they sign up, before a lawyer has written the terms (with Q12)? | Only that they are 18 or older. Two settings hold the links to the terms and are empty |
 | Q95 | Somebody signs out while sales wait on the phone. Do they stay there? Deleting them loses a sale, and the card would be sold twice. Keeping them leaves prices on a phone that others use | They stay, after a question, and are sent only when the same person signs in there |
@@ -141,6 +141,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q98 | Is it right that a sale takes two taps, and that a new card is seen only by its seller at first? The PRD speaks of one tap, but a sale is final (Q35). The prototype starts with "Live online", and LIST-2 says private | Yes to both |
 | Q99 | How long does somebody stay signed in? Shorter is safer, but sellers would wait for a code on the morning of a show | Without an end. "Sign out on all my phones" ends it everywhere |
 | Q100 | Does the app get a project of its own at Sentry for its errors? Otherwise nobody learns that a page is broken on a certain phone. It is free at first | A setting that production asks for. The app sends only facts about the code, never a text, a name or an address |
+| Q101 | May somebody leave a team by themselves? Today they have to ask the owner, and until then they get the news of the shop. A button for it needs a new route | No. Only the owner can take them out, on the page Team |
 
 ### Any time
 
@@ -195,6 +196,7 @@ AGENTS.md section 5 needs these additions to meet its own rules. The Data agent 
 | M6 | An admin takes something down, and the person must be able to answer | `notices`, `removed_at` on `items`, and `decision`, `decided_by` and `notice_id` on `reports` |
 | M6 | A follow that goes with its item tells that the item was deleted (D33) | No foreign key on `follows.item_id`, and `item_seller_id` on `follows` for the rule about blocks |
 | M6 | Two cards in the catalog can be the same | `card_joins`, so that old links still find the card, and old names when they were a mistake |
+| M8 | News only reaches a phone whose address we know (D43) | `push_devices` |
 
 ## Decisions
 
@@ -204,7 +206,7 @@ These parts were left open or changed.
 
 | Part | Choice | Why |
 | --- | --- | --- |
-| Node | 26, the active LTS | Runs TypeScript directly. No build step, and the code that is tested is the code that runs |
+| Node | 26, the active LTS | Runs the TypeScript of the API and the worker directly. No build step, and the code that is tested is the code that runs. Only the app is built (D46) |
 | Packages | npm workspaces | Comes with Node, so a fresh clone needs nothing else |
 | Lint | oxlint with type-aware rules | We need the rules that catch a forgotten `await`. typescript-eslint does not support TypeScript 7 yet. Upgrade `oxlint` and `oxlint-tsgolint` together |
 | Format | oxfmt | Same project as the linter |
@@ -213,7 +215,7 @@ These parts were left open or changed.
 
 ### D2. Two packages more than the layout in AGENTS.md (2026-12-25)
 
-`packages/config` and `packages/observability`. The API and the worker both need them, and `packages/domain` must stay pure.
+`packages/config` and `packages/observability`. The API and the worker both need them, and `packages/domain` must stay pure. Later came `packages/payments` (D27) and `packages/slab` (D44).
 
 ### D3. Tables live in the schema `app`, not in `public` (2026-12-25)
 
@@ -221,7 +223,7 @@ Supabase serves tables in `public` through its own HTTP API unless Row Level Sec
 
 ### D4. Local development uses plain Postgres 17 (2026-12-25)
 
-The same major version as Supabase. Since M1, `compose.yaml` also runs the Supabase Auth server itself, in the same database. The Supabase CLI would add a second Postgres and a gateway. Tests use a stand-in that signs real tokens, and `npm run auth:check` compares it with the real server.
+The same major version as Supabase. Since M1, `compose.yaml` also runs the Supabase Auth server itself, in the same database. The Supabase CLI would add a second Postgres and a gateway. `scripts/gateway.mjs` does the two things that the app needs of one: a page may use the photo storage, and the sign-in server gets the texts of our mails. Tests use a stand-in that signs real tokens, and `npm run auth:check` compares it with the real server.
 
 The signing key in `compose.yaml` is public on purpose. It only signs for `http://127.0.0.1`, and staging and production refuse that address.
 
@@ -357,7 +359,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 - Never: cost, private items or how many there are, the id of the seller or owner, contact details, the plan, a flag such as `duplicate_cert`, when it was added, or the photo before it was straightened. A test puts values that are easy to find into every other column and searches all public answers for them.
 - A seller is their handle and display name. A suspended seller, a private item and an unknown one look the same.
-- **A teaser never tells its price**, nor that it has one: it says "Coming soon", as in the prototype. A price filter and the order by price treat it like "Ask me". The prototype itself gives the price away in five places, for example in the order. Do not copy that in M8.
+- **A teaser never tells its price**, nor that it has one: it says "Coming soon", as in the prototype. A price filter and the order by price treat it like "Ask me". The prototype itself gives the price away in five places, for example in the order. The app does not (D45).
 - "Ships" is only true for a live item whose seller has passed the payout check now.
 - The certificate number is on the page of one item only. A list would hand out thousands of real numbers for fakes.
 - How long an item has been listed is not shown, because buyers would use it to push the price down. The mark for the next page contains the time, for anyone who looks for it.
@@ -402,7 +404,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **A booth sale always has the price that was paid**, and is never refused because of a hold: the card has left the table. The hold ends, and the person who had it sees that it was sold to someone else (Q7).
 - **It works offline.** The phone sends its own id and the time of the sale. The same one again changes nothing. A time in the future counts as now.
 - Nobody types in who bought it. A sale only has a buyer when it comes from their accepted offer. Otherwise a seller could put purchases, and later ratings, into the account of a stranger.
-- **It is final.** AGENTS.md section 6 has no step back from completed, and the founder has confirmed that a sale cannot be taken back, also not when it was a mistake (Q35, 2026-12-26). So the app has to ask before it sends one, and show the item and the price again.
+- **It is final.** AGENTS.md section 6 has no step back from completed, and the founder has confirmed that a sale cannot be taken back, also not when it was a mistake (Q35, 2026-12-26). So the app asks before it sends one, with the item and the price.
 - `showId` is always in the request, also as null. A guess from the time would be wrong for someone who sells the evening before. Any show will do, also without a booth: the seller can have left, and the show can have moved or been cancelled, before a phone sends its sales. Only the seller's own books depend on it.
 - Booth sales have no fee. They do not show in the feed, in comps, or in the trusted level, because a seller can type in any number of them.
 - **Profit** is what the seller got for the items with a known cost, minus that cost, minus the expenses. Sales without a cost are counted next to it. As 0 they would invent a profit.
@@ -485,7 +487,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - The typical price is the middle of the newest sale of each seller, from five sellers on. No average: one wrong price would move it.
 - Grades of different graders are never mixed.
 - **No rule treats sales between two people who often trade in another way.** Its effect would show who the anonymous buyers are. The RUNBOOK has a query for an admin.
-- **Known limit:** whoever buys a slab anonymously and lists the same slab later under their name can be found, because the certificate number is on both pages. The app says so when they buy.
+- **Known limit:** whoever buys a slab anonymously and lists the same slab later under their name can be found, because the certificate number is on both pages. The app says so on the page of the purchase.
 
 ### D33. News, want lists and follows (2026-12-26)
 
@@ -502,7 +504,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - Followers of a show hear when it gets a new day or is cancelled, and not of other hours or another hall (Q72).
 - Whoever joins or leaves a seller changes sides. Their unread news about the same item becomes the news of the new side, and is counted again. **Known limit:** when someone joins a seller with an unread answer to an offer of their own, the next news of the shop about that item takes its place. The offer is still among their deals.
 - News is deleted after 90 days (Q71).
-- There is no news about payouts, plans, ratings or people who join a team, and nobody can choose which news they get. A seller from whom Stripe needs something sees it when they open their account.
+- There is no news about payouts, plans, ratings or people who join a team, and nobody can choose which news they get. A seller from whom Stripe needs something sees it on the page Payouts.
 - Lists leave out sellers whom the reader has blocked, and not those who have blocked the reader: that would tell them (D26).
 
 ### D34. Admins (2026-12-26)
@@ -521,7 +523,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 ### D35. Limits (2026-12-26)
 
 - **Everyone who is signed in is counted for themselves, everyone else by their address.** A whole hall can be behind one address, so someone who floods us there takes something from strangers around them, and nothing from people who are signed in. IPv6 counts by network (/64), because each connection has more addresses than we can count.
-- 15 kinds of requests have a second limit for the person, such as offers, messages, scans and new conversations. All numbers are in `business.ts` (Q82). A limit fills up again evenly: "60 an hour" allows 60 at once and then one a minute.
+- 16 kinds of requests have a second limit for the person, such as offers, messages, scans and new conversations. All numbers are in `business.ts` (Q82). A limit fills up again evenly: "60 an hour" allows 60 at once and then one a minute.
 - Nothing is counted for a seller, an item or a conversation. Such a refusal would tell one side what the other one does.
 - **The counters live in the memory of each process.** In the database they would make every request slower. Two processes let twice as much pass.
 - **What one person can have at most holds exactly,** also when a phone sends many requests at the same moment and two APIs run: open offers, open bids and their total, want list, follows, open reports, photos and published items. The database counts these. When the time of an offer runs out while a counteroffer to it waits, the counteroffer is refused with `offer_closed`, because the buyer can have made another offer by then. An acceptance that arrived in time still counts.
@@ -529,7 +531,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - A refusal says in words how long to wait, such as 72 minutes after too many reports in a day.
 - When somebody who is signed in asks too much, the log has their id, so that an admin can find and suspend them. No other line says who it was, and a stranger is never named.
 - Searches take turns: only four run at once, and only two for one caller. Without that, a few people with many searches take every connection to the database, and nobody can sell.
-- When too many people wait for the database, reads are refused and writes are not. The answer says when to ask again. The app can send every write again, because of its `clientId`.
+- When too many people wait for the database, reads are refused and writes are not. The answer says when to ask again. The app can send nearly every write again, because of its `clientId` (D40).
 - Wrong passwords and codes are counted by Supabase and not by us, for each address. Their defaults would lock a full hall out, so we set our own (`supabase/config.toml`).
 - **Photos have no limit for a day**, because LIST-1 says that uploads are unlimited. A seller can have 200 under way at once. The first ten of everybody are made before the eleventh of anybody.
 - **A link to a photo is the same for half an hour**, so a phone loads each picture once and the storage is asked half as often. Who may see a photo is still looked up each time. When the storage is away, pages come without the new pictures.
@@ -576,39 +578,72 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 ### D40. One app, one page (2026-12-27)
 
+**How it is built**
+
 - The app is one page of Next.js that holds all screens. What the server sends is the same for everybody, so it can stay on the phone and opens without reception. The public website of M9 will be other pages of the same Next app.
+- Nothing that runs on the web server may import `screens.ts`, or Next puts all screens into the first page. Lint refuses it, and also a few newer functions that iPhones before iOS 17.4 do not have. The app is made for iPhones from iOS 16.4 on.
+- **A phone loads little:** at most 200 kB of code for the first page, and 40 kB for each screen on top. The pages for admins come only when somebody opens one. A browser test holds the numbers, and `npm run app:size` shows them.
 - An address that the app does not have, and a file that is missing, gives 404. Otherwise a phone would keep a page in the place of a script.
 - **An address never opens a page for somebody it is not meant for.** Strangers go to the sign-in and come back, people without a shop go to Sell, and all others read "This is not here."
 - The types of every route come from `apps/api/openapi.json` through a script of our own (`npm run client`). CI refuses a client that does not fit the API. The generators that exist make more code or need more packages, and none knows our refusals.
-- The app decides nothing about money, permissions or states. It shows what the API says, and each refusal in plain words. A code that it does not know shows the message of the API, so the API can grow while old apps are open.
-- **A request is sent again only when that is safe:** at most three times, after no answer, 429 and 503, with the same `clientId`. After a long wait the app says at what time it goes on. It does not go out by itself when the phone has slept for more than a minute.
-- **The `clientId` of a request without a clear answer stays on the phone for an hour.** Whoever types exactly the same again in that time sends the same request, and not a second one.
-- Going back shows a list as it was, without a request. It loads again when something about it has changed, and after five minutes.
-- People type "1,250", "$40" and "40.5". The app does not guess what "1,25" means, because it can be 1.25 or a slip in 1,250.
 - Only the browser holds the sign-in. A strict policy (no script from elsewhere, none inside the page) stands against stolen tokens. The texts of other people are never shown as anything but text, and links in messages cannot be tapped.
 - An error report of the app has the type, the place in our files, the pattern of the address, the version, the browser and the number of a request that failed on our side. It has no text, no name and no address.
 - Light only, and only in English. Everything that can be tapped has at least 44 pixels, and CI checks each screen for people who use large text or a screen reader.
 
+**What it says**
+
+- The app decides nothing about money, permissions or states. It shows what the API says, and each refusal in plain words. A code that it does not know shows the message of the API, so the API can grow while old apps are open. The only amount that it works out itself is offer plus shipping, to say what will be charged before the offer exists.
+- **What a state means stands in one file for both sides** (`src/text/states.ts`), and a second time in its test, so nobody changes a meaning by accident. A state that an old app does not know says that something is new, and never a code.
+- A list and an offer know less about a sale than its page. Where they do not know whether somebody has to act, or whether a card may be sent, they say so and lead to the sale.
+- **A number of `business.ts` comes from the API, or the text does without it:** cancelling counts "too often". One exception: "They change every hour" below the bids belongs to `bids.shownEveryMinutes`. The numbers in the texts of the sign-in belong to `supabase/config.toml`.
+- People type "1,250", "$40" and "40.5". The app does not guess what "1,25" means, because it can be 1.25 or a slip in 1,250. **Known limit:** whoever has a keyboard with a comma and no point can only type whole dollars.
+
+**When it asks and sends**
+
+- **A request is sent again only when that is safe:** up to three more times, after no answer, 429 and 503, with the same `clientId`. When the API asks to wait for longer than a minute, the app says from what time on it can be sent, and the person sends it. Nothing goes out by itself when the phone has slept for more than a minute meanwhile. What would be made a second time, such as a new show, a list or a payment card (`ONCE` in `src/api/repeat.ts`), is not sent again after a lost answer: the app says that nobody knows whether it has arrived.
+- **The `clientId` of a request without a clear answer stays on the phone for an hour.** Whoever types exactly the same again in that time sends the same request, and not a second one.
+- **An offer is only sent when the price and the hold are still what the person has seen.** The app asks once more after the tap. When something is different it sends nothing, and the form says what has changed.
+- An answer that comes late never takes anybody away from the page where they are by then.
+- **Two people who change the same show or card of the catalog see each other's changes.** Only what somebody has typed counts as theirs, and what a colleague has saved meanwhile stands at the field as "Now: ...". A card of the catalog has no version, so the app loads it once more right before it saves. **Known limit:** a gap of milliseconds stays there.
+- A list of cards is always looked through first (`dryRun`). After a lost answer the app asks in the same way whether the list has arrived, which adds nothing. As long as it cannot find out it says so, and never that nothing was added.
+- After a page of Stripe the app asks our server, and our server asks Stripe. What stands in the address (`checkout=done`) proves nothing.
+- **Nobody is locked out, nothing is taken down and no money moves with one tap of an admin.** There is always a form with a note and exactly what people will read. A private conversation loads only after a second tap, and never again by itself, because each look is written down.
+- Going back shows a list as it was, without a request. It loads again when something about it has changed, and after five minutes. New words in the search are a step for the back button, and a filter alone is not.
+- **Opening a card costs one request,** and two with payments on. The own hearts and offers, the shows and the number on Deals are kept for five minutes. All of them load again when somebody comes back to the app, and all but the shows when there is news. After an own action only what the write names in `refresh` loads again, so every new write has to name what it changes. **Known limit:** a show that was moved or cancelled can look as before for five minutes.
+- The app remembers on the phone which show somebody is at: the one that they have opened while it was on, or the only one that is on. It never asks for the location.
+- **Known limit:** in a full hall a phone often does not notice that it had no connection. A page that did not load then waits for a tap on "Try again", or until somebody comes back to the app.
+- **Known limits with payments on:** when a buyer pays again and the bank needs a while, the page behind the form still says that the card was refused. Nobody can pay twice. A list of sales does not say that a bank wants the money back, only the page of the sale does. When a shop has more than 100 open sales, an old one can be missing under "Pending".
+
 ### D41. Sign-in by code (2026-12-27)
 
 - A code to type, and no link: on an iPhone a link opens Safari and never the installed app. The mails have no link at all (`supabase/templates`).
-- A code by email has 8 digits, because Supabase counts wrong codes only for each address and never for the person. With 6 digits somebody who tries for an hour had a chance of a few percent. Those by text message have 6, because phones fill them in, and are short-lived.
-- The iPhone can close the app while somebody reads the mail. So the app remembers for half an hour that a code is on its way, and what the person wanted to do.
+- A code by email has 8 digits, because Supabase counts wrong codes only for each network address and never for the person. Somebody who tries all day from one address would find a code of 6 digits with a chance of about 8%, and one of 8 digits with less than 0.1%. Codes by text message have 6, because phones fill them in. **Known limit:** for an account with a phone number the 8% stay (Q83). Its owner would get a text message for each new code.
+- A phone number without a country is one of the United States.
+- The iPhone can close the app while somebody reads the mail. So the app remembers for half an hour that a code is on its way, and what the person wanted to do. When the answer of the server gets lost, it offers "I have a code", because the first one can be there already and the server sends the next one only after a minute.
+- The app on the home screen of an iPhone knows nothing of a sign-in in Safari. So the sign-in in Safari first asks to put the app there.
 - Whoever wanted to make an offer sees it filled in after the sign-in and taps once more: minutes have passed, and the card can be on hold.
 - Whoever signs in without an account chooses a name right away, also when they came from a public page. Otherwise the heart or the offer that they wanted would be lost.
 - **Bad reception never signs anybody out,** and no trouble at Supabase does. Only six of its answers do, such as a sign-in that was ended.
 - "Sign out on all my phones" only counts when the server has heard of it. Without a connection the app says so, and the person stays signed in.
-- A second account with the same person is not joined. The app says that a number belongs to another account.
+- **The sign-in says the same for an address that has an account and for one that has none.** Only somebody who is signed in and adds a second contact reads that it belongs to another account, because Supabase says so itself. Two accounts of one person are not joined.
+- **The second step of an admin** is set up on a page that only admins can open. So they get the rights in the database first, and the rights count only with the code (D34). The key for the authenticator app is on the page once, as a QR code and as text to copy. It is kept nowhere and never in a link. An admin can have two phones for codes, and the code of either is good.
+- Every page for admins asks for the code by itself when it is missing or older than 12 hours (Q84). So does the page to run a show: without the code an admin is like everybody else there, and the show would seem to be missing.
 
 ### D42. Without reception (2026-12-27)
 
 - **Every new item, photo and booth sale goes through a queue on the phone,** also with reception. So there is one way and not two, and nothing depends on the moment in which the connection breaks. "Saved on this phone" only stands there once it is on its disk.
 - A sale goes before everything else, and photos have a lane of their own, so that a card which is sold does not wait for a picture.
-- What was sent and got no answer is locked until the answer is clear. It is sent again with the same id, and the API makes nothing twice (D25).
-- What the API refuses for good stands on the page Waiting, with a sentence and what the person can do. Nothing is thrown away silently.
+- What was sent and got no answer is locked until the answer is clear, because the API may have saved it as it was. It is sent again with the same id, and the API makes nothing twice (D25). The price in the answer of the API counts, and not what the phone remembers.
+- **What somebody is changing or deleting at the moment is held back.** A sale is final, and the old price must not go out while they type the right one. When it has gone out all the same, the app says that it is too late. **Known limit:** another open tab does not know of it and can send it.
+- **The app never guesses who has bought a card.** A hold that has ended counts as none. When a new one turns up while the seller types a price, they have to say who it was.
+- When two people sell the same card, the first sale that reaches the API counts, also when the other one was made earlier. The other person reads who has sold it, when and for how much, and says whether it was the same sale or another card.
+- One tab sends at a time. When it has not finished after 30 seconds, or 3 minutes for photos, the phone has put it to sleep and another one goes on. Two at once do no harm.
+- What the API refuses for good stands on the page Waiting, with a sentence and what the person can do. Nothing is thrown away silently. Only the photos of a card that is sold go, and the app says so. A photo of a card on hold waits until the hold is over.
+- Whoever is taken out of a team keeps what they have not sent, and reads that they should give it to the owner. The inventory of that shop is deleted from their phone. When they are on the team again, they can send it.
 - Not in the queue: changing or showing a card to others, offers and messages. A price that arrives an hour late does more harm than none.
-- The inventory is on the phone too, so that a seller can look up and sell without reception. Pictures are not. The cost is only on the phone of the owner (Q96).
-- After a sign-out nothing of the person is left on the phone except what waits (Q95). A phone that was signed out elsewhere deletes its copy at the next contact.
+- The inventory is on the phone too, so that a seller can look up and sell without reception: the unsold cards of the chosen shop, 5,000 at most, the newest first. Pictures are not. The cost is only on the phone of the owner (Q96). The app loads it again when it is older than ten minutes, or when the API says that something in it is wrong.
+- After a sign-out nothing of the person is left on the phone except what waits (Q95). A phone that was signed out elsewhere deletes its copy at the next contact. **Known limits:** a browser writes some of this to the disk a few seconds later, so a phone that is switched off right after the sign-out can still be signed in when it starts again. "Jordan had it on hold" goes with the sign-out too, also when nobody has read it.
+- Safari deletes what a page has kept when nobody uses it for 7 days, unless the app is on the home screen. The page Waiting says so on an iPhone.
 - The page itself is kept by a service worker, which never keeps an answer of the API. `SERVICE_WORKER=off` empties it on every phone at its next look for a version, before the old version has let go, and never touches what waits. It never removes itself, because the address for news would go with it.
 - **A phone takes a version whole or not at all,** and copies the files that it has already. A version is the build together with the settings, so a changed setting reaches every phone too. The page carries its version, so the page of one server is never mixed with the files of another during a deploy.
 - **A new version arrives in the background, and nobody waits for it.** As soon as all of it is on the phone, the phone opens that one from then on. A page that is open goes on with the files of its own version, which stay for that. It loads the new page when the app is in the background and nothing is typed, or when somebody taps "Load it". What is typed stays, also in another tab. The only exception is a version that the API refuses (426, not used yet): the page loads at once, because nothing of it could be saved any more. We first asked the browser to change the version at the tap: in about 1 of 10 tries Chromium then let the old one go on for half a minute, and the tap did nothing.
@@ -617,14 +652,15 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 ### D43. News on the phone (2026-12-27)
 
-- **Push is the careful default for Q41:** it is free, needs no account, and only reaches people who said yes. It is asked for after somebody has done something that needs it, and never at the start.
+- **Push is the careful default for Q41:** it is free, needs no account, and only reaches people who said yes. The app asks below something that somebody has just done, such as an offer, a want or a table, and never at the start. "Not now" is quiet for 30 days, and it asks three times at most, for each phone and not for each person. The switch is under Your account. In Safari on an iPhone the app shows how to put it on the home screen instead, because news does not work there.
 - Web Push with about 100 lines of our own on `node:crypto`, and no package. The text of a message is one of our fixed sentences and stands as the title.
 - What stands on a locked screen has no price, no name of an anonymous bidder and nothing that only the app may show.
 - The addresses of phones come from strangers. The worker only calls those of Google, Apple, Mozilla and Microsoft, follows nothing to elsewhere, and never waits long. News in the app never waits for a push.
-- **A phone belongs to whoever has signed in on it last.** Whose it is, is looked up before each message, also before the second try. Whoever signs out gets no more news there.
+- **A phone belongs to whoever has signed in on it last.** Whose it is, is looked up before each message, also before the second try. Whoever signs out gets no more news there: the API forgets the phone, and the browser gives its address back, also when the API cannot be reached.
+- The switch says "on" only when the browser has given an address and the API knows it. The app compares the two at each start, because an iPhone does not say when its address has changed, and tells the API once a week that the phone is still in use.
 - News is marked before it is sent, so nothing goes out twice. When a service does not answer we try once more after two seconds. When three different people in a row did not get theirs, the service counts as away until the next run a minute later, for up to an hour. Three, because one person alone can have phones that never work.
 - There is one message at a time on a phone. A new one takes the place of the last and rings again, because an offer can end after 30 minutes. While the app is open it makes no sound.
-- **Known limits:** when a service is away for longer than two seconds, the dozen people who were tried just then have the news only in the app. "Sign out on all my phones" ends the sign-ins, but we do not know which phones are meant, so the others go on getting the plain texts until the app is opened there, or for 90 days.
+- **Known limits:** when a service is away for longer than two seconds, the dozen people who were tried just then have the news only in the app. "Sign out on all my phones" ends the sign-ins, but we do not know which phones are meant, so the others go on getting the plain texts until the app is opened there, or for 90 days. A message for a phone without reception can still arrive for up to an hour, also after a sign-out.
 
 ### D44. Scan and photos on the phone (2026-12-27)
 
@@ -642,21 +678,30 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | Price of a teaser in five places | Nowhere | A teaser never tells its price (D21) |
 | "Sold" with one tap | One question with the price in the button | A sale is final (Q35, Q98) |
 | New cards are live at once | Only their seller sees them at first | LIST-2, Q98 |
-| Cost in the list of the inventory | On the page of the item, behind a tap | A seller turns the phone towards the buyer |
+| Cost in the list of the inventory, and sums such as "Cost on hand" above it | On the page of the item, behind a tap. Profit has the page Money. Above the list are filters with their numbers | A seller turns the phone towards the buyer |
 | Buttons at the top | Five tabs at the bottom on a phone | One hand holds a slab |
 | Heart on the photo | Below it | It covers the grade on the label |
 | Moving line with prices | Left out. Past sales have a page of their own | It moves without end, and showed asking prices |
 | "Verified seller" | Name, handle and stars | Q34 |
-| Third role, Manager | Left out | Q43 |
-| Chart of prices, filter "Has bids" | Left out | The API has neither |
+| Team with a third role, Manager | Owner and staff, invited by email address. We send no mail | Q43, D12 |
+| Chart of prices, "Recent trades", "Buy from", filter "Has bids" | One page with all copies of a card, a button for each grade, and sold prices that open with a tap | The API has no chart and no such filter |
 | "No returns unless damaged or fake" on each card | Only on cards that ship | TRUST-3 is about parcels |
 | Pale borders, grey text | Darker ones | A hall has bright light |
+
+What the prototype does not show:
+
+- Where the app counts it says "cards", "copies" or "found", and never "for sale": a card that is "Coming soon" counts too.
+- Sold prices are only those of completed online sales (D32). As long as nobody can pay online every card says "We have no sold prices for this one yet.", also after a sale at a table.
+- A buyer can block a seller only after a message or an offer, because a block belongs to a conversation (D26).
+- On Deals, "Pending" is about all shops of a person, so nobody is forgotten who waits in the other one. Sales and Messages, and their numbers, are only about the chosen shop. "Your turn" also has a card that the buyer still has to pay at the table. The API does not count that one, so the list can have one more than the number on the tab.
+- The QR code for a table holds the address of the shop (`/sellers/<handle>`). That of the table ends with its show. Both make their show the one that the phone is at.
+- **Known limit:** nobody can begin a bid for a grade that has no copy, no bid and no sale yet, because the page of the card has no line for it.
 
 ### D46. Running the app (2026-12-27)
 
 - The web app is an image of its own, without any secret: it stops when it sees one. It faces everybody, and what it does not have cannot be stolen. It is built without a network after `npm ci`, so Next cannot install anything by itself.
-- The policy has a new number for each page and allows no script and no style by its text. A page that a phone has kept has the same number until the next version.
-- The browser tests (`test/app`) start the real API, worker, sign-in and photo servers. Only Stripe is a stand-in, and the app has no code for tests.
+- The policy has a new number for each page and allows no script and no style by its text. A page that a phone has kept has the same number until the next version. Stripe and Cloudflare are only in it when there is a key for them. Neither was tried with a real account.
+- The browser tests (`test/app`) start the real API, worker, sign-in and photo servers. Stand-ins are Stripe, the services for news and the check against bots, and the app has no code for tests. Tests with `@iphone` in their name also run in the browser engine of iPhones, only on GitHub.
 - Errors of the web server itself are only in its log, and not at Sentry.
 - Its settings are read when it starts and not when it is built, so staging and production run the same image. A changed setting reaches every phone as a new version.
 - One address for the app and the API is recommended: with two, each page asks twice as often. The host sends `/v1`, `/ready` and `/status` to the API.

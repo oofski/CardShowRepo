@@ -1,6 +1,6 @@
 # What only the founder can do
 
-As of 2026-12-27, for M0 to M7. The builder keeps this list up to date. The numbers Q1 to Q88 lead to the full question in [DECISIONS.md](DECISIONS.md).
+As of 2026-12-27, for M0 to M8. The builder keeps this list up to date. The numbers Q1 to Q101 lead to the full question in [DECISIONS.md](DECISIONS.md).
 
 ## 1. To do
 
@@ -9,19 +9,21 @@ As of 2026-12-27, for M0 to M7. The builder keeps this list up to date. The numb
 | Soon, answers take time | [ ] Write to collectors-apis@collectors.com: may we look up PSA and SGC certificates, store the results and show them to buyers, and at what price? (Q3) | M2 | Unknown |
 | Soon | [ ] Find a source for the card checklists that we have the right to use (Q6). Without one the catalog only has what sellers type in | M2 | Unknown |
 | Soon | [ ] Take about 50 photos of real slabs for each grader, with a phone and in normal light. The cutting out of slabs has only been tried on drawn ones (Q25) | M2 | Nothing |
-| Soon | [ ] Find a lawyer and a tax adviser: sales tax, who carries which loss, terms with sellers, how long data is kept (Q12, Q45, Q53, Q54, Q55) | M4, M5, M9 | Yes |
-| Before a pilot | [ ] Choose how people hear of an offer while the app is closed: push, text message or email (Q41). **The biggest risk for the pilot** | M4 | Yes |
-| Before a pilot | [ ] Make a Supabase project (database, sign-in, photos), choose its plan (Q74), and a service for the codes by text message and email (Q76) | M1, M7 | $25 a month for Pro, which is recommended, and each text message |
-| Before a pilot | [ ] Make a Sentry project, where error reports arrive | M0 | Free at first |
-| Before a pilot | [ ] Decide where the API and the worker run (Q16) | M7 | Yes |
+| Soon | [ ] Find a lawyer and a tax adviser: sales tax, who carries which loss, terms with sellers, what people agree to when they sign up, how long data is kept (Q12, Q45, Q53, Q54, Q55, Q94) | M4, M5, M8, M9 | Yes |
+| Before a pilot | [ ] Choose the address (domain) of the app. **It has to be final before the first QR code for a table is printed.** Printed codes and apps on phones keep it for ever (Q90) | M8 | A little each year |
+| Before a pilot | [ ] Set up an email address for people who need help, and say who reads it each day. The app shows it, and cannot run without it (Q91) | M8 | Little or nothing |
+| Before a pilot | [ ] Take an iPhone, an Android phone and a second person, and go through [part 4 of the list](SIGN_OFF.md#4-try-it-with-two-phones-before-the-first-show). So far only a computer has used the app (Q93). Above all: does news reach a phone in a pocket? It is built and free, but an offer at the table ends after 30 minutes (Q41, Q92). **The biggest risk for the pilot** | M4, M8 | About three hours |
+| Before a pilot | [ ] Make a Supabase project (database, sign-in, photos), choose its plan (Q74), and a service for the codes by text message and email (Q76). Without the one for email nobody can sign in, because there are no passwords | M1, M7, M8 | $25 a month for Pro, which is recommended, and each text message |
+| Before a pilot | [ ] Make two projects at Sentry, the service where error reports arrive: one for the server and one for the app. Without the second one nobody learns that a page is broken on some phones (Q100) | M0, M8 | Free at first |
+| Before a pilot | [ ] Decide where the server runs (Q16) | M7 | Yes |
 | Before a pilot | [ ] Choose a place for the backups, and two people who have their password (Q75) | M7 | A few dollars a month |
 | Before a pilot | [ ] Say who is called when the site is down at a show (Q78) | M7 | |
-| Before a pilot | [ ] Go through the [list for M7](SIGN_OFF.md) and sign it. About 30 minutes now, and the rest with a real server and the app | M7 | |
+| Before a pilot | [ ] Go through the [list for M7](SIGN_OFF.md) and sign it. About 30 minutes now, and the rest with a real server | M7 | |
 | Before a pilot | [ ] Find a show and a few sellers who try it, and ask them about bundles and trades (Q46) | M4 | |
 | After the start, every 3 months | [ ] Somebody tries whether a backup can be brought back: [Restore drill](RUNBOOK.md#restore-drill). It holds the data of real people, so it is deleted the same day | M7 | A second Supabase project for a day |
 | After the start, once a month and before a large show | [ ] Look at the size of the database: [the RUNBOOK](RUNBOOK.md#the-database-is-full) says where | M7 | |
-| Before the website | [ ] Product name, domain, budget, launch date (Q15) | M9 | |
-| When you are ready for payments | [ ] Set up Stripe for tests. The account exists since 2026-12-26. Steps 2 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once) are left, above all Connect, which pays the sellers. Then say so, and a secure form for the test key opens. Never paste a key into a chat | M5 | Nothing |
+| Before the website | [ ] Product name, budget, launch date (Q15). Until then "Show Floor" stands under the icon of the app. Phones that have it may keep that name | M9 | |
+| When you are ready for payments | [ ] Set up Stripe for tests. The account exists since 2026-12-26. Steps 2 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once) are left, above all Connect, which pays the sellers. Then say so, and a secure form for the test key opens. Never paste a key into a chat. Until then nobody has tried to buy something in the app with the real Stripe | M5, M8 | Nothing |
 | When you are ready for payments | [ ] Answer the five questions in part 2 | M5 | Nothing |
 | Before real money | [ ] Confirm the fees with Stripe (Q9), and allow real payments in writing. Until then the app refuses a live key | M5 | |
 | Whenever you like | [ ] On GitHub, Settings, Security: switch on "Private vulnerability reporting". `SECURITY.md` promises people who report a hole an answer within 3 days and a plan within 14. Say so if that is too short | M7 | Nothing |
@@ -96,7 +98,7 @@ Only say something when you want it to be different.
 | **M6** | **Bids, prices and alerts** | |
 | Q60 | May the public list of bids be up to an hour old, and is it all right that one person has either named or anonymous bids? | Yes to both. Otherwise people who watch the page can find out who bids anonymously |
 | Q61 | When does a seller learn who an anonymous bidder is? | When they accept. After two accepted bids in 30 days that they did not go through with, they cannot accept more. It does not count when the payment failed, or for the first five a month who pay at the table |
-| Q62 | How much can someone promise with open bids? What happens to those who do not pay? | 25 bids and $10,000 in all. After two unpaid purchases no new bids for up to 30 days. They have 24 hours to fix a payment, unless the seller ends the sale before that, and learn of it only in the app until Q41 is decided |
+| Q62 | How much can someone promise with open bids? What happens to those who do not pay? | 25 bids and $10,000 in all. After two unpaid purchases no new bids for up to 30 days. They have 24 hours to fix a payment, unless the seller ends the sale before that. They learn of it in the app, and on phones that get news |
 | Q63 | The seller always pays the shipping on a bid. Is that all right? | Yes. Offers can say something else |
 | Q64 | Can people bid on cards without a slab, or on "PSA 9 or better"? | No, only one exact grade, or a sealed box |
 | Q65 | Can a dealer bid on a card that they sell themselves? | No |
@@ -108,17 +110,31 @@ Only say something when you want it to be different.
 | Q72 | Do followers of a show hear when its hours or its hall change? | No, only of a new day and when it is cancelled |
 | Q73 | Do want lists and price alerts work for sealed boxes? | No, only for cards |
 | **M7** | **Running it for real** | |
-| Q77 | May the sign-up ask for a check against bots? Otherwise one person can use up our text messages, and nobody can sign up for an hour | No. **Recommended before the first show**. It needs one more account, free at first |
+| Q77 | May the sign-in check that a person is asking and not a program? Otherwise one person can use up the emails and text messages of an hour, and nobody else can sign in | No. The app is ready for it. **Recommended before the first show**. It needs one more account, at Cloudflare, free at first |
 | Q79 | How many people come to the first show, and how many shows are on a weekend in the first year? | 300 visitors with 40 sellers, and 20 shows with 6,000 visitors |
 | Q80 | Which plan do sellers have while nobody can buy one? | Free, with 50 cards. You or another admin give the $30 plan to those who need more |
 | Q81 | How much may be lost in a crash, and how long do we keep backups? | Up to a day, and up to an hour on show days. Kept for 30 days |
 | Q82 | Are the limits right, above all 20 new conversations an hour and 60 a day? | These, all in one file |
 | Q83 | Is a phone number alone enough to sign in? | Yes |
 | Q84 | How often do admins type their code? | Every 12 hours |
-| Q76 | How long is a code by text message valid? In a hall with bad reception a minute can be too short | 60 seconds, as Supabase has it |
+| Q76 | How many codes may go out in an hour, and how long does one by text message work? | 1,000 emails and 300 text messages. 5 minutes, because in a hall a message can take long |
 | Q85 | Which words may nobody have in their name? | admin, moderator, official, staff, support, verified, Stripe, PayPal and similar ones. This also refuses somebody whose last name is Staff |
 | Q86 | When payments come, are the items from before sold online too? | No, only when the seller switches shipping on |
 | Q87 | May the app run on a host that cannot lock the photo process in? | Yes, with a warning |
+| **M8** | **The app** | |
+| Q89 | Do people sign in without a password? | Yes. They type a code from an email or a text message. There is nothing to forget, but the message has to reach them in the hall |
+| Q90 | Is one address enough, or does our server need one of its own? | One, if the place where the server runs can do it. Two also work, and are slower |
+| Q91 | Where do people write to for help? | To the address that you choose, see part 1. The app sends them there when they need more than 50 cards, have a new email address, or want to delete their account |
+| Q92 | Is news on the phone enough, or do text messages come on top? They cost money | News only. On an iPhone it needs the app on the home screen. When the phone of a seller stays silent, the app says so during the show |
+| Q93 | Who tries the app with real phones and real slabs? | Nobody yet, see part 1 |
+| Q94 | What do people agree to when they sign up? | Only that they are 18 or older. Links to the terms show as soon as there are any, with the words "Please read our terms and what we do with your data". Ask the lawyer whether that is enough |
+| Q95 | Somebody signs out while sales wait on their phone, because there was no reception. What happens to them? | They stay there, after a question, and are sent when the same person signs in on that phone again |
+| Q96 | May the phone of the owner remember what each card has cost? | Yes, but never in a list, so that a buyer does not see it. It goes with the sign-out |
+| Q97 | How does each slab get the name of its card? The scan only gives its number | The seller types it, or brings a spreadsheet. 100 slabs take about an hour, as long as we have no list of cards (Q6) and no grader (Q3) |
+| Q98 | Does a sale need a second tap, and does only the seller see a new card at first? | Yes to both. A sale cannot be taken back |
+| Q99 | How long do people stay signed in? | Until they sign out. Whoever has lost a phone can sign out everywhere at once |
+| Q100 | Does the app report its errors to a place of its own? | Yes, see part 1. It never sends a name, an address or what somebody has typed |
+| Q101 | Can somebody leave a team by themselves? | No, only the owner can take them out |
 
 ## 5. Before launch, from M6 and M7
 
@@ -128,4 +144,4 @@ Only say something when you want it to be different.
 | Q67 | The terms for sellers have to say that the price of each online sale is public |
 | Q68 | Ask the lawyer about the INFORM Consumers Act: must we collect and show more about sellers with many sales? |
 | Q18 | Admins need a second factor to sign in, and there have to be two admins, because nobody decides about their own case. Please look in the dashboard of Supabase whether the second factor is free in your plan: nobody has confirmed it |
-| Q88 | Ask the lawyer how people can delete their account, and what we have to keep. Today it only works by hand |
+| Q88 | Ask the lawyer how people can delete their account, and what we have to keep. The app tells them to write to your address for help. There are no steps for it yet |
