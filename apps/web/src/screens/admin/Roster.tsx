@@ -14,8 +14,9 @@ import { PersonLine } from '../../parts/PersonLine.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
+import { useServices } from '../../services.tsx';
 import { tableText } from '../../text/place.ts';
-import { TableField } from '../shop/OneTable.tsx';
+import { isSameTable, TableField } from '../shop/OneTable.tsx';
 import { toHandle } from './handle.ts';
 
 export const ROSTER = 'GET /v1/shows/{showId}/roster';
@@ -73,7 +74,8 @@ export function OneBooth({ showId, booth, isOpen }: OneBoothProps) {
       )}
       <p>{STATES[status]}</p>
       <Refused by={decide} />
-      <Refused by={invite} />
+      {/* After a lost answer the second try says that they are invited, and so does this row. */}
+      {invite.error?.code !== 'not_accepted' && <Refused by={invite} />}
       {isOpen && status === 'refused' && (
         <Button
           needsConnection
@@ -134,17 +136,25 @@ function GiveTable({ showId, booth, onDone }: GiveTableProps) {
 
 /** Names a seller for a show. They see it in the app, and we send them no mail. */
 export function InviteSeller({ showId, onDone }: { showId: string; onDone: () => void }) {
+  const { call } = useServices();
   const [name, setName] = useState('');
   const [table, setTable] = useState('');
   const invite = useSend('POST /v1/shows/{showId}/invitations', { refresh: ABOUT_SHOW });
   const problems = problemsOf(invite.error);
   const isNobody = invite.error?.status === 404;
   async function send() {
+    const [path, handle] = [{ showId }, toHandle(name)];
     const { error } = await invite.send({
-      path: { showId },
-      body: { sellerHandle: toHandle(name), tableNumber: table.trim() || null },
+      path,
+      body: { sellerHandle: handle, tableNumber: table.trim() || null },
     });
-    if (error !== undefined) return;
+    if (error !== undefined) {
+      if (error.code !== 'not_accepted') return;
+      // Perhaps it was our own first try, whose answer got lost.
+      const roster = await call(ROSTER, { path }).catch(() => undefined);
+      const booth = roster?.booths.find(({ seller }) => seller.handle === handle);
+      if (booth === undefined || !isSameTable(table, booth.tableNumber)) return;
+    }
     toast('They see it in the app, under My tables.');
     onDone();
   }

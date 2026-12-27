@@ -13,11 +13,14 @@ import { CardRow } from '../../parts/CardRow.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
+import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { usePayments } from '../../person.tsx';
 import { replace } from '../../router.tsx';
-import { cardName } from '../../text/card-name.ts';
+import { cardName, SPORT_NAMES } from '../../text/card-name.ts';
+import { useIsHere } from '../shop/is-here.ts';
+import { changesOf, differs, isSavedElsewhere } from './changes.ts';
 
 const ROUTE = 'GET /v1/admin/cards/{cardId}';
 const REFRESH = [
@@ -36,8 +39,7 @@ export default function CatalogCard({ id }: { id: string }) {
           {(one) => (
             <>
               <About one={one} />
-              {/* Begins anew with what somebody else has saved meanwhile. */}
-              <Correct key={JSON.stringify(one.card)} one={one} />
+              <Correct key={one.card.id} one={one} onOther={found.reload} />
               <Similar one={one} />
             </>
           )}
@@ -88,6 +90,7 @@ async function isOldNameReal(old: string): Promise<boolean | undefined> {
 
 /** Two entries for one card. This one goes away, and the other one stays. */
 function useJoin(from: Card) {
+  const isHere = useIsHere();
   const join = useSend('POST /v1/admin/cards/{cardId}/join', { refresh: REFRESH });
   async function joinTo(into: Card) {
     const isSure = await ask({
@@ -106,7 +109,7 @@ function useJoin(from: Card) {
     });
     if (answer === undefined) return;
     toast('They are one card now.');
-    replace(`/admin/cards/${answer.card.id}`);
+    if (isHere()) replace(`/admin/cards/${answer.card.id}`);
   }
   return { join, joinTo };
 }
@@ -118,39 +121,79 @@ const draftOf = ({ id: _id, source: _source, makerCode, ...card }: Card): CardDr
   isRookie: card.isRookie ?? false,
 });
 
-function Correct({ one: { card } }: { one: AdminCard }) {
-  const [draft, setDraft] = useState(() => draftOf(card));
+interface CorrectProps {
+  one: AdminCard;
+  /** The card is another one than on this page. */
+  onOther: () => void;
+}
+
+function Correct({ one: { card }, onOther }: CorrectProps) {
+  const present = draftOf(card);
+  /** The rest of the form is the card as it is, also after a colleague has changed it. */
+  const [typed, setTyped] = useState<Partial<CardDraft>>({});
+  /** The card as it was when somebody began to type. */
+  const [before, setBefore] = useState(present);
+  const [isElsewhere, setElsewhere] = useState(false);
+  const draft = { ...present, ...typed };
+  const isSame = !differs(draft, present);
+  if (isSame && Object.keys(typed).length > 0) setTyped({}); // it is saved by now
   const payments = usePayments();
+  const look = useSend(ROUTE);
   const correct = useSend('PATCH /v1/admin/cards/{cardId}', { refresh: REFRESH });
   const { join, joinTo } = useJoin(card);
-  const isSame = JSON.stringify(draft) === JSON.stringify(draftOf(card));
   const other = useAnswer(ROUTE, otherOf(correct.error));
 
+  /** `saved`: the API writes some things in another way than they were typed. */
+  function finish(saved: Card) {
+    setTyped(changesOf(draftOf(saved), present));
+    toast('Saved.');
+  }
   async function save(oldNameExists?: boolean): Promise<void> {
-    const typed = toCard(draft);
-    if (typed === undefined) return;
+    const wanted = toCard(draft);
+    if (wanted === undefined) return;
+    setElsewhere(false);
+    // The API takes the whole card, and does not say that a colleague has changed it a moment ago.
+    const path = { cardId: card.id };
+    const { answer: found } = await look.send({ path });
+    if (found === undefined) return;
+    const saved = draftOf(found.card);
+    if (differs(saved, present)) {
+      onOther();
+      if (differs(saved, draft)) setElsewhere(true);
+      else finish(found.card); // it was our own first try, whose answer got lost
+      return;
+    }
+    const { isAutograph, isRookie } = found.card;
     const body: Input<'PATCH /v1/admin/cards/{cardId}'>['body'] = {
-      ...typed,
+      ...wanted,
       // A box without a tick also stands for what nobody has said yet, and that stays so.
-      isAutograph: draft.isAutograph || (card.isAutograph === null ? null : false),
-      isRookie: draft.isRookie || (card.isRookie === null ? null : false),
+      isAutograph: draft.isAutograph || (isAutograph === null ? null : false),
+      isRookie: draft.isRookie || (isRookie === null ? null : false),
       ...(oldNameExists !== undefined && { oldNameExists }),
     };
-    const { error } = await correct.send({ path: { cardId: card.id }, body });
-    if (error === undefined) toast('Saved.');
+    const { answer, error } = await correct.send({ path, body });
+    if (answer) finish(answer.card);
     else if (needsAnswer(error)) {
-      const answer = await isOldNameReal(nameOf(card));
-      if (answer !== undefined) await save(answer);
+      const isReal = await isOldNameReal(nameOf(card));
+      if (isReal !== undefined) await save(isReal);
     }
   }
+  const now = (name: keyof CardDraft) => {
+    if (!isSavedElsewhere(name, { before, draft, present })) return undefined;
+    return name === 'sport' ? SPORT_NAMES[card.sport] : String(present[name]) || 'empty';
+  };
   return (
     <section className="panel stack">
       <h2>Is something wrong?</h2>
       <Form onSend={() => save()} error={correct.error}>
         <CardFields
           value={draft}
-          onChange={setDraft}
+          onChange={(value) => {
+            if (isSame) setBefore(present);
+            setTyped(changesOf(value, present));
+          }}
           problems={(name) => problemsOf(correct.error)(`/${name}`)}
+          now={now}
         />
         {!isSame && (
           <p>
@@ -158,12 +201,20 @@ function Correct({ one: { card } }: { one: AdminCard }) {
             {payments && ' and bids'} for it end.
           </p>
         )}
-        {!needsAnswer(correct.error) && !other.data && <Refused by={correct} />}
+        <Refused by={look} onAgain={() => save()} />
+        {isElsewhere ? (
+          <Note
+            kind="warn"
+            text="Somebody has changed this card at the same moment. Look at it and save again."
+          />
+        ) : (
+          !needsAnswer(correct.error) && !other.data && <Refused by={correct} />
+        )}
         <Button
           kind="main"
           isSubmit
           needsConnection
-          isBusy={correct.isSending || join.isSending}
+          isBusy={look.isSending || correct.isSending || join.isSending}
           isDisabled={isSame && card.source !== 'seller'}
         >
           {isSame ? 'It is right as it is' : 'Save'}

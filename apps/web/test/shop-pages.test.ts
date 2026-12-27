@@ -2,15 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { afterEach, expect, test, vi } from 'vitest';
 
-import {
-  changesOf,
-  draftOf,
-  EMPTY_SHOW,
-  isMoved,
-  isSavedElsewhere,
-  toShow,
-  ZONES,
-} from '../src/screens/admin/show-draft.ts';
+import { changesOf, isSavedElsewhere } from '../src/screens/admin/changes.ts';
+import { draftOf, EMPTY_SHOW, isMoved, toShow, ZONES } from '../src/screens/admin/show-draft.ts';
 import { toHandle } from '../src/screens/admin/handle.ts';
 import { daysOf, phoneZone, today } from '../src/screens/shop/days.ts';
 import { NOTE_LENGTH } from '../src/screens/admin/Tell.tsx';

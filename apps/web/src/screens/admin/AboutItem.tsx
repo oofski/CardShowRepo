@@ -39,35 +39,37 @@ export function AboutItem({ item, sameCert, onBroken }: AboutItemProps) {
     ['Number of the sale', item.saleId],
   ].filter((fact): fact is [string, string] => Boolean(fact[1]));
   return (
-    <section className="panel stack">
-      {title === null ? (
-        <p>
-          The seller has made it private, so nobody sees what it is. What people saw stands in the
-          reports.
-        </p>
-      ) : (
-        <div>
-          <CardBadges of={item} />
-          <h2>{line1}</h2>
-          <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
-        </div>
-      )}
-      {photos.length > 0 && <Photos name={spoken} photos={photos} onBroken={onBroken} />}
-      {removal && <Taken removal={removal} />}
-      {flags.map((flag) => (
-        <Note key={flag} kind="warn" text={FLAGS[flag]} />
-      ))}
-      <dl className="facts">
-        {facts.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
+    <>
+      <section className="panel stack">
+        {title === null ? (
+          <p>
+            The seller has made it private, so nobody sees what it is. What people saw stands in the
+            reports.
+          </p>
+        ) : (
+          <div>
+            <CardBadges of={item} />
+            <h2>{line1}</h2>
+            <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
           </div>
+        )}
+        {photos.length > 0 && <Photos name={spoken} photos={photos} onBroken={onBroken} />}
+        {removal && <Taken removal={removal} />}
+        {flags.map((flag) => (
+          <Note key={flag} kind="warn" text={FLAGS[flag]} />
         ))}
-      </dl>
+        <dl className="facts">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
       {sameCert.length > 0 && (
-        <div className="stack tight">
-          <h3>The same number is also here</h3>
+        <section className="stack tight">
+          <h2>The same number is also here</h2>
           <ul className="rows">
             {sameCert.map(({ id, title: other, seller, firstListedAt }) => (
               <CardRow key={id} item={other ?? 'A private card'} href={`/admin/items/${id}`}>
@@ -78,9 +80,9 @@ export function AboutItem({ item, sameCert, onBroken }: AboutItemProps) {
               </CardRow>
             ))}
           </ul>
-        </div>
+        </section>
       )}
-    </section>
+    </>
   );
 }
 

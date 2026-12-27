@@ -12,16 +12,10 @@ import { Refused } from '../../parts/Refused.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { useServices } from '../../services.tsx';
 import { showDay, showHours } from '../../text/times.ts';
+import { changesOf, isSavedElsewhere } from './changes.ts';
 import { NOBODY } from './new-show.tsx';
 import { ABOUT_SHOW, ROSTER } from './Roster.tsx';
-import {
-  changesOf,
-  draftOf,
-  isMoved,
-  isSavedElsewhere,
-  type ShowDraft,
-  toShow,
-} from './show-draft.ts';
+import { draftOf, isMoved, type ShowDraft, toShow } from './show-draft.ts';
 import { ShowFields } from './ShowForm.tsx';
 
 interface ChangeShowProps {
@@ -47,7 +41,7 @@ export function ChangeShow({ show, isAdmin, onDone }: ChangeShowProps) {
 
   async function save() {
     const changes = changesOf(draft, before);
-    if (changes.days && isMoved(changes.days, before.days)) {
+    if (changes.days && isMoved(changes.days, present.days)) {
       const isSure = await ask({
         title: 'Move the show to other days?',
         text: 'All sellers are asked again whether they will be there. Nobody sees their tables until they say yes.',

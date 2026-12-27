@@ -50,29 +50,9 @@ export function toShow({
   };
 }
 
-/** Another value than the one that the form began with. */
-const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
-
-/**
- * What somebody has changed in the form. The rest is left out, so that nobody writes over what a colleague has saved
- * meanwhile without seeing it.
- */
-export function changesOf(draft: ShowDraft, before: ShowDraft): Partial<ShowDraft> {
-  const names = Object.keys(before) as (keyof ShowDraft)[]; // of an object that was just made
-  return Object.fromEntries(
-    names.filter((name) => differs(draft[name], before[name])).map((name) => [name, draft[name]]),
-  );
-}
-
-/** Whether a colleague has saved something since the form was opened, and it is not what stands in the form. */
-export const isSavedElsewhere = (
-  name: keyof ShowDraft,
-  { before, draft, present }: Record<'before' | 'draft' | 'present', ShowDraft>,
-): boolean => differs(present[name], before[name]) && differs(present[name], draft[name]);
-
-/** A day that was not there before asks all sellers again. */
-export const isMoved = (days: ShowDraft['days'], before: ShowDraft['days']): boolean =>
-  days.some(({ date }) => !before.some((day) => day.date === date));
+/** A day that is not there now asks all sellers again. */
+export const isMoved = (days: ShowDraft['days'], present: ShowDraft['days']): boolean =>
+  days.some(({ date }) => !present.some((day) => day.date === date));
 
 /** Where card shows are. Another one that a show has already is added to the list. */
 export const ZONES: Record<string, string> = {

@@ -7,6 +7,7 @@ import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { timeText } from '../../text/times.ts';
+import { takeFocus } from '../shop/is-here.ts';
 
 const ROUTE = 'GET /v1/admin/reports/{reportId}/conversation';
 type Message = Answer<typeof ROUTE>['messages'][number];
@@ -48,7 +49,9 @@ export function Conversation({ reportId }: { reportId: string }) {
   }
   return (
     <section className="panel stack">
-      <h2>The conversation</h2>
+      <h2 ref={takeFocus} tabIndex={-1}>
+        The conversation
+      </h2>
       {isMore && (
         <Button isBusy={read.isSending} onTap={load}>
           Earlier messages

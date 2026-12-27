@@ -9,6 +9,7 @@ import {
   expect,
   loseAnswer,
   type Person,
+  refuse,
   reopen,
   takePicture,
   test,
@@ -32,12 +33,20 @@ function importsOf(page: Page): ('look' | 'add')[] {
   });
   return sent;
 }
+/** The size of the letters that somebody has chosen in their phone. */
+const setText = (page: Page, percent: number) =>
+  page.evaluate((size) => {
+    document.documentElement.style.fontSize = `${size}%`;
+  }, percent);
 const chooseFile = (page: Page, text: string | Buffer, name = 'cards.csv') =>
   page.getByLabel('File with your list').setInputFiles({
     name,
     mimeType: 'text/csv',
     buffer: typeof text === 'string' ? Buffer.from(text) : text,
   });
+/** A list with one card that no other list has. */
+const oneCard = () =>
+  `Sport,Brand,Year,Set,Card Number,Player,Price\nGolf,Topps,2024,Chrome ${letters()},1,Ty Reed,90`;
 const itemsOf = async (person: Person) =>
   (await person.ask('GET /v1/items', { query: { sellerId: person.sellerId, limit: 100 } })).items;
 
@@ -86,7 +95,8 @@ test('a list with mistakes says the row and the column, and is added once it is 
     `Topps,2024,${set},1,Marcus Vale,45.50,"1,020",mine\n` +
     `Topps,2024,${set},2,Dre Holloway,ask,,\n`;
   await chooseFile(page, right);
-  await expect(page.getByRole('heading', { name: 'We found 2 cards.' })).toBeVisible();
+  // The form is gone, and a screen reader goes on with what was found.
+  await expect(page.getByRole('heading', { name: 'We found 2 cards.' })).toBeFocused();
   await expect(page.getByText('We did not use: Notes')).toBeVisible();
   await expect(
     page.getByText('Where your list does not name the sport, it is Baseball.'),
@@ -125,6 +135,30 @@ test('a list with mistakes says the row and the column, and is added once it is 
   await page.getByRole('button', { name: 'Add another list' }).click();
   await chooseFile(page, `Brand,Year,Set,Player\nTopps,2024,${set},Lena Ortiz`);
   await expect(page.getByLabel('Which sport is it?')).toHaveValue('');
+});
+
+test('a mistake says what stands against it, in the catalog and in another row', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/sell/import');
+  const set = `Chrome ${letters()}`;
+  const list = (...rows: string[]) =>
+    ['Sport,Brand,Year,Set,Card Number,Player,Price,Autograph', ...rows].join('\n');
+  const card = `Golf,Topps,2024,${set},1`;
+  await chooseFile(page, list(`${card},Ty Reed,45,yes`, `${card},Ty Reed,45,no`));
+  await expect(page.getByText('One cell needs a correction. Nothing was added yet.')).toBeVisible();
+  const lines = page.getByRole('main').locator('.cell-lines li');
+  await expect(lines).toHaveText([
+    'Row 3, Autograph: Another row says something else about the same card: yes (same card as row 2).',
+  ]);
+  await chooseFile(page, list(`${card},Ty Reed,45,yes`));
+  await page.getByRole('button', { name: 'Add 1 card' }).click();
+  await page.getByRole('button', { name: 'Add another list' }).click();
+  // The API also says which card that is, by an id. Nobody can do anything with it.
+  await chooseFile(page, list(`${card},Bob Smith,45,`));
+  await expect(page.getByText('One cell needs a correction.')).toBeVisible();
+  await expect(lines).toHaveText(['Row 2, Player: The catalog has Ty Reed under this number.']);
 });
 
 test('pasted cells with Ships = yes say what that means while nobody can pay online', async ({
@@ -179,7 +213,19 @@ test('files that are no list say what to do with them', async ({ people }) => {
   await expect(page.getByText("In Excel choose 'Save as' and then 'CSV UTF-8'.")).toBeVisible();
   await chooseFile(page, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]), 'photo.jpg');
   await expect(page.getByText('This is not a list. Save your sheet as CSV first.')).toBeVisible();
-  expect(sent).toEqual([]); // the phone knows both without us
+  // One that is still in a cloud, or that somebody has just deleted.
+  await page.evaluate(() => {
+    const before = Object.getOwnPropertyDescriptor(Blob.prototype, 'slice') ?? {};
+    Blob.prototype.slice = () => {
+      Object.defineProperty(Blob.prototype, 'slice', before);
+      throw new DOMException('Not there', 'NotReadableError');
+    };
+  });
+  await chooseFile(page, 'Player,Price\nTy Reed,45');
+  await expect(
+    page.getByText('We cannot read this file. Save it on this phone first'),
+  ).toBeVisible();
+  expect(sent).toEqual([]); // the phone knows all of them without us
 
   await chooseFile(page, 'only,some\nwords,here');
   await expect(page.getByText('The first line has to name the columns')).toBeVisible();
@@ -190,6 +236,12 @@ test('files that are no list say what to do with them', async ({ people }) => {
   await chooseFile(page, `Sport,Year,Set,Card Number,Player,Price\n${row.repeat(300)}`);
   await expect(page.getByText('200 or more cells need a correction.')).toBeVisible();
   await expect(page.getByText('Rows 2 to 201, Brand: This cell is empty.')).toBeVisible();
+  await chooseFile(
+    page,
+    'Sport,Brand,Year,Set,Card Number,Player,Quantity\nGolf,Topps,2024,Chrome,1,Ty Reed,5001',
+  );
+  await expect(page.getByText('Together there are too many cards.')).toBeVisible();
+  await expect(page.getByText(/^Row /)).toHaveCount(0);
   // More bytes than the API takes, and more rows than it takes.
   for (const rows of [5_001, 100_000]) {
     await chooseFile(page, `Player,Price\n${'Marcus Vale from Dallas,45\n'.repeat(rows)}`);
@@ -232,7 +284,7 @@ test('a lost answer adds a list once, and the same list again only after a quest
   const seller = await people.addSeller();
   const page = await seller.open('/sell/import');
   const sent = importsOf(page);
-  const list = `Sport,Brand,Year,Set,Card Number,Player,Price\nGolf,Topps,2024,Chrome ${letters()},1,Ty Reed,90`;
+  const list = oneCard();
   await chooseFile(page, list);
   const add = page.getByRole('button', { name: 'Add 1 card' });
   await expect(add).toBeVisible();
@@ -242,9 +294,15 @@ test('a lost answer adds a list once, and the same list again only after a quest
   await expect(page.getByText('We do not know whether that arrived.')).toBeVisible();
   await check(page);
   expect(sent).toEqual(['look', 'add']); // it never goes out again by itself
+  // It has arrived. As long as we cannot find that out, we must not say anything else.
+  await page.route('**/v1/items/import?*', (route) => route.abort(), { times: 1 });
+  await page.getByRole('button', { name: 'See whether it arrived' }).click();
+  await expect(page.getByText('We could not find out. Try again.')).toBeVisible();
+  await expect(page.getByText(/Nothing (?:was|is) added/)).toHaveCount(0);
+  await check(page);
   await page.getByRole('button', { name: 'See whether it arrived' }).click();
   await expect(page.getByText('1 card added.')).toBeVisible();
-  expect(sent).toEqual(['look', 'add', 'look']);
+  expect(sent).toEqual(['look', 'add', 'look', 'look']);
   expect(await itemsOf(seller)).toHaveLength(1);
 
   // The same file is a question, and "No" is the first button.
@@ -260,24 +318,100 @@ test('a lost answer adds a list once, and the same list again only after a quest
   await add.click();
   await expect(page.getByText('1 card added.')).toBeVisible();
   expect(await itemsOf(seller)).toHaveLength(2);
+
+  // Somebody of the team adds it between the look and the tap.
+  await page.getByRole('button', { name: 'Add another list' }).click();
+  const next = oneCard();
+  await chooseFile(page, next);
+  await expect(add).toBeVisible();
+  await seller.ask(IMPORT, { query: { sellerId: seller.sellerId }, body: next });
+  await add.click();
+  await question.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  expect(await itemsOf(seller)).toHaveLength(3);
 });
 
 test('a list that never arrived can be added after a look', async ({ people }) => {
   const seller = await people.addSeller();
   const page = await seller.open('/sell/import');
-  await chooseFile(
-    page,
-    `Sport,Brand,Year,Set,Card Number,Player,Price\nGolf,Topps,2024,Chrome ${letters()},1,Ty Reed,90`,
-  );
+  const list = oneCard();
+  await chooseFile(page, list);
   const add = page.getByRole('button', { name: 'Add 1 card' });
   await expect(add).toBeVisible();
   await page.route('**/v1/items/import?*', (route) => route.abort(), { times: 1 });
   await add.click();
   await page.getByRole('button', { name: 'See whether it arrived' }).click();
   await expect(page.getByText('It did not arrive, so nothing is added yet.')).toBeVisible();
+  const unsure = page.getByText('We do not know whether that arrived.');
+  await expect(unsure).toHaveCount(0); // we know it now
+
+  // What went wrong with one list says nothing about the next one.
+  await refuse(page, IMPORT, { status: 500, code: 'internal_error' });
+  await add.click();
+  await expect(page.getByText('Something went wrong on our side.')).toBeVisible();
+  await page.getByRole('button', { name: 'Choose another list' }).click();
+  await chooseFile(page, list);
+  await expect(add).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
   await add.click();
   await expect(page.getByText('1 card added.')).toBeVisible();
   expect(await itemsOf(seller)).toHaveLength(1);
+});
+
+test('a long list has more time to arrive than everything else', async ({ people }) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/sell/import');
+  await chooseFile(page, oneCard());
+  const add = page.getByRole('button', { name: 'Add 1 card' });
+  await expect(add).toBeVisible();
+  const { promise: hasArrived, resolve: arrive } = Promise.withResolvers<void>();
+  const isOut = Promise.withResolvers<void>();
+  await page.route(
+    '**/v1/items/import?*',
+    async (route) => {
+      isOut.resolve();
+      await hasArrived;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  await page.clock.install();
+  await add.click();
+  await isOut.promise;
+  await page.clock.fastForward(60_000);
+  arrive();
+  await expect(page.getByText('1 card added.')).toBeVisible();
+});
+
+test('a question about a list stays on its page', async ({ people }) => {
+  const seller = await people.addSeller();
+  const list = oneCard();
+  const page = await seller.open('/sell/import');
+  await chooseFile(page, list);
+  await page.getByRole('button', { name: 'Add 1 card' }).click();
+  await page.getByRole('button', { name: 'Add another list' }).click();
+  // The same list again, on slow Wi-Fi. Somebody looks around meanwhile.
+  const { promise: hasArrived, resolve: arrive } = Promise.withResolvers<void>();
+  await page.route(
+    '**/v1/items/import?*',
+    async (route) => {
+      await hasArrived;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  const answer = page.waitForResponse((response) => response.url().includes('/v1/items/import'));
+  await chooseFile(page, list);
+  const tabs = page.getByRole('navigation', { name: 'Main' });
+  await tabs.getByRole('link', { name: 'Booths' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  arrive();
+  await (await answer).finished();
+  // An open question lets nobody tap anything else.
+  await tabs.getByRole('link', { name: 'Cards' }).click();
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 const tablesAt = async (person: Person, showId: string) =>
@@ -319,6 +453,7 @@ test('a seller adds a table, changes its number and leaves', async ({ people }) 
     mine.getByText('Everyone sees it. The show has not confirmed it yet.'),
   ).toBeVisible();
   await expect(page.getByText('1 card waits')).toBeHidden();
+  await expect(page.getByText(/^Your team has added/)).toHaveCount(0); // it was this phone
   // Only now there is a reason for it. This browser cannot have news, so it is asked whether it takes the app.
   await expect(news).toBeVisible();
   expect(await tablesAt(seller, showId)).toMatchObject([
@@ -380,8 +515,12 @@ test('a show that moved asks again, with its new days', async ({ people, world }
   ).toBeVisible();
   await expect(mine.getByText('Fri, Mar 7, 9:00 AM to 5:00 PM')).toBeVisible();
   expect(await tablesAt(seller, showId)).toEqual([]); // nobody has said yes to these days
+  const lost = await loseAnswer(page, 'POST /v1/booths/{boothId}/accept');
   await mine.getByRole('button', { name: 'I will be there' }).click();
+  await lost.done;
   await expect(mine.getByText('Confirmed.')).toBeVisible();
+  await expect(page.getByText('Everyone sees that you are there.')).toBeVisible();
+  await expect(mine.getByRole('alert')).toHaveCount(0); // the second try is no mistake of theirs
   expect(await tablesAt(seller, showId)).toHaveLength(1);
 
   await move('2031-03-14');
@@ -403,6 +542,36 @@ test('a show that moved asks again, with its new days', async ({ people, world }
   await world.query('update app.shows set cancelled_at = now() where id = $1', [showId]);
   const cancelled = await reopen(refused);
   await expect(place(cancelled, name).getByText('This show is cancelled.')).toBeVisible();
+});
+
+test('a table that somebody of the team was faster to add is not passed over', async ({
+  people,
+}) => {
+  const seller = await people.addSeller({ table: null });
+  const staff = await people.addStaff(seller);
+  const name = `Plano Card Show ${letters()}`;
+  const showId = await people.addShow({ name, startsAt: at(48), endsAt: at(56) });
+  const page = await seller.open('/seller/tables');
+  await page.getByRole('button', { name: 'Add a show' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add a show' });
+  await sheet.getByLabel('Show', { exact: true }).selectOption({ value: showId });
+  await sheet.getByLabel('Table number').fill('214');
+  const { days } = await staff.ask('GET /v1/shows/{showId}', { path: { showId } });
+  await staff.ask('POST /v1/shows/{showId}/booths', {
+    path: { showId },
+    body: { sellerId: seller.sellerId, dates: days.map(({ date }) => date), tableNumber: '9' },
+  });
+  await sheet.getByRole('button', { name: 'I will be there' }).click();
+  await expect(sheet).toBeHidden();
+  const note = page.getByText(`Your team has added ${name} already. It says: Table 9.`);
+  await expect(note).toBeVisible();
+  await check(page);
+  // They have seen it, and say themselves which one it is.
+  await place(page, name).getByRole('button', { name: 'Change table' }).click();
+  await page.getByRole('dialog').getByLabel('Table number').fill('215');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(place(page, name).getByText('Table 215')).toBeVisible();
+  await expect(page.getByText(/^Your team has added/)).toHaveCount(0);
 });
 
 test('a table that the show gave to somebody else says so under its number', async ({ people }) => {
@@ -520,6 +689,10 @@ test('the owner invites somebody, who joins, and takes them out again', async ({
   const question = page.getByRole('dialog', { name: 'Remove Sam Field?' });
   await expect(question.getByText('Sam Field cannot open your shop any more.')).toBeVisible();
   await check(page);
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toBeHidden();
+  expect((await sam.ask('GET /v1/items', shop)).items).toEqual([]); // they still work there
+  await row.getByRole('button', { name: 'Remove Sam Field' }).click();
   await question.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(row).toBeHidden();
   await expect(sam.ask('GET /v1/items', shop)).rejects.toThrow('403');
@@ -687,6 +860,71 @@ test('an expense is saved once and deleted after a question, also without a plan
   await expect(page.getByText('No expenses yet.')).toBeVisible();
 });
 
+test('a page about payouts that does not load says so, and names nothing while nobody can pay online', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/account');
+  // So long that the app does not wait for it.
+  const busy = { status: 503, retryAfter: 30 };
+  await refuse(page, 'GET /v1/seller/onboarding', busy);
+  await page.goto('/seller/payouts');
+  const again = page.getByRole('main').getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your shop');
+  expect(await page.getByRole('main').innerText()).not.toMatch(/payout|stripe|paid/i);
+  await check(page);
+  await again.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Not at the moment');
+  await expect(page.getByText('Nobody can pay online at the moment.')).toBeVisible();
+});
+
+/** The amounts on the page whose digits do not stand in one line. */
+const brokenAmounts = (page: Page) =>
+  page.evaluate(() => {
+    const broken: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      for (const { 0: amount, index } of (node.textContent ?? '').matchAll(/-?\$[\d,.]*\d/g)) {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + amount.length);
+        const lines = new Set(Array.from(range.getClientRects(), ({ top }) => Math.round(top)));
+        if (lines.size > 1) broken.push(amount);
+      }
+    }
+    return broken;
+  });
+
+test('half of an amount never stands alone, also with large letters', async ({ people, world }) => {
+  const seller = await people.addSeller();
+  await givePlan(world, seller, 'team');
+  const cards = [
+    await people.addItem(seller, { costCents: 125_050 }),
+    await people.addItem(seller, { costCents: 80_000 }),
+  ];
+  for (const { id } of cards) {
+    await sell(world, seller, id, { priceCents: 84_950, showId: seller.showId });
+  }
+  const page = await seller.open('/seller/money?days=all');
+  await expect(page.getByText('-$2,050.50')).toBeVisible();
+  for (const path of ['?days=all', '?tab=sales&days=all', '?tab=shows']) {
+    await page.goto(`/seller/money${path}`);
+    await expect(page.getByText(/\$849.50|\$1,699/).first()).toBeVisible();
+    for (const [width, text] of [
+      [390, 100],
+      [390, 150],
+      [390, 200],
+      [320, 130],
+      [320, 200],
+    ] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      await setText(page, text);
+      expect(await brokenAmounts(page), `${path} at ${width} and ${text}%`).toEqual([]);
+    }
+  }
+});
+
 test('every page of the shop fits a small phone, a computer and large letters', async ({
   people,
   world,
@@ -726,9 +964,7 @@ test('every page of the shop fits a small phone, a computer and large letters', 
       [390, 200],
     ] as const) {
       await page.setViewportSize({ width, height: 844 });
-      await page.evaluate((percent) => {
-        document.documentElement.style.fontSize = `${percent}%`;
-      }, text);
+      await setText(page, text);
       await check(page);
     }
   }

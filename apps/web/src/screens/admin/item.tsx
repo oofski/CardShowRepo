@@ -55,55 +55,70 @@ export function useRemovalEffect(): string {
   );
 }
 
-function Decide({ item: { id: itemId, owner, removal } }: { item: AdminItem }) {
+function Decide({ item }: { item: AdminItem }) {
   const [isOpen, setOpen] = useState(false);
-  const effect = useRemovalEffect();
-  const remove = useSend('POST /v1/admin/items/{itemId}/removal', { refresh: DECIDED_ABOUT });
-  const putBack = useSend('DELETE /v1/admin/items/{itemId}/removal', { refresh: DECIDED_ABOUT });
   const close = () => setOpen(false);
-
-  async function takeDown(words: Words) {
-    const { error } = await remove.send({ path: { itemId }, body: words });
-    if (error !== undefined) return;
-    toast('It is down.');
-    close();
-  }
-  async function takeBack(note: string) {
-    const { error } = await putBack.send({ path: { itemId }, body: { note } });
-    // The first try has done it, and its answer got lost.
-    if (error !== undefined && error.code !== 'not_removed') return;
-    toast('It is back. Only the seller sees it until they show it again.');
-    close();
-  }
-  const act = removal === null ? 'Take it down' : 'Put it back';
+  const act = item.removal === null ? 'Take it down' : 'Put it back';
+  const Act = item.removal === null ? TakeDown : PutBack;
   return (
     <>
       <Button kind="second" needsConnection onTap={() => setOpen(true)}>
         {act}
       </Button>
       <Sheet title={act} isOpen={isOpen} onClose={close}>
-        {removal === null ? (
-          <TellForm
-            act={act}
-            effect={effect}
-            kind="item_removed"
-            subject="item"
-            handle={owner.handle}
-            by={remove}
-            onSend={takeDown}
-          />
-        ) : (
-          <OutcomeForm
-            act={act}
-            effect="The seller can show the card again. Until then only they see it."
-            kind="item_removed"
-            isKept={false}
-            handle={owner.handle}
-            by={putBack}
-            onSend={takeBack}
-          />
-        )}
+        <Act item={item} act={act} onDone={close} />
       </Sheet>
     </>
+  );
+}
+
+interface ActProps {
+  item: AdminItem;
+  /** What the button says. */
+  act: string;
+  onDone: () => void;
+}
+
+function TakeDown({ item: { id: itemId, owner }, act, onDone }: ActProps) {
+  const effect = useRemovalEffect();
+  const remove = useSend('POST /v1/admin/items/{itemId}/removal', { refresh: DECIDED_ABOUT });
+  async function send(words: Words) {
+    const { error } = await remove.send({ path: { itemId }, body: words });
+    if (error !== undefined) return;
+    toast('It is down.');
+    onDone();
+  }
+  return (
+    <TellForm
+      act={act}
+      effect={effect}
+      kind="item_removed"
+      subject="item"
+      handle={owner.handle}
+      by={remove}
+      onSend={send}
+    />
+  );
+}
+
+function PutBack({ item: { id: itemId, owner }, act, onDone }: ActProps) {
+  const putBack = useSend('DELETE /v1/admin/items/{itemId}/removal', { refresh: DECIDED_ABOUT });
+  async function send(note: string) {
+    const { error } = await putBack.send({ path: { itemId }, body: { note } });
+    // The first try has done it, and its answer got lost.
+    if (error !== undefined && error.code !== 'not_removed') return;
+    toast('It is back. Only the seller sees it until they show it again.');
+    onDone();
+  }
+  return (
+    <OutcomeForm
+      act={act}
+      effect="The seller can show the card again. Until then only they see it."
+      kind="item_removed"
+      isKept={false}
+      handle={owner.handle}
+      by={putBack}
+      onSend={send}
+    />
   );
 }

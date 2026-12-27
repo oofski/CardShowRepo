@@ -6,6 +6,7 @@ import {
   expect,
   type People,
   type Person,
+  refuse,
   reopen,
   takePicture,
   test as base,
@@ -127,6 +128,53 @@ test('the check for payouts goes on after a link that was too old', async ({ peo
   await expect(office.getByText(`@${seller.handle}`)).toBeVisible();
 });
 
+test('we ask Stripe what has happened there until we know it, and only for the page that asked', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/seller/payouts');
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/v1/seller/refresh')) asked.push(request.method());
+  });
+  // Whoever goes on to another page while Stripe is slow stays there.
+  const { promise: hasArrived, resolve: arrive } = Promise.withResolvers<void>();
+  await page.route('**/v1/seller/onboarding', async (route) => {
+    if (route.request().method() === 'POST') await hasArrived;
+    await route.fallback();
+  });
+  const answer = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/v1/seller/onboarding') && response.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Start the check' }).click();
+  const tabs = page.getByRole('navigation', { name: 'Main' });
+  await tabs.getByRole('link', { name: 'Cards' }).click();
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  arrive();
+  await (await answer).finished();
+  await tabs.getByRole('link', { name: 'Booths' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+
+  await page.goto('/seller/payouts');
+  await page.getByRole('main').getByRole('button').click();
+  await expect(page.getByRole('heading', { name: 'A page of Stripe' })).toBeVisible();
+  // Back in the hall, where the Wi-Fi is full. So long that the app does not wait for it.
+  await refuse(page, 'POST /v1/seller/refresh', { status: 503, retryAfter: 120 });
+  await page.goto('/seller/payouts');
+  await expect(page.getByText('It still does not work. Try again.')).toBeVisible();
+  expect(asked).toHaveLength(1);
+  // They give up, and open it again later.
+  await page.reload();
+  await expect.poll(() => asked.length).toBe(2);
+  await expect(page.getByText('Stripe needs something more from you.')).toBeVisible(SOON);
+  await expect(page.getByText('It still does not work.')).toHaveCount(0);
+  await expect(page.getByText('One moment. We ask Stripe.')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Stripe needs something more from you.')).toBeVisible();
+  expect(asked).toHaveLength(2); // there was an answer
+});
+
 /** As if somebody had switched payments off, for one phone. */
 async function switchOff(page: Page, person: Person): Promise<void> {
   const settings = await person.ask('GET /v1/settings');
@@ -152,7 +200,10 @@ test('a plan and payouts that have begun stay when payments are switched off', a
   await expect(page.getByRole('heading', { name: 'Team plan' })).toBeVisible();
   await expect(page.getByText('$100 a month.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel the plan' })).toBeVisible();
+  // Also when the first request finds no way through the hall.
+  await refuse(page, 'GET /v1/seller/onboarding', { status: 503, retryAfter: 30 });
   await page.goto('/seller/payouts');
+  await page.getByRole('main').getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByText('All is set up.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'See my payouts' })).toBeVisible();
 
@@ -274,6 +325,15 @@ test('an admin reads both sides and gives the money back, and nobody decides abo
     decision: 'refunded',
     decisionNote: 'The photo shows the bent corner.',
   });
+
+  // It is no sale any more, and the seller reads why it is missing in the sum.
+  await world.query(
+    `update app.seller_accounts set granted_plan = 'team', plan = 'team' where id = $1`,
+    [seller.sellerId],
+  );
+  const phone = await seller.open('/seller/money?days=all');
+  await expect(phone.getByText('1 sale for $385 was paid back, and is not counted.')).toBeVisible();
+  await expect(phone.getByText('0 sales')).toBeVisible();
 
   // An admin who works for the seller reads one sentence, and nothing of the two sides.
   const next = await addDispute(people, seller, buyer);

@@ -1,4 +1,5 @@
 'use client';
+import { cleanTableNumber } from '@app/domain';
 import { useState } from 'react';
 
 import type { ApiError, ReadRoute } from '../../api/call.ts';
@@ -43,6 +44,10 @@ export const tableProblem = (error: ApiError | undefined): string | undefined =>
   error?.code === 'table_taken'
     ? refusalText(error.route, error).text
     : problemsOf(error)('/tableNumber');
+
+/** Whether a table is the one that somebody has typed. The API writes "table #a12" as A12. */
+export const isSameTable = (typed: string, tableNumber: string | null): boolean =>
+  (cleanTableNumber(typed) ?? null) === tableNumber;
 
 /** Each day with its hours, on the clock of the show. */
 export function ShowTimes({ show }: { show: Show }) {
@@ -98,7 +103,9 @@ export function OneTable({ booth }: { booth: SellerBooth }) {
         <b>{tableNumber === null ? 'Table not known yet' : tableText(tableNumber)}</b>
       </p>
       <p>{show.isCancelled ? 'This show is cancelled.' : STATES[status]}</p>
-      <Refused by={accept} values={newDays(show, seen)} onAgain={sayYes} />
+      {accept.error?.code !== 'already_there' && (
+        <Refused by={accept} values={newDays(show, seen)} onAgain={sayYes} />
+      )}
       {accept.error?.code === 'table_taken' && (
         <p>Say no here, and add the show again with another table.</p>
       )}

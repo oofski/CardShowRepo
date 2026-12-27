@@ -5,28 +5,29 @@ import { useSend } from '../../api/use-send.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
-import { Loaded, Loading } from '../../parts/Loaded.tsx';
+import { Loaded } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
-import { usePayments, useSettings } from '../../person.tsx';
+import { usePayments } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
-import { goToStripe, NotOpened, SAYS, useCameBack } from './stripe-pages.tsx';
+import { NotOpened, SAYS, useCameBack, useGoToStripe } from './stripe-pages.tsx';
 
 const ROUTE = 'GET /v1/seller/onboarding';
 
 /** How a shop gets the money from its online sales. Stripe sends people back to this address. */
 export default function PayoutsPage() {
   const payments = usePayments();
-  const isKnown = useSettings() !== undefined;
-  const { says, refresh } = useCameBack();
+  const settings = useAnswer('GET /v1/settings', {});
+  const { says, refresh, ask } = useCameBack();
   const payouts = useAnswer(ROUTE, {});
   const { data } = payouts;
   const hasBegun = data !== undefined && (data.enabled || data.need !== null);
   // Whoever has begun can always go on, and see what they were paid.
   if (!payments && !hasBegun) {
-    return data === undefined || !isKnown ? (
-      <Frame title="" back="/account">
-        <Loading />
+    const missing = data === undefined ? payouts : settings.data === undefined ? settings : null;
+    return missing ? (
+      <Frame title="Your shop" back="/account">
+        <Loaded<unknown> by={missing}>{() => null}</Loaded>
       </Frame>
     ) : (
       <Frame title="Not at the moment" back="/account">
@@ -48,9 +49,7 @@ export default function PayoutsPage() {
         {refresh.isSending && !refresh.error && (
           <Note kind="info" text="One moment. We ask Stripe." />
         )}
-        {refresh.error?.code !== 'payments_off' && (
-          <Refused by={refresh} onAgain={() => refresh.send({})} />
-        )}
+        {refresh.error?.code !== 'payments_off' && <Refused by={refresh} onAgain={ask} />}
         <Loaded by={payouts} shapes="page">
           {(state) => <Present payouts={state} />}
         </Loaded>
@@ -78,6 +77,7 @@ const WORDS: Record<'new' | 'ready' | NonNullable<Payouts['need']>, [text: strin
 
 function Present({ payouts: { enabled, need } }: { payouts: Payouts }) {
   const { supportEmail } = useServices().app;
+  const goToStripe = useGoToStripe();
   const open = useSend('POST /v1/seller/onboarding', { refresh: [ROUTE] });
   const go = async () => {
     const { answer } = await open.send({});

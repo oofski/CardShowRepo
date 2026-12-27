@@ -9,18 +9,19 @@ import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { run } from '../../run.ts';
 import { SPORT_NAMES } from '../../text/card-name.ts';
-import { fileText, lacksSport, mistakeLines } from './cells.ts';
+import { fileText, lacksSport, mistakeLines, mistakesOf } from './cells.ts';
 import type { Sport } from './import.tsx';
+import type { FileProblem } from './list-file.ts';
 
 interface ListProblemsProps {
   /** The request that only looks through the list. */
   by: { route: Route; error: ApiError | undefined; goesOnAt: number | undefined };
   /** Found on the phone already. */
-  fileProblem?: 'excel_file' | 'not_text' | undefined;
-  sport?: Sport | undefined;
+  fileProblem: FileProblem | undefined;
+  sport: Sport | undefined;
   /** For a list that does not say it. */
-  onSport?: (sport: Sport) => Promise<void>;
-  onAgain?: (() => unknown) | undefined;
+  onSport: (sport: Sport) => Promise<void>;
+  onAgain: (() => unknown) | undefined;
 }
 
 /** Why a list cannot be added as it is, and where. */
@@ -38,16 +39,21 @@ export function ListProblems({ by, fileProblem, sport, onSport, onAgain }: ListP
     );
   }
   const { details = [], status } = error;
-  const [first] = details;
+  // Also between the mistakes in the rows: all of them together have too many cards.
+  const ofFile =
+    error.code === 'invalid_file' ? details[0] : details.find(({ path }) => path === '/file');
   if (status === 413) return <Note kind="bad" text={otherText('file', 'too_many_rows')} />;
-  if (error.code === 'invalid_file' && first) return <Note kind="bad" text={fileText(first)} />;
-  if (error.code !== 'invalid_rows') return <Refused by={by} />;
+  if (ofFile) return <Note kind="bad" text={fileText(ofFile)} />;
+  if (error.code !== 'invalid_rows') return <Refused by={by} {...(onAgain && { onAgain })} />;
+  const mistakes = mistakesOf(details);
   // The API stops counting out loud after a while.
-  const count = details.length < 200 ? details.length : `${details.length} or more`;
+  const count = details.length < 200 ? mistakes.length : `${mistakes.length} or more`;
+  const text =
+    count === 1 ? otherText('file', 'one_mistake') : refusalText(route, error, { count }).text;
   return (
     <>
-      <Note kind="bad" text={refusalText(route, error, { count }).text} />
-      {onSport && lacksSport(details) && (
+      <Note kind="bad" text={text} />
+      {lacksSport(details) && (
         <section className="panel">
           <Select
             label="Which sport is it?"
@@ -60,7 +66,7 @@ export function ListProblems({ by, fileProblem, sport, onSport, onAgain }: ListP
         </section>
       )}
       <ul className="panel cell-lines">
-        {mistakeLines(details).map((line) => (
+        {mistakeLines(mistakes).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>

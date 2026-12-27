@@ -110,6 +110,7 @@ function AboutRating({ rating, writer }: { rating: AdminRating; writer: string }
   );
 }
 
+const DECISION = 'POST /v1/admin/reports/{reportId}/decision';
 type Decision = AdminCase['decisions'][number];
 const ACTS: Record<Decision, string> = {
   none: 'Nothing to do',
@@ -120,30 +121,15 @@ const ACTS: Record<Decision, string> = {
 export const LOCK_EFFECT =
   'They and their team are locked out at once, and nobody sees their cards. Their sales go on. They can still read this message, and answer it.';
 
+type Act = Exclude<Decision, 'none'>;
+
+/** Only what stands on this page. One that has come in meanwhile stays open, because nobody has read it. */
+const openIds = ({ reports }: AdminCase): string[] =>
+  reports.filter(({ decision }) => decision === null).map(({ id }) => id);
+
 function Decide({ reportId, one }: { reportId: string; one: AdminCase }) {
-  const [open, setOpen] = useState<Exclude<Decision, 'none'>>();
-  const decide = useSend('POST /v1/admin/reports/{reportId}/decision', { refresh: DECIDED_ABOUT });
-  const removal = useRemovalEffect();
-  const path = { reportId };
-  const { subject, about, now, reports, decisions } = one;
-  // Only what stands on this page. One that has come in meanwhile stays open, because nobody has read it.
-  const reportIds = reports.filter(({ decision }) => decision === null).map(({ id }) => id);
-  const effects = {
-    remove:
-      subject === 'rating' ? 'Nobody sees the rating any more, and it does not count.' : removal,
-    warn: 'They only get this message. Nothing else happens.',
-    suspend: LOCK_EFFECT,
-  };
-  const isDone = {
-    remove: now !== null && 'removal' in now && now.removal !== null,
-    warn: false,
-    suspend: about.status === 'suspended',
-  };
-  const kinds = {
-    remove: subject === 'rating' ? 'rating_removed' : 'item_removed',
-    warn: 'warning',
-    suspend: 'suspended',
-  } as const;
+  const [open, setOpen] = useState<Act>();
+  const closing = useSend(DECISION, { refresh: DECIDED_ABOUT });
 
   async function closeIt() {
     const isSure = await ask({
@@ -153,26 +139,22 @@ function Decide({ reportId, one }: { reportId: string; one: AdminCase }) {
       no: 'Go back',
     });
     if (!isSure) return;
-    const { error } = await decide.send({ path, body: { reportIds, decision: 'none' } });
+    const { error } = await closing.send({
+      path: { reportId },
+      body: { reportIds: openIds(one), decision: 'none' },
+    });
     if (error === undefined) toast('The report is closed.');
-  }
-  async function act(words: Words) {
-    if (open === undefined) return;
-    const { error } = await decide.send({ path, body: { reportIds, decision: open, ...words } });
-    if (error !== undefined) return;
-    toast('Done. The report is closed.');
-    setOpen(undefined);
   }
   return (
     <section className="stack tight">
       <h2>What do we do?</h2>
-      {open === undefined && <Refused by={decide} />}
-      {decisions.map((decision) => (
+      <Refused by={closing} />
+      {one.decisions.map((decision) => (
         <Button
           key={decision}
           kind="second"
           needsConnection
-          isBusy={open === undefined && decide.isSending}
+          isBusy={closing.isSending}
           onTap={() => (decision === 'none' ? closeIt() : setOpen(decision))}
         >
           {ACTS[decision]}
@@ -184,18 +166,60 @@ function Decide({ reportId, one }: { reportId: string; one: AdminCase }) {
         onClose={() => setOpen(undefined)}
       >
         {open && (
-          <TellForm
-            act={ACTS[open]}
-            effect={effects[open]}
-            kind={kinds[open]}
-            subject={subject}
-            handle={about.handle}
-            isUnread={isDone[open]}
-            by={decide}
-            onSend={act}
-          />
+          <ActForm reportId={reportId} one={one} act={open} onDone={() => setOpen(undefined)} />
         )}
       </Sheet>
     </section>
+  );
+}
+
+interface ActFormProps {
+  reportId: string;
+  one: AdminCase;
+  act: Act;
+  onDone: () => void;
+}
+
+function ActForm({ reportId, one, act, onDone }: ActFormProps) {
+  const decide = useSend(DECISION, { refresh: DECIDED_ABOUT });
+  const removal = useRemovalEffect();
+  const { subject, about, now } = one;
+  const isRating = subject === 'rating';
+  const effects = {
+    remove: isRating ? 'Nobody sees the rating any more, and it does not count.' : removal,
+    warn: 'They only get this message. Nothing else happens.',
+    suspend: LOCK_EFFECT,
+  };
+  const isDone = {
+    remove: now !== null && 'removal' in now && now.removal !== null,
+    warn: false,
+    suspend: about.status === 'suspended',
+  };
+  const kinds = {
+    remove: isRating ? 'rating_removed' : 'item_removed',
+    warn: 'warning',
+    suspend: 'suspended',
+  } as const;
+
+  async function send(words: Words) {
+    const { error } = await decide.send({
+      path: { reportId },
+      body: { reportIds: openIds(one), decision: act, ...words },
+    });
+    if (error !== undefined) return;
+    toast('Done. The report is closed.');
+    onDone();
+  }
+  return (
+    <TellForm
+      act={ACTS[act]}
+      effect={effects[act]}
+      kind={kinds[act]}
+      subject={subject}
+      handle={about.handle}
+      isUnread={isDone[act]}
+      by={decide}
+      onSend={send}
+    />
   );
 }

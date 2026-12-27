@@ -15,7 +15,7 @@ import { usePayments, useSettings } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
 import { money } from '../../text/money.ts';
 import { dayText } from '../../text/times.ts';
-import { type CameBack, goToStripe, NotOpened, SAYS, useCameBack } from './stripe-pages.tsx';
+import { type CameBack, NotOpened, SAYS, useCameBack, useGoToStripe } from './stripe-pages.tsx';
 
 type Offered = Settings['plans'][number];
 export const PLAN_NAMES: Record<SellerPlan['plan'], string> = {
@@ -67,8 +67,9 @@ function Present({ plan }: { plan: SellerPlan }) {
 }
 
 function shownText({ published: { count, limit } }: SellerPlan): string {
-  if (limit === null) return `${count} of your cards are shown. There is no limit.`;
-  const text = `${count} of ${limit} cards are shown.`;
+  const verb = count === 1 ? 'is' : 'are';
+  if (limit === null) return `${count} of your cards ${verb} shown. There is no limit.`;
+  const text = `${count} of ${limit} cards ${verb} shown.`;
   return count > limit ? `${text} They stay, but you cannot show another one.` : text;
 }
 
@@ -79,16 +80,16 @@ const feeText = ({ appFeeBps }: Offered): string =>
 
 /** What has come of the visit to Stripe. The address says "done", and only the plan itself says whether it is. */
 function Outcome({
-  back: { says, refresh },
+  back: { says, refresh, ask: askStripe },
   subscription,
 }: {
   back: CameBack;
   subscription: Subscription | null;
 }) {
-  const { error, isSending, send } = refresh;
+  const { error, isSending } = refresh;
   if (isSending && !error) return <Note kind="info" text="One moment. We ask Stripe." />;
   if (error?.code === 'payments_off') return null; // what the page shows is all that we know
-  if (error) return <Refused by={refresh} onAgain={() => send({})} />;
+  if (error) return <Refused by={refresh} onAgain={askStripe} />;
   if (says !== SAYS.bought) return null;
   if (subscription?.state === 'active') {
     return <Note kind="good" text={`You have the ${PLAN_NAMES[subscription.plan]} now.`} />;
@@ -97,7 +98,7 @@ function Outcome({
     <Note
       kind="info"
       text="Stripe has told us nothing about a payment yet. That can take a minute."
-      action={{ label: 'Look again', onTap: () => send({}) }}
+      action={{ label: 'Look again', onTap: askStripe }}
     />
   );
 }
@@ -106,6 +107,7 @@ function Outcome({
 function Paid({ subscription }: { subscription: Subscription }) {
   const { priceCents, state, paidUntil, endsAt, payBefore } = subscription;
   const free = useSettings()?.plans.find(({ plan }) => plan === 'free');
+  const goToStripe = useGoToStripe();
   const portal = useSend('POST /v1/subscriptions/portal', { refresh: ['GET /v1/subscriptions'] });
   const cancel = useSend('POST /v1/subscriptions/cancel', {
     refresh: ['GET /v1/subscriptions', 'GET /v1/me'],
@@ -165,6 +167,7 @@ function Paid({ subscription }: { subscription: Subscription }) {
 /** What a seller can buy, from the settings of the API. */
 function Plans({ present }: { present: SellerPlan['plan'] }) {
   const plans = useSettings()?.plans.filter(({ plan }) => plan !== present) ?? [];
+  const goToStripe = useGoToStripe();
   const buy = useSend('POST /v1/subscriptions', { refresh: ['GET /v1/subscriptions'] });
   const [chosen, setChosen] = useState<PaidPlan>();
   async function choose(plan: PaidPlan) {

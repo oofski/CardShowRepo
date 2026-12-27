@@ -7,6 +7,7 @@ import { Note } from '../../parts/Note.tsx';
 import { usePayments } from '../../person.tsx';
 import { SPORT_NAMES } from '../../text/card-name.ts';
 import { warningLines } from './cells.ts';
+import { takeFocus } from './is-here.ts';
 import { hasShips, type List, namesWithAccents } from './list-file.ts';
 
 export const cardsText = (count: number): string =>
@@ -27,7 +28,9 @@ export function FoundList({ found, list: { text, isGuessed }, sport }: FoundList
   return (
     <>
       <section className="panel stack tight">
-        <h2>We found {cardsText(imported)}.</h2>
+        <h2 ref={takeFocus} tabIndex={-1}>
+          We found {cardsText(imported)}.
+        </h2>
         <p>Nothing is added yet.</p>
         {sport && <p>Where your list does not name the sport, it is {SPORT_NAMES[sport]}.</p>}
         {ignoredColumns.length > 0 && <p>We did not use: {ignoredColumns.join(', ')}</p>}

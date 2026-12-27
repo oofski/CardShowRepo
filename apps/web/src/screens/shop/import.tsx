@@ -4,7 +4,7 @@ import './shop.css';
 import { useRef, useState } from 'react';
 
 import type { Answer } from '../../api/call.ts';
-import { isUnclear } from '../../api/repeat.ts';
+import { isUnclear, mayPass } from '../../api/repeat.ts';
 import { useSend } from '../../api/use-send.ts';
 import { useCopy } from '../../offline/copy.ts';
 import { ask } from '../../parts/ask.tsx';
@@ -19,7 +19,8 @@ import { type Shop, usePayments, useShop } from '../../person.tsx';
 import { run } from '../../run.ts';
 import type { SPORT_NAMES } from '../../text/card-name.ts';
 import { cardsText, FoundList } from './FoundList.tsx';
-import { type List, readList } from './list-file.ts';
+import { useIsHere } from './is-here.ts';
+import { type FileProblem, type List, readList } from './list-file.ts';
 import { ListProblems } from './ListProblems.tsx';
 
 const ROUTE = 'POST /v1/items/import';
@@ -34,8 +35,9 @@ interface Looked {
   isRepeat: boolean;
 }
 type Step =
-  | { at: 'choose'; list?: List; fileProblem?: 'excel_file' | 'not_text' }
-  | ({ at: 'found'; wasLost?: boolean } & Looked)
+  | { at: 'choose'; list?: List; fileProblem?: FileProblem }
+  /** isRefused: the last refusal is about this list, and not about the one before. */
+  | ({ at: 'found'; wasLost?: boolean; isRefused?: boolean } & Looked)
   /** It was sent, and nobody knows whether it has arrived. */
   | ({ at: 'lost' } & Looked)
   | { at: 'added'; count: number };
@@ -58,6 +60,7 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
   /** For the rows that do not say it, until another list begins. */
   const [sport, setSport] = useState<Sport>();
   const copy = useCopy();
+  const isHere = useIsHere();
   const look = useSend(ROUTE, { timeoutMs: TIMEOUT_MS });
   const add = useSend(ROUTE, { timeoutMs: TIMEOUT_MS });
   const input = (isRepeat: boolean, isTry: boolean, { text }: List, forSport = sport) => ({
@@ -74,7 +77,7 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
     setStep({ at: 'choose', list });
     const { answer, error } = await look.send(input(isRepeat, true, list, forSport));
     if (answer) setStep({ at: 'found', list, found: answer, isRepeat });
-    else if (error.code === 'already_imported' && (await isMeantTwice())) {
+    else if (error.code === 'already_imported' && isHere() && (await isMeantTwice())) {
       await lookAt(list, forSport, true);
     }
   }
@@ -99,9 +102,10 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
     const { answer, error } = await add.send(input(looked.isRepeat, false, looked.list));
     if (answer) finish(answer.imported);
     else if (isUnclear(error)) setStep({ ...looked, at: 'lost' });
-    else if (error.code === 'already_imported' && (await isMeantTwice())) {
-      await addAll({ ...looked, isRepeat: true });
-    }
+    else if (error.code !== 'already_imported') {
+      setStep({ ...looked, at: 'found', isRefused: true });
+    } else if (isHere() && (await isMeantTwice())) await addAll({ ...looked, isRepeat: true });
+    else beginAnew(); // somebody of the team has added it a moment ago
   }
 
   /** The API knows the lists that it has added, and only looking adds nothing. */
@@ -109,6 +113,8 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
     const { answer, error } = await look.send(input(false, true, list));
     if (answer) setStep({ at: 'found', list, found: answer, isRepeat: false, wasLost: true });
     else if (error.code === 'already_imported') finish(found.imported);
+    // It did not arrive, and by now the catalog says something else about one of its cards.
+    else if (!mayPass(error)) setStep({ at: 'choose', list });
   }
 
   if (step.at === 'added') {
@@ -138,17 +144,21 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
             See whether it arrived
           </Button>
         )}
-        <ListProblems by={look} />
+        {look.error && isUnclear(look.error) ? (
+          <Note kind="bad" text="We could not find out. Try again." />
+        ) : (
+          <Refused by={look} />
+        )}
       </>
     );
   }
   if (step.at === 'found') {
-    const { found, list, wasLost } = step;
+    const { found, list, wasLost, isRefused } = step;
     return (
       <>
         {wasLost && <Note kind="info" text="It did not arrive, so nothing is added yet." />}
         <FoundList found={found} list={list} sport={sport} />
-        <Refused by={add} onAgain={() => addAll(step)} />
+        {(add.isSending || isRefused) && <Refused by={add} onAgain={() => addAll(step)} />}
         <Button kind="main" needsConnection isBusy={add.isSending} onTap={() => addAll(step)}>
           Add {cardsText(found.imported)}
         </Button>

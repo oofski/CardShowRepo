@@ -5,6 +5,11 @@ export interface List {
   isGuessed: boolean;
 }
 
+export type FileProblem = 'excel_file' | 'not_text' | 'too_many_rows' | 'unreadable';
+
+/** No phone can hold every file. The API takes less than half of it, and some files have two bytes for each letter. */
+const MOST_BYTES = 5_000_000;
+
 const startsWith = (bytes: Uint8Array, ...prefix: number[]) =>
   prefix.every((byte, index) => bytes[index] === byte);
 
@@ -12,8 +17,13 @@ const startsWith = (bytes: Uint8Array, ...prefix: number[]) =>
  * Reads a file that somebody has chosen. Excel saves "CSV UTF-8", "Unicode Text" as UTF-16, and plain "CSV" with the
  * letters of Windows. The app sends text, so it has to know which one it is.
  */
-export async function readList(file: Blob): Promise<List | { problem: 'excel_file' | 'not_text' }> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
+export async function readList(file: Blob): Promise<List | { problem: FileProblem }> {
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await file.slice(0, MOST_BYTES).arrayBuffer());
+  } catch {
+    return { problem: 'unreadable' }; // it was deleted, or it is still in a cloud
+  }
   // .xlsx and .xls
   if (startsWith(bytes, 0x50, 0x4b, 0x03, 0x04) || startsWith(bytes, 0xd0, 0xcf, 0x11, 0xe0)) {
     return { problem: 'excel_file' };
@@ -26,7 +36,8 @@ export async function readList(file: Blob): Promise<List | { problem: 'excel_fil
   } catch {
     list = { text: new TextDecoder('windows-1252').decode(bytes), isGuessed: true };
   }
-  return list.text.includes('\0') ? { problem: 'not_text' } : list; // a photo, for example
+  if (list.text.includes('\0')) return { problem: 'not_text' }; // a photo, for example
+  return file.size > MOST_BYTES ? { problem: 'too_many_rows' } : list;
 }
 
 const SEPARATORS = /[\t,;|"\r\n]+/;

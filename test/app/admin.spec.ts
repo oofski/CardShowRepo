@@ -7,6 +7,7 @@ import {
   type People,
   type Person,
   readCode,
+  refuse,
   reopen,
   takePicture,
   test,
@@ -284,7 +285,7 @@ test('nobody decides about their own case, and the page says why', async ({ peop
   }
   for (const handle of [seller.handle, admin.handle]) {
     await page.goto(`/admin/people/${handle}`);
-    await expect(page.getByText('This is you, or somebody you work with.')).toBeVisible();
+    await expect(page.getByText('This is you, somebody you work with, or somebody')).toBeVisible();
     await expect(page.getByRole('button', { name: /Lock|plan|Trust/ })).toHaveCount(0);
   }
 
@@ -303,6 +304,64 @@ test('nobody decides about their own case, and the page says why', async ({ peop
   await expect(answer).toContainText(YOURS);
   await expect(answer).not.toContainText(/secret|colleague/);
   await expect(answer.getByRole('button')).toHaveCount(0);
+});
+
+test('an admin reads why they cannot decide about somebody whom they have reported', async ({
+  people,
+}) => {
+  const [admin, seller] = [await people.addAdmin(), await people.addSeller()];
+  await admin.ask('POST /v1/reports', { body: { handle: seller.handle, reason: 'spam' } });
+  const page = await admin.open(`/admin/people/${seller.handle}`);
+  await expect(
+    page.getByText(
+      'This is you, somebody you work with, or somebody whom you have reported. Another admin has to decide about them.',
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /Lock|plan|Trust/ })).toHaveCount(0);
+});
+
+test('a card that is down already has nobody who reads why, and a new form begins without the old refusal', async ({
+  people,
+}) => {
+  const [admin, seller] = [await people.addAdmin(), await people.addSeller()];
+  const { id, player } = await people.addItem(seller);
+  const report = async () => {
+    const buyer = await people.addPerson();
+    await buyer.ask('POST /v1/reports', { body: { itemId: id, reason: 'fake' } });
+  };
+  await report();
+  const { cases } = await admin.ask('GET /v1/admin/reports', { query: { limit: 100 } });
+  const reportId = cases.find(({ title }) => title?.includes(player))?.reportId ?? '';
+  const page = await admin.open(`/admin/reports/${reportId}`);
+  await expect(page.getByRole('heading', { name: 'One report' })).toBeVisible();
+
+  // What went wrong with one decision says nothing about another one.
+  await refuse(page, 'POST /v1/admin/reports/{reportId}/decision', {
+    status: 409,
+    code: 'busy',
+  });
+  await page.getByRole('button', { name: 'Nothing to do' }).click();
+  await page.getByRole('button', { name: 'Close it' }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+  const sheet = dialog(page, 'Take it down');
+  await page.getByRole('button', { name: 'Take it down' }).click();
+  await expect(sheet.getByLabel('Why?')).toBeVisible();
+  await expect(sheet.getByRole('alert')).toHaveCount(0);
+
+  await report(); // meanwhile, so the admin has not read it
+  await tell(page, 'Fake card', 'The label is not one of PSA.');
+  await expect(preview(page)).toBeVisible();
+  await sheet.getByRole('button', { name: 'Take it down' }).click();
+  await expect(page.getByText('Done. The report is closed.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '2 reports' })).toBeVisible();
+  await page.getByRole('button', { name: 'Take it down' }).click();
+  await tell(page, 'Fake card', 'Nobody reads this one.');
+  await expect(sheet.getByText('It is done already, so nobody reads this.')).toBeVisible();
+  await expect(preview(page)).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Take it down' }).click();
+  await expect(page.getByRole('heading', { name: 'What do we do?' })).toHaveCount(0);
+  const { notices } = await seller.ask('GET /v1/me/notices');
+  expect(notices.map(({ note }) => note)).toEqual(['The label is not one of PSA.']);
 });
 
 test('somebody is locked out with a reason, and let in again', async ({ people }) => {
@@ -397,6 +456,32 @@ test('a new show says what is wrong with its days, and is not sent twice', async
   await expect(page.getByText(`Run by Jordan Lee @${organizer.handle}`)).toBeVisible();
 });
 
+test('whoever has gone to another page while a show is saved stays there', async ({ people }) => {
+  const admin = await people.addAdmin();
+  const page = await admin.open('/admin/shows/new');
+  const name = `Plano Card Show ${letters()}`;
+  for (const [label, text] of [
+    ['Name of the show', name],
+    ['Hall', 'Plano Event Center'],
+    ['City', 'Plano'],
+    ['State', 'TX'],
+    ['Day 1', '2031-03-07'],
+  ] as const) {
+    await page.getByLabel(label, { exact: true }).fill(text);
+  }
+  const { promise: hasArrived, resolve: arrive } = Promise.withResolvers<void>();
+  await page.route('**/v1/shows', async (route) => {
+    if (route.request().method() === 'POST') await hasArrived;
+    await route.fallback();
+  });
+  await page.getByRole('button', { name: 'Add the show' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Cards' }).click();
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  arrive();
+  await expect(page.getByText('Everyone sees the show now.')).toBeVisible();
+  await expect(page).toHaveURL('/cards');
+});
+
 test('an organizer runs one show, and sees nothing else that is for admins', async ({ people }) => {
   const organizer = await people.addPerson();
   const showId = await people.addShow({
@@ -442,6 +527,11 @@ test('an organizer runs one show, and sees nothing else that is for admins', asy
 
   await row(second).getByRole('button', { name: 'Do not accept' }).click();
   await expect(page.getByText('they cannot add themselves again')).toBeVisible();
+  await page.getByRole('button', { name: 'Go back' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const { booths: still } = await second.ask('GET /v1/seller/booths');
+  expect(still).toMatchObject([{ status: 'claimed' }]);
+  await row(second).getByRole('button', { name: 'Do not accept' }).click();
   await page.getByRole('button', { name: 'Do not accept them' }).click();
   await expect(row(second)).toContainText('You have not accepted them.');
   await row(second).getByRole('button', { name: 'Invite them again' }).click();
@@ -477,6 +567,96 @@ test('an organizer runs one show, and sees nothing else that is for admins', asy
   const stranger = await third.open(`/shows/${showId}/manage`);
   await expect(heading(stranger)).toHaveText('This is not here.');
   expect(await stranger.locator('body').innerText()).not.toContain('Northside');
+});
+
+test('an invitation whose answer gets lost was sent, and is no mistake', async ({ people }) => {
+  const organizer = await people.addPerson();
+  const seller = await people.addSeller({ table: null });
+  const showId = await people.addShow({
+    startsAt: at(48),
+    endsAt: at(56),
+    organizerUserId: organizer.id,
+  });
+  const page = await organizer.open(`/shows/${showId}/manage`);
+  const row = page.getByRole('listitem').filter({ hasText: `@${seller.handle}` });
+  const sheet = dialog(page, 'Invite a seller');
+  const invite = async (table: string) => {
+    await page.getByRole('button', { name: 'Invite a seller' }).click();
+    await sheet.getByLabel('Which seller?').fill(seller.handle);
+    await sheet.getByLabel('Table number').fill(table);
+    await sheet.getByRole('button', { name: 'Invite them' }).click();
+  };
+  const first = await loseAnswer(page, 'POST /v1/shows/{showId}/invitations');
+  await invite('table a12');
+  await first.done;
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText('They see it in the app, under My tables.')).toBeVisible();
+  await expect(row).toContainText('Table A12');
+
+  // With another table it is another invitation, and that one did not go out.
+  await invite('99');
+  await expect(sheet.getByText('This seller is invited already.')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Close' }).click();
+
+  await row.getByRole('button', { name: 'Do not accept' }).click();
+  await page.getByRole('button', { name: 'Do not accept them' }).click();
+  await expect(row).toContainText('You have not accepted them.');
+  const again = await loseAnswer(page, 'POST /v1/shows/{showId}/invitations');
+  await row.getByRole('button', { name: 'Invite them again' }).click();
+  await again.done;
+  await expect(row).toContainText('Invited. They have not said yes');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+});
+
+test('a show that a colleague has moved goes back to its old days only after the question', async ({
+  people,
+}) => {
+  const admin = await people.addAdmin();
+  const organizer = await people.addPerson();
+  const seller = await people.addSeller({ table: null });
+  const showId = await people.addShow({
+    startsAt: at(48),
+    endsAt: at(56),
+    organizerUserId: organizer.id,
+  });
+  const path = { showId };
+  const read = async () => (await organizer.ask('GET /v1/shows/{showId}/roster', { path })).show;
+  const [day] = (await read()).days;
+  if (day === undefined) throw new Error('The show has a day');
+  const page = await admin.open(`/shows/${showId}/manage`);
+  await page.getByRole('button', { name: 'Change it' }).click();
+  const sheet = dialog(page, 'Change the show');
+  const save = sheet.getByRole('button', { name: 'Save' });
+  await sheet.getByLabel('Opens').fill('00:05'); // and nothing else
+  await sheet.getByLabel('Closes').fill('23:55');
+
+  await organizer.ask('PATCH /v1/shows/{showId}', {
+    path,
+    body: {
+      version: (await read()).version,
+      days: [{ date: '2031-03-07', opens: '09:00', closes: '17:00' }],
+    },
+  });
+  await seller.ask('POST /v1/shows/{showId}/booths', {
+    path,
+    body: { sellerId: seller.sellerId, dates: ['2031-03-07'], tableNumber: '214' },
+  });
+  await save.click();
+  await expect(sheet.getByText('Now: Fri, Mar 7, 9:00 AM to 5:00 PM')).toBeVisible();
+  await save.click();
+  const move = dialog(page, 'Move the show to other days?');
+  await expect(move.getByText('All sellers are asked again')).toBeVisible();
+  await move.getByRole('button', { name: 'Go back' }).click();
+  await expect(move).toBeHidden();
+  expect((await read()).days).toMatchObject([{ date: '2031-03-07' }]);
+  const seen = await seller.ask('GET /v1/shows/{showId}/booths', { path });
+  expect(seen.booths).toHaveLength(1);
+  // The new day with the other hours is no move.
+  await sheet.getByLabel('Day 1', { exact: true }).fill('2031-03-07');
+  await save.click();
+  await expect(sheet).toBeHidden();
+  expect((await read()).days).toMatchObject([{ date: '2031-03-07', opens: '00:05' }]);
+  expect(day.date).not.toBe('2031-03-07');
 });
 
 test('two people change one show, and neither writes over the other without seeing it', async ({
@@ -617,6 +797,60 @@ test('a card gets its right name, and we ask what the old one means', async ({ p
   expect(wants[0]?.card.parallel).toBe('Gold');
 });
 
+test('two admins correct one card, and neither writes over the other without seeing it', async ({
+  people,
+}) => {
+  const [admin, colleague] = [await people.addAdmin(), await people.addAdmin()];
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller);
+  const before = await cardOf(seller, id);
+  const path = { cardId: before.id };
+  const rename = async (setName: string) => {
+    const { card } = await colleague.ask('GET /v1/admin/cards/{cardId}', { path });
+    const { sport, brand, year, player, cardNumber, parallel, variation } = card;
+    const names = { sport, brand, year, player, cardNumber, parallel, variation, setName };
+    await colleague.ask('PATCH /v1/admin/cards/{cardId}', {
+      path,
+      body: { ...names, oldNameExists: false },
+    });
+  };
+  const page = await admin.open(`/admin/cards/${before.id}`);
+  const set = page.getByLabel('Set', { exact: true });
+  const variation = page.getByLabel('Variation');
+  const save = page.getByRole('button', { name: 'Save' });
+  const note = page.getByText('Somebody has changed this card at the same moment.');
+  await variation.fill('Image Variation');
+  await rename('Prizm Draft');
+  await save.click();
+  await expect(note).toBeVisible();
+  await expect(set).toHaveValue('Prizm Draft'); // nobody here has typed anything else
+  await expect(variation).toHaveValue('Image Variation');
+  await check(page);
+  expect(await cardOf(seller, id)).toMatchObject({ setName: 'Prizm Draft', variation: '' });
+
+  // Both write into the same field.
+  await set.fill('Prizm Deca ');
+  await rename('Prizm Draft Picks');
+  await save.click();
+  await expect(set).toHaveAccessibleDescription(/Now: Prizm Draft Picks/);
+  await expect(set).toHaveValue('Prizm Deca ');
+  await save.click();
+  await dialog(page, 'Is there also a real card with the old name?')
+    .getByRole('button', { name: 'No, it was a mistake' })
+    .click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await expect(note).toBeHidden();
+  expect(await cardOf(seller, id)).toMatchObject({
+    setName: 'Prizm Deca',
+    variation: 'Image Variation',
+  });
+  // What somebody saves themselves is no news for them.
+  await expect(set).toHaveValue('Prizm Deca');
+  await expect(page.getByRole('button', { name: 'It is right as it is' })).toBeDisabled();
+  await set.fill('Prizm');
+  await expect(page.getByText(/^Now:/)).toHaveCount(0);
+});
+
 test('two entries for one card are joined, after both names and the question', async ({
   people,
 }) => {
@@ -639,6 +873,10 @@ test('two entries for one card are joined, after both names and the question', a
   const sure = dialog(page, 'Are these two the same card?');
   await expect(sure).toContainText('Slver goes away');
   await expect(sure).toContainText('Only somebody who works on the database can undo that.');
+  await sure.getByRole('button', { name: 'Go back' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await cardOf(seller, wrong.id)).id).toBe(from.id);
+  await page.getByRole('button', { name: 'Join the two' }).click();
   await sure.getByRole('button', { name: 'Join them' }).click();
   await dialog(page, 'Is there also a real card with the old name?')
     .getByRole('button', { name: 'No, it was a mistake' })
@@ -667,6 +905,12 @@ test('every page for admins fits a small phone, a computer and large letters', a
   const card = await cardOf(seller, id);
   await buyer.ask('POST /v1/reports', {
     body: { itemId: id, reason: 'fake', note: 'W'.repeat(200) },
+  });
+  // Another shop has a slab with the same number.
+  const other = await people.addSeller({ displayName: 'Lone Star Slabs' });
+  const { slab } = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
+  const twin = await people.addItem(other, {
+    slab: { grader: 'PSA', certNumber: slab?.certNumber ?? '', grade: '10' },
   });
   const { cases } = await admin.ask('GET /v1/admin/reports', { query: { limit: 100 } });
   const reportId = cases.find(({ title }) => title?.includes(player))?.reportId ?? '';
@@ -705,6 +949,18 @@ test('every page for admins fits a small phone, a computer and large letters', a
         document.documentElement.style.fontSize = `${percent}%`;
       }, text);
       await check(page);
+      // No text lies on the border of the box around it.
+      const edges = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('main .rows .row-text'), (text) => {
+          const box = text.closest('.rows')?.getBoundingClientRect();
+          return text.getBoundingClientRect().left - (box?.left ?? 0);
+        }),
+      );
+      expect(edges.filter((space) => space < 8)).toEqual([]);
     }
   }
+  await page.goto(`/admin/items/${id}`);
+  await expect(page.getByRole('link', { name: new RegExp(twin.player) })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await takePicture(page, 'admin-item');
 });

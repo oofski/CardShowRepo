@@ -25,7 +25,13 @@ interface AddShowProps {
   sellerId: string;
   /** Shows where they are already, or are invited. */
   known: readonly string[];
-  onDone: () => void;
+  onDone: OnDone;
+}
+/** `typed`: a table for a show that was added already, by somebody of the team or by us when the answer got lost. */
+type OnDone = (typed?: TypedTable) => void;
+export interface TypedTable {
+  showId: string;
+  table: string;
 }
 
 /** Says that a shop is at a show. Everyone sees it at once. */
@@ -54,7 +60,7 @@ export function AddShow({ sellerId, known, onDone }: AddShowProps) {
 interface AddFormProps {
   sellerId: string;
   shows: readonly Show[];
-  onDone: () => void;
+  onDone: OnDone;
 }
 
 function AddForm({ sellerId, shows, onDone }: AddFormProps) {
@@ -73,10 +79,9 @@ function AddForm({ sellerId, shows, onDone }: AddFormProps) {
       path: { showId },
       body: { sellerId, dates, tableNumber: table.trim() || null },
     });
-    // Somebody of the team was faster, or the answer to the first try got lost.
     if (error !== undefined && error.code !== 'already_there') return;
     toast('Everyone sees that you are there.');
-    onDone();
+    onDone(error && table.trim() !== '' ? { showId, table } : undefined);
   }
   return (
     <Form onSend={send} error={add.error}>

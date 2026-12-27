@@ -7,6 +7,7 @@ import {
   fileText,
   lacksSport,
   mistakeLines,
+  mistakesOf,
   rowsText,
   warningLines,
 } from '../src/screens/shop/cells.ts';
@@ -33,6 +34,26 @@ test.each([
   ['a photo', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a]), 'not_text'],
 ])('knows %s on the phone already', async (_name, bytes, problem) => {
   expect(await readList(new Blob([bytes]))).toEqual({ problem });
+});
+
+test('does not read what no phone can hold, or what it does not get', async () => {
+  const large = Object.defineProperty(new Blob(['Player,Price']), 'size', { value: 2.5e9 });
+  expect(await readList(large)).toEqual({ problem: 'too_many_rows' });
+  const gone = new Blob([LIST]);
+  gone.slice = () => {
+    throw new DOMException('Not there', 'NotReadableError');
+  };
+  expect(await readList(gone)).toEqual({ problem: 'unreadable' });
+});
+
+test('every list that the API takes is small enough for the phone, also with wide letters', async () => {
+  const limits = readFileSync(
+    new URL('../../../packages/config/src/business.ts', import.meta.url),
+    'utf8',
+  );
+  const megabytes = Number(/importBytes: (\d+) \* 1024 \* 1024,/.exec(limits)?.[1]);
+  const longest = 'a'.repeat(megabytes * 1024 * 1024);
+  expect(await readList(new Blob([wide(longest)]))).toEqual({ text: longest, isGuessed: false });
 });
 
 test('shows a few names whose letters can be wrong', () => {
@@ -117,6 +138,62 @@ test('every column that the API reads has its heading, and every mistake in a ce
     expect(line).not.toContain('Please check this.');
     expect(line).not.toContain('{');
   }
+});
+
+test('each mistake of the API keeps its own text in the column where the API finds it', () => {
+  // A word that is neither yes nor no is only one of the things that can be wrong with such a column.
+  const found = ['import-rows.ts', 'imports.ts', 'catalog.ts', 'products.ts'].flatMap((file) => {
+    const text = readFileSync(new URL(`../../api/src/${file}`, import.meta.url), 'utf8');
+    return [...text.matchAll(/path: ['`]([^'`]+)['`],\s*issue: '(\w+)'/g)];
+  });
+  const names: Record<string, string[]> = {
+    '${flag}': ['isAutograph', 'isRookie'],
+    '${column}': ['autograph', 'rookie', 'ships', 'quantity', 'price'],
+  };
+  const pairs = found.flatMap(([, path = '', issue = '']) => {
+    const [gap] = /\$\{\w+\}/.exec(path) ?? [];
+    const all = gap === undefined ? [''] : (names[gap] ?? []);
+    return all.map((name) => ({ path: path.replace(gap ?? '', name), issue }));
+  });
+  expect(pairs).toContainEqual({ path: '/card/isAutograph', issue: 'contradicts_row' });
+  expect(pairs.length).toBeGreaterThan(20);
+  const texts: Record<string, unknown> = { ...refusals.fields, ...refusals.cells };
+  for (const { path, issue } of pairs) {
+    if (path === '/card' || path === '/file' || issue === 'too_big') continue; // see the tests around this one
+    const [text = ''] = String(texts[issue]).split('{');
+    expect(mistakeLines([{ path: `/rows/2${path}`, issue, known: 'X' }])[0]).toContain(text);
+  }
+});
+
+test('the id of a card that we know is no mistake of its own', () => {
+  const id = crypto.randomUUID();
+  expect(
+    mistakesOf([
+      { path: '/rows/2/card/player', issue: 'other_player', known: 'Ty Reed' },
+      { path: '/rows/2/cardId', issue: id },
+      { path: '/rows/3/sealedProduct/upc', issue: 'other_product', known: 'A box' },
+      { path: '/rows/3/sealedProductId', issue: id },
+      { path: '/rows/4/cardId', issue: 'not_found' },
+      { path: '/rows/5/cardId', issue: 'invalid_format' },
+    ]).map(({ path }) => path),
+  ).toEqual([
+    '/rows/2/card/player',
+    '/rows/3/sealedProduct/upc',
+    '/rows/4/cardId',
+    '/rows/5/cardId',
+  ]);
+});
+
+test('a box has the name of its kind, and not the word of the API', () => {
+  const known = '2001 Upper Deck Golf (hobby_box) (row 3)';
+  expect(
+    mistakeLines([{ path: '/rows/4/sealedProduct/upc', issue: 'other_product', known }]),
+  ).toEqual([
+    'Row 4, UPC: The catalog has 2001 Upper Deck Golf (Hobby box) (row 3) under this barcode.',
+  ]);
+  expect(
+    warningLines([{ row: 5, column: 'product', issue: 'known_by_another_name', known }]),
+  ).toEqual(['Row 5, Product: We know this card as 2001 Upper Deck Golf (Hobby box) (row 3).']);
 });
 
 test('a doubt says what the row becomes, where that is known', () => {

@@ -24,8 +24,10 @@ import { AboutNotice, UNDONE } from './answers.tsx';
 import { DECIDED_ABOUT } from './item.tsx';
 import { LOCK_EFFECT } from './report.tsx';
 import { TakeBack } from './TakeBack.tsx';
-import { OutcomeForm, TellForm } from './Tell.tsx';
+import { OutcomeForm, TellForm, type Words } from './Tell.tsx';
 import { SALE_STATES } from './words.ts';
+
+const CHANGE = 'PATCH /v1/admin/users/{handle}';
 
 /** Somebody, by their handle: what we have told them, what they buy and sell, and what an admin can change. */
 export default function Person({ id }: { id: string }) {
@@ -42,7 +44,7 @@ export default function Person({ id }: { id: string }) {
               {user.openReports === null ? (
                 <Note
                   kind="info"
-                  text="This is you, or somebody you work with. Another admin has to decide about them."
+                  text="This is you, somebody you work with, or somebody whom you have reported. Another admin has to decide about them."
                 />
               ) : (
                 <Decide user={user} />
@@ -139,18 +141,13 @@ function Shop({
 function Decide({ user }: { user: AdminUser }) {
   const { handle, displayName, status, trusted, verificationLevel, seller } = user;
   const [isOpen, setOpen] = useState(false);
-  const change = useSend('PATCH /v1/admin/users/{handle}', { refresh: DECIDED_ABOUT });
+  const change = useSend(CHANGE, { refresh: DECIDED_ABOUT });
   const give = useSend('PATCH /v1/admin/sellers/{handle}', { refresh: DECIDED_ABOUT });
   const path = { handle };
-  const isLocked = status === 'suspended';
-  const act = isLocked ? 'Open the account again' : 'Lock the account';
+  const act = status === 'suspended' ? 'Open the account again' : 'Lock the account';
+  const Act = status === 'suspended' ? OpenAgain : Lock;
+  const close = () => setOpen(false);
 
-  async function lock(body: Parameters<typeof change.send>[0]['body'], done: string) {
-    const { error } = await change.send({ path, body });
-    if (error !== undefined) return;
-    toast(done);
-    setOpen(false);
-  }
   async function trust() {
     const isSure = await ask({
       title: trusted ? `Trust ${displayName} no more?` : `Trust ${displayName}?`,
@@ -189,41 +186,73 @@ function Decide({ user }: { user: AdminUser }) {
         {act}
       </Button>
       {verificationLevel >= 2 && (
-        <Button needsConnection isBusy={!isOpen && change.isSending} onTap={trust}>
+        <Button needsConnection isBusy={change.isSending} onTap={trust}>
           {trusted ? 'Take the trust back' : 'Trust this seller'}
         </Button>
       )}
+      <Refused by={change} />
       {seller && (
         <Button needsConnection isBusy={give.isSending} onTap={changePlan}>
           Give them a plan
         </Button>
       )}
-      {!isOpen && <Refused by={change} />}
       <Refused by={give} />
-      <Sheet title={act} isOpen={isOpen} onClose={() => setOpen(false)}>
-        {isLocked ? (
-          <OutcomeForm
-            act={act}
-            effect="They can sign in again at once, and everyone sees their cards."
-            kind="suspended"
-            isKept={false}
-            handle={handle}
-            by={change}
-            onSend={(note) => lock({ status: 'active', note }, 'The account is open again.')}
-          />
-        ) : (
-          <TellForm
-            act={act}
-            effect={LOCK_EFFECT}
-            kind="suspended"
-            subject="person"
-            handle={handle}
-            by={change}
-            onSend={(words) => lock({ status: 'suspended', ...words }, 'The account is locked.')}
-          />
-        )}
+      <Sheet title={act} isOpen={isOpen} onClose={close}>
+        <Act handle={handle} act={act} onDone={close} />
       </Sheet>
     </section>
+  );
+}
+
+interface ActProps {
+  handle: string;
+  /** What the button says. */
+  act: string;
+  onDone: () => void;
+}
+
+function Lock({ handle, act, onDone }: ActProps) {
+  const change = useSend(CHANGE, { refresh: DECIDED_ABOUT });
+  async function send(words: Words) {
+    const { error } = await change.send({
+      path: { handle },
+      body: { status: 'suspended', ...words },
+    });
+    if (error !== undefined) return;
+    toast('The account is locked.');
+    onDone();
+  }
+  return (
+    <TellForm
+      act={act}
+      effect={LOCK_EFFECT}
+      kind="suspended"
+      subject="person"
+      handle={handle}
+      by={change}
+      onSend={send}
+    />
+  );
+}
+
+function OpenAgain({ handle, act, onDone }: ActProps) {
+  const change = useSend(CHANGE, { refresh: DECIDED_ABOUT });
+  async function send(note: string) {
+    const { error } = await change.send({ path: { handle }, body: { status: 'active', note } });
+    if (error !== undefined) return;
+    toast('The account is open again.');
+    onDone();
+  }
+  return (
+    <OutcomeForm
+      act={act}
+      effect="They can sign in again at once, and everyone sees their cards."
+      kind="suspended"
+      isKept={false}
+      handle={handle}
+      by={change}
+      onSend={send}
+    />
   );
 }
 

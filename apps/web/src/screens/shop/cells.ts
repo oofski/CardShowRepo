@@ -1,5 +1,6 @@
 import type { Answer, ApiError } from '../../api/call.ts';
 import { issueText, otherText } from '../../api/refusals.ts';
+import { BOX_NAMES } from '../../text/card-name.ts';
 import refusals from '../../text/refusals.json';
 
 type Mistake = NonNullable<ApiError['details']>[number];
@@ -45,17 +46,28 @@ const COLUMNS: Record<string, string> = {
   quantity: 'Quantity',
   ships: 'Ships',
 };
-/** With the wrong type in them the API only says that. */
-const YES_OR_NO = new Set(['isAutograph', 'isRookie', 'ships']);
+/** With the wrong type in one of these the API only says that. */
+const TYPES: Record<string, string> = {
+  isAutograph: 'yes_or_no',
+  isRookie: 'yes_or_no',
+  ships: 'yes_or_no',
+  quantity: 'whole_number',
+};
+
+/** "2001 Upper Deck Golf (hobby_box)" has the word of the API for the kind of box. */
+const plainName = (known: string | undefined) =>
+  known?.replace(/\((\w+)\)/, (whole, kind: string) => {
+    const name = Object.entries(BOX_NAMES).find(([one]) => one === kind)?.[1];
+    return name === undefined ? whole : `(${name})`;
+  });
 
 function mistakeText(name: string, issue: string, known: string | undefined): string {
-  const values = { known };
   if (name === 'card') return otherText('cells', 'no_card');
-  if (YES_OR_NO.has(name)) return otherText('cells', 'yes_or_no');
-  if (name === 'quantity' && !(issue in refusals.cells)) return otherText('cells', 'whole_number');
+  if (issue in refusals.cells) return otherText('cells', issue, { known: plainName(known) });
+  const type = TYPES[name];
+  if (type !== undefined) return otherText('cells', type);
   if (issue === 'too_big' && !name.endsWith('Cents')) return otherText('cells', 'field_too_big');
-  const isOfCells = issue in refusals.cells;
-  return isOfCells ? otherText('cells', issue, values) : issueText(`/${name}`, issue, values);
+  return issueText(`/${name}`, issue);
 }
 
 const MOST_ROWS = 8;
@@ -88,6 +100,10 @@ function toLines(
   return [...lines].map(([line, rows]) => rowsText([...rows]) + line);
 }
 
+/** When the catalog has another card under a number, the API also gives the id of that card, as a mistake of its own. */
+export const mistakesOf = (details: readonly Mistake[]): Mistake[] =>
+  details.filter(({ issue }) => !/^[\da-f]{8}-/.test(issue));
+
 /** Row 14, Price: This is not a price. Write 45 or 45.50. */
 export const mistakeLines = (mistakes: readonly Mistake[]): string[] =>
   toLines(
@@ -103,7 +119,7 @@ export const warningLines = (warnings: readonly Warning[]): string[] =>
     warnings.map(({ row, column, issue, known }) => ({
       row,
       column: COLUMNS[column],
-      text: otherText('warnings', issue, { known }),
+      text: otherText('warnings', issue, { known: plainName(known) }),
     })),
   );
 
