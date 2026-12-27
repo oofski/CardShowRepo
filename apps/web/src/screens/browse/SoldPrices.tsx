@@ -1,0 +1,106 @@
+'use client';
+import { useId, useState } from 'react';
+
+import type { Answer, Input } from '../../api/call.ts';
+import { useList } from '../../api/use-answer.ts';
+import { Button } from '../../parts/Button.tsx';
+import { Loaded } from '../../parts/Loaded.tsx';
+import { More } from '../../parts/More.tsx';
+import { toast } from '../../parts/toast.tsx';
+import { gradeText } from '../../text/card-name.ts';
+import { money } from '../../text/money.ts';
+import { dayText } from '../../text/times.ts';
+
+type Comps = Answer<'GET /v1/cards/{cardId}/comps'>;
+
+interface SoldPricesProps {
+  cardId: string;
+  /** The copies that count: a grade, those without a slab, or all when it is empty. */
+  copy: Pick<
+    NonNullable<Input<'GET /v1/cards/{cardId}/comps'>['query']>,
+    'grader' | 'grade' | 'raw'
+  >;
+}
+
+/** What others have paid. Only few people look at it, so it is loaded when somebody opens it. */
+export function SoldPrices({ cardId, copy }: SoldPricesProps) {
+  const [isOpen, setOpen] = useState(false);
+  const list = useList(
+    'GET /v1/cards/{cardId}/comps',
+    isOpen ? { path: { cardId }, query: copy } : 'skip',
+  );
+  return (
+    <details className="panel" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <h2>Sold prices</h2>
+      </summary>
+      {isOpen && (
+        <Loaded by={list}>
+          {(pages) => (
+            <div className="stack">
+              <Sales sales={pages.flatMap(({ sales }) => sales)} />
+              <More list={list} />
+              {pages[0] && <Elsewhere {...pages[0].elsewhere} />}
+            </div>
+          )}
+        </Loaded>
+      )}
+    </details>
+  );
+}
+
+function Sales({ sales }: Pick<Comps, 'sales'>) {
+  if (sales.length === 0) return <p className="muted">Nobody has sold one here yet.</p>;
+  return (
+    <dl className="facts">
+      {sales.map(({ slab, totalCents, soldOn }, index) => (
+        // They have no id, because it would lead to the person who has bought it.
+        <div key={index}>
+          <dt>
+            {gradeText(slab) ?? 'Raw'}, {soldDay(soldOn)}
+          </dt>
+          <dd>{money(totalCents)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** It is only a day, so it is the same one on every clock. */
+export const soldDay = (day: string): string => dayText(`${day}T12:00Z`);
+
+function Elsewhere({ words, sites }: Comps['elsewhere']) {
+  const id = useId();
+  const copy = async () => {
+    await navigator.clipboard.writeText(words);
+    toast('The words are copied.');
+  };
+  return (
+    <div>
+      {sites.map(({ site, url }, index) => (
+        <p key={site} className="line start">
+          <a
+            className="out"
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-describedby={`${id}-${index}`}
+          >
+            Look up sold prices
+          </a>
+          <span className="muted" id={`${id}-${index}`}>
+            {site}
+          </span>
+        </p>
+      ))}
+      {sites.some(({ hasSearch }) => !hasSearch) && (
+        <>
+          <p className="muted">Type this there: {words}</p>
+          <Button icon="copy" onTap={copy}>
+            Copy the words
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
