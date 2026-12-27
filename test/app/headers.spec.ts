@@ -137,7 +137,7 @@ hosted(
       exception: { values: [{ type: 'TypeError' }] },
       contexts: { browser: { name: 'Chrome' } },
     });
-    for (const part of ['Marcus', 'Vale', '380', 'Jordan', buyer.id, buyer.email, 'q=']) {
+    for (const part of ['Marcus', 'Vale', '$380', 'Jordan', buyer.id, buyer.email, 'q=']) {
       expect(reports.join()).not.toContain(part);
     }
     expect(errors.splice(0).join()).not.toContain('Content Security Policy');

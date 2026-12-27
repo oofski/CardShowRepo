@@ -7,43 +7,95 @@ import { expect, refuse, talkNonsense } from './person.ts';
 // nobody could take back: a phone with a broken app cannot be reached any more.
 
 /** Opens the app and waits until all of it is on the phone. */
-async function install(page: Page): Promise<void> {
+async function openFirst(page: Page): Promise<void> {
   await page.goto('/cards');
   await expect(page.locator('main')).toBeVisible();
   await expect.poll(() => stateOf(page)).toMatchObject({ isRunning: true });
 }
+async function install(page: Page): Promise<void> {
+  await letGo(page);
+  await openFirst(page);
+}
+
 /**
- * How long a new version can need to take over. Mostly a second, but Chromium sometimes lets the old one go on for half
- * a minute. Nobody waits for it: the button comes afterwards.
+ * A phone stops a service worker that has nothing to do, and then the next one takes over. The tests have a debugger on
+ * it, and with one Chromium sometimes lets it go on for ever.
  */
-const TAKES_OVER = { timeout: 60_000 };
-const nextIsHere = (page: Page) => expect.poll(() => opensAnother(page), TAKES_OVER).toBe(true);
-/** Whether the phone opens another version than the one that this page runs. */
-const opensAnother = async (page: Page) => {
-  const text = await page.evaluate(async () => (await caches.match('/shell'))?.text());
-  return text !== undefined && !text.includes((await versionOf(page)) ?? '');
-};
+async function letGo(page: Page): Promise<() => void> {
+  const devtools = await page.context().newCDPSession(page);
+  const versions = new Map<string, { status: string; waitsSince?: number }>();
+  devtools.on('ServiceWorker.workerVersionUpdated', (event) => {
+    for (const { versionId, status } of event.versions) {
+      const waitsSince = versions.get(versionId)?.waitsSince ?? Date.now();
+      versions.set(versionId, status === 'installed' ? { status, waitsSince } : { status });
+    }
+  });
+  await devtools.send('ServiceWorker.enable');
+  const timer = setInterval(() => {
+    const isWaiting = [...versions.values()].some(
+      ({ waitsSince }) => waitsSince !== undefined && Date.now() - waitsSince > 1_000,
+    );
+    if (!isWaiting) return;
+    for (const [versionId, { status }] of versions) {
+      if (status !== 'activated') continue;
+      devtools.send('ServiceWorker.stopWorker', { versionId }).catch(() => {}); // it is gone already
+    }
+  }, 250);
+  const end = () => clearInterval(timer);
+  page.on('close', end);
+  return end;
+}
+
+/** Which version the phone opens next, as the app itself asks it. */
+const askForNext = (page: Page) =>
+  page.evaluate(async () => {
+    const found = await navigator.serviceWorker.getRegistration();
+    const own = document.querySelector('meta[name=version]')?.getAttribute('content');
+    const { port1, port2 } = new MessageChannel();
+    return new Promise((resolve) => {
+      port1.addEventListener('message', ({ data }) => resolve(data));
+      port1.start();
+      found?.active?.postMessage(own, [port2]);
+    });
+  });
+/** Until a new version has arrived and is in charge. */
+const TAKES_OVER = { timeout: 20_000 };
+const nextIsHere = (page: Page) => expect.poll(() => askForNext(page), TAKES_OVER).toBe('another');
 const button = (page: Page) => page.getByRole('button', { name: 'Load it' });
 /** Somebody takes the new version, once the app says that there is one. */
 const loadIt = async (page: Page) => {
   await expect(button(page)).toBeVisible(TAKES_OVER);
   await button(page).click();
 };
+/** The number of times that the page loads from now on. */
+function countLoads(page: Page): () => number {
+  let loads = 0;
+  page.on('load', () => (loads += 1));
+  return () => loads;
+}
 
+/** What is on the phone, by the name of the cache. */
 const stateOf = (page: Page) =>
   page.evaluate(async () => {
-    const names = await caches.keys();
-    const paths = await Promise.all(
-      names.map(async (name) =>
-        (await (await caches.open(name)).keys()).map(({ url }) => new URL(url).pathname),
-      ),
-    );
+    const kept: Record<string, string[]> = {};
+    for (const name of await caches.keys()) {
+      const files = await (await caches.open(name)).keys();
+      kept[name] = files.map(({ url }) => new URL(url).pathname);
+    }
     return {
       isRunning: navigator.serviceWorker.controller?.state === 'activated',
-      names,
-      paths: paths.flat(),
+      names: Object.keys(kept),
+      paths: Object.values(kept).flat(),
+      kept,
     };
   });
+/** What the versions do that the browser knows: the one in charge, the one that waits, the one that arrives. */
+const workersOf = (page: Page) =>
+  page.evaluate(async () => {
+    const found = await navigator.serviceWorker.getRegistration();
+    return [found?.active?.state, found?.waiting?.state, found?.installing?.state];
+  });
+const LATER = '/_next/static/chunks/later.wasm';
 /** Goes to another screen without loading the page. */
 async function goOn(page: Page): Promise<void> {
   await page.getByRole('link', { name: 'Booths' }).first().click();
@@ -66,8 +118,32 @@ const nameOf = (page: Page) => page.locator('meta[name=application-name]').getAt
 /** Asks for the next version, as the browser does after a while by itself. */
 const look = (page: Page) =>
   page.evaluate(async () => {
-    await (await navigator.serviceWorker.getRegistration())?.update();
+    const found = await navigator.serviceWorker.getRegistration();
+    // Perhaps the browser is asking already, and has got the answer of the server before. So once more afterwards.
+    await found?.update().catch(() => {});
+    await found?.update();
   });
+/** A file that loads until the test lets it through. */
+async function hold(
+  page: Page,
+  name: string,
+): Promise<{ isAsked: () => boolean; free: () => void }> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  let isAsked = false;
+  await page.context().route(`**/${name}`, async (route) => {
+    isAsked = true;
+    await promise;
+    await route.continue().catch(() => {}); // whoever has asked is gone
+  });
+  return { isAsked: () => isAsked, free: resolve };
+}
+/** The version in charge has work, so the next one has to wait: it loads the reader of codes on a bad connection. */
+async function keepBusy(page: Page): Promise<{ free: () => void }> {
+  const file = await hold(page, 'later.wasm');
+  await page.evaluate(() => navigator.serviceWorker.controller?.postMessage('keep the rest'));
+  await expect.poll(file.isAsked).toBe(true);
+  return file;
+}
 /** Somebody puts the phone away. Chromium shows every page all the time without a window. */
 const putAway = (page: Page) =>
   page.evaluate(() => {
@@ -76,7 +152,7 @@ const putAway = (page: Page) =>
   });
 
 /** Tells the address that it was started with, and the first thing that it has loaded. */
-const PROBE = `fetch('/_next/static/chunks/later.wasm').then((answer) => postMessage([location.href, answer.status]));`;
+const PROBE = `fetch('${LATER}').then((answer) => postMessage([location.href, answer.status]));`;
 const startProbe = (page: Page) =>
   page.evaluate(
     () =>
@@ -169,21 +245,42 @@ test('a worker of the app starts from the phone, with the part of its address af
   const started = [`${host.front.url}/_next/static/chunks/probe.js#what-it-needs`, 200];
   expect(await startProbe(page)).toEqual(started);
   // Whoever has used the large file once has it.
-  await expect
-    .poll(async () => (await stateOf(page)).paths)
-    .toContain('/_next/static/chunks/later.wasm');
+  await expect.poll(async () => (await stateOf(page)).paths).toContain(LATER);
   host.front.app = undefined;
   await page.reload();
   expect(await startProbe(page)).toEqual(started);
 });
 
-test('people with a shop get the reader of codes before they need it', async ({ host, page }) => {
+test('people with a shop get the reader of codes before they need it', async ({ host, people }) => {
   await host.deploy({ files: { 'later.wasm': 'large' } });
+  const page = await (await people.addSeller()).open('/cards');
+  await expect.poll(async () => (await stateOf(page)).paths).toContain(LATER);
+});
+
+test('the reader of codes also loads on a full phone, and a wrong answer is not kept for it', async ({
+  host,
+  page,
+  errors,
+}) => {
+  await host.deploy({ files: { 'later.wasm': 'x'.repeat(900_000) } });
   await install(page);
-  await page.evaluate(() => navigator.serviceWorker.controller?.postMessage('keep the rest'));
-  await expect
-    .poll(async () => (await stateOf(page)).paths)
-    .toContain('/_next/static/chunks/later.wasm');
+  const load = () =>
+    page.evaluate(async (path) => {
+      const answer = await fetch(path);
+      return [answer.status, (await answer.text()).length];
+    }, LATER);
+  host.front.detour = (path) => (path === LATER ? null : undefined);
+  expect(await load()).toEqual([404, 0]);
+  expect(errors.splice(0)).toHaveLength(1);
+  host.front.detour = () => undefined;
+  const devtools = await page.context().newCDPSession(page);
+  const { usage } = await devtools.send('Storage.getUsageAndQuota', { origin: host.front.url });
+  await devtools.send('Storage.overrideQuotaForOrigin', {
+    origin: host.front.url,
+    quotaSize: usage + 200_000,
+  });
+  expect(await load()).toEqual([200, 900_000]);
+  expect((await stateOf(page)).paths).not.toContain(LATER);
 });
 
 test('a new version loads only what is new, and nobody sees it before they agree', async ({
@@ -194,9 +291,7 @@ test('a new version loads only what is new, and nobody sees it before they agree
   await host.deploy({ files: old, settings: { APP_NAME: 'One' } });
   await install(page);
   await startProbe(page);
-  await expect
-    .poll(async () => (await stateOf(page)).paths)
-    .toContain('/_next/static/chunks/later.wasm');
+  await expect.poll(async () => (await stateOf(page)).paths).toContain(LATER);
   const before = await versionOf(page);
 
   // Only a setting and one file differ.
@@ -218,10 +313,9 @@ test('a new version loads only what is new, and nobody sees it before they agree
   host.front.isStuck = false;
   const second = await versionOf(page);
   expect(second).not.toBe(before);
-  const { names, paths } = await stateOf(page);
+  const { names, kept } = await stateOf(page);
   expect(names).toEqual([`app-${before}`, `app-${second}`]);
-  expect(paths.filter((path) => path === '/shell')).toHaveLength(1);
-  expect(paths).toContain('/_next/static/chunks/later.wasm');
+  expect(kept[`app-${second}`]).toContain(LATER);
 
   // The way back is another new version.
   await host.deploy({ files: old, settings: { APP_NAME: 'One' } });
@@ -249,20 +343,133 @@ test('a page that stays open goes on with the files of its version, also when th
   host.front.detour = (path) => (path.endsWith('/gone.js') ? null : undefined);
   await look(page);
   await expect.poll(async () => (await stateOf(page)).names).toHaveLength(2);
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const found = await navigator.serviceWorker.getRegistration();
-        return found?.installing ?? null;
-      }),
-    )
-    .toBeNull();
+  await expect.poll(() => workersOf(page)).toEqual(['activated', undefined, undefined]);
   await host.deploy({ settings: { APP_NAME: 'Two' } });
   await look(page);
   await expect(button(page)).toBeVisible(TAKES_OVER);
   const text = await page.evaluate(async () => (await fetch('/_next/static/chunks/old.js')).text());
   expect(text).toBe('One');
   expect((await stateOf(page)).names).toHaveLength(2);
+});
+
+for (const settings of [{ APP_NAME: 'Two' }, { APP_NAME: 'Two', SERVICE_WORKER: 'off' }]) {
+  const isOff = settings.SERVICE_WORKER === 'off';
+  test(`a version that arrives while another one takes over is whole${isOff ? ', also after SERVICE_WORKER=off' : ''}`, async ({
+    host,
+    page,
+  }) => {
+    const files = { 'later.wasm': 'large' };
+    await host.deploy({ files, settings: { APP_NAME: 'One' } });
+    await openFirst(page);
+    await type(page, 'jordan@example.com'); // so that it does not load again in the middle
+    const one = await keepBusy(page);
+    await host.deploy({ files, settings });
+    await look(page);
+    await expect.poll(() => workersOf(page)).toEqual(['activated', 'installed', undefined]);
+
+    await host.deploy({ files: { ...files, 'new.js': '1' }, settings: { APP_NAME: 'Three' } });
+    const three = await hold(page, 'new.js');
+    await look(page);
+    await expect.poll(three.isAsked).toBe(true);
+    one.free();
+    await letGo(page);
+    await expect.poll(() => workersOf(page)).toEqual(['activated', undefined, 'installing']);
+    three.free();
+    await expect.poll(() => workersOf(page)).toEqual(['activated', undefined, undefined]);
+    await expect
+      .poll(async () => (await stateOf(page)).paths)
+      .toContain('/_next/static/chunks/new.js');
+
+    host.front.app = undefined;
+    await page.goto('/shows');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await nameOf(page)).toBe('Three');
+  });
+}
+
+test('a version whose files somebody deletes while it arrives does not count as here', async ({
+  host,
+  page,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  await install(page);
+  const before = await versionOf(page);
+  await host.deploy({ files: { 'new.js': '1' }, settings: { APP_NAME: 'Two' } });
+  const file = await hold(page, 'new.js');
+  await look(page);
+  await expect.poll(file.isAsked).toBe(true);
+  await page.evaluate(async (name) => {
+    for (const other of await caches.keys()) if (other !== name) await caches.delete(other);
+  }, `app-${before}`);
+  file.free();
+  await expect.poll(() => workersOf(page)).toEqual(['activated', undefined, undefined]);
+  expect(await askForNext(page)).toBe('this');
+  await look(page);
+  await loadIt(page);
+  await expect.poll(() => nameOf(page)).toBe('Two');
+});
+
+test('on the way back to a former version nobody sees a button that does nothing', async ({
+  host,
+  page,
+}) => {
+  const files = { 'later.wasm': 'large' };
+  await host.deploy({ files, settings: { APP_NAME: 'One' } });
+  const holdOn = await letGo(page);
+  await openFirst(page);
+  const one = host.front.app;
+  await host.deploy({ files, settings: { APP_NAME: 'Two' } });
+  const two = host.front.app;
+  await look(page);
+  await expect(button(page)).toBeVisible(TAKES_OVER);
+
+  // Back to the version of this page.
+  host.front.app = one;
+  await look(page);
+  await expect(button(page)).toBeHidden(TAKES_OVER);
+  const loads = countLoads(page);
+  await putAway(page);
+  expect(await askForNext(page)).toBe('this');
+  expect(loads()).toBe(0);
+
+  // The files of both are here, and the one that comes back still waits.
+  holdOn();
+  host.front.app = two;
+  const old = await keepBusy(page);
+  await look(page);
+  await expect.poll(() => workersOf(page)).toEqual(['activated', 'installed', undefined]);
+  await page.reload();
+  await expect(page.locator('main')).toBeVisible();
+  expect(await askForNext(page)).toBe('this');
+  await expect(button(page)).toBeHidden();
+  expect([loads(), await nameOf(page)]).toEqual([1, 'One']);
+  old.free();
+  await letGo(page);
+  await loadIt(page);
+  await expect.poll(() => nameOf(page)).toBe('Two');
+});
+
+test('a page that the browser has kept for the way back hears of the new version', async ({
+  host,
+  page,
+}) => {
+  // As in Safari: nobody has told it.
+  await page.addInitScript(() => {
+    navigator.serviceWorker.addEventListener('controllerchange', (event) =>
+      event.stopImmediatePropagation(),
+    );
+  });
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  await install(page);
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await nextIsHere(page);
+  await expect(button(page)).toBeHidden();
+  await page.evaluate(() =>
+    dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })),
+  );
+  await loadIt(page);
+  await expect.poll(() => nameOf(page)).toBe('Two');
 });
 
 test('a new version takes over by itself when the phone is put away, unless something is typed', async ({
@@ -284,6 +491,18 @@ test('a new version takes over by itself when the phone is put away, unless some
   await expect.poll(() => nameOf(page)).toBe('Two');
 });
 
+test('a new version that arrives while the app is put away is there when somebody comes back', async ({
+  host,
+  page,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  await install(page);
+  await putAway(page);
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Two');
+});
+
 test('whoever closes the app while a new version arrives is not left with the old one', async ({
   host,
   page,
@@ -294,6 +513,7 @@ test('whoever closes the app while a new version arrives is not left with the ol
   await look(page);
   await page.close();
   const next = await page.context().newPage();
+  await letGo(next);
   // The browser changes the version while the app is closed, while it opens, or later. A page that notices it loads
   // again, and that can end the first try to open it.
   await next.goto('/shows').catch(() => {});
@@ -304,22 +524,22 @@ test('whoever closes the app while a new version arrives is not left with the ol
   await expect(next.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
-test('a version that takes over while the page loads comes at once, and once', async ({
-  host,
-  page,
-}) => {
-  await host.deploy({ settings: { APP_NAME: 'Two' } });
-  await install(page);
-  // The page of another version opens, and right afterwards this one is in its place.
-  await page.evaluate(async () => {
+/** The phone opens the page of a version that is no longer in charge. */
+const openOther = (page: Page) =>
+  page.evaluate(async () => {
     const [name = ''] = await caches.keys();
     const cache = await caches.open(name);
     const right = await cache.match('/shell');
     const text = await right?.clone().text();
-    const old = text?.replaceAll(name.slice('app-'.length), 'before').replaceAll('Two', 'One');
-    await cache.put('/shell', new Response(old, { headers: { 'content-type': 'text/html' } }));
+    const other = text?.replaceAll(name.slice('app-'.length), 'other').replaceAll('Two', 'One');
+    await cache.put('/shell', new Response(other, { headers: { 'content-type': 'text/html' } }));
     if (right !== undefined) await cache.put('/right', right);
   });
+
+test('a version that takes over while the page loads comes at once', async ({ host, page }) => {
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await install(page);
+  await openOther(page);
   await page.addInitScript(async () => {
     const [name = ''] = await caches.keys();
     const cache = await caches.open(name);
@@ -328,13 +548,25 @@ test('a version that takes over while the page loads comes at once, and once', a
     await cache.put('/shell', right);
     await cache.delete('/right');
   });
-  let loads = 0;
-  page.on('load', () => (loads += 1));
+  const loads = countLoads(page);
   await page.goto('/shows').catch(() => {});
-  await expect.poll(() => loads).toBe(2);
+  await expect.poll(loads).toBe(2);
   expect(await nameOf(page)).toBe('Two');
   await look(page);
-  expect(loads).toBe(2);
+  expect(loads()).toBe(2);
+});
+
+test('a page that never gets the version in charge does not load for ever', async ({
+  host,
+  page,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await install(page);
+  await openOther(page);
+  const loads = countLoads(page);
+  await page.goto('/shows').catch(() => {});
+  await expect(button(page)).toBeVisible();
+  expect([loads(), await nameOf(page)]).toEqual([2, 'One']);
 });
 
 test('another tab brings the new version, and what is typed in this one stays', async ({
@@ -363,14 +595,7 @@ test('a broken new version never takes the place of one that works', async ({ ho
   const fails = async () => {
     await look(page);
     // The browser throws a service worker away that could not be installed.
-    await expect
-      .poll(() =>
-        page.evaluate(async () => {
-          const found = await navigator.serviceWorker.getRegistration();
-          return [found?.installing ?? null, found?.waiting ?? null];
-        }),
-      )
-      .toEqual([null, null]);
+    await expect.poll(() => workersOf(page)).toEqual(['activated', undefined, undefined]);
   };
 
   // A file is missing.
@@ -404,17 +629,12 @@ test('a screen that is broken loads the version that repairs it', async ({
   const page = await (await people.addPerson()).open('/cards');
   await install(page);
   await talkNonsense(page);
+  await page.clock.install();
   const breaks = async () => {
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page did not open.');
   };
   const loadAgain = () => page.getByRole('button', { name: 'Load again' }).click();
-  /** Taps until the new one is there: when it needs longer than somebody has patience, the old one opens once more. */
-  const repairs = (name: string) =>
-    expect(async () => {
-      if ((await nameOf(page)) !== name) await loadAgain();
-      await expect.poll(() => nameOf(page), { timeout: 8_000 }).toBe(name);
-    }).toPass(TAKES_OVER);
   await breaks();
   await host.deploy({ settings: { APP_NAME: 'Two' } });
   await look(page);
@@ -422,17 +642,42 @@ test('a screen that is broken loads the version that repairs it', async ({
   await loadAgain();
   await expect.poll(() => nameOf(page)).toBe('Two');
 
-  // Also when the phone has not heard of it. And nobody waits for ever where nothing arrives.
+  // Also when the phone has not heard of it: one tap, and the page waits. Its patience has no end while the clock stands.
   await breaks();
   await host.deploy({ settings: { APP_NAME: 'Three' } });
-  await repairs('Three');
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await loadAgain();
+  await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Three');
+
+  // It does not wait for one that cannot be installed.
+  await page.clock.resume();
   await breaks();
-  host.front.isStuck = true;
+  await host.deploy({ files: { 'new.js': '1' }, settings: { APP_NAME: 'Four' } });
+  host.front.detour = (path) => (path.endsWith('/new.js') ? null : undefined);
+  await page.clock.pauseAt(Date.now() + 600_000);
   const loaded = page.waitForEvent('load');
   await loadAgain();
   await loaded;
+  host.front.detour = () => undefined;
+
+  // And nobody waits for ever where nothing arrives.
+  await page.clock.resume();
+  await breaks();
+  host.front.isStuck = true;
+  const patient = page.waitForEvent('load');
+  await loadAgain();
+  await patient;
   expect(await nameOf(page)).toBe('Three');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page did not open.');
   errors.splice(0); // what broke the screen
+});
+
+test('SERVICE_WORKER=off from the start: the first page loads once', async ({ host, page }) => {
+  await host.deploy({ settings: { SERVICE_WORKER: 'off' } });
+  const loads = countLoads(page);
+  await install(page);
+  expect(await askForNext(page)).toBe('this');
+  expect(loads()).toBe(1);
 });
 
 test('SERVICE_WORKER=off: everything comes from the server again, and what waits is still there', async ({
@@ -484,14 +729,31 @@ test('the API refuses this version: the new one comes at once, and only once', a
 
   // It refuses this one too, and there is none after it.
   await page.waitForLoadState();
-  let loads = 0;
-  page.on('load', () => (loads += 1));
+  const loads = countLoads(page);
   const again = page.waitForResponse((answer) => answer.status() === 426);
   await page.reload();
   await again;
   await look(page);
-  expect(loads).toBe(1);
+  expect(loads()).toBe(1);
   expect(await nameOf(page)).toBe('Two');
+});
+
+test('the API refuses this version, and the browser has no service worker: the page loads once more', async ({
+  host,
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'serviceWorker', { get: () => undefined });
+  });
+  await host.deploy({});
+  await refuse(page, 'GET /v1/settings', { status: 426, code: 'update_required', times: 10 });
+  const loads = countLoads(page);
+  let refusals = 0;
+  page.on('response', (answer) => (refusals += answer.status() === 426 ? 1 : 0));
+  await page.goto('/cards').catch(() => {});
+  await expect.poll(() => refusals).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('main')).toBeVisible();
+  expect(loads()).toBe(2);
 });
 
 test('an app that stays open asks for a new version once an hour', async ({ host, page }) => {

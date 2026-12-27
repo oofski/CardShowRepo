@@ -21,14 +21,23 @@ function takesOver(next: ServiceWorker): Promise<boolean> {
   });
 }
 
-/** Which page the phone opens next. none = it asks the server, as with SERVICE_WORKER=off. */
-async function findKeptPage(): Promise<'this' | 'another' | 'none'> {
-  // The browser names a new one before that has put its page in place of the old one.
-  const inCharge = navigator.serviceWorker.controller;
-  if (inCharge !== null) await takesOver(inCharge);
-  const page = await caches.match('/shell');
-  if (page === undefined) return 'none';
-  return (await page.text()).includes(ownVersion()) ? 'this' : 'another';
+type Next = 'this' | 'another' | 'off';
+
+/**
+ * Which version the phone opens next. off = none, it asks the server, because of SERVICE_WORKER=off. Only the version in
+ * charge knows: the files of others can be on the phone too, and Safari does not always tell a new one that it is its turn.
+ */
+async function askForNext(): Promise<Next> {
+  const inCharge = (await findRegistration())?.active;
+  if (inCharge === undefined || inCharge === null) return 'this'; // the very first one still arrives
+  const { port1, port2 } = new MessageChannel();
+  return new Promise((resolve) => {
+    port1.addEventListener('message', ({ data }: MessageEvent<Next>) => resolve(data), {
+      once: true,
+    });
+    port1.start();
+    inCharge.postMessage(ownVersion(), [port2]);
+  });
 }
 
 /** false = that did not help the last time. */
@@ -47,7 +56,7 @@ export async function loadNewVersion(): Promise<boolean> {
   const registration = await findRegistration();
   if (registration === undefined) return loadPageAgain();
   // It is here already, and this page still runs the old one.
-  if ((await findKeptPage()) === 'another' && loadPageAgain()) return true;
+  if ((await askForNext()) !== 'this' && loadPageAgain()) return true;
   const findNext = () => registration.installing ?? registration.waiting;
   if (findNext() === null) {
     try {
@@ -108,7 +117,6 @@ export function Start({ canReload }: { canReload: () => boolean }) {
     const { signal } = end;
     let registration: ServiceWorkerRegistration | undefined;
     let lookedAt = Date.now();
-    let hadOne = container.controller !== null;
     /** The phone opens another version by now. */
     let isOld = false;
 
@@ -118,28 +126,29 @@ export function Start({ canReload }: { canReload: () => boolean }) {
       isOld = true;
       if (isAsked || !mayReload() || !loadPageAgain()) setNew(true);
     };
-    /** Another version has taken over, or the very first one. */
+    /** Another version may have taken over, or a former one again. */
     const compare = async () => {
-      const isFirst = !hadOne;
-      hadOne = true;
-      const page = await findKeptPage();
-      if (page === 'another') follow(!isHidden());
-      // Switched off, because something is broken. So nobody is asked.
-      if (page === 'none' && !isFirst) follow(false);
+      const next = await askForNext();
+      if (next === 'this') {
+        isOld = false;
+        setNew(false);
+      } else {
+        // Switched off, because something is broken. So nobody is asked.
+        follow(next === 'another' && !isHidden());
+      }
     };
     const begin = async () => {
       registration = await container.register('/sw.js', { updateViaCache: 'none' });
       // A version can take over while the page loads. Nobody has begun anything here yet.
-      if (container.controller !== null && (await findKeptPage()) === 'another') follow(false);
+      if (container.controller !== null && (await askForNext()) === 'another') follow(false);
+    };
+    const look = () => {
+      compare().catch(() => {}); // the page goes on as it is
     };
 
-    container.addEventListener(
-      'controllerchange',
-      () => {
-        compare().catch(() => {}); // the page goes on as it is
-      },
-      { signal },
-    );
+    container.addEventListener('controllerchange', look, { signal });
+    // Safari keeps a page for the way back from another website, and it does not hear of anything in the meantime.
+    addEventListener('pageshow', ({ persisted }) => persisted && look(), { signal });
     document.addEventListener(
       'visibilitychange',
       () => {

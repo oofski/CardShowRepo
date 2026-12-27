@@ -13,7 +13,7 @@ interface Client {
 interface Events {
   install: Work;
   activate: Work;
-  message: Work & { data: unknown };
+  message: Work & { data: unknown; ports: readonly MessagePort[] };
   fetch: Work & {
     request: Request;
     respondWith: (answer: Response | Promise<Response>) => void;
@@ -49,14 +49,21 @@ export interface Values {
  *
  * Runs on the phone: version.ts sends the text of this function, so it can use nothing from outside. What the API says
  * never passes here. start.tsx has the other half. Pages may send 'keep the rest', and get 'news' and { open: path }.
+ * One that sends its version with a port gets 'this', 'another' or 'off': which version the phone opens next.
  *
  * A new version takes over in the background as soon as all of it is here. A page that is open goes on with the files of
  * its own version, and loads the new page when it suits the person. The other way round nobody can rely on: Chromium
  * sometimes lets a version that was called wait for half a minute.
+ *
+ * So up to three versions run at the same time: one that is open, one that takes over, and one that arrives already. Each
+ * has a cache of its own. Only install() removes unfinished ones, because no two versions install at the same time.
  */
 export function serviceWorker(scope: Scope, { version, files, later, screens }: Values): void {
   const ours = `app-${version}`;
   const SHELL = '/shell';
+  /** Stands in the cache of a version that another one has replaced. */
+  const REPLACED = '/replaced';
+  const isOff = files.length === 0;
 
   /**
    * The worker that reads codes finds its files behind the # of its address. A kept answer has an address of its own,
@@ -73,9 +80,13 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
     else if (mayLoad) await cache.add(path);
   }
 
+  const findOthers = async () =>
+    (await caches.keys()).filter((name) => name.startsWith('app-') && name !== ours);
+
   /** All or nothing: when this fails, the browser goes on with the version before. */
   async function install(): Promise<void> {
     const cache = await caches.open(ours);
+    await cache.delete(REPLACED); // on the way back to a former version
     await Promise.all(files.map((path) => keep(cache, path, true)));
     await Promise.all(later.map((path) => keep(cache, path, false)));
     const page = await fetch(SHELL, { cache: 'no-store' });
@@ -84,37 +95,64 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
       throw new Error('The page does not belong to these files');
     }
     await cache.put(SHELL, page);
+    for (const cacheName of await findOthers()) {
+      // Could not be installed. Until now its files were of use for this version.
+      if ((await caches.match(SHELL, { cacheName })) === undefined) await caches.delete(cacheName);
+    }
+    if (!(await caches.has(ours))) throw new Error('These files have been deleted');
   }
 
-  /** From now on the phone opens our page. The version before keeps its files, because it can still be open. */
+  /** Not when this version takes over: the next one can arrive by then, and Safari does not always say when it is. */
+  async function empty(): Promise<void> {
+    await Promise.all((await findOthers()).map((name) => caches.delete(name)));
+  }
+
+  /** The version before keeps its files, because it can still be open. The one before that does not. */
+  async function replace(cacheName: string): Promise<void> {
+    if ((await caches.match(REPLACED, { cacheName })) !== undefined) {
+      await caches.delete(cacheName);
+    } else if ((await caches.match(SHELL, { cacheName })) !== undefined) {
+      await (await caches.open(cacheName)).put(REPLACED, new Response());
+    }
+    // One without a page arrives just now.
+  }
+
   async function takeOver(): Promise<void> {
-    const names = await caches.keys();
-    for (const name of names.filter((one) => one.startsWith('app-') && one !== ours)) {
-      // Older ones have lost their page already, and one that could not be installed never had any.
-      const wasLast = await (await caches.open(name)).delete(SHELL);
-      if (!wasLast || files.length === 0) await caches.delete(name);
+    if (!isOff) {
+      // The version before this one may have taken over so late that it saw this one complete already.
+      await (await caches.open(ours)).delete(REPLACED);
+      for (const cacheName of await findOthers()) await replace(cacheName);
     }
     await scope.clients.claim();
   }
 
-  async function answerWith(path: string, request: Request): Promise<Response> {
-    const cache = await caches.open(ours);
+  async function answerWith(path: string, event: Events['fetch']): Promise<Response> {
     // The name of a file is enough, whichever version it is of.
-    const found = await (path === SHELL ? cache : caches).match(path);
+    const found = await caches.match(path, path === SHELL ? { cacheName: ours } : {});
     if (found !== undefined) return withoutAddress(found);
-    const answer = await fetch(request);
-    if (answer.ok && later.includes(path)) await cache.put(path, answer.clone());
+    const answer = await fetch(event.request);
+    if (answer.ok && later.includes(path)) {
+      const copy = answer.clone();
+      // A phone without room still gets the file.
+      event.waitUntil(
+        caches
+          .open(ours)
+          .then((cache) => cache.put(path, copy))
+          .catch(() => {}),
+      );
+    }
     return answer;
   }
 
   scope.addEventListener('install', (event) => {
     // Switched off: from now on everything comes from the server.
-    const isHere = files.length === 0 ? Promise.resolve() : install();
-    event.waitUntil(isHere.then(() => scope.skipWaiting()));
+    event.waitUntil((isOff ? empty() : install()).then(() => scope.skipWaiting()));
   });
   scope.addEventListener('activate', (event) => event.waitUntil(takeOver()));
 
   scope.addEventListener('message', (event) => {
+    const other = isOff ? 'off' : 'another';
+    event.ports[0]?.postMessage(event.data === version ? 'this' : other);
     if (event.data === 'keep the rest' && later.length > 0) {
       event.waitUntil(
         caches
@@ -128,9 +166,9 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
   scope.addEventListener('fetch', (event) => {
     const { request } = event;
     const { origin, pathname, search } = new URL(request.url);
-    if (files.length === 0 || request.method !== 'GET' || origin !== scope.location.origin) return;
+    if (isOff || request.method !== 'GET' || origin !== scope.location.origin) return;
     if (pathname.startsWith('/_next/static/')) {
-      event.respondWith(answerWith(pathname, request));
+      event.respondWith(answerWith(pathname, event));
       return;
     }
     const parts = pathname.split('/').filter((part) => part !== '');
@@ -138,7 +176,7 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
     // The web server sends /cards/ on to /cards.
     const path = `/${parts.join('/')}`;
     event.respondWith(
-      path === pathname ? answerWith(SHELL, request) : Response.redirect(path + search),
+      path === pathname ? answerWith(SHELL, event) : Response.redirect(path + search),
     );
   });
 
