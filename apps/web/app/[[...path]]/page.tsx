@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * One page for every screen. Phones keep it and open it for every address and everybody, so nothing in it may depend on
  * the address, the time or the person.
  */
-export default async function Page({ params }: PageProps<'/[[...path]]'>) {
+export default async function Page({ params }: { params: Promise<{ path?: string[] }> }) {
   await connection(); // the settings and the policy of the moment, and not those of the build
   if (!isOurs((await params).path?.[0])) notFound();
   return <App settings={webConfig().settings} />;

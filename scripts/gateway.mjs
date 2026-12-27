@@ -24,8 +24,9 @@ async function answer(request, response) {
       .end();
     return;
   }
-  const headers = { ...request.headers, host: STORAGE.host };
-  const forwarded = http.request(new URL(path, STORAGE), { method: request.method, headers });
+  // With the address that the caller has used, because the backup signs it.
+  const { method, headers } = request;
+  const forwarded = http.request(new URL(path, STORAGE), { method, headers });
   forwarded.on('response', (found) => {
     response.writeHead(found.statusCode ?? 502, { ...found.headers, ...forEveryPage });
     found.pipe(response);
