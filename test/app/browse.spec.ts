@@ -9,15 +9,22 @@ const DAY = 24 * HOUR;
 const letters = () => crypto.randomUUID().replaceAll(/[\d-]/g, '');
 
 /**
- * A show that is on. All tests of a run share the list of shows, and the app loads its first page only. It begins with
- * the one that has been on for longest, so this one is there.
+ * A show with a second day that is on. All tests of a run share the list of shows, and the app loads its first page only.
+ * It begins with the one that has been on for longest, so this one is there.
  */
-const addShow = (people: People, values: Parameters<People['addShow']>[0] = {}) =>
-  people.addShow({
-    startsAt: new Date(Date.now() - 40 * HOUR),
-    endsAt: new Date(Date.now() + 5 * HOUR),
-    ...values,
+function addShow(people: People, name: string): Promise<string> {
+  const at = (hours: number) => new Date(Date.now() + hours * HOUR);
+  const day = (from: number, to: number) => ({
+    opensAt: at(from).toISOString(),
+    closesAt: at(to).toISOString(),
   });
+  return people.addShow({
+    name,
+    startsAt: at(-40),
+    endsAt: at(5),
+    days: [day(-40, -32), day(-2, 5)],
+  });
+}
 
 /** Everything that this phone asks the API for from now on. */
 function requestsOf(page: Page): string[] {
@@ -178,7 +185,7 @@ test(
   'opens a table at the show and sees its cards',
   { tag: '@iphone' },
   async ({ people, page, world, openPhone }) => {
-    const showId = await addShow(people, { name: 'Dallas Card Show' });
+    const showId = await addShow(people, 'Dallas Card Show');
     const [first, second] = [
       await people.addSeller({ showId, table: '214-216', displayName: 'Northside Cards' }),
       await people.addSeller({ showId, table: 'Lobby', displayName: 'Lone Star Breaks' }),
@@ -230,7 +237,7 @@ test(
     await expect(page).toHaveURL('/cards');
 
     // Somebody else has not said yet at which of two shows they are.
-    await addShow(people);
+    await addShow(people, 'Another Show');
     const other = await (await openPhone()).newPage();
     await other.goto('/cards');
     await other.getByRole('button', { name: 'At the show' }).click();
@@ -330,7 +337,12 @@ test('shows photos, price, grade, number, past sales and place', async ({ people
   await page.goto(`/items/${id}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(player);
   await expect(page.getByText('$420')).toBeVisible();
-  await expect(page.getByAltText(/^Front of Marcus Vale/)).toBeVisible();
+  for (const side of ['Front', 'Back']) {
+    const photo = page.getByAltText(new RegExp(`^${side} of Marcus Vale`));
+    await expect
+      .poll(() => photo.evaluate((one: HTMLImageElement) => one.naturalWidth))
+      .toBe(1_000);
+  }
   await takePicture(page, 'item');
   await check(page);
 
