@@ -227,7 +227,11 @@ export async function createOffer(
   if ((await tx.$count(offers, and(ofBuyer, eq(offers.itemId, item.id)))) > 0) {
     throw refused('offer_open');
   }
-  // Offers for several items at the same moment can go over it by a few, and nothing depends on that.
+  // Offers of one buyer for several items wait for each other, so that they can be counted. Take it after the item:
+  // whoever has it waits for no item and no person.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`offers of ${account.id}`}, 0))`,
+  );
   if ((await tx.$count(offers, ofBuyer)) >= businessConfig.openOffersPerBuyer) {
     throw refused('too_many_offers');
   }

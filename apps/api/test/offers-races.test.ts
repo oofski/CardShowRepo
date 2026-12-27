@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import {
   auditLog,
   blocks,
@@ -329,6 +330,23 @@ describe('a new offer', () => {
     );
     expect(tally(same)).toEqual({ 200: 4, 201: 1 });
     expect(new Set(same.map(({ id }) => id)).size).toBe(1);
+  });
+
+  it('is refused above the limit of the buyer, also for 50 items at once', async () => {
+    const { owner, sellerId } = await createScene();
+    const keen = await api.addPerson();
+    const itemIds = await Promise.all(buyers.map(() => addItem(sellerId)));
+    const running: Promise<Answer>[] = [];
+    await api.db.transaction(async (tx) => {
+      // They wait for a block that does not come, and are then all counted at the same moment.
+      await lockPair(tx, owner.id, keen.id, 'exclusive');
+      running.push(...itemIds.map((itemId) => offer(keen, itemId)));
+      await waitFor(CONNECTIONS);
+    });
+    const most = businessConfig.openOffersPerBuyer;
+    const refused = itemIds.length - most;
+    expect(tally(await Promise.all(running))).toEqual({ 201: most, too_many_offers: refused });
+    expect(await api.db.$count(offers, eq(offers.buyerId, keen.id))).toBe(most);
   });
 
   it('for two items with one id of the phone is two offers', async () => {
