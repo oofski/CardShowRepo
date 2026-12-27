@@ -5,12 +5,31 @@ const HOUR = 60 * 60_000;
 /** The version that this tab has loaded the page again for. Once for each, or a mistake could go on for ever. */
 const MARK = 'loaded-again';
 
-/** The files on the phone are those of the next version already, and this page still runs the old one. */
-let isOld = false;
-
 const ownVersion = () =>
   document.querySelector('meta[name=version]')?.getAttribute('content') ?? 'unknown';
 const findRegistration = async () => navigator.serviceWorker?.getRegistration();
+
+/** Waits until a new version has taken over. false = it could not be installed. */
+function takesOver(next: ServiceWorker): Promise<boolean> {
+  return new Promise((resolve) => {
+    const look = () => {
+      if (next.state === 'activated') resolve(true);
+      if (next.state === 'redundant') resolve(false);
+    };
+    next.addEventListener('statechange', look);
+    look();
+  });
+}
+
+/** Which page the phone opens next. none = it asks the server, as with SERVICE_WORKER=off. */
+async function findKeptPage(): Promise<'this' | 'another' | 'none'> {
+  // The browser names a new one before that has put its page in place of the old one.
+  const inCharge = navigator.serviceWorker.controller;
+  if (inCharge !== null) await takesOver(inCharge);
+  const page = await caches.match('/shell');
+  if (page === undefined) return 'none';
+  return (await page.text()).includes(ownVersion()) ? 'this' : 'another';
+}
 
 /** false = that did not help the last time. */
 function loadPageAgain(): boolean {
@@ -20,42 +39,26 @@ function loadPageAgain(): boolean {
   return true;
 }
 
-/** Waits while a service worker is in this state. */
-function leaves(worker: ServiceWorker, state: ServiceWorkerState): Promise<void> {
-  return new Promise((resolve) => {
-    const look = () => {
-      if (worker.state !== state) resolve();
-    };
-    worker.addEventListener('statechange', look);
-    look();
-  });
-}
-
-/** The page loads again as soon as the next version has the place of this one. */
-function takeOver(next: ServiceWorker): void {
-  const load = () => location.reload();
-  navigator.serviceWorker.addEventListener('controllerchange', load, { once: true });
-  next.postMessage('take over');
-}
-
 /**
  * For when somebody refuses this version of the app, as the API does with 426 and Supabase with captcha_failed. The page
  * loads again with the new one. false = there is none, or it does not arrive.
  */
 export async function loadNewVersion(): Promise<boolean> {
-  if (isOld && loadPageAgain()) return true;
   const registration = await findRegistration();
   if (registration === undefined) return loadPageAgain();
-  if (!registration.waiting) {
+  // It is here already, and this page still runs the old one.
+  if ((await findKeptPage()) === 'another' && loadPageAgain()) return true;
+  const findNext = () => registration.installing ?? registration.waiting;
+  if (findNext() === null) {
     try {
       await registration.update();
     } catch {
       return false; // no connection
     }
-    if (registration.installing) await leaves(registration.installing, 'installing');
   }
-  if (!registration.waiting) return false;
-  takeOver(registration.waiting);
+  const next = findNext();
+  if (next === null || !(await takesOver(next))) return false;
+  location.reload();
   return true;
 }
 
@@ -106,53 +109,42 @@ export function Start({ canReload }: { canReload: () => boolean }) {
     let registration: ServiceWorkerRegistration | undefined;
     let lookedAt = Date.now();
     let hadOne = container.controller !== null;
+    /** The phone opens another version by now. */
+    let isOld = false;
 
-    /** A new version waits. While nobody looks it takes over, and otherwise the person decides. */
-    const offer = () => {
-      // The very first one waits for a moment too, and is no news.
-      const next = registration?.active ? registration.waiting : null;
-      if (!isOld && next === null) return;
-      if (document.visibilityState === 'visible' || !mayReload()) setNew(true);
-      else if (isOld) loadPageAgain();
-      else next?.postMessage('take over');
-    };
-    /** The new version has taken over, here or in another tab. */
-    const follow = () => {
-      if (mayReload() && loadPageAgain()) return;
+    const isHidden = () => document.visibilityState === 'hidden';
+    /** While somebody looks at the page, they decide. */
+    const follow = (isAsked: boolean) => {
       isOld = true;
-      setNew(true);
+      if (isAsked || !mayReload() || !loadPageAgain()) setNew(true);
+    };
+    /** Another version has taken over, or the very first one. */
+    const compare = async () => {
+      const isFirst = !hadOne;
+      hadOne = true;
+      const page = await findKeptPage();
+      if (page === 'another') follow(!isHidden());
+      // Switched off, because something is broken. So nobody is asked.
+      if (page === 'none' && !isFirst) follow(false);
     };
     const begin = async () => {
       registration = await container.register('/sw.js', { updateViaCache: 'none' });
-      signal.throwIfAborted();
-      const watch = () =>
-        registration?.installing?.addEventListener('statechange', offer, { signal });
-      registration.addEventListener('updatefound', watch, { signal });
-      watch();
-      offer();
-      // A version that waited takes over when the app is closed. If it was opened again at once, this page still came
-      // from the one before.
-      const { controller } = container;
-      if (controller === null) return;
-      await leaves(controller, 'activating');
-      const kept = (await caches.keys()).filter((name) => name.startsWith('app-'));
-      if (kept.length > 0 && !kept.includes(`app-${ownVersion()}`)) follow();
+      // A version can take over while the page loads. Nobody has begun anything here yet.
+      if (container.controller !== null && (await findKeptPage()) === 'another') follow(false);
     };
 
     container.addEventListener(
       'controllerchange',
       () => {
-        // The first one has the files that this page already runs.
-        if (hadOne) follow();
-        hadOne = true;
+        compare().catch(() => {}); // the page goes on as it is
       },
       { signal },
     );
     document.addEventListener(
       'visibilitychange',
       () => {
-        offer();
-        if (document.visibilityState === 'hidden' || Date.now() - lookedAt < HOUR) return;
+        if (isHidden() && isOld) follow(false);
+        if (isHidden() || Date.now() - lookedAt < HOUR) return;
         lookedAt = Date.now();
         registration?.update().catch(() => {}); // no connection. The next time will do
       },

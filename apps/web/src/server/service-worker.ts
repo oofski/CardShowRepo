@@ -48,8 +48,11 @@ export interface Values {
  * Opens the app without a server, and shows news while it is closed.
  *
  * Runs on the phone: version.ts sends the text of this function, so it can use nothing from outside. What the API says
- * never passes here. start.tsx has the other half. Pages may send 'take over' and 'keep the rest', and get 'news' and
- * { open: path }.
+ * never passes here. start.tsx has the other half. Pages may send 'keep the rest', and get 'news' and { open: path }.
+ *
+ * A new version takes over in the background as soon as all of it is here. A page that is open goes on with the files of
+ * its own version, and loads the new page when it suits the person. The other way round nobody can rely on: Chromium
+ * sometimes lets a version that was called wait for half a minute.
  */
 export function serviceWorker(scope: Scope, { version, files, later, screens }: Values): void {
   const ours = `app-${version}`;
@@ -83,16 +86,21 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
     await cache.put(SHELL, page);
   }
 
-  async function forgetOthers(): Promise<void> {
+  /** From now on the phone opens our page. The version before keeps its files, because it can still be open. */
+  async function takeOver(): Promise<void> {
     const names = await caches.keys();
-    const others = names.filter((name) => name.startsWith('app-') && name !== ours);
-    await Promise.all(others.map((name) => caches.delete(name)));
+    for (const name of names.filter((one) => one.startsWith('app-') && one !== ours)) {
+      // Older ones have lost their page already, and one that could not be installed never had any.
+      const wasLast = await (await caches.open(name)).delete(SHELL);
+      if (!wasLast || files.length === 0) await caches.delete(name);
+    }
     await scope.clients.claim();
   }
 
   async function answerWith(path: string, request: Request): Promise<Response> {
     const cache = await caches.open(ours);
-    const found = await cache.match(path);
+    // The name of a file is enough, whichever version it is of.
+    const found = await (path === SHELL ? cache : caches).match(path);
     if (found !== undefined) return withoutAddress(found);
     const answer = await fetch(request);
     if (answer.ok && later.includes(path)) await cache.put(path, answer.clone());
@@ -100,13 +108,13 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
   }
 
   scope.addEventListener('install', (event) => {
-    // Switched off: nobody has to agree, and from now on everything comes from the server.
-    event.waitUntil(files.length === 0 ? scope.skipWaiting() : install());
+    // Switched off: from now on everything comes from the server.
+    const isHere = files.length === 0 ? Promise.resolve() : install();
+    event.waitUntil(isHere.then(() => scope.skipWaiting()));
   });
-  scope.addEventListener('activate', (event) => event.waitUntil(forgetOthers()));
+  scope.addEventListener('activate', (event) => event.waitUntil(takeOver()));
 
   scope.addEventListener('message', (event) => {
-    if (event.data === 'take over') event.waitUntil(scope.skipWaiting());
     if (event.data === 'keep the rest' && later.length > 0) {
       event.waitUntil(
         caches
