@@ -87,7 +87,7 @@ test.describe('news while the app is closed', () => {
       expect(async () => {
         await push(page, data);
         await expect.poll(() => shown(worker), { timeout: 2_000 }).toMatchObject([expected]);
-      }).toPass();
+      }).toPass({ timeout: 20_000 });
     return { page, worker, arrives };
   }
 

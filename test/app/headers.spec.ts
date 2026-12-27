@@ -40,42 +40,44 @@ test('each page has a policy of its own, and nothing in it allows a script or a 
 
 test('a foreign script, style, address and frame are blocked', async ({ page, errors, world }) => {
   await page.goto('/cards');
-  const found = await page.evaluate(async (otherUrl) => {
+  await page.evaluate((otherUrl) => {
     const ran: string[] = [];
-    Object.assign(window, { ran });
+    const blocked: string[] = [];
+    Object.assign(window, { ran, blocked });
+    document.addEventListener('securitypolicyviolation', ({ effectiveDirective }) =>
+      blocked.push(effectiveDirective),
+    );
     const div = document.createElement('div');
-    div.innerHTML = `<img src="data:," onerror="ran.push('handler')"><p style="color: rgb(1, 2, 3)">x</p>`;
-    document.body.append(div);
-    const script = document.createElement('script');
-    script.setAttribute('type', 'text/javascript');
-    div.innerHTML += '<script>ran.push("text")</' + 'script>';
+    div.innerHTML = `<img src="data:," onerror="ran.push('handler')"><p id="red" style="color: rgb(1, 2, 3)">x</p>`;
     const link = document.createElement('a');
     link.href = 'javascript:ran.push("link")';
-    document.body.append(link);
+    const frame = document.createElement('iframe');
+    frame.src = otherUrl;
+    document.body.append(div, link, frame);
     link.click();
     // Not eval() itself: what a test runs in a page may use it.
     // oxlint-disable-next-line typescript/no-implied-eval -- it has to fail
     setTimeout('ran.push("eval")');
-    const answer = await fetch(otherUrl).then(
-      () => 'answered',
-      () => 'blocked',
+    fetch(otherUrl).then(
+      () => ran.push('request'),
+      () => {},
     );
-    const frame = document.createElement('iframe');
-    frame.src = otherUrl;
-    document.body.append(frame);
-    const color = getComputedStyle(div.querySelector('p') ?? div).color;
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    return { ran, answer, color };
   }, 'https://thief.example.com/');
-  expect(found).toEqual({
-    ran: [],
-    answer: 'blocked',
-    color: expect.not.stringContaining('1, 2, 3'),
-  });
-  const breaches = errors.splice(0);
-  for (const part of ['script-src', 'style-src', 'connect-src', 'default-src']) {
-    expect(breaches.join('\n')).toContain(part);
-  }
+  const read = (name: string) =>
+    page.evaluate((key) => (Reflect.get(window, key) as string[]).toSorted(), name);
+  await expect
+    .poll(() => read('blocked'))
+    .toEqual([
+      'connect-src',
+      'frame-src',
+      'script-src',
+      'script-src-attr',
+      'script-src-elem',
+      'style-src-attr',
+    ]);
+  expect(await read('ran')).toEqual([]);
+  await expect(page.locator('#red')).not.toHaveCSS('color', 'rgb(1, 2, 3)');
+  errors.splice(0);
 
   // Nobody may show our page in a frame and put their own buttons on top, also when it comes from the phone.
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);

@@ -291,6 +291,7 @@ test('another tab brings the new version, and what is typed in this one stays', 
   await other.getByRole('button', { name: 'Load it' }).click();
   await expect.poll(() => nameOf(other)).toBe('Two');
   await expect(typed).toHaveValue('jordan@example.com');
+  host.front.isStuck = true; // the files are here already, so nobody waits for an answer
   await page.getByRole('button', { name: 'Load it' }).click();
   await expect.poll(() => nameOf(page)).toBe('Two');
 });
@@ -337,10 +338,12 @@ test('a broken new version never takes the place of one that works', async ({ ho
 
 test('a screen that is broken loads the version that repairs it', async ({
   host,
-  page,
+  people,
   errors,
 }) => {
   await host.deploy({ settings: { APP_NAME: 'One' } });
+  // For a visitor most screens ask for nothing that could break them.
+  const page = await (await people.addPerson()).open('/cards');
   await install(page);
   await talkNonsense(page);
   const breaks = async () => {
