@@ -1,5 +1,8 @@
+import { createDatabase, items, offeredItems, wantMatches } from '@app/db';
 import { findWrongListings, sendTestJob, type TestDatabase } from '@app/db/testing';
+import { isSamePlayer } from '@app/domain';
 import type { FakePayments } from '@app/providers/testing';
+import { sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 
 import { waitUntil } from './database.ts';
@@ -8,6 +11,25 @@ import { RULES } from './rules.ts';
 
 /** Rows that somebody else makes are not in the answers that people got. */
 const MADE_FOR: Record<string, string> = { offers: 'and bid_id is null' };
+
+/**
+ * How often somebody looks for a card that came after `since`, and was not told. A job that was never sent leaves no
+ * other trace. It does not count while a job still has the card, such as the one of a worker that died.
+ */
+export async function countUntold(pool: Pool, since: string): Promise<number> {
+  const db = createDatabase(pool);
+  const offered = offeredItems(db, sql`${items.createdAt} >= ${since}`);
+  const untold = await db
+    .select()
+    .from(offered)
+    .where(
+      sql`not exists (select from ${wantMatches} told
+          where told.want_id = ${offered.wantId} and told.item_id = ${offered.itemId})
+        and not exists (select from pgboss.job where name = 'listings.changed'
+          and state in ('created', 'retry', 'active') and data -> 'itemIds' ? ${offered.itemId}::text)`,
+    );
+  return untold.filter((row) => isSamePlayer(row, { player: row.wantedPlayer })).length;
+}
 
 /** What is wrong after a run: something that is lost or there twice, a rule that is broken, or work that nobody does. */
 export async function findMistakes({
@@ -96,6 +118,8 @@ export async function findMistakes({
     const broken = await list(query);
     if (broken.length > 0) mistakes.push(`Broken ${broken.length} times: ${rule}`);
   }
+  const untold = await countUntold(db, since);
+  if (untold > 0) mistakes.push(`${untold} times nobody was told of a card that they look for`);
   const wrong = await findWrongListings(database);
   if (wrong.length > 0) mistakes.push(`${wrong.length} listings are wrong`);
   return mistakes;

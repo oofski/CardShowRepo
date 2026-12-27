@@ -50,8 +50,9 @@ export const RULES: Record<string, string> = {
   'an item that was sold has one sale, which is as far as the item': `
     select i.id from app.items i
       left join app.sales s on s.item_id = i.id and s.state not in ('refunded', 'cancelled')
-    where s.state <> i.sale_state
-      or s.id is null and i.sale_state not in ('available', 'reserved', 'refunded')`,
+    group by i.id
+    having count(s.id) > 1 or bool_or(s.state <> i.sale_state)
+      or count(s.id) = 0 and i.sale_state not in ('available', 'reserved', 'refunded')`,
   'nobody has more open offers than they may': `
     select buyer_id from app.offers where status = 'open' and expires_at > now()
     group by 1 having count(*) > 25`,
