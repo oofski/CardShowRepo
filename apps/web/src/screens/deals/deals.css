@@ -9,6 +9,14 @@
   grid-column: 1 / -1;
 }
 
+/* All four fit on a phone of the usual width, also with a number. */
+.deal-tabs .chips {
+  gap: 6px;
+}
+.deal-tabs .chip {
+  padding: 0 10px;
+}
+
 /* How a deal is now */
 .said b {
   display: block;

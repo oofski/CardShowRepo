@@ -1,6 +1,8 @@
 'use client';
 import './deals.css';
 
+import { useEffect, useRef } from 'react';
+
 import { useAnswer, useList } from '../../api/use-answer.ts';
 import { usePush } from '../../offline/push.ts';
 import { Button } from '../../parts/Button.tsx';
@@ -40,18 +42,27 @@ export default function Deals() {
   const tab = Object.hasOwn(TABS, asked) ? (asked as Tab) : 'pending'; // it is one of them
   const waiting = useWaitingNow();
   const Content = TABS[tab];
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // On a small phone not all of them fit.
+    tabs.current
+      ?.querySelector('[aria-current]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [tab]);
   return (
     <Frame
       title="Deals"
       under={
-        <Chips
-          label="Deals"
-          chips={LABELS.map(([one, label]) => ({
-            label: waiting[one] > 0 ? `${label} (${waiting[one]})` : label,
-            isOn: one === (tab === 'closed' ? 'pending' : tab),
-            href: `/deals?tab=${one}`,
-          }))}
-        />
+        <div className="deal-tabs" ref={tabs}>
+          <Chips
+            label="Deals"
+            chips={LABELS.map(([one, label]) => ({
+              label: waiting[one] > 0 ? `${label} (${waiting[one]})` : label,
+              isOn: one === (tab === 'closed' ? 'pending' : tab),
+              href: `/deals?tab=${one}`,
+            }))}
+          />
+        </div>
       }
     >
       <div className="stack narrow">
