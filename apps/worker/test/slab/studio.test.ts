@@ -1,11 +1,10 @@
 import { type Corners, DEFAULT_STUDIO_SETTINGS } from '@app/domain';
+import { project, type Raster, rectangleToCorners, warp } from '@app/slab';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
 import { encode } from '../../src/photos/encode.ts';
-import { project, type Raster, rectangleToCorners } from '../../src/photos/slab/geometry.ts';
 import { compose, plateSize } from '../../src/photos/slab/studio.ts';
-import { warp } from '../../src/photos/slab/warp.ts';
 import { draw, plain } from './draw.ts';
 
 async function noise(width: number, height: number, sigma: number): Promise<Raster> {

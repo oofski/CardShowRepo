@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  // The app runs this in a worker of the browser, so nothing of Node is there. test/pure.test.ts compiles it like this.
+  "compilerOptions": {
+    "lib": ["es2025", "esnext.collection", "esnext.temporal", "webworker"],
+    "types": []
+  },
+  "include": ["src"]
+}

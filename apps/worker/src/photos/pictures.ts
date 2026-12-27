@@ -6,16 +6,14 @@ import type {
   SlabNumber,
   StudioSettings,
 } from '@app/domain';
+import { areUsable, measure, type Raster, scaleCorners, warningsFor, warp } from '@app/slab';
 
 import { decodePhoto, type DecodedPhoto } from './decode.ts';
 import { encode, MOST_BYTES } from './encode.ts';
 import { barePhotoFile } from './photo-file.ts';
 import { readPhoto, readPlate } from './slab/check-plate.ts';
-import { areUsable, findSlab, scaleCorners } from './slab/find-slab.ts';
-import type { Raster } from './slab/geometry.ts';
-import { measure, warningsFor } from './slab/measure.ts';
+import { findSlab } from './slab/find-slab.ts';
 import { compose, plateSize } from './slab/studio.ts';
-import { warp } from './slab/warp.ts';
 
 export interface PictureRequest {
   file: Buffer;
