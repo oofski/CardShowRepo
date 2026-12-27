@@ -617,7 +617,7 @@
     "field_too_big": "This is too long.",
     "invalid_value": "We do not know this word.",
     "yes_or_no": "Write yes or no.",
-    "whole_number": "Write how many you have, such as 2.",
+    "whole_number": "Write how many you have, as a whole number.",
     "no_card": "This row does not say which card it is."
   },
   "warnings": {

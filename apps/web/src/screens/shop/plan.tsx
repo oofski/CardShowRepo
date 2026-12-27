@@ -15,7 +15,7 @@ import { usePayments, useSettings } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
 import { money } from '../../text/money.ts';
 import { dayText } from '../../text/times.ts';
-import { type CameBack, goToStripe, NotOpened, useCameBack } from './stripe-pages.tsx';
+import { type CameBack, goToStripe, NotOpened, SAYS, useCameBack } from './stripe-pages.tsx';
 
 type Offered = Settings['plans'][number];
 export const PLAN_NAMES: Record<SellerPlan['plan'], string> = {
@@ -75,7 +75,7 @@ function Outcome({
   if (isSending && !error) return <Note kind="info" text="One moment. We ask Stripe." />;
   if (error?.code === 'payments_off') return null; // what the page shows is all that we know
   if (error) return <Refused by={refresh} onAgain={() => send({})} />;
-  if (says.get('checkout') !== 'done') return null;
+  if (says !== SAYS.bought) return null;
   if (subscription?.state === 'active') {
     return <Note kind="good" text={`You have the ${PLAN_NAMES[subscription.plan]} now.`} />;
   }

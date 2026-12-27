@@ -118,7 +118,7 @@ function Invite({ invite: { id, email, expiresAt } }: { invite: StaffInvite }) {
           isBusy={revoke.isSending}
           onTap={() => revoke.send({ path: { inviteId: id } })}
         >
-          Take it back<span className="sr">, the invite for {email}</span>
+          Take it back<span className="sr"> (the invite for {email})</span>
         </Button>
       </div>
       {revoke.error?.code !== 'not_found' && <Refused by={revoke} />}

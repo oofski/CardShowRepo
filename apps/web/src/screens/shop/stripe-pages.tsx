@@ -18,9 +18,12 @@ export function goToStripe(url: string): void {
   location.assign(url);
 }
 
+/** What stands behind our address after a page of Stripe, from packages/providers/src/stripe.ts. */
+export const SAYS = { bought: 'checkout=done', expired: 'link=expired' } as const;
+
 export interface CameBack {
-  /** What the address says, such as checkout=done. Anybody can write that, so it is never a proof. */
-  says: URLSearchParams;
+  /** One of these, or nothing. Anybody can write it into the address, so it is never a proof. */
+  says: string;
   /** Our server asks Stripe how it really stands. */
   refresh: Send<'POST /v1/seller/refresh'>;
 }
@@ -28,12 +31,12 @@ export interface CameBack {
 /** For whoever comes back from a page of Stripe: we ask there what has changed, before the page says anything about it. */
 export function useCameBack(): CameBack {
   const { path, query } = useAddress();
-  const [says] = useState(query);
+  const [says] = useState(() => query.toString());
   const refresh = useSend('POST /v1/seller/refresh', {
     refresh: ['GET /v1/subscriptions', 'GET /v1/seller/onboarding', 'GET /v1/me'],
   });
   const ask = useEffectEvent(() => {
-    const isBack = readOwn<boolean>(AWAY) === true || says.toString() !== '';
+    const isBack = readOwn<boolean>(AWAY) === true || says !== '';
     if (!isBack) return;
     writeOwn(AWAY, undefined);
     replace(path); // loading the page again is no news about Stripe

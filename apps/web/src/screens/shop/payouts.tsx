@@ -10,7 +10,7 @@ import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { usePayments, useSettings } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
-import { goToStripe, NotOpened, useCameBack } from './stripe-pages.tsx';
+import { goToStripe, NotOpened, SAYS, useCameBack } from './stripe-pages.tsx';
 
 const ROUTE = 'GET /v1/seller/onboarding';
 
@@ -39,7 +39,7 @@ export default function PayoutsPage() {
   return (
     <Frame title="Payouts" back="/account">
       <div className="narrow stack">
-        {says.get('link') === 'expired' && (
+        {says === SAYS.expired && (
           <Note
             kind="info"
             text="That page was open for too long. Go on here, and it opens again."

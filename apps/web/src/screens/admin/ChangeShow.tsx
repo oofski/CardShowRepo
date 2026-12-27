@@ -31,7 +31,7 @@ interface ChangeShowProps {
   onDone: () => void;
 }
 
-const dayText = (day: ManagedShow['days'][number]) => `${showDay(day.date)}, ${showHours(day)}`;
+const dayLine = (day: ManagedShow['days'][number]) => `${showDay(day.date)}, ${showHours(day)}`;
 
 /** What somebody has typed stays when a colleague saves something else meanwhile, and they see what that is. */
 export function ChangeShow({ show, isAdmin, onDone }: ChangeShowProps) {
@@ -84,7 +84,7 @@ export function ChangeShow({ show, isAdmin, onDone }: ChangeShowProps) {
         hasOrganizer={isAdmin}
         problems={(at) => (at === '/organizerHandle' && isNobody ? NOBODY : problems(at))}
         now={(name) => (isElsewhere(name) ? present[name] || 'empty' : undefined)}
-        nowDays={isElsewhere('days') ? show.days.map(dayText).join(' · ') : undefined}
+        nowDays={isElsewhere('days') ? show.days.map(dayLine).join(' · ') : undefined}
       />
       {!isNobody && <Refused by={change} onAgain={save} />}
       <Button

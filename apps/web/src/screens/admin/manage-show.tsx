@@ -105,7 +105,7 @@ function Run({
               Change it
             </Button>
             <Button needsConnection isBusy={cancel.isSending} onTap={callOff}>
-              Cancel the show
+              Cancel it
             </Button>
           </div>
         )}
