@@ -71,7 +71,7 @@ const word = () =>
   Array.from({ length: 7 }, () => String.fromCodePoint(randomInt(97, 123))).join('');
 
 /** RFC 6238, as every app for codes does it. */
-function codeOf(secret: string): string {
+export function codeOf(secret: string): string {
   const bits = Array.from(secret)
     .map((letter) =>
       'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0'),
