@@ -223,11 +223,13 @@ function createPeople(
   const auth = <T>(method: string, path: string, body?: object, token = storage.secretKey) =>
     send<T>(method, world.authUrl + path, body, token);
   const made: string[] = [];
+  const showIds: string[] = [];
 
   async function addShow(values: Partial<typeof shows.$inferInsert> = {}): Promise<string> {
     const id = randomUUID();
     const startsAt = values.startsAt ?? new Date(Date.now() - 2 * HOUR);
     const endsAt = values.endsAt ?? new Date(startsAt.getTime() + 8 * HOUR);
+    showIds.push(id);
     await db.insert(shows).values({
       id,
       name: `Card Show ${word()}`,
@@ -483,6 +485,12 @@ function createPeople(
     /** The sign-in server belongs to everybody on this machine. */
     forget: async (): Promise<void> => {
       await pool.end();
+      // The app lists the next 100 shows, and a whole run can have more. So the shows of this test are over with it.
+      await world.query(
+        `update app.shows set ends_at = now(), starts_at = least(starts_at, now() - interval '1 hour')
+           where id = any($1::uuid[])`,
+        [showIds],
+      );
       await Promise.all(made.map((id) => auth('DELETE', `/admin/users/${id}`)));
     },
   };
