@@ -738,9 +738,11 @@ test('A teaser tells no price anywhere', async ({ people, page, context, world }
   const hint = /7,331|7331\.|733131/; // not shorter, or a random id has it too
   const answers: Promise<string>[] = [];
   const phone = await watcher.open('/cards');
+  const read = async (request: Request) => (await request.response())?.text() ?? '';
   for (const one of [page, phone]) {
-    one.on('response', (response) => {
-      if (response.url().startsWith(world.apiUrl)) answers.push(response.text().catch(() => ''));
+    // Only what has arrived: the rest of an answer that the next page has cut off would be waited for without an end.
+    one.on('requestfinished', (request) => {
+      if (request.url().startsWith(world.apiUrl)) answers.push(read(request).catch(() => ''));
     });
   }
   /** All that somebody can read on the page or hear from it, and what a link to it says. */
@@ -804,7 +806,9 @@ test('A teaser tells no price anywhere', async ({ people, page, context, world }
       /\d (is |are )?for sale|for sale now/i,
     );
   }
-  expect((await Promise.all(answers)).join('\n')).not.toMatch(hint);
+  const all = (await Promise.all(answers)).join('\n');
+  expect(all).toContain(player);
+  expect(all).not.toMatch(hint);
 });
 
 test('an address with nonsense opens, and says what is wrong', async ({ people, page }) => {
