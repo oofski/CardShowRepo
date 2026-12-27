@@ -25,7 +25,7 @@ It has been run on Linux only. macOS and Windows are untested.
 
 | Command | What it does |
 | --- | --- |
-| `npm run check` | What the job "checks" does in CI, except that it does not compare `contract.json` with the one on `main`. Needs Postgres running, and Docker. The jobs for the image, the restore, the load and the fresh clone have commands of their own below. Packages and secrets are only checked in CI |
+| `npm run check` | What the job "checks" does in CI, except that it does not compare `contract.json` with the one on `main`. Needs Postgres running, and Docker. The jobs for the app, the images, the restore, the load and the fresh clone have commands of their own below. Packages and secrets are only checked in CI |
 | `npm test` | Tests only. Two files start services and databases of their own, so it needs Docker |
 | `npm run auth:check` | Signs up on the real local sign-in server, and tries 40 wrong passwords. Run it after a change to sign-in. Needs the containers of `npm run dev` |
 | `npm run format` | Formats the code |

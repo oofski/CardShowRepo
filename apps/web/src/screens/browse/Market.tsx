@@ -172,7 +172,7 @@ function Bids({ market, groups }: { market: Data; groups: readonly Group[] }) {
           </div>
         );
       })}
-      <p className="hint">Bids as of {timeText(bidsShownAt)}. They change every hour.</p>
+      <p className="hint">Bids as of {timeText(bidsShownAt)}. New ones show later.</p>
     </section>
   );
 }
