@@ -3,6 +3,7 @@ import { type ReactNode, type RefObject, useEffect, useState } from 'react';
 
 import { type Camera, type CameraTrouble, hasLittleRoom } from '../../capture/camera.ts';
 import { Button, IconButton } from '../../parts/Button.tsx';
+import { Note } from '../../parts/Note.tsx';
 import { run } from '../../run.ts';
 import './capture.css';
 
@@ -31,10 +32,6 @@ interface ViewfinderProps {
 /** What the camera sees, or why there is nothing to see. */
 export function Viewfinder({ camera, video, hasTools = true, children }: ViewfinderProps) {
   const { state, stream } = camera;
-  const [isFull, setFull] = useState(false);
-  useEffect(() => {
-    run(async () => setFull(await hasLittleRoom()));
-  }, []);
   useEffect(() => {
     if (video.current !== null && stream !== undefined) play(video.current, stream);
   }, [stream, video]);
@@ -58,7 +55,6 @@ export function Viewfinder({ camera, video, hasTools = true, children }: Viewfin
         <div className="finder-off stack tight">
           {state === 'opening' && <p role="status">One moment. Your phone may ask you first.</p>}
           {isTrouble && <p role="alert">{TROUBLES[state]}</p>}
-          {isFull && <p>This phone is nearly full, so it may not keep your photos.</p>}
           {state !== 'opening' && (
             <Button kind="second" icon="camera" onTap={camera.open}>
               {isTrouble ? 'Try again' : 'Open the camera'}
@@ -85,5 +81,16 @@ export function Zoom({ camera: { zoom } }: { camera: Camera }) {
         </span>
       </button>
     )
+  );
+}
+
+/** Before somebody has taken twenty photos that the phone cannot keep. */
+export function NearlyFull() {
+  const [isFull, setFull] = useState(false);
+  useEffect(() => {
+    run(async () => setFull(await hasLittleRoom()));
+  }, []);
+  return (
+    isFull && <Note kind="warn" text="This phone is nearly full, so it may not keep your photos." />
   );
 }

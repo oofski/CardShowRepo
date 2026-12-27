@@ -128,6 +128,7 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
     setProblem(undefined);
     try {
       const photo = await make();
+      if (!isHere.current) return; // or the reader would start again for nobody
       if (!hasCorners) {
         present(photo, { corners: undefined, doubts: [], isOther: false });
         return;

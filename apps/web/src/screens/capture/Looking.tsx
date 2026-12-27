@@ -8,6 +8,7 @@ import { Note } from '../../parts/Note.tsx';
 import { askedText } from './Amounts.tsx';
 import { PickPhoto } from './PickPhoto.tsx';
 import type { useCodes } from './use-codes.ts';
+import { NearlyFull } from './Viewfinder.tsx';
 
 const WHERE = {
   slab: 'Hold the code of the slab in the frame. On most slabs it is on the back.',
@@ -29,6 +30,7 @@ interface LookingProps {
 export function Looking({ what, codes, camera, onPhoto, added, children }: LookingProps) {
   return (
     <>
+      <NearlyFull />
       {codes.state === 'broken' ? (
         <Note
           kind="warn"

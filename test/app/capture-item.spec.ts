@@ -623,15 +623,26 @@ test('a photo from the phone goes out upright, small, and without the place wher
     width: 1_080,
     height: 1_440,
   });
-  const large = slab.resize(6_048, 8_064, { fit: 'fill' });
-  await pick(sheet, await asPhoneFile(large));
-  await expect(
-    sheet.getByRole('heading', { name: /^Back of/ }).or(button(sheet, 'It fits')),
-  ).toBeVisible({ timeout: 30_000 });
-  if (await button(sheet, 'It fits').isVisible()) await button(sheet, 'It fits').click();
-  await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
-  await button(sheet, 'Leave it out').click();
-  await expect.poll(() => uploads.length).toBe(1);
+  const large = slab.clone().resize(6_048, 8_064, { fit: 'fill' });
+  const back = sheet.getByRole('heading', { name: /^Back of/ });
+  /** The phone can be sure about it, or a person says that it fits. */
+  const take = async (file: Buffer, isDone: () => Promise<void>) => {
+    await pick(sheet, file);
+    await expect(async () => {
+      if (await button(sheet, 'It fits').isVisible()) await button(sheet, 'It fits').click();
+      await isDone();
+    }).toPass({ timeout: 30_000, intervals: [200] });
+  };
+  await take(await asPhoneFile(large), () => expect(back).toBeVisible({ timeout: 100 }));
+  // One that is small enough as it is has to lose the same.
+  const small = await asPhoneFile(slab.clone());
+  expect(small.length).toBeLessThan(1_200_000);
+  await take(small, () => expect(sheet).toHaveCount(0, { timeout: 100 }));
+  await expect.poll(() => uploads.length).toBe(2);
+  for (const file of uploads) {
+    expect(file.length).toBeLessThanOrEqual(1_200_000);
+    for (const secret of ['SECRET', 'Exif']) expect(file.includes(secret)).toBe(false);
+  }
   const [sent = Buffer.alloc(0)] = uploads;
   const { width, height, format, exif, orientation } = await sharp(sent).metadata();
   expect({ width, height, format, exif, orientation }).toEqual({
@@ -641,8 +652,6 @@ test('a photo from the phone goes out upright, small, and without the place wher
     exif: undefined,
     orientation: undefined,
   });
-  expect(sent.length).toBeLessThanOrEqual(1_200_000);
-  for (const secret of ['SECRET', 'Exif']) expect(sent.includes(secret)).toBe(false);
   // Upright: the number can be read, and the label is at the top.
   const group = page.getByRole('group', { name: 'Front', exact: true });
   await expect(group.getByText('The code in the photo has this number.')).toBeVisible({
