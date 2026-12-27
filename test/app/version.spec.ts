@@ -388,6 +388,49 @@ for (const settings of [{ APP_NAME: 'Two' }, { APP_NAME: 'Two', SERVICE_WORKER: 
   });
 }
 
+test('the way back to a former version works while another one takes over', async ({
+  host,
+  page,
+}) => {
+  const files = { 'later.wasm': 'large' };
+  await host.deploy({ files, settings: { APP_NAME: 'One' } });
+  const one = host.front.app;
+  const holdOn = await letGo(page);
+  await openFirst(page);
+  await type(page, 'jordan@example.com'); // so that it stays open all the time
+  await host.deploy({ files, settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await expect(button(page)).toBeVisible(TAKES_OVER);
+  holdOn();
+  const two = await keepBusy(page);
+  await host.deploy({ files, settings: { APP_NAME: 'Three' } });
+  await look(page);
+  await expect.poll(() => workersOf(page)).toEqual(['activated', 'installed', undefined]);
+  const three = (await stateOf(page)).names.at(-1) ?? '';
+  // As if Two had taken over only now, and had seen the files of Three already.
+  await page.evaluate(
+    async (name) => (await caches.open(name)).put('/replaced', new Response()),
+    three,
+  );
+
+  // Its files are here from before, all but the page.
+  host.front.app = one;
+  const shell = await hold(page, 'shell');
+  await look(page);
+  await expect.poll(shell.isAsked).toBe(true);
+  two.free();
+  await letGo(page);
+  await expect.poll(() => workersOf(page)).toEqual(['activated', undefined, 'installing']);
+  expect((await stateOf(page)).kept[three]).not.toContain('/replaced');
+  shell.free();
+  await expect(button(page)).toBeHidden(TAKES_OVER);
+  expect(await askForNext(page)).toBe('this');
+  host.front.app = undefined;
+  await page.goto('/shows');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(await nameOf(page)).toBe('One');
+});
+
 test('a version whose files somebody deletes while it arrives does not count as here', async ({
   host,
   page,
