@@ -11,6 +11,7 @@ COPY packages/domain/package.json packages/domain/
 COPY packages/observability/package.json packages/observability/
 COPY packages/payments/package.json packages/payments/
 COPY packages/providers/package.json packages/providers/
+COPY packages/slab/package.json packages/slab/
 RUN npm ci --omit=dev --no-audit --no-fund
 
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e

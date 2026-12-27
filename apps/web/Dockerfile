@@ -1,21 +1,29 @@
-# The web app. It knows no secret: everybody can read all of its settings.
+# The web app. It knows no secret: everybody can read all of its settings (src/server/settings.ts).
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 WORKDIR /app
-COPY package.json package-lock.json .npmrc tsconfig.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY apps/web/package.json apps/web/
+COPY packages/domain/package.json packages/domain/
+COPY packages/slab/package.json packages/slab/
 RUN npm ci --workspace @app/web --no-audit --no-fund
-COPY apps/web apps/web
-ENV NEXT_TELEMETRY_DISABLED=1
+COPY . .
+# CI has checked the types, and TypeScript is not here.
+ENV NEXT_TELEMETRY_DISABLED=1 SKIP_TYPES=1
 RUN npm run build --workspace @app/web
 
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
+# Nothing here installs packages, and an attacker should not find the tools for it either.
 RUN rm -rf /usr/local/lib/node_modules /opt/yarn* /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn*
 WORKDIR /app
+# Next leaves the two others out of what a server needs, because a host can also send them itself.
 COPY --from=build /app/apps/web/.next/standalone ./
 COPY --from=build /app/apps/web/.next/static apps/web/.next/static
 COPY --from=build /app/apps/web/public apps/web/public
 ARG RELEASE=
-ENV NODE_ENV=production RELEASE=$RELEASE HOSTNAME=0.0.0.0 PORT=3000 NODE_OPTIONS=--disable-sigusr1 NEXT_TELEMETRY_DISABLED=1
+# As in the other image. The address that Next listens on is that of the container.
+ENV NODE_ENV=production RELEASE=$RELEASE NODE_OPTIONS=--disable-sigusr1 NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+# All files belong to root, so the app cannot change its own code.
 USER node
 EXPOSE 3000
+# No npm in front: Node has to get the SIGTERM of the host itself.
 CMD ["node", "apps/web/server.js"]
