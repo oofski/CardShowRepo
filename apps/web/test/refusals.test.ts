@@ -26,6 +26,7 @@ const NOT_FOR_PEOPLE: Record<string, string> = {
   upc_a: 'a kind of barcode',
   upc_e: 'a kind of barcode',
   invalid_signature: 'only Stripe calls that route',
+  web_push: 'a field of a message to a phone',
   offline: 'our own, see refusals.ts',
 };
 /** What a field can lack, in the words of the library that checks it. For these the text is "Please check this". */

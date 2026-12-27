@@ -6,7 +6,7 @@
  */
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { readFile, symlink } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
@@ -29,6 +29,15 @@ async function findPort(): Promise<number> {
   return port;
 }
 
+/** Next leaves its files out of what a host gets, and the server looks for them. The image has them there too. */
+async function linkFiles(): Promise<void> {
+  const place = new URL('standalone/apps/web/.next/static', BUILD);
+  await symlink(new URL('static', BUILD), place).catch((error: unknown) => {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+  });
+}
+
+await linkFiles();
 const port = await findPort();
 const app = `http://127.0.0.1:${port}`;
 const nobody = 'http://127.0.0.1:9'; // no API: only the files count
@@ -104,7 +113,7 @@ try {
       throw new Error('The app did not start. Is it built?');
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const frame = await filesOf('/there-is-no-such-page');
+  const frame = await filesOf('/cards/no/such/page'); // of the app, and without a screen
   const all = new Set(frame);
   say('the first page, /cards', await sizeOf(await filesOf('/cards')), BUDGET.first);
   for (const { path } of SCREENS) {
