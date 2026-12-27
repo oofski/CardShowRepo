@@ -1,3 +1,4 @@
+import { safeMessage, safeType } from '@app/domain';
 import * as Sentry from '@sentry/node';
 import type {
   ErrorEvent,
@@ -7,7 +8,7 @@ import type {
   StackFrame,
 } from '@sentry/node';
 
-import { errorChain, errorFacts, safeMessage, safeType } from './safe-error.ts';
+import { errorChain, errorFacts } from './safe-error.ts';
 
 export interface ErrorReportingOptions {
   dsn: string | undefined;

@@ -1,5 +1,5 @@
-// `npm run dev` installs packages, starts Postgres, migrates it, and runs the API and the worker.
-// `npm run dev -- --smoke` does the same, waits until both are ready, stops them and checks the exit.
+// `npm run dev` installs packages, starts Postgres, migrates it, and runs the API, the worker and the app.
+// `npm run dev -- --smoke` does the same, waits until all are ready, stops them and checks the exit.
 //
 // This runs before `npm ci`, and on whatever Node version is installed. So: Node built-ins only, and none
 // that an old Node lacks.
@@ -82,11 +82,16 @@ function loadSettings() {
   const { APP_ENV, DATABASE_URL } = process.env;
   const apiPort = Number(process.env.API_PORT || 3000); // empty means not set, as in packages/config
   const postgresPort = process.env.POSTGRES_PORT || '54329';
+  const appUrl = process.env.APP_URL || 'http://127.0.0.1:3001';
   if (APP_ENV !== 'local') {
     throw new Problem(`APP_ENV must be "local" here. Check .env and your shell.`);
   }
   if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65_535) {
     throw new Problem('API_PORT must be a number from 1 to 65535. Check .env and your shell.');
+  }
+  if (!URL.canParse(appUrl) || !LOOPBACK.includes(new URL(appUrl).hostname)) {
+    // The API answers only a page from this address.
+    throw new Problem('APP_URL must be an address of this machine. Check .env and your shell.');
   }
   if (!URL.canParse(DATABASE_URL ?? '')) {
     throw new Problem('DATABASE_URL is missing or not a URL. Copy it from .env.example to .env.');
@@ -104,7 +109,8 @@ function loadSettings() {
     checkLocalUrl('AUTH_URL', 'AUTH_PORT', '54330');
     checkLocalUrl('STORAGE_URL', 'STORAGE_PORT', '54332');
   }
-  return { apiPort, databasePort: database.port, useDocker };
+  const web = { url: new URL(appUrl).origin, port: Number(new URL(appUrl).port || 80) };
+  return { apiPort, web, databasePort: database.port, useDocker };
 }
 
 /** The API finds a container by its URL, and Docker publishes it on its port. The defaults are the same. */
@@ -165,14 +171,8 @@ async function startPostgres({ useDocker, databasePort }) {
   throw new Problem('A container did not start. Run "docker compose logs" to see why.');
 }
 
-function startService(name) {
-  // The watcher hides how a service ended, so the smoke run does without it.
-  const watch = smoke ? [] : ['--watch', '--watch-preserve-output'];
-  const child = start(process.execPath, [...watch, `apps/${name}/src/main.ts`], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    // The smoke run waits for a line of level info.
-    env: smoke ? { ...process.env, LOG_LEVEL: 'info' } : process.env,
-  });
+function startService(name, args, env = process.env) {
+  const child = start(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
   const service = { name, child, hasReadyLine: false };
   for (const stream of ['stdout', 'stderr']) {
     createInterface({ input: child[stream] }).on('line', (line) => {
@@ -183,6 +183,28 @@ function startService(name) {
   return service;
 }
 
+/** The API and the worker. */
+function startOurs(name) {
+  // The watcher hides how a service ended, so the smoke run does without it.
+  const watch = smoke ? [] : ['--watch', '--watch-preserve-output'];
+  // The smoke run waits for a line of level info.
+  const env = smoke ? { ...process.env, LOG_LEVEL: 'info' } : process.env;
+  return startService(name, [...watch, `apps/${name}/src/main.ts`], env);
+}
+
+function startWeb({ apiPort, web }) {
+  // Without our keys. It refuses to start when it sees one, here too.
+  const keys = /^(DATABASE_|MIGRATE_|SUPABASE_SECRET|STRIPE_(SECRET|WEBHOOK)|PUSH_PRIVATE)/;
+  const env = Object.entries(process.env).filter(([name]) => !keys.test(name));
+  const next = 'node_modules/next/dist/bin/next';
+  const args = [next, 'dev', 'apps/web', '--hostname', '127.0.0.1', '--port', `${web.port}`];
+  return startService('web', args, {
+    ...Object.fromEntries(env),
+    API_URL: `http://127.0.0.1:${apiPort}`,
+    NEXT_TELEMETRY_DISABLED: '1',
+  });
+}
+
 async function failWhenStopped({ name, child }) {
   const { code, signal, error } = await child.done;
   if (isStopping()) return forever();
@@ -190,19 +212,26 @@ async function failWhenStopped({ name, child }) {
   throw new Problem(`The ${name} stopped by itself (${how}).`);
 }
 
-async function checkReadyAndStop(services, apiPort) {
-  const isApiReady = async () => {
+async function checkReadyAndStop(services, { apiPort, web }) {
+  const answers = async (url, ms = 2_000) => {
     try {
-      const url = `http://127.0.0.1:${apiPort}/ready`;
-      return (await fetch(url, { signal: AbortSignal.timeout(2_000) })).ok;
+      return (await fetch(url, { signal: AbortSignal.timeout(ms) })).ok;
     } catch {
       return false;
     }
   };
+  const isReady = async () =>
+    services.every(({ name, hasReadyLine }) => hasReadyLine || name === 'web') &&
+    (await answers(`http://127.0.0.1:${apiPort}/ready`)) &&
+    (await answers(`${web.url}/health`));
   const deadline = Date.now() + READY_TIMEOUT_MS;
-  while (!(services.every((service) => service.hasReadyLine) && (await isApiReady()))) {
+  while (!(await isReady())) {
     if (Date.now() > deadline) throw new Problem('Smoke: not ready in time.');
     await sleep(200);
+  }
+  // Next builds a page when somebody first opens it.
+  if (!(await answers(`${web.url}/cards`, READY_TIMEOUT_MS))) {
+    throw new Problem('Smoke: the app shows no page.');
   }
 
   say('smoke: everything is ready, stopping');
@@ -211,7 +240,9 @@ async function checkReadyAndStop(services, apiPort) {
     const how = child.signalCode ?? child.exitCode;
     if (how !== 0) throw new Problem(`Smoke: the ${name} did not exit cleanly (${how}).`);
   }
-  if (!(await isPortFree(apiPort))) throw new Problem('Smoke: the API port is still in use.');
+  for (const port of [apiPort, web.port]) {
+    if (!(await isPortFree(port))) throw new Problem(`Smoke: port ${port} is still in use.`);
+  }
   say('smoke: clean exit');
 }
 
@@ -221,9 +252,14 @@ async function main() {
   checkNode();
   await installPackages();
   const settings = loadSettings();
-  const { apiPort } = settings;
-  if (!(await isPortFree(apiPort))) {
-    throw new Problem(`Port ${apiPort} is taken. Free it, or change API_PORT in .env.`);
+  const { apiPort, web } = settings;
+  for (const [port, name] of [
+    [apiPort, 'API_PORT'],
+    [web.port, 'APP_URL'],
+  ]) {
+    if (!(await isPortFree(port))) {
+      throw new Problem(`Port ${port} is taken. Free it, or change ${name} in .env.`);
+    }
   }
   await startPostgres(settings);
   say('running migrations');
@@ -234,13 +270,16 @@ async function main() {
     if (!prepared.ok) throw new Problem('Preparing the photo storage failed, see above.');
   }
 
-  const services = ['api', 'worker'].map(startService);
+  // First what somebody opens. The two others write a lot.
+  say(`the app is on ${web.url} in a moment. Ctrl-C stops all.`);
+  const services = [startWeb(settings), startOurs('api'), startOurs('worker')];
   const stopped = Promise.race(services.map(failWhenStopped));
   if (smoke) {
-    await Promise.race([stopped, checkReadyAndStop(services, apiPort)]);
+    await Promise.race([stopped, checkReadyAndStop(services, settings)]);
     return;
   }
-  say(`API on http://127.0.0.1:${apiPort}, its documentation on /documentation. Ctrl-C stops all.`);
+  say(`the API is on http://127.0.0.1:${apiPort}, its documentation on /documentation`);
+  say(`mails with codes are on http://127.0.0.1:${process.env.MAIL_PORT || 54331}`);
   await stopped;
 }
 

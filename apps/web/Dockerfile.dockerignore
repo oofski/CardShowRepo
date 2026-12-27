@@ -1,11 +1,17 @@
+# Docker reads this one and not the .dockerignore of the root. Only what is listed here gets into the build. So no .env, no
+# .git and no test ever does.
 *
 !package.json
 !package-lock.json
 !.npmrc
 !tsconfig.json
-!apps/web
-apps/web/.next
-apps/web/node_modules
-apps/web/e2e
-apps/web/test
-apps/web/test-results
+!apps/web/package.json
+!apps/web/tsconfig.json
+!apps/web/*.ts
+!apps/web/app
+!apps/web/public
+!apps/web/src
+!packages/domain/package.json
+!packages/domain/src
+!packages/slab/package.json
+!packages/slab/src

@@ -10,6 +10,10 @@ export default function SignIn() {
   const [step, setStep] = useState<'sign-up' | 'code'>('sign-up');
   const [email, setEmail] = useState('');
   const [note, setNote] = useState('');
+  const read = (data: FormData, name: string) => {
+    const value = data.get(name);
+    return typeof value === 'string' ? value : '';
+  };
   const run = (work: () => Promise<void>) => {
     setNote('');
     work().catch((error: unknown) =>
@@ -28,8 +32,8 @@ export default function SignIn() {
             run(async () => {
               await call('POST /v1/me', {
                 body: {
-                  handle: String(data.get('handle')),
-                  displayName: String(data.get('handle')),
+                  handle: read(data, 'handle'),
+                  displayName: read(data, 'handle'),
                   confirmedAge: 18,
                 },
               });
@@ -55,8 +59,8 @@ export default function SignIn() {
         <form
           action={(data) =>
             run(async () => {
-              const to = String(data.get('email'));
-              await auth.signUp(to, String(data.get('password')));
+              const to = read(data, 'email');
+              await auth.signUp(to, read(data, 'password'));
               setEmail(to);
               setStep('code');
             })
@@ -80,7 +84,7 @@ export default function SignIn() {
       ) : (
         <form
           action={(data) =>
-            run(() => auth.confirm({ type: 'signup', email, token: String(data.get('code')) }))
+            run(() => auth.confirm({ type: 'signup', email, token: read(data, 'code') }))
           }
         >
           <label>
@@ -89,7 +93,7 @@ export default function SignIn() {
               name="code"
               inputMode="numeric"
               autoComplete="one-time-code"
-              pattern="[0-9]{6}"
+              pattern="[0-9]{6,10}"
               required
             />
           </label>

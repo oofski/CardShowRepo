@@ -32,6 +32,7 @@ jobs:
       - run: npm run db:check
       # Of a pull request GitHub checks out the merge into main, so HEAD^ is main without this change.
       - run: npm run openapi:check -- --since HEAD^
+      - run: npm run client:check
       # As on a developer's machine, with enough connections for all test files at once.
       - run: docker compose up --detach --wait --quiet-pull postgres
       - run: npm test
@@ -57,7 +58,37 @@ jobs:
       - if: failure()
         run: docker compose logs --no-color --tail 100
 
-  # Our image as a host runs it: a read-only disk, no rights, the settings of production. Nothing is published.
+  # The app in a browser, with our API and worker and the real servers for sign-in and photos.
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: cp .env.example .env
+      - run: docker compose up --detach --wait --quiet-pull
+      - run: npm run storage:prepare
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run app:build
+      - run: npm run app:check
+      # The pictures of the screens are for a person to look at. After a failure there is also what the browser did.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 14
+      - if: failure()
+        run: docker compose logs --no-color --tail 100
+
+  # Our images as a host runs them: a read-only disk, no rights, the settings of production. Nothing is published.
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -71,6 +102,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: docker build --build-arg "RELEASE=$GITHUB_SHA" --tag card-show .
+      - run: docker build --file apps/web/Dockerfile --build-arg "RELEASE=$GITHUB_SHA" --tag card-show-web .
       - run: npm run image:check
 
   # A backup that nobody has restored is only a hope.

@@ -13,7 +13,7 @@ export default function ListingScreen({ id }: { id: string }) {
     <>
       <h1>{data?.card?.player ?? 'Card'}</h1>
       {error && <p role="alert">{error.message}</p>}
-      <p>{data?.price.cents == null ? 'Ask me' : `$${data.price.cents / 100}`}</p>
+      <p>{typeof data?.price.cents !== 'number' ? 'Ask me' : `$${data.price.cents / 100}`}</p>
     </>
   );
 }

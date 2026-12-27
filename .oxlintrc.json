@@ -88,7 +88,7 @@
   },
   "overrides": [
     {
-      "files": ["scripts/**"],
+      "files": ["scripts/**", "test/app/*.js"],
       "rules": {
         "eslint/no-console": "off",
         "typescript/no-unsafe-argument": "off",
@@ -158,7 +158,79 @@
       "rules": {
         "react/rules-of-hooks": "error",
         "react/exhaustive-deps": "error",
-        "react/react-in-jsx-scope": "off"
+        "react/react-in-jsx-scope": "off",
+        // role="status" says it as well as <output>.
+        "jsx-a11y/prefer-tag-over-role": "off",
+        // Our worker makes the sizes of a picture.
+        "nextjs/no-img-element": "off",
+        // It asks for the links of Next. They ask the server at each change of screen.
+        "nextjs/no-html-link-for-pages": "off",
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@app/domain",
+                "importNames": ["localDay", "readShowDays", "reportMoments"],
+                "message": "It uses Temporal, which many iPhones do not have."
+              },
+              {
+                "name": "next/link",
+                "message": "It asks the server. Use the Link of src/router.tsx."
+              },
+              { "name": "next/image", "message": "Our worker makes the sizes of a picture." }
+            ],
+            "patterns": [
+              {
+                "regex": "^@app/(api|config|db|observability|payments|providers|worker)(/|$)",
+                "message": "The browser gets only @app/domain and @app/slab. The others bring Node or settings along."
+              },
+              {
+                "regex": "^(\\.\\./)+([\\w-]+/)+src/",
+                "message": "Import another workspace package by name, never by relative path."
+              },
+              {
+                "regex": "^\\.{1,2}/.*\\.[cm]?js$",
+                "message": "Import the real .ts file."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/app/**", "apps/web/src/**"],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          { "name": "Temporal", "message": "Many iPhones do not have it." },
+          { "name": "process", "message": "Settings come from the server: src/server/settings.ts." }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/src/server/**"],
+      "rules": { "eslint/no-restricted-globals": "off" }
+    },
+    {
+      // They run on the web server.
+      "files": ["apps/web/app/**", "apps/web/src/server/**", "apps/web/proxy.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "/screens\\.ts$",
+                "message": "Next would put all screens into the first page. src/server/version.ts has what is needed."
+              },
+              {
+                "regex": "^(@app/(api|config|db|observability|payments|providers|worker)|next/link|next/image)(/|$)",
+                "message": "As for the rest of the app."
+              }
+            ]
+          }
+        ]
       }
     }
   ]

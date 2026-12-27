@@ -12,3 +12,5 @@ packages/*/src/testing*
 !packages/db/migrations
 !packages/db/scripts/migrate.ts
 !packages/providers/scripts/prepare-stripe.ts
+# The web app has an image of its own.
+apps/web/**

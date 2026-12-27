@@ -1,10 +1,23 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 
-import { settings } from '../../src/server/settings.ts';
 import { App } from '../../src/app.tsx';
+import { webConfig } from '../../src/server/settings.ts';
+import { isOurs, version } from '../../src/server/version.ts';
 
-/** One page for every screen of the app. It holds nothing personal: the server never knows who asks. */
-export default async function Page() {
-  await connection(); // the settings and the nonce of the moment, and not those of the build
-  return <App settings={settings()} />;
+/** How the service worker knows that a page and its list of files belong together. */
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  return { other: { version: (await version()).id } };
+}
+
+/**
+ * One page for every screen. Phones keep it and open it for every address and everybody, so nothing in it may depend on
+ * the address, the time or the person.
+ */
+export default async function Page({ params }: PageProps<'/[[...path]]'>) {
+  await connection(); // the settings and the policy of the moment, and not those of the build
+  if (!isOurs((await params).path?.[0])) notFound();
+  return <App settings={webConfig().settings} />;
 }

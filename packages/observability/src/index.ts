@@ -7,4 +7,4 @@ export {
 } from './error-reporting.ts';
 export { createLogger, type Logger } from './logger.ts';
 export { exitOnFatalError, exitOnSignal } from './process.ts';
-export { REMOVED as REMOVED_MESSAGE } from './safe-error.ts';
+export { REMOVED_MESSAGE } from '@app/domain';
