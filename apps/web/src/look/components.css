@@ -1017,16 +1017,31 @@ main .chips.wrap,
   color: var(--ink-2);
   font-size: var(--text-l);
 }
-.toasts {
+/* Above the tabs, or above the button of the page. */
+.toasts,
+.new-version {
   position: fixed;
   z-index: 7;
   inset: auto var(--s4) calc(var(--tabbar) + var(--safe-bottom) + var(--s4));
+}
+.has-bar ~ .toasts,
+.has-bar ~ .new-version {
+  bottom: calc(80px + var(--safe-bottom) + var(--s3));
+}
+.toasts {
   display: flex;
   justify-content: center;
   pointer-events: none;
 }
-.has-bar ~ .toasts {
-  bottom: calc(80px + var(--safe-bottom) + var(--s3));
+.new-version {
+  align-items: center;
+  justify-content: space-between;
+  max-width: 560px;
+  margin: 0 auto;
+  box-shadow: var(--shadow-sheet);
+}
+.new-version .button {
+  margin-top: 0;
 }
 .toast {
   display: flex;
