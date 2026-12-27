@@ -587,6 +587,28 @@ inApp(
   },
 );
 
+inApp('half an address is still there after a look into another app', async ({ people }) => {
+  const buyer = await people.addPerson();
+  const page = await buyer.open('/account/address');
+  await page.getByLabel('Name', { exact: true }).fill('Jordan Lee');
+  await page.getByLabel('Street and number').fill('1 Main St');
+  // The app asks once more what is saved, and the answer is again that there is nothing.
+  const asked = page.waitForResponse('**/v1/me/address');
+  await page.clock.setSystemTime(Date.now() + 60_000);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  );
+  expect((await asked).status()).toBe(404);
+  await expect(page.getByLabel('Street and number')).toHaveValue('1 Main St');
+  await page.getByLabel('City').fill('Dallas');
+  await page.getByLabel('State').selectOption('TX');
+  await page.getByLabel('ZIP code').fill('75201');
+  await button(page, 'Save the address').click();
+  await expect(page.getByText('Address saved.')).toBeVisible();
+  await expect(page).toHaveURL('/account');
+  expect(await buyer.ask('GET /v1/me/address')).toMatchObject({ line1: '1 Main St', region: 'TX' });
+});
+
 inApp('what has begun goes on when payments are switched off', async ({ people }) => {
   const { seller, card, addCard } = await addShop(people);
   const buyer = await people.addBuyer();

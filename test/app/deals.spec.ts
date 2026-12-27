@@ -57,7 +57,7 @@ async function scene(people: People) {
   return { seller, card, buyer };
 }
 
-test('an offer from both sides until it is sold', async ({ people }) => {
+test('an offer from both sides until it is sold', { tag: '@iphone' }, async ({ people }) => {
   const { seller, card, buyer } = await scene(people);
   await people.addPhoto(card.id);
 
