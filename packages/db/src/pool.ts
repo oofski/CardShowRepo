@@ -137,6 +137,8 @@ const NETWORK_CODES = new Set([
   'ENOTFOUND',
   'EAI_AGAIN',
 ]);
+/** The pooler of Supabase says it with the code of a fault inside Postgres (XX000). */
+const POOLER_IS_FULL = /^\(EMAXCONNSESSION\)/;
 /** What pg and pg-pool say without a code. A test makes each of them, so an update that says it differently fails. */
 const BUSY_MESSAGES =
   /^(?:Connection terminated|timeout exceeded when trying to connect|Query read timeout|Client has encountered a connection error)/;
@@ -145,8 +147,8 @@ const BUSY_MESSAGES =
 export function isDatabaseBusy(error: unknown): boolean {
   if (error instanceof DrizzleQueryError) return isDatabaseBusy(error.cause);
   if (error instanceof DatabaseError) {
-    const { code = '' } = error;
-    return BUSY_CLASSES.test(code) || BUSY_CODES.has(code);
+    const { code = '', message } = error;
+    return BUSY_CLASSES.test(code) || BUSY_CODES.has(code) || POOLER_IS_FULL.test(message);
   }
   if (!(error instanceof Error)) return false;
   const code: unknown = Reflect.get(error, 'code');

@@ -263,6 +263,16 @@ describe('isDatabaseBusy', () => {
     }
   });
 
+  it('knows the pooler of Supabase when it has no place left', () => {
+    const say = (message: string) =>
+      Object.assign(new DatabaseError(message, 0, 'error'), { code: 'XX000' });
+    // Word for word from supabase/supavisor:2.9.5.
+    const full =
+      '(EMAXCONNSESSION) max clients reached in session mode - max clients are limited to pool_size: 21';
+    expect(isDatabaseBusy(say(full))).toBe(true);
+    expect(isDatabaseBusy(say('cache lookup failed for relation 1'))).toBe(false);
+  });
+
   it('takes nothing else for it: the same request would fail again', async () => {
     await database.query('create unique index on notes (body)');
     await withTransaction(pool, (tx) => tx.execute(add('a')));
