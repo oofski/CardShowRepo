@@ -14,7 +14,7 @@ async function readCode(email: string): Promise<string> {
     const mail = (await (await fetch(`${MAIL}/message/${found.messages[0]?.ID}`)).json()) as {
       Text: string;
     };
-    code = /\b\d{6}\b/.exec(mail.Text)?.[0];
+    code = /\b\d{8}\b/.exec(mail.Text)?.[0];
     expect(code).toBeDefined();
   }).toPass({ timeout: 10_000 });
   return code ?? '';

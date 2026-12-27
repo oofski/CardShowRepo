@@ -98,14 +98,17 @@ async function tryPassword(address: string, typed: string): Promise<number> {
 }
 const makeAddress = () => `2001:db8::${randomUUID().slice(0, 4)}`;
 
-/** The link in the mail holds it. The link itself opens the web app, which does not exist yet. */
-async function readMailedToken(): Promise<string> {
+/** The code that somebody types in the app. */
+async function readMailedCode(): Promise<string> {
   const found = await ask('GET', `${mailUrl}/search?query=${encodeURIComponent(`to:${email}`)}`);
   const list = z.object({ messages: z.array(z.object({ ID: z.string() })).min(1) }).parse(found);
   const mail = await ask('GET', `${mailUrl}/message/${list.messages[0]?.ID}`);
-  const token = /[?&]token=([^&\s]+)/.exec(z.object({ Text: z.string() }).parse(mail).Text)?.[1];
-  if (token === undefined) throw new Error('The mail has no link.');
-  return token;
+  const { Text: text } = z.object({ Text: z.string() }).parse(mail);
+  const code = /\b\d{8}\b/.exec(text)?.[0];
+  if (code === undefined || text.includes('http')) {
+    throw new Error('The mail needs a code of 8 digits, and no link (supabase/templates).');
+  }
+  return code;
 }
 
 const pool = createPool(config.database, {
@@ -151,7 +154,7 @@ try {
   deepStrictEqual(await auth.findProblems(), []);
 
   await askAuth('POST', '/signup', { email, password });
-  await askAuth('POST', '/verify', { type: 'signup', token_hash: await readMailedToken() });
+  await askAuth('POST', '/verify', { type: 'signup', email, token: await readMailedCode() });
   const first = await signIn();
   const handle = `check_${randomUUID().slice(0, 8)}`;
   const confirmedAge = businessConfig.minimumAge;

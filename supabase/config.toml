@@ -32,8 +32,30 @@ double_confirm_changes = true
 # Otherwise whoever has a stolen token sets a new password, and stays.
 secure_password_change = true
 require_current_password = true
-otp_length = 6
+otp_length = 8 # wrong codes are only counted for each address, and never for the person
 otp_expiry = 3600
+
+# A code to type and no link: on an iPhone a link opens Safari, and never the installed app.
+# On the free plan this needs a mail service of our own.
+[auth.email.template.confirmation]
+subject = "Your sign-in code"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.magic_link]
+subject = "Your sign-in code"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.recovery]
+subject = "Your sign-in code"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.email_change]
+subject = "Your code to confirm this email address"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.reauthentication]
+subject = "Your code"
+content_path = "./supabase/templates/reauthentication.html"
 
 [auth.sms]
 enabled = true
