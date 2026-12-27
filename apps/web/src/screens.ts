@@ -1,5 +1,6 @@
 /** Every address of the app. {name} stands for one part. */
 export const SCREENS: readonly { path: string }[] = [
+  '/',
   '/cards',
   '/cards/{cardId}',
   '/boxes/{boxId}',

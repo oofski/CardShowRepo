@@ -12,8 +12,8 @@ export interface Version {
   script: string;
 }
 
-/** The first parts of the addresses in screens.ts, from next.config.ts. '' is the home page, which is All cards. */
-const SCREENS = ['', ...(process.env['SCREENS'] ?? '').split(' ')];
+/** The first parts of the addresses in screens.ts, from next.config.ts. Of / it is empty. */
+const SCREENS = (process.env['SCREENS'] ?? '').split(' ');
 
 /** Whether the app has something at this address. Else a missing file would be a page, and phones would keep it. */
 export const isOurs = (part = '') => part === 'shell' || SCREENS.includes(part);
