@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 import { problemsOf } from '../../src/api/refusals.ts';
+import { useList } from '../../src/api/use-answer.ts';
 import { useSend } from '../../src/api/use-send.ts';
 import { Button, IconButton } from '../../src/parts/Button.tsx';
 import { CardBadges } from '../../src/parts/Badge.tsx';
@@ -13,12 +14,15 @@ import { Form } from '../../src/parts/Form.tsx';
 import { Frame, PersonIcons } from '../../src/parts/Frame.tsx';
 import { Heart } from '../../src/parts/Heart.tsx';
 import { Icon } from '../../src/parts/icons.tsx';
+import { Loaded } from '../../src/parts/Loaded.tsx';
+import { More } from '../../src/parts/More.tsx';
 import { Note } from '../../src/parts/Note.tsx';
 import { PersonLine } from '../../src/parts/PersonLine.tsx';
 import { Refused } from '../../src/parts/Refused.tsx';
 import { Photos } from '../../src/parts/Photos.tsx';
 import { Price } from '../../src/parts/Price.tsx';
 import { SearchField } from '../../src/parts/SearchField.tsx';
+import { restorePosition, useAddressBar } from '../../src/router.tsx';
 import { cardName } from '../../src/text/card-name.ts';
 import { money } from '../../src/text/money.ts';
 import { listings, photo } from './examples.ts';
@@ -54,6 +58,40 @@ export function OfferPage() {
         </Button>
         {sent !== undefined && <Note kind="good" text={sent} />}
       </Form>
+    </Frame>
+  );
+}
+
+/** A long list, and a page that comes back to it. */
+export function ListPage() {
+  const { query } = useAddressBar();
+  const isOpen = query.get('item') !== null;
+  useLayoutEffect(() => restorePosition(true), [isOpen]);
+  if (isOpen) {
+    return (
+      <Frame title="Card" back="/?page=list">
+        <p>One card</p>
+      </Frame>
+    );
+  }
+  return <CardList />;
+}
+
+function CardList() {
+  const list = useList('GET /v1/listings', { query: { limit: 24 } });
+  return (
+    <Frame title="All cards">
+      <Button href="/?page=list&item=1">Open one</Button>
+      <Loaded by={list} shapes="tiles">
+        {(pages) => (
+          <ul className="grid">
+            {pages.flatMap(({ listings: found }) =>
+              found.map((listing) => <CardTile key={listing.id} listing={listing} />),
+            )}
+          </ul>
+        )}
+      </Loaded>
+      <More list={list} />
     </Frame>
   );
 }

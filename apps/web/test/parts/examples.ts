@@ -182,6 +182,23 @@ export const me: Answer<'GET /v1/me'> = {
   createdAt: '2026-12-01T12:00:00Z',
 };
 
+let asked = 0;
+/** Three pages, each with the time when it was asked for in place of the names. */
+export function pageOfListings(input: unknown): Answer<'GET /v1/listings'> {
+  const page = Number((input as { query?: { after?: string } }).query?.after ?? '1');
+  asked += 1;
+  return {
+    listings: Array.from({ length: 24 }, (_, index) => ({
+      ...base,
+      id: id(page * 100 + index),
+      card: { ...card, player: `Card ${page}-${index}, request ${asked}` },
+    })),
+    total: { count: 72, isMore: false },
+    corrections: [],
+    next: page < 3 ? String(page + 1) : null,
+  };
+}
+
 /** What the API would answer. */
 export const ANSWERS: Partial<{ [R in ReadRoute]: Answer<R> }> & Partial<Record<Route, unknown>> = {
   'GET /v1/me': me,

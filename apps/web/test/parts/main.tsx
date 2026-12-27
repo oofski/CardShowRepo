@@ -14,9 +14,9 @@ import { CurrentTab } from '../../src/parts/Frame.tsx';
 import { Toasts } from '../../src/parts/toast.tsx';
 import { WhoIsHere } from '../../src/person.tsx';
 import { ServicesContext } from '../../src/services.tsx';
-import { ANSWERS, me } from './examples.ts';
+import { ANSWERS, me, pageOfListings } from './examples.ts';
 import { AllParts } from './all-parts.tsx';
-import { CardPage, CardsPage, OfferPage, SellPage } from './pages.tsx';
+import { CardPage, CardsPage, ListPage, OfferPage, SellPage } from './pages.tsx';
 
 const PAGES = {
   parts: AllParts,
@@ -24,6 +24,7 @@ const PAGES = {
   card: CardPage,
   sell: SellPage,
   offer: OfferPage,
+  list: ListPage,
 };
 const query = new URLSearchParams(location.search);
 const name = (query.get('page') ?? 'parts') as keyof typeof PAGES; // typed by a developer
@@ -39,8 +40,9 @@ const session: Session = {
 const token = query.get('token');
 localStorage.setItem('session', JSON.stringify({ ...session, accessToken: token ?? 'a' }));
 
-const pretend = (async (route) => {
+const pretend = (async (route, input) => {
   await new Promise((resolve) => setTimeout(resolve, 50));
+  if (route === 'GET /v1/listings') return pageOfListings(input);
   if (route in ANSWERS) return ANSWERS[route];
   throw new ApiError(route, 404, { code: 'not_found' });
 }) as Call;

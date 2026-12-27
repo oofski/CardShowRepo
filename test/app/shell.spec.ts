@@ -189,6 +189,28 @@ test('nothing moves for somebody who does not want it', async ({ page }) => {
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 });
 
+test('a long list loads by itself, and comes back as it was', async ({ page }) => {
+  await page.goto(`${bookUrl}?page=list`);
+  const tiles = page.locator('.tile');
+  await expect(tiles).toHaveCount(24);
+  await page.mouse.wheel(0, 100_000);
+  await expect(tiles).toHaveCount(48);
+  await page.mouse.wheel(0, 100_000);
+  await expect(tiles).toHaveCount(72);
+  await expect(page.getByRole('button', { name: 'Show more' })).toBeHidden();
+  const wanted = page.getByRole('heading', { name: /^Card 2-7, / });
+  await wanted.scrollIntoViewIfNeeded();
+  const [name, position] = [await wanted.textContent(), await page.evaluate(() => scrollY)];
+  expect(position).toBeGreaterThan(1_000);
+  await page.evaluate(() => document.querySelector<HTMLElement>('main .button')?.click());
+  await expect(page.getByText('One card')).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await page.goBack();
+  await expect(tiles).toHaveCount(72);
+  expect(await page.evaluate(() => scrollY)).toBe(position);
+  await expect(wanted).toHaveText(name ?? ''); // it has the number of the request in it
+});
+
 // ---- The app, with the real API and sign-in server ----
 
 interface Person {
@@ -497,6 +519,21 @@ test('the next person on this phone finds nothing, also when the last one did no
   await expect(page.getByText('Sam Field')).toBeVisible();
   expect(await isKept(page, first.id)).toBe(false);
   expect(await isKept(page, second.id)).toBe(true);
+});
+
+test('a stranger who taps a heart signs in, and the heart is set', async ({ page }) => {
+  const [seller, buyer] = [await addSeller(), await addPerson()];
+  await signIn(page, buyer);
+  await page.evaluate((itemId) => {
+    const step = { next: '/shows', wish: { what: 'follow', itemId }, savedAt: Date.now() };
+    localStorage.setItem('signin', JSON.stringify(step));
+  }, seller.item.id);
+  await page.goto(`${APP}/shows`);
+  await expect(async () => {
+    const { follows } = await buyer.ask('GET /v1/follows/ids');
+    expect(follows.map(({ itemId }) => itemId)).toEqual([seller.item.id]);
+  }).toPass();
+  expect(await page.evaluate(() => localStorage.getItem('signin'))).toBeNull();
 });
 
 // ---- What is sent again ----

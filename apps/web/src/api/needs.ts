@@ -65,13 +65,15 @@ function askFor(need: Need): Promise<boolean> {
 }
 
 /** The sheet that is open. */
+export const presentNeed = () => open;
+
 export function useNeed() {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    () => open,
+    presentNeed,
     () => undefined,
   );
 }
