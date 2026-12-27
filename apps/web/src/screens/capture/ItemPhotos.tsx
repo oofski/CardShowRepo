@@ -98,6 +98,7 @@ export function ItemPhotos({ item, isLocked, onReload, onNumber }: ItemPhotosPro
       {shown.length > 0 && <Photos photos={shown} name={name.spoken} onBroken={onReload} />}
       {photos.map((photo) => {
         const notes = notesOf(photo, slab);
+        const ways = new Set(notes.flatMap((note) => note.ways));
         return (
           <div
             key={photo.id}
@@ -113,20 +114,18 @@ export function ItemPhotos({ item, isLocked, onReload, onNumber }: ItemPhotosPro
                 </Button>
               )}
             </div>
-            {notes.map(({ kind, text, ways }) => (
-              <div key={text} className="stack tight">
-                <Note kind={kind} text={text} />
-                {!isLocked && ways.length > 0 && (
-                  <div className="row-of-ways">
-                    {ways.map((way) => (
-                      <Button key={way} onTap={() => go(way, photo)}>
-                        {WAYS[way]}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
+            {notes.map(({ kind, text }) => (
+              <Note key={text} kind={kind} text={text} />
             ))}
+            {!isLocked && ways.size > 0 && (
+              <div className="row-of-ways">
+                {[...ways].map((way) => (
+                  <Button key={way} onTap={() => go(way, photo)}>
+                    {WAYS[way]}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
         );
       })}

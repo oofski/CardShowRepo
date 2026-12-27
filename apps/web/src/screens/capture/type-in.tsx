@@ -70,7 +70,7 @@ function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () 
   const [lastSeenBy, setLastSeenBy] = useOwn<Item['visibility']>('seen-by', 'private');
   const [lastShips, setLastShips] = useOwn('ships', false);
   const [isBox, setBox] = useState(false);
-  const card = useWhich(undefined, isOffline ? 'card' : 'search');
+  const card = useWhich(undefined, 'search');
   const box = useWhich(undefined, 'box');
   const which = isBox ? box : card;
   const [typed, setTyped] = useState<Partial<Fields>>({});

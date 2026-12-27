@@ -187,6 +187,12 @@ main:has(> .scan-page) {
 .pad-key:active {
   background: var(--chip);
 }
+@media (max-height: 700px) and (max-width: 559px) {
+  /* On a small phone the number pad needs all the room, and nothing is read while somebody types. */
+  .scan-page.is-open > .finder {
+    display: none;
+  }
+}
 @media (max-height: 520px) and (min-width: 560px) {
   /* A phone that lies on its side. */
   .scan-page {
@@ -288,6 +294,11 @@ main:has(> .scan-page) {
   stroke: var(--amber-tint);
   stroke-width: 3px;
   vector-effect: non-scaling-stroke;
+}
+/* A dark one below it, for a slab that is as light as the line. */
+.stage polygon:first-child {
+  stroke: var(--ink);
+  stroke-width: 5px;
 }
 .grip {
   position: absolute;

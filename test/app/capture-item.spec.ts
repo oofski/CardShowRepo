@@ -1,0 +1,762 @@
+import type { Page } from '@playwright/test';
+import sharp, { type Sharp } from 'sharp';
+
+import {
+  holdCamera,
+  pictureOf,
+  psaInView,
+  slabInView,
+} from '../../apps/web/test/capture-camera.ts';
+import { jpegBlock, phoneExif } from '../../apps/worker/test/photo-fixtures.ts';
+import { print } from '../../apps/worker/test/slab/draw.ts';
+import {
+  check,
+  cutConnection,
+  expect,
+  loseAnswer,
+  type Person,
+  restoreConnection,
+  takePicture,
+  test,
+} from './person.ts';
+
+const button = (page: Page | ReturnType<Page['getByRole']>, name: string | RegExp) =>
+  page.getByRole('button', typeof name === 'string' ? { name, exact: true } : { name });
+const price = (page: Page) => page.getByLabel('Asking price');
+const save = (page: Page) => button(page, 'Save');
+const seenBy = (page: Page, name: RegExp) => page.getByRole('radio', { name });
+const get = (seller: Person, itemId: string) =>
+  seller.ask('GET /v1/items/{itemId}', { path: { itemId } });
+const patch = (
+  seller: Person,
+  itemId: string,
+  body: Parameters<typeof seller.ask<'PATCH /v1/items/{itemId}'>>[1]['body'],
+) => seller.ask('PATCH /v1/items/{itemId}', { path: { itemId }, body });
+/** A slab that was only scanned. */
+const addScanned = (seller: Person, certNumber: string, more = {}) =>
+  seller.ask('POST /v1/items', {
+    body: {
+      sellerId: seller.sellerId,
+      slab: { grader: 'PSA', certNumber, grade: '9' },
+      priceCents: 5_000,
+      ships: false,
+      ...more,
+    },
+  });
+
+test('names one slab after the other: found in the list, the same as the last one, or typed in', async ({
+  people,
+}) => {
+  const seller = await people.addSeller({ table: '214' });
+  const other = await people.addSeller();
+  const known = await people.addItem(other); // published, so the catalog has it
+  const [third, second, first] = [
+    await addScanned(seller, '10000003'),
+    await addScanned(seller, '10000002'),
+    await addScanned(seller, '10000001'),
+  ];
+  const page = await seller.open(`/inventory/${first.id}`);
+  await page.getByRole('searchbox').fill(known.player);
+  await page.getByRole('searchbox').press('Enter');
+  await button(page, new RegExp(known.player)).click();
+  await expect(page.getByRole('heading', { name: 'Is this your card?' })).toBeVisible();
+  // Nobody sees it unless somebody says so.
+  await expect(seenBy(page, /^Only me/)).toBeChecked();
+  await seenBy(page, /^Everyone, for sale now/).check();
+  await expect(page.getByText(/^Table 214 at Card Show/).first()).toBeVisible();
+  await button(page, 'Save, and the next one').click();
+
+  await expect(page).toHaveURL(`/inventory/${second.id}`);
+  expect(await get(seller, first.id)).toMatchObject({
+    card: { player: known.player },
+    visibility: 'live',
+  });
+  await expect(page.getByLabel('Number of the slab')).toHaveValue('10000002');
+  await button(page, 'Same card as the last one').click();
+  // What somebody has chosen last is chosen for the next new card.
+  await expect(seenBy(page, /^Everyone, for sale now/)).toBeChecked();
+  await seenBy(page, /^Only me/).check();
+  await button(page, 'Save, and the next one').click();
+
+  await expect(page).toHaveURL(`/inventory/${third.id}`);
+  expect(await get(seller, second.id)).toMatchObject({
+    card: { player: known.player },
+    visibility: 'private',
+  });
+  await button(page, 'It is not in the list').click();
+  await page.getByLabel('Player').fill('Dre Holloway');
+  await page.getByLabel('Year').fill('2023');
+  await page.getByLabel('Brand').fill('Topps');
+  await page.getByLabel('Set', { exact: true }).fill('Chrome');
+  // It is the last one without a name.
+  await expect(button(page, 'Save, and the next one')).toHaveCount(0);
+  await save(page).click();
+  await expect(page.getByText('Please choose one.')).toBeVisible();
+  await expect(page.getByLabel('Sport')).toBeFocused();
+  await page.getByLabel('Sport').selectOption('Basketball');
+  await page.getByLabel('Serial number').fill('7/50');
+  await save(page).click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your card', exact: true })).toBeVisible();
+  expect(await get(seller, third.id)).toMatchObject({
+    card: { player: 'Dre Holloway', sport: 'basketball' },
+    serial: '7/50',
+    slab: { certNumber: '10000003', grade: '9' },
+  });
+  await expect(button(page, 'Sold')).toBeVisible();
+});
+
+test('a number that belongs to another card is asked, and the answer counts', async ({
+  people,
+}) => {
+  const other = await people.addSeller();
+  const seller = await people.addSeller();
+  const known = await people.addItem(other);
+  const { card } = await get(other, known.id);
+  const { id } = await addScanned(seller, '10000011');
+  const page = await seller.open(`/inventory/${id}`);
+  await button(page, 'It is not in the list').click();
+  await page.getByLabel('Sport').selectOption('Basketball');
+  await page.getByLabel('Player').fill('Somebody Else');
+  await page.getByLabel('Year').fill('2024-25');
+  await page.getByLabel('Brand').fill('Panini');
+  await page.getByLabel('Set', { exact: true }).fill('Prizm');
+  await page.getByLabel('Card number').fill(card?.cardNumber ?? '');
+  await page.getByLabel('Parallel').fill('Silver');
+  await save(page).click();
+  await expect(page.getByText(`Under this number there is ${known.player}.`)).toBeVisible();
+  await check(page);
+  await button(page, 'Yes, that one').click();
+  await expect(page.getByRole('main')).toContainText(known.player);
+  await save(page).click();
+  await expect(page.getByRole('heading', { name: 'Your card', exact: true })).toBeVisible();
+  expect((await get(seller, id)).card?.id).toBe(card?.id);
+});
+
+test('somebody else has changed it: what was typed stays, and nothing is overwritten silently', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const staff = await people.addStaff(seller);
+  const { id } = await people.addItem(seller, { serial: '12/99' });
+  const page = await seller.open(`/inventory/${id}`);
+  await price(page).fill('410');
+  await patch(staff, id, {
+    version: (await get(staff, id)).version,
+    priceCents: 40_000,
+    serial: '13/99',
+  });
+  await save(page).click();
+  await expect(
+    page.getByText('Somebody on your team changed this at the same moment.'),
+  ).toBeVisible();
+  await expect(price(page)).toHaveValue('410');
+  await expect(page.getByText('Now: $400')).toBeVisible();
+  // Nobody has typed there, so it shows what the other one has saved.
+  await expect(page.getByLabel('Serial number')).toHaveValue('13/99');
+  expect((await get(seller, id)).priceCents).toBe(40_000);
+  await check(page);
+  await save(page).click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Now:/)).toHaveCount(0);
+  expect(await get(seller, id)).toMatchObject({ priceCents: 41_000, serial: '13/99' });
+
+  // An answer gets lost. The second try is refused as the change of somebody else, and it was this phone.
+  await loseAnswer(page, 'PATCH /v1/items/{itemId}');
+  await price(page).fill('$1,250');
+  await save(page).click();
+  await expect(price(page)).toHaveValue('1,250');
+  await expect(button(page, 'Sold')).toBeVisible();
+  await expect(page.getByText('Somebody on your team')).toHaveCount(0);
+  expect((await get(seller, id)).priceCents).toBe(125_000);
+
+  await price(page).fill('1,25');
+  await save(page).click();
+  await expect(page.getByText('Write it as 40 or 40.50.')).toBeVisible();
+  expect((await get(seller, id)).priceCents).toBe(125_000);
+  await price(page).fill('0');
+  await save(page).click();
+  await button(page.getByRole('dialog', { name: 'Really $0?' }), 'No').click();
+  expect((await get(seller, id)).priceCents).toBe(125_000);
+});
+
+test('a card that others cannot see says why, and the rest is saved', async ({ people, world }) => {
+  const seller = await people.addSeller({ table: null });
+  const staff = await people.addStaff(seller);
+  const { id } = await addScanned(seller, '10000021');
+  const page = await seller.open(`/inventory/${id}`);
+  await price(page).fill('75');
+  await seenBy(page, /^Everyone/).check();
+  await save(page).click();
+  await expect(
+    page.getByText('First say which card this is, and its grade. The rest is saved.'),
+  ).toBeVisible();
+  await check(page);
+  expect(await get(seller, id)).toMatchObject({ priceCents: 7_500, visibility: 'private' });
+
+  // Without a table there is no next show.
+  await seenBy(page, /^At my next show/).check();
+  await expect(page.getByText('You have no table at a show that is still to come.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Add my table' })).toHaveAttribute(
+    'href',
+    '/seller/tables',
+  );
+
+  // It was meant to be sent, and nobody can pay online now.
+  const { id: sent } = await people.addItem(seller, { visibility: 'private' });
+  await world.query('update app.items set ships = true where id = $1', [sent]);
+  await page.goto(`/inventory/${sent}`);
+  await seenBy(page, /^Everyone/).check();
+  await save(page).click();
+  await expect(
+    page.getByText('Nobody can buy online at the moment. Show it for the table only?'),
+  ).toBeVisible();
+  await button(page, 'Yes, for the table only').click();
+  await expect.poll(async () => (await get(seller, sent)).visibility).toBe('live');
+  expect((await get(seller, sent)).ships).toBe(false);
+  await expect(page.getByText('Nobody can buy online')).toHaveCount(0);
+  await expect(button(page, 'Sold')).toBeVisible();
+
+  // The plan is full.
+  await world.query(
+    `insert into app.items (id, seller_id, card_id, price_cents, visibility, ships)
+       select gen_random_uuid(), seller_id, card_id, 100, 'live', false
+       from app.items, generate_series(1, 49) where id = $1`,
+    [sent],
+  );
+  const { id: last } = await people.addItem(seller, { visibility: 'private' });
+  for (const [who, isOwner] of [
+    [seller, true],
+    [staff, false],
+  ] as const) {
+    const phone = await who.open(`/inventory/${last}`);
+    await seenBy(phone, /^Coming soon/).check();
+    await save(phone).click();
+    await expect(phone.getByText('Your plan has no room for one more card.')).toBeVisible();
+    // Only the owner gets to that page.
+    await expect(phone.getByRole('link', { name: 'See the plan' })).toHaveCount(isOwner ? 1 : 0);
+  }
+});
+
+test('what a card has cost is hidden until the owner taps, and the staff never learn it', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const staff = await people.addStaff(seller);
+  const { id } = await people.addItem(seller, { costCents: 31_700 });
+  const page = await seller.open(`/inventory/${id}`);
+  await expect(page.getByText('Your cost')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('317');
+  expect(await page.content()).not.toContain('value="317"');
+  await button(page, 'Show').click();
+  await expect(page.getByLabel('Your cost')).toHaveValue('317');
+  await page.getByLabel('Your cost').fill('320');
+  await save(page).click();
+  await expect.poll(async () => (await get(seller, id)).costCents).toBe(32_000);
+  // Without a connection it is there too, because buyers bargain in halls without Wi-Fi.
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await cutConnection(page);
+  await page.reload();
+  await expect(page.getByText('No connection. This is how it was')).toBeVisible();
+  await button(page, 'Show').click();
+  await expect(page.getByLabel('Your cost')).toHaveValue('320');
+  await price(page).fill('500');
+  await expect(save(page).or(button(page, /^Save/))).toBeDisabled();
+
+  const theirs = await staff.open(`/inventory/${id}`);
+  await expect(price(theirs)).toBeVisible();
+  await expect(theirs.getByText('Your cost')).toHaveCount(0);
+  await price(theirs).fill('430');
+  await save(theirs).click();
+  await expect.poll(async () => (await get(seller, id)).priceCents).toBe(43_000);
+});
+
+test('on hold, sold, taken down by us, and with a number that looks wrong', async ({ people }) => {
+  const seller = await people.addSeller();
+  const buyer = await people.addPerson({ displayName: 'Jordan Lee' });
+  const held = await people.addItem(seller);
+  const { id: offerId } = await buyer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: held.id },
+    body: { amountCents: 38_000, channel: 'booth' },
+  });
+  await seller.ask('POST /v1/offers/{offerId}/accept', { path: { offerId } });
+  const page = await seller.open(`/inventory/${held.id}`);
+  await expect(page.getByText(/^On hold for Jordan Lee \(@\w+\) until /)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'See the offer' })).toHaveAttribute(
+    'href',
+    `/deals/offers/${offerId}`,
+  );
+  await expect(price(page)).toHaveCount(0);
+  await expect(button(page, 'More')).toHaveCount(0);
+  await page.getByLabel('Your cost').fill('12');
+  await save(page).click();
+  await expect.poll(async () => (await get(seller, held.id)).costCents).toBe(1_200);
+  await check(page);
+  await button(page, 'Sold').click();
+  await button(page.getByRole('dialog'), 'Yes, sold for $380').click();
+  await expect(page.getByText('This card is sold.')).toBeVisible();
+  await expect(button(page, 'Sold')).toHaveCount(0);
+
+  const slab = { grader: 'PSA', certNumber: '10000031', grade: '10' } as const;
+  const twice = await people.addItem(seller, { slab });
+  const removed = await people.addItem(seller, { slab });
+  const note = 'The serial number does not fit.';
+  const admin = await people.addAdmin();
+  await admin.ask('POST /v1/admin/items/{itemId}/removal', {
+    path: { itemId: removed.id },
+    body: { reason: 'wrong_card', note },
+  });
+  await page.goto(`/inventory/${removed.id}`);
+  await expect(page.getByText('We have taken this card down, and only you see it.')).toContainText(
+    note,
+  );
+  await expect(page.getByText('It is another card than the one that you describe.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Answer us' })).toHaveAttribute(
+    'href',
+    '/account/notices',
+  );
+  await expect(page.getByText('This number is also on another card here.')).toBeVisible();
+  await check(page);
+  await page.goto(`/inventory/${twice.id}`);
+  await expect(page.getByText('This number is also on another card here.')).toBeVisible();
+});
+
+test('takes a card down and deletes it, and never one that somebody has made an offer for', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const buyer = await people.addPerson();
+  const [wanted, plain] = [await people.addItem(seller), await people.addItem(seller)];
+  await buyer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: wanted.id },
+    body: { amountCents: 38_000, channel: 'booth' },
+  });
+  const page = await seller.open(`/inventory/${wanted.id}`);
+  await button(page, 'More').click();
+  await check(page);
+  await expect(page.getByRole('link', { name: 'See it as a buyer' })).toHaveAttribute(
+    'href',
+    `/items/${wanted.id}`,
+  );
+  await button(page, 'Delete').click();
+  await button(page.getByRole('dialog', { name: `Delete ${wanted.player}?` }), 'Delete it').click();
+  const refused = page.getByRole('dialog', { name: 'It was not deleted' });
+  await expect(refused).toContainText('Somebody has made an offer for this card');
+  await button(refused, 'All right').click();
+  await button(page, 'More').click();
+  await button(page, 'Take it down').click();
+  await expect(page.getByText('Only you see it now.')).toBeVisible();
+  await expect(seenBy(page, /^Only me/)).toBeChecked();
+
+  await page.goto(`/inventory/${plain.id}`);
+  await button(page, 'More').click();
+  await button(page, 'Delete').click();
+  const question = page.getByRole('dialog', { name: `Delete ${plain.player}?` });
+  await button(question, 'Keep it').click();
+  await loseAnswer(page, 'DELETE /v1/items/{itemId}');
+  await button(page, 'More').click();
+  await button(page, 'Delete').click();
+  await button(question, 'Delete it').click();
+  await expect(page).toHaveURL('/inventory');
+  await expect(page.getByText('Deleted.')).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText(plain.player);
+  await page.goto(`/inventory/${plain.id}`);
+  await expect(page.getByText('This is not here any more.')).toBeVisible();
+});
+
+/** The page of a card, and a phone with a camera of ours. */
+async function openPhotos(seller: Person, itemId: string) {
+  const page = await seller.open('/health');
+  const camera = await holdCamera(page);
+  await page.goto(`/inventory/${itemId}`);
+  return { page, camera, sheet: page.getByRole('dialog') };
+}
+
+test('front and back from the camera become pictures, and a corner can be put right by finger', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await addScanned(seller, '41852963');
+  const { page, camera, sheet } = await openPhotos(seller, id);
+  await button(page, 'Front and back').click();
+  await camera.show(await pictureOf(psaInView('41852963')));
+  await expect(sheet.getByText('Good. Take the photo.')).toBeVisible();
+  await check(page);
+  await button(sheet, 'Take the photo').click();
+  // The phone is sure, so nobody has to look at it.
+  await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
+
+  // The edge is hard to see on a sheet that is as light as the slab. So a person shows it.
+  await camera.show(await pictureOf(slabInView(print(20, 25, 14)), { table: 0xc9c9c4 }));
+  await button(sheet, 'Take the photo').click();
+  await expect(button(sheet, 'It fits')).toBeVisible();
+  await check(page);
+  await takePicture(page, 'corners');
+  const corner = button(sheet, /^Top left corner/);
+  const box = await corner.boundingBox();
+  const [x, y] = [(box?.x ?? 0) + 10, (box?.y ?? 0) + 30];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 90, { steps: 5 });
+  await expect(page.locator('.loupe')).toBeVisible();
+  await takePicture(page, 'loupe');
+  await page.mouse.up();
+  const after = await corner.boundingBox();
+  // It moves with the finger, also when that has not touched its middle.
+  expect((after?.x ?? 0) - (box?.x ?? 0)).toBeCloseTo(60, 0);
+  expect((after?.y ?? 0) - (box?.y ?? 0)).toBeCloseTo(90, 0);
+  // The keys do the same.
+  await corner.focus();
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('ArrowUp');
+  const moved = await corner.boundingBox();
+  expect(moved?.x).toBeLessThan(after?.x ?? 0);
+  expect(moved?.y).toBeLessThan(after?.y ?? 0);
+  await button(sheet, 'It fits').click();
+  await expect(sheet).toHaveCount(0);
+
+  await expect
+    .poll(async () => (await get(seller, id)).photos.map(({ status }) => status), {
+      timeout: 30_000,
+    })
+    .toEqual(['ready', 'ready']);
+  const { photos } = await get(seller, id);
+  const front = photos.find(({ kind }) => kind === 'front');
+  const back = photos.find(({ kind }) => kind === 'back');
+  expect(front).toMatchObject({
+    corners: null,
+    certCheck: 'match',
+    checks: { cornerState: 'found' },
+  });
+  expect(back?.checks?.cornerState).toBe('set');
+  expect(back?.corners).toHaveLength(4);
+  // The page looks by itself until the pictures are there.
+  await expect(page.getByText('The code in the photo has this number.')).toBeVisible();
+  await expect(page.getByText('We are making the picture.')).toHaveCount(0);
+  await expect(page.getByRole('img', { name: /^Front of/ })).toBeVisible();
+
+  // Where the finger has put it, and not where the phone had found it.
+  const [topLeft, , , bottomLeft] = back?.corners ?? [];
+  expect(topLeft?.[0]).toBeGreaterThan((bottomLeft?.[0] ?? 0) + 100);
+
+  // Nobody can read a number on this side, so a person compares it.
+  const group = page.getByRole('group', { name: 'Back', exact: true });
+  await button(group, 'Yes, I compared it').click();
+  await expect(group.getByText('You have compared the number.')).toBeVisible();
+  await button(group, 'Delete').click();
+  await button(sheet, 'Delete it').click();
+  await expect(group).toHaveCount(0);
+  expect((await get(seller, id)).photos).toHaveLength(1);
+});
+
+/** What goes to the storage of photos. */
+function watchUploads(page: Page): Buffer[] {
+  const files: Buffer[] = [];
+  page.on('request', (request) => {
+    const body = request.method() === 'PUT' ? request.postDataBuffer() : null;
+    if (body !== null) files.push(body);
+  });
+  return files;
+}
+const pick = (sheet: ReturnType<Page['getByRole']>, buffer: Buffer, name = 'photo.jpg') =>
+  sheet.getByLabel('Your photos').setInputFiles({ name, mimeType: 'image/jpeg', buffer });
+/** As a phone stores it: on its side, with a word that turns it, and with where it was taken. */
+async function asPhoneFile(upright: Sharp): Promise<Buffer> {
+  const file = await upright.rotate(270).jpeg({ quality: 90 }).toBuffer();
+  const exif = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), phoneExif(6)]);
+  return Buffer.concat([file.subarray(0, 2), jpegBlock(0xe1, exif), file.subarray(2)]);
+}
+
+test('the photo of another slab is never taken silently, and never counts', async ({ people }) => {
+  const seller = await people.addSeller();
+  const { id } = await addScanned(seller, '41852963');
+  const { page, camera, sheet } = await openPhotos(seller, id);
+  await button(page, 'Front and back').click();
+  await camera.show(await pictureOf(psaInView('52963074')));
+  await button(sheet, 'Take the photo').click();
+  const words = 'This photo shows PSA 52963074, and the card is PSA 41852963.';
+  await expect(sheet.getByText(words)).toBeVisible();
+  await check(page);
+  await button(sheet, 'It fits').click();
+  const question = page.getByRole('dialog', { name: 'Is this the right slab?' });
+  await expect(question).toContainText(words);
+  await button(question, 'Take it again').click();
+  await expect(button(sheet, 'Take the photo')).toBeVisible();
+  // Somebody who wants it all the same.
+  await button(sheet, 'Take the photo').click();
+  await button(sheet, 'It fits').click();
+  await button(question, 'Keep the photo').click();
+  await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
+  await button(sheet, 'Leave it out').click();
+
+  const group = page.getByRole('group', { name: 'Front', exact: true });
+  await expect(group.getByText('This photo shows another number.')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText('A photo shows another number.')).toBeVisible();
+  // There is no way to say that it is right.
+  await expect(group.getByRole('button')).toHaveText([
+    'Delete',
+    'Take it again',
+    'Correct the number',
+  ]);
+  await check(page);
+  await button(group, 'Correct the number').click();
+  await expect(page.getByLabel('Number of the slab')).toBeFocused();
+  await page.getByLabel('Number of the slab').fill('52963074');
+  await save(page).click();
+  await expect(group.getByText('The code in the photo has this number.')).toBeVisible();
+  await expect(page.getByText('A photo shows another number.')).toHaveCount(0);
+});
+
+test('a photo from the phone goes out upright, small, and without the place where it was taken', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await addScanned(seller, '41852963');
+  const { page, sheet } = await openPhotos(seller, id);
+  const uploads = watchUploads(page);
+  await button(page, 'Front and back').click();
+  await expect(sheet.getByLabel('Your photos')).toHaveAttribute('accept', 'image/jpeg');
+
+  // What cannot be read is said, and nothing is kept.
+  await pick(sheet, Buffer.from('%PDF-1.7 a bill'));
+  await expect(sheet.getByText('This is not a photo.')).toBeVisible();
+  await pick(sheet, Buffer.from('\0\0\0\x18ftypheic\0\0\0\0mif1heic', 'latin1'));
+  await expect(sheet.getByText('Your phone saved this photo in a format')).toBeVisible();
+  await pick(sheet, (await pictureOf([])).subarray(0, 200));
+  await expect(sheet.getByText('The file is broken.')).toBeVisible();
+  await check(page);
+
+  // 48 megapixels, as new phones take them.
+  const slab = sharp(await pictureOf(psaInView('41852963'))).extract({
+    left: 0,
+    top: 120,
+    width: 1_080,
+    height: 1_440,
+  });
+  const large = slab.resize(6_048, 8_064, { fit: 'fill' });
+  await pick(sheet, await asPhoneFile(large));
+  await expect(
+    sheet.getByRole('heading', { name: /^Back of/ }).or(button(sheet, 'It fits')),
+  ).toBeVisible({ timeout: 30_000 });
+  if (await button(sheet, 'It fits').isVisible()) await button(sheet, 'It fits').click();
+  await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
+  await button(sheet, 'Leave it out').click();
+  await expect.poll(() => uploads.length).toBe(1);
+  const [sent = Buffer.alloc(0)] = uploads;
+  const { width, height, format, exif, orientation } = await sharp(sent).metadata();
+  expect({ width, height, format, exif, orientation }).toEqual({
+    width: 1_800,
+    height: 2_400,
+    format: 'jpeg',
+    exif: undefined,
+    orientation: undefined,
+  });
+  expect(sent.length).toBeLessThanOrEqual(1_200_000);
+  for (const secret of ['SECRET', 'Exif']) expect(sent.includes(secret)).toBe(false);
+  // Upright: the number can be read, and the label is at the top.
+  const group = page.getByRole('group', { name: 'Front', exact: true });
+  await expect(group.getByText('The code in the photo has this number.')).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test('noise that no JPEG makes small still goes out with 1.2 MB at most, and turned as somebody wants it', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller, { slab: null });
+  const { page, sheet } = await openPhotos(seller, id);
+  const uploads = watchUploads(page);
+  await button(page, 'One more').click();
+  let seed = 1;
+  const data = Uint8Array.from({ length: 3_000 * 2_000 * 3 }, () => {
+    seed = (seed * 48_271) % 2_147_483_647;
+    return seed & 255;
+  });
+  const raw = { width: 3_000, height: 2_000, channels: 3 } as const;
+  await pick(sheet, await sharp(data, { raw }).jpeg({ quality: 95 }).toBuffer());
+  await expect(button(sheet, 'Use this photo')).toBeVisible();
+  await check(page);
+  await button(sheet, 'Turn').click();
+  // Nobody has to look for corners on a card without a slab.
+  await expect(button(sheet, 'It fits')).toHaveCount(0);
+  await button(sheet, 'Use this photo').click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(() => uploads.length).toBe(1);
+  const [sent = Buffer.alloc(0)] = uploads;
+  const { width, height } = await sharp(sent).metadata();
+  expect(sent.length).toBeLessThanOrEqual(1_200_000);
+  expect(height).toBeGreaterThan(width);
+});
+
+test('corners that are no slab are not sent, and a photo that is here already gets its corners later', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await addScanned(seller, '41852963');
+  const { page, camera, sheet } = await openPhotos(seller, id);
+  await button(page, 'Front and back').click();
+  await camera.show(await pictureOf([]));
+  await expect(sheet.getByText('Fit the slab into the frame.')).toBeVisible();
+  await button(sheet, 'Take the photo').click();
+  const corner = button(sheet, /^Top left corner/);
+  await corner.focus();
+  for (let count = 0; count < 40; count += 1) await page.keyboard.press('Shift+ArrowDown');
+  await button(sheet, 'It fits').click();
+  await expect(sheet.getByText('This is not the shape of a slab.')).toBeVisible();
+  await check(page);
+  await button(sheet, 'Take it again').click();
+  await expect(button(sheet, 'Take the photo')).toBeVisible();
+  await button(sheet, 'Close').click();
+
+  // The server is not sure about this one: it came from somewhere else, without corners.
+  const file = await pictureOf([]);
+  const path = { itemId: id };
+  const { photo, upload } = await seller.ask('POST /v1/items/{itemId}/photos', {
+    path,
+    body: { kind: 'front', contentType: 'image/jpeg', bytes: file.length },
+  });
+  await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: new Uint8Array(file) });
+  await seller.ask('POST /v1/items/{itemId}/photos/{photoId}/uploaded', {
+    path: { ...path, photoId: photo.id },
+    body: {},
+  });
+  await expect
+    .poll(async () => (await get(seller, id)).photos[0]?.status, { timeout: 30_000 })
+    .toBe('ready');
+  await page.reload();
+  await expect(page.getByText('We are not sure where the slab is.')).toBeVisible();
+  await button(page, 'Set the corners').click();
+  await expect(button(sheet, 'It fits')).toBeVisible();
+  await check(page);
+  await button(sheet, 'Turn').click();
+  await button(sheet, 'It fits').click();
+  await expect(sheet).toHaveCount(0);
+  await expect
+    .poll(async () => (await get(seller, id)).photos[0]?.checks?.cornerState, { timeout: 30_000 })
+    .toBe('set');
+  const [first, , third] = (await get(seller, id)).photos[0]?.corners ?? [];
+  // Turned: the slab begins at the lower right of the photo.
+  expect(first?.[0]).toBeGreaterThan(third?.[0] ?? Infinity);
+  expect(first?.[1]).toBeGreaterThan(third?.[1] ?? Infinity);
+});
+
+test('a card and a box typed in: saved first, then shown, and also without a connection', async ({
+  people,
+}) => {
+  const seller = await people.addSeller({ table: '214' });
+  const page = await seller.open('/sell/type');
+  await button(page, 'It is not in the list').click();
+  await page.getByLabel('Sport').selectOption('Baseball');
+  await page.getByLabel('Player').fill('Jalen Cross');
+  await page.getByLabel('Year').fill('2025');
+  await page.getByLabel('Brand').fill('Topps');
+  await page.getByLabel('Set', { exact: true }).fill('Chrome');
+  await page.getByLabel('Who graded it?').selectOption('BGS');
+  await page.getByLabel('Grade', { exact: true }).selectOption('9.5');
+  await page.getByLabel('Number of the slab').fill('0012345678');
+  await price(page).fill('60');
+  await page.getByLabel('Your cost').fill('20');
+  await expect(seenBy(page, /^Only me/)).toBeChecked();
+  await seenBy(page, /^Everyone/).check();
+  await check(page);
+  await save(page).click();
+  await expect(page.getByText('Saved. Everyone sees it now.')).toBeVisible();
+  await check(page);
+  const [card] = (await seller.ask('GET /v1/items')).items;
+  expect(card).toMatchObject({
+    card: { player: 'Jalen Cross' },
+    slab: { grader: 'BGS', certNumber: '0012345678', grade: '9.5' },
+    priceCents: 6_000,
+    costCents: 2_000,
+    visibility: 'live',
+    ships: false,
+  });
+
+  await button(page, 'One more card').click();
+  await button(page, 'A sealed box').click();
+  await page.getByLabel('Sport').selectOption('Basketball');
+  await page.getByLabel('What kind of box?').selectOption('Hobby box');
+  await page.getByLabel('Year').fill('2024-25');
+  await page.getByLabel('Brand').fill('Panini');
+  await page.getByLabel('Name').fill('Prizm');
+  await expect(page.getByLabel('Who graded it?')).toHaveCount(0);
+  await expect(seenBy(page, /^Everyone/)).toBeChecked(); // as the last time
+  await seenBy(page, /^Only me/).check();
+  await save(page).click();
+  await expect(page.getByText('Saved. Only you see it.')).toBeVisible();
+
+  await button(page, 'One more card').click();
+  await cutConnection(page);
+  await button(page, 'It is not in the list').click();
+  await page.getByLabel('Sport').selectOption('Golf');
+  await page.getByLabel('Player').fill('Sam Birdie');
+  await page.getByLabel('Year').fill('2024');
+  await page.getByLabel('Brand').fill('Upper Deck');
+  await page.getByLabel('Set', { exact: true }).fill('SP');
+  await expect(
+    page.getByText('You can show it to others when there is a connection.'),
+  ).toBeVisible();
+  await save(page).click();
+  await expect(page.getByText('Saved on this phone.')).toBeVisible();
+  await page.getByRole('link', { name: 'Open it' }).click();
+  // Only this phone knows it. Its page has what works now.
+  await expect(page.getByText('It is saved on this phone, and only you see it.')).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Sam Birdie');
+  await expect(button(page, 'Sold')).toBeVisible();
+  await expect(button(page, 'Change it')).toBeVisible();
+  await check(page);
+  const address = page.url();
+  await restoreConnection(page);
+  // As soon as it is sent, its real page is here.
+  await expect(page.getByRole('heading', { name: 'Your card', exact: true })).toBeVisible();
+  expect(page.url()).not.toBe(address);
+  expect((await seller.ask('GET /v1/items')).items).toHaveLength(3);
+});
+
+test.describe('while people can pay online', () => {
+  test.use({ payments: 'on' });
+
+  test('a card that is also sold online needs a photo and the payout check, and says so', async ({
+    people,
+  }) => {
+    const seller = await people.addSeller();
+    const item = await people.addItem(seller, { visibility: 'private' });
+    const page = await seller.open(`/inventory/${item.id}`);
+    await page.getByRole('switch', { name: /^Also sell it online/ }).click();
+    await expect(page.getByText('Online on the free plan: 4% of the price')).toBeVisible();
+    await seenBy(page, /^Everyone/).check();
+    await price(page).fill('99');
+    await save(page).click();
+    await expect(
+      page.getByText('To sell online, add a photo of the front. The rest is saved.'),
+    ).toBeVisible();
+    await check(page);
+    expect(await get(seller, item.id)).toMatchObject({ priceCents: 9_900, visibility: 'private' });
+    await people.addPhoto(item.id);
+    await save(page).click();
+    await expect(
+      page.getByText('To sell online, finish the ID and payout check first.'),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Go on with the check' })).toHaveAttribute(
+      'href',
+      '/seller/payouts',
+    );
+    await button(page, 'Yes, for the table only').click();
+    await expect.poll(async () => (await get(seller, item.id)).visibility).toBe('live');
+    expect((await get(seller, item.id)).ships).toBe(false);
+
+    await people.allowPayouts(seller);
+    await page.getByRole('switch', { name: /^Also sell it online/ }).click();
+    await save(page).click();
+    await expect.poll(async () => (await get(seller, item.id)).ships).toBe(true);
+    // Its only front cannot go while somebody can buy it.
+    await button(page.getByRole('group', { name: 'Front', exact: true }), 'Delete').click();
+    await button(page.getByRole('dialog'), 'Delete it').click();
+    await expect(
+      page.getByText('This card is sold online, so it needs a photo of the front.'),
+    ).toBeVisible();
+  });
+});

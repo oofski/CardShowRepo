@@ -19,7 +19,7 @@ import {
 /** What the camera sees when somebody holds the phone over a slab: 1,080 x 1,920. */
 export async function pictureOf(
   shapes: readonly Shape[],
-  { table = 0x2a2f36 } = {},
+  { table = 0x4a5a6a } = {},
 ): Promise<Buffer> {
   return toJpeg(await photograph(shapes, { table, width: 1_080, height: 1_920, grain: 4 }));
 }
@@ -68,7 +68,7 @@ const FPS = 30;
 export async function filmSlabs(certNumbers: readonly string[]): Promise<string> {
   const size = { width: 720, height: 1_280 };
   const frames: Buffer[] = [];
-  const table = await sharp({ create: { ...size, channels: 3, background: '#2a2f36' } })
+  const table = await sharp({ create: { ...size, channels: 3, background: '#4a5a6a' } })
     .jpeg()
     .toBuffer();
   for (const certNumber of certNumbers) {
@@ -156,7 +156,7 @@ export async function holdCamera(page: Page, capabilities: object = {}): Promise
         const paint = () => {
           count += 1;
           if (context === null) return;
-          context.fillStyle = '#2a2f36';
+          context.fillStyle = '#4a5a6a';
           context.fillRect(0, 0, canvas.width, canvas.height);
           if (camera.picture) context.drawImage(camera.picture, 0, 0);
           context.fillRect(0, 0, 1 + (count % 2), 1); // or there would be no next picture

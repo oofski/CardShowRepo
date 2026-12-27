@@ -119,7 +119,9 @@ export function CornerEditor({
       >
         <img src={photo} alt="What the camera took" draggable={false} />
         <svg viewBox={`0 0 ${size.width} ${size.height}`} aria-hidden="true">
-          <polygon points={corners.map((point) => point.join()).join(' ')} />
+          {['under', 'over'].map((line) => (
+            <polygon key={line} points={corners.map((point) => point.join()).join(' ')} />
+          ))}
         </svg>
         {corners.map((corner, index) => (
           <button

@@ -163,6 +163,14 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
       setBusy(false);
     }
   }
+  async function turnIt(before: Taken): Promise<void> {
+    setBusy(true); // or somebody could send it as it was
+    try {
+      present(await turnPhoto(before.photo), before);
+    } finally {
+      setBusy(false);
+    }
+  }
   const takeAgain = () => {
     setTaken(undefined);
     setProblem(undefined);
@@ -184,7 +192,7 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
         <Look
           taken={taken}
           isBusy={isBusy}
-          onTurn={async () => present(await turnPhoto(taken.photo), taken)}
+          onTurn={() => turnIt(taken)}
           onSave={async (corners) => {
             if (!taken.isOther || (await isMeant(taken.doubts[0]))) {
               await save(taken.photo, corners);

@@ -42,7 +42,7 @@ import { ItemPhotos, PHOTOS } from './ItemPhotos.tsx';
 import { useStockParts } from './later-parts.ts';
 import { ShowRefused } from './ShowRefused.tsx';
 import { SlabFields } from './SlabFields.tsx';
-import { useWhich } from './use-which.ts';
+import { conflictOf, useWhich } from './use-which.ts';
 import { WhichCard, WhichFields } from './WhichCard.tsx';
 import { SEEN_BY, WhoCanSee } from './WhoCanSee.tsx';
 
@@ -193,6 +193,13 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   }
 
   const problems = problemsOf(change.error);
+  /** Whether a refusal still says something. */
+  const isOpen = ({ error }: typeof change): boolean => {
+    // It was this phone that had been quicker, see send().
+    if (error?.code === 'version_conflict') return start !== undefined;
+    // The fields ask about it, and the person has answered.
+    return error?.code !== 'catalog_conflict' || conflictOf(error, which) === undefined;
+  };
   const nowText = (name: keyof Fields): string | undefined => {
     if (!news.has(name)) return undefined;
     const text = saved[name];
@@ -295,13 +302,15 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
               now={nowText('visibility')}
             />
           )}
-          <Refused by={change} />
+          {isOpen(change) && <Refused by={change} />}
           <Refused by={look} />
-          <ShowRefused
-            by={show}
-            isOwner={isOwner}
-            onAlone={() => showIt(base, { visibility, ships: false })}
-          />
+          {isOpen(show) && (
+            <ShowRefused
+              by={show}
+              isOwner={isOwner}
+              onAlone={() => showIt(base, { visibility, ships: false })}
+            />
+          )}
         </Form>
         {full && (
           <ItemPhotos
