@@ -4,7 +4,9 @@ import type { Contact } from './session.ts';
 export type Wish =
   | { what: 'follow'; itemId?: string; sellerHandle?: string; showId?: string }
   | { what: 'offer'; itemId: string; amountCents: number }
-  | { what: 'message'; itemId: string; text: string };
+  | { what: 'message'; itemId: string; text: string }
+  /** "Tell me when one is for sale". `itemId` when it began on the page of a card. */
+  | { what: 'want'; itemId?: string };
 
 /**
  * Where somebody is in the sign-in. It has to outlive the page: the phone can close the app while its owner looks for
