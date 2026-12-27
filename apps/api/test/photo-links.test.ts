@@ -1,6 +1,7 @@
 import { businessConfig } from '@app/config';
 import { itemPhotos, items } from '@app/db';
 import { photoKeys } from '@app/domain';
+import type { PhotoStorage } from '@app/providers';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -14,6 +15,7 @@ import {
   vi,
 } from 'vitest';
 
+import { makeLinks } from '../src/photo-links.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
 const MINUTE = 60_000;
@@ -136,6 +138,29 @@ it('to what is around a slab go to its seller only, also when they were made bef
   await api.addSeller(stranger);
   expect((await api.call(stranger, 'GET', `/v1/items/${itemId}`)).statusCode).toBe(404);
   expect(await look(stranger)).toEqual([]);
+});
+
+it('are forgotten when there are too many, the oldest first', async () => {
+  const createViewLinks = vi.fn<PhotoStorage['createViewLinks']>((keys) =>
+    Promise.resolve(new Map(keys.map((key) => [key, `link to ${key}`]))),
+  );
+  const storage = { ...api.photoStorage, createViewLinks };
+  /** Whether the storage was asked for them. Each has two links. */
+  const isAsked = async (from: number, to: number) => {
+    createViewLinks.mockClear();
+    const photos = Array.from({ length: to - from }, (_, index) => ({
+      id: `photo-${from + index}`,
+      rendering: 1,
+      originalType: null,
+    }));
+    expect((await makeLinks(storage, photos, () => {})).size).toBe(to - from);
+    return createViewLinks.mock.calls.length > 0;
+  };
+  await isAsked(0, 10_000);
+  expect(await isAsked(0, 1)).toBe(false);
+  await isAsked(10_000, 10_001);
+  expect(await isAsked(1, 10_001)).toBe(false);
+  expect(await isAsked(0, 1)).toBe(true);
 });
 
 it('show what is known while the storage is away, and it is asked once in five seconds', async () => {

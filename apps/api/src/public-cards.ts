@@ -158,8 +158,9 @@ export async function listCards(db: Reader, filter: CardFilter) {
     const isShown = and(isPublic(db), fits);
     return db.select().from(cards).where(isShown).orderBy(cards.id).limit(filter.limit);
   }
-  // Whether a card is public takes three more tables. "offset 0" makes Postgres sort first and then ask that only
-  // until the page is full. Without it, it asks for all 60,000 cards that "psa 10" leaves in.
+  // Whether a card is public takes three more tables. The order in here is not one too many: it makes Postgres sort
+  // first, and then ask that only until the page is full. Without it Postgres asks for all 60,000 cards that "psa 10"
+  // leaves in.
   const found = db
     .select({
       id: cards.id,
@@ -169,7 +170,6 @@ export async function listCards(db: Reader, filter: CardFilter) {
     .from(cards)
     .where(fits)
     .orderBy(place)
-    .offset(0)
     .as('found');
   return db
     .select(getTableColumns(cards))

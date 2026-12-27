@@ -28,6 +28,8 @@ const config = {
 };
 const logger = createLogger({ service: role ?? '', level: 'info', rawErrorMessages: true });
 exitOnFatalError(logger);
+// The one that started it is gone, however it ended. Nobody else would ever stop this process.
+process.once('disconnect', () => process.exit(1));
 
 let reports: string[] = [];
 const reportError = (error: unknown) => {

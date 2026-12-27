@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto';
+
 import { businessConfig } from '@app/config';
 import { itemPhotos, items, startQueueWorker } from '@app/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it, onTestFinished } from 'vitest';
 
+import { addPhoto } from '../src/photos.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
 const MOST = businessConfig.photos.openPerSeller;
@@ -89,6 +92,15 @@ it('do not wait for an import, which holds the seller for seconds', async () => 
   await api.asOwner.transaction(async (tx) => {
     await tx.execute(sql`select from app.seller_accounts where id = ${sellerId} for update`);
     expect((await add(owner, itemIds[0])).code).toBe('201');
+  });
+});
+
+it('do not wait for the uploads of another seller', async () => {
+  const [busy, other] = [await addSeller({ slabs: 1 }), await addSeller({ slabs: 1 })];
+  await api.db.transaction(async (tx) => {
+    const photo = { id: randomUUID(), itemId: busy.itemIds[0] ?? '', kind: 'front' } as const;
+    await addPhoto(tx, photo); // and it has its locks until the end
+    expect((await add(other.owner, other.itemIds[0])).code).toBe('201');
   });
 });
 

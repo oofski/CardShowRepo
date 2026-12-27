@@ -28,6 +28,15 @@ const POSTGRES = [
   '--shared-preload-libraries=pg_stat_statements',
 ];
 
+/** Fails when somebody stops the run, so that what it has made goes before it ends. The services end by themselves. */
+const stopped = new Promise<never>((_, reject) => {
+  // Each time, because npm repeats a signal, and the second one would end it at once.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.on(signal, () => reject(new Error(`Stopped by ${signal}`)));
+  }
+});
+stopped.catch(() => {}); // it can come before anyone waits for it
+
 const results: { name: string; step: Step; played: Played }[] = [];
 let isFine = true;
 
@@ -35,6 +44,7 @@ async function run(name: StepName, database: TestDatabase, server?: Server): Pro
   const step: Step = STEPS[name];
   say(`\n${name}: ${step.actionsPerSecond} things a second for ${step.seconds} seconds`);
   const logs = await mkdtemp(join(tmpdir(), `load-${name}-`));
+  stopped.catch(() => rm(logs, { recursive: true, force: true }));
   const played = await play(database, step, logs, server);
   results.push({ name, step, played });
   printDetails(played);
@@ -49,10 +59,22 @@ const wanted = process.argv.slice(2);
 const names = (['pilot', 'weekend', 'overload'] as const).filter(
   (name) => wanted.length === 0 || wanted.includes(name),
 );
+
+async function runAll(server: Server): Promise<void> {
+  const market = await createMarket(server.url, WEEKEND_MARKET);
+  await market.query('create extension pg_stat_statements');
+  const template = new URL(market.owner.url).pathname.slice(1);
+  for (const name of names) {
+    const database = await createEmptyTestDatabase(server.url, template);
+    await run(name, database, server);
+    await database.drop();
+  }
+}
+
 if (wanted.includes('quick')) {
   const database = await createMarket(findTestServer(), SMALL_MARKET);
   try {
-    await run('quick', database);
+    await Promise.race([run('quick', database), stopped]);
   } finally {
     await database.drop();
   }
@@ -67,14 +89,7 @@ if (wanted.includes('quick')) {
   say('Filling a database with 100,000 listings. This takes a minute');
   const server = await startServer(SMALL_SERVER, POSTGRES);
   try {
-    const market = await createMarket(server.url, WEEKEND_MARKET);
-    await market.query('create extension pg_stat_statements');
-    const template = new URL(market.owner.url).pathname.slice(1);
-    for (const name of names) {
-      const database = await createEmptyTestDatabase(server.url, template);
-      await run(name, database, server);
-      await database.drop();
-    }
+    await Promise.race([runAll(server), stopped]);
   } finally {
     await server.stop();
   }

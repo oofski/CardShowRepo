@@ -44,7 +44,8 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 | Postgres restarts | "Try again" for a few seconds. The app sends the same request again | Nothing, also when it crashes |
 | A worker dies | A payment stays "processing" for up to 3 minutes, and other work of that worker for up to 15. The rest goes on as soon as another worker runs | Nothing. A card is charged once |
 | An API stops while another one runs | Nothing | Nothing |
-| The photo storage is slow or away | Pages without pictures that nobody has opened in the last half hour. Every few seconds one page takes 2 seconds longer. No new photos | Nothing |
+| The photo storage is slow | Every page with a picture that needs a new link takes up to 2 seconds longer. We use a link for half an hour | Nothing |
+| The photo storage is away, or needs more than 2 seconds | New pictures are missing at once, and all others within half an hour. Every few seconds one page takes 2 seconds longer. No new photos | Nothing |
 | Stripe is slow or away | No new cards, bids or online offers. What was accepted is charged later | Nothing |
 | More people than we can serve | Whoever looks gets "try again". Sales, offers and messages go first and take some seconds | Nothing |
 
@@ -321,7 +322,7 @@ Tried here with answers that take 5 to 250 ms, and not on a real host.
 
 Measured: a request takes about 5 ms of a processor in the API and 6 ms in the database. So one API is at 70% with about 150 requests a second, and the weekend above keeps 1.4 processors of the database busy. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
 
-- **It gets tight** when many lines "request completed" have the code `unavailable`, or when the log has `55P03` or "timeout exceeded when trying to connect". Look at the processors of the API and of the database.
+- **It gets tight** when many lines `request completed` have the code `unavailable`. With a `responseTimeMs` of about 5,000 all connections were taken. With `55P03` in the log somebody else held the same row for too long. Look at the processors of the API and of the database.
 - **The API is above 70%:** start another one. Count the [connections](#connections) first. More of them do not help when the database is the one that is full.
 - **The database is above 70%:** take a larger size at Supabase.
 - **The morning of a show:** one worker makes the pictures of 100 slabs in 2 to 4 minutes. When ten sellers begin at once, start a second worker. Nobody waits long for the photos of somebody else: the first ten of each seller come first.
@@ -344,6 +345,8 @@ It starts the real API and worker as processes, with stand-ins for Supabase Auth
 | weekend | 100, from 20 addresses | 2 and 2 | The same in 500 ms |
 | overload | 150, from 50 addresses | 1 and 1 | Only 503, only for whoever looks. No sale, offer or message is refused |
 | quick | 20, from one address, on 10,000 listings | 2 and 2. A worker is killed, and an API stops | Everything is right, and 95 of 100 answers come in 3 seconds. It says nothing about speed |
+
+**Ctrl-C stops it and removes what it has made.** Only after a hard kill its Postgres stays, and the next run would be slower beside it: `docker rm --force $(docker ps --quiet --filter name=card-show-load)`.
 
 **Run it with nothing else on the computer.** The weekend needs nearly all of 4 processors, so it misses its targets when a test runs next to it. It says so when something else is busy, and then its times mean little. The hosted Supabase has never been tried under load. The last report is in [PROGRESS.md](PROGRESS.md).
 

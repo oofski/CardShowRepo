@@ -137,11 +137,21 @@ describe(`with ${WEEKEND_MARKET.listings} listings`, () => {
       expect(await blocksOf(cardsFor())).toBeLessThan(1_000);
     });
 
-    it('also when a query with a name was planned before anyone knew what is asked', async () => {
+    /** Listings from everywhere, as many as fit on two pages. */
+    async function pickListings(): Promise<string[]> {
       const found = await api.database.query(
         'select item_id as id from app.listings order by md5(item_id::text) limit 100',
       );
-      const itemIds = found.map(({ id }) => String(id));
+      return found.map(({ id }) => String(id));
+    }
+
+    it('and looks for the next show of a seller only for what is kept for it', async () => {
+      const itemIds = await pickListings();
+      expect(await blocksOf((db) => loadListings(db, itemIds))).toBeLessThan(8_000);
+    });
+
+    it('also when a query with a name was planned before anyone knew what is asked', async () => {
+      const itemIds = await pickListings();
       const reads: ((db: Database) => Promise<unknown[]>)[] = [
         (db) => loadListings(db, itemIds),
         async (db) => [await findPublicCard(db, popularCard)],

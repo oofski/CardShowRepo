@@ -28,21 +28,21 @@ export async function startServer(
   command: readonly string[],
 ): Promise<Server> {
   const name = `${process.env['LOAD_NAME'] ?? 'card-show-load'}-${randomBytes(3).toString('hex')}`;
-  await docker(
-    'run',
-    '--detach',
-    '--rm',
-    `--name=${name}`,
-    '--publish=127.0.0.1::5432',
-    '--env=POSTGRES_PASSWORD=postgres',
-    ...options,
-    'postgres:17.12', // as in compose.yaml
-    ...command,
-  );
   const stop = async () => {
     await docker('rm', '--force', name);
   };
   try {
+    await docker(
+      'run',
+      '--detach',
+      '--rm',
+      `--name=${name}`,
+      '--publish=127.0.0.1::5432',
+      '--env=POSTGRES_PASSWORD=postgres',
+      ...options,
+      'postgres:17.12', // as in compose.yaml
+      ...command,
+    );
     const [address = ''] = (await docker('port', name, '5432/tcp')).split('\n');
     const url = `postgres://postgres:postgres@${address}/postgres`;
     await waitUntil('Postgres is there', async () => {
