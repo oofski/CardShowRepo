@@ -170,7 +170,11 @@ process.once('disconnect', () => {
   ending ??= end();
 });
 started.then(
-  (site) => process.send?.(site),
+  (site) => {
+    // Whoever has started this can be gone already.
+    if (process.connected) process.send?.(site);
+    else ending ??= end();
+  },
   (error: unknown) => {
     complain(error);
     ending ??= end();
