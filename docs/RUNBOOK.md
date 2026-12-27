@@ -12,6 +12,7 @@
 
 - **A new version:** [Deploy](#deploy) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
 - **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off)
+- **On your own computer:** [Made-up data locally](#made-up-data-locally) · [Start over locally](#start-over-locally)
 - **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Measures of the pilot](#measures-of-the-pilot)
 
 There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
@@ -28,7 +29,7 @@ There is no host and no Supabase project yet. The commands below ran on one mach
 | `"database":"down"` | Supabase, or the way to it | Look at [status.supabase.com](https://status.supabase.com). A restart does not help. All green there? Then open `/ready`. If it says `migration`, our tables are not there or the app has no rights to them: [Deploy](#deploy), step 4. If not, look for a `code` in the log of the API. `28P01`: somebody has changed the password of the app, so put the right one into [`DATABASE_URL`](#settings). `53100`: [The database is full](#the-database-is-full) |
 | `"worker":"late"` | The worker is gone | Restart the worker. If it ends again at once, look for a `code` in the last line of its log. `migration_missing`: somebody put a version out without its migration, and `/ready` of the new API says `migration` too. Go to [Deploy](#deploy), step 4. `25006` or `53100`: [The database is full](#the-database-is-full). Selling goes on without it. Photos and news wait, and nothing is lost |
 | `"jobs":"late"`, and the worker is `ok` | It has more to do than it can, mostly photos | Wait. A restart does not make it faster. If it gets worse, search its log for `job failed` |
-| All `ok`, but nobody can sign in, and admins get "try again" | Supabase Auth is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Who is signed in goes on for up to an hour. **Do not restart the API:** a new one does not know the keys for the sign-ins, and would send all of them away too |
+| All `ok`, but nobody can sign in, and admins get "try again" | Supabase Auth is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Who is signed in goes on for up to an hour. **Do not restart the API:** a new one does not know the keys for the sign-ins, and then they cannot go on either |
 | All `ok`, but new pictures are missing, and nobody can add a photo | Supabase Storage is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Everything else works |
 | All `ok`, but people get "try again" when they save something | Somebody holds a lock in the database | [Somebody holds a lock](#somebody-holds-a-lock) |
 | All `ok`, but people get "too many requests", or "try again" when they look | Too many ask at once | [Someone floods us](#someone-floods-us) |
@@ -82,17 +83,11 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
    Much `log_of_changes` comes from a lot of writing in a short time, such as an import. It gets less by itself within some minutes.
 2. **Get a larger disk.** This costs money and deletes nothing.
    - **Free plan:** the disk has 2 GB and never grows. Take the Pro plan (Organization, Billing), which has 8 GB.
-   - **Pro plan:** the disk grows by itself, but not above 8 GB while the Spend Cap is on. Switch that off (Organization, Billing, Cost control). When it still does not grow, make it larger by hand (Database, Settings). Supabase allows that only once in four hours, so take enough.
+   - **Pro plan:** the disk grows by itself, but not above 8 GB while the Spend Cap is on. Switch that off (Organization, Billing, Cost control). When it still does not grow, make it larger by hand (Database, Settings). After that it can refuse another change for four hours, so take enough.
 3. **Look at `/status` until it says `ok`.** There is nothing to restart. A worker that has ended comes back by itself within a minute or two, and what waited is done then.
 4. **It says `down`, and the disk is full:** first step 2. Then restart the project (Settings, General), and wait about ten minutes.
 
-**Never delete rows of `app` to get space.** They are the sales, the money and the history. Only this can always go, the list of jobs that are done. It is short, so it rarely helps much:
-
-```sql
-begin read write;
-delete from pgboss.job where state = 'completed' and completed_on < now() - interval '1 hour';
-commit;
-```
+**Do not delete rows to get space.** The disk gets nothing back from that at first, and what is in `app` are the sales, the money and the history. If something has to be corrected by hand meanwhile, begin with `begin read write;` in place of `begin;`.
 
 **Look at the size once a month, and before a large show.** 320,000 items and 21,000 people take about 0.6 GB, without the photos: those are not in the database. The Free plan also has a limit of 500 MB as the average of a month. Above that Supabase can close the project, and that has nothing to do with the disk.
 
@@ -112,7 +107,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
    order by since desc;
    ```
 
-   No line, or only some that are a few seconds old: look again a few times. Is there never an old one, then it is not a lock.
+   `idle in transaction` = it has begun something, and now it does nothing. No line, or only some that are a few seconds old: look again a few times. If there is never an old one, it is not a lock.
 2. **Is it you, or somebody whom you can ask?** Finish it in the same window with `commit;`, or with `rollback;` when you are not sure. When it is a migration (`migrate`), wait for its end.
 3. **Otherwise end it.** What it has not finished is undone, and nothing else happens:
 
@@ -134,7 +129,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 | `55P03` | [Somebody holds a lock](#somebody-holds-a-lock) |
 | `25006`, `53100` | [The database is full](#the-database-is-full) |
 | `28P01` | The password in `DATABASE_URL` is wrong |
-| `53300` | The database has no connection left: [Connections](#connections) |
+| `53300`, or `XX000` many times | The database, or the pooler in front of it, has no connection left: [Connections](#connections) |
 
 ## Someone floods us
 
@@ -388,15 +383,20 @@ Tried here with answers that take 5 to 600 ms, and not on a real host.
 
 | | Connections |
 | --- | --- |
-| API | 11: 10 for requests, 1 for sending jobs |
+| API | 12: 10 for requests, 1 for sending jobs, 1 for `/ready` and `/status` |
 | Worker | 9: 5 for its work, 3 for the queues, 1 for sending jobs |
-| Both twice, during a deploy | 40 |
+| Both twice, during a deploy | 42 |
 | Migration and backup | 1 and 2 |
 
-- **A second API** needs 11 more, 22 during a deploy. Then take the size Small at Supabase, and 60.
+Counted while more people came than one API can serve: the API took all 12, and the worker 8.
+
+- **That fits into the sizes Nano and Micro,** which allow 60. The rest is for Supabase itself.
+- **A second API** needs 12 more, 24 during a deploy. Then take the size Small at Supabase, which allows 90, and set the pool to 70.
+- **Too few?** People get "try again", and the log of the API has the code `53300`, or `XX000` from the pooler. See who has them, as below.
 - **Address:** the direct connection when the host has IPv6, else the session pooler. Both have port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues, and the services refuse it.
-- **With the pooler the user is `app_service.<project>`,** as for `postgres.<project>`. We expect that and have not tried it. If it does not work, use the direct connection.
-- **Who has them:**
+- **With the pooler the user is `app_service.<project>`,** as for `postgres.<project>`. The API and the worker have run behind the program that Supabase uses for it (Supavisor 2.9.5), but not on a hosted project.
+- **No other pooler,** unless it clears a connection before somebody else gets it (`DISCARD ALL`). That of Supabase does. Without it pages fail with the code `42P05`.
+- **Who has them.** Behind the pooler all of them are called `Supavisor`:
 
   ```sql
   select usename, application_name, state, count(*) from pg_stat_activity where usename is not null group by 1, 2, 3 order by 4 desc;
@@ -453,25 +453,23 @@ docker run --rm card-show:$version setpriv --no-new-privs --landlock-access=fs -
 
 `0` = it works there. Anything else: photos work too, but a hole in a photo decoder would open the keys of the worker. The worker reports `PhotoProcessNotLocked` at each start. Choose another host, or accept that in writing.
 
-This is how the two services start. Other hosts call these options read-only disk, dropped capabilities and memory:
+This is how the two services start. Other hosts call these options read-only disk, dropped capabilities, memory and how long logs are kept:
 
 ```bash
 port=3001   # 3002 when docker ps shows that the version before has 3001
-options="--detach --restart=unless-stopped --env-file ../production.env --read-only --cap-drop=ALL --security-opt=no-new-privileges"
-options="$options --log-opt max-size=100m --log-opt max-file=20 --log-opt compress=true"
+options="--detach --restart=unless-stopped --env-file ../production.env --read-only --cap-drop=ALL --security-opt=no-new-privileges --log-opt max-size=100m --log-opt max-file=20 --log-opt compress=true"
 docker run $options --name api-$version --memory=1g --publish 127.0.0.1:$port:3000 card-show:$version
 docker run $options --name worker-$version --memory=2g card-show:$version node apps/worker/src/main.ts
 docker logs --tail 20 worker-$version
 ```
 
 - **Two ports,** because the new API starts while the old one still runs. A proxy on the same machine has the certificate for https and sends everybody to one of them. The proxy is not tried, because it belongs to the host. Many hosts do all of this by themselves.
-- **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it and start it again as above. Its log goes with it.
+- **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it and start it again as above. Its log goes with it. Not with `docker rm --force` while it runs: that ends it at once, and whoever is waiting for an answer gets none.
 
   ```bash
   docker stop --timeout=10 api-$version; docker rm api-$version
   ```
 
-  Not `docker rm --force` while it runs: that ends it at once, and whoever is waiting for an answer gets none.
 - **The log of a container goes back for about 5 million requests.** That is 30 hours of a full show, and weeks without one. When somebody floods us it can be only an hour, so save it first: `docker logs api-$version > api.log`. It takes 0.3 GB of the disk at most. Without the three `--log-opt` it grows until the disk is full. Many hosts keep the logs themselves: look how much and for how long.
 - Stopped containers of the version before wait for a way back. Remove what is older than that.
 - The health check of the API is `/ready`, the one for restarts `/health` ([Is it working?](#is-it-working)). The worker has none.
