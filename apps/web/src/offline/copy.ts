@@ -150,9 +150,9 @@ async function load(): Promise<void> {
   set({ isLoading: true });
   meanwhile = new Map();
   try {
-    const next = await ask(mine, (items) => {
+    const next = await ask(mine, (first) => {
       // Somebody with a new phone and thousands of cards sees the first ones at once.
-      if (source === mine && state.loadedAt === 0) set({ items });
+      if (source === mine && state.loadedAt === 0) set(first);
     });
     if (source !== mine) return;
     set({ ...next, error: null });
@@ -170,34 +170,31 @@ async function load(): Promise<void> {
 
 async function ask(
   { call, sellerId }: NonNullable<typeof source>,
-  onPage: (items: Item[]) => void,
+  onPage: (first: Pick<State, 'items' | 'holds' | 'tables'>) => void,
 ): Promise<Omit<State, 'isLoading' | 'error'>> {
+  // They are few, and come first: a card can only be sold to the right person when it is known who holds it.
+  const pending = { tab: 'pending', as: 'seller', sellerId, limit: PAGE } as const;
+  const [{ booths: tables }, { deals }] = await Promise.all([
+    repeat(() => call('GET /v1/seller/booths', { query: { sellerId } })),
+    repeat(() => call('GET /v1/deals', { query: pending })),
+  ]);
+  const holds = holdsOf(deals);
   const items = new Map<string, Item>();
   let after: string | undefined;
   for (let page = 0; page < MOST_PAGES; page += 1) {
     const query = { sellerId, isSold: 'false', limit: PAGE, after } as const;
     const found = await repeat(() => call('GET /v1/items', { query }));
     for (const item of found.items) items.set(item.id, short(item));
-    onPage([...items.values()]);
+    onPage({ items: [...items.values()], holds, tables });
     after = found.next ?? undefined;
     if (after === undefined) break;
   }
-  const query = { tab: 'pending', as: 'seller', sellerId, limit: PAGE } as const;
-  const [{ booths: tables }, { deals }] = await Promise.all([
-    repeat(() => call('GET /v1/seller/booths', { query: { sellerId } })),
-    repeat(() => call('GET /v1/deals', { query })),
-  ]);
   for (const [id, item] of meanwhile) {
     if (item === undefined) items.delete(id);
     else items.set(id, item);
   }
-  return {
-    items: newestFirst(items.values()),
-    holds: holdsOf(deals),
-    tables,
-    isWhole: after === undefined,
-    loadedAt: Date.now(),
-  };
+  const isWhole = after === undefined;
+  return { items: newestFirst(items.values()), holds, tables, isWhole, loadedAt: Date.now() };
 }
 
 /** The offers that hold a card now. */

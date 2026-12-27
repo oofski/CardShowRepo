@@ -81,7 +81,7 @@ test('loads page by page, keeps it for the next start, and asks again only when 
   await app.openCopy(api.call, 'shop');
   expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2', 'item-3']);
   expect(app.presentCopy()).toMatchObject({ isWhole: true, loadedAt: START, error: null });
-  expect(api.asked[0]?.input).toEqual({
+  expect(api.asked.find(({ route }) => route === ITEMS)?.input).toEqual({
     query: { sellerId: 'shop', isSold: 'false', limit: 100, after: undefined },
   });
   const asked = api.asked.length;
@@ -121,13 +121,15 @@ test('of the photos only the small one of the front stays', async () => {
 
 test('a card that was sold or changed while the copy was loaded is not there as it was', async () => {
   const app = await openApp();
-  const api = apiWith([[itemOf(1), itemOf(2), itemOf(4)], [itemOf(3)]], {
-    'GET /v1/seller/booths': async () => {
+  const pages = [[itemOf(1), itemOf(2), itemOf(4)], [itemOf(3)]];
+  const api = apiWith(pages, {
+    [ITEMS]: async ({ query }: { query: { after?: string } }) => {
+      if (query.after === undefined) return { items: pages[0], next: '1' };
       await app.dropItem('item-1');
       await app.putItem(itemOf(2, { priceCents: 99 }));
       await app.putItem(itemOf(4, { saleState: 'sold' }));
       await app.putItem(itemOf(9, { sellerId: 'another shop' }));
-      return { booths: [], itemsWithoutShow: 0 };
+      return { items: pages[1], next: null };
     },
   });
   await app.openCopy(api.call, 'shop');
@@ -149,11 +151,11 @@ test.each([true, false])(
   'whoever signs out while it is loaded leaves nothing behind (emptied already: %s)',
   async (isEmptied) => {
     const app = await openApp();
-    const api = apiWith([[itemOf(1)]], {
-      'GET /v1/deals': async () => {
+    const api = apiWith([], {
+      [ITEMS]: async () => {
         localStorage.removeItem('session');
         if (isEmptied) await app.forgetCopy(undefined);
-        return { deals: [] };
+        return { items: [itemOf(1)], next: null };
       },
     });
     await app.openCopy(api.call, 'shop');
@@ -221,6 +223,26 @@ test('more than 50 pages: the newest are there, and the copy knows that it is no
   await app.openCopy(apiWith(pages).call, 'shop');
   expect(app.presentCopy().items).toHaveLength(50);
   expect(app.presentCopy().isWhole).toBe(false);
+});
+
+test('the first page of a large inventory is there while the rest is loaded, with who holds what', async () => {
+  const app = await openApp();
+  const second = Promise.withResolvers<unknown>();
+  const hold = { id: 'o', itemId: 'item-1', status: 'accepted', hold: { isActive: true } };
+  const api = apiWith([], {
+    [ITEMS]: (_, count) => (count === 1 ? { items: [itemOf(1)], next: '1' } : second.promise),
+    'GET /v1/deals': () => ({ deals: [hold] }),
+  });
+  const opened = app.openCopy(api.call, 'shop');
+  await vi.waitUntil(() => api.routes().filter((route) => route === ITEMS).length === 2);
+  expect(app.presentCopy()).toMatchObject({
+    items: [{ id: 'item-1' }],
+    holds: [{ id: 'o' }],
+    loadedAt: 0,
+  });
+  second.resolve({ items: [itemOf(2)], next: null });
+  await opened;
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2']);
 });
 
 test('only an offer that holds the card now is a hold', async () => {
