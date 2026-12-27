@@ -177,6 +177,11 @@ test('files that are no list say what to do with them', async ({ people }) => {
   await expect(page.getByText('The first line has to name the columns')).toBeVisible();
   await chooseFile(page, 'Player,Price,Price\na,1,2');
   await expect(page.getByText('The column Price is there twice. Delete one.')).toBeVisible();
+  // A column that is missing is one line and not hundreds.
+  const row = 'Golf,2024,Chrome,,Ty Reed,45\n';
+  await chooseFile(page, `Sport,Year,Set,Card Number,Player,Price\n${row.repeat(300)}`);
+  await expect(page.getByText('200 or more cells need a correction.')).toBeVisible();
+  await expect(page.getByText('Rows 2 to 201, Brand: This cell is empty.')).toBeVisible();
   // More bytes than the API takes, and more rows than it takes.
   for (const rows of [5_001, 100_000]) {
     await chooseFile(page, `Player,Price\n${'Marcus Vale from Dallas,45\n'.repeat(rows)}`);

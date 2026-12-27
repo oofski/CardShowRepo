@@ -16,4 +16,5 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+  overflow-wrap: anywhere;
 }

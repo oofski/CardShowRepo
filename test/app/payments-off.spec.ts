@@ -4,6 +4,7 @@ import { SCREENS } from '../../apps/web/src/screens.ts';
 import { expect, type People, type Person, test } from './person.ts';
 
 // While nobody can pay online, no page says a word about it. New pages are looked at by themselves, from screens.ts.
+test.describe.configure({ mode: 'parallel' });
 
 /** Shipping, bids, plan prices, payment cards and payouts. */
 const WORDS =
