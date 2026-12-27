@@ -347,8 +347,8 @@ async function loseAnswer(route: Route): Promise<void> {
   await route.abort();
 }
 const RENEW = /\/token\?grant_type=refresh_token$/;
-/** The sign-in server answers when it has sent the mail. On a busy machine that takes some seconds, and the app waits as long. */
-const MAIL = { timeout: 15_000 };
+/** For a mail and for a session the sign-in server takes some seconds on a busy machine. The app waits as long for it. */
+const SIGN_IN = { timeout: 15_000 };
 
 async function readCode(email: string): Promise<string> {
   let code = '';
@@ -360,7 +360,7 @@ async function readCode(email: string): Promise<string> {
     const mail = await fetch(`${MAILS}/message/${list.messages[0]?.ID}`);
     code = /\b\d{8}\b/.exec(((await mail.json()) as { Text: string }).Text)?.[0] ?? '';
     expect(code).not.toBe('');
-  }).toPass(MAIL);
+  }).toPass(SIGN_IN);
   return code;
 }
 
@@ -375,7 +375,7 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
   await check(page);
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send the code' }).click();
-  await expect(page.getByLabel('Code')).toBeVisible(MAIL);
+  await expect(page.getByLabel('Code')).toBeVisible(SIGN_IN);
   const phone = await context.storageState();
   await context.close();
 
@@ -385,7 +385,8 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
   await app.goto(`${APP}/cards`);
   await app.getByLabel('Code').fill(await readCode(email));
   await app.getByRole('button', { name: 'Go on' }).click();
-  await expect(app.getByRole('heading', { level: 1 })).toHaveText('Choose your name');
+  const heading = app.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('Choose your name', SIGN_IN);
   await app.getByLabel('Short name').fill(`s_${randomUUID().slice(0, 8)}`);
   await app.getByLabel('Your name or the name of your shop').fill('Card Support');
   await app.getByLabel('I am 18 or older').check();
@@ -414,7 +415,7 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
   await app.getByRole('button', { name: 'Create my account' }).click();
   // The app waits for up to a second and a half before the next try.
   await expect(app).toHaveURL(`${APP}/deals?tab=pending`, { timeout: 10_000 });
-  await expect(app.getByRole('heading', { level: 1 })).toHaveText('Deals');
+  await expect(heading).toHaveText('Deals');
   expect(await isKept(app, email)).toBe(false);
   await app.getByRole('link', { name: 'Your account' }).click();
   await expect(app.getByText('Sam Field')).toBeVisible();
@@ -603,7 +604,7 @@ test('after a sign-out nothing of the person is left, in any tab', async ({ page
 
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   // The app waits for up to three seconds until the server has heard of it, and then the page loads.
-  for (const tab of [page, other]) await expect(tab).toHaveURL(`${APP}/cards`, { timeout: 15_000 });
+  for (const tab of [page, other]) await expect(tab).toHaveURL(`${APP}/cards`, SIGN_IN);
   answer();
   for (const tab of [page, other]) {
     await expect(tab.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
@@ -1273,7 +1274,7 @@ test('a stranger who taps a heart chooses a name, and then it is set', async ({ 
   await page.getByRole('button', { name: 'Send the code' }).click();
   await page.getByLabel('Code').fill(await readCode(email));
   await page.getByRole('button', { name: 'Go on' }).click();
-  await expect(page).toHaveURL(`${APP}/welcome?next=%2Fshows`);
+  await expect(page).toHaveURL(`${APP}/welcome?next=%2Fshows`, SIGN_IN);
   const { userId, accessToken } = await page.evaluate(
     () =>
       JSON.parse(localStorage.getItem('session') ?? '{}') as {
