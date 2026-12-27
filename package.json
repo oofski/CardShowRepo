@@ -35,10 +35,13 @@
     "openapi:freeze": "node apps/api/scripts/openapi.ts --freeze"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.63.0",
     "@types/node": "26.6.12",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",
+    "playwright-core": "1.63.0",
     "typescript": "7.1.2",
     "vite": "8.4.5",
     "vitest": "5.1.2"
