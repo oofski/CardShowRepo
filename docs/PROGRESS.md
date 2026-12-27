@@ -249,7 +249,7 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 | Backup and a tested restore | `npm run restore:check`, in CI |
 | Load test | `npm run load`, below |
 | Concurrency tests | the `-races` tests, `deals-together`, `most-at-once`, `purchase-simulation`, `test/restart.test.ts` |
-| API contract frozen and published | `npm run openapi:check` in CI, `contract.json`, tag `api-1.0.0` |
+| API contract frozen and published | `npm run openapi:check` in CI, and [contract.json](../apps/api/contract.json) in this public repository |
 | RUNBOOK | [Deploy](RUNBOOK.md#deploy), [Roll back](RUNBOOK.md#roll-back), [Failed payments and alarms about money](RUNBOOK.md#failed-payments-and-alarms-about-money), [Disputes](RUNBOOK.md#disputes) |
 | Signed off by a human | **Open.** [The list](SIGN_OFF.md) |
 
