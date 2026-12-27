@@ -13,8 +13,9 @@ export function More({ list }: { list: AskedList<unknown> }) {
   useEffect(() => {
     if (!mayLoad || end.current === null) return;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) loadMore();
+      (changes) => {
+        // A phone that has other work tells of several at once, and only the last one is true now.
+        if (changes.at(-1)?.isIntersecting) loadMore();
       },
       { rootMargin: '150% 0px' },
     );

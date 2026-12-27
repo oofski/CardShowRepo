@@ -215,6 +215,28 @@ test('a long list loads by itself, and comes back as it was', async ({ page }) =
   await expect(page.locator('html')).toHaveAttribute('data-asked', asked); // without a request
 });
 
+test('a long list goes on when a busy phone says two things at once', async ({ page }) => {
+  // That its end is far away, and that it is near by now. A browser that has other work tells of both in one call.
+  await page.addInitScript(() => {
+    const kept: IntersectionObserverEntry[] = [];
+    Object.assign(globalThis, { kept });
+    globalThis.IntersectionObserver = class extends IntersectionObserver {
+      constructor(tell: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, observer) => {
+          kept.push(...entries);
+          if (kept.at(-1)?.isIntersecting) tell(kept.splice(0), observer);
+        }, options);
+      }
+    };
+  });
+  await page.goto(`${bookUrl}?page=list`);
+  const tiles = page.locator('.tile');
+  await expect(tiles).toHaveCount(24);
+  await page.waitForFunction(() => (globalThis as unknown as { kept: unknown[] }).kept.length > 0);
+  await page.mouse.wheel(0, 100_000);
+  await expect(tiles).toHaveCount(48);
+});
+
 test('the database saves all of it or nothing, and says so only when it is on the disk', async ({
   page,
 }) => {
