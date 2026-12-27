@@ -796,8 +796,9 @@ main .chips.wrap,
 }
 .facts div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--s4);
+  gap: 0 var(--s4);
   padding: 10px 0;
   border-top: 1px solid var(--line);
 }
@@ -812,10 +813,12 @@ main .chips.wrap,
   color: var(--ink-2);
 }
 .facts dd {
+  /* What does not fit next to its name goes below it. Half of an amount would read as another one. */
+  max-width: 100%;
+  margin-left: auto;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  overflow-wrap: anywhere; /* an email address */
 }
 .person {
   display: flex;

@@ -128,7 +128,8 @@ export const SCREENS: readonly ScreenEntry[] = [
   at('/seller/team', 'owner', 'Team', () => import('./screens/shop/team.tsx')),
   at('/seller/money', 'owner', 'Money', () => import('./screens/shop/money.tsx')),
   at('/seller/plan', 'owner', 'Plan', () => import('./screens/shop/plan.tsx')),
-  at('/seller/payouts', 'owner', 'Payouts', () => import('./screens/shop/payouts.tsx')),
+  // Not "payouts", for the same reason.
+  at('/seller/payouts', 'owner', 'Your shop', () => import('./screens/shop/payouts.tsx')),
 
   // For us. The person who runs a show opens its page too, and the API says whether they may.
   at(

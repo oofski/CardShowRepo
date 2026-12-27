@@ -46,11 +46,11 @@ const withId = <I>(input: I, clientId: string): I => {
 /**
  * Sends something, and again when no answer came. Afterwards it loads what is written in `refresh` again, also when it
  * did not work, because the page was out of date or nobody knows what has arrived. 'GET /v1/me' stands for everything
- * about the person: see useWho().
+ * about the person: see useWho(). `timeoutMs`: for something large, which bad Wi-Fi does not carry in 20 seconds.
  */
 export function useSend<R extends Route>(
   route: R,
-  { refresh = [] }: { refresh?: readonly ReadRoute[] } = {},
+  { refresh = [], timeoutMs }: { refresh?: readonly ReadRoute[]; timeoutMs?: number } = {},
 ): Send<R> {
   const { call } = useServices();
   const queries = useQueryClient();
@@ -68,7 +68,7 @@ export function useSend<R extends Route>(
     let result: Result<R>;
     try {
       const answer = await repeat(
-        () => callFor(call, route, sent),
+        () => callFor(call, route, sent, { timeoutMs }),
         (wait) => {
           setGoesOnAt(wait?.goesOnAt);
           // Nobody can read what is over after a second.
