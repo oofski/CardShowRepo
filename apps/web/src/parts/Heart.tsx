@@ -47,6 +47,9 @@ export function useFollow(target: FollowTarget): { isOn: boolean; toggle: () => 
     setWanted(next);
   };
 
+  const signInAndFollow = () =>
+    go(signInFirst(location.pathname + location.search, { what: 'follow', ...target }));
+
   /** Somebody can tap again meanwhile, so it goes on until the server has what was tapped last. */
   async function change(): Promise<void> {
     let present = found;
@@ -58,7 +61,9 @@ export function useFollow(target: FollowTarget): { isOn: boolean; toggle: () => 
       const isGone = before !== undefined && error?.code === 'not_found'; // from another phone
       if (error !== undefined && !isGone) {
         want(undefined);
-        await explain(error);
+        // On a bad connection somebody can tap before the app knows that they have no name yet.
+        if (error.code === 'account_required') signInAndFollow();
+        else await explain(error);
         return;
       }
       present = answer ?? undefined;
@@ -77,7 +82,7 @@ export function useFollow(target: FollowTarget): { isOn: boolean; toggle: () => 
 
   function toggle(): void {
     if (who.state === 'nobody' || who.state === 'no_account') {
-      go(signInFirst(location.pathname + location.search, { what: 'follow', ...target }));
+      signInAndFollow();
       return;
     }
     const isRunning = latest.current !== undefined;

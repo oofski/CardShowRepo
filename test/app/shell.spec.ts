@@ -1209,12 +1209,23 @@ test('a stranger who taps a heart chooses a name, and then it is set', async ({ 
   );
   made.push(userId);
 
-  // They close the app here, and tap another heart later.
-  const other = await page.context().newPage();
-  await other.goto(`${bookUrl}?page=rows&token=${accessToken}&item=${seller.item.id}`);
-  await other.getByRole('button', { name: 'Follow card 0' }).click();
-  await expect(other).toHaveURL(/\/sign-in\?next=/);
-  await other.close();
+  // They close the app here, and tap another heart later. On a bad connection that is before the app knows who they are.
+  for (const isKnown of [true, false]) {
+    const other = await page.context().newPage();
+    const tapped = Promise.withResolvers<void>();
+    await other.route('**/v1/me', async (route) => {
+      if (!isKnown) await tapped.promise;
+      await route.continue();
+    });
+    const me = isKnown && other.waitForResponse('**/v1/me');
+    await other.goto(`${bookUrl}?page=rows&token=${accessToken}&item=${seller.item.id}`);
+    if (me) await (await me).finished();
+    await other.getByRole('button', { name: 'Follow card 0' }).click();
+    await expect(other).toHaveURL(/\/sign-in\?next=/);
+    expect(await isKept(other, seller.item.id)).toBe(true);
+    tapped.resolve();
+    await other.close();
+  }
 
   await page.getByLabel('Short name').fill(`s_${randomUUID().slice(0, 8)}`);
   await page.getByLabel('Your name or the name of your shop').fill('Sam Field');
