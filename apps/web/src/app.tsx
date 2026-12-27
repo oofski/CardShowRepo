@@ -15,7 +15,7 @@ import { createQueries } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
 import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
 import { tidy, watchPerson } from './leave.ts';
-import { keepReader, Start } from './offline/start.tsx';
+import { keepReader, loadAgain, Start } from './offline/start.tsx';
 import { Questions } from './parts/ask.tsx';
 import { Button } from './parts/Button.tsx';
 import { Empty } from './parts/Empty.tsx';
@@ -148,7 +148,7 @@ const TRIED = 'loaded-again-for-a-file';
 function NotLoaded() {
   return (
     <Frame title="This page did not load." back="/cards">
-      <Button kind="main" onTap={() => location.reload()}>
+      <Button kind="main" onTap={loadAgain}>
         Load again
       </Button>
     </Frame>

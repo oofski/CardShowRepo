@@ -5,6 +5,11 @@ export async function loadNewVersion(): Promise<boolean> {
   return false;
 }
 
+/** Not built yet. Loads a page again that is broken, with a newer version when there is one. */
+export function loadAgain(): void {
+  location.reload();
+}
+
 /** Not built yet. Loads the reader of codes for later. */
 export function keepReader(): void {}
 
