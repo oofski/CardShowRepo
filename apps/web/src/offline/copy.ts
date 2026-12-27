@@ -1,13 +1,15 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import { type Answer, ApiError, type Call } from '../api/call.ts';
 import { repeat } from '../api/repeat.ts';
 import { signedInId } from '../auth/session.ts';
 import { readCopied, writeCopied } from '../kept.ts';
-import { useShop } from '../person.tsx';
+import { useMe, useShop } from '../person.tsx';
 import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
 import { keepOpen, readAll, write } from './database.ts';
+import { noticing } from './noticing.ts';
 
 type FullItem = Answer<'GET /v1/items/{itemId}'>;
 type FullPhoto = FullItem['photos'][number];
@@ -70,24 +72,35 @@ const withDatabase = keepOpen('copy', 1, ['items']);
 const listeners = new Set<() => void>();
 /** Tells the other tabs. Not made before somebody needs it: the web server reads this file too. */
 let channel: BroadcastChannel | undefined;
+/** There is a new copy, or something in it has changed. */
+type Message = 'all' | { sellerId: string; changes: Changes };
 
 /** Whose copy the page knows, and how it gets a new one. */
 let source: { userId: string; sellerId: string; call: Call } | undefined;
 let state = NOTHING;
 /** Whether the page has what is on the disk. */
 let isRead = false;
-/** Own changes while a copy is being loaded. Some of its pages are from before them. */
-let meanwhile = new Map<string, Item | undefined>();
+/** undefined: the card is sold or deleted. */
+type Changes = Map<string, Item | undefined>;
+/** Since a copy was last asked for, in any tab. What is read or loaded meanwhile can be from before them. */
+let meanwhile: Changes = new Map();
 
 function set(next: Partial<State>): void {
   state = { ...state, ...next };
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribe(listener: () => void): () => void {
   if (channel === undefined) {
     channel = new BroadcastChannel('copy');
-    channel.addEventListener('message', () => run(readKeptCopy));
+    channel.addEventListener('message', ({ data }: MessageEvent<Message>) => {
+      if (data !== 'all') {
+        if (source?.sellerId === data.sellerId) apply(data.changes);
+        return;
+      }
+      if (!state.isLoading) meanwhile = new Map(); // the new copy knows them, and more
+      run(readKeptCopy);
+    });
   }
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -105,8 +118,22 @@ function short({ photos, costCents, ...item }: FullItem): Item {
 }
 
 /** As the API sends them. */
-const newestFirst = (items: Iterable<Item>): Item[] =>
-  [...items].toSorted((a, b) => (`${a.createdAt} ${a.id}` < `${b.createdAt} ${b.id}` ? 1 : -1));
+const newestFirst = (items: readonly Item[]): Item[] =>
+  items.toSorted((a, b) => {
+    const isOlder = a.createdAt === b.createdAt ? a.id < b.id : a.createdAt < b.createdAt;
+    return isOlder ? 1 : -1;
+  });
+
+/** With what has changed since they were asked for. */
+function withChanges(found: Iterable<Item>): Item[] {
+  const items: Changes = new Map([...found].map((item) => [item.id, item]));
+  for (const [id, item] of meanwhile) items.set(id, item);
+  return newestFirst([...items.values()].filter((item) => item !== undefined));
+}
+function apply(changes: Changes): void {
+  for (const [id, item] of changes) meanwhile.set(id, item);
+  set({ items: withChanges(state.items) });
+}
 
 /** What is on the phone, unless it is of another shop or of another version of the app. */
 async function readKeptCopy(): Promise<void> {
@@ -115,7 +142,7 @@ async function readKeptCopy(): Promise<void> {
   if (about?.shape !== SHAPE || about.sellerId !== mine?.sellerId) return;
   const items = await withDatabase((database) => readAll<Item>(database, 'items'));
   const { holds, tables, isWhole, loadedAt } = about;
-  if (source === mine) set({ items: newestFirst(items), holds, tables, isWhole, loadedAt });
+  if (source === mine) set({ items: withChanges(items), holds, tables, isWhole, loadedAt });
 }
 
 /** Shows what is on the phone, and loads a new copy when that is old. */
@@ -125,6 +152,7 @@ export async function openCopy(call: Call, sellerId: string): Promise<void> {
   if (source?.userId !== userId || source.sellerId !== sellerId) {
     source = { userId, sellerId, call };
     state = NOTHING;
+    meanwhile = new Map();
     isRead = false;
   }
   if (!isRead && !state.isLoading) {
@@ -135,7 +163,9 @@ export async function openCopy(call: Call, sellerId: string): Promise<void> {
       if (source === mine) isRead = true;
     } catch {
       // Some phones need a moment. Without a connection there is nothing else.
-      setTimeout(() => run(() => openCopy(call, sellerId)), 5_000);
+      setTimeout(() => {
+        if (source === mine) run(() => openCopy(call, sellerId));
+      }, 5_000);
     }
     if (source !== mine) return;
     set({ isLoading: false });
@@ -160,8 +190,8 @@ async function load(): Promise<void> {
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (source !== mine) return;
-    // They do not work there any more, and its prices do not belong on this phone.
-    if (error.status === 403) await forgetCopy(undefined);
+    // They do not work there any more, and its prices do not belong on this phone. 404: they work for another shop.
+    if (error.status === 403 || error.status === 404) await forgetCopy(undefined);
     set({ error });
   } finally {
     if (source === mine) set({ isLoading: false });
@@ -189,12 +219,8 @@ async function ask(
     after = found.next ?? undefined;
     if (after === undefined) break;
   }
-  for (const [id, item] of meanwhile) {
-    if (item === undefined) items.delete(id);
-    else items.set(id, item);
-  }
   const isWhole = after === undefined;
-  return { items: newestFirst(items.values()), holds, tables, isWhole, loadedAt: Date.now() };
+  return { items: withChanges(items.values()), holds, tables, isWhole, loadedAt: Date.now() };
 }
 
 /** The offers that hold a card now. */
@@ -210,7 +236,9 @@ async function save(mine: NonNullable<typeof source>): Promise<void> {
   // Somebody can sign out while it is loaded, and then it must not stay for the next person.
   const isTheirs = () => source === mine && signedInId() === mine.userId;
   if (!isTheirs()) return;
-  writeCopied(undefined); // when this breaks in the middle, there is none
+  const { sellerId } = mine;
+  // Those of another shop go first. Of the same shop the old ones stay when the phone has no room for the new ones.
+  if (readCopied<About>()?.sellerId !== sellerId) writeCopied(undefined);
   await withDatabase((database) =>
     write(database, 'items', (transaction) => {
       if (!isTheirs()) return;
@@ -221,9 +249,8 @@ async function save(mine: NonNullable<typeof source>): Promise<void> {
   );
   if (!isTheirs()) return;
   const { holds, tables, isWhole, loadedAt } = state;
-  const { sellerId } = mine;
   writeCopied({ shape: SHAPE, sellerId, holds, tables, isWhole, loadedAt } satisfies About);
-  channel?.postMessage('changed');
+  channel?.postMessage('all' satisfies Message);
 }
 
 /** As the page knows it. */
@@ -232,33 +259,41 @@ export const presentCopy = (): Omit<Copy, 'reload'> => state;
 /** The own inventory on this phone, which can be looked through without a connection. */
 export function useCopy(): Copy {
   const { call } = useServices();
+  const queries = useQueryClient();
+  const isKnown = useMe() !== undefined;
   const sellerId = useShop()?.sellerId;
   const present = useSyncExternalStore(subscribe, presentCopy, () => NOTHING);
   useEffect(() => {
-    if (sellerId === undefined) return;
+    if (sellerId === undefined) {
+      // They have no shop any more.
+      if (isKnown && readCopied() !== undefined) run(() => forgetCopy(undefined));
+      return;
+    }
+    const ask = noticing(call, queries);
     const look = () => {
-      if (document.visibilityState === 'visible') run(() => openCopy(call, sellerId));
+      if (document.visibilityState === 'visible') run(() => openCopy(ask, sellerId));
     };
     look();
+    // The page can lie open on the table for the whole day.
+    const timer = setInterval(look, 60_000);
     document.addEventListener('visibilitychange', look);
     addEventListener('online', look);
     return () => {
+      clearInterval(timer);
       document.removeEventListener('visibilitychange', look);
       removeEventListener('online', look);
     };
-  }, [call, sellerId]);
+  }, [call, queries, sellerId, isKnown]);
   // For a moment after another shop was chosen, or somebody else has signed in, it is still the old one.
   const isMine = source?.sellerId === sellerId && source?.userId === signedInId();
   const copy = isMine ? present : NOTHING;
   return useMemo(() => ({ ...copy, reload: () => run(load) }), [copy]);
 }
 
-async function change(changes: ReadonlyMap<string, Item | undefined>): Promise<void> {
-  for (const [id, item] of changes) meanwhile.set(id, item);
-  const others = state.items.filter(({ id }) => !changes.has(id));
-  set({
-    items: newestFirst([...others, ...[...changes.values()].filter((item) => item !== undefined)]),
-  });
+async function change(changes: Changes): Promise<void> {
+  if (source === undefined) return;
+  const { sellerId } = source;
+  apply(changes);
   await withDatabase((database) =>
     write(database, 'items', (transaction) => {
       const store = transaction.objectStore('items');
@@ -268,7 +303,7 @@ async function change(changes: ReadonlyMap<string, Item | undefined>): Promise<v
       }
     }),
   ).catch(() => {}); // it is loaded again when it is old
-  channel?.postMessage('changed');
+  channel?.postMessage({ sellerId, changes } satisfies Message);
 }
 
 /** Puts the answer to an own change into the copy, so that nobody sees the old price. */

@@ -1,11 +1,11 @@
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 
-import { type Answer, ApiError, type Call, createCall } from '../api/call.ts';
+import { type Answer, ApiError, type Call, createCall, type ReadRoute } from '../api/call.ts';
 import { report } from '../report.ts';
 import { run } from '../run.ts';
 import { type Services, useServices } from '../services.tsx';
 import { dropItem, mustReload, putItem } from './copy.ts';
-import { loadNewVersion } from './start.tsx';
 import {
   type Entry,
   finished,
@@ -20,6 +20,7 @@ import {
   verdictOf,
   without,
 } from './entries.ts';
+import { noticing } from './noticing.ts';
 import { change, presentEntries, readEntries, readFile, subscribe } from './store.ts';
 
 const AGAIN_MS = 5_000;
@@ -84,7 +85,10 @@ async function withLock(lane: Lane, work: () => Promise<void>): Promise<void> {
 }
 
 /** Sends what waits, as long as this person is signed in. Gives the function that stops it. */
-export function startSending({ app, auth }: Pick<Services, 'app' | 'auth'>): () => void {
+export function startSending(
+  { app, auth }: Pick<Services, 'app' | 'auth'>,
+  queries: QueryClient,
+): () => void {
   const userId = auth.read()?.userId;
   if (userId === undefined) return () => {};
   const token = async (refused?: string) => {
@@ -92,7 +96,7 @@ export function startSending({ app, auth }: Pick<Services, 'app' | 'auth'>): () 
     // Somebody else can have signed in meanwhile, in another tab too. Nothing of this person goes out in their name.
     return auth.read()?.userId === userId ? found : undefined;
   };
-  const sender = createSender(userId, createCall({ apiUrl: app.apiUrl, token }));
+  const sender = createSender(userId, createCall({ apiUrl: app.apiUrl, token }), queries);
   current = sender;
   pauses = {};
 
@@ -125,7 +129,8 @@ let current: Sender | undefined;
 /** For the whole time that the app is open. */
 export function useSending(): void {
   const services = useServices();
-  useEffect(() => startSending(services), [services]);
+  const queries = useQueryClient();
+  useEffect(() => startSending(services, queries), [services, queries]);
 }
 
 /** Tries now. Resolves when nothing more can go out, and after a few seconds at the latest: photos take their time. */
@@ -177,8 +182,18 @@ async function upload(url: string, body: ArrayBuffer, contentType: string): Prom
   throw new NotUploaded(text.includes('InvalidJWT'));
 }
 
-export function createSender(userId: string, call: Call) {
+/** What is different on the pages after a sale. */
+const ABOUT_SALES: ReadRoute[] = [
+  'GET /v1/deals',
+  'GET /v1/items/{itemId}',
+  'GET /v1/sales',
+  'GET /v1/subscriptions',
+];
+
+export function createSender(userId: string, plainCall: Call, queries: QueryClient) {
+  const call = noticing(plainCall, queries);
   let isOver = false;
+  let hasSold = false;
   /** When the API was heard for the last time. */
   let heardAt = 0;
   /** What broke by itself lets the others go first. */
@@ -336,7 +351,10 @@ export function createSender(userId: string, call: Call) {
           return waiting && finished(all, waiting, result, now);
         });
         if (entry.kind === 'add') await putItem(result as Answer<'POST /v1/items'>);
-        if (entry.kind === 'sale') await dropItem(itemId);
+        if (entry.kind === 'sale') {
+          hasSold = true;
+          await dropItem(itemId);
+        }
         return;
       case 'later': {
         const { waitMs, tries } = verdict;
@@ -366,8 +384,8 @@ export function createSender(userId: string, call: Call) {
       }
       case 'stuck': {
         const { problem } = verdict;
-        // After an error of ours it may be saved all the same.
-        const mayBeSaved = problem.status >= 500;
+        // After an error of ours it may be saved all the same. Whoever may not do it hears nothing about an earlier try.
+        const mayBeSaved = problem.status >= 500 || (isUnclear && problem.status === 403);
         await save(id, (one) => ({ ...one, state: 'stuck', problem, isUnclear: mayBeSaved }));
         // What this phone knows about its cards is wrong.
         if (problem.code === 'already_sold' || problem.code === 'not_found') mustReload();
@@ -376,7 +394,6 @@ export function createSender(userId: string, call: Call) {
       case 'stop':
         await save(id, (one) => ({ ...one, isUnclear }));
         pause(lane, { until: until(STOPPED_MS), problem: verdict.problem });
-        if (verdict.problem.code === 'update_required') run(loadNewVersion);
         return;
       case 'sign_in': {
         await save(id, (one) => ({ ...one, isUnclear }));
@@ -386,11 +403,18 @@ export function createSender(userId: string, call: Call) {
     }
   }
 
+  /** Once for all that went out together. */
+  function tellPages(): void {
+    if (!hasSold) return;
+    hasSold = false;
+    for (const route of ABOUT_SALES) run(() => queries.invalidateQueries({ queryKey: [route] }));
+  }
+
   return {
     /** Both lanes, until nothing more can go out. The same promise for everybody who asks meanwhile. */
     send: async (): Promise<void> => {
       const work = (['small', 'photos'] as const).map((lane) => {
-        const mine = (running[lane] ??= empty(lane));
+        const mine = (running[lane] ??= empty(lane).finally(tellPages));
         const end = () => {
           if (running[lane] === mine) running[lane] = undefined;
         };

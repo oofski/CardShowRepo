@@ -24,6 +24,11 @@ export const readEntries = async (): Promise<Entry[]> =>
 export const readFile = async (id: string): Promise<ArrayBuffer | undefined> =>
   (await withDatabase((database) => readOne<{ bytes: ArrayBuffer }>(database, 'files', id)))?.bytes;
 
+/** Before it is 'done', an empty list means nothing. broken: this phone does not give it to us. We go on asking. */
+export type Reading = 'not yet' | 'done' | 'broken';
+let reading: Reading = 'not yet';
+export const presentReading = (): Reading => reading;
+
 const AGAIN_MS = 5_000;
 let latest: Promise<void> | undefined;
 let nextLook: ReturnType<typeof setTimeout> | undefined;
@@ -35,16 +40,22 @@ export function look(): Promise<void> {
     (found) => {
       if (latest !== mine) return latest; // a later look knows more
       entries = found;
-      for (const listener of listeners) listener();
+      tell('done');
       return undefined;
     },
     (error: unknown) => {
       if (latest === mine) nextLook = setTimeout(lookQuietly, AGAIN_MS);
+      // What the page has known since an earlier look is still true.
+      if (reading === 'not yet') tell('broken');
       throw error;
     },
   );
   latest = mine;
   return mine;
+}
+function tell(next: Reading): void {
+  reading = next;
+  for (const listener of listeners) listener();
 }
 /** Whoever wants to keep something hears it when the phone cannot. */
 const lookQuietly = () => {

@@ -4,7 +4,14 @@ import { signedInId } from '../auth/session.ts';
 import { run } from '../run.ts';
 import { addedAgain, again, changed, type Entry, kept } from './entries.ts';
 import { sendNow } from './sending.ts';
-import { change, presentEntries, readEntries, subscribe } from './store.ts';
+import {
+  change,
+  presentEntries,
+  presentReading,
+  readEntries,
+  type Reading,
+  subscribe,
+} from './store.ts';
 
 export { holdBack, sendNow } from './sending.ts';
 
@@ -80,6 +87,10 @@ const NOTHING: readonly Entry[] = [];
 /** What was sent today, too, with state "done". Only of whoever is signed in. */
 export const useWaiting = (): readonly Entry[] =>
   useSyncExternalStore(subscribe, ownEntries, () => NOTHING);
+
+/** Whether useWaiting() has all of it. */
+export const useReading = (): Reading =>
+  useSyncExternalStore(subscribe, presentReading, () => 'not yet');
 
 /** Whether something of somebody else waits on this phone. Say no more about it than that. */
 export const useOthersWait = (): boolean =>

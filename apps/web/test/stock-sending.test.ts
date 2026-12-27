@@ -1,5 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
+import type { QueryClient } from '@tanstack/react-query';
+
+import type { Call, CallOptions, Route } from '../src/api/call.ts';
 import type { Auth } from '../src/auth/session.ts';
 import type { Entry, SaleEntry } from '../src/offline/entries.ts';
 import type { AppSettings } from '../src/server/settings.ts';
@@ -16,11 +19,24 @@ import {
 } from './stock-phone.ts';
 
 vi.mock(import('../src/offline/database.ts'), async () => fakeDatabase as never);
+const { mustReload, loadNewVersion } = vi.hoisted(() => ({
+  mustReload: vi.fn<() => void>(),
+  loadNewVersion: vi.fn<() => Promise<boolean>>(),
+}));
 vi.mock(import('../src/offline/copy.ts'), async () => ({
   putItem: async () => {},
   dropItem: async () => {},
-  mustReload: () => {},
+  mustReload,
 }));
+vi.mock(import('../src/offline/start.tsx'), async () => ({ loadNewVersion }));
+
+/** Which answers of the API the pages have to load again. */
+const outOfDate: unknown[] = [];
+const queries = {
+  invalidateQueries: async ({ queryKey }: { queryKey: unknown[] }) => {
+    outOfDate.push(queryKey[0]);
+  },
+} as unknown as QueryClient; // the sender uses no more of it
 
 /** One tab of the app: its modules, with nothing in their memory. */
 async function openTab() {
@@ -33,12 +49,15 @@ async function openTab() {
   ]);
   phone.ApiError = ApiError;
   store.subscribe(() => {});
-  return { ...waiting, ...sending, ...store };
+  const createSender = (userId: string, call: Call) => sending.createSender(userId, call, queries);
+  return { ...waiting, ...sending, ...store, createSender };
 }
 const START = Date.parse('2026-12-27T18:00:00Z');
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
   newPhone('sam');
+  vi.clearAllMocks();
+  outOfDate.length = 0;
   return () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -252,6 +271,91 @@ test('a clear no stays on the phone until the person has done something about it
   });
 });
 
+test.each([
+  [409, 'already_sold'],
+  [404, 'not_found'],
+])(
+  '%i %s: what this phone knows of its cards is wrong, so they are loaded again',
+  async (status, code) => {
+    const tab = await openTab();
+    await tab.keep(saleOf({ itemId: 'a' }));
+    await tab.createSender('sam', pretendApi({ [SOLD]: () => refusal(status, code) }).call).send();
+    expect(mustReload).toHaveBeenCalledOnce();
+  },
+);
+
+test.each([
+  [403, 'forbidden'],
+  [404, 'not_found'],
+])(
+  '%i %s: perhaps they do not work there any more, so the app asks who they are',
+  async (status, code) => {
+    const tab = await openTab();
+    const sale = saleOf({ itemId: 'a' }, { isUnclear: true });
+    await tab.keep(sale);
+    await tab.createSender('sam', pretendApi({ [SOLD]: () => refusal(status, code) }).call).send();
+    expect(outOfDate).toEqual(['GET /v1/me']);
+    // The API refuses them before it looks for the sale, so nobody knows whether an earlier try has arrived.
+    expect(kept(sale.id)).toMatchObject({ state: 'stuck', isUnclear: status === 403 });
+  },
+);
+
+test('a version of the app that is too old loads the new one, and all of it stays', async () => {
+  const tab = await openTab();
+  const sale = saleOf({ itemId: 'a' });
+  await tab.keep(sale);
+  const { call } = pretendApi({ [SOLD]: () => refusal(426, 'update_required') });
+  await tab.createSender('sam', call).send();
+  expect(loadNewVersion).toHaveBeenCalledOnce();
+  expect(kept(sale.id)).toMatchObject({ state: 'waiting', isUnclear: false });
+});
+
+test('a sale goes on when somebody closes the app at once, and a photo is too large for that', async () => {
+  const tab = await openTab();
+  const [sale, photo] = [saleOf({ itemId: 'a' }), photoOf({ itemId: 'b' })];
+  await tab.keep(sale);
+  await tab.keep(photo, bytes);
+  const goesOn: Record<string, unknown> = {};
+  const api = pretendApi({
+    [SOLD]: () => yes(1),
+    [PHOTOS]: () => place('p'),
+    [UPLOADED]: () => ({ id: 'p' }),
+  });
+  vi.stubGlobal('fetch', async (_url: string, how: RequestInit) => {
+    goesOn['the file'] = how.keepalive;
+    return new Response();
+  });
+  const call = (async (route: Route, input: never, how: CallOptions) => {
+    goesOn[route] = how.keepalive;
+    return api.call(route, input);
+  }) as Call;
+  await tab.createSender('sam', call).send();
+  expect(goesOn).toMatchObject({ [SOLD]: true, [PHOTOS]: true, [UPLOADED]: true });
+  expect(goesOn['the file']).toBeUndefined();
+});
+
+test('after a sale the numbers on the pages are loaded again', async () => {
+  const tab = await openTab();
+  await tab.keep(saleOf({ itemId: 'a' }));
+  await tab.createSender('sam', pretendApi({ [SOLD]: () => yes(1) }).call).send();
+  expect(outOfDate).toEqual(expect.arrayContaining(['GET /v1/subscriptions', 'GET /v1/deals']));
+});
+
+test('a phone that cannot read what waits says so, and keeps nobody from signing out', async () => {
+  const sale = saleOf({ itemId: 'a' });
+  disk.set('entries', new Map([[sale.id, sale]]));
+  phone.isAsleep = true;
+  const tab = await openTab();
+  expect(tab.presentReading()).toBe('not yet');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(tab.presentReading()).toBe('broken');
+  await expect(tab.readUnsent('sam')).resolves.toEqual([]);
+  phone.isAsleep = false;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(tab.presentReading()).toBe('done');
+  expect(tab.presentEntries()).toEqual([sale]);
+});
+
 test('a sale whose offer and show are gone is sent at once without them', async () => {
   const tab = await openTab();
   const sale = saleOf({ itemId: 'a' });
@@ -350,7 +454,7 @@ test('somebody else signs in while a sale is on its way out: it does not go in t
       ? Response.json({ error }, { status: 401 })
       : Response.json(yes(38_000));
   });
-  const stop = tab.startSending({ app: { apiUrl: 'http://api' } as AppSettings, auth });
+  const stop = tab.startSending({ app: { apiUrl: 'http://api' } as AppSettings, auth }, queries);
   await tab.sendNow();
   stop();
   expect(sent).toEqual([

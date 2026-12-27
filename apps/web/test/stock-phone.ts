@@ -60,11 +60,26 @@ export function newPhone(userId: string): void {
   disk.clear();
   Object.assign(phone, { isFull: false, isAsleep: false, afterRead: undefined });
   pretendBrowser({ session: JSON.stringify({ userId }) });
+  type Hear = (event: { data: unknown }) => void;
+  const channels: { name: string; hear?: Hear }[] = [];
   vi.stubGlobal(
     'BroadcastChannel',
     class {
-      addEventListener() {}
-      postMessage() {}
+      readonly #own: { name: string; hear?: Hear };
+      constructor(name: string) {
+        this.#own = { name };
+        channels.push(this.#own);
+      }
+      addEventListener(_type: string, hear: Hear) {
+        this.#own.hear = hear;
+      }
+      postMessage(data: unknown) {
+        for (const other of channels) {
+          if (other === this.#own || other.name !== this.#own.name) continue;
+          const copy = { data: structuredClone(data) };
+          queueMicrotask(() => other.hear?.(copy));
+        }
+      }
     },
   );
   vi.stubGlobal('navigator', {
