@@ -142,6 +142,21 @@ test('a change while the app looks for a connection goes out as it was changed',
   expect(api.asked.at(-1)?.input).toMatchObject({ body: { priceCents: 40_000 } });
 });
 
+test('a change in another tab, in the moment before it goes out, goes out too', async () => {
+  const tab = await openTab();
+  const sale = saleOf({ itemId: 'a' });
+  const api = pretendApi({
+    'GET /v1/settings': () => {
+      phone.afterRead = () => disk.get('entries')?.set(sale.id, cheaper(sale));
+      return { onlinePayments: false };
+    },
+    [SOLD]: () => yes(40_000),
+  });
+  await tab.keep(sale);
+  await tab.createSender('sam', api.call).send();
+  expect(api.asked.at(-1)?.input).toMatchObject({ body: { priceCents: 40_000 } });
+});
+
 test('it is too late for a change as soon as the request goes out', async () => {
   const tab = await openTab();
   const sale = saleOf({ itemId: 'a' });

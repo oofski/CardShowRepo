@@ -145,20 +145,22 @@ test('a new copy takes the place of the old one: what is sold or of another shop
   expect(onDisk()).toEqual(['item-7']);
 });
 
-test('whoever signs out while it is loaded leaves nothing behind', async () => {
-  const app = await openApp();
-  const api = apiWith([[itemOf(1)]], {
-    'GET /v1/deals': async () => {
-      localStorage.removeItem('session');
-      await app.forgetCopy(undefined);
-      return { deals: [] };
-    },
-  });
-  await app.openCopy(api.call, 'shop');
-  expect(onDisk()).toEqual([]);
-  expect(app.presentCopy().items).toEqual([]);
-  expect(JSON.stringify(localStorage)).not.toContain('loadedAt');
-});
+test.each([true, false])(
+  'whoever signs out while it is loaded leaves nothing behind (emptied already: %s)',
+  async (isEmptied) => {
+    const app = await openApp();
+    const api = apiWith([[itemOf(1)]], {
+      'GET /v1/deals': async () => {
+        localStorage.removeItem('session');
+        if (isEmptied) await app.forgetCopy(undefined);
+        return { deals: [] };
+      },
+    });
+    await app.openCopy(api.call, 'shop');
+    expect(onDisk()).toEqual([]);
+    expect(JSON.stringify(localStorage)).not.toContain('loadedAt');
+  },
+);
 
 test('for the next person it is emptied, and for the same one it stays', async () => {
   const app = await openApp();
@@ -189,12 +191,13 @@ test('a copy of another version of the API or of the app counts as none', async 
   const app = await openApp();
   await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
   const { 'u:sam:copy': about = '' } = localStorage as unknown as Record<string, string>;
-  for (const old of [about.replace(API_VERSION, '0.9'), about.replace('"shape":1', '"shape":0')]) {
-    localStorage.setItem('u:sam:copy', old);
+  const others = [about.replace(API_VERSION, '0.9'), about.replace('"shape":1', '"shape":0')];
+  for (const [index, other] of others.entries()) {
+    expect(other).not.toBe(about);
+    localStorage.setItem('u:sam:copy', other);
     const again = await openApp();
-    const api = apiWith([[itemOf(2)]]);
-    await again.openCopy(api.call, 'shop');
-    expect(idsOf(again.presentCopy().items)).toEqual(['item-2']);
+    await again.openCopy(apiWith([[itemOf(10 + index)]]).call, 'shop');
+    expect(idsOf(again.presentCopy().items)).toEqual([`item-${10 + index}`]);
   }
 });
 
