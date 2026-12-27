@@ -288,9 +288,9 @@ npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api
 **A phone keeps the app, so a repair has to reach it.** First look whether it is the app at all: [Is it working?](#is-it-working)
 
 - **"This page did not open.":** bring out the repair as a normal version, or the former version again ([Roll back](#roll-back)). "Load again" on that page takes it.
-- **The app does not even show that page:** start the web app with `SERVICE_WORKER=off` in `web.env`. Every phone then forgets the files that it has kept and loads the app from the server again. What waits on a phone to be sent stays there. Take the line out with the next version that works.
+- **The app does not even show that page:** start the web app with `SERVICE_WORKER=off` in `web.env`. Every phone then forgets the files that it has kept and loads the app from the server again. What waits on a phone to be sent stays there. An app that does not start at all is still broken the first time that somebody opens it, because the phone only hears of the change then: leave it open for a moment, close it, and open it again. Take the line out with the next version that works.
 - Phones look for a new version at each start, and an open app once an hour when somebody comes back to it. Nobody has to install anything again.
-- **Which version does a phone run?** In a browser on a computer: the element `<meta name="version">` of the page, and the name of the cache `app-<version>`.
+- **Which version does a phone run?** In a browser on a computer: the element `<meta name="version">` of the page. The phone also has the files of the version before, in a cache `app-<version>` with `/replaced` in it. The cache without that is the one that opens next.
 
 ## Backup
 
