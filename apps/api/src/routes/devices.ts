@@ -31,8 +31,9 @@ export const deviceRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }
           'has changed, and once a week: a phone that says nothing for ' +
           `${keepDays} days gets no more news. The phone belongs to whoever sends it last, and gets the news of ` +
           `nobody else. Everybody has room for ${devicesPerPerson}, and with one more the one that was silent for ` +
-          'longest goes. A new one gets a first message within a minute, so its owner sees that it works. The text of ' +
-          'a message is one of GET /notifications, without a card, a name or an amount. A 400 for /endpoint is ' +
+          'longest goes. A new one gets a first message within a minute, so its owner sees that it works. A message is ' +
+          '{ "web_push": 8030, "notification": { "title", "navigate", "tag" } }, which Safari shows by itself. The ' +
+          'title is a text as in GET /notifications, without a card, a name or an amount. A 400 for /endpoint is ' +
           'unknown_service: we do not know the service of this browser.',
         tags,
         body: z.strictObject({

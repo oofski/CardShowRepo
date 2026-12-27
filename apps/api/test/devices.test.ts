@@ -40,6 +40,18 @@ const phonesOf = (who: Person) =>
     .from(pushDevices)
     .where(eq(pushDevices.userId, who.id))
     .orderBy(asc(pushDevices.createdAt));
+/** Lets nobody save a phone before all of these requests are waiting for something. */
+async function together<T>(requests: (() => Promise<T>)[]): Promise<T[]> {
+  const waiting = `select distinct pid from pg_locks join pg_stat_activity using (pid)
+    where not granted and datname = current_database()`;
+  let answers: Promise<T[]> = Promise.resolve([]);
+  await api.asOwner.transaction(async (tx) => {
+    await tx.execute(sql`lock table app.push_devices in share row exclusive mode`);
+    answers = Promise.all(requests.map((request) => request()));
+    await expect.poll(() => api.database.query(waiting)).toHaveLength(requests.length);
+  });
+  return answers;
+}
 const greeted = async () =>
   (await api.database.query(`select data from pgboss.job where name = 'push.hello'`)).map(
     ({ data }) => data,
@@ -79,9 +91,9 @@ describe('POST /v1/me/devices', () => {
   it('greets once when the same phone is sent several times at the same moment', async () => {
     const anna = await api.addPerson();
     const phone = makePhone();
-    const answers = await Promise.all(Array.from({ length: 5 }, () => send(anna, phone)));
+    const answers = await together(Array.from({ length: 4 }, () => () => send(anna, phone)));
     expect(answers.filter(({ status }) => status === 201)).toHaveLength(1);
-    expect(answers.filter(({ status }) => status === 200)).toHaveLength(4);
+    expect(answers.filter(({ status }) => status === 200)).toHaveLength(3);
     expect(await greeted()).toHaveLength(1);
   });
 
@@ -95,7 +107,8 @@ describe('POST /v1/me/devices', () => {
     await api.db.update(pushDevices).set({ updatedAt: sql`now() - interval '1 day'` });
     for (const [index, phone] of phones.entries()) if (index !== 2) await send(anna, phone);
     // Also when two come at once.
-    const more = await Promise.all([send(anna, makePhone()), send(anna, makePhone())]);
+    const [one, two] = [makePhone(), makePhone()];
+    const more = await together([() => send(anna, one), () => send(anna, two)]);
     const left = (await phonesOf(anna)).map((one) => one.id);
     expect(left).toHaveLength(devicesPerPerson);
     expect(left).toEqual(expect.arrayContaining(more.map(({ id }) => id)));

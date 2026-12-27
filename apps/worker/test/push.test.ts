@@ -213,13 +213,15 @@ describe('news.send to phones', () => {
     const ben = await addPerson();
     const phone = await addPhone(ben, [], other);
     await addNews(ben);
-    const [hasty, patient] = [makePush({ timeoutMs: 100 }), makePush()];
+    let tries = 0;
+    const [hasty, patient] = [makePush({ timeoutMs: 100, before: () => (tries += 1) }), makePush()];
     await send({
       channel: 'push',
       send: (message) => (message.to.endpoint === phone.endpoint ? patient : hasty).send(message),
     });
     expect(said(phone)).toEqual(['You have a new offer']);
     expect(requestsOf(phones)).toBeLessThanOrEqual(20); // ten at a time, and each of these once more
+    expect(tries).toBeLessThanOrEqual(220); // the others are not even tried again
     expect(reported()).toContain('away');
     expect(new Set(reported()).size).toBe(reported().length);
     await other.close();
