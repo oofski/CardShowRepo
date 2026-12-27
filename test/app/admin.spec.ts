@@ -699,16 +699,24 @@ test('two people change one show, and neither writes over the other without seei
   await expect(sheet.getByLabel('Hall')).toHaveAccessibleDescription(/Now: Hall A/);
   await expect(sheet.getByLabel('City')).toHaveAccessibleDescription(/Now: Frisco/);
   await check(page);
+  // The page also loads the show again, which can take a while. Whoever goes on meanwhile does not meet their own change.
+  const { promise: hasArrived, resolve: arrive } = Promise.withResolvers<void>();
+  await page.route(`**/v1/shows/${showId}/roster`, async (route) => {
+    await hasArrived;
+    await route.fallback();
+  });
   await save.click();
   await expect(sheet).toBeHidden();
   expect(await read()).toMatchObject({ venue: 'Hall B', city: 'Frisco' });
+  await page.getByRole('button', { name: 'Change it' }).click();
+  await expect(sheet.getByLabel('Hall')).toHaveValue('Hall B');
 
   // An own answer that got lost is no conflict.
-  await page.getByRole('button', { name: 'Change it' }).click();
   await sheet.getByLabel('City').fill('Allen');
   const lost = await loseAnswer(page, 'PATCH /v1/shows/{showId}');
   await save.click();
   await lost.done;
+  arrive();
   await expect(sheet).toBeHidden();
   expect(await read()).toMatchObject({ city: 'Allen' });
 
