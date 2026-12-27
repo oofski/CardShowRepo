@@ -524,12 +524,15 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
     await use({
       ...site,
       query,
+      // Not accepted as long as another one waits or runs: the worker has one a minute, and other tests want it too.
       runJob: (queue) =>
-        sendTestJob(
-          { config: connection, owner: connection, query, drop: async () => {} },
-          queue,
-          {},
-        ),
+        expect(() =>
+          sendTestJob(
+            { config: connection, owner: connection, query, drop: async () => {} },
+            queue,
+            {},
+          ),
+        ).toPass(),
       stripe: async (name, ...args) =>
         (await send<{ result: never }>('POST', controlUrl, { name, args })).result,
     });
