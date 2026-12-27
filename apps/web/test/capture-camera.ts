@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
+import bwipjs from 'bwip-js/node';
 import sharp from 'sharp';
 
 import {
@@ -39,6 +40,24 @@ export const labelInView = (certNumber: string): Shape[] =>
 /** An older label: only a bare number in a barcode. */
 export const barcodeInView = (text: string): Shape[] =>
   slabInView(code({ type: 'code128', text, x: 40, y: 20, module: 4 }), 'code');
+
+/** The side of a sealed box with its barcode, 12 digits. */
+export function boxInView(upc: string): Shape[] {
+  const [raw] = bwipjs.raw({ bcid: 'upca', text: upc });
+  if (raw === undefined || !('sbs' in raw)) throw new Error('No barcode');
+  const [module, top, height] = [6, 820, 260];
+  let x = 200 + 12 * module; // white space, which every reader needs
+  const bars: Shape[] = [];
+  for (const [index, width] of raw.sbs.entries()) {
+    if (index % 2 === 0) bars.push({ x, y: top, width: width * module, height, colour: 0x101010 });
+    x += width * module;
+  }
+  return [
+    { x: 60, y: 500, width: 960, height: 900, colour: 0x7a2230 },
+    { x: 200, y: top - 40, width: x - 200 + 12 * module, height: height + 80, colour: PAPER },
+    ...bars,
+  ];
+}
 
 const FPS = 30;
 
@@ -126,6 +145,7 @@ export async function holdCamera(page: Page, capabilities: object = {}): Promise
       }
     };
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      configurable: true,
       value: async () => {
         camera.asked += 1;
         if (camera.refusal !== undefined) throw new DOMException('Refused', camera.refusal);
