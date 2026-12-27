@@ -684,7 +684,7 @@ test('A teaser tells no price anywhere', async ({ people, page, context, world }
   const { card, booths } = await find(watcher, teaser.id);
   await watcher.ask('POST /v1/wants', { body: { cardId: card?.id, maxPriceCents: null } });
 
-  const hint = /7[,.]?331|7331/;
+  const hint = /7,331|7331\.|733131/; // not shorter, or a random id has it too
   const answers: Promise<string>[] = [];
   const phone = await watcher.open('/cards');
   for (const one of [page, phone]) {

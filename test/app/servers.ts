@@ -9,6 +9,9 @@ import { checkBuild, type Site, type Sites } from './web.ts';
  * Several runs at the same time are fine, also of the same copy: each has databases, ports and people of its own.
  */
 export default async function setUp(): Promise<() => Promise<void>> {
+  if (typeof Temporal === 'undefined') {
+    throw new Error(`The API needs the Node of .node-version, and this is ${process.version}`);
+  }
   await checkBuild();
   const children: ChildProcess[] = [];
   const stop = async () => {

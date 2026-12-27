@@ -8,7 +8,7 @@ import { useAnswer } from './api/use-answer.ts';
 import { readMe, useOwn, writeMe, writeOwn } from './kept.ts';
 import { run } from './run.ts';
 import type { Audience } from './screens.ts';
-import { useServices } from './services.tsx';
+import { type Services, useServices } from './services.tsx';
 
 export type Me = Answer<'GET /v1/me'>;
 export type Settings = Answer<'GET /v1/settings'>;
@@ -32,6 +32,27 @@ type Known = Exclude<Who, { state: 'nobody' | 'loading' | 'unknown' }>;
 
 const KEY = ['GET /v1/me', 'who'];
 
+export async function askWho(
+  { auth, call }: Pick<Services, 'auth' | 'call'>,
+  signal?: AbortSignal,
+): Promise<Known> {
+  const asked = auth.read()?.userId;
+  /** For the next start without a connection. Somebody else can have signed in by now, and this is not about them. */
+  const keep = (me: Me | undefined) => {
+    if (auth.read()?.userId === asked) writeMe(me);
+  };
+  try {
+    const me = await call('GET /v1/me', {}, { ...(signal && { signal }) });
+    keep({ ...me, email: null, phone: null }); // nobody else should read these there
+    return { state: 'account', me };
+  } catch (reason) {
+    const code = reason instanceof ApiError ? reason.code : undefined;
+    if (code !== 'account_required' && code !== 'account_suspended') throw reason;
+    keep(undefined);
+    return { state: code === 'account_required' ? 'no_account' : 'suspended' };
+  }
+}
+
 /** Asks once for the whole app. When something about the person has changed, load 'GET /v1/me' again. */
 export function WhoIsHere({ children }: { children: ReactNode }) {
   const { auth, call } = useServices();
@@ -49,19 +70,7 @@ export function WhoIsHere({ children }: { children: ReactNode }) {
       return me && { state: 'account', me };
     },
     initialDataUpdatedAt: 0,
-    queryFn: async ({ signal }) => {
-      try {
-        const me = await call('GET /v1/me', {}, { signal });
-        // For the next start without a connection, and without what nobody else should read there.
-        writeMe({ ...me, email: null, phone: null });
-        return { state: 'account', me };
-      } catch (reason) {
-        const code = reason instanceof ApiError ? reason.code : undefined;
-        if (code !== 'account_required' && code !== 'account_suspended') throw reason;
-        writeMe(undefined);
-        return { state: code === 'account_required' ? 'no_account' : 'suspended' };
-      }
-    },
+    queryFn: ({ signal }) => askWho({ auth, call }, signal),
   });
   let who: Who = { state: 'nobody' };
   if (isSignedIn) {

@@ -513,7 +513,7 @@ test('nobody makes an account before the age is known', async ({ stranger: page 
   await expect(again).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('checkbox')).toHaveCount(0);
   minimumAge = 18;
-  await again.click();
+  await again.click({ timeout: 2_000 }).catch(() => {}); // the app may have been faster
   await expect(page.getByLabel('I am 18 or older')).toBeVisible();
   await expect(create).toBeDisabled();
   await check(page);

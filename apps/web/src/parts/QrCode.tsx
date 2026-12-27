@@ -26,17 +26,12 @@ export function QrCode({ text, label, className, isForPaper = false }: QrCodePro
       isOver = true;
     };
   }, [text, isForPaper]);
-  if (rows.length === 0) return null;
+  const size = rows.length || 1; // its room is there from the beginning, so that nothing jumps
   const squares = rows.flatMap((row, y) =>
     row.map((isDark, x) => (isDark ? `M${x} ${y}h1v1h-1z` : '')),
   );
   return (
-    <svg
-      className={className}
-      viewBox={`0 0 ${rows.length} ${rows.length}`}
-      role="img"
-      aria-label={label}
-    >
+    <svg className={className} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label}>
       <path d={squares.join('')} />
     </svg>
   );
