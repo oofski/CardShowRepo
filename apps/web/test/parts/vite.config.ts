@@ -10,4 +10,5 @@ export default defineConfig({
   root: import.meta.dirname,
   cacheDir: `${import.meta.dirname}/../../.next/parts`,
   server: { host: '127.0.0.1' },
+  preview: { host: '127.0.0.1' },
 });

@@ -1,9 +1,12 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import AxeBuilder from '@axe-core/playwright';
 import { loadConfig } from '@app/config';
 import { expect, type Page, type Route, test } from '@playwright/test';
-import { createServer, type ViteDevServer } from 'vite';
+import { build, type InlineConfig, preview, type PreviewServer } from 'vite';
 
 import {
   type Answer,
@@ -46,20 +49,25 @@ async function check(page: Page): Promise<void> {
 
 // ---- The parts, without a server behind them ----
 
-let book: ViteDevServer;
+let book: PreviewServer;
 let bookUrl = '';
+let folder = '';
 test.beforeAll(async () => {
-  const configFile = `${import.meta.dirname}/../../apps/web/test/parts/vite.config.ts`;
-  const api = await findApi();
-  book = await createServer({
-    configFile,
+  folder = await mkdtemp(join(tmpdir(), 'parts-'));
+  const settings: InlineConfig = {
+    configFile: `${import.meta.dirname}/../../apps/web/test/parts/vite.config.ts`,
     logLevel: 'error',
-    server: { port: 0, proxy: { '/v1': api } },
-  });
-  await book.listen();
+    build: { outDir: folder, emptyOutDir: true },
+    preview: { port: 0, proxy: { '/v1': await findApi() } },
+  };
+  await build(settings);
+  book = await preview(settings);
   bookUrl = book.resolvedUrls?.local[0] ?? '';
 });
-test.afterAll(() => book.close());
+test.afterAll(async () => {
+  await book.close();
+  await rm(folder, { recursive: true });
+});
 
 /** What the page of the app says about itself. */
 async function findApi(): Promise<string> {
@@ -216,10 +224,8 @@ test('the database saves all of it or nothing, and says so only when it is on th
   page,
 }) => {
   await page.goto(bookUrl);
-  const file = new URL('../../apps/web/src/offline/database.ts', import.meta.url).pathname;
-  const result = await page.evaluate(async (path) => {
-    // Vite gives a page every file of the repository.
-    const database = (await import(path)) as typeof Database;
+  const result = await page.evaluate(async () => {
+    const { database } = globalThis as unknown as { database: typeof Database }; // see main.tsx
     const { openDatabase, readAll, readOne, write } = database;
     const db = await openDatabase('test', 1, ['entries', 'files']);
     const put = (transaction: IDBTransaction, id: string) => {
@@ -242,7 +248,7 @@ test('the database saves all of it or nothing, and says so only when it is on th
       kept,
       missing: await readOne(await openDatabase('test', 1, ['x']), 'x', 'a'),
     };
-  }, `/@fs${file}`);
+  });
   expect(result).toEqual({
     refused: 'Error: Not after a',
     kept: [[{ id: 'a' }], [{ id: 'a' }]],

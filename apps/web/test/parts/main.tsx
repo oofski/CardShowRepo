@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { ApiError, type Call, createCall } from '../../src/api/call.ts';
 import { createQueries } from '../../src/api/queries.ts';
 import { createAuth, type Session } from '../../src/auth/session.ts';
+import * as database from '../../src/offline/database.ts';
 import { Questions } from '../../src/parts/ask.tsx';
 import { CurrentTab } from '../../src/parts/Frame.tsx';
 import { Toasts } from '../../src/parts/toast.tsx';
@@ -82,6 +83,9 @@ function Book() {
     </ServicesContext>
   );
 }
+
+// For the test of what stands in the database of the phone. The app has no page for it.
+Object.assign(globalThis, { database });
 
 const root = document.querySelector('#root');
 if (root === null) throw new Error('No place for the page');
