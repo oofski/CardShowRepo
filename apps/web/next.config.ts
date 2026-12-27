@@ -23,7 +23,11 @@ const config: NextConfig = {
   env: { SCREENS: [...firstParts].join(' ') },
   // Next would write instructions of its own next to ours.
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  experimental: {
+    agentUpgrade: false,
+    // Otherwise small parts that some screens share are copied into each of them, and the app loads all screens.
+    turbopackChunking: { minChunkSize: 3_000 },
+  },
   // Only for resizing pictures, which our worker does.
   outputFileTracingExcludes: {
     'next-server': ['../../node_modules/sharp/**', '../../node_modules/@img/**'],
