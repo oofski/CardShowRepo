@@ -67,8 +67,16 @@ export interface Item {
 }
 
 const HOUR = 60 * 60_000;
+const CONSONANTS = 'bcdfghjklmnpqrstvwxz';
+/** Without vowels, or by chance it would be a word that a page must not have, such as "bid" while payments are off. */
 const word = () =>
-  Array.from({ length: 7 }, () => String.fromCodePoint(randomInt(97, 123))).join('');
+  Array.from({ length: 8 }, () => CONSONANTS[randomInt(CONSONANTS.length)]).join('');
+let cards = 0;
+/** The catalog of a run knows one player for each. So it is counted: at random two tests would take the same one. */
+const cardNumber = () => {
+  cards += 1;
+  return String(1e6 + Number(process.env['TEST_WORKER_INDEX']) * 1e4 + cards);
+};
 
 /** RFC 6238, as every app for codes does it. */
 export function codeOf(secret: string): string {
@@ -394,7 +402,7 @@ function createPeople(
           brand: 'Panini',
           year: '2024-25',
           setName: 'Prizm',
-          cardNumber: String(randomInt(1, 1e6)), // the catalog knows one player for each
+          cardNumber: cardNumber(),
           parallel,
           player,
         },
