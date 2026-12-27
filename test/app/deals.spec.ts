@@ -3,8 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { loadConfig } from '@app/config';
 import type { Locator, Page } from '@playwright/test';
 
-// With the page of a card, which opens the sheets. inApp is the app as it is built.
-import { test } from '../../apps/web/test/deals-app/stand-in.ts';
 import type { Routes } from '../../apps/web/src/api/schema.ts';
 import {
   check,
@@ -16,7 +14,7 @@ import {
   readCode,
   refuse,
   takePicture,
-  test as inApp,
+  test,
   type World,
 } from './person.ts';
 
@@ -825,7 +823,7 @@ for (const { width, text, first } of [
   { width: 1200, text: 100, first: 'seller' },
   { width: 390, text: 200, first: 'buyer' },
 ]) {
-  inApp(`every page of a deal fits on ${width} px with ${text}% text`, async ({ people }) => {
+  test(`every page of a deal fits on ${width} px with ${text}% text`, async ({ people }) => {
     const { seller, buyer, pages } = await addDeals(people);
     const phones = [];
     for (const person of first === 'buyer' ? [buyer, seller] : [seller, buyer]) {
@@ -860,7 +858,7 @@ const wordsOf = (page: Page) =>
     ].join('\n'),
   );
 
-inApp('without payments no page has a word about them', async ({ people }) => {
+test('without payments no page has a word about them', async ({ people }) => {
   const { seller, buyer, pages } = await addDeals(people);
   for (const [person, addresses] of [
     [buyer, pages],

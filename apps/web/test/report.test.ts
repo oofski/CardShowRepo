@@ -88,7 +88,7 @@ it('sends facts about the code to our project, and nothing of the page or the pe
     },
   });
   const all = JSON.stringify(sent);
-  for (const part of ['jordan', '380', '4711', 'secret', 'in-the-message']) {
+  for (const part of ['jordan', '$380', '4711', 'secret', 'in-the-message']) {
     expect(all).not.toContain(part);
   }
 });

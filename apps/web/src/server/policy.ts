@@ -12,7 +12,9 @@ export function policyFor(nonce: string, { settings, isDeployed }: WebConfig): s
   // With a key only. Not tried with a real account at either of them.
   const frames = [
     ...(turnstileKey === undefined ? [] : ['https://challenges.cloudflare.com']),
-    ...(stripeKey === undefined ? [] : ['https://js.stripe.com', 'https://hooks.stripe.com']),
+    ...(stripeKey === undefined
+      ? []
+      : ['https://js.stripe.com', 'https://*.js.stripe.com', 'https://hooks.stripe.com']),
   ];
   const asked = new Set([
     ...ours.map((url) => new URL(url).origin),

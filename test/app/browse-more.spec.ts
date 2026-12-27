@@ -66,7 +66,7 @@ test('a stranger comes back to the same place, and to what they wanted', async (
   await other.goto(`/sign-in?next=${encodeURIComponent(`/items/${id}`)}`);
   await signIn(other, buyer);
   await expect(other).toHaveURL(`/items/${id}`);
-  await expect(dialog(other, 'Make offer')).toBeVisible();
+  await expect(dialog(other, 'Make offer').getByLabel('Your offer')).toHaveValue('380');
   await other.reload();
   await expect(other.getByText('Number of the slab')).toBeVisible();
   await expect(dialog(other, 'Make offer')).toBeHidden();
@@ -549,7 +549,8 @@ test.describe('with payments', () => {
     const phone = await loud.open(`/cards/${card?.id}`);
     await expect(phone.getByText('Your bid: $360')).toBeVisible();
     await phone.getByRole('button', { name: 'Place bid' }).click();
-    await expect(dialog(phone, 'Place bid')).toBeVisible();
+    const change = dialog(phone, 'Change your bid');
+    await expect(change.getByRole('textbox')).toHaveValue('360');
 
     // A sale that is over, by somebody who wants no name.
     const { paymentMethods } = await quiet.ask('GET /v1/me/payment-methods');

@@ -32,17 +32,15 @@ export function useOwnBids(isWanted: boolean) {
 export function PlaceBid({ about }: { about: About }) {
   const first = useAccountFirst();
   const [isOpen, setOpen] = useState(false);
-  const { data, isLoading } = useOwnBids(isOpen);
+  const { data } = useOwnBids(isOpen);
   const replaces = data && ownBid(data.bids, about);
   return (
     <>
-      <Button isBusy={isOpen && isLoading} onTap={() => first(() => setOpen(true))}>
-        Place bid
-      </Button>
+      <Button onTap={() => first(() => setOpen(true))}>Place bid</Button>
       <BidSheet
         about={about}
         {...(replaces && { replaces })}
-        isOpen={isOpen && !isLoading}
+        isOpen={isOpen}
         onClose={() => setOpen(false)}
       />
     </>

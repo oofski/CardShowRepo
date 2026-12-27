@@ -120,7 +120,9 @@ describe('policy', () => {
   it('lets Stripe and Cloudflare in only with their keys', () => {
     const staging = { ...PRODUCTION, APP_ENV: 'staging' };
     const stripe = partsOf({ ...staging, STRIPE_PUBLISHABLE_KEY: 'pk_test_1' });
-    expect(stripe).toContain('frame-src https://js.stripe.com https://hooks.stripe.com');
+    expect(stripe).toContain(
+      'frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com',
+    );
     expect(stripe.join()).toMatch(/connect-src [^,]* https:\/\/api\.stripe\.com/);
     const cloudflare = partsOf({ ...staging, TURNSTILE_SITE_KEY: '0x1' });
     expect(cloudflare).toContain('frame-src https://challenges.cloudflare.com');
