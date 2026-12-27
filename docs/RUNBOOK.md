@@ -37,6 +37,19 @@ There is no host and no Supabase project yet. The commands below ran on one mach
 
 The worker has no address of its own. It ends when it cannot go on, so the host only has to start it again.
 
+## What people notice
+
+| What happens | What people see | What is lost |
+| --- | --- | --- |
+| Postgres restarts | "Try again" for a few seconds. The app sends the same request again | Nothing, also when the power fails |
+| A worker dies | A payment stays "processing" for up to 3 minutes, and other work of that worker for up to 15. The rest goes on as soon as another worker runs | Nothing. A card is charged once |
+| An API stops while another one runs | Nothing | Nothing |
+| The photo storage is slow or away | Pages without pictures that nobody has opened in the last half hour. Every few seconds one page takes 2 seconds longer. No new photos | Nothing |
+| Stripe is slow or away | No new cards, bids or online offers. What was accepted is charged later | Nothing |
+| More people than we can serve | Whoever looks gets "try again". Sales, offers and messages go first and take some seconds | Nothing |
+
+`test/restart.test.ts` and `npm run load:quick` try the first three on each pull request.
+
 ## Find the cause of an error
 
 1. API responses have an `x-request-id` header, and error bodies repeat it as `requestId`, except on `/ready`. Two kinds of reply come from Fastify itself and have no id: to a request it cannot read (400, 408, 431), and a 503 while the API is stopping.
@@ -296,6 +309,43 @@ Tried here with answers that take 5 to 250 ms, and not on a real host.
   ```sql
   select usename, application_name, state, count(*) from pg_stat_activity where usename is not null group by 1, 2, 3 order by 4 desc;
   ```
+
+## Load
+
+**These numbers are guesses, and nobody has confirmed them.** Everything below follows from them: at the first show 300 visitors and 40 sellers each do something every 15 seconds. That is 23 things a second, or about 50 requests. On a weekend with 20 shows and 6,000 visitors a quarter of them look at the same time: 100 things a second, or about 210 requests.
+
+| To begin with | API | Worker | Supabase |
+| --- | --- | --- | --- |
+| The first show | 1, with 1 processor and 1 GB | 1, with 2 processors and 2 GB | Micro or Small |
+| 20 shows on a weekend | 3 | 2 | Small has enough connections. A size with processors of its own is steadier |
+
+One API answers about 130 requests a second. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
+
+- **It gets tight** when many lines "request completed" have the code `unavailable`, or when the log has `55P03` or "timeout exceeded when trying to connect". Look at the processors of the API and of the database.
+- **The API is above 70%:** start another one. Count the [connections](#connections) first. More of them do not help when the database is the one that is full.
+- **The database is above 70%:** take a larger size at Supabase.
+- **The morning of a show:** one worker makes the pictures of 100 slabs in 2 to 4 minutes. When ten sellers begin at once, start a second worker. Nobody has to wait for the photos of somebody else: the first ten of each seller come first.
+- **`too_many_uploads`:** 200 photos of this seller are not uploaded or not ready yet. If the seller has not sent that many, their phone has asked for links and lost its connection. They delete those photos, or wait: links that nobody has used go after 3 hours.
+- **Import checklists when no show is on.** An import holds the catalog for some seconds, and whoever publishes a card that they typed in may have to try again.
+
+### Try it
+
+```bash
+npm run load               # 5 minutes. Needs Docker and 4 processors
+npm run load -- weekend    # only one of its steps: pilot, weekend or overload
+npm run load:quick         # 40 seconds, on the Postgres of "npm run dev"
+```
+
+It starts the real API and worker as processes, with stand-ins for Supabase Auth, Storage and Stripe, and plays people on 100,000 listings. It makes a database of its own, takes none of your settings, and refuses a server that is not on this computer. Then it says what was slow, which target was missed, and whether anything is lost, there twice or wrong.
+
+| | People | Processes | Targets |
+| --- | --- | --- | --- |
+| pilot | 23 things a second, from one address | 1 API, 1 worker | 95 of 100 answers in 300 ms, 99 of 100 searches in a second, no error, nobody refused |
+| weekend | 100, from 20 addresses | 2 and 2 | The same in 500 ms |
+| overload | 150, from 50 addresses | 1 and 1 | Only 503, only for whoever looks. No sale, offer or message is refused |
+| quick | 20, from one address, on 10,000 listings | 2 and 2. A worker is killed, and an API stops | Everything is right, and 95 of 100 answers come in 3 seconds. It says nothing about speed |
+
+**Run it with nothing else on the computer.** It says so when something else is busy, and then its times mean little. It is not the hosted Supabase: that has never been tried under load. The last report is in [PROGRESS.md](PROGRESS.md).
 
 ## Host
 

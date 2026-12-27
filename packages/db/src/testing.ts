@@ -9,6 +9,12 @@ import { runMigrations } from './migrate.ts';
 import type { JobPayloads, QueueName } from './queue.ts';
 
 export { findWrongListings } from './testing/listings.ts';
+export {
+  addMarketData,
+  type MarketSize,
+  SMALL_MARKET,
+  WEEKEND_MARKET,
+} from './testing/market-data.ts';
 export { addSampleData, type SampleSize } from './testing/sample-data.ts';
 
 export interface TestDatabase {
@@ -41,12 +47,18 @@ export async function checkTestServer(serverUrl: string): Promise<void> {
   await runOnce(serverUrl, 'select 1');
 }
 
-/** An empty database of its own. serverUrl must belong to a user that may create databases. */
-export async function createEmptyTestDatabase(serverUrl: string): Promise<TestDatabase> {
+/**
+ * An empty database of its own, or a copy of another one that nobody is connected to. serverUrl must belong to a user
+ * that may create databases.
+ */
+export async function createEmptyTestDatabase(
+  serverUrl: string,
+  template = 'template1',
+): Promise<TestDatabase> {
   // CREATE DATABASE takes no parameters. The name is hex digits only, so it needs no quoting.
   const name = `test_${randomBytes(8).toString('hex')}`;
   await runOnce(serverUrl, CREATE_SERVICE_ROLE);
-  await runOnce(serverUrl, `create database ${name}`);
+  await runOnce(serverUrl, `create database ${name} template ${template}`);
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
   // app_service gets no password here: on a server of ours it would be one that everybody can read. So the owner
@@ -75,25 +87,38 @@ export async function createTestDatabase(serverUrl: string): Promise<TestDatabas
   return database;
 }
 
-/** Puts a job in a queue and returns its id. */
-export async function sendTestJob<N extends QueueName>(
-  database: TestDatabase,
-  queue: N,
-  payload: JobPayloads[N],
-): Promise<string> {
+async function withBoss<T>(
+  { config }: TestDatabase,
+  work: (boss: PgBoss) => Promise<T>,
+): Promise<T> {
   const boss = new PgBoss({
-    connectionString: database.config.url,
+    connectionString: config.url,
     migrate: false,
     supervise: false,
     schedule: false,
     registerInstance: false,
+    monitorIntervalSeconds: 1,
   });
   await boss.start();
   try {
-    const id = await boss.send(queue, payload);
-    if (id === null) throw new Error('The job was not accepted.');
-    return id;
+    return await work(boss);
   } finally {
     await boss.stop({ graceful: false });
   }
 }
+
+/** Puts a job in a queue and returns its id. */
+export const sendTestJob = <N extends QueueName>(
+  database: TestDatabase,
+  queue: N,
+  payload: JobPayloads[N],
+): Promise<string> =>
+  withBoss(database, async (boss) => {
+    const id = await boss.send(queue, payload);
+    if (id === null) throw new Error('The job was not accepted.');
+    return id;
+  });
+
+/** What each worker does once a minute: gives the jobs whose time is over to somebody else. */
+export const takeBackTestJobs = (database: TestDatabase, queue: QueueName): Promise<void> =>
+  withBoss(database, (boss) => boss.supervise(queue));

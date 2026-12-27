@@ -26,6 +26,8 @@
     "stripe:check": "node --env-file=.env packages/providers/scripts/check-stripe.ts",
     "image:check": "node test/check-image.ts",
     "restore:check": "node test/check-restore.ts",
+    "load": "node test/load/run.ts",
+    "load:quick": "node test/load/run.ts quick",
     "openapi": "node apps/api/scripts/openapi.ts",
     "openapi:check": "node apps/api/scripts/openapi.ts --check"
   },
