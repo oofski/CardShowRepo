@@ -2,6 +2,7 @@
 import { createContext, type ReactNode, use } from 'react';
 
 import { useAnswer } from '../api/use-answer.ts';
+import { needsYou } from '../offline/entries.ts';
 import { useWaiting } from '../offline/waiting.ts';
 import { useMe, useShop } from '../person.tsx';
 import { back as goBack, Link } from '../router.tsx';
@@ -154,14 +155,15 @@ export function PersonIcons() {
   );
 }
 
-/** What this phone has not sent yet. */
+/** What this phone has not sent yet, and what somebody has to know about something that it has sent. */
 function Unsent() {
-  const unsent = useWaiting().filter(({ state }) => state !== 'done');
-  const stuck = unsent.filter(({ state }) => state !== 'waiting').length;
-  if (unsent.length === 0) return null;
+  const all = useWaiting();
+  const needy = all.filter(needsYou).length;
+  const unsent = all.filter(({ state }) => state !== 'done').length;
+  if (needy + unsent === 0) return null;
   return (
-    <Link className={`badge unsent${stuck > 0 ? ' bad' : ''}`} href="/waiting">
-      {stuck > 0 ? `${stuck} ${stuck === 1 ? 'needs' : 'need'} you` : `${unsent.length} waiting`}
+    <Link className={`badge unsent${needy > 0 ? ' bad' : ''}`} href="/waiting">
+      {needy > 0 ? `${needy} ${needy === 1 ? 'needs' : 'need'} you` : `${unsent} waiting`}
     </Link>
   );
 }

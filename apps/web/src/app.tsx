@@ -15,6 +15,8 @@ import { createQueries } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
 import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
 import { tidy, watchPerson } from './leave.ts';
+import { useCopy } from './offline/copy.ts';
+import { useSending } from './offline/sending.ts';
 import { keepReader, loadAgain, Start } from './offline/start.tsx';
 import { Questions } from './parts/ask.tsx';
 import { Button } from './parts/Button.tsx';
@@ -352,6 +354,8 @@ function InBackground() {
   const unread = useNewsCount()?.unread;
   const known = useRef(unread);
   useSettings(); // so that the first screen that needs them has them
+  useCopy(); // so that a seller has their cards in the hall, whatever they have looked at before
+  useSending();
 
   useEffect(() => {
     if (known.current !== undefined && known.current !== unread) {
