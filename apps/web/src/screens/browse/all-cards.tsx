@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useList } from '../../api/use-answer.ts';
 import { choose } from '../../parts/ask.tsx';
@@ -47,17 +47,20 @@ export default function AllCards() {
   // Nobody reads a word about shipping while nobody can buy online, so a link cannot ask for it either.
   const filters: Filters = usePayments() && ships ? { ...others, ships } : others;
   const { q = '' } = filters;
-  const [typed, setTyped] = useState({ q, text: q });
-  // Another search came from outside, with the back button for example.
-  if (typed.q !== q) setTyped({ q, text: q });
-  const words = typed.text.trim();
-  const [isFiltering, setFiltering] = useState(false);
+  // What stands in the search field. It is no state, because the whole list would be drawn again with each letter.
+  const typed = useRef(q);
+  useEffect(() => {
+    typed.current = q;
+  }, [q]);
+  /** What the sheet begins with, as long as it is open. */
+  const [filtering, setFiltering] = useState<Filters>();
 
   /**
    * A filter is no step back: the back button would take them away one by one. With new words in the search field it is a
    * search too, or the page would show the words above cards that have nothing to do with them.
    */
   function filter(next: Filters): void {
+    const words = typed.current.trim();
     const open = words === q.trim() ? replace : go;
     open(addressWith(path, { ...next, q: words }));
     scrollTo(0, 0);
@@ -73,10 +76,14 @@ export default function AllCards() {
     {
       label: hidden === 0 ? 'Filters' : `Filters (${hidden})`,
       icon: 'sliders',
-      onTap: () => setFiltering(true),
+      onTap: () => setFiltering({ ...filters, q: typed.current.trim() || undefined }),
     },
     ...useShowChip(filters, filter),
-    ...narrowed(filters, filter),
+    ...narrowed(filters).map(({ label, rest }) => ({
+      label,
+      isOn: true,
+      onTap: () => filter(rest),
+    })),
     ...switches,
   ];
   return (
@@ -87,7 +94,9 @@ export default function AllCards() {
           label="Search cards"
           placeholder="Player, set or number"
           value={q}
-          onText={(text) => setTyped({ q, text })}
+          onText={(text) => {
+            typed.current = text;
+          }}
           onSearch={(text) => go(addressWith(path, { ...filters, q: text }))}
         />
       }
@@ -96,12 +105,8 @@ export default function AllCards() {
     >
       {/* Each search is a list of its own, so that going back to one shows it as it was. */}
       <Results key={addressWith('', filters)} filters={filters} onFilter={filter} />
-      {isFiltering && (
-        <FilterSheet
-          filters={{ ...filters, q: words || undefined }}
-          onShow={filter}
-          onClose={() => setFiltering(false)}
-        />
+      {filtering && (
+        <FilterSheet filters={filtering} onShow={filter} onClose={() => setFiltering(undefined)} />
       )}
     </Frame>
   );
@@ -128,27 +133,27 @@ function useShowChip(filters: Filters, filter: (next: Filters) => void): Chip[] 
 }
 
 /** A link can also ask for one seller, one table or one card. Nobody would know why the rest is missing. */
-function narrowed(filters: Filters, filter: (next: Filters) => void): Chip[] {
-  const { seller, boothId, cardId, sealedProductId, grader, grade, raw, ...rest } = filters;
+function narrowed(filters: Filters): { label: string; rest: Filters }[] {
+  const { seller, boothId, cardId, sealedProductId, grader, grade, raw, ...others } = filters;
   const card = { cardId, sealedProductId, grader, grade, raw };
   const isOne = Object.values(card).some((value) => value !== undefined);
   const copy = raw ? 'Raw' : gradeText(grader ? { grader, grade: grade ?? null } : null);
   return [
     ...(seller === undefined
       ? []
-      : [{ label: `@${seller}`, onTap: () => filter({ ...rest, ...card, boothId }) }]),
+      : [{ label: `@${seller}`, rest: { ...others, ...card, boothId } }]),
     ...(boothId === undefined
       ? []
-      : [{ label: 'One table', onTap: () => filter({ ...rest, ...card, seller }) }]),
+      : [{ label: 'One table', rest: { ...others, ...card, seller } }]),
     ...(isOne
       ? [
           {
             label: copy === undefined ? 'One card' : `One card, ${copy}`,
-            onTap: () => filter({ ...rest, seller, boothId }),
+            rest: { ...others, seller, boothId },
           },
         ]
       : []),
-  ].map((chip) => ({ ...chip, isOn: true }));
+  ];
 }
 
 interface ResultsProps {
