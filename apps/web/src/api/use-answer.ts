@@ -92,9 +92,12 @@ export interface AskedList<T> extends Asked<T[]> {
   loadMore: () => void;
 }
 
+/** As long as the library remembers a list that is not on the page. */
+const LONG_AWAY_MS = 5 * 60_000;
+
 /**
  * The same for a long list. Going back shows it as it was, without a request, unless something about it has changed.
- * After 5 minutes it starts from the top.
+ * After 5 minutes it starts from the top. One that is on the page then loads again when somebody comes back to the app.
  */
 export function useList<R extends ListRoute>(
   route: R,
@@ -114,7 +117,7 @@ export function useList<R extends ListRoute>(
     // Each of them loads all pages again, so only when that is needed.
     refetchOnMount: ({ state }) => !cameBack() || state.isInvalidated,
     refetchOnReconnect: ({ state }) => state.error !== null,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: ({ state }) => Date.now() - state.dataUpdatedAt > LONG_AWAY_MS,
   });
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = result;
   const isAboutMore = isFetchingNextPage || isFetchNextPageError;

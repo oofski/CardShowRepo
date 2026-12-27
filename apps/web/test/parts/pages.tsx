@@ -48,6 +48,7 @@ export function OfferPage() {
       <Form onSend={send} error={offer.error}>
         <MoneyField
           label="Your offer"
+          isRequired
           cents={cents}
           onCents={setCents}
           problem={problems('/amountCents')}

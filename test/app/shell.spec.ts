@@ -763,9 +763,9 @@ const openTry = (page: Page, name: string, { session }: Person, ...items: { id: 
   page.goto(
     `${bookUrl}?page=${name}&token=${session.accessToken}${items.map(({ id }) => `&item=${id}`).join('')}`,
   );
-/** As when somebody comes back to the app after a minute. */
-async function comeBack(page: Page): Promise<void> {
-  await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + 60_000);
+/** As when somebody comes back to the app after a while. */
+async function comeBack(page: Page, minutes = 1): Promise<void> {
+  await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + minutes * 60_000);
   await page.evaluate(() =>
     document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
   );
@@ -796,6 +796,17 @@ test('going back shows what was changed in the meantime', async ({ page }) => {
   await expect(page.getByText('Price: $380')).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('link', { name: '$380' })).toBeVisible();
+
+  // It stays as it is after a minute in a pocket, and not after ten.
+  const before = asked();
+  await comeBack(page);
+  await page.getByRole('link', { name: '$380' }).click();
+  await expect(page.getByText('Price: $380')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('link', { name: '$380' })).toBeVisible();
+  expect(asked()).toBe(before);
+  await comeBack(page, 10);
+  await expect.poll(asked).toBe(before + 1);
 });
 
 test('what may have arrived twice is never sent again, and the list shows whether it is there', async ({
