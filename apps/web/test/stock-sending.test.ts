@@ -208,6 +208,18 @@ test('nothing goes out while somebody is changing it, and the others do', async 
   expect(api.asked.at(-1)?.input).toMatchObject({ body: { priceCents: 40_000 } });
 });
 
+test('what is let go just when the sender is done goes out at once, and not after five seconds', async () => {
+  const tab = await openTab();
+  const sale = saleOf({ itemId: 'a' });
+  await tab.keep(sale);
+  const sender = tab.createSender('sam', pretendApi({ [SOLD]: () => yes(38_000) }).call);
+  const release = tab.holdBack(sale.id);
+  const first = sender.send();
+  release();
+  await Promise.all([first, sender.send()]);
+  expect(kept(sale.id)).toMatchObject({ state: 'done' });
+});
+
 test('429 after a lost answer: it waits as long as the API says, and stays unclear', async () => {
   const tab = await openTab();
   const sale = saleOf({ itemId: 'a' });

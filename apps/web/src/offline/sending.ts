@@ -199,6 +199,8 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
   /** What broke by itself lets the others go first. */
   const resting = new Map<string, number>();
   const running: Partial<Record<Lane, Promise<void> | undefined>> = {};
+  /** Since the last look at them began. */
+  const asked = new Set<Lane>();
 
   /** Without this question, each try in a hall without Wi-Fi would make something unclear that nobody can correct then. */
   async function isThere(): Promise<boolean> {
@@ -403,24 +405,27 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
     }
   }
 
-  /** Once for all that went out together. */
-  function tellPages(): void {
+  async function work(lane: Lane): Promise<void> {
+    try {
+      // Somebody can ask when the last look is over already. Then it looks once more.
+      while (asked.delete(lane)) await empty(lane);
+    } finally {
+      running[lane] = undefined;
+    }
     if (!hasSold) return;
-    hasSold = false;
+    hasSold = false; // once for all that went out together
     for (const route of ABOUT_SALES) run(() => queries.invalidateQueries({ queryKey: [route] }));
   }
 
   return {
     /** Both lanes, until nothing more can go out. The same promise for everybody who asks meanwhile. */
     send: async (): Promise<void> => {
-      const work = (['small', 'photos'] as const).map((lane) => {
-        const mine = (running[lane] ??= empty(lane).finally(tellPages));
-        const end = () => {
-          if (running[lane] === mine) running[lane] = undefined;
-        };
-        return mine.finally(end);
-      });
-      await Promise.all(work);
+      await Promise.all(
+        (['small', 'photos'] as const).map((lane) => {
+          asked.add(lane);
+          return (running[lane] ??= work(lane));
+        }),
+      );
     },
     /** Something tells us that it is worth a try. What the API has asked us to wait stays. */
     forgetConnection: () => {
