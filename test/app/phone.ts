@@ -159,7 +159,9 @@ export async function buyPhone(
     },
     switchOff,
     switchOn: async (path) => {
-      context = await browser.launchPersistentContext(disk);
+      // The whole browser, because the small one that the other tests use shows no notifications.
+      const channel = browser.name() === 'chromium' ? { channel: 'chromium' } : {};
+      context = await browser.launchPersistentContext(disk, channel);
       await prepare(context);
       page = context.pages()[0] ?? (await context.newPage());
       await page.goto(path);

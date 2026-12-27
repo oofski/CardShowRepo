@@ -122,6 +122,47 @@ export async function readCode(email: string): Promise<string> {
   return code;
 }
 
+const databaseServer =
+  process.env['TEST_DATABASE_URL'] ?? 'postgres://postgres:postgres@127.0.0.1:54329/postgres';
+
+/**
+ * A number that can get a code by text message, which is always 123456. This machine has nine of them for everybody
+ * (compose.yaml), and each belongs to one account at a time. So take one that is free, and give it back.
+ */
+async function borrowNumber(use: (number: string) => Promise<void>): Promise<void> {
+  const url = new URL(databaseServer);
+  url.pathname = '/app'; // where the sign-in server has its tables
+  const pool = createPool(
+    { url: url.href, tls: false, poolMax: 1 },
+    { applicationName: 'browser test', onConnectionError: () => {} },
+  );
+  const connection = await pool.connect(); // the lock belongs to it
+  let number = '';
+  await expect(async () => {
+    for (let last = 0; last <= 8 && number === ''; last += 1) {
+      const one = `1202555010${last}`;
+      const { rows } = await connection.query<{ isOurs: boolean }>(
+        `select pg_try_advisory_lock($1::bigint) and not exists (
+           select from auth.users where $1::text in (phone, phone_change)) as "isOurs"`,
+        [one],
+      );
+      if (rows[0]?.isOurs) number = one;
+    }
+    expect(number, 'All numbers are taken').not.toBe('');
+  }).toPass();
+  try {
+    await use(`+${number}`);
+  } finally {
+    await connection.query(
+      `update auth.users set phone = null, phone_confirmed_at = null, phone_change = ''
+         where $1 in (phone, phone_change)`,
+      [number],
+    );
+    connection.release(true);
+    await pool.end();
+  }
+}
+
 type StripeOrder = {
   [K in keyof FakePayments]: FakePayments[K] extends (...args: never[]) => unknown ? K : never;
 }[keyof FakePayments];
@@ -351,7 +392,7 @@ function createPeople(
           brand: 'Panini',
           year: '2024-25',
           setName: 'Prizm',
-          cardNumber: '12',
+          cardNumber: String(randomInt(1, 1e6)), // the catalog knows one player for each
           parallel,
           player,
         },
@@ -446,6 +487,8 @@ interface Fixtures {
   errors: string[];
   /** Makes a context like that of a phone: watched, and with the stand-in of Stripe. */
   openPhone: (session?: Session) => Promise<BrowserContext>;
+  /** Can get a code by text message: 123456. Take it only where that is what the test is about. */
+  phoneNumber: string;
   /** One that can be switched off. Of a visitor, unless somebody has a session for it. */
   realPhone: (session?: Session) => Promise<RealPhone>;
 }
@@ -509,6 +552,8 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
     });
     await Promise.all(phones.map((phone) => phone.throwAway()));
   },
+  // oxlint-disable-next-line eslint/no-empty-pattern -- as above
+  phoneNumber: async ({}, use) => borrowNumber(use),
   people: async ({ world, openPhone }, use) => {
     const people = createPeople(world, openPhone);
     await use(people);

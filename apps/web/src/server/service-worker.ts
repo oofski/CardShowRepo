@@ -166,8 +166,8 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
       await scope.clients.openWindow(path);
       return;
     }
-    await page.focus();
     page.postMessage({ open: path });
+    await page.focus();
   }
   scope.addEventListener('notificationclick', (event) => {
     event.notification.close();
