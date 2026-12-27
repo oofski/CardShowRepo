@@ -82,6 +82,7 @@ test('only the files of the app and its empty page are kept, and nothing that th
 }) => {
   await host.deploy({ files: { 'later.wasm': 'large' } });
   await install(page);
+  await page.reload(); // now all requests pass by it
   await expect(page.getByText('results')).toBeVisible();
   const { names, paths } = await stateOf(page);
   expect(names).toHaveLength(1);
@@ -174,6 +175,8 @@ test('a new version takes over by itself when the phone is put away, unless some
   await look(page);
   await expect(page.getByText('There is a new version.')).toBeVisible();
   await putAway(page);
+  await look(page); // so that it had the time to take over
+  await nextIsHere(page);
   await expect(page.getByLabel('Email')).toHaveValue('jordan@example.com');
 
   await page.getByLabel('Email').fill('');
