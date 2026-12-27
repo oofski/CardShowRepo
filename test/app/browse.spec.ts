@@ -1,13 +1,21 @@
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 
 import type { Answer } from '../../apps/web/src/api/call.ts';
-import { check, expect, measure, type People, type Person, takePicture, test } from './person.ts';
+import {
+  check,
+  expect,
+  letters,
+  measure,
+  type People,
+  type Person,
+  takePicture,
+  test,
+} from './person.ts';
 
 // What everybody sees: the cards, one card, the shows with their tables, and the shops.
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
-const letters = () => crypto.randomUUID().replaceAll(/[\d-]/g, '');
 
 /**
  * A show with a second day that is on. All tests of a run share the list of shows, and the app loads its first page only.
@@ -35,6 +43,29 @@ function requestsOf(page: Page): string[] {
     if (pathname.startsWith('/v1/')) asked.push(`${request.method()} ${pathname}${search}`);
   });
   return asked;
+}
+
+/**
+ * Gives a way to let 40 seconds pass. It ends when the bell has asked for news, which it does by itself twice a minute:
+ * what the phone asks for in the next 25 seconds is because of what somebody does.
+ */
+function canWait(page: Page): () => Promise<void> {
+  const onTheirWay = new Set<Request>();
+  page.on('request', (request) => {
+    if (request.isNavigationRequest()) onTheirWay.clear(); // those of the page before
+    if (new URL(request.url()).pathname.startsWith('/v1/')) onTheirWay.add(request);
+  });
+  page.on('requestfinished', (request) => onTheirWay.delete(request));
+  page.on('requestfailed', (request) => onTheirWay.delete(request));
+  // The app gives a request up that takes 20 seconds, and sends it again.
+  const isQuiet = () => expect.poll(() => onTheirWay.size).toBe(0);
+  return async () => {
+    await isQuiet();
+    const bell = page.waitForResponse('**/v1/notifications/count');
+    await page.clock.fastForward(40_000);
+    await bell;
+    await isQuiet();
+  };
 }
 
 const search = async (page: Page, words: string) => {
@@ -91,9 +122,10 @@ test(
     await page.goto('/cards');
     const asked = requestsOf(page);
     const searches = () => asked.filter((one) => one.startsWith('GET /v1/listings?'));
+    const total = (text: string) => page.getByText(text, { exact: true }); // 130 cards are others
     await search(page, word);
     await expect(page).toHaveURL(`/cards?q=${word}`);
-    await expect(page.getByText('30 cards')).toBeVisible();
+    await expect(total('30 cards')).toBeVisible();
     await check(page);
 
     // The next page comes by itself, and a card far down opens.
@@ -107,7 +139,7 @@ test(
     await expect(page.getByRole('button', { name: 'Make offer' })).toBeVisible();
     asked.length = 0;
     await page.goBack();
-    await expect(page.getByText('30 cards')).toBeVisible();
+    await expect(total('30 cards')).toBeVisible();
     await expect(cards).toHaveCount(30);
     // Some phones round it.
     expect(Math.abs((await page.evaluate(() => scrollY)) - before)).toBeLessThanOrEqual(1);
@@ -117,15 +149,16 @@ test(
     // A filter stands in the address and is no step back.
     await page.getByRole('button', { name: 'Graded' }).click();
     await expect(page).toHaveURL(`/cards?q=${word}&graded=true`);
-    await expect(page.getByText('25 cards')).toBeVisible();
+    await expect(total('25 cards')).toBeVisible();
     expect(await page.evaluate(() => scrollY)).toBe(0);
 
     // The number on the button is known before somebody takes it, and nobody asks for it twice.
     await page.getByRole('button', { name: 'Filters' }).click();
+    await page.getByLabel('Price to').fill('200');
+    await expect(page.getByRole('button', { name: 'Show 15 cards' })).toBeVisible();
+    await check(page); // it can take longer than the app keeps a number for the page
     asked.length = 0;
     await page.getByLabel('Price to').fill('100');
-    await expect(page.getByRole('button', { name: 'Show 5 cards' })).toBeVisible();
-    await check(page);
     await page.getByRole('button', { name: 'Show 5 cards' }).click();
     await expect(page).toHaveURL(`/cards?q=${word}&graded=true&maxPriceCents=10000`);
     await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
@@ -182,7 +215,7 @@ test('the sheet with filters says what it cannot read, and one button empties it
   await page.getByLabel('Price from').fill('100');
   await page.getByRole('button', { name: 'Show 2 cards' }).click();
   await expect(page).toHaveURL(`/cards?minPriceCents=10000&seller=${seller.handle}`);
-  await expect(page.getByText('2 cards')).toBeVisible();
+  await expect(page.getByText('2 cards', { exact: true })).toBeVisible();
 });
 
 test('a filter also takes what stands in the search field', async ({ people, page }) => {
@@ -301,6 +334,7 @@ test('a list, a card and the way back need one request each', async ({ people })
   const page = await buyer.open('/sell');
   await expect(page.getByRole('link', { name: 'News' })).toBeVisible();
   await page.clock.install();
+  const waitAWhile = canWait(page);
   // The first card also asks for the own offers, once for all cards.
   await page.goto(`/sellers/${seller.handle}`);
   await tile(page, other.player).getByRole('link').click();
@@ -309,8 +343,8 @@ test('a list, a card and the way back need one request each', async ({ people })
   await expect(tile(page, player)).toBeVisible();
 
   // Whoever looks at a list for a while and then opens a card.
+  await waitAWhile();
   const asked = requestsOf(page);
-  await page.clock.fastForward(20_000);
   await tile(page, player).getByRole('link').click();
   await expect(page.getByText('Number of the slab')).toBeVisible();
   expect(asked).toEqual([`GET /v1/listings/${id}`]);
@@ -330,7 +364,7 @@ test('a list, a card and the way back need one request each', async ({ people })
   // The same for a search of before.
   await page.goto(`/cards?q=${player}`);
   await expect(tile(page, player)).toBeVisible();
-  await page.clock.fastForward(20_000);
+  await waitAWhile();
   await search(page, other.player);
   await expect(tile(page, other.player)).toBeVisible();
   asked.length = 0;
@@ -350,7 +384,9 @@ test(
   'opens a table at the show and sees its cards',
   { tag: '@iphone' },
   async ({ people, page, world, openPhone }) => {
-    const showId = await addShow(people, 'Dallas Card Show');
+    // Two browsers can run this test at the same time.
+    const show = `Dallas Card Show ${letters(7)}`;
+    const showId = await addShow(people, show);
     const [first, second] = [
       await people.addSeller({ showId, table: '214-216', displayName: 'Northside Cards' }),
       await people.addSeller({ showId, table: 'Lobby', displayName: 'Lone Star Breaks' }),
@@ -369,12 +405,12 @@ test(
     await page.goto('/shows');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
     await page.goto(`/shows/${showId}`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dallas Card Show');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(show);
     await page.getByRole('button', { name: 'Back' }).click();
 
     // The tab remembers where somebody is.
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
-    await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Dallas Card Show');
+    await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(show);
     await expect(page.getByText('Convention Center')).toBeVisible();
     await takePicture(page, 'booths');
     await check(page);
@@ -426,12 +462,12 @@ test(
     await other.goto('/cards');
     await other.getByRole('button', { name: 'At the show' }).click();
     await expect(other.getByRole('dialog', { name: 'Which show are you at?' })).toBeVisible();
-    await other.getByRole('button', { name: 'Dallas Card Show' }).click();
+    await other.getByRole('button', { name: show }).click();
     await expect(other).toHaveURL(`/cards?showId=${showId}`);
 
     // Somebody who has left, or a show that is over: the code on the table still says something.
     await page.goto(`/booths/${booth}`);
-    await expect(page.getByRole('link', { name: 'Dallas Card Show' })).toBeVisible();
+    await expect(page.getByRole('link', { name: show })).toBeVisible();
     await world.query(`update app.shows set ends_at = now() - interval '1 minute' where id = $1`, [
       showId,
     ]);
@@ -524,8 +560,13 @@ test('the page of a show opens while the list of all shows hangs', async ({ peop
   isStuck = true;
   await page.reload();
   await expect(page.locator('.shapes')).toBeVisible();
-  await page.clock.fastForward(9_000);
-  await expect(page.getByText('This takes long. The Wi-Fi may be full.')).toBeVisible();
+  // The app begins to count a moment after the shapes are there.
+  await expect(async () => {
+    await page.clock.fastForward(9_000);
+    await expect(page.getByText('This takes long. The Wi-Fi may be full.')).toBeVisible({
+      timeout: 1_000,
+    });
+  }).toPass();
   asked.length = 0;
   isStuck = false;
   await page.getByRole('button', { name: 'Try again' }).click();
@@ -581,8 +622,10 @@ test('shows photos, price, grade, number, past sales and place', async ({ people
     const answer = await route.fetch();
     const comps = (await answer.json()) as Answer<'GET /v1/cards/{cardId}/comps'>;
     const sale = { source: 'own' as const, slab: { grader: 'PSA' as const, grade: '10' } };
+    // At the turn of the year the phone can have another one than this computer.
+    const year = await page.evaluate(() => new Date().getFullYear());
     const sales = [
-      { ...sale, totalCents: 41_000, soldOn: `${new Date().getFullYear()}-01-02` },
+      { ...sale, totalCents: 41_000, soldOn: `${year}-01-02` },
       { ...sale, totalCents: 38_950, soldOn: '2024-12-31' },
     ];
     await route.fulfill({ response: answer, json: { ...comps, sales } });
@@ -615,7 +658,7 @@ test('the copies of a card are there by grade', async ({ people, page }) => {
     brand: 'Upper Deck',
     year: '2001',
     setName: 'Golf',
-    cardNumber: letters().slice(0, 8),
+    cardNumber: letters(8),
     player: `Tiger ${letters()}`,
   };
   const add = async (body: object) => {
@@ -780,7 +823,7 @@ test('an address with nonsense opens, and says what is wrong', async ({ people, 
 
   // What somebody has typed into a name is only text.
   const seller = await people.addSeller();
-  const player = `<img src=x onerror=alert(1)> "${letters().slice(0, 6)}" & Featherstonehaugh-Cholmondeley`;
+  const player = `<img src=x onerror=alert(1)> "${letters(6)}" & Featherstonehaugh-Cholmondeley`;
   const { id } = await people.addItem(seller, {
     player,
     parallel: 'Black Finite Shimmer '.repeat(3),
@@ -882,8 +925,8 @@ test('without payments nobody reads about shipping, bids or online sales', async
   const [booth] = listing.booths;
   const open = async (one: Page, path: string) => {
     await one.goto(path);
+    await expect(one.getByRole('main')).not.toBeEmpty(); // before that there are no shapes either
     await expect(one.locator('.shapes')).toHaveCount(0);
-    await expect(one.getByRole('main')).not.toBeEmpty();
     const all = await one
       .locator('[aria-label]')
       .evaluateAll((found) =>
@@ -905,8 +948,7 @@ test('without payments nobody reads about shipping, bids or online sales', async
     `/sellers/${seller.handle}`,
     '/sold',
   ]) {
-    await open(page, path);
-    await open(phone, path);
+    await Promise.all([page, phone].map((one) => open(one, path)));
   }
   for (const tab of ['cards', 'wants', 'sellers', 'shows']) {
     await open(phone, `/watching?tab=${tab}`);
