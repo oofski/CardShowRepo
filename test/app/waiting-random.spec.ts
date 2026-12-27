@@ -218,13 +218,18 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
   async function changePrice(): Promise<void> {
     const button = page().getByRole('button', { name: 'Change', exact: true }).last();
     const sheet = page().getByRole('dialog', { name: 'Change the sale' });
-    // It can have gone out by now, or be about to. Once the sheet is open it stays.
+    // It can have gone out by now, or be about to.
     await button.click({ timeout: 1_000 }).catch(() => {});
     if (await sheet.isVisible()) {
       const cents = 100_000 + below(1_000) * 100;
-      await sheet.getByLabel('Sold for').fill(String(cents / 100));
-      await sheet.getByRole('button', { name: 'Save' }).click();
-      await expect(sheet).toBeHidden();
+      // This tab keeps it back now. In this browser the others are in front too, and one of them can still send it: then
+      // the sheet goes, and its field with it.
+      await expect(async () => {
+        if (await sheet.isHidden()) return;
+        await sheet.getByLabel('Sold for').fill(String(cents / 100), { timeout: 2_000 });
+        await sheet.getByRole('button', { name: 'Save' }).click({ timeout: 2_000 });
+        await expect(sheet).toBeHidden({ timeout: 2_000 });
+      }).toPass();
       count('another price');
     } else await page().reload();
     // Whatever the phone says now is what the API has to have in the end.
@@ -265,8 +270,10 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
   for (let rounds = 0; ; rounds += 1) {
     const waiting = await left();
     if (waiting.length === 0) break;
-    // Whatever the dice say, it has to end, also on a machine that has much else to do.
-    isFair = rounds > 120 * TIMES || Date.now() - began > 45_000 * TIMES;
+    // Whatever the dice say, it has to end, also on a machine that has much else to do. From then on all of it goes out at
+    // once, so the battery is empty for the last time before that.
+    const isLate = rounds > 120 * TIMES || Date.now() - began > 45_000 * TIMES;
+    isFair = isLate && timesOff === SWITCHED_OFF;
     if (rounds > 600 * TIMES) {
       const what = waiting.map(({ kind, state, tries }) => `${kind} ${state} ${tries}`);
       throw new Error(`Still there: ${what.join(', ')}`);
@@ -277,7 +284,8 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
     if (mine.some(({ state }) => state === 'stuck'))
       await again.click({ timeout: 2_000 }).catch(() => {});
     await wait();
-    if (untilOff <= 0 && timesOff < SWITCHED_OFF) {
+    const offLeft = SWITCHED_OFF - timesOff;
+    if (offLeft > 0 && (untilOff <= 0 || waiting.length <= offLeft)) {
       await phone.switchOff();
       await switchOn();
       timesOff += 1;
