@@ -79,8 +79,6 @@ const document = z.object({
   ),
   components: z.object({ schemas: z.record(z.string(), schema) }),
 });
-const { info, paths, components } = document.parse(JSON.parse(await readFile(source, 'utf8')));
-
 const quote = (text: string) => `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
 const name = (key: string) => (/^[A-Za-z_$][\w$]*$/.test(key) ? key : quote(key));
 
@@ -134,45 +132,49 @@ function objectOf(
   return `{\n${fields.join('\n')}\n}`;
 }
 
-const routes = Object.entries(paths).flatMap(([path, methods]) =>
-  Object.entries(methods).map(([method, route]) => {
-    const inputs = (['path', 'query'] as const).flatMap((where) => {
-      const found = route.parameters.filter((one) => one.in === where);
-      if (found.length === 0) return [];
-      const properties = Object.fromEntries(found.map((one) => [one.name, one.schema]));
-      const required = found.filter((one) => one.required).map((one) => one.name);
-      return [
-        `${where}${required.length > 0 ? '' : '?'}: ${objectOf(properties, required, ' | undefined')};`,
-      ];
-    });
-    const body = Object.entries(route.requestBody?.content ?? {}).map(([type, one]) =>
-      type === 'application/json' ? typeOf(one.schema, ' | undefined') : 'string',
-    );
-    if (body.length > 0)
-      inputs.push(`body${route.requestBody?.required ? '' : '?'}: ${body.join(' | ')};`);
-    const answers = Object.entries(route.responses)
-      .filter(([status]) => status.startsWith('2'))
-      .map(([, { content: one }]) =>
-        one?.['application/json'] ? typeOf(one['application/json'].schema, '') : 'null',
+/** Writes the types. Stops at a part of the document that it does not know. */
+export function describeRoutes(openapi: unknown): string {
+  const { info, paths, components } = document.parse(openapi);
+  const routes = Object.entries(paths).flatMap(([path, methods]) =>
+    Object.entries(methods).map(([method, route]) => {
+      const inputs = (['path', 'query'] as const).flatMap((where) => {
+        const found = route.parameters.filter((one) => one.in === where);
+        if (found.length === 0) return [];
+        const properties = Object.fromEntries(found.map((one) => [one.name, one.schema]));
+        const required = found.filter((one) => one.required).map((one) => one.name);
+        return [
+          `${where}${required.length > 0 ? '' : '?'}: ${objectOf(properties, required, ' | undefined')};`,
+        ];
+      });
+      const body = Object.entries(route.requestBody?.content ?? {}).map(([type, one]) =>
+        type === 'application/json' ? typeOf(one.schema, ' | undefined') : 'string',
       );
-    return `/** ${route.summary} */\n${quote(`${method.toUpperCase()} ${path}`)}: {\ninput: {${inputs.join('\n')}};\nanswer: ${[...new Set(answers)].join(' | ')};\n};`;
-  }),
-);
-const schemas = Object.entries(components.schemas).map(
-  ([key, one]) => `export type ${key} = ${typeOf(one, '')};`,
-);
+      if (body.length > 0)
+        inputs.push(`body${route.requestBody?.required ? '' : '?'}: ${body.join(' | ')};`);
+      const answers = Object.entries(route.responses)
+        .filter(([status]) => status.startsWith('2'))
+        .map(([, { content: one }]) =>
+          one?.['application/json'] ? typeOf(one['application/json'].schema, '') : 'null',
+        );
+      return `/** ${route.summary} */\n${quote(`${method.toUpperCase()} ${path}`)}: {\ninput: {${inputs.join('\n')}};\nanswer: ${[...new Set(answers)].join(' | ')};\n};`;
+    }),
+  );
+  const schemas = Object.entries(components.schemas).map(
+    ([key, one]) => `export type ${key} = ${typeOf(one, '')};`,
+  );
 
-const text = `// Made from apps/api/openapi.json by \`npm run client\`. Do not edit.\n
+  return `// Made from apps/api/openapi.json by \`npm run client\`. Do not edit.\n
 export const API_VERSION = ${quote(info.version)};\n
 /** Every route, by its method and path. */
 export interface Routes {\n${routes.join('\n')}\n}\n
 ${schemas.join('\n\n')}\n`;
+}
 
-if (process.argv.includes('--check')) {
-  if ((await readFile(target, 'utf8')) !== text) {
+if (import.meta.main) {
+  const text = describeRoutes(JSON.parse(await readFile(source, 'utf8')));
+  if (!process.argv.includes('--check')) await writeFile(target, text);
+  else if ((await readFile(target, 'utf8')) !== text) {
     process.stderr.write('apps/web/src/api/schema.ts is out of date. Run: npm run client\n');
     process.exitCode = 1;
   }
-} else {
-  await writeFile(target, text);
 }

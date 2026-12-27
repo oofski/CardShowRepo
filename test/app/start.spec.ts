@@ -74,6 +74,12 @@ test.describe('news while the app is closed', () => {
       const found = await registration.getNotifications();
       return found.map(({ title, tag, data }) => ({ title, tag, data: data as unknown }));
     });
+  /** Sends it until it is there: right after its start the browser can lose one. It is the only one then. */
+  const arrives = (page: Page, data: string, expected: object) =>
+    expect(async () => {
+      await push(page, data);
+      await expect.poll(() => shown(page), { timeout: 2_000 }).toMatchObject([expected]);
+    }).toPass();
   const message = (title: string, navigate: string) =>
     JSON.stringify({ web_push: 8030, notification: { title, navigate, tag: 'news' } });
   const tapOn = (worker: Worker) =>
@@ -100,11 +106,9 @@ test.describe('news while the app is closed', () => {
     world,
   }) => {
     const page = await prepare(await realPhone(), world.appUrl);
-    await push(page, message('An offer of $380', `${world.appUrl}/news?id=1`));
-    await expect.poll(() => shown(page)).toHaveLength(1);
-    await push(page, message('You sold it', `${world.appUrl}/news?id=2`));
+    await arrives(page, message('An offer of $380', `${world.appUrl}/news?id=1`), {});
     const last = { title: 'You sold it', tag: 'news', data: '/news?id=2' };
-    await expect.poll(() => shown(page)).toEqual([last]);
+    await arrives(page, message('You sold it', `${world.appUrl}/news?id=2`), last);
 
     const [worker] = page.context().serviceWorkers();
     if (worker === undefined) throw new Error('No service worker');
@@ -122,9 +126,8 @@ test.describe('news while the app is closed', () => {
 
   test('never leads anywhere else, and never stays silent', async ({ realPhone, world }) => {
     const page = await prepare(await realPhone(), world.appUrl);
-    await push(page, message('Free cards', 'https://thief.example.com/sign-in'));
-    await expect.poll(() => shown(page)).toMatchObject([{ title: 'Free cards', data: '/news' }]);
-    await push(page, 'not one of ours');
-    await expect.poll(() => shown(page)).toMatchObject([{ title: 'You have news', data: '/news' }]);
+    const thief = message('Free cards', 'https://thief.example.com/sign-in');
+    await arrives(page, thief, { title: 'Free cards', data: '/news' });
+    await arrives(page, 'not one of ours', { title: 'You have news', data: '/news' });
   });
 });

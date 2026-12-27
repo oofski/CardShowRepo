@@ -25,17 +25,26 @@ const BUILD = join(ROOT, 'apps/web/.next');
 /** The files that the image has, in the same places. */
 export const BUILT_APP = join(BUILD, 'standalone/apps/web');
 
-const SOURCES = ['apps/web/app', 'apps/web/src', 'packages/domain/src', 'packages/slab/src'];
+/** What `next build` reads. */
+const SOURCES = [
+  'apps/web/app',
+  'apps/web/src',
+  'apps/web/instrumentation.ts',
+  'apps/web/next.config.ts',
+  'apps/web/proxy.ts',
+  'packages/domain/src',
+  'packages/slab/src',
+];
 
 /** Next leaves two folders out of what a host gets. The Dockerfile copies them, and a link is enough here. */
 export async function checkBuild(): Promise<void> {
   const id = join(BUILD, 'BUILD_ID');
   if (!existsSync(id)) throw new Error('The app is not built. Run: npm run app:build');
   const { mtimeMs: builtAt } = await stat(id);
-  for (const folder of SOURCES) {
-    const found = await readdir(join(ROOT, folder), { recursive: true, withFileTypes: true });
-    for (const one of found.filter((entry) => entry.isFile())) {
-      const file = join(one.parentPath, one.name);
+  for (const source of SOURCES) {
+    const path = join(ROOT, source);
+    const inside = path.endsWith('.ts') ? [] : await readdir(path, { recursive: true });
+    for (const file of [path, ...inside.map((name) => join(path, name))]) {
       if ((await stat(file)).mtimeMs > builtAt) {
         throw new Error(`${file} is newer than the built app. Run: npm run app:build`);
       }

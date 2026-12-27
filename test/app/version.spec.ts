@@ -336,6 +336,7 @@ test('the API refuses this version: the new one comes at once, and only once', a
   await expect.poll(() => nameOf(page)).toBe('Two');
 
   // It refuses this one too, and there is none after it.
+  await page.waitForLoadState();
   let loads = 0;
   page.on('load', () => (loads += 1));
   const again = page.waitForResponse((answer) => answer.status() === 426);
