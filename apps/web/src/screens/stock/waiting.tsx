@@ -47,7 +47,7 @@ export default function Waiting() {
   );
 }
 
-const PHOTOS = { waiting: 'not sent yet', done: 'sent' };
+const PHOTOS = { waiting: 'Not sent yet', done: 'Sent' };
 
 /** Photos stand together in one line, unless one of them needs somebody: there can be 200. */
 function Section({
