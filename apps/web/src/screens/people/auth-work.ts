@@ -7,14 +7,14 @@ import { useServices } from '../../services.tsx';
 export function useAuthWork() {
   const { auth } = useServices();
   const [error, setError] = useState<AuthError>();
-  /** What is on its way now, by the name that the page gave it. */
-  const [doing, setDoing] = useState<string>();
+  const [isBusy, setBusy] = useState(false);
   const isRunning = useRef(false);
 
-  async function run(name: string, work: () => Promise<unknown>): Promise<boolean> {
+  /** Whether it worked. When it did not, `error` says why. */
+  async function run(work: () => Promise<unknown>): Promise<boolean> {
     if (isRunning.current) return false;
     isRunning.current = true;
-    setDoing(name);
+    setBusy(true);
     setError(undefined);
     try {
       await work();
@@ -29,10 +29,10 @@ export function useAuthWork() {
       return false;
     } finally {
       isRunning.current = false;
-      setDoing(undefined);
+      setBusy(false);
     }
   }
   /** The page has changed, and the error is not about what stands there now. */
   const forget = () => setError(undefined);
-  return { run, doing, error, forget };
+  return { run, isBusy, error, forget };
 }

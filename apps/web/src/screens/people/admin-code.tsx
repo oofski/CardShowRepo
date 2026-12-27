@@ -1,9 +1,8 @@
 'use client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 import { countFactors, finishFactor, type NewFactor, startFactor } from '../../auth/factors.ts';
-import { AuthError } from '../../auth/session.ts';
 import { authText } from '../../auth/texts.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Frame } from '../../parts/Frame.tsx';
@@ -11,6 +10,7 @@ import { Loading } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { useMe } from '../../person.tsx';
+import { run } from '../../run.ts';
 import { useServices } from '../../services.tsx';
 import { useAuthWork } from './auth-work.ts';
 import { CodeField } from './CodeField.tsx';
@@ -32,33 +32,37 @@ function Phones() {
   const { auth, app } = useServices();
   const queries = useQueryClient();
   const isDone = useMe()?.hasSecondFactor === true;
-  const phones = useQuery({ queryKey: ['factors'], queryFn: () => countFactors(auth) });
+  const counting = useAuthWork();
+  const [phones, setPhones] = useState<number>();
+  const count = () => counting.run(async () => setPhones(await countFactors(auth)));
+  const countFirst = useEffectEvent(count);
+  useEffect(() => run(countFirst), []);
   const work = useAuthWork();
   const [factor, setFactor] = useState<NewFactor>();
-  const start = () =>
-    work.run('start', async () => setFactor(await startFactor(auth, app.appName)));
-  const reload = () => queries.invalidateQueries({ queryKey: ['GET /v1/me'] });
+  const start = () => work.run(async () => setFactor(await startFactor(auth, app.appName)));
 
   if (factor !== undefined) {
-    const finish = async (code: string) => {
-      if (!(await work.run('finish', () => finishFactor(auth, factor.id, code)))) return;
-      setFactor(undefined);
-      toast('This phone gives you codes now.');
-      await Promise.all([phones.refetch(), reload()]);
-    };
+    const finish = (code: string) =>
+      work.run(async () => {
+        await finishFactor(auth, factor.id, code);
+        toast('This phone gives you codes now.');
+        await queries.invalidateQueries({ queryKey: ['GET /v1/me'] });
+        setPhones((phones ?? 0) + 1);
+        setFactor(undefined);
+      });
     return (
       <>
         <NewPhone factor={factor} />
-        <CodeField error={work.error} isBusy={work.doing !== undefined} onCode={finish} />
+        <CodeField error={work.error} isBusy={work.isBusy} onCode={finish} />
       </>
     );
   }
-  if (phones.data === undefined) {
-    if (phones.error === null) return <Loading onAgain={phones.refetch} />;
-    const text = authText(phones.error instanceof AuthError ? phones.error : { code: '' });
-    return <Note kind="bad" text={text} action={{ label: 'Try again', onTap: phones.refetch }} />;
+  if (phones === undefined) {
+    if (counting.error === undefined) return <Loading />;
+    const action = { label: 'Try again', onTap: count };
+    return <Note kind="bad" text={authText(counting.error)} action={action} />;
   }
-  if (phones.data > 0 && !isDone) {
+  if (phones > 0 && !isDone) {
     return (
       <>
         <p>Type the code from your authenticator app.</p>
@@ -66,7 +70,7 @@ function Phones() {
       </>
     );
   }
-  const isFirst = phones.data === 0;
+  const isFirst = phones === 0;
   return (
     <>
       {isFirst ? (
@@ -79,12 +83,7 @@ function Phones() {
       )}
       {!isFirst && <p>Keep it on a second phone too, in case you lose this one.</p>}
       {work.error && <Note kind="bad" text={authText(work.error)} />}
-      <Button
-        kind={isFirst ? 'main' : 'second'}
-        needsConnection
-        isBusy={work.doing !== undefined}
-        onTap={start}
-      >
+      <Button kind={isFirst ? 'main' : 'second'} needsConnection isBusy={work.isBusy} onTap={start}>
         {isFirst ? 'Set it up' : 'Add a second phone'}
       </Button>
     </>

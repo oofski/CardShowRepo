@@ -13,6 +13,7 @@ import { type Me, useMe } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
 import { phoneText } from './contact.ts';
 import { Unconfirmed } from './Unconfirmed.tsx';
+import './people.css';
 
 export default function Profile() {
   const me = useMe();
@@ -23,7 +24,7 @@ export default function Profile() {
       <div className="narrow stack">
         <Unconfirmed me={me} />
         <NameForm me={me} />
-        <dl className="panel facts">
+        <dl className="panel facts contacts">
           <div>
             <dt>Short name</dt>
             <dd>@{me.handle}</dd>

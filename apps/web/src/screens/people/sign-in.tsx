@@ -20,6 +20,7 @@ export default function SignIn() {
   const next = safePath(query.get('next'));
   const [step, setStep] = useState<CodeStep>(() => readSignIn() ?? {});
   const [kind, setKind] = useState<ContactKind>(step.to ? kindOf(step.to) : 'email');
+  const [hasSwitched, setSwitched] = useState(false);
 
   const keep = ({ to, sentAt }: CodeStep) => {
     const { wish } = readSignIn() ?? {};
@@ -27,6 +28,10 @@ export default function SignIn() {
     setStep({ ...(to && { to }), ...(sentAt && { sentAt }) });
   };
   const isFirst = step.sentAt === undefined;
+  const switchKind = () => {
+    setKind(kind === 'email' ? 'phone' : 'email');
+    setSwitched(true);
+  };
   return (
     <Frame title="Sign in or sign up" back="/cards">
       <div className="narrow stack">
@@ -34,12 +39,16 @@ export default function SignIn() {
         <ByCode
           key={kind}
           kind={kind}
+          isNext={hasSwitched}
           step={step}
           onStep={keep}
-          send={(to, proof) => auth.sendCode(to, proof)}
+          send={async (to, proof) => {
+            await auth.sendCode(to, proof);
+            return 'sent';
+          }}
           confirm={(to, code) => auth.confirmCode(to, code)} // the app goes on by itself
         >
-          <Button onTap={() => setKind(kind === 'email' ? 'phone' : 'email')}>
+          <Button onTap={switchKind}>
             {kind === 'email' ? 'Use my phone number' : 'Use my email'}
           </Button>
           <Legal />

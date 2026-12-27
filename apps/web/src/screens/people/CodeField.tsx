@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import type { AuthError } from '../../auth/session.ts';
 import { authText } from '../../auth/texts.ts';
@@ -7,6 +7,7 @@ import { Button } from '../../parts/Button.tsx';
 import { Field } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Note } from '../../parts/Note.tsx';
+import { useFirstFocus } from './first-focus.ts';
 
 /** Codes have 6 digits in a text message and in an app, and 8 in a mail. */
 const LEAST_DIGITS = 6;
@@ -21,8 +22,7 @@ interface CodeFieldProps {
 /** Where somebody types a code, from a message or from their app for codes. */
 export function CodeField({ error, isAdding = false, isBusy, onCode }: CodeFieldProps) {
   const [code, setCode] = useState('');
-  const place = useRef<HTMLDivElement>(null);
-  useEffect(() => place.current?.querySelector('input')?.focus(), []); // the button before is gone
+  const place = useFirstFocus(true);
   const isWrong = error?.code === 'otp_expired' || error?.code.startsWith('mfa_verification_');
   return (
     <div ref={place}>

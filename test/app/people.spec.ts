@@ -1,9 +1,13 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 
 import { loadConfig } from '@app/config';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
+import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 
 import { SCREENS } from '../../apps/web/src/screens.ts';
+import { phoneText } from '../../apps/web/src/screens/people/contact.ts';
 import { test as withHost } from './front.ts';
 import {
   check,
@@ -21,18 +25,35 @@ import {
 
 // Signing in, and everything about the person. people-news.spec.ts has the news.
 
-/** Notes who signs up on this phone, and gives the way to take them out of the sign-in server afterwards. */
+const OURS = 'm8-people-';
+const newAddress = () => `${OURS}${randomUUID()}@example.com`;
+
+/**
+ * Notes who asks for a code on this phone, and gives the way to take them out of the sign-in server afterwards. It knows
+ * them from the first code on, also when nobody types it.
+ */
 function watchSignUps(page: Page, authUrl: string): () => Promise<void> {
-  const made = new Set<string>();
+  const addresses = new Set<string>();
+  const ids = new Set<string>();
+  page.context().on('request', (request) => {
+    if (request.url() !== `${authUrl}/otp`) return;
+    const { email } = request.postDataJSON() as { email?: string };
+    if (email?.startsWith(OURS)) addresses.add(email);
+  });
   page.context().on('response', async (response) => {
     if (response.url() !== `${authUrl}/verify` || !response.ok()) return;
     const { user } = (await response.json()) as { user: { id: string } };
-    made.add(user.id);
+    ids.add(user.id);
   });
   return async () => {
     const { storage } = loadConfig({ APP_ENV: 'local', DATABASE_URL: 'postgres://nobody' }); // public
     const headers = { authorization: `Bearer ${storage.secretKey}` };
-    for (const id of made) {
+    for (const email of addresses) {
+      const found = await fetch(`${authUrl}/admin/users?filter=${email}`, { headers });
+      const { users } = (await found.json()) as { users: { id: string }[] };
+      for (const { id } of users) ids.add(id);
+    }
+    for (const id of ids) {
       await fetch(`${authUrl}/admin/users/${id}`, { method: 'DELETE', headers });
     }
   };
@@ -47,7 +68,6 @@ const test = base.extend<{ stranger: Page }>({
 });
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
-const newAddress = () => `m8-people-${randomUUID()}@example.com`;
 const goOn = (page: Page) => page.getByRole('button', { name: 'Go on' });
 const codeField = (page: Page) => page.getByLabel('Code', { exact: true });
 /** What the page says is wrong. Next has one of its own, which is always empty. */
@@ -65,6 +85,51 @@ async function typeCode(page: Page, code: string): Promise<void> {
   await codeField(page).fill(code);
   await goOn(page).click();
 }
+/**
+ * The server wants a real second between two codes, and the app has waited for a minute that did not pass. `before`: what
+ * each try needs.
+ */
+const sendAgain = (page: Page, authUrl: string, before = async () => {}) =>
+  expect(async () => {
+    await before();
+    const [answer] = await Promise.all([
+      page.waitForResponse(`${authUrl}/otp`),
+      page.getByRole('button', { name: 'Send it again', exact: true }).click(),
+    ]);
+    expect(answer.status()).toBe(200);
+  }).toPass();
+/** The clock of the phone goes on by a minute, and the app is opened again. */
+async function waitAMinute(page: Page): Promise<void> {
+  await page.clock.install({ time: Date.now() + 61_000 });
+  await page.reload();
+}
+/** The sign-in server says yes, its answer gets lost, and nobody reaches it until the connection is back. */
+async function loseYes(page: Page, authUrl: string): Promise<{ comeBack: () => void }> {
+  let state: 'before' | 'away' | 'back' = 'before';
+  await page.route(`${authUrl}/**`, async (route) => {
+    if (state === 'away') return route.abort();
+    if (state === 'back' || route.request().url() !== `${authUrl}/verify`) return route.fallback();
+    state = 'away';
+    await route.fetch();
+    return route.abort();
+  });
+  return { comeBack: () => (state = 'back') };
+}
+/** What the sign-in server answers when it says no. */
+const refusal = (status: number, code: string) => ({
+  status,
+  headers: { 'access-control-allow-origin': '*' },
+  json: { error_code: code },
+});
+/** Requests wait until the test lets them go. */
+function hold() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const wait = async (route: Route) => {
+    await promise;
+    await route.fallback().catch(() => {}); // the page can be gone by then
+  };
+  return { wait, letGo: resolve };
+}
 async function chooseName(page: Page, handle = `p_${randomInt(1e9)}`): Promise<string> {
   await expect(heading(page)).toHaveText('Choose your name');
   await page.getByLabel('Short name').fill(handle);
@@ -73,12 +138,19 @@ async function chooseName(page: Page, handle = `p_${randomInt(1e9)}`): Promise<s
   await page.getByRole('button', { name: 'Create my account' }).click();
   return handle;
 }
+/** "Sign out on all my phones", on another phone. */
+async function signOutElsewhere(person: Person, authUrl: string): Promise<void> {
+  const headers = { authorization: `Bearer ${(await person.signIn()).accessToken}` };
+  const answer = await fetch(`${authUrl}/logout?scope=global`, { method: 'POST', headers });
+  expect(answer.ok).toBe(true);
+}
 const levelOf = async (person: Person) => (await person.ask('GET /v1/me')).verificationLevel;
 
 test('somebody signs up with a phone number and confirms an email address, which is nobody else’s', async ({
   stranger: page,
   people,
   phoneNumber,
+  world,
 }) => {
   const other = await people.addPerson();
   await page.goto('/sign-in?next=/account');
@@ -116,8 +188,16 @@ test('somebody signs up with a phone number and confirms an email address, which
   // They look for the code in their mail, and the phone closes the app.
   const again = await reopen(page);
   await again.getByRole('button', { name: 'Confirm it' }).click();
+  const { comeBack } = await loseYes(again, world.authUrl);
   await typeCode(again, await readCode(email));
+  await expect(problem(again)).toContainText('No connection.');
+  comeBack();
+  // It is theirs, so the server sends no other code, and the app does not say that one comes.
+  await waitAMinute(again);
+  await again.getByRole('button', { name: 'Confirm it' }).click();
+  await again.getByRole('button', { name: 'Send it again', exact: true }).click();
   await expect(again.getByRole('dialog')).toBeHidden();
+  await expect(again.getByText('A new code is on its way.')).toBeHidden();
   await expect(again.getByRole('button', { name: 'Confirm it' })).toBeHidden();
   expect(await isKept(again, email)).toBe(false);
   await again.getByRole('link', { name: 'My name' }).click();
@@ -128,6 +208,7 @@ test('somebody signs up with a phone number and confirms an email address, which
 test('somebody who came with an email address confirms a phone number, and a second account cannot have it', async ({
   people,
   phoneNumber,
+  world,
 }) => {
   const typed = phoneNumber.replace('+1', '');
   const [person, second] = [
@@ -137,7 +218,17 @@ test('somebody who came with an email address confirms a phone number, and a sec
   expect(await levelOf(person)).toBe(0);
   const page = await person.open('/account');
   await page.getByRole('button', { name: 'Confirm it' }).click();
+  // The server uses this name when nobody gets one any more. They have used their email already.
+  await page.route(
+    `${world.authUrl}/user`,
+    (route) => route.fulfill(refusal(429, 'over_sms_send_rate_limit')),
+    { times: 1 },
+  );
   await page.getByLabel('Phone number').fill(typed);
+  await page.getByRole('button', { name: 'Send the code' }).click();
+  await expect(problem(page)).toContainText(
+    'We cannot send text messages right now. Try again later.',
+  );
   await page.getByRole('button', { name: 'Send the code' }).click();
   await typeCode(page, '000000');
   await expect(codeField(page)).toHaveAccessibleDescription(
@@ -161,8 +252,71 @@ test('somebody who came with an email address confirms a phone number, and a sec
   expect(await levelOf(second)).toBe(0);
 });
 
+test('the answer to the right code gets lost, and the phone number counts all the same', async ({
+  people,
+  phoneNumber,
+  world,
+}) => {
+  const person = await people.addPerson({ hasPhone: false });
+  const page = await person.open('/account');
+  await page.getByRole('button', { name: 'Confirm it' }).click();
+  await page.getByLabel('Phone number').fill(phoneNumber);
+  await page.getByRole('button', { name: 'Send the code' }).click();
+  const { comeBack } = await loseYes(page, world.authUrl);
+  await typeCode(page, '123456');
+  await expect(problem(page)).toContainText('No connection.');
+  expect(await levelOf(person)).toBe(0); // the API hears it with the next token
+  comeBack();
+  // The code is used up.
+  await goOn(page).click();
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Confirm it' })).toBeHidden();
+  await page.getByRole('link', { name: 'My name' }).click();
+  await expect(page.getByText(phoneText(phoneNumber))).toBeVisible();
+  expect(await isKept(page, phoneNumber)).toBe(false);
+});
+
+test('the sheet waits half an hour for a code, and keeps a number that has to be corrected', async ({
+  people,
+}) => {
+  const person = await people.addPerson({ hasPhone: false });
+  const page = await person.open('/account');
+  const note = page.locator('.note.warn');
+  await expect(note).toContainText(
+    'Confirm your phone number too to make offers, write messages and sell.',
+  );
+  const askedBefore = async (minutes: number) => {
+    await page.evaluate(
+      ([key, ago]) => {
+        const step = { to: { phone: '+12025550142' }, sentAt: Date.now() - ago * 60_000 };
+        localStorage.setItem(key, JSON.stringify(step));
+      },
+      [`u:${person.id}:confirming`, minutes] as const,
+    );
+    await page.reload();
+    await page.getByRole('button', { name: 'Confirm it' }).click();
+  };
+  await askedBefore(29);
+  await expect(codeField(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Use another number' }).click();
+  await expect(page.getByLabel('Phone number')).toHaveValue('(202) 555-0142');
+  await expect(page.getByLabel('Phone number')).toBeFocused();
+  await askedBefore(31);
+  await expect(page.getByLabel('Phone number')).toHaveValue('');
+
+  // The phone does not keep which of the two is there, so without an answer it does not say it.
+  const { wait, letGo } = hold();
+  await page.route('**/v1/me', wait);
+  await page.reload();
+  await expect(note).toContainText(
+    'Your email or your phone number is not confirmed yet. Confirm it to make offers, write messages and sell.',
+  );
+  letGo();
+  await expect(note).toContainText('Confirm your phone number too');
+});
+
 test('nobody learns from the sign-in whether an address has an account', async ({
-  page,
+  stranger: page,
   people,
 }) => {
   const known = await people.addPerson();
@@ -187,6 +341,7 @@ test('a code that is on its way is not lost with the answer @iphone', async ({
 }) => {
   const email = newAddress();
   await page.goto('/sign-in?next=/account/profile');
+  await expect(page.getByLabel('Email')).not.toBeFocused(); // or a phone hides half of the page
   await check(page);
   await page.getByLabel('Email').fill('sam@example');
   await page.getByRole('button', { name: 'Send the code' }).click();
@@ -214,16 +369,13 @@ test('a code that is on its way is not lost with the answer @iphone', async ({
   await expect(codeField(page)).toHaveAttribute('aria-invalid', 'true');
   await page.getByRole('button', { name: 'Use another address' }).click();
   await expect(page.getByLabel('Email')).toHaveValue(email);
+  await expect(page.getByLabel('Email')).toBeFocused();
   await expect(problem(page)).toBeHidden();
   await askForCode(page, email);
   const first = await readCode(email);
-  await page.clock.install({ time: Date.now() + 61_000 });
-  await page.reload();
-  await expect(async () => {
-    await page.getByRole('button', { name: 'Send it again', exact: true }).click();
-    // The server wants a real second between two mails. The app has waited for a minute that did not pass.
-    await expect(page.getByText('A new code is on its way.')).toBeVisible({ timeout: 1_000 });
-  }).toPass();
+  await waitAMinute(page);
+  await sendAgain(page, world.authUrl);
+  await expect(page.getByText('A new code is on its way.')).toBeVisible();
   let newest = first;
   await expect(async () => {
     newest = await readCode(email);
@@ -234,15 +386,47 @@ test('a code that is on its way is not lost with the answer @iphone', async ({
   await expect(heading(page)).toHaveText('My name');
 });
 
+test('the first code is good while the next one is asked for, and nobody forgets what they came for', async ({
+  stranger: page,
+  world,
+}) => {
+  const itemId = randomUUID();
+  const wish = { what: 'offer', itemId, amountCents: 38_000 };
+  await page.goto('/health');
+  await page.evaluate(
+    (step) => localStorage.setItem('signin', JSON.stringify({ ...step, savedAt: Date.now() })),
+    { next: `/items/${itemId}`, wish },
+  );
+  const email = newAddress();
+  await page.goto(`/sign-in?next=/items/${itemId}`);
+  await askForCode(page, email);
+  const code = await readCode(email);
+  await waitAMinute(page);
+  const { wait, letGo } = hold();
+  await page.route(`${world.authUrl}/otp`, wait);
+  const again = page.getByRole('button', { name: 'Send it again', exact: true });
+  await again.click();
+  await expect(again).toHaveAttribute('aria-busy', 'true');
+  await typeCode(page, code);
+  await expect(heading(page)).toHaveText('Choose your name');
+  const answered = page.waitForResponse(`${world.authUrl}/otp`);
+  letGo();
+  await answered;
+  await chooseName(page);
+  await expect(page).toHaveURL(new RegExp(`/items/${itemId}$`));
+  const kept = await page.evaluate(() => localStorage.getItem('signin'));
+  expect(JSON.parse(kept ?? '{}')).toEqual({
+    next: `/items/${itemId}`,
+    wish,
+    savedAt: expect.any(Number),
+  });
+});
+
 test('the texts of the sign-in server, where they can be read', async ({ page, world }) => {
   await page.goto('/sign-in');
-  let refusal = { status: 429, code: 'over_email_send_rate_limit' };
+  let code: string | undefined = 'over_email_send_rate_limit';
   await page.route(`${world.authUrl}/otp`, (route) =>
-    route.fulfill({
-      status: refusal.status,
-      headers: { 'access-control-allow-origin': '*' },
-      json: { error_code: refusal.code },
-    }),
+    code === undefined ? route.abort() : route.fulfill(refusal(429, code)),
   );
   const send = page.getByRole('button', { name: 'Send the code' });
   await page.getByLabel('Email').fill(newAddress());
@@ -250,8 +434,9 @@ test('the texts of the sign-in server, where they can be read', async ({ page, w
   await expect(problem(page)).toContainText(
     'We cannot send another mail right now. Try again in a minute.',
   );
-  refusal = { status: 429, code: 'over_sms_send_rate_limit' };
+  code = 'over_sms_send_rate_limit';
   await page.getByRole('button', { name: 'Use my phone number' }).click();
+  await expect(page.getByLabel('Phone number')).toBeFocused();
   await expect(problem(page)).toBeHidden(); // it was about the mail
   await page.getByLabel('Phone number').fill('202 555 0100');
   await send.click();
@@ -259,15 +444,27 @@ test('the texts of the sign-in server, where they can be read', async ({ page, w
     'We cannot send text messages right now. Use your email.',
   );
   await check(page);
+  // The answer gets lost. The server has the same name for "once a minute", and the message is on their phone by now.
+  code = undefined;
+  await send.click();
+  await expect(problem(page)).toContainText('No connection.');
+  code = 'over_sms_send_rate_limit';
+  await send.click();
+  await expect(problem(page)).toContainText(
+    'A code may be on its way already. You can ask for another one in a minute.',
+  );
+  await expect(page.getByRole('button', { name: 'I have a code' })).toBeVisible();
   await page.getByRole('button', { name: 'Use my email' }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByLabel('Email')).toBeFocused();
 });
 
 test('nobody makes an account before the age is known', async ({ stranger: page }) => {
-  const isUp = { settings: false };
+  let minimumAge: number | undefined;
   await page.route('**/v1/settings', async (route) => {
-    if (isUp.settings) await route.continue();
-    else await route.abort();
+    if (minimumAge === undefined) return route.abort();
+    const response = await route.fetch();
+    const settings = (await response.json()) as object;
+    return route.fulfill({ response, json: { ...settings, minimumAge } });
   });
   const email = newAddress();
   await page.goto('/sign-in');
@@ -281,11 +478,22 @@ test('nobody makes an account before the age is known', async ({ stranger: page 
   const again = page.getByRole('button', { name: 'Try again' });
   await expect(again).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('checkbox')).toHaveCount(0);
-  isUp.settings = true;
+  minimumAge = 18;
   await again.click();
   await expect(page.getByLabel('I am 18 or older')).toBeVisible();
   await expect(create).toBeDisabled();
   await check(page);
+
+  // The API wants another age by now. Nobody has said yet that they have it.
+  await page.getByLabel('Your name or the name of your shop').fill('Jordan Lee');
+  await page.getByLabel('I am 18 or older').check();
+  minimumAge = 21;
+  await refuse(page, 'POST /v1/me', { status: 400, code: 'invalid_request' });
+  await create.click();
+  await expect(page.getByLabel('I am 21 or older')).not.toBeChecked();
+  await expect(create).toBeDisabled();
+  minimumAge = 18;
+  await page.reload();
 
   // The names of others are said below the field, and what was typed stays.
   const handle = await chooseName(page);
@@ -297,6 +505,7 @@ test('nobody makes an account before the age is known', async ({ stranger: page 
 test('a short name that somebody has already is said below the field', async ({
   stranger: page,
   people,
+  world,
 }) => {
   const other = await people.addPerson();
   const email = newAddress();
@@ -309,13 +518,31 @@ test('a short name that somebody has already is said below the field', async ({
   );
   await expect(page.getByLabel('Short name')).toBeFocused();
   await expect(problem(page)).toHaveCount(0); // it is said once
-  // They came with the wrong address.
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  // They came with the wrong address. The Wi-Fi is full, and the app gives the server a moment.
+  const { wait, letGo } = hold();
+  await page.route(`${world.authUrl}/logout**`, wait);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const signOut = page.getByRole('button', { name: 'Sign out' });
+  await signOut.click();
+  await expect(signOut).toHaveAttribute('aria-busy', 'true');
+  await page.clock.resume();
+  await page.clock.fastForward(3_000);
   await expect(heading(page)).toHaveText('All cards');
   await expect(page.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
+  letGo();
 });
 
 // ---- The second step of an admin ----
+
+/** What an app for codes gets when somebody holds a phone in front of it. */
+async function scan(picture: Buffer): Promise<string | undefined> {
+  const file = createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm');
+  const wasmBinary = new Uint8Array(await readFile(file)).buffer; // or it asks a server for it
+  await prepareZXingModule({ overrides: { wasmBinary }, fireImmediately: true });
+  const [found] = await readBarcodes(new Uint8Array(picture), { formats: ['QRCode'] });
+  return found?.text;
+}
 
 test('an admin sets up the second step, and is asked for it at the next sign-in', async ({
   people,
@@ -326,14 +553,31 @@ test('an admin sets up the second step, and is asked for it at the next sign-in'
   const page = await admin.open('/admin/code');
   const asked: string[] = [];
   page.on('request', (request) => asked.push(request.url()));
+  await page.setViewportSize({ width: 320, height: 640 });
   await page.getByRole('button', { name: 'Set it up' }).click();
-  await expect(page.getByRole('img', { name: /^A code for your authenticator app/ })).toBeVisible();
+  // The field for the code below it has the focus, and the page does not run away with it.
+  await expect(
+    page.getByRole('img', { name: /^A code for your authenticator app/ }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(codeField(page)).toBeFocused();
+  await check(page);
+  await page.setViewportSize({ width: 390, height: 844 });
   const unfinished = await page.locator('.key').innerText();
   // The first try is left alone. Its key is good for nothing any more.
   await page.reload();
-  await page.getByRole('button', { name: 'Set it up' }).click();
+  const [made] = await Promise.all([
+    page.waitForResponse(`${world.authUrl}/factors`),
+    page.getByRole('button', { name: 'Set it up' }).click(),
+  ]);
+  const { totp } = (await made.json()) as { totp: { uri: string } };
   const secret = (await page.locator('.key').innerText()).replaceAll(' ', '');
   expect(secret).not.toBe(unfinished.replaceAll(' ', ''));
+  expect(await scan(await page.locator('.qr').screenshot())).toBe(totp.uri);
+  expect(new URL(totp.uri).searchParams.get('secret')).toBe(secret);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy the key' }).click();
+  await expect(page.getByText('Copied.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secret);
   await check(page);
   await takePicture(page, 'second-step');
   await typeCode(page, '000000');
@@ -370,6 +614,36 @@ test('an admin sets up the second step, and is asked for it at the next sign-in'
     return Reflect.get(me, 'hasSecondFactor') as unknown;
   }, world.apiUrl);
   expect(hasSecondFactor).toBe(true);
+
+  // On a third one they begin with the page of the second step. It asks for the code once.
+  const third = await admin.open('/admin/code');
+  await expect(third.getByText('Type the code from your authenticator app.')).toBeVisible();
+  await typeCode(third, codeOf(secret));
+  await expect(third.getByText('Your authenticator app is set up.')).toBeVisible();
+});
+
+test('the page of the second step goes on after an error of the server, and ends with the sign-in', async ({
+  people,
+  world,
+}) => {
+  const admin = await people.addPerson();
+  await world.query('update app.users set is_admin = true where id = $1', [admin.id]);
+  const page = await admin.open('/account');
+  let isBroken = true;
+  await page.route(`${world.authUrl}/user`, (route) =>
+    isBroken ? route.fulfill(refusal(500, 'unexpected_failure')) : route.fallback(),
+  );
+  await page.getByRole('link', { name: 'Second step' }).click();
+  await expect(problem(page)).toContainText('That did not work. Try again.');
+  isBroken = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: 'Set it up' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Back' }).click();
+  await signOutElsewhere(admin, world.authUrl);
+  await page.getByRole('link', { name: 'Second step' }).click();
+  await expect(heading(page)).toHaveText('All cards');
+  await expect(page.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
 });
 
 test('an admin without an authenticator app is led to where they get one', async ({
@@ -392,7 +666,10 @@ test('an admin without an authenticator app is led to where they get one', async
 
 const ACCOUNT = ['/account', '/account/profile', '/account/blocked', '/account/notices'];
 
-test('the account has what fits the person, and every link leads to a page', async ({ people }) => {
+test('the account has what fits the person, and every link leads to a page', async ({
+  people,
+  world,
+}) => {
   const seller = await people.addSeller({ table: null });
   const [buyer, staff, admin] = [
     await people.addPerson(),
@@ -422,6 +699,15 @@ test('the account has what fits the person, and every link leads to a page', asy
   for (const link of links) expect(SCREENS.map(({ path }) => path)).toContain(link);
   // Nobody can pay here.
   await expect(page.locator('main')).not.toContainText(/payment|payout|address/i);
+  // But whoever could before still gets to their money.
+  await world.query('update app.seller_accounts set payouts_enabled = true where id = $1', [
+    seller.sellerId,
+  ]);
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Payouts' })).toHaveAttribute(
+    'href',
+    '/seller/payouts',
+  );
   await expect(page.getByText(/^Show Floor, version \w+$/)).toBeVisible();
 });
 
@@ -445,7 +731,8 @@ test.describe('with payments', () => {
 test('somebody changes their name, and takes a block back', async ({ people }) => {
   const seller = await people.addSeller();
   const item = await people.addItem(seller);
-  const buyer = await people.addPerson({ displayName: 'Rude <b>Buyer</b>' });
+  const rude = `Rude <b>Buyer</b>${'W'.repeat(33)}`;
+  const buyer = await people.addPerson({ displayName: rude });
   const { thread } = await buyer.ask('POST /v1/threads', {
     body: { itemId: item.id, body: 'You are a fool' },
   });
@@ -453,9 +740,14 @@ test('somebody changes their name, and takes a block back', async ({ people }) =
 
   const page = await seller.open('/account');
   await page.getByRole('link', { name: 'Blocked people' }).click();
-  await expect(page.getByText('Rude <b>Buyer</b>').first()).toBeVisible(); // as a text
+  await expect(page.getByText(rude).first()).toBeVisible(); // as a text
   await check(page);
-  await page.getByRole('button', { name: /^Unblock/ }).click();
+  await takePicture(page, 'blocked');
+  await refuse(page, 'DELETE /v1/blocks/{blockId}', { status: 500, code: 'internal_error' });
+  const unblock = page.getByRole('button', { name: /^Unblock/ });
+  await unblock.click();
+  await expect(problem(page)).toBeVisible();
+  await unblock.click();
   await expect(page.getByText('You have not blocked anybody.')).toBeVisible();
   expect((await seller.ask('GET /v1/blocks')).blocks).toEqual([]);
 
@@ -515,12 +807,7 @@ test('a sign-in that has ended on another phone ends here as soon as somebody do
   const person = await people.addPerson({ hasPhone: false });
   const page = await person.open('/account');
   await page.getByRole('button', { name: 'Confirm it' }).click();
-  const { accessToken } = await person.signIn();
-  const answer = await fetch(`${world.authUrl}/logout?scope=global`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
-  expect(answer.ok).toBe(true);
+  await signOutElsewhere(person, world.authUrl);
   await page.getByLabel('Phone number').fill('202 555 0142');
   await page.getByRole('button', { name: 'Send the code' }).click();
   await expect(heading(page)).toHaveText('All cards');
@@ -568,6 +855,12 @@ test('somebody who is locked out sees the notices and nothing else, answers once
   await expect(page.getByRole('button', { name: 'Back' })).toBeHidden();
   await check(page);
   await takePicture(page, 'locked');
+  await page.setViewportSize({ width: 1_200, height: 850 });
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByRole('navigation')).toBeHidden();
+  await check(page);
+  await takePicture(page, 'locked');
+  await page.setViewportSize({ width: 390, height: 844 });
 
   const sent: string[] = [];
   page.on('request', (request) => {
@@ -600,7 +893,7 @@ test('somebody who is locked out sees the notices and nothing else, answers once
   await expect(page.getByText('Jordan Lee')).toBeVisible();
 });
 
-test('somebody who is locked out can sign out', async ({ people }) => {
+test('somebody who is locked out can sign out', async ({ people, world }) => {
   const [admin, person] = [await people.addAdmin(), await people.addPerson()];
   await admin.ask('PATCH /v1/admin/users/{handle}', {
     path: { handle: person.handle },
@@ -608,36 +901,84 @@ test('somebody who is locked out can sign out', async ({ people }) => {
   });
   const page = await person.open('/cards');
   await expect(page.getByText('Too many messages.')).toBeVisible();
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  const { wait, letGo } = hold();
+  await page.route(`${world.authUrl}/logout**`, wait);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const signOut = page.getByRole('button', { name: 'Sign out' });
+  await signOut.click();
+  await expect(signOut).toHaveAttribute('aria-busy', 'true');
+  letGo();
+  await page.clock.resume();
   await expect(heading(page)).toHaveText('All cards');
   await expect(page.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
   expect(await isKept(page, person.id)).toBe(false);
 });
 
-test('all pages about the person fit on each screen', async ({ people, page: visitor, world }) => {
-  const seller = await people.addSeller({ table: null });
+test('all pages about the person fit on each screen, with a long name and a long address', async ({
+  people,
+  page: visitor,
+  openPhone,
+  world,
+}) => {
+  test.slow();
+  const seller = await people.addSeller({ table: null, displayName: 'W'.repeat(50) });
   await world.query('update app.users set is_admin = true where id = $1', [seller.id]);
   const page = await seller.open('/account');
+  const email = 'northside.sportscards.dallas@outlook.com';
+  await page.route('**/v1/me', async (route) => {
+    const response = await route.fetch();
+    const me = (await response.json()) as object;
+    await route.fulfill({ response, json: { ...me, email } });
+  });
+  // Two people who are not done with it yet.
+  const [half, newcomer] = await Promise.all(
+    [await seller.signIn(), await seller.signIn()].map(async (session) =>
+      (await openPhone(session)).newPage(),
+    ),
+  );
+  if (half === undefined || newcomer === undefined) throw new Error('No phones');
+  await half.route('**/v1/me', async (route) => {
+    const response = await route.fetch();
+    const me = (await response.json()) as object;
+    await route.fulfill({ response, json: { ...me, phone: null, verificationLevel: 0 } });
+  });
+  await newcomer.goto('/health');
+  await refuse(newcomer, 'GET /v1/me', { status: 403, code: 'account_required', times: Infinity });
+  const code = { next: '/cards', to: { email }, sentAt: Date.now(), savedAt: Date.now() };
+
   for (const { width, height, text } of [
     { width: 390, height: 844, text: 100 },
     { width: 320, height: 640, text: 100 },
     { width: 1_200, height: 850, text: 100 },
     { width: 390, height: 844, text: 200 },
   ]) {
+    const look = async (phone: Page, name: string) => {
+      await phone.evaluate((size) => (document.documentElement.style.fontSize = size), `${text}%`);
+      await check(phone);
+      await takePicture(phone, text === 100 ? name : `${name}-large`);
+    };
     const visit = async (phone: Page, address: string, name: string) => {
       await phone.setViewportSize({ width, height });
       await phone.goto(address);
       await expect(heading(phone)).toBeVisible();
       await expect(phone.locator('main').getByText('Loading')).toBeHidden();
-      await phone.evaluate((size) => (document.documentElement.style.fontSize = size), `${text}%`);
-      await check(phone);
-      if (text === 100) await takePicture(phone, name);
+      await look(phone, name);
     };
     await visit(visitor, '/sign-in', 'sign-in');
+    await visitor.evaluate((step) => localStorage.setItem('signin', JSON.stringify(step)), code);
+    await visit(visitor, '/sign-in', 'sign-in-code');
+    await visitor.evaluate(() => localStorage.removeItem('signin'));
+    await visit(newcomer, '/welcome', 'welcome');
+    await expect(newcomer.getByLabel('Short name')).toBeVisible();
     for (const address of [...ACCOUNT, '/admin/code']) {
       await visit(page, address, address.slice(1).replace('/', '-'));
     }
     await visit(page, '/news', 'no-news');
+    await visit(half, '/account', 'account-half');
+    await half.getByRole('button', { name: 'Confirm it' }).click();
+    await expect(half.getByLabel('Phone number')).toBeVisible();
+    await look(half, 'confirm');
   }
 });
 
@@ -671,11 +1012,7 @@ withHost(
       };
       proofs.push(security?.captcha_token);
       if (security !== undefined && !isRefused) return route.continue();
-      return route.fulfill({
-        status: 400,
-        headers: { 'access-control-allow-origin': '*' },
-        json: { error_code: 'captcha_failed' },
-      });
+      return route.fulfill(refusal(400, 'captcha_failed'));
     });
     await page.clock.install();
     let isAway = true;
@@ -692,7 +1029,9 @@ withHost(
     await page.getByLabel('Email').fill(email);
     await page.getByRole('button', { name: 'Send the code' }).click();
     // The new version is here, and the address is still there.
-    await expect(page.getByText('The check that you are a person did not load.')).toBeVisible();
+    await expect(page.getByText('The check that you are a person did not load.')).toBeVisible({
+      timeout: 30_000,
+    });
     await expect(page.getByLabel('Email')).toHaveValue(email);
     const send = page.getByRole('button', { name: 'Send the code' });
     await expect(send).toBeDisabled();
@@ -706,11 +1045,8 @@ withHost(
     await page.clock.fastForward(61_000);
     await expect(again).toHaveText('Send it again');
     await expect(again).toBeDisabled(); // the proof is used up
-    await expect(async () => {
-      await person.click();
-      await again.click(); // the server wants a real second in between
-      await expect(page.getByText('A new code is on its way.')).toBeVisible({ timeout: 1_000 });
-    }).toPass();
+    await sendAgain(page, world.authUrl, () => person.click());
+    await expect(page.getByText('A new code is on its way.')).toBeVisible();
     // The first came from the old version. Then a new one for each.
     expect(proofs.slice(0, 3)).toEqual([undefined, '0x1 proof 1', '0x1 proof 2']);
     expect(new Set(proofs).size).toBe(proofs.length);

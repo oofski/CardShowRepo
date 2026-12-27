@@ -51,6 +51,14 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
+/* A long email address gets a line of its own before it breaks. */
+.facts.contacts div {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.facts.contacts dd {
+  text-align: left;
+}
 .wide,
 .wide .button {
   width: 100%;

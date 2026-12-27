@@ -15,6 +15,7 @@ import { useServices } from '../../services.tsx';
 import { HowToInstall } from './HowToInstall.tsx';
 import { Legal } from './Legal.tsx';
 import { PhoneNews } from './PhoneNews.tsx';
+import { SignOut } from './SignOut.tsx';
 import { Unconfirmed } from './Unconfirmed.tsx';
 
 export default function Account() {
@@ -80,7 +81,10 @@ export default function Account() {
           </p>
           <Legal />
         </section>
-        <SignOut />
+        <section className="stack tight">
+          <SignOut />
+          <SignOutEverywhere />
+        </section>
         <p className="muted">
           {appName}, version {release.slice(0, 7)}
         </p>
@@ -115,28 +119,25 @@ function InstallRow() {
   );
 }
 
-function SignOut() {
+function SignOutEverywhere() {
   const services = useServices();
-  const [doing, setDoing] = useState<'local' | 'global'>();
+  const [isBusy, setBusy] = useState(false);
   const [hasFailed, setFailed] = useState(false);
-  const end = (scope: 'local' | 'global') => async () => {
-    setDoing(scope);
+  const end = async () => {
+    setBusy(true);
     setFailed(false);
     try {
-      await leave(services, scope);
+      await leave(services, 'global');
     } catch {
       // Whoever has lost a phone has to know that it is still signed in.
       setFailed(true);
     } finally {
-      setDoing(undefined);
+      setBusy(false);
     }
   };
   return (
-    <section className="stack tight">
-      <Button isBusy={doing === 'local'} onTap={end('local')}>
-        Sign out
-      </Button>
-      <Button isBusy={doing === 'global'} onTap={end('global')}>
+    <>
+      <Button isBusy={isBusy} onTap={end}>
         Sign out on all my phones
       </Button>
       {hasFailed && (
@@ -145,6 +146,6 @@ function SignOut() {
           text="That did not work, so you are still signed in on all your phones. Try again when you have a connection."
         />
       )}
-    </section>
+    </>
   );
 }

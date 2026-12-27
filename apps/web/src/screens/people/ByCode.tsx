@@ -1,5 +1,5 @@
 'use client';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 
 import { issueText } from '../../api/refusals.ts';
 import { AuthError, type Contact } from '../../auth/session.ts';
@@ -17,6 +17,7 @@ import { useAuthWork } from './auth-work.ts';
 import { useProof } from './bot-check.tsx';
 import { CodeField } from './CodeField.tsx';
 import { type ContactKind, hiddenText, kindOf, readContact, typedOf } from './contact.ts';
+import { useFirstFocus } from './first-focus.ts';
 
 /** Where a code went, and when. Without `sentAt` the address only waits in its field. */
 export interface CodeStep {
@@ -29,10 +30,15 @@ interface ByCodeProps {
   /** Whoever keeps it on the phone: people look for the code in another app, and the phone may close this one. */
   step: CodeStep;
   onStep: (step: CodeStep) => void;
-  send: (to: Contact, proof?: string) => Promise<void>;
+  /** 'known': it is theirs already, so there is no code. */
+  send: (to: Contact, proof?: string) => Promise<'sent' | 'known'>;
   confirm: (to: Contact, code: string) => Promise<void>;
+  /** It is theirs now. Missing at the sign-in, where the app goes on by itself. */
+  onDone?: () => Promise<void>;
   /** A second contact of somebody who is signed in. */
   isAdding?: boolean;
+  /** It takes the place of another form. */
+  isNext?: boolean;
   /** Below the button that sends the code. */
   children?: ReactNode;
 }
@@ -51,42 +57,79 @@ export function ByCode({
   onStep,
   send,
   confirm,
+  onDone,
   isAdding = false,
+  isNext = false,
   children,
 }: ByCodeProps) {
   const { app } = useServices();
-  const work = useAuthWork();
+  // They do not wait for each other: the first code often comes while somebody asks for the next one.
+  const sending = useAuthWork();
+  const confirming = useAuthWork();
   // Only the sign-in itself is open to everybody.
   const proof = useProof(isAdding ? undefined : app.turnstileKey);
   const { to, sentAt } = step;
-  const isSending = work.doing === 'send';
+  const [takesFocus, setTakesFocus] = useState(isNext);
+  /** When a code went out, or may have. */
+  const lastSentAt = useRef(sentAt ?? 0);
+  /** The code was right. Another one can still be on its way then, and nobody needs it. */
+  const isOver = useRef(false);
+  const forget = () => {
+    sending.forget();
+    confirming.forget();
+  };
   const change = (next: CodeStep) => {
-    work.forget();
+    forget();
+    setTakesFocus(true);
     onStep(next);
   };
+  const finish = async () => {
+    isOver.current = true;
+    await onDone?.();
+  };
 
-  const sendTo = (contact: Contact) =>
-    work.run('send', async () => {
+  const sendTo = (contact: Contact, isAgain = false) => {
+    forget();
+    return sending.run(async () => {
+      const startedAt = Date.now();
       try {
-        await send(contact, proof.take());
+        if ((await send(contact, proof.take())) === 'known') return await finish();
       } catch (error) {
-        if (!(error instanceof AuthError) || error.code !== 'captcha_failed') throw error;
+        if (!(error instanceof AuthError) || isOver.current) throw error;
+        const { status, code } = error;
+        if (status === 0 || status >= 500) lastSentAt.current = startedAt;
+        // The server has one name for "once a minute" and for "no more for anybody".
+        const isTooSoon = startedAt - lastSentAt.current < NEXT_AFTER_MS;
+        if (isTooSoon && code.endsWith('_send_rate_limit')) throw new AuthError(429, 'too_soon');
+        if (code !== 'captcha_failed') throw error;
         // The check was switched on after this phone got the app. The next version begins with the address.
         onStep({ to: contact });
         if (!(await loadNewVersion())) onStep({ ...step, to: contact });
         throw error;
       }
-      onStep({ to: contact, sentAt: Date.now() });
+      if (isOver.current) return;
+      lastSentAt.current = Date.now();
+      onStep({ to: contact, sentAt: lastSentAt.current });
+      if (isAgain) toast('A new code is on its way.');
     });
+  };
+  const tryCode = (contact: Contact, code: string) => {
+    forget();
+    return confirming.run(async () => {
+      await confirm(contact, code);
+      await finish();
+    });
+  };
 
   if (to === undefined || sentAt === undefined) {
     return (
       <AddressForm
         kind={kind}
         first={to && kindOf(to) === kind ? typedOf(to) : ''}
-        error={work.error}
+        error={sending.error}
         isAdding={isAdding}
-        isSending={isSending}
+        isNext={takesFocus}
+        isSending={sending.isBusy}
         isReady={proof.isReady}
         onSend={sendTo}
         onHasCode={(contact) => change({ to: contact, sentAt: Date.now() })}
@@ -96,20 +139,22 @@ export function ByCode({
       </AddressForm>
     );
   }
-  const sendAgain = async () => {
-    if (await sendTo(to)) toast('A new code is on its way.');
-  };
   return (
     <div className="stack">
       <p>Type the numbers that we sent to {hiddenText(to)}.</p>
       <CodeField
-        error={work.error}
+        error={confirming.error ?? sending.error}
         isAdding={isAdding}
-        isBusy={work.doing === 'confirm'}
-        onCode={(code) => work.run('confirm', () => confirm(to, code))}
+        isBusy={confirming.isBusy}
+        onCode={(code) => tryCode(to, code)}
       />
       {proof.box}
-      <SendAgain sentAt={sentAt} isBusy={isSending} isReady={proof.isReady} onTap={sendAgain} />
+      <SendAgain
+        sentAt={sentAt}
+        isBusy={sending.isBusy}
+        isReady={proof.isReady}
+        onTap={() => sendTo(to, true)}
+      />
       <Button onTap={() => change({ to })}>
         {'email' in to ? 'Use another address' : 'Use another number'}
       </Button>
@@ -126,7 +171,7 @@ function SendAgain({
   sentAt: number;
   isBusy: boolean;
   isReady: boolean;
-  onTap: () => Promise<void>;
+  onTap: () => Promise<unknown>;
 }) {
   const seconds = useSecondsLeft(sentAt + NEXT_AFTER_MS);
   return (
@@ -141,6 +186,7 @@ interface AddressFormProps {
   first: string;
   error: AuthError | undefined;
   isAdding: boolean;
+  isNext: boolean;
   isSending: boolean;
   isReady: boolean;
   onSend: (to: Contact) => Promise<unknown>;
@@ -154,6 +200,7 @@ function AddressForm({
   first,
   error,
   isAdding,
+  isNext,
   isSending,
   isReady,
   onSend,
@@ -163,6 +210,7 @@ function AddressForm({
 }: AddressFormProps) {
   const [typed, setTyped] = useState(first);
   const [isWrong, setWrong] = useState(false);
+  const place = useFirstFocus(isNext);
   const code = error?.code;
   /** About what stands in the field, so it is said there. */
   let problem: string | undefined;
@@ -174,40 +222,42 @@ function AddressForm({
     error !== undefined && (error.status === 0 || error.status === 429 || error.status >= 500);
   const isEmail = kind === 'email';
   return (
-    <Form
-      error={problem}
-      onSend={() => {
-        setWrong(to === undefined);
-        return to && onSend(to);
-      }}
-    >
-      <Field
-        label={isEmail ? 'Email' : 'Phone number'}
-        type={isEmail ? 'text' : 'tel'}
-        inputMode={isEmail ? 'email' : 'tel'}
-        autoComplete={isEmail ? 'email' : 'tel'}
-        autoCapitalize="none"
-        isRequired
-        value={typed}
-        onValue={(value) => {
-          setTyped(value);
-          setWrong(false);
+    <div ref={place}>
+      <Form
+        error={problem}
+        onSend={() => {
+          setWrong(to === undefined);
+          return to && onSend(to);
         }}
-        problem={problem}
-      />
-      {box}
-      {error && problem === undefined && (
-        <Note
-          kind="bad"
-          text={authText(error, isAdding)}
-          {...(mayHaveOne &&
-            to && { action: { label: 'I have a code', onTap: () => onHasCode(to) } })}
+      >
+        <Field
+          label={isEmail ? 'Email' : 'Phone number'}
+          type={isEmail ? 'text' : 'tel'}
+          inputMode={isEmail ? 'email' : 'tel'}
+          autoComplete={isEmail ? 'email' : 'tel'}
+          autoCapitalize="none"
+          isRequired
+          value={typed}
+          onValue={(value) => {
+            setTyped(value);
+            setWrong(false);
+          }}
+          problem={problem}
         />
-      )}
-      <Button kind="main" isSubmit isBusy={isSending} isDisabled={!isReady}>
-        Send the code
-      </Button>
-      {children}
-    </Form>
+        {box}
+        {error && problem === undefined && (
+          <Note
+            kind="bad"
+            text={authText(error, isAdding)}
+            {...(mayHaveOne &&
+              to && { action: { label: 'I have a code', onTap: () => onHasCode(to) } })}
+          />
+        )}
+        <Button kind="main" isSubmit isBusy={isSending} isDisabled={!isReady}>
+          Send the code
+        </Button>
+        {children}
+      </Form>
+    </div>
   );
 }

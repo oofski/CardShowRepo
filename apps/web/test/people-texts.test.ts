@@ -5,12 +5,13 @@ import { hiddenText, phoneText, readContact, typedOf } from '../src/screens/peop
 
 const textOf = (code: string, isAdding?: boolean) => authText({ code }, isAdding);
 
-/** Each refusal that the contract names. */
+/** Each refusal that the contract names, and the one that we make of two of them. */
 test.each([
   ['otp_expired', 'This code is not right, or too old. The newest one counts.'],
   ['over_request_rate_limit', 'Too many tries. Go on in 5 minutes.'],
   ['over_email_send_rate_limit', 'We cannot send another mail right now. Try again in a minute.'],
   ['over_sms_send_rate_limit', 'We cannot send text messages right now. Use your email.'],
+  ['too_soon', 'A code may be on its way already. You can ask for another one in a minute.'],
   ['captcha_failed', 'We could not check that you are a person. Try again.'],
   ['phone_exists', 'This number belongs to another account. Sign in with it instead.'],
   ['email_exists', 'This email address belongs to another account. Sign in with it instead.'],

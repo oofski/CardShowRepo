@@ -5,7 +5,6 @@ import type { Answer } from '../../api/call.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import { useList } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
-import { leave } from '../../leave.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Empty } from '../../parts/Empty.tsx';
@@ -20,6 +19,7 @@ import { useWho } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
 import { dayText } from '../../text/times.ts';
 import { DONE, outcomeText, REASONS } from './notice-texts.ts';
+import { SignOut } from './SignOut.tsx';
 import './people.css';
 
 const ROUTE = 'GET /v1/me/notices';
@@ -27,12 +27,11 @@ type Notice = Answer<typeof ROUTE>['notices'][number];
 
 /** What we have decided about somebody. Whoever is locked out sees this page and no other. */
 export default function Notices() {
-  const services = useServices();
   const isLocked = useWho().state === 'suspended';
   const list = useList(ROUTE, {});
   const [answering, setAnswering] = useState<Notice>();
   const notices = list.data?.flatMap((page) => page.notices) ?? [];
-  const { supportEmail } = services.app;
+  const { supportEmail } = useServices().app;
   const content = (
     <div className="narrow stack">
       {isLocked && <p>Your account is locked. Here is why, and you can answer once.</p>}
@@ -74,9 +73,7 @@ export default function Notices() {
   // All tabs would lead back here.
   const signOut = (
     <div className="wide">
-      <Button kind="second" onTap={() => leave(services)}>
-        Sign out
-      </Button>
+      <SignOut kind="second" />
     </div>
   );
   return (

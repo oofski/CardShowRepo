@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
+import type { Auth, Contact } from '../../auth/session.ts';
 import { useOwn } from '../../kept.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
@@ -35,6 +36,28 @@ function Missing({ onDone }: { onDone: () => void }) {
   return <Loaded by={me}>{(data) => <Confirm me={data} onDone={onDone} />}</Loaded>;
 }
 
+interface AuthUser {
+  email?: string;
+  email_confirmed_at?: string | null;
+  phone?: string;
+  phone_confirmed_at?: string | null;
+}
+
+/**
+ * Whether it is theirs already. The answer to the right code can get lost, and then the code is used up and the server
+ * sends no other one.
+ */
+async function wasConfirmed(auth: Auth, to: Contact): Promise<boolean> {
+  const user = (await auth.ask('GET', '/user', { token: await auth.token() })) as AuthUser;
+  const isTheirs =
+    'email' in to
+      ? Boolean(user.email_confirmed_at) && user.email === to.email.toLowerCase()
+      : Boolean(user.phone_confirmed_at) && `+${user.phone}` === to.phone;
+  // The API believes the token, and the one from before does not say it.
+  if (isTheirs) await auth.token(auth.read()?.accessToken);
+  return isTheirs;
+}
+
 /** As long as a code is worth looking for. */
 const KEPT_MS = 30 * 60_000;
 
@@ -64,7 +87,7 @@ function Confirm({ me, onDone }: { me: Me; onDone: () => void }) {
       </>
     );
   }
-  const isOld = openedAt - (kept.sentAt ?? 0) > KEPT_MS;
+  const isOld = kept.sentAt !== undefined && openedAt - kept.sentAt > KEPT_MS;
   return (
     <>
       <p>
@@ -77,9 +100,19 @@ function Confirm({ me, onDone }: { me: Me; onDone: () => void }) {
         kind={missing}
         step={isOld ? {} : kept}
         onStep={keep}
-        send={(to) => auth.addContact(to)}
+        send={async (to) => {
+          if (kept.to !== undefined && (await wasConfirmed(auth, to))) return 'known';
+          await auth.addContact(to);
+          return 'sent';
+        }}
         confirm={async (to, code) => {
-          await auth.confirmContact(to, code);
+          try {
+            await auth.confirmContact(to, code);
+          } catch (error) {
+            if (!(await wasConfirmed(auth, to))) throw error;
+          }
+        }}
+        onDone={async () => {
           keep(undefined);
           setConfirmed(true);
           await goOn();

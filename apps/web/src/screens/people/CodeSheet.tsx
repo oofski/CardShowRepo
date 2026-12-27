@@ -36,13 +36,13 @@ export function SecondStep({ onDone, onSetUp }: { onDone: () => void; onSetUp?: 
   const queries = useQueryClient();
   const work = useAuthWork();
   const send = async (code: string) => {
-    if (!(await work.run('code', () => enterCode(auth, code)))) return;
+    if (!(await work.run(() => enterCode(auth, code)))) return;
     run(() => queries.invalidateQueries({ queryKey: ['GET /v1/me'] }));
     onDone();
   };
   return (
     <>
-      <CodeField error={work.error} isBusy={work.doing !== undefined} onCode={send} />
+      <CodeField error={work.error} isBusy={work.isBusy} onCode={send} />
       {onSetUp && work.error?.code === 'mfa_factor_not_found' && (
         <Button onTap={onSetUp}>Set it up</Button>
       )}

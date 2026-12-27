@@ -10,6 +10,8 @@ const TEXTS = new Map(
     over_request_rate_limit: 'Too many tries. Go on in 5 minutes.', // supabase/config.toml
     over_email_send_rate_limit: 'We cannot send another mail right now. Try again in a minute.',
     over_sms_send_rate_limit: `${NO_TEXTS} Use your email.`,
+    // Ours: the server calls it by one of the two names above, and ByCode.tsx knows better.
+    too_soon: 'A code may be on its way already. You can ask for another one in a minute.',
     sms_send_failed: `${NO_TEXTS} Use your email.`,
     phone_provider_disabled: `${NO_TEXTS} Use your email.`,
     captcha_failed: 'We could not check that you are a person. Try again.',
