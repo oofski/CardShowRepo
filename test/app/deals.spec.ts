@@ -6,7 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { Routes } from '../../apps/web/src/api/schema.ts';
 import {
   check,
-  expect,
+  expect as hasty,
   type Item,
   loseAnswer,
   type People,
@@ -19,8 +19,12 @@ import {
 } from './person.ts';
 
 // Between a buyer and a seller while nobody can pay online: offers, holds and messages.
-test.describe.configure({ mode: 'parallel' });
+// Many of them open a page after the other, or wait for several looks of the app, and each look can take 15 seconds. A
+// machine that has much else to do does not get through that in a minute.
+test.describe.configure({ mode: 'parallel', timeout: 120_000 });
 
+/** For the same reason: a page asks several things one after the other before it shows something. */
+const expect = hasty.configure({ timeout: 15_000 });
 /** The app looks every ten seconds, and a hall is slow. */
 const SOON = { timeout: 25_000 };
 
@@ -48,14 +52,22 @@ function sentFrom(page: Page, route: keyof Routes): { clientId?: string }[] {
   return bodies;
 }
 
-/** The next requests of this kind wait on their way until arrive(). */
-async function holdBack(page: Page, method: string, url: string): Promise<{ arrive: () => void }> {
+/** The next requests of this kind wait on their way until arrive(). `isOut`: the first one has left the phone. */
+async function holdBack(
+  page: Page,
+  method: string,
+  url: string,
+): Promise<{ arrive: () => void; isOut: Promise<void> }> {
   const { promise, resolve: arrive } = Promise.withResolvers<void>();
+  const { promise: isOut, resolve: leave } = Promise.withResolvers<void>();
   await page.route(url, async (route) => {
-    if (route.request().method() === method) await promise;
+    if (route.request().method() === method) {
+      leave();
+      await promise;
+    }
     await route.fallback();
   });
-  return { arrive };
+  return { arrive, isOut };
 }
 
 async function scene(people: People) {
@@ -159,25 +171,48 @@ test('a hold ends while the seller types what the buyer pays', async ({ people, 
   expect(sales).toMatchObject([{ priceCents: 37_000 }]);
 });
 
-test('each way to say no, as the other side reads it', async ({ people }) => {
-  const { seller, buyer } = await scene(people);
-  /** What one side taps, and what stands on both phones afterwards. */
-  async function end({
-    who,
-    isHeld = false,
-    tap,
-    sure,
-    buyerReads,
-    sellerReads,
-  }: {
-    who: 'buyer' | 'seller';
-    isHeld?: boolean;
-    tap: string;
-    sure?: string;
-    buyerReads: string;
-    sellerReads: string;
-  }) {
-    const card = await people.addItem(seller);
+/** What one side taps, and what stands on both phones afterwards. */
+interface End {
+  who: 'buyer' | 'seller';
+  isHeld?: boolean;
+  tap: string;
+  sure?: string;
+  buyerReads: string;
+  sellerReads: string;
+}
+const ENDS: End[] = [
+  {
+    who: 'seller',
+    tap: 'No thanks',
+    buyerReads: 'They said no.',
+    sellerReads: 'You said no.',
+  },
+  {
+    who: 'buyer',
+    tap: 'Take it back',
+    buyerReads: 'You took it back.',
+    sellerReads: 'They took it back.',
+  },
+  {
+    who: 'buyer',
+    isHeld: true,
+    tap: 'Let it go',
+    sure: 'Let it go',
+    buyerReads: 'You let it go.',
+    sellerReads: 'Jordan Lee let it go.',
+  },
+  {
+    who: 'seller',
+    isHeld: true,
+    tap: 'End the hold',
+    sure: 'End the hold',
+    buyerReads: 'The seller ended the hold.',
+    sellerReads: 'You ended the hold.',
+  },
+];
+for (const { who, isHeld = false, tap, sure, buyerReads, sellerReads } of ENDS) {
+  test(`a way to say no, as the other side reads it: ${tap}`, async ({ people }) => {
+    const { seller, card, buyer } = await scene(people);
     const { id } = await makeOffer(buyer, card, 300);
     if (isHeld) await accept(seller, id);
     const [me, other] = who === 'buyer' ? [buyer, seller] : [seller, buyer];
@@ -196,37 +231,8 @@ test('each way to say no, as the other side reads it', async ({ people }) => {
     const theirs = await other.open(`/deals/offers/${id}`);
     await expect(theirs.getByText(there, { exact: true })).toBeVisible();
     await expect(theirs.locator('.steps')).toBeHidden(); // there is no next one
-    await Promise.all([mine.context().close(), theirs.context().close()]);
-  }
-  await end({
-    who: 'seller',
-    tap: 'No thanks',
-    buyerReads: 'They said no.',
-    sellerReads: 'You said no.',
   });
-  await end({
-    who: 'buyer',
-    tap: 'Take it back',
-    buyerReads: 'You took it back.',
-    sellerReads: 'They took it back.',
-  });
-  await end({
-    who: 'buyer',
-    isHeld: true,
-    tap: 'Let it go',
-    sure: 'Let it go',
-    buyerReads: 'You let it go.',
-    sellerReads: 'Jordan Lee let it go.',
-  });
-  await end({
-    who: 'seller',
-    isHeld: true,
-    tap: 'End the hold',
-    sure: 'End the hold',
-    buyerReads: 'The seller ended the hold.',
-    sellerReads: 'You ended the hold.',
-  });
-});
+}
 
 test('one offer, whatever the Wi-Fi and the finger do', async ({ people }) => {
   const { seller, card, buyer } = await scene(people);
@@ -255,11 +261,12 @@ test('an answer that comes late does not take anybody away from where they are',
 }) => {
   const { card, buyer } = await scene(people);
   const page = await buyer.open(`/items/${card.id}`);
-  const { arrive } = await holdBack(page, 'POST', '**/offers');
+  const { arrive, isOut } = await holdBack(page, 'POST', '**/offers');
   await button(page, 'Make offer').click();
   await page.getByLabel('Your offer').fill('380');
   await button(page, 'Send offer: $380').click();
   await expect(button(page, 'Send offer: $380')).toHaveAttribute('aria-busy', 'true');
+  await isOut; // before that the app looks at the price once more, and whoever closes the sheet then sends nothing
   await button(page, 'Close').click();
   await button(page, 'Message the seller').click();
   await page.getByLabel('Your message').fill('I can come at 2');
@@ -270,6 +277,7 @@ test('an answer that comes late does not take anybody away from where they are',
   const message = await holdBack(page, 'POST', '**/threads');
   await button(page, 'Send').click();
   await expect(button(page, 'Send')).toHaveAttribute('aria-busy', 'true');
+  await message.isOut;
   await button(page, 'Close').click();
   message.arrive();
   await expect(page.getByText('Your message is sent.')).toBeVisible();
@@ -306,11 +314,15 @@ test('says what has changed before an offer is sent', async ({ people }) => {
   const path = { itemId: card.id };
   const page = await buyer.open(`/items/${card.id}`);
   const sent = sentFrom(page, 'POST /v1/items/{itemId}/offers');
+  await expect(button(page, 'Make offer')).toBeVisible();
+  // The open sheet looks again by itself, and would say it before the tap.
+  const { arrive } = await holdBack(page, 'GET', `**/v1/listings/${card.id}`);
   await button(page, 'Make offer').click();
   await button(page, 'Offer the full $420').click();
   const { version } = await seller.ask('GET /v1/items/{itemId}', { path });
   await seller.ask('PATCH /v1/items/{itemId}', { path, body: { version, priceCents: 40_000 } });
   await button(page, 'Send offer: $420').click();
+  arrive();
   await expect(
     sheet(page).getByText('The price has changed: $400 now, $420 before.'),
   ).toBeVisible();
@@ -638,6 +650,8 @@ test('what somebody goes on typing while a message is on its way is not lost', a
   await button(page, 'Send').click();
   await expect(button(page, 'Send')).toHaveAttribute('aria-busy', 'true');
   await button(page, 'Back').click();
+  // The page before stays until the list is there, and has a link with this name too.
+  await expect(page.getByRole('heading', { level: 1, name: 'Deals' })).toBeVisible();
   await page.getByRole('link', { name: /Jordan Lee/ }).click();
   await field.fill('At table 214');
   later.arrive();
@@ -723,7 +737,8 @@ test('the 21st new conversation shows when it goes on', async ({ people }) => {
   await page.getByLabel('Your message').fill('Is this one still there?');
   await button(page, 'Send').click();
   await expect(sheet(page).getByRole('alert')).toContainText(
-    /^That was a lot in a short time\. You can go on at \d{1,2}:\d\d [AP]M\./,
+    // Shortly before midnight that is on another day: Tue 12:01 AM.
+    /^That was a lot in a short time\. You can go on at ([A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M\./,
   );
   await expect(page.getByLabel('Your message')).toHaveValue('Is this one still there?');
   await check(page);
@@ -858,17 +873,14 @@ const wordsOf = (page: Page) =>
     ].join('\n'),
   );
 
-test('without payments no page has a word about them', async ({ people }) => {
-  const { seller, buyer, pages } = await addDeals(people);
-  for (const [person, addresses] of [
-    [buyer, pages],
-    [seller, [...pages, '/inventory/bids']],
-  ] as const) {
-    const page = await person.open('/deals');
-    for (const address of addresses) {
+for (const who of ['buyer', 'seller'] as const) {
+  test(`without payments no page of the ${who} has a word about them`, async ({ people }) => {
+    const { pages, ...persons } = await addDeals(people);
+    const page = await persons[who].open('/deals');
+    for (const address of who === 'buyer' ? pages : [...pages, '/inventory/bids']) {
       await page.goto(address);
       await settled(page);
       expect(await wordsOf(page), address).not.toMatch(ONLINE);
     }
-  }
-});
+  });
+}
