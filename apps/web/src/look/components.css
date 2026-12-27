@@ -381,9 +381,11 @@ main .chips.wrap,
 .chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   flex: none;
   max-width: 100%;
+  min-width: var(--tap);
   min-height: var(--tap);
   padding: 0 var(--s4);
   border: 1px solid transparent;

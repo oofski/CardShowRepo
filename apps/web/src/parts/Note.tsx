@@ -13,7 +13,7 @@ const ICONS: Record<NoteProps['kind'], IconName> = {
 interface NoteProps {
   kind: 'info' | 'good' | 'warn' | 'bad';
   text: ReactNode;
-  action?: { label: string; href?: string; onTap?: () => void; isBusy?: boolean };
+  action?: { label: string; href?: string; onTap?: () => unknown; isBusy?: boolean };
 }
 
 /** Something to know, where it belongs. It stays. A screen reader says it at once when it is new. */

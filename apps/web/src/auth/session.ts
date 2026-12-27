@@ -235,8 +235,17 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
 
     /** Tells the server. This phone forgets the sign-in with forget(), also when the server did not hear of it. */
     async endSession(scope: 'local' | 'global'): Promise<void> {
-      const bearer = await token();
-      if (bearer !== undefined) await ask('POST', `/logout?scope=${scope}`, { token: bearer });
+      const end = (bearer: string) => ask('POST', `/logout?scope=${scope}`, { token: bearer });
+      const current = read()?.accessToken;
+      if (current === undefined) return;
+      try {
+        await end(current);
+      } catch (error) {
+        if (!(error instanceof AuthError) || error.status === 0 || error.status >= 429) throw error;
+        // It is too old. Only a good one can end the sign-in, also on the other phones.
+        const next = await token(current);
+        if (next !== undefined) await end(next);
+      }
     },
     forget: () => write(undefined),
   };

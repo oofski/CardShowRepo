@@ -3,7 +3,7 @@ import { createContext, type ReactNode, use } from 'react';
 
 import { useAnswer } from '../api/use-answer.ts';
 import { useWaiting } from '../offline/waiting.ts';
-import { useMe, useShop } from '../person.ts';
+import { useMe, useShop } from '../person.tsx';
 import { back as goBack, Link } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { IconButton, useIsOffline } from './Button.tsx';

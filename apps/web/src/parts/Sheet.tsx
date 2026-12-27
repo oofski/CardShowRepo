@@ -1,5 +1,5 @@
 'use client';
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 
 import { IconButton } from './Button.tsx';
 
@@ -14,14 +14,15 @@ interface SheetProps {
 }
 
 /**
- * Comes up over the page. The browser keeps the focus inside, and gives it back to where it was. What is in it begins
- * anew each time, so a form gets a new clientId.
+ * Comes up over the page. The browser keeps the focus inside, and gives it back to where it was. The children are only
+ * there while it is open. So write a form with its useSend() as a component of its own: then it begins anew each time.
  */
 export function Sheet({ title, isOpen, onClose, bar, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
-  useEffect(() => {
+  // Before the page is drawn, and before a sheet that goes with its page is taken away: only then the focus goes back.
+  useLayoutEffect(() => {
     const present = dialog.current;
     if (!isOpen || present === null) return;
     present.showModal();

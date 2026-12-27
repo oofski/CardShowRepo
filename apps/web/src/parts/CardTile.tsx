@@ -1,7 +1,7 @@
 'use client';
 import type { Answer } from '../api/call.ts';
 import { now } from '../api/clock.ts';
-import { usePayments } from '../person.ts';
+import { usePayments } from '../person.tsx';
 import { Link } from '../router.tsx';
 import { cardName } from '../text/card-name.ts';
 import { placeText } from '../text/place.ts';

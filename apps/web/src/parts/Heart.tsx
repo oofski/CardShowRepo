@@ -6,7 +6,7 @@ import { useAnswer } from '../api/use-answer.ts';
 import { refusalText } from '../api/refusals.ts';
 import { useSend } from '../api/use-send.ts';
 import { signInFirst } from '../auth/steps.ts';
-import { useWho } from '../person.ts';
+import { useWho } from '../person.tsx';
 import { go } from '../router.tsx';
 import { run } from '../run.ts';
 import { choose } from './ask.tsx';

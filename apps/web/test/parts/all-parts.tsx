@@ -237,10 +237,21 @@ function Cards() {
   );
 }
 
+/** Inside of the sheet, so that it begins anew each time. */
+function CardForm() {
+  const [card, setCard] = useState(EMPTY_CARD);
+  return (
+    <CardFields
+      value={card}
+      onChange={setCard}
+      problems={(name) => (name === 'year' ? 'Write the year as 2024 or 2024-25.' : undefined)}
+    />
+  );
+}
+
 function Sheets() {
   const [isOpen, setOpen] = useState(false);
   const [answer, setAnswer] = useState('');
-  const [card, setCard] = useState(EMPTY_CARD);
   return (
     <Part name="Sheet, ask, choose, toast">
       <Button onTap={() => setOpen(true)}>Open a sheet</Button>
@@ -254,11 +265,7 @@ function Sheets() {
           </Button>
         }
       >
-        <CardFields
-          value={card}
-          onChange={setCard}
-          problems={(name) => (name === 'year' ? 'Write the year as 2024 or 2024-25.' : undefined)}
-        />
+        <CardForm />
       </Sheet>
       <Button
         onTap={async () => {

@@ -23,7 +23,7 @@ import { CurrentTab, Frame, useNewsCount } from './parts/Frame.tsx';
 import { Loading } from './parts/Loaded.tsx';
 import { Refused } from './parts/Refused.tsx';
 import { Toasts } from './parts/toast.tsx';
-import { admit, useShop, useWho } from './person.ts';
+import { admit, useSettings, useShop, useWho, WhoIsHere } from './person.tsx';
 import { startReports } from './report.ts';
 import {
   type Address,
@@ -203,9 +203,11 @@ function Person({ children }: { children: ReactNode }) {
   const [queries] = useState(createQueries);
   return (
     <QueryClientProvider client={queries}>
-      {children}
-      <Needs />
-      <InBackground />
+      <WhoIsHere>
+        {children}
+        <Needs />
+        <InBackground />
+      </WhoIsHere>
     </QueryClientProvider>
   );
 }
@@ -238,38 +240,50 @@ function Page({ address, id, screen, Content }: Shown) {
   }, [elsewhere, path]);
 
   const title = admission === 'not_here' ? 'This is not here.' : (screen?.title ?? '');
-  useArrival({ path, here, title: `${title} · ${app.appName}` });
+  useTitle(`${title} · ${app.appName}`);
+  useArrival(path, here);
+
+  let content: ReactNode;
   if (admission === 'not_here') {
-    return (
+    content = (
       <Frame title={title} back="/cards">
         <Empty text="The address is wrong, or it is only for others.">
           <Button href="/cards">All cards</Button>
         </Empty>
       </Frame>
     );
-  }
-  if (admission !== 'in' || elsewhere !== undefined || Content === undefined) {
-    return (
+  } else if (admission !== 'in' || elsewhere !== undefined || Content === undefined) {
+    content = (
       <Frame title={title} back="/cards">
         {who.state === 'unknown' ? <Refused by={who.asked} /> : <Loading />}
       </Frame>
     );
+  } else {
+    content = <Content key={path} id={id} />;
   }
   return (
     <AddressContext value={address}>
-      <CurrentTab value={screen?.tab}>
-        <Content key={path} id={id} />
-      </CurrentTab>
+      <CurrentTab value={screen?.tab}>{content}</CurrentTab>
     </AddressContext>
   );
 }
 
-/** What a browser does when it opens a page: the title, the place on the page, and where a screen reader begins. */
-function useArrival({ path, here, title }: { path: string; here: string; title: string }): void {
-  const last = useRef<string>(undefined);
-  useLayoutEffect(() => {
-    document.title = title;
+function useTitle(title: string): void {
+  useEffect(() => {
+    const write = () => {
+      if (document.title !== title) document.title = title;
+    };
+    write();
+    // Next can be ready later than we are, and then writes the title of the web server once more.
+    const observer = new MutationObserver(write);
+    observer.observe(document.head, { childList: true, characterData: true, subtree: true });
+    return () => observer.disconnect();
   }, [title]);
+}
+
+/** What a browser does when it opens a page: the place on the page, and where a screen reader begins. */
+function useArrival(path: string, here: string): void {
+  const last = useRef<string>(undefined);
   useLayoutEffect(() => {
     const isFirst = last.current === undefined;
     const isNewPage = last.current !== path;
@@ -318,6 +332,7 @@ function InBackground() {
   const hasShop = useShop() !== undefined;
   const unread = useNewsCount()?.unread;
   const known = useRef(unread);
+  useSettings(); // so that the first screen that needs them has them
 
   useEffect(() => {
     if (known.current !== undefined && known.current !== unread) {

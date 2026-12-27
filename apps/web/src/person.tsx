@@ -1,8 +1,11 @@
-import { useSyncExternalStore } from 'react';
+'use client';
+import { useQuery } from '@tanstack/react-query';
+import { createContext, type ReactNode, use, useSyncExternalStore } from 'react';
 
-import type { Answer } from './api/call.ts';
-import { type Asked, useAnswer } from './api/use-answer.ts';
-import { useOwn, writeOwn } from './kept.ts';
+import { type Answer, ApiError, type Route } from './api/call.ts';
+import { useAnswer } from './api/use-answer.ts';
+import { readOwn, useOwn, writeOwn } from './kept.ts';
+import { run } from './run.ts';
 import type { Audience } from './screens.ts';
 import { useServices } from './services.tsx';
 
@@ -15,28 +18,56 @@ export type Who =
   | { state: 'nobody' }
   | { state: 'loading' }
   /** Signed in, and the API has not answered yet on this phone. */
-  | { state: 'unknown'; asked: Asked<Me> }
+  | { state: 'unknown'; asked: { route: Route; error: ApiError; reload: () => void } }
   | { state: 'no_account' }
   | { state: 'suspended' }
   | { state: 'account'; me: Me };
 
-export function useIsSignedIn(): boolean {
-  const { auth } = useServices();
-  return useSyncExternalStore(
+const WhoContext = createContext<Who>({ state: 'nobody' });
+export const useWho = (): Who => use(WhoContext);
+
+/** Two refusals say something about the person, so they are answers here. A form that is open stays while we ask again. */
+type Known = Exclude<Who, { state: 'nobody' | 'loading' | 'unknown' }>;
+
+/** Asks once for the whole app. When something about the person has changed, load 'GET /v1/me' again. */
+export function WhoIsHere({ children }: { children: ReactNode }) {
+  const { auth, call } = useServices();
+  const isSignedIn = useSyncExternalStore(
     auth.subscribe,
     () => auth.read() !== undefined,
     () => false,
   );
-}
-
-export function useWho(): Who {
-  const isSignedIn = useIsSignedIn();
-  const asked = useAnswer('GET /v1/me', isSignedIn ? {} : 'skip');
-  if (!isSignedIn) return { state: 'nobody' };
-  if (asked.error?.code === 'account_required') return { state: 'no_account' };
-  if (asked.error?.code === 'account_suspended') return { state: 'suspended' };
-  if (asked.data !== undefined) return { state: 'account', me: asked.data };
-  return asked.error === null ? { state: 'loading' } : { state: 'unknown', asked };
+  const { data, error, refetch } = useQuery<Known, ApiError>({
+    queryKey: ['GET /v1/me', 'who'],
+    enabled: isSignedIn,
+    initialData: () => {
+      const me = readOwn<Me>('me');
+      return me && { state: 'account', me };
+    },
+    initialDataUpdatedAt: 0,
+    queryFn: async ({ signal }) => {
+      try {
+        const me = await call('GET /v1/me', {}, { signal });
+        // For the next start without a connection, and without what nobody else should read there.
+        writeOwn('me', { ...me, email: null, phone: null });
+        return { state: 'account', me };
+      } catch (reason) {
+        const code = reason instanceof ApiError ? reason.code : undefined;
+        if (code !== 'account_required' && code !== 'account_suspended') throw reason;
+        writeOwn('me', undefined);
+        return { state: code === 'account_required' ? 'no_account' : 'suspended' };
+      }
+    },
+  });
+  let who: Who = { state: 'nobody' };
+  if (isSignedIn) {
+    who =
+      data ??
+      (error === null
+        ? { state: 'loading' }
+        : { state: 'unknown', asked: { route: 'GET /v1/me', error, reload: () => run(refetch) } });
+  }
+  return <WhoContext value={who}>{children}</WhoContext>;
 }
 
 /** Without a connection it is what the API said last, and then without the email address and the phone number. */

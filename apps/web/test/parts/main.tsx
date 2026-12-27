@@ -6,18 +6,25 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { ApiError, type Call } from '../../src/api/call.ts';
+import { ApiError, type Call, createCall } from '../../src/api/call.ts';
 import { createQueries } from '../../src/api/queries.ts';
 import { createAuth, type Session } from '../../src/auth/session.ts';
 import { Questions } from '../../src/parts/ask.tsx';
 import { CurrentTab } from '../../src/parts/Frame.tsx';
 import { Toasts } from '../../src/parts/toast.tsx';
+import { WhoIsHere } from '../../src/person.tsx';
 import { ServicesContext } from '../../src/services.tsx';
 import { ANSWERS, me } from './examples.ts';
 import { AllParts } from './all-parts.tsx';
-import { CardPage, CardsPage, SellPage } from './pages.tsx';
+import { CardPage, CardsPage, OfferPage, SellPage } from './pages.tsx';
 
-const PAGES = { parts: AllParts, cards: CardsPage, card: CardPage, sell: SellPage };
+const PAGES = {
+  parts: AllParts,
+  cards: CardsPage,
+  card: CardPage,
+  sell: SellPage,
+  offer: OfferPage,
+};
 const query = new URLSearchParams(location.search);
 const name = (query.get('page') ?? 'parts') as keyof typeof PAGES; // typed by a developer
 
@@ -28,15 +35,18 @@ const session: Session = {
   endsAt: Number.MAX_SAFE_INTEGER,
   userId: me.id,
 };
-localStorage.setItem('session', JSON.stringify(session));
+// A test can put a real person here, and an API behind this address.
+const token = query.get('token');
+localStorage.setItem('session', JSON.stringify({ ...session, accessToken: token ?? 'a' }));
 
-const call = (async (route) => {
+const pretend = (async (route) => {
   await new Promise((resolve) => setTimeout(resolve, 50));
   if (route in ANSWERS) return ANSWERS[route];
   throw new ApiError(route, 404, { code: 'not_found' });
 }) as Call;
 
 const auth = createAuth({ url: '', key: '' });
+const call = token === null ? pretend : createCall({ apiUrl: location.origin, token: auth.token });
 const app = {
   appEnv: 'local' as const,
   release: 'local',
@@ -59,11 +69,13 @@ function Book() {
   return (
     <ServicesContext value={{ app, auth, call }}>
       <QueryClientProvider client={queries}>
-        <CurrentTab value="cards">
-          <Page />
-        </CurrentTab>
-        <Questions />
-        <Toasts />
+        <WhoIsHere>
+          <CurrentTab value="cards">
+            <Page />
+          </CurrentTab>
+          <Questions />
+          <Toasts />
+        </WhoIsHere>
       </QueryClientProvider>
     </ServicesContext>
   );

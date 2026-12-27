@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
 import { safePath, stepFor } from '../src/auth/steps.ts';
-import { admit, type Me, type Who } from '../src/person.ts';
+import { admit, type Me, type Who } from '../src/person.tsx';
 import { type Audience, findScreen, SCREENS } from '../src/screens.ts';
 
 test('every address opens its own screen', async () => {

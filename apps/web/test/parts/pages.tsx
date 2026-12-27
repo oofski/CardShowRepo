@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { problemsOf } from '../../src/api/refusals.ts';
+import { useSend } from '../../src/api/use-send.ts';
 import { Button, IconButton } from '../../src/parts/Button.tsx';
 import { CardBadges } from '../../src/parts/Badge.tsx';
 import { CardRow } from '../../src/parts/CardRow.tsx';
@@ -7,16 +9,54 @@ import { CardTile } from '../../src/parts/CardTile.tsx';
 import { Chips } from '../../src/parts/Chips.tsx';
 import { Choice } from '../../src/parts/Choice.tsx';
 import { Field, MoneyField, Select } from '../../src/parts/Field.tsx';
+import { Form } from '../../src/parts/Form.tsx';
 import { Frame, PersonIcons } from '../../src/parts/Frame.tsx';
 import { Heart } from '../../src/parts/Heart.tsx';
 import { Icon } from '../../src/parts/icons.tsx';
 import { Note } from '../../src/parts/Note.tsx';
 import { PersonLine } from '../../src/parts/PersonLine.tsx';
+import { Refused } from '../../src/parts/Refused.tsx';
 import { Photos } from '../../src/parts/Photos.tsx';
 import { Price } from '../../src/parts/Price.tsx';
 import { SearchField } from '../../src/parts/SearchField.tsx';
 import { cardName } from '../../src/text/card-name.ts';
+import { money } from '../../src/text/money.ts';
 import { listings, photo } from './examples.ts';
+
+/** How a form sends something. With a real API behind it, see shell.spec.ts. */
+export function OfferPage() {
+  const itemId = new URLSearchParams(location.search).get('item') ?? '';
+  const [cents, setCents] = useState<number | null | undefined>(null);
+  const [sent, setSent] = useState<string>();
+  const offer = useSend('POST /v1/items/{itemId}/offers', { refresh: ['GET /v1/deals'] });
+  const problems = problemsOf(offer.error);
+
+  async function send() {
+    if (typeof cents !== 'number') return;
+    const { answer } = await offer.send({
+      path: { itemId },
+      body: { clientId: offer.clientId, amountCents: cents, channel: 'booth' },
+    });
+    if (answer !== undefined) setSent(`Offer sent: ${money(answer.amountCents)}`);
+  }
+  return (
+    <Frame title="Make offer" back="/cards">
+      <Form onSend={send} error={offer.error}>
+        <MoneyField
+          label="Your offer"
+          cents={cents}
+          onCents={setCents}
+          problem={problems('/amountCents')}
+        />
+        <Refused by={offer} onAgain={send} />
+        <Button kind="main" isSubmit isBusy={offer.isSending}>
+          Send offer{typeof cents === 'number' && `: ${money(cents)}`}
+        </Button>
+        {sent !== undefined && <Note kind="good" text={sent} />}
+      </Form>
+    </Frame>
+  );
+}
 
 // The three pages that the founder has seen as pictures, made of the parts.
 

@@ -10,7 +10,7 @@ import { Refused } from './Refused.tsx';
 interface LoadingProps {
   /** What will be there, so that the page does not jump. */
   shapes?: 'tiles' | 'rows' | 'page';
-  onAgain?: () => void;
+  onAgain?: () => unknown;
 }
 
 const COUNTS = { tiles: 6, rows: 5, page: 3 };

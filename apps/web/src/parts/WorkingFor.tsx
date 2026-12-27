@@ -1,6 +1,6 @@
 'use client';
 import type { Answer } from '../api/call.ts';
-import { chooseShop, type Shop, useMe, useShop } from '../person.ts';
+import { chooseShop, type Shop, useMe, useShop } from '../person.tsx';
 import { Select } from './Field.tsx';
 
 type Named = Shop & { seller?: Answer<'GET /v1/booths/{boothId}'>['seller'] };

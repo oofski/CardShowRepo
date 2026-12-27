@@ -240,6 +240,20 @@ test('signs in with a code, and adds a second contact', async () => {
   expect(auth.read()?.accessToken).toBe('three');
 });
 
+test('ends the sign-in on the server, with a new token when the old one is too old', async () => {
+  const { auth, answers, asked, pass } = setUp();
+  pass(DAY);
+  answers.push(refused(403, 'bad_jwt'), tokens('two', 'r2'), new Response(null, { status: 204 }));
+  await auth.endSession('global');
+  expect(asked.map(({ url }) => url)).toEqual([
+    '/logout?scope=global',
+    '/token?grant_type=refresh_token',
+    '/logout?scope=global',
+  ]);
+  answers.push(NO_CONNECTION);
+  await expect(auth.endSession('global')).rejects.toMatchObject({ status: 0 });
+});
+
 test('an error of the sign-in says nothing about the person', async () => {
   const { auth, answers } = setUp();
   answers.push(refused(422, 'otp_expired'));

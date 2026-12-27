@@ -17,7 +17,7 @@ interface RefusedProps {
   /** For words such as {price} in the text, see refusals.json. */
   values?: Record<string, string | number | undefined>;
   /** Sends it again after a tap. Something that is only read loads again by itself. */
-  onAgain?: () => void;
+  onAgain?: () => unknown;
 }
 
 /** Why something did not work and what to do about it, or how long it takes until it goes on. Next to what caused it. */
