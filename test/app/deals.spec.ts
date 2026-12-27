@@ -268,6 +268,13 @@ test('an answer that comes late does not take anybody away from where they are',
   arrive();
   await expect(page.getByText('Offer sent.')).toBeVisible();
   await expect(page.getByLabel('Your message')).toHaveValue('I can come at 2');
+
+  const message = await holdBack(page, 'POST', '**/threads');
+  await button(page, 'Send').click();
+  await expect(button(page, 'Send')).toHaveAttribute('aria-busy', 'true');
+  await button(page, 'Close').click();
+  message.arrive();
+  await expect(page.getByText('Your message is sent.')).toBeVisible();
   await expect(page).toHaveURL(`/items/${card.id}`);
 });
 

@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+
 import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 
@@ -971,6 +973,22 @@ inApp(
     await button(other, 'Try again').click();
     await expect(other.getByLabel('Test card')).toBeVisible();
     await other.keyboard.press('Escape');
+
+    // And it also says so when the form itself has no answer from Stripe.
+    const script = await readFile(new URL('fake-stripe.js', import.meta.url), 'utf8');
+    const phone = await buyer.open('/account/cards');
+    await phone.context().route('https://js.stripe.com/**', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: script.replace(
+          'submit: async () => ({})',
+          "submit: async () => ({ error: { type: 'api_connection_error' } })",
+        ),
+      }),
+    );
+    await button(phone, 'Use another payment card').click();
+    await payWith(phone, 'works', 'Save this card');
+    await expect(phone.getByText('That did not work. Try again.')).toBeVisible();
     await cutConnection(other);
     await expect(button(other, /Use another payment card/)).toBeDisabled();
     errors.splice(0, errors.length, ...errors.filter((text) => !text.includes('js.stripe.com')));
