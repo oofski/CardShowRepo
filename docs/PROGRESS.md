@@ -318,4 +318,14 @@ All findings were real and are corrected. The documents for these parts are writ
 
 **Tests that failed by chance:** on a busy machine 17 tests of a full run failed. Four agents went through all browser tests and slowed the phone and the API down on purpose. Most of it were tests that looked too early. They also found real mistakes of the app, which are corrected: buyers saw only the first 50 shows and sellers only the first 100; a phone that had slept took its own clock for wrong, and kept showing a hold that had ended; a double tap on "Load again" counted twice; a heart that was tapped too early was forgotten; and a page that was still loading while something changed could go on showing how it was before.
 
+**The load test with what the app really asks for,** 2026-12-27, on the same computer as in M7. New is that each open app looks for news every half minute:
+
+| | People do | Requests a second | Half within | 95 of 100 within | 99 of 100 searches within | Refused for a moment | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| The first show, 340 people | 34 things a second | 71 | 9 ms | 65 ms | 83 ms | 0 | all targets met |
+| A weekend, 6,000 people | 150 things a second | 308 | 16 ms | 88 ms | 140 ms | 0 | all targets met |
+| Too many people | 225 things a second | 429 | 136 ms | 3,003 ms | 3,158 ms | 445, only who looks | all targets met |
+
+The first try of the first show said that two sellers were not told of a bid. The app was right: new bids show at the full hour, the sellers hear of them within five minutes, and the test had looked in the seconds between the two. It now asks when they were told last.
+
 **Next:** the test of the milestone and a final review.

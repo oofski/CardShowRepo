@@ -750,14 +750,14 @@ Counted while more people came than one API can serve: the API took all 12, and 
 
 ## Load
 
-**These numbers are guesses, and nobody has confirmed them.** Everything below follows from them: at the first show 300 visitors and 40 sellers each do something every 15 seconds. That is 23 things a second, or about 50 requests. On a weekend with 20 shows and 6,000 visitors a quarter of them look at the same time: 100 things a second, or about 210 requests.
+**These numbers are guesses, and nobody has confirmed them.** Everything below follows from them: at the first show 300 visitors and 40 sellers each do something every 15 seconds. That is 23 things a second. On a weekend with 20 shows and 6,000 visitors a quarter of them look at the same time: 100 things a second. Half as much comes on top, because each open app looks for news every half minute. Together that is about 70 requests a second at the first show, and about 310 on the weekend.
 
 | To begin with | API | Worker | Supabase |
 | --- | --- | --- | --- |
 | The first show | 1, with 1 processor and 1 GB | 1, with 2 processors and 2 GB | Micro or Small |
 | 20 shows on a weekend | 3 | 2 | A size with 2 processors of its own, or more |
 
-Measured: a request takes about 5 ms of a processor in the API and 6 ms in the database. So one API is at 70% with about 150 requests a second, and the weekend above keeps 1.4 processors of the database busy. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
+Measured: a request takes about 3 ms of a processor in the API and 4 ms in the database, because many only ask for the number of news. So one API is at 70% with about 230 requests a second, and the weekend above keeps 1.2 processors of the database busy. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
 
 - **It gets tight** when many lines `request completed` have the code `unavailable`. With a `responseTimeMs` of about 5,000 all connections were taken. With `55P03` in the log [somebody holds a lock](#somebody-holds-a-lock). Look at the processors of the API and of the database.
 - **The API is above 70%:** start another one. Count the [connections](#connections) first. More of them do not help when the database is the one that is full.
