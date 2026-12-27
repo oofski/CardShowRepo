@@ -758,8 +758,14 @@ test('a photo that the API does not take: why, and what to do, and nothing about
       { timeout: 30_000 },
     )
     .toEqual(['front ready', 'other ready']);
+});
 
-  // One too many. It does not go out by itself, so it does not only wait.
+test('a photo that cannot go out by itself says why, and one that the phone cannot keep, too', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await addScanned(seller, '41852963');
+  const { page, sheet } = await openPhotos(seller, id);
   await refuse(page, 'POST /v1/items/{itemId}/photos', { status: 409, code: 'too_many_photos' });
   await button(page, 'One more').click();
   await pick(sheet, await pictureOf([]));
@@ -770,7 +776,7 @@ test('a photo that the API does not take: why, and what to do, and nothing about
   await expect(page.getByText('on this phone to be sent')).toHaveCount(0);
   await check(page);
   await button(page, 'Try again').click();
-  await expect.poll(async () => (await get(seller, id)).photos.length).toBe(3);
+  await expect.poll(async () => (await get(seller, id)).photos.length).toBe(1);
   await expect(page.getByText('This card has as many photos')).toHaveCount(0);
 
   // The phone is full, and nobody believes that the photo is there.
@@ -1124,6 +1130,7 @@ test('what is typed in and cannot be right is said at its field, before it is ke
   await page.getByLabel('Brand').fill('Topps');
   await page.getByLabel('Set', { exact: true }).fill('Chrome');
   await page.getByLabel('Who graded it?').selectOption('PSA');
+  await page.getByLabel('Grade', { exact: true }).selectOption('9');
   await page.getByLabel('Number of the slab').fill('123');
   await page.getByLabel('Serial number').fill('abc');
   await price(page).fill('0');
@@ -1147,7 +1154,9 @@ test('what is typed in and cannot be right is said at its field, before it is ke
   await cutConnection(page);
   await expect(page.getByText('Only you see it. You can show it to others when')).toBeVisible();
   await save(page).click();
-  await expect(page.getByText('Saved on this phone.')).toBeVisible();
+  // Nobody asks to show it, neither now nor when the connection is back.
+  const note = page.getByRole('status').filter({ hasText: 'Saved' });
+  expect(await note.textContent()).toContain('Saved on this phone.');
   await restoreConnection(page);
   await expect(page.getByText('Saved. Only you see it.')).toBeVisible();
   const { items } = await seller.ask('GET /v1/items');

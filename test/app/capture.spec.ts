@@ -325,7 +325,10 @@ test('a photo of the code that takes long: nothing is lost and nothing opens twi
   // Two readers would open one slab each, and the second would take the price of the first.
   await take('41852963');
   await expect(page.getByText('Looking at the photo.')).toBeVisible();
-  await camera.show(await pictureOf(labelInView('52963074')));
+  const before = (await camera.read()).length;
+  await camera.show(await pictureOf(labelInView('52963074')), 30);
+  // Only what was on its way has still come.
+  expect((await camera.read()).length).toBeLessThanOrEqual(before + 1);
   await expect(numberOf(page, /^PSA/)).toHaveCount(0);
   await finish();
   await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
@@ -359,12 +362,22 @@ test('a photo of the code that takes long: nothing is lost and nothing opens twi
       ['41852963', 42_000],
     ]);
 
-  // They leave before it is done. Then nothing starts the reader again.
+  // They leave before it is done. The picture for the reader is made, and nobody starts that again.
   await take('63074185');
   await button(page, 'Close').click();
   await expect(page).toHaveURL('/sell');
+  await page.evaluate(() => {
+    globalThis.createImageBitmap = new Proxy(createImageBitmap, {
+      apply: async (make, self, how) => {
+        const picture: unknown = await Reflect.apply(make, self, how);
+        document.body.dataset['pictures'] = 'made';
+        return picture;
+      },
+    });
+  });
   await finish();
-  await expect.poll(camera.readers).toBe(0);
+  await expect(page.locator('body')).toHaveAttribute('data-pictures', 'made');
+  expect(await camera.readers()).toBe(0);
 });
 
 test('a bare number needs its grader, once for the whole table', async ({ people }) => {

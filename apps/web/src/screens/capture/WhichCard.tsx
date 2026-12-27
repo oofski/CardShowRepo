@@ -14,6 +14,8 @@ import { BoxFields } from '../stock/BoxFields.tsx';
 import { lastCards, nameOfWhich } from './item-draft.ts';
 import { conflictOf, type WhichState } from './use-which.ts';
 
+const AS_IT_WAS = 'Leave it as it was';
+
 interface WhichCardProps {
   state: WhichState;
   /** What the API has. Without it the card is new. */
@@ -97,7 +99,6 @@ export function WhichCard({ state, item, slab, isLocked = false, now, children }
     </section>
   );
 }
-const AS_IT_WAS = 'Leave it as it was';
 
 interface WhichFieldsProps {
   state: WhichState;
