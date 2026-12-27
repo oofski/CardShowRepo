@@ -159,7 +159,7 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 - Sellers ship with a tracking number. Buyers report a damaged, fake or wrong card with photos, or a parcel that never came. The two settle it, or an admin decides.
 - Both sides rate each other, and see it when both have done so, or after 14 days.
 - Sellers pass the check for payouts and buy the $30 or $100 plan on pages of Stripe. Without a plan the profit reports are closed (Q39).
-- Webhooks only make the app look again. What none has told us is found by jobs. What only a person can settle raises an alarm, see the [RUNBOOK](RUNBOOK.md#alarms-about-money).
+- Webhooks only make the app look again. What none has told us is found by jobs. What only a person can settle raises an alarm, see the [RUNBOOK](RUNBOOK.md#failed-payments-and-alarms-about-money).
 - Only test keys are accepted, and production does not start.
 
 **Passes when a full test purchase, refund and dispute pass and repeated webhooks change nothing:** `test/milestone-5.test.ts` does it with the real API and the real worker, through the routes only. It also has a case at the bank and a plan. Then every event comes again, in reverse and twice at once, and no table has changed. **Stripe itself is a stand-in there.** The run on Stripe needs the founder's test account, and M5 does not count as passed before that.
