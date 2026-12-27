@@ -169,12 +169,33 @@ test('we ask Stripe what has happened there until we know it, and only for the p
   await page.goto('/seller/payouts');
   await expect(page.getByText('It still does not work. Try again.')).toBeVisible();
   expect(asked).toHaveLength(1);
-  // They give up, and open it again later.
+  // They give up, and open it again later. How it stood before Stripe was asked takes longer to arrive, and is old then.
+  const isOld = Promise.withResolvers<void>();
+  const isSeen = Promise.withResolvers<void>();
+  const isAsked = Promise.withResolvers<void>();
+  await page.route(
+    '**/v1/seller/onboarding',
+    async (route) => {
+      const response = await route.fetch();
+      isOld.resolve();
+      await isAsked.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await page.route('**/v1/seller/refresh', async (route) => {
+    await Promise.all([isOld.promise, isSeen.promise]);
+    await route.fallback();
+  });
   await page.reload();
   await expect.poll(() => asked.length).toBe(2);
+  const moment = page.getByText('One moment. We ask Stripe.');
+  await expect(moment).toBeVisible();
+  isSeen.resolve();
+  await expect(moment).toHaveCount(0);
+  isAsked.resolve();
   await expect(page.getByText('Stripe needs something more from you.')).toBeVisible(SOON);
   await expect(page.getByText('It still does not work.')).toHaveCount(0);
-  await expect(page.getByText('One moment. We ask Stripe.')).toHaveCount(0);
   await page.reload();
   await expect(page.getByText('Stripe needs something more from you.')).toBeVisible();
   expect(asked).toHaveLength(2); // there was an answer

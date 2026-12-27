@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { type Query, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
 import { run } from '../run.ts';
@@ -85,10 +85,12 @@ export function useSend<R extends Route>(
     const isClear = result.error === undefined || !mayPass(result.error);
     if (isClear && sentId) noteAnswered(sentId);
     setClientId(isClear || !sentId ? crypto.randomUUID() : sentId);
-    const reload = () =>
-      queries.invalidateQueries({
-        predicate: ({ queryKey }) => refresh.some((one) => one === queryKey[0]),
-      });
+    const reload = async () => {
+      const predicate = ({ queryKey }: Query) => refresh.some((one) => one === queryKey[0]);
+      // What loads for the first time would go on, and the page would then show how it was before this.
+      await queries.cancelQueries({ predicate });
+      await queries.invalidateQueries({ predicate });
+    };
     // Whoever has just got an account or a shop goes on to a page that is only for people who have one.
     if (refresh.includes('GET /v1/me') && result.error?.code !== 'offline') await reload();
     else run(reload);
