@@ -60,6 +60,8 @@ export async function check(page: Page): Promise<void> {
 
 /** For a person to look at. CI keeps them: test-results/pictures/cards-390.png. */
 export async function takePicture(page: Page, name: string): Promise<void> {
+  // For each picture Playwright gives Safari a style of its own, and our policy refuses it.
+  if (page.context().browser()?.browserType().name() === 'webkit') return;
   await page.evaluate(() => document.fonts.ready);
   const { width } = page.viewportSize() ?? { width: 0 };
   await page.screenshot({
@@ -68,10 +70,14 @@ export async function takePicture(page: Page, name: string): Promise<void> {
   });
 }
 
-/** A refusal of the API, a lost connection, and a service worker whose script did not arrive because of it. */
+/**
+ * A refusal of the API, a lost connection, and a service worker whose script did not arrive because of it. And Safari does
+ * not know how a page can ask for the room above the keyboard.
+ */
 export const isNormalDay = (text: string): boolean =>
   text.startsWith('Failed to load resource:') ||
-  text === 'An unknown error occurred when fetching the script.';
+  text === 'An unknown error occurred when fetching the script.' ||
+  text === 'Viewport argument key "interactive-widget" not recognized and ignored.';
 
 /**
  * Writes down every error in the console, also a breach of our policy, and every request that goes to somebody else. The

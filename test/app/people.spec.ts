@@ -339,55 +339,59 @@ test('nobody learns from the sign-in whether an address has an account', async (
   expect(said[0]).not.toContain(known.email);
 });
 
-test('a code that is on its way is not lost with the answer @iphone', async ({
-  stranger: page,
-  world,
-}) => {
-  const email = newAddress();
-  await page.goto('/sign-in?next=/account/profile');
-  await expect(page.getByLabel('Email')).not.toBeFocused(); // or a phone hides half of the page
-  await check(page);
-  await page.getByLabel('Email').fill('sam@example');
-  await page.getByRole('button', { name: 'Send the code' }).click();
-  await expect(page.getByLabel('Email')).toHaveAccessibleDescription(
-    'This is not an email address.',
-  );
-  let isLost = true;
-  await page.route(`${world.authUrl}/otp`, async (route) => {
-    if (!isLost) return route.continue();
-    isLost = false;
-    await route.fetch();
-    return route.abort();
-  });
-  await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send the code' }).click();
-  await expect(problem(page)).toContainText('No connection.');
-  await page.getByRole('button', { name: 'I have a code' }).click();
-  await expect(codeField(page)).toBeFocused();
-  await expect(problem(page)).toBeHidden(); // that was about the step before
-  await expect(page.getByRole('button', { name: /^Send it again in 0:\d\d$/ })).toBeDisabled();
-  await check(page);
+test.describe('on a phone without a service worker', () => {
+  // Behind one, Safari does not show a test what a page asks for.
+  test.use({ serviceWorkers: 'block' });
+  test('a code that is on its way is not lost with the answer @iphone', async ({
+    stranger: page,
+    world,
+  }) => {
+    const email = newAddress();
+    await page.goto('/sign-in?next=/account/profile');
+    await expect(page.getByLabel('Email')).not.toBeFocused(); // or a phone hides half of the page
+    await check(page);
+    await page.getByLabel('Email').fill('sam@example');
+    await page.getByRole('button', { name: 'Send the code' }).click();
+    await expect(page.getByLabel('Email')).toHaveAccessibleDescription(
+      'This is not an email address.',
+    );
+    let isLost = true;
+    await page.route(`${world.authUrl}/otp`, async (route) => {
+      if (!isLost || route.request().method() !== 'POST') return route.continue();
+      isLost = false;
+      await route.fetch();
+      return route.abort();
+    });
+    await page.getByLabel('Email').fill(email);
+    await page.getByRole('button', { name: 'Send the code' }).click();
+    await expect(problem(page)).toContainText('No connection.');
+    await page.getByRole('button', { name: 'I have a code' }).click();
+    await expect(codeField(page)).toBeFocused();
+    await expect(problem(page)).toBeHidden(); // that was about the step before
+    await expect(page.getByRole('button', { name: /^Send it again in 0:\d\d$/ })).toBeDisabled();
+    await check(page);
 
-  // It went to the wrong address, or never came.
-  await typeCode(page, '00000000');
-  await expect(codeField(page)).toHaveAttribute('aria-invalid', 'true');
-  await page.getByRole('button', { name: 'Use another address' }).click();
-  await expect(page.getByLabel('Email')).toHaveValue(email);
-  await expect(page.getByLabel('Email')).toBeFocused();
-  await expect(problem(page)).toBeHidden();
-  await askForCode(page, email);
-  const first = await readCode(email);
-  await waitAMinute(page);
-  await sendAgain(page, world.authUrl);
-  await expect(page.getByText('A new code is on its way.')).toBeVisible();
-  let newest = first;
-  await expect(async () => {
-    newest = await readCode(email);
-    expect(newest).not.toBe(first);
-  }).toPass();
-  await typeCode(page, `${newest.slice(0, 4)} ${newest.slice(4)}`); // as some mail apps copy it
-  await chooseName(page);
-  await expect(heading(page)).toHaveText('My name');
+    // It went to the wrong address, or never came.
+    await typeCode(page, '00000000');
+    await expect(codeField(page)).toHaveAttribute('aria-invalid', 'true');
+    await page.getByRole('button', { name: 'Use another address' }).click();
+    await expect(page.getByLabel('Email')).toHaveValue(email);
+    await expect(page.getByLabel('Email')).toBeFocused();
+    await expect(problem(page)).toBeHidden();
+    await askForCode(page, email);
+    const first = await readCode(email);
+    await waitAMinute(page);
+    await sendAgain(page, world.authUrl);
+    await expect(page.getByText('A new code is on its way.')).toBeVisible();
+    let newest = first;
+    await expect(async () => {
+      newest = await readCode(email);
+      expect(newest).not.toBe(first);
+    }).toPass();
+    await typeCode(page, `${newest.slice(0, 4)} ${newest.slice(4)}`); // as some mail apps copy it
+    await chooseName(page);
+    await expect(heading(page)).toHaveText('My name');
+  });
 });
 
 test('the first code is good while the next one is asked for, and nobody forgets what they came for', async ({

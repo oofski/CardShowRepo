@@ -401,16 +401,20 @@ test('every screen opens without a server, once the app is there', async ({ page
   await signIn(page, person);
   await page.goto(`${APP}/cards`);
   await expect(page.getByRole('link', { name: 'News', exact: true })).toBeVisible();
+  // One after the other, and some screens have several files. So until a second has brought no more.
   const files = new Set(SCREENS.map(({ load }) => String(load))).size;
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          performance.getEntriesByType('resource').filter(({ name }) => /static.*js$/.test(name))
-            .length,
-      ),
-    )
-    .toBeGreaterThan(files);
+  let before = 0;
+  const areAllHere = async () => {
+    const isLast = before > files;
+    const last = before;
+    before = await page.evaluate(
+      () =>
+        performance.getEntriesByType('resource').filter(({ name }) => /static.*js$/.test(name))
+          .length,
+    );
+    return isLast && before === last;
+  };
+  await expect.poll(areAllHere, { intervals: [1_000], timeout: 30_000 }).toBe(true);
   await context.setOffline(true);
   const asked: string[] = [];
   page.on('request', (request) => {
