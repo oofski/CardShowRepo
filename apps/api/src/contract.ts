@@ -234,6 +234,19 @@ export function checkContract(frozen: ApiDocument | undefined, now: ApiDocument)
   return isFixed(now) ? ['apps/api/contract.json is gone. Bring it back from git'] : [];
 }
 
+/** Why this frozen copy cannot take the place of the one before. undefined = there is none. */
+export function checkCopy(before: ApiDocument | undefined, now: ApiDocument | undefined): string[] {
+  if (before === undefined || isDeepStrictEqual(before, now)) return [];
+  if (now === undefined) return ['It is gone. Bring it back from git'];
+  const [was, is] = [before.info.version, now.info.version];
+  if (is.localeCompare(was, 'en', { numeric: true }) <= 0) {
+    return ['Give it a new version in apps/api/src/app.ts first'];
+  }
+  const breaks = Number.parseInt(is, 10) > Number.parseInt(was, 10) ? [] : findBreaks(before, now);
+  if (breaks.length === 0) return [];
+  return [...breaks, 'A break needs a new first number of the version, such as 2.0.0 after 1.4.0'];
+}
+
 /** Why the document of today cannot become the frozen copy. Whoever accepts breaks knows which apps are installed. */
 export function refuseFreeze(
   frozen: ApiDocument | undefined,
@@ -241,10 +254,9 @@ export function refuseFreeze(
   acceptsBreaks: boolean,
 ): string[] {
   if (!isFixed(now)) return ['Set the version in apps/api/src/app.ts to 1.0.0 first'];
-  if (frozen === undefined || isDeepStrictEqual(frozen, now)) return [];
-  if (frozen.info.version === now.info.version)
-    return ['Give it a new version in apps/api/src/app.ts first'];
-  return acceptsBreaks ? [] : findBreaks(frozen, now);
+  const problems = checkCopy(frozen, now);
+  if (problems.length > 0 || acceptsBreaks || frozen === undefined) return problems;
+  return findBreaks(frozen, now);
 }
 
 /** Refusals have no schema: their codes are only in the text, and all but a few have a "_". */

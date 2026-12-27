@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { type ApiDocument, checkContract, findBreaks, refuseFreeze } from '../src/contract.ts';
+import {
+  type ApiDocument,
+  checkContract,
+  checkCopy,
+  findBreaks,
+  refuseFreeze,
+} from '../src/contract.ts';
 
 const text = readFileSync(new URL('../openapi.json', import.meta.url), 'utf8');
 const read = () => JSON.parse(text) as ApiDocument;
@@ -494,6 +500,7 @@ it.each(HARMLESS.flatMap(([what, change, says]) => (says ? [[what, change, says]
 );
 
 describe('the frozen copy', () => {
+  const FIRST_NUMBER = 'A break needs a new first number of the version, such as 2.0.0 after 1.4.0';
   const versioned = (version: string) => {
     const api = read();
     api.info.version = version;
@@ -532,6 +539,7 @@ describe('the frozen copy', () => {
       refuseFreeze(frozen, more, false),
       refuseFreeze(frozen, broken('2.0.0'), false),
       refuseFreeze(frozen, broken('2.0.0'), true),
+      refuseFreeze(frozen, broken('1.1.0'), true),
     ];
     expect(tries).toEqual([
       ['Set the version in apps/api/src/app.ts to 1.0.0 first'],
@@ -541,6 +549,34 @@ describe('the frozen copy', () => {
       [],
       ['GET /v1/feed: is gone'],
       [],
+      ['GET /v1/feed: is gone', FIRST_NUMBER],
+    ]);
+  });
+
+  it('needs a higher version for each change, and a new first number for a break', () => {
+    const [frozen, NEW] = [
+      versioned('1.9.0'),
+      'Give it a new version in apps/api/src/app.ts first',
+    ];
+    const tries = [
+      checkCopy(undefined, undefined),
+      checkCopy(undefined, frozen),
+      checkCopy(frozen, versioned('1.9.0')),
+      checkCopy(frozen, versioned('1.10.0')),
+      checkCopy(frozen, broken('2.0.0')),
+      checkCopy(frozen, undefined),
+      checkCopy(frozen, broken('1.9.0')),
+      checkCopy(frozen, versioned('1.8.9')),
+      checkCopy(frozen, broken('1.10.0')),
+      checkCopy(versioned('10.0.0'), broken('9.9.9')),
+    ];
+    expect(tries).toEqual([
+      ...Array.from({ length: 5 }, () => []),
+      ['It is gone. Bring it back from git'],
+      [NEW],
+      [NEW],
+      ['GET /v1/feed: is gone', FIRST_NUMBER],
+      [NEW],
     ]);
   });
 });

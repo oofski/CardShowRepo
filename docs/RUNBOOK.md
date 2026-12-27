@@ -932,7 +932,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 
 **From version 1.0.0 on the API only grows.** People have an app on their phones that was built with an older version of it. `apps/api/contract.json` is the frozen copy that such an app relies on, and CI (`npm run openapi:check`) compares each change with it.
 
-- **Always possible:** new routes, new fields in an answer, new input that can be left out, wider limits, new codes for a refusal.
+- **Always possible:** new routes, new fields in an answer, new input that can be left out, wider limits, input that can also be null, new codes for a refusal.
 - **A break:** something is gone or renamed, input that was not needed before, a narrower limit, a new value in a fixed list of an answer, another default, a route for fewer people, a code of a refusal that is not in the text any more.
 
 When the check names a break, do not change the old way. Add a new one next to it, as a new field or a new route.
@@ -940,9 +940,21 @@ When the check names a break, do not change the old way. Add a new one next to i
 What was added after the last freeze can still change. So freeze again when an app that uses it goes out:
 
 1. Raise the version in `apps/api/src/app.ts`: 1.1.0 after 1.0.0.
-2. Run `npm run openapi:freeze`, and commit `openapi.json` and `contract.json`. It refuses a break.
+2. Freeze it. This refuses a break:
 
-`npm run openapi:freeze -- --accept-breaks` freezes a break too. Only a person does that, who knows that no installed app needs the old way. Then the first number of the version goes up.
+   ```bash
+   npm run openapi:freeze
+   ```
+
+3. Commit `openapi.json` and `contract.json`.
+
+**A break needs a person** who knows that no installed app needs the old way. Raise the first number of the version, 2.0.0 after 1.4.0, and then:
+
+```bash
+npm run openapi:freeze -- --accept-breaks
+```
+
+**Never change `contract.json` by hand.** CI compares it with the one on `main`. When the two differ, the version has to be higher, and for a break its first number.
 
 ## An admin account was taken over
 
