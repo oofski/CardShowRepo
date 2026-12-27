@@ -981,10 +981,16 @@ test('a heart is what was tapped last, however slow the Wi-Fi is', async ({ page
   /** What the heart was while `tap` went to the server and the list came back. */
   async function watch(tap: () => Promise<void>, lastMethod: 'POST' | 'DELETE') {
     await page.evaluate(() => (globalThis as unknown as { shown: string[] }).shown.splice(0));
-    const sent = page.waitForResponse((response) => response.request().method() === lastMethod);
+    // The list that the app asks for after the last answer. One that it has asked for before can still arrive.
+    let isAnswered = false;
+    page.on('response', (response) => {
+      if (response.request().method() === lastMethod) isAnswered = true;
+    });
+    const asked = page.waitForRequest(
+      (request) => isAnswered && request.url().endsWith('/v1/follows/ids'),
+    );
     await tap();
-    await sent;
-    await page.waitForResponse('**/v1/follows/ids');
+    await (await (await asked).response())?.finished();
     return page.evaluate(() => (globalThis as unknown as { shown: string[] }).shown);
   }
   const twice = async () => {
