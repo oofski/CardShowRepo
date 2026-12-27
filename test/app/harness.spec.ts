@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import {
+  check,
   cutConnection,
   expect,
   loseAnswer,
@@ -33,6 +34,23 @@ const send = (page: Page, apiUrl: string, method: string, path: string, body?: o
   );
 const hasWorker = (page: Page) =>
   page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+
+test('check() finds a page that scrolls sideways, and what no finger can hit', async ({ page }) => {
+  await page.goto('/account/profile'); // leads to the sign-in
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await check(page);
+  const add = (size: { width: string; height: string }) =>
+    page.evaluate((style) => {
+      const button = document.createElement('button');
+      button.textContent = 'Go on';
+      Object.assign(button.style, style);
+      document.querySelector('main')?.replaceChildren(button);
+    }, size);
+  await add({ width: '410px', height: '44px' });
+  await expect(check(page)).rejects.toThrow(/"tooWide": [1-9]/);
+  await add({ width: '100px', height: '20px' });
+  await expect(check(page)).rejects.toThrow(/"small": Array/);
+});
 
 test('people, a shop with a table, somebody who works there, and an admin', async ({
   people,
