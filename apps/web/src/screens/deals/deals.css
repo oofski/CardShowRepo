@@ -1,20 +1,25 @@
 /* The answers in the bar of a page: the main one over the whole width, and the others below it. */
 .answers {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s2);
   width: 100%;
 }
+.answers > * {
+  flex: 1 1 8.5rem;
+}
 .answers .main {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
 
 /* All four fit on a phone of the usual width, also with a number. */
 .deal-tabs .chips {
-  gap: 6px;
+  gap: var(--s1);
+  padding-inline: var(--s3);
 }
 .deal-tabs .chip {
-  padding: 0 10px;
+  padding: 0 var(--s2);
+  font-size: 0.875rem;
 }
 
 /* How a deal is now */

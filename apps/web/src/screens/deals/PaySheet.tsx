@@ -12,7 +12,6 @@ import { toast } from '../../parts/toast.tsx';
 import { CardForm } from '../../payments/CardForm.tsx';
 import { run } from '../../run.ts';
 import { money } from '../../text/money.ts';
-import { moneyText } from '../../text/states.ts';
 
 interface PaySheetProps {
   sale: SaleDetail;
@@ -33,33 +32,31 @@ function PayForm({ sale, onClose }: Pick<PaySheetProps, 'sale' | 'onClose'>) {
   const pay = useSend('POST /v1/sales/{saleId}/pay', {
     refresh: ['GET /v1/sales/{saleId}', 'GET /v1/deals', 'GET /v1/sales'],
   });
-  /** null: there is nothing to do, because the payment is on its way or done. */
+  /** null: there is nothing to do, because the bank has not answered yet. The sale does not say so. */
   const [secret, setSecret] = useState<string | null>();
-  const [state, setState] = useState(sale.paymentState);
 
   /** Before the form it gives the secret, and after it the answer to whether that has worked. */
-  async function look(isAfter: boolean) {
+  async function look() {
     const { answer } = await pay.send({ path: { saleId: sale.id } });
     if (answer === undefined) return;
     const { paymentState } = answer.sale;
-    if (isAfter && paymentState !== 'failed') {
-      if (paymentState === 'paid') toast('Paid.');
-      onClose();
+    if (paymentState === 'failed' || paymentState === 'processing') {
+      setSecret(answer.clientSecret);
       return;
     }
-    setState(paymentState);
-    setSecret(answer.clientSecret);
+    if (paymentState === 'paid') toast('Paid.');
+    onClose();
   }
-  const begin = useEffectEvent(() => run(() => look(false)));
+  const begin = useEffectEvent(() => run(look));
   useEffect(() => begin(), []);
 
   if (secret === undefined) {
-    return pay.error ? <Refused by={pay} onAgain={() => look(false)} /> : <Loading />;
+    return pay.error ? <Refused by={pay} onAgain={look} /> : <Loading />;
   }
   if (secret === null) {
     return (
       <>
-        <Note kind="info" text={moneyText({ you: 'buyer', paymentState: state })} />
+        <Note kind="info" text="Your payment is on its way. Look here again in a few minutes." />
         <Button onTap={onClose}>All right</Button>
       </>
     );
@@ -75,9 +72,9 @@ function PayForm({ sale, onClose }: Pick<PaySheetProps, 'sale' | 'onClose'>) {
         clientSecret={secret}
         kind="pay"
         label={`Pay ${money(sale.chargedCents)}`}
-        onDone={() => look(true)}
+        onDone={look}
       />
-      <Refused by={pay} onAgain={() => look(true)} />
+      <Refused by={pay} onAgain={look} />
     </>
   );
 }

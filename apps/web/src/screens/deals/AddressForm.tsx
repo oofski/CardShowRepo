@@ -1,8 +1,10 @@
 'use client';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { Address } from '../../api/schema.ts';
 import { problemsOf } from '../../api/refusals.ts';
+import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Field, Select } from '../../parts/Field.tsx';
@@ -20,6 +22,19 @@ const STATES =
     .split(',')
     .map((text) => ({ value: text.trim().slice(0, 2), label: text.trim().slice(3) }));
 
+const ADDRESS = 'GET /v1/me/address';
+
+/**
+ * The saved address. `isMissing` once the API has said that there is none, also while it is asked again: somebody who
+ * looks for their ZIP code in another app must find what they have typed.
+ */
+export function useAddressOf(when: 'now' | 'skip') {
+  const saved = useAnswer(ADDRESS, when === 'now' ? {} : 'skip');
+  const [wasMissing, setMissing] = useState(false);
+  if (!wasMissing && saved.error?.code === 'not_found') setMissing(true);
+  return { saved, isMissing: wasMissing && saved.data === undefined };
+}
+
 interface AddressFormProps {
   /** What is saved now. */
   address: Address | undefined;
@@ -35,7 +50,8 @@ export function AddressForm({ address, onSaved }: AddressFormProps) {
     region: address?.region ?? '',
     postalCode: address?.postalCode ?? '',
   });
-  const save = useSend('PUT /v1/me/address', { refresh: ['GET /v1/me/address'] });
+  const queries = useQueryClient();
+  const save = useSend('PUT /v1/me/address');
   const problems = problemsOf(save.error);
   /** The phone knows most of it, and fills it in. */
   const field = (name: keyof typeof typed, autoComplete: string) => ({
@@ -47,7 +63,9 @@ export function AddressForm({ address, onSaved }: AddressFormProps) {
 
   async function send() {
     const { answer } = await save.send({ body: typed });
-    if (answer !== undefined) onSaved();
+    if (answer === undefined) return;
+    queries.setQueryData([ADDRESS, {}], answer);
+    onSaved();
   }
   return (
     <Form onSend={send} error={save.error}>

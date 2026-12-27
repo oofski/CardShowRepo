@@ -14,7 +14,7 @@ import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { CardForm } from '../../payments/CardForm.tsx';
-import { AddressForm, AddressLines } from './AddressForm.tsx';
+import { AddressForm, AddressLines, useAddressOf } from './AddressForm.tsx';
 
 const CARDS = 'GET /v1/me/payment-methods';
 const BRANDS: Record<string, string> = {
@@ -32,23 +32,22 @@ export const payCardText = ({ brand, last4 }: PaymentMethod): string =>
 
 /** What somebody needs before they can promise to buy something online. 'skip' as long as they buy at the table. */
 export function usePaying(when: 'now' | 'skip') {
-  const input = when === 'now' ? {} : 'skip';
-  const address = useAnswer('GET /v1/me/address', input);
-  const cards = useAnswer(CARDS, input);
+  const { saved: address, isMissing } = useAddressOf(when);
+  const cards = useAnswer(CARDS, when === 'now' ? {} : 'skip');
   const [chosen, setChosen] = useState<string>();
   const all = cards.data?.paymentMethods;
   const card = all?.find(({ id }) => id === chosen) ?? all?.[0];
-  return { address, cards, card, setChosen, isReady: address.data !== undefined && !!card };
+  const isReady = address.data !== undefined && card !== undefined;
+  return { address, isMissing, cards, card, setChosen, isReady };
 }
 
 /** Where it goes and which card pays. Nothing of it stands inside a <form>, because it has forms of its own. */
 export function Paying({
-  by: { address, cards, card, setChosen },
+  by: { address, isMissing, cards, card, setChosen },
 }: {
   by: ReturnType<typeof usePaying>;
 }) {
   const [isChanging, setChanging] = useState(false);
-  const isMissing = address.error?.code === 'not_found';
   return (
     <>
       <section className="stack tight">

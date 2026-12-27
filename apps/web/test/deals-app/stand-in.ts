@@ -84,9 +84,9 @@ type Start = (payments: 'off' | 'on') => Promise<string>;
 export const test = base.extend<{}, { withCardPage: Start }>({
   withCardPage: [
     // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright reads the names of the parts from here
-    async ({}, use) => {
+    async ({}, provide) => {
       const started = new Map<string, ReturnType<typeof start>>();
-      await use(async (payments) => {
+      await provide(async (payments) => {
         const one = started.get(payments) ?? start(payments);
         started.set(payments, one);
         return (await one).url;
@@ -95,6 +95,6 @@ export const test = base.extend<{}, { withCardPage: Start }>({
     },
     { scope: 'worker' },
   ],
-  world: async ({ world, withCardPage, payments }, use) =>
-    use({ ...world, appUrl: await withCardPage(payments) }),
+  world: async ({ world, withCardPage, payments }, provide) =>
+    provide({ ...world, appUrl: await withCardPage(payments) }),
 });

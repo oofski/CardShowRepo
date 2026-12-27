@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { loadConfig } from '@app/config';
 import type { Locator, Page } from '@playwright/test';
 
+// With the page of a card, which opens the sheets. inApp is the app as it is built.
 import { test } from '../../apps/web/test/deals-app/stand-in.ts';
 import type { Routes } from '../../apps/web/src/api/schema.ts';
 import {
@@ -15,6 +16,7 @@ import {
   readCode,
   refuse,
   takePicture,
+  test as inApp,
   type World,
 } from './person.ts';
 
@@ -549,4 +551,113 @@ test('blocks somebody, and nobody is told why', async ({ people }) => {
   const page = await buyer.open(`/deals/messages/${thread.id}`);
   await expect(page.getByText('You cannot write to each other any more.')).toBeVisible();
   await expect(page.locator('main')).not.toContainText(/block/i);
+});
+
+/** A deal of each kind between the two, and the pages that show them. */
+async function addDeals(people: People) {
+  const { seller, card, buyer } = await scene(people);
+  await people.addPhoto(card.id);
+  const [held, sold, asked] = [
+    await people.addItem(seller),
+    await people.addItem(seller),
+    await people.addItem(seller, { player: `Maximiliano ${'Featherstonehaugh'.repeat(2)}` }),
+  ];
+  const open = await makeOffer(buyer, card, 380);
+  const hold = await makeOffer(buyer, held, 390);
+  await accept(seller, hold.id);
+  const gone = await makeOffer(buyer, sold, 400);
+  await accept(seller, gone.id);
+  const sale = await seller.ask('POST /v1/items/{itemId}/mark-sold', {
+    path: { itemId: sold.id },
+    body: {
+      clientId: randomUUID(),
+      priceCents: 39_500,
+      showId: seller.showId,
+      offerId: gone.id,
+    },
+  });
+  const over = await makeOffer(buyer, asked, 100);
+  await seller.ask('POST /v1/offers/{offerId}/decline', { path: { offerId: over.id } });
+  const { thread } = await buyer.ask('POST /v1/threads', {
+    body: { itemId: card.id, body: 'Is it still there?' },
+  });
+  await write(seller, thread.id, 'Yes, come by.');
+  const pages = [
+    '/deals',
+    '/deals?tab=closed',
+    '/deals?tab=purchases',
+    '/deals?tab=sales',
+    '/deals?tab=messages',
+    '/deals?tab=messages&side=buying',
+    `/deals/offers/${open.id}`,
+    `/deals/offers/${hold.id}`,
+    `/deals/offers/${gone.id}`,
+    `/deals/offers/${over.id}`,
+    `/deals/sales/${sale.id}`,
+    `/deals/messages/${thread.id}`,
+    '/account/address',
+    '/account/cards',
+  ];
+  return { seller, buyer, pages };
+}
+/** Until the page has its answers, whatever they are. */
+const settled = async (page: Page) => {
+  await expect(page.locator('main')).not.toBeEmpty();
+  await expect(page.locator('.shapes')).toHaveCount(0);
+};
+
+for (const { width, text, first } of [
+  { width: 390, text: 100, first: 'buyer' },
+  { width: 320, text: 100, first: 'seller' },
+  { width: 1200, text: 100, first: 'seller' },
+  { width: 390, text: 200, first: 'buyer' },
+]) {
+  inApp(`every page of a deal fits on ${width} px with ${text}% text`, async ({ people }) => {
+    const { seller, buyer, pages } = await addDeals(people);
+    const phones = [];
+    for (const person of first === 'buyer' ? [buyer, seller] : [seller, buyer]) {
+      const page = await person.open('/deals');
+      await page.setViewportSize({ width, height: 844 });
+      phones.push(page);
+    }
+    // In turns, so that over all sizes each side has seen each page.
+    for (const [index, address] of pages.entries()) {
+      const page = phones[index % 2] as Page; // there are two
+      await page.goto(address);
+      await settled(page);
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size;
+      }, `${text}%`);
+      await check(page);
+    }
+  });
+}
+
+/** Nobody can use any of it while payments are off. */
+const ONLINE = /\b(ship|bid|parcel|deliver|postage|address|tracking|payment card|your card)/i;
+/** What stands on a page, for eyes, for ears and in the list of open windows. */
+const wordsOf = (page: Page) =>
+  page.evaluate(() =>
+    [
+      document.title,
+      document.body.innerText,
+      ...[...document.querySelectorAll('[aria-label], [placeholder]')].map(
+        (one) => `${one.getAttribute('aria-label')} ${one.getAttribute('placeholder')}`,
+      ),
+    ].join('\n'),
+  );
+
+inApp('without payments no page has a word about them', async ({ people }) => {
+  const { seller, buyer, pages } = await addDeals(people);
+  for (const [person, addresses] of [
+    [buyer, pages],
+    [seller, [...pages, '/inventory/bids']],
+  ] as const) {
+    const page = await person.open('/deals');
+    for (const address of addresses) {
+      await page.goto(address);
+      await settled(page);
+      expect(await wordsOf(page), address).not.toMatch(ONLINE);
+    }
+  }
 });

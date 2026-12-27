@@ -8,8 +8,14 @@ const at = (minute: number) => new Date(Date.UTC(2026, 0, 3, 20, minute)).toISOS
 // Only what the order looks at.
 const offer = (id: string, change: Partial<Offer>) =>
   ({
-    ...{ id, you: 'buyer', channel: 'booth', status: 'open', isYourTurn: false },
-    ...{ expiresAt: at(30), hold: null, sale: null },
+    id,
+    you: 'buyer',
+    channel: 'booth',
+    status: 'open',
+    isYourTurn: false,
+    expiresAt: at(30),
+    hold: null,
+    sale: null,
     ...change,
   }) as Offer;
 const sale = (id: string, change: Partial<Sale>) =>

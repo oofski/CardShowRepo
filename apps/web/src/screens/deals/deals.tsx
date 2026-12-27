@@ -41,14 +41,15 @@ export default function Deals() {
   const asked = useAddress().query.get('tab') ?? '';
   const tab = Object.hasOwn(TABS, asked) ? (asked as Tab) : 'pending'; // it is one of them
   const waiting = useWaitingNow();
+  const all = Object.values(waiting).join();
   const Content = TABS[tab];
   const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // On a small phone not all of them fit.
+    // On a small phone not all of them fit, and a number makes them wider.
     tabs.current
       ?.querySelector('[aria-current]')
       ?.scrollIntoView({ block: 'nearest', inline: 'center' });
-  }, [tab]);
+  }, [tab, all]);
   return (
     <Frame
       title="Deals"
@@ -66,7 +67,6 @@ export default function Deals() {
       }
     >
       <div className="stack narrow">
-        <Silent />
         <Content />
       </div>
     </Frame>
@@ -146,6 +146,7 @@ function Pending() {
   useReload(deals.reload);
   return (
     <>
+      <Silent />
       <WorkingFor />
       <Loaded by={deals}>
         {(pages) => {
