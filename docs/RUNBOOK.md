@@ -221,6 +221,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 | `42501` | That was the address with `app_service`. Read in the one with `postgres`, the owner of the tables. If it was that one: the last row |
 | `CERT` or `SIGNATURE` | `DATABASE_CA_CERT` in `production.env` is missing, or it is another one: [Settings](#settings) |
 | `pgboss` or `pg-boss` | Our tables are done, and it stopped at the job queues. Run it again, it goes on where it was |
+| `25006`, `53100`, `53300` or `XX000` | The migration is right. `25006` or `53100`: [The database is full](#the-database-is-full). `53300` or `XX000`: no connection is left, see [Connections](#connections). Then run step 4 again |
 | Anything else | Look at the address once more. When it is right, the migration is wrong: correct it and give it a new number. Never edit one that has run somewhere, and never repair the tables by hand |
 
 It can also stop before it begins, and then the line is short:

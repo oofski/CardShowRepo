@@ -9,7 +9,7 @@
 | M4 Offers, booth sales, messages, profit and loss | Passed. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
-| M7 Harden | Built, tested and reviewed. The check by the project manager agent and the [sign-off by the founder](SIGN_OFF.md) are missing. Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
+| M7 Harden | Built, tested and checked. It counts as passed once the founder has signed the [list](SIGN_OFF.md). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
 | M8 and M9 | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
@@ -281,6 +281,6 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 
 **Open questions:** Q74 to Q88 in [DECISIONS.md](DECISIONS.md). The most important before a pilot are Q41 (how people hear of an offer while the app is closed), Q75 (where the backups go) and Q77 (bots).
 
-**Gate:** open. The project manager agent has not checked M7 yet.
+**Gate:** the project manager agent said yes at the first check, with all 6,975 tests green on GitHub (2026-12-27). A new reviewer took 26 corrections out one at a time, and a test noticed each. They found one gap, in a text of the RUNBOOK, which is corrected. AGENTS.md lets nothing start before M7 has passed, and that needs the signature. M8 starts all the same, on the founder's order of 2026-12-26 to build one milestone after the other.
 
 **Next:** M8, the app.
