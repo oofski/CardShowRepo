@@ -343,7 +343,7 @@ main {
   .tabs .count {
     position: static;
   }
-  .top {
+  .tabs + .top {
     top: calc(var(--tabbar) + var(--safe-top) + 1px);
     padding-top: 0;
   }
