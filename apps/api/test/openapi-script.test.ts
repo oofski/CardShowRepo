@@ -11,6 +11,9 @@ import type { ApiDocument } from '../src/contract.ts';
 // The script that CI runs, on a copy of the API whose frozen copy the tests can change.
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
+// Nothing else of the developer: some packages say more, git can want to sign, and inside a hook it would commit into
+// the real repository.
+const env = { PATH: process.env['PATH'] };
 
 async function copyApi() {
   const folder = await mkdtemp(join(tmpdir(), 'contract-'));
@@ -21,6 +24,11 @@ async function copyApi() {
     await cp(join(root, 'apps/api', part), join(api, part), { recursive: true });
   }
   const text = await readFile(join(api, 'openapi.json'), 'utf8');
+  const run = (...options: string[]) => {
+    const command = [join(api, 'scripts/openapi.ts'), ...options];
+    const { status, stderr } = spawnSync(process.execPath, command, { encoding: 'utf8', env });
+    return { status, stderr };
+  };
   return {
     openapi: join(api, 'openapi.json'),
     contract: join(api, 'contract.json'),
@@ -31,13 +39,14 @@ async function copyApi() {
       change(document);
       return JSON.stringify(document);
     },
-    check: (...options: string[]) => {
-      const script = join(api, 'scripts/openapi.ts');
-      const { status, stderr } = spawnSync(process.execPath, [script, '--check', ...options], {
-        encoding: 'utf8',
-        env: { PATH: process.env['PATH'] }, // some packages say more on the machine of a developer
-      });
-      return { status, stderr };
+    check: (...options: string[]) => run('--check', ...options),
+    /** A new version, frozen as RUNBOOK.md says. */
+    freeze: async (version: string) => {
+      const app = join(api, 'src/app.ts');
+      const code = await readFile(app, 'utf8');
+      const before = (JSON.parse(text) as ApiDocument).info.version;
+      await writeFile(app, code.replace(`version: '${before}'`, `version: '${version}'`));
+      return run('--freeze');
     },
     commit: () => {
       const me = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
@@ -46,7 +55,11 @@ async function copyApi() {
         ['add', 'apps'],
         [...me, 'commit', '--quiet', '--message', 'A change'],
       ]) {
-        const { status, stderr } = spawnSync('git', command, { cwd: folder, encoding: 'utf8' });
+        const { status, stderr } = spawnSync('git', command, {
+          cwd: folder,
+          encoding: 'utf8',
+          env,
+        });
         if (status !== 0) throw new Error(stderr);
       }
     },
@@ -69,15 +82,24 @@ it('stops CI when the API would break an app, or its document is out of date', a
 });
 
 it('stops CI when somebody has changed the frozen copy by hand', async () => {
-  const { contract, text, changed, check, commit } = await copyApi();
+  const { contract, text, changed, check, freeze, commit } = await copyApi();
   commit(); // without one
   await writeFile(contract, text);
   commit();
   expect(check('--since', 'HEAD^')).toEqual(GOOD);
-  const newer = changed(({ info }) => (info.version = '99.0.0'));
-  await writeFile(contract, newer);
+  expect(await freeze('99.0.0')).toEqual(GOOD);
   commit();
   expect(check('--since', 'HEAD^')).toEqual(GOOD);
+
+  // A higher version in the copy alone would let every break pass.
+  await writeFile(
+    contract,
+    changed(({ info }) => (info.version = '100.0.0')),
+  );
+  commit();
+  const isHigher =
+    'apps/api/contract.json has a higher version than apps/api/src/app.ts. Only npm run openapi:freeze writes it\n';
+  expect(check('--since', 'HEAD^')).toEqual({ status: 1, stderr: isHigher });
 
   await writeFile(contract, text);
   commit();

@@ -227,21 +227,27 @@ export function findBreaks(frozen: ApiDocument, now: ApiDocument): string[] {
 
 /** Before 1.0.0 everything can still change. From then on there has to be a frozen copy. */
 const isFixed = ({ info }: ApiDocument) => !info.version.startsWith('0.');
+const isNewer = ({ info }: ApiDocument, than: ApiDocument) =>
+  info.version.localeCompare(than.info.version, 'en', { numeric: true }) > 0;
 
 /** What is wrong with the document of today. undefined = there is no frozen copy. */
 export function checkContract(frozen: ApiDocument | undefined, now: ApiDocument): string[] {
-  if (frozen !== undefined) return findBreaks(frozen, now);
-  return isFixed(now) ? ['apps/api/contract.json is gone. Bring it back from git'] : [];
+  if (frozen === undefined) {
+    return isFixed(now) ? ['apps/api/contract.json is gone. Bring it back from git'] : [];
+  }
+  const breaks = findBreaks(frozen, now);
+  if (!isNewer(frozen, now)) return breaks;
+  // checkCopy() takes a new first number for an accepted break, and the API would still have its old version.
+  const isHigher = 'apps/api/contract.json has a higher version than apps/api/src/app.ts';
+  return [`${isHigher}. Only npm run openapi:freeze writes it`, ...breaks];
 }
 
 /** Why this frozen copy cannot take the place of the one before. undefined = there is none. */
 export function checkCopy(before: ApiDocument | undefined, now: ApiDocument | undefined): string[] {
   if (before === undefined || isDeepStrictEqual(before, now)) return [];
   if (now === undefined) return ['It is gone. Bring it back from git'];
+  if (!isNewer(now, before)) return ['Give it a new version in apps/api/src/app.ts first'];
   const [was, is] = [before.info.version, now.info.version];
-  if (is.localeCompare(was, 'en', { numeric: true }) <= 0) {
-    return ['Give it a new version in apps/api/src/app.ts first'];
-  }
   const breaks = Number.parseInt(is, 10) > Number.parseInt(was, 10) ? [] : findBreaks(before, now);
   if (breaks.length === 0) return [];
   return [...breaks, 'A break needs a new first number of the version, such as 2.0.0 after 1.4.0'];

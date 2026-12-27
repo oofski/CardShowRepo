@@ -500,6 +500,8 @@ it.each(HARMLESS.flatMap(([what, change, says]) => (says ? [[what, change, says]
 );
 
 describe('the frozen copy', () => {
+  const IS_HIGHER =
+    'apps/api/contract.json has a higher version than apps/api/src/app.ts. Only npm run openapi:freeze writes it';
   const FIRST_NUMBER = 'A break needs a new first number of the version, such as 2.0.0 after 1.4.0';
   const versioned = (version: string) => {
     const api = read();
@@ -522,9 +524,16 @@ describe('the frozen copy', () => {
   it('is what each change is compared with', () => {
     const frozen = versioned('1.0.0');
     expect(checkContract(frozen, frozen)).toEqual([]);
-    for (const version of ['0.9.0', '1.0.0', '1.1.0', '2.0.0']) {
+    for (const version of ['1.0.0', '1.1.0', '2.0.0']) {
       expect(checkContract(frozen, broken(version))).toEqual(['GET /v1/feed: is gone']);
     }
+    expect(checkContract(frozen, broken('0.9.0'))).toEqual([IS_HIGHER, 'GET /v1/feed: is gone']);
+  });
+
+  it('never has a higher version than the API', () => {
+    const frozen = versioned('1.10.0');
+    expect(checkContract(frozen, versioned('1.9.0'))).toEqual([IS_HIGHER]);
+    expect(checkContract(frozen, versioned('1.11.0'))).toEqual([]);
   });
 
   it('can only be replaced with a new version, and only a person can accept a break', () => {

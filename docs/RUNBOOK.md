@@ -954,7 +954,7 @@ What was added after the last freeze can still change. So freeze again when an a
 npm run openapi:freeze -- --accept-breaks
 ```
 
-**Never change `contract.json` by hand.** CI compares it with the one on `main`. When the two differ, the version has to be higher, and for a break its first number.
+**Never change `contract.json` by hand.** CI compares it with the one on `main`. When the two differ, the version has to be higher, and for a break its first number. It is never higher than the one in `app.ts`.
 
 ## An admin account was taken over
 
