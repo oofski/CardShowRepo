@@ -38,6 +38,7 @@ import { adminSellerRoutes } from './routes/admin-sellers.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { boothRoutes } from './routes/booths.ts';
 import { cardRoutes } from './routes/cards.ts';
+import { deviceRoutes } from './routes/devices.ts';
 import { disputeRoutes } from './routes/disputes.ts';
 import { healthRoutes } from './routes/health.ts';
 import { importRoutes } from './routes/imports.ts';
@@ -77,6 +78,8 @@ export interface AppDependencies {
   payments: PaymentProvider;
   storage: PhotoStorage;
   jobs: JobSender;
+  /** For news on phones while the app is closed. Without it the app does not offer that. */
+  pushKey?: string | undefined;
   /** Without one an admin has no more rights than everyone else (D34). */
   adminsNeedSecondFactor: boolean;
   limits: BusinessConfig['limits'];
@@ -125,7 +128,7 @@ export async function buildApp(deps: AppDependencies) {
       openapi: '3.1.0',
       info: {
         title: 'Card Show Marketplace API',
-        version: '1.0.0', // from here on it can only grow, see contract.ts
+        version: '1.1.0', // from here on it can only grow, see contract.ts
         description: DESCRIPTION,
       },
       components: {
@@ -171,7 +174,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   });
   const searches = gateFor(deps.limits.searchesAtOnce);
   const imports = gateFor(deps.limits.importsAtOnce);
-  await app.register(settingsRoutes, { payments });
+  await app.register(settingsRoutes, { payments, pushKey: deps.pushKey });
   await app.register(meRoutes, { pool, auth });
   await app.register(sellerRoutes, money);
   await app.register(inviteRoutes, { pool, auth });
@@ -196,6 +199,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(messageRoutes, { pool });
   await app.register(safetyRoutes, { pool });
   await app.register(notificationRoutes, { pool });
+  await app.register(deviceRoutes, { pool, jobs });
   await app.register(wantRoutes, photos);
   await app.register(followRoutes, photos);
   await app.register(noticeRoutes, { pool });

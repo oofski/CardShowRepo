@@ -1,13 +1,7 @@
+import { measureBlur, measureGlare, type Raster, slabWidth, warningsFor } from '@app/slab';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
-import type { Raster } from '../../src/photos/slab/geometry.ts';
-import {
-  measureBlur,
-  measureGlare,
-  slabWidth,
-  warningsFor,
-} from '../../src/photos/slab/measure.ts';
 import { addGrain, draw, plain, print } from './draw.ts';
 
 interface Options {

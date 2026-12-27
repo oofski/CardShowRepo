@@ -42,8 +42,10 @@ export interface JobPayloads {
   'listings.changed': { itemIds: string[] };
   /** Tells followers what a seller has published. */
   'follows.tell': Record<string, never>;
-  /** Sends news to phones, as soon as there is a service for it (Q41). */
+  /** Sends news to phones. */
   'news.send': Record<string, never>;
+  /** The first message to a phone, so that its owner sees that it works. */
+  'push.hello': { deviceId: string };
   /** Deletes old news. */
   'news.clean': Record<string, never>;
   /** Finds listings that an admin should look at. */
@@ -94,6 +96,7 @@ const queues: Record<QueueName, Omit<Queue, 'name' | 'partition'>> = {
   'listings.changed': { retryLimit: 10, retryDelay: 5, retryDelayMax: 600, retryBackoff: true },
   'follows.tell': { policy: 'exclusive', retryLimit: 0 },
   'news.send': { policy: 'exclusive', retryLimit: 0 },
+  'push.hello': { retryLimit: 2, retryDelay: 5, expireInSeconds: 60 },
   'news.clean': { policy: 'exclusive', retryLimit: 0 },
   'reports.find': { policy: 'exclusive', retryLimit: 0 },
 };

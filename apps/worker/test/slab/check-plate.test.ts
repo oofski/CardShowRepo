@@ -1,8 +1,8 @@
 import { checkSide, type SlabNumber } from '@app/domain';
+import type { Raster } from '@app/slab';
 import { describe, expect, it } from 'vitest';
 
 import { readPhoto, readPlate } from '../../src/photos/slab/check-plate.ts';
-import type { Raster } from '../../src/photos/slab/geometry.ts';
 import { code, draw, plain, type Shape } from './draw.ts';
 
 const ITEM: SlabNumber = { grader: 'PSA', certNumber: '84512277' };

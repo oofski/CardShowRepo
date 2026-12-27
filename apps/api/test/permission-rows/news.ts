@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { follows, notifications, wantItems } from '@app/db';
+import { follows, notifications, pushDevices, wantItems } from '@app/db';
 
 import { accounts, type Caller, type Route, type Scene } from '../permission-table.ts';
 
@@ -27,6 +27,17 @@ const addFollow = async ({ api, bystander, showId }: Scene) => {
   await api.db.insert(follows).values({ id: followId, userId: bystander.id, showId });
   return { followId };
 };
+const PHONE = {
+  endpoint: 'https://fcm.googleapis.com/fcm/send/1',
+  p256dh: `B${'A'.repeat(86)}`,
+  auth: 'A'.repeat(22),
+};
+const addDevice = async ({ api, bystander }: Scene) => {
+  const deviceId = randomUUID();
+  const phone = { ...PHONE, endpoint: `${PHONE.endpoint}/${deviceId}` };
+  await api.db.insert(pushDevices).values({ id: deviceId, userId: bystander.id, ...phone });
+  return { deviceId };
+};
 /** One for the caller, and one for the staff of the seller in the scene. */
 const addNews = async ({ api, sellerId, staff }: Scene, caller: Caller) => {
   const about = { groupId: randomUUID(), refId: randomUUID() };
@@ -47,6 +58,9 @@ export const rows: Record<string, Route> = {
     body: { all: true },
     expected: accounts(204),
   },
+
+  'POST /v1/me/devices': { body: PHONE, expected: accounts(201) },
+  'DELETE /v1/me/devices/{deviceId}': { params: addDevice, expected: theirs(204) },
 
   'GET /v1/wants': { expected: accounts(200) },
   'POST /v1/wants': { body: { card: CARD, maxPriceCents: 5_000 }, expected: accounts(201) },

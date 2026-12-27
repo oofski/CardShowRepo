@@ -1,6 +1,6 @@
 // Made from apps/api/openapi.json by `npm run client`. Do not edit.
 
-export const API_VERSION = '1.0.0';
+export const API_VERSION = '1.1.0';
 
 /** Every route, by its method and path. */
 export interface Routes {
@@ -1511,6 +1511,22 @@ all: true;
 };};
 answer: null;
 };
+/** Get news on this phone while the app is closed */
+'POST /v1/me/devices': {
+input: {body: {
+endpoint: string;
+p256dh: string;
+auth: string;
+};};
+answer: Device;
+};
+/** Get no more news on this phone */
+'DELETE /v1/me/devices/{deviceId}': {
+input: {path: {
+deviceId: string;
+};};
+answer: null;
+};
 /** List the cards that you look for */
 'GET /v1/wants': {
 input: {query?: {
@@ -2490,6 +2506,10 @@ url: string;
 hasSearch: boolean;
 })[];
 };
+};
+
+export type Device = {
+id: string;
 };
 
 export type Dispute = {
@@ -3495,6 +3515,8 @@ sellerId: string;
 role: 'owner' | 'staff';
 plan: 'free' | 'seller' | 'team' | 'corporate';
 payoutsEnabled: boolean;
+/** The owner, whose name the shop has */
+seller: PublicSeller;
 };
 
 export type SellerPlan = {
@@ -3529,6 +3551,25 @@ staffLogins: boolean;
 profitReport: boolean;
 profitByShow: boolean;
 })[];
+/** How long something lasts, for a sentence before there is one. What has begun has its own end */
+times: {
+/** An offer at the table */
+boothOfferMinutes: number;
+/** To buy at the table what was accepted */
+boothHoldMinutes: number;
+onlineOfferMinutes: number;
+bidMinutes: number;
+/** To report a problem, from the delivery */
+inspectionMinutes: number;
+/** From when it was sent. Only then a buyer can say that it never came */
+notReceivedAfterMinutes: number;
+/** For the seller to answer a problem */
+disputeAnswerMinutes: number;
+/** To rate the other side */
+ratingMinutes: number;
+};
+/** applicationServerKey for PushManager.subscribe(), see POST /me/devices. null = do not offer news while the app is closed */
+pushKey: string | null;
 };
 
 export type Shipment = {

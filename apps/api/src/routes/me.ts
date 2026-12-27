@@ -6,9 +6,21 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { accountOf, type SignedIn, signedInOf } from '../access.ts';
-import { createAccount, type LoadedAccount, renameUser, saveContacts } from '../accounts.ts';
+import {
+  createAccount,
+  type LoadedAccount,
+  loadMemberships,
+  renameUser,
+  saveContacts,
+} from '../accounts.ts';
 import { errorBodySchema } from '../errors.ts';
-import { idSchema, isReservedName, newHandleSchema, newNameSchema } from '../fields.ts';
+import {
+  idSchema,
+  isReservedName,
+  newHandleSchema,
+  newNameSchema,
+  publicSellerSchema,
+} from '../fields.ts';
 import { refuse } from '../products.ts';
 
 export const membershipSchema = z
@@ -17,6 +29,7 @@ export const membershipSchema = z
     role: z.enum(['owner', 'staff']),
     plan: z.enum(['free', 'seller', 'team', 'corporate']),
     payoutsEnabled: z.boolean(),
+    seller: publicSellerSchema.describe('The owner, whose name the shop has'),
   })
   .meta({ id: 'SellerMembership' });
 
@@ -147,10 +160,11 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
       },
     },
     async (req) => {
-      const { id, memberships } = accountOf(req);
+      const { id } = accountOf(req);
       refuseReserved(req.body);
       const user = await renameUser(db, id, req.body.displayName);
-      return toMe(user, memberships, signedInOf(req).claims);
+      // Their own shop has the new name too.
+      return toMe(user, await loadMemberships(db, id), signedInOf(req).claims);
     },
   );
 };

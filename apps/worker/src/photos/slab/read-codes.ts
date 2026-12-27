@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises';
+import type { Raster } from '@app/slab';
 import sharp from 'sharp';
 import { prepareZXingModule, readBarcodes, type ReaderOptions } from 'zxing-wasm/reader';
-
-import type { Raster } from './geometry.ts';
 
 export interface Area {
   left: number;

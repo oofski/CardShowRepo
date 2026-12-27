@@ -19,6 +19,7 @@ import {
   moneyMoves,
   notices,
   notifications,
+  pushDevices,
   ratings,
   reports,
   sales,
@@ -160,6 +161,7 @@ const COLUMNS: Record<string, string> = {
     'item_id | id created_at updated_at user_id kind reason note rating_id about made_by status answer answered_at decided_by decision_note decided_at',
   notifications:
     '| id created_at updated_at user_id kind seller_id group_id ref_id count happened_at read_at send_at sent_at',
+  push_devices: '| id created_at updated_at user_id endpoint p256dh auth',
   want_items:
     '| id created_at updated_at user_id product_key card copy grader grade max_price_cents currency',
   want_matches: 'item_id | id created_at updated_at want_id',
@@ -447,6 +449,12 @@ describe('what a listing never tells', () => {
       happenedAt: at(1973),
       readAt: at(1972),
       sentAt: at(1971),
+    });
+    await api.db.insert(pushDevices).values({
+      userId: owner.id,
+      endpoint: 'https://fcm.googleapis.com/hidden-phone',
+      p256dh: 'hidden-key-of-a-phone',
+      auth: 'hidden-secret-of-a-phone',
     });
     const wanted = { sport: 'baseball', brand: 'hidden brand' } as unknown as CardIdentity;
     const [want] = await api.db

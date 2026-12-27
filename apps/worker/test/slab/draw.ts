@@ -1,9 +1,8 @@
 // Draws photos of made-up slabs with bare pixels: our decoder refuses SVG, and machines have other fonts.
 import type { Corners } from '@app/domain';
+import type { Raster } from '@app/slab';
 import bwipjs from 'bwip-js/node';
 import sharp from 'sharp';
-
-import type { Raster } from '../../src/photos/slab/geometry.ts';
 
 /** colour is 0xRRGGBB. An outline has only its line filled. */
 export interface Shape {

@@ -171,6 +171,20 @@ describe('loadConfig', () => {
     },
   );
 
+  it('runs everywhere without a key for news on phones, and takes only a real one', () => {
+    const key = 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw';
+    for (const env of [LOCAL, STAGING, PRODUCTION]) {
+      expect(loadConfig(env).pushPrivateKey).toBeUndefined();
+      expect(loadConfig({ ...env, PUSH_PRIVATE_KEY: key }).pushPrivateKey).toBe(key);
+    }
+    const [zero, tooLarge] = ['A'.repeat(43), `${'_'.repeat(42)}8`];
+    for (const wrong of [zero, tooLarge, key.slice(1), `${key}=`, `${key}A`]) {
+      const problems = problemsIn({ ...PRODUCTION, PUSH_PRIVATE_KEY: wrong });
+      expect(problems).toContain('PUSH_PRIVATE_KEY: not a key');
+      expect(problems).not.toContain(wrong);
+    }
+  });
+
   it.each(['http://app.example.com', 'https://localhost', 'https://app.example.com/'])(
     'refuses %s as the address of the app when deployed',
     (APP_URL) => {
@@ -324,8 +338,9 @@ describe('loadConfig', () => {
       SENTRY_DSN: 'HIDDEN-dsn',
       STRIPE_SECRET_KEY: 'sk_live_HIDDEN',
       STRIPE_WEBHOOK_SECRET: 'HIDDEN-webhook',
+      PUSH_PRIVATE_KEY: 'HIDDEN-push',
     });
-    expect(problems.split('\n')).toHaveLength(10);
+    expect(problems.split('\n')).toHaveLength(11);
     expect(problems).not.toContain('HIDDEN');
   });
 });

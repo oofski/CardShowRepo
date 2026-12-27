@@ -71,12 +71,15 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
       },
     },
     async (req, reply) => {
-      const seller = await withTransaction(pool, (tx) => openSellerAccount(tx, accountOf(req).id));
+      const { id, user } = accountOf(req);
+      const { handle, displayName } = user;
+      const seller = await withTransaction(pool, (tx) => openSellerAccount(tx, id));
       return reply.code(201).send({
         sellerId: seller.id,
         role: 'owner',
         plan: seller.plan,
         payoutsEnabled: seller.payoutsEnabled,
+        seller: { handle, displayName },
       });
     },
   );

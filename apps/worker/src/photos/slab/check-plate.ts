@@ -5,8 +5,8 @@ import {
   readSlabNumber,
   type SlabNumber,
 } from '@app/domain';
+import type { Raster } from '@app/slab';
 
-import type { Raster } from './geometry.ts';
 import { type Code, type Preparation, readCodes } from './read-codes.ts';
 
 /** The label is in the top part of every slab. A bit more than the 18% of the specification. */

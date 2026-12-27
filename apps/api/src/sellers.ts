@@ -323,7 +323,11 @@ export async function acceptInvite(
   if (invite === undefined) throw noSuchInvite();
   const { sellerId } = invite;
   const [seller] = await tx
-    .select({ plan: sellerAccounts.plan, payoutsEnabled: sellerAccounts.payoutsEnabled })
+    .select({
+      plan: sellerAccounts.plan,
+      payoutsEnabled: sellerAccounts.payoutsEnabled,
+      seller: { handle: users.handle, displayName: users.displayName },
+    })
     .from(sellerAccounts)
     .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
     .where(and(eq(sellerAccounts.id, sellerId), eq(users.status, 'active')));

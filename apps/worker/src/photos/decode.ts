@@ -1,6 +1,5 @@
+import type { Raster } from '@app/slab';
 import sharp from 'sharp';
-
-import type { Raster } from './slab/geometry.ts';
 
 /** What is wrong with a file. Another try gives the same answer. The app turns each into advice. */
 export type PhotoProblem =
