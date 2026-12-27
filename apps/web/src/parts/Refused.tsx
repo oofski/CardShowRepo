@@ -1,5 +1,6 @@
 'use client';
 import type { ApiError, Route } from '../api/call.ts';
+import { needOf } from '../api/needs.ts';
 import { refusalText, waitText } from '../api/refusals.ts';
 import { mayPass } from '../api/repeat.ts';
 import { stepFor } from '../auth/steps.ts';
@@ -36,11 +37,9 @@ export function Refused({ by: { route, error, goesOnAt, reload }, values, onAgai
     const action = { label, href: isStep ? stepFor(href, here) : href };
     return <Note kind="bad" text={text} action={action} />;
   }
+  // Somebody has closed the sheet for a code. The same request opens it again.
+  const label = needOf(error) !== undefined ? 'Go on' : mayPass(error) ? 'Try again' : undefined;
   return (
-    <Note
-      kind="bad"
-      text={text}
-      {...(again && mayPass(error) && { action: { label: 'Try again', onTap: again } })}
-    />
+    <Note kind="bad" text={text} {...(again && label && { action: { label, onTap: again } })} />
   );
 }

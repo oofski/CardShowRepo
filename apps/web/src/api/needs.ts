@@ -22,7 +22,8 @@ const tell = () => {
   for (const listener of listeners) listener();
 };
 
-function needOf(error: unknown): Need | undefined {
+/** Which sheet helps after this refusal. */
+export function needOf(error: unknown): Need | undefined {
   if (!(error instanceof ApiError)) return undefined;
   if (error.code === 'second_factor_required') return 'code';
   const level = readOwn<Answer<'GET /v1/me'>>('me')?.verificationLevel;

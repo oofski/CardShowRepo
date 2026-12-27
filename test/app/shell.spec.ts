@@ -198,9 +198,8 @@ test('a long list loads by itself, and comes back as it was', async ({ page }) =
   await page.mouse.wheel(0, 100_000);
   await expect(tiles).toHaveCount(72);
   await expect(page.getByRole('button', { name: 'Show more' })).toBeHidden();
-  const wanted = page.getByRole('heading', { name: /^Card 2-7, / });
-  await wanted.scrollIntoViewIfNeeded();
-  const [name, position] = [await wanted.textContent(), await page.evaluate(() => scrollY)];
+  await page.getByRole('heading', { name: 'Card 2-7' }).scrollIntoViewIfNeeded();
+  const position = await page.evaluate(() => scrollY);
   expect(position).toBeGreaterThan(1_000);
   await page.evaluate(() => document.querySelector<HTMLElement>('main .button')?.click());
   await expect(page.getByText('One card')).toBeVisible();
@@ -208,7 +207,7 @@ test('a long list loads by itself, and comes back as it was', async ({ page }) =
   await page.goBack();
   await expect(tiles).toHaveCount(72);
   expect(await page.evaluate(() => scrollY)).toBe(position);
-  await expect(wanted).toHaveText(name ?? ''); // it has the number of the request in it
+  await expect(page.locator('html')).toHaveAttribute('data-asked', '3'); // once for each page
 });
 
 // ---- The app, with the real API and sign-in server ----
@@ -633,9 +632,14 @@ test('a form sends one offer, whatever the Wi-Fi and the finger do', async ({ pa
   });
   await page.getByLabel('Your offer').fill('380');
   const button = page.getByRole('button', { name: 'Send offer: $380' });
-  await button.dblclick();
+  // Twice in the same moment, and once more while it is on its way.
+  await page.evaluate(() => {
+    const form = document.querySelector('form');
+    form?.requestSubmit();
+    form?.requestSubmit();
+  });
   await expect(button).toHaveAttribute('aria-busy', 'true');
-  await button.click({ force: true }); // and once more while it is on its way
+  await button.click({ force: true });
   await expect(page.getByRole('alert')).toContainText('No connection.', { timeout: 30_000 });
   expect(bodies).toHaveLength(4);
   isLost = false;

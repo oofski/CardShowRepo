@@ -190,15 +190,17 @@ export const me: Answer<'GET /v1/me'> = {
 };
 
 let asked = 0;
-/** Three pages, each with the time when it was asked for in place of the names. */
-export function pageOfListings(input: unknown): Answer<'GET /v1/listings'> {
+/** Three pages. The page says how often it has asked for one. */
+export async function pageOfListings(input: unknown): Promise<Answer<'GET /v1/listings'>> {
   const page = Number((input as { query?: { after?: string } }).query?.after ?? '1');
   asked += 1;
+  document.documentElement.dataset['asked'] = String(asked);
+  await new Promise((resolve) => setTimeout(resolve, 50));
   return {
     listings: Array.from({ length: 24 }, (_, index) => ({
       ...base,
       id: id(page * 100 + index),
-      card: { ...card, player: `Card ${page}-${index}, request ${asked}` },
+      card: { ...card, player: `Card ${page}-${index}` },
     })),
     total: { count: 72, isMore: false },
     corrections: [],

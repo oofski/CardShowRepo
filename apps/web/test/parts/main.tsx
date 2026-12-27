@@ -41,8 +41,8 @@ const token = query.get('token');
 localStorage.setItem('session', JSON.stringify({ ...session, accessToken: token ?? 'a' }));
 
 const pretend = (async (route, input) => {
-  await new Promise((resolve) => setTimeout(resolve, 50));
   if (route === 'GET /v1/listings') return pageOfListings(input);
+  await new Promise((resolve) => setTimeout(resolve, 50));
   if (route in ANSWERS) return ANSWERS[route];
   throw new ApiError(route, 404, { code: 'not_found' });
 }) as Call;
