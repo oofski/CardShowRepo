@@ -351,9 +351,18 @@ describe('whose phone it is', () => {
 
 it('push.hello greets a new phone, unless it is gone or its owner is locked out', async () => {
   const { database, db } = inventory;
+  const slow = await addPhone(await addPerson());
   const phone = await addPhone(await addPerson());
   const locked = await addPhone(await addPerson({ status: 'suspended' }));
-  const ids = (await db.select().from(pushDevices)).map(({ id }) => id);
+  const idOf = async (one: FakePhone) =>
+    (await db.select().from(pushDevices).where(isPhone(one)))[0]?.id ?? '';
+  // The service of the slow one says nothing before the next one has got its message.
+  const [begun, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const before = async ({ endpoint }: PushAddress) => {
+    if (endpoint !== slow.endpoint) return;
+    begun.resolve();
+    await goOn.promise;
+  };
   const worker = await startWorker({
     database: database.config,
     logger: createLogger(
@@ -362,19 +371,27 @@ it('push.hello greets a new phone, unless it is gone or its owner is locked out'
     ),
     reportError,
     graders: [],
-    notifiers: [makePush()],
+    notifiers: [makePush({ before })],
     payments: createFakePayments().provider,
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   });
   const jobs = createJobSender(database.config, () => {});
-  await db.transaction(async (tx) => {
-    for (const deviceId of [randomUUID(), ...ids]) await jobs.send(tx, 'push.hello', { deviceId });
-  });
+  const greet = (deviceId: string) =>
+    db.transaction((tx) => jobs.send(tx, 'push.hello', { deviceId }));
+  await greet(await idOf(slow));
+  await begun.promise;
+  for (const deviceId of [randomUUID(), await idOf(phone), await idOf(locked)]) {
+    await greet(deviceId);
+  }
+  const hello = ['This phone gets your news now'];
+  await expect.poll(() => said(phone), { timeout: 60_000 }).toEqual(hello);
+  expect(said(slow)).toEqual([]);
+  goOn.resolve();
   const states = `select state from pgboss.job where name = 'push.hello'`;
   await expect
     .poll(() => database.query(states), { timeout: 60_000 })
-    .toEqual(Array.from({ length: 3 }, () => ({ state: 'completed' })));
-  expect([said(phone), requestsOf([locked])]).toEqual([['This phone gets your news now'], 0]);
+    .toEqual(Array.from({ length: 4 }, () => ({ state: 'completed' })));
+  expect([said(phone), said(slow), requestsOf([locked])]).toEqual([hello, hello, 0]);
   expect(reported()).toEqual([]);
   await jobs.stop();
   await worker.stop(5_000);
