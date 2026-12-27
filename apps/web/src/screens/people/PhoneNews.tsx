@@ -9,6 +9,7 @@ import { usePush } from '../../offline/push.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Switch } from '../../parts/Choice.tsx';
 import { Note } from '../../parts/Note.tsx';
+import { toast } from '../../parts/toast.tsx';
 import { useMe, useSettings } from '../../person.tsx';
 import { run } from '../../run.ts';
 import { useServices } from '../../services.tsx';
@@ -25,7 +26,11 @@ function useNewsSwitch() {
     setBusy(true);
     setProblem(undefined);
     try {
-      await (push.state === 'on' ? push.turnOff() : push.turnOn());
+      if (push.state === 'on') await push.turnOff();
+      else await push.turnOn();
+      if (push.state === 'off' && Notification.permission === 'granted') {
+        toast('This phone tells you now.');
+      }
     } catch (error) {
       // The browser only says that its own service did not answer.
       const isOurs = error instanceof ApiError;
@@ -37,11 +42,14 @@ function useNewsSwitch() {
   return { push, isBusy, problem, change };
 }
 
-/** For the pages about news and about the account. Nothing when the server or this browser has no such news. */
-export function PhoneNews() {
+/**
+ * For the pages about news and about the account. Nothing when the server or this browser has no such news.
+ * `isShort`: nothing either when all is well.
+ */
+export function PhoneNews({ isShort = false }: { isShort?: boolean }) {
   const { push, isBusy, problem, change } = useNewsSwitch();
   const { appName } = useServices().app;
-  if (push.state === 'missing') return null;
+  if (push.state === 'missing' || (isShort && push.state === 'on')) return null;
   if (push.state === 'refused') {
     return (
       <Note

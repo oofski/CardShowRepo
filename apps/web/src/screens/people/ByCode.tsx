@@ -60,6 +60,10 @@ export function ByCode({
   const proof = useProof(isAdding ? undefined : app.turnstileKey);
   const { to, sentAt } = step;
   const isSending = work.doing === 'send';
+  const change = (next: CodeStep) => {
+    work.forget();
+    onStep(next);
+  };
 
   const sendTo = (contact: Contact) =>
     work.run('send', async () => {
@@ -78,7 +82,6 @@ export function ByCode({
   if (to === undefined || sentAt === undefined) {
     return (
       <AddressForm
-        key={kind}
         kind={kind}
         first={to && kindOf(to) === kind ? typedOf(to) : ''}
         error={work.error}
@@ -86,7 +89,7 @@ export function ByCode({
         isSending={isSending}
         isReady={proof.isReady}
         onSend={sendTo}
-        onHasCode={(contact) => onStep({ to: contact, sentAt: Date.now() })}
+        onHasCode={(contact) => change({ to: contact, sentAt: Date.now() })}
         box={proof.box}
       >
         {children}
@@ -107,7 +110,7 @@ export function ByCode({
       />
       {proof.box}
       <SendAgain sentAt={sentAt} isBusy={isSending} isReady={proof.isReady} onTap={sendAgain} />
-      <Button onTap={() => onStep({ to })}>
+      <Button onTap={() => change({ to })}>
         {'email' in to ? 'Use another address' : 'Use another number'}
       </Button>
     </div>

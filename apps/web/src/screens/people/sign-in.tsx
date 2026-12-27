@@ -32,6 +32,7 @@ export default function SignIn() {
       <div className="narrow stack">
         {isFirst && <p>We send you a code. There is no password.</p>}
         <ByCode
+          key={kind}
           kind={kind}
           step={step}
           onStep={keep}

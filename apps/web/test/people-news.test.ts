@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 
+import { NEWS } from '@app/domain';
 import { expect, test } from 'vitest';
 
 import { findScreen } from '../src/screens.ts';
@@ -11,11 +12,17 @@ const document = JSON.parse(
 ) as {
   components: {
     schemas: {
-      Notification: { properties: { opens: { properties: { what: { enum: string[] } } } } };
+      Notification: {
+        properties: {
+          kind: { enum: string[] };
+          opens: { properties: { what: { enum: string[] } } };
+        };
+      };
     };
   };
 };
-const { what: opens } = document.components.schemas.Notification.properties.opens.properties;
+const { kind, opens: subject } = document.components.schemas.Notification.properties;
+const { what: opens } = subject.properties;
 
 /** From the contract. The ones without an id are lists. */
 const PLACES: Record<string, { withId: string; withoutId?: string }> = {
@@ -44,6 +51,10 @@ test.each(opens.enum)('news about "%s" leads to a page that is there', (what) =>
   expect(at('one')).toBe(place?.withId);
   expect(at(null)).toBe(place?.withoutId);
   expect(findScreen(place?.withId.split('?')[0] ?? '')).toBeDefined();
+});
+
+test.each(kind.enum)('news of the kind "%s" opens something that this test knows', (one) => {
+  expect(Object.keys(PLACES)).toContain(NEWS[one as News['kind']].opens);
 });
 
 test('"Not now" is quiet for 30 days, and after three times for ever', () => {

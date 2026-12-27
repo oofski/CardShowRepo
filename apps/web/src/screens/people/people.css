@@ -51,8 +51,9 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
-.unread b {
-  font-weight: 700;
+.wide,
+.wide .button {
+  width: 100%;
 }
 .pre {
   white-space: pre-wrap;

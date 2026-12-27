@@ -72,7 +72,13 @@ export default function Notices() {
     );
   }
   // All tabs would lead back here.
-  const signOut = <Button onTap={() => leave(services)}>Sign out</Button>;
+  const signOut = (
+    <div className="wide">
+      <Button kind="second" onTap={() => leave(services)}>
+        Sign out
+      </Button>
+    </div>
+  );
   return (
     <Frame title="Messages from us" icons={<></>} bar={signOut}>
       {content}

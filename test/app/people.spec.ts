@@ -204,12 +204,17 @@ test('a code that is on its way is not lost with the answer @iphone', async ({
   await page.getByRole('button', { name: 'Send the code' }).click();
   await expect(problem(page)).toContainText('No connection.');
   await page.getByRole('button', { name: 'I have a code' }).click();
+  await expect(codeField(page)).toBeFocused();
+  await expect(problem(page)).toBeHidden(); // that was about the step before
   await expect(page.getByRole('button', { name: /^Send it again in 0:\d\d$/ })).toBeDisabled();
   await check(page);
 
   // It went to the wrong address, or never came.
+  await typeCode(page, '00000000');
+  await expect(codeField(page)).toHaveAttribute('aria-invalid', 'true');
   await page.getByRole('button', { name: 'Use another address' }).click();
   await expect(page.getByLabel('Email')).toHaveValue(email);
+  await expect(problem(page)).toBeHidden();
   await askForCode(page, email);
   const first = await readCode(email);
   await page.clock.install({ time: Date.now() + 61_000 });
@@ -247,6 +252,7 @@ test('the texts of the sign-in server, where they can be read', async ({ page, w
   );
   refusal = { status: 429, code: 'over_sms_send_rate_limit' };
   await page.getByRole('button', { name: 'Use my phone number' }).click();
+  await expect(problem(page)).toBeHidden(); // it was about the mail
   await page.getByLabel('Phone number').fill('202 555 0100');
   await send.click();
   await expect(problem(page)).toContainText(
@@ -500,6 +506,26 @@ test('"Sign out on all my phones" ends it everywhere, or says that it did not', 
   expect(await isKept(lost, person.id)).toBe(false);
   expect(await isKept(lost, person.handle)).toBe(false);
   expect(world.appUrl).toBe(new URL(lost.url()).origin);
+});
+
+test('a sign-in that has ended on another phone ends here as soon as somebody does something with it', async ({
+  people,
+  world,
+}) => {
+  const person = await people.addPerson({ hasPhone: false });
+  const page = await person.open('/account');
+  await page.getByRole('button', { name: 'Confirm it' }).click();
+  const { accessToken } = await person.signIn();
+  const answer = await fetch(`${world.authUrl}/logout?scope=global`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  expect(answer.ok).toBe(true);
+  await page.getByLabel('Phone number').fill('202 555 0142');
+  await page.getByRole('button', { name: 'Send the code' }).click();
+  await expect(heading(page)).toHaveText('All cards');
+  await expect(page.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
+  expect(await isKept(page, person.id)).toBe(false);
 });
 
 test('without a connection somebody can still sign out on this phone', async ({ people }) => {

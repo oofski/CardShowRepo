@@ -3,6 +3,7 @@ import { useInstall } from '../../offline/install.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Icon, type IconName } from '../../parts/icons.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
+import './people.css';
 
 interface HowToInstallProps {
   isOpen: boolean;
@@ -33,12 +34,12 @@ export function HowToInstall({ isOpen, onClose }: HowToInstallProps) {
         <p>Open this page in {phone === 'iphone' ? 'Safari' : 'Chrome'} first.</p>
       )}
       <ol className="how stack">
-        {STEPS[phone].map(({ icon, text }) => (
+        {STEPS[phone].map(({ icon, text }, index) => (
           <li key={text}>
             <span className="how-icon">
               <Icon name={icon} />
             </span>
-            {text}
+            {index + 1}. {text}
           </li>
         ))}
       </ol>

@@ -65,9 +65,14 @@ function pretendPush({ address, answer }: Browser): void {
     },
   });
   if (answer === undefined) return;
-  let permission: NotificationPermission = 'default';
-  Object.defineProperty(Notification, 'permission', { get: () => permission });
-  Notification.requestPermission = async () => (permission = answer);
+  const ANSWER = 'phone:permission'; // a browser remembers it too
+  Object.defineProperty(Notification, 'permission', {
+    get: () => localStorage.getItem(ANSWER) ?? 'default',
+  });
+  Notification.requestPermission = async () => {
+    localStorage.setItem(ANSWER, answer);
+    return answer;
+  };
 }
 const hasAddress = (page: Page) =>
   page.evaluate(() => localStorage.getItem('phone:address') !== null);
@@ -337,8 +342,11 @@ test.describe('on the phone', () => {
     await expect(page.locator('.note.bad')).toContainText('You can go on at');
     await expect(newsSwitch(page)).not.toBeChecked();
     await takeDevices(page, world, person);
-    await newsSwitch(page).check();
-    await expect(page.locator('.note.bad')).toBeHidden();
+    await newsSwitch(page).click();
+    await expect(page.getByText('This phone tells you now.')).toBeVisible();
+    // From now on the page is about the news. The switch stays on the page of the account.
+    await expect(newsSwitch(page)).toBeHidden();
+    await page.goto('/account');
     await newsSwitch(page).uncheck();
     await expect.poll(() => devicesOf(world, person)).toBe(0);
     expect(await hasAddress(page)).toBe(false);
@@ -454,10 +462,10 @@ withPage.describe('on an iPhone, in Safari', () => {
       await page.getByRole('button', { name: 'Show me how' }).click();
       const sheet = page.getByRole('dialog', { name: 'Put the app on your home screen' });
       await expect(sheet.getByRole('listitem')).toHaveText([
-        'Tap Share. In Safari it can be behind the three dots.',
-        'Tap Add to Home Screen.',
-        'Leave Open as Web App on, and tap Add.',
-        'Open the app from there and sign in with a code.',
+        '1. Tap Share. In Safari it can be behind the three dots.',
+        '2. Tap Add to Home Screen.',
+        '3. Leave Open as Web App on, and tap Add.',
+        '4. Open the app from there and sign in with a code.',
       ]);
       await check(page);
       await takePicture(page, 'install');

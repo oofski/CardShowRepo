@@ -73,6 +73,8 @@ export async function dropDevice(call: Call): Promise<void> {
     // It belongs to somebody else by now, or was silent for too long.
     if (!(error instanceof ApiError) || error.code !== 'not_found') throw error;
   }
+  // Whoever stays after all, because the rest did not work, is on the list again after the next start.
+  writeOwn(DEVICE, { ...device, sentAt: 0 } satisfies Device);
 }
 
 /** For a sign-out: this phone gets nothing more, also when nobody could tell the API. */

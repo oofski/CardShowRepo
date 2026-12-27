@@ -58,7 +58,7 @@ export default function NewsPage() {
   return (
     <Frame title="News" back="/cards">
       <div className="narrow stack">
-        <PhoneNews />
+        <PhoneNews isShort />
         <Loaded by={list}>
           {() =>
             all.length === 0 ? (

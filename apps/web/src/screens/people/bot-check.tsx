@@ -89,7 +89,10 @@ function BotCheck({
           sitekey: siteKey,
           theme: 'light',
           size: 'flexible',
-          callback: onProof,
+          callback: (proof) => {
+            setFailed(false); // it goes on trying by itself
+            onProof(proof);
+          },
           'expired-callback': () => onProof(undefined), // it makes a new one by itself
           'error-callback': () => setFailed(true),
         });

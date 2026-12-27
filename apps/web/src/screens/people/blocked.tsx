@@ -20,7 +20,7 @@ export default function Blocked() {
   return (
     <Frame title="Blocked people" back="/account">
       <div className="narrow stack">
-        <p>They cannot write to you or make you offers, and you cannot write to them.</p>
+        <p>Blocked people cannot write to you or make you offers, and you cannot write to them.</p>
         {unblock.error?.code !== 'not_found' && <Refused by={unblock} />}
         <Loaded by={list}>
           {({ blocks }) =>
