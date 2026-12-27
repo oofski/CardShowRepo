@@ -24,18 +24,32 @@ export const readEntries = async (): Promise<Entry[]> =>
 export const readFile = async (id: string): Promise<ArrayBuffer | undefined> =>
   (await withDatabase((database) => readOne<{ bytes: ArrayBuffer }>(database, 'files', id)))?.bytes;
 
+const AGAIN_MS = 5_000;
 let latest: Promise<void> | undefined;
-/** Reads them again for the page. */
+let nextLook: ReturnType<typeof setTimeout> | undefined;
+
+/** Reads them again for the page. A phone that does not answer is asked again: nothing goes out that nobody sees. */
 export function look(): Promise<void> {
-  const mine: Promise<void> = readEntries().then((found) => {
-    if (latest !== mine) return latest; // a later look knows more
-    entries = found;
-    for (const listener of listeners) listener();
-    return undefined;
-  });
+  clearTimeout(nextLook);
+  const mine: Promise<void> = readEntries().then(
+    (found) => {
+      if (latest !== mine) return latest; // a later look knows more
+      entries = found;
+      for (const listener of listeners) listener();
+      return undefined;
+    },
+    (error: unknown) => {
+      if (latest === mine) nextLook = setTimeout(lookQuietly, AGAIN_MS);
+      throw error;
+    },
+  );
   latest = mine;
   return mine;
 }
+/** Whoever wants to keep something hears it when the phone cannot. */
+const lookQuietly = () => {
+  look().catch(() => {});
+};
 
 /** As the page knows them. */
 export const presentEntries = (): readonly Entry[] => entries;
@@ -43,10 +57,8 @@ export const presentEntries = (): readonly Entry[] => entries;
 export function subscribe(listener: () => void): () => void {
   if (channel === undefined) {
     channel = new BroadcastChannel('waiting');
-    channel.addEventListener('message', () => {
-      look().catch(() => {}); // the next change looks again
-    });
-    look().catch(() => {}); // whoever wants to keep something hears that it does not work
+    channel.addEventListener('message', lookQuietly);
+    lookQuietly();
   }
   listeners.add(listener);
   return () => listeners.delete(listener);

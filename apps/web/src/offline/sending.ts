@@ -135,6 +135,18 @@ export async function sendNow(): Promise<void> {
   await Promise.race([current.send(), new Promise((resolve) => setTimeout(resolve, AGAIN_MS))]);
 }
 
+/** What somebody is changing or deleting at the moment. Otherwise it could go out as it was, and that is final. */
+const held = new Set<string>();
+
+/** Keeps something from going out. Call what it gives when the person has decided. */
+export function holdBack(id: string): () => void {
+  held.add(id);
+  return () => {
+    held.delete(id);
+    run(sendNow);
+  };
+}
+
 /** The file of a photo did not get to the storage. */
 class NotUploaded extends Error {
   /** The next try needs a new link. */
@@ -188,7 +200,8 @@ export function createSender(userId: string, call: Call) {
 
   const nextOf = (all: readonly Entry[], lane: Lane, sending: readonly string[] = []) => {
     for (const [id, until] of resting) if (until <= Date.now()) resting.delete(id);
-    return nextEntry(all, { userId, lane, sending: new Set([...sending, ...resting.keys()]) });
+    const notNow = new Set([...sending, ...resting.keys(), ...held]);
+    return nextEntry(all, { userId, lane, sending: notNow });
   };
 
   /** One after the other, until nothing is left or something has to wait. Each time another tab can come in between. */

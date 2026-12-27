@@ -21,7 +21,9 @@ const SIDES = { front: 'Photo of the front', back: 'Photo of the back', other: '
 export function entryText(entry: Entry): string {
   if (entry.kind === 'sale') return saleText(entry);
   if (entry.kind === 'photo') return SIDES[entry.side];
-  return `New card · ${asked(entry.body.priceCents)}`;
+  const { sealedProduct, sealedProductId, priceCents } = entry.body;
+  const isBox = [entry.upc, sealedProduct, sealedProductId].some((one) => one !== undefined);
+  return `${isBox ? 'New box' : 'New card'} · ${asked(priceCents)}`;
 }
 
 /** What a refusal of the API means, in the words that the whole app has for it. */

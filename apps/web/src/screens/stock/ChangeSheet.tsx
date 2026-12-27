@@ -1,10 +1,10 @@
 'use client';
 import { GRADES } from '@app/domain';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { problemsOf } from '../../api/refusals.ts';
 import { type AddBody, type AddEntry, again, type SaleEntry } from '../../offline/entries.ts';
-import { changeEntry } from '../../offline/waiting.ts';
+import { changeEntry, holdBack } from '../../offline/waiting.ts';
 import { choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { CardFields, EMPTY_CARD, toCard } from '../../parts/CardFields.tsx';
@@ -38,6 +38,7 @@ export function ChangeSheet({ entry, isOpen, onClose }: ChangeSheetProps<AddEntr
       isOpen={isOpen}
       onClose={onClose}
     >
+      <HoldBack id={entry.id} />
       {entry.kind === 'sale' ? (
         <SaleFields entry={entry} onDone={onClose} />
       ) : (
@@ -45,6 +46,12 @@ export function ChangeSheet({ entry, isOpen, onClose }: ChangeSheetProps<AddEntr
       )}
     </Sheet>
   );
+}
+
+/** Nothing goes out while somebody types what is right. */
+function HoldBack({ id }: { id: string }) {
+  useEffect(() => holdBack(id), [id]);
+  return null;
 }
 
 function SaleFields({ entry, onDone }: { entry: SaleEntry; onDone: () => void }) {

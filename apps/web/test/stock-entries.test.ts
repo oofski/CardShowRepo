@@ -5,6 +5,7 @@ import {
   changed,
   type Entry,
   finished,
+  kept,
   needsYou,
   outdated,
   type SaleEntry,
@@ -77,17 +78,30 @@ test('the link of an upload does not stay on the phone', () => {
   expect(JSON.stringify(finished([photo], photo, { id: 'p' }, NOW))).not.toContain('token');
 });
 
-test('what was sent stays for a day, and longer while a photo of it still waits', () => {
-  const doneAt = NOW;
-  const card: AddEntry = addOf({ state: 'done', itemId: 'new', doneAt });
-  const waits = photoOf({ addId: card.id });
+test('what was sent stays for a day', () => {
+  const card: AddEntry = addOf({ state: 'done', itemId: 'new', doneAt: NOW });
   const at = (hours: number) => Date.parse(NOW) + hours * 3_600_000;
   expect(outdated([card], at(23))).toBeUndefined();
   expect(outdated([card], at(25))).toEqual({ drop: [card.id] });
-  expect(outdated([card, waits], at(25))).toBeUndefined();
-  expect(
-    outdated([addOf(), saleOf({ itemId: 'a' }, { state: 'stuck' })], at(9_999)),
-  ).toBeUndefined();
+  const unsent = [addOf(), saleOf({ itemId: 'a' }, { state: 'stuck' })];
+  expect(outdated(unsent, at(9_999))).toBeUndefined();
+});
+
+// The random test found it: after a sign-out the card was gone from the phone, and its photos waited for it for ever.
+test('photos and a sale know their card by the id of the API as soon as there is one', () => {
+  const card = addOf();
+  const [front, sale] = [photoOf({ addId: card.id }), saleOf({ addId: card.id })];
+  const other = photoOf({ addId: 'other' });
+  const { put } = finished([card, front, sale, other], card, { id: 'new' }, NOW);
+  expect(put?.slice(1)).toEqual([
+    { ...front, item: { itemId: 'new' } },
+    { ...sale, item: { itemId: 'new' } },
+  ]);
+  // Also a photo that is taken after that, on a page that has not heard of it.
+  const done: AddEntry = { ...card, state: 'done', itemId: 'new' };
+  expect(kept([done], front)).toEqual({ put: [{ ...front, item: { itemId: 'new' } }] });
+  expect(kept([card], front)).toEqual({ put: [front] });
+  expect(kept([card, front], front)).toBeUndefined();
 });
 
 test('a sale goes on without its offer and its show, and says so', () => {

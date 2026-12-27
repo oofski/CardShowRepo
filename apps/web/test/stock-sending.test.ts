@@ -61,6 +61,18 @@ test('a phone that is full says so, and nothing is pretended', async () => {
   await expect(readUnsent('sam')).resolves.toEqual([]);
 });
 
+test('a phone that does not answer at the start is asked again, or nothing would ever go out', async () => {
+  const sale = saleOf({ itemId: 'a' });
+  disk.set('entries', new Map([[sale.id, sale]]));
+  phone.isAsleep = true;
+  const { presentEntries } = await openTab();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(presentEntries()).toEqual([]);
+  phone.isAsleep = false;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(presentEntries()).toEqual([sale]);
+});
+
 test('a second tap does not keep it twice, nor as it was before it was sent', async () => {
   const { keep, readUnsent } = await openTab();
   const sale = saleOf({ itemId: 'a' });
@@ -143,6 +155,23 @@ test('it is too late for a change as soon as the request goes out', async () => 
   await tab.keep(sale);
   await tab.createSender('sam', api.call).send();
   expect(changes).toEqual([false, false]);
+});
+
+test('nothing goes out while somebody is changing it, and the others do', async () => {
+  const tab = await openTab();
+  const [sale, other] = [saleOf({ itemId: 'a' }), saleOf({ itemId: 'b' })];
+  const api = pretendApi({ [SOLD]: () => yes(40_000) });
+  await tab.keep(sale);
+  await tab.keep(other);
+  const sender = tab.createSender('sam', api.call);
+  const release = tab.holdBack(sale.id);
+  await sender.send();
+  expect(kept(other.id)).toMatchObject({ state: 'done' });
+  expect(kept(sale.id)).toMatchObject({ state: 'waiting', isUnclear: false });
+  await expect(tab.changeEntry(sale.id, cheaper)).resolves.toBe(true);
+  release();
+  await sender.send();
+  expect(api.asked.at(-1)?.input).toMatchObject({ body: { priceCents: 40_000 } });
 });
 
 test('429 after a lost answer: it waits as long as the API says, and stays unclear', async () => {

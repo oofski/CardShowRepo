@@ -2,23 +2,18 @@ import { useSyncExternalStore } from 'react';
 
 import { signedInId } from '../auth/session.ts';
 import { run } from '../run.ts';
-import { addedAgain, again, changed, type Entry } from './entries.ts';
+import { addedAgain, again, changed, type Entry, kept } from './entries.ts';
 import { sendNow } from './sending.ts';
 import { change, presentEntries, readEntries, subscribe } from './store.ts';
 
-export { sendNow } from './sending.ts';
+export { holdBack, sendNow } from './sending.ts';
 
 /**
  * Keeps something until it is sent. Resolves when it is on the disk, so only then say "Saved on this phone". Rejects
  * when this phone cannot keep it, and then the person has to know at once. The bytes are the file of a photo.
  */
 export async function keep(entry: Entry, bytes?: ArrayBuffer): Promise<void> {
-  const file = bytes && { id: entry.id, bytes };
-  // A second tap brings the same one, and by then it can be under way.
-  await change(
-    (all) => (all.some(({ id }) => id === entry.id) ? undefined : { put: [entry] }),
-    file,
-  );
+  await change((all) => kept(all, entry), bytes && { id: entry.id, bytes });
   run(sendNow);
   // Otherwise the phone may delete all of it when it needs room.
   (async () => navigator.storage.persist())().catch(() => {});

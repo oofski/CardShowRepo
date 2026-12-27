@@ -74,6 +74,8 @@ let channel: BroadcastChannel | undefined;
 /** Whose copy the page knows, and how it gets a new one. */
 let source: { userId: string; sellerId: string; call: Call } | undefined;
 let state = NOTHING;
+/** Whether the page has what is on the disk. */
+let isRead = false;
 /** Own changes while a copy is being loaded. Some of its pages are from before them. */
 let meanwhile = new Map<string, Item | undefined>();
 
@@ -122,10 +124,19 @@ async function open(call: Call, sellerId: string): Promise<void> {
   if (userId === undefined) return;
   if (source?.userId !== userId || source.sellerId !== sellerId) {
     source = { userId, sellerId, call };
-    const mine = source;
     state = NOTHING;
+    isRead = false;
+  }
+  if (!isRead && !state.isLoading) {
+    const mine = source;
     set({ isLoading: true });
-    await readKeptCopy().catch(() => {}); // then there is only what the API says
+    try {
+      await readKeptCopy();
+      if (source === mine) isRead = true;
+    } catch {
+      // Some phones need a moment. Without a connection there is nothing else.
+      setTimeout(() => run(() => open(call, sellerId)), 5_000);
+    }
     if (source !== mine) return;
     set({ isLoading: false });
   }

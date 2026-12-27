@@ -11,7 +11,7 @@ import {
   type PhotoEntry,
   type SaleEntry,
 } from '../../offline/entries.ts';
-import { addAgain, changeEntry, tryAgain, useWaiting } from '../../offline/waiting.ts';
+import { addAgain, changeEntry, holdBack, tryAgain, useWaiting } from '../../offline/waiting.ts';
 import { ask, choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Refused } from '../../parts/Refused.tsx';
@@ -94,6 +94,7 @@ export function Delete({ entry, onDone }: TroubleProps) {
     const title = entry.isUnclear
       ? 'It may have been saved. Look in your inventory first. Delete it here?'
       : `Delete ${WHAT[entry.kind]} from the phone? It has not been sent.`;
+    const release = holdBack(entry.id);
     const isSure = await ask({
       title,
       ...(parts.length > 0 && { text: `${together} with it.` }),
@@ -101,9 +102,10 @@ export function Delete({ entry, onDone }: TroubleProps) {
       no: 'Keep it',
       careful: true,
     });
-    if (!isSure) return;
-    if (await changeEntry(entry.id, 'delete')) onDone?.();
-    else await tooLate();
+    const isDeleted = isSure && (await changeEntry(entry.id, 'delete'));
+    release();
+    if (isDeleted) onDone?.();
+    else if (isSure) await tooLate();
   }
   return (
     <Button icon="trash" onTap={remove}>

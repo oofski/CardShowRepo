@@ -6,8 +6,8 @@ import { pretendBrowser } from './browser.ts';
 
 /** What is on the disk of the phone, by database and store. Two copies of a module, as two tabs have them, share it. */
 export const disk = new Map<string, Map<string, { id: string }>>();
-/** `isFull`: nothing can be saved any more. `ApiError`: that of the tab that was opened last. */
-export const phone = { isFull: false, ApiError };
+/** `isFull`: nothing can be saved any more. `isAsleep`: nothing can be read yet. `ApiError`: that of the tab that was opened last. */
+export const phone = { isFull: false, isAsleep: false, ApiError };
 
 const tableOf = (name: string) => {
   const found = disk.get(name) ?? new Map<string, { id: string }>();
@@ -20,7 +20,10 @@ let queue: Promise<unknown> = Promise.resolve();
 export const fakeDatabase = {
   openDatabase: async () => ({}),
   keepOpen: () => (work: (database: object) => Promise<unknown>) => work({}),
-  readAll: async (_from: object, store: string) => structuredClone([...tableOf(store).values()]),
+  readAll: async (_from: object, store: string) => {
+    if (phone.isAsleep) throw new Error('The database did not open');
+    return structuredClone([...tableOf(store).values()]);
+  },
   readOne: async (_from: object, store: string, id: string) =>
     structuredClone(tableOf(store).get(id)),
   write: (_database: object, _stores: unknown, work: (transaction: object) => unknown) => {
@@ -43,7 +46,7 @@ export const fakeDatabase = {
 /** A phone on which nobody has used the app yet. `userId` is signed in. */
 export function newPhone(userId: string): void {
   disk.clear();
-  phone.isFull = false;
+  Object.assign(phone, { isFull: false, isAsleep: false });
   pretendBrowser({ session: JSON.stringify({ userId }) });
   vi.stubGlobal(
     'BroadcastChannel',

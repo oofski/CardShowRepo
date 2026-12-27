@@ -204,6 +204,25 @@ export interface Change {
   drop?: readonly string[];
 }
 
+/**
+ * As it is kept. A second tap brings the same one, and by then it can be under way. Whoever took a photo of a new card
+ * can still know that by its entry, while the API has given it an id already.
+ */
+export function kept(all: readonly Entry[], entry: Entry): Change | undefined {
+  if (all.some(({ id }) => id === entry.id)) return undefined;
+  const itemId = itemIdOf(entry, all);
+  return {
+    put: [entry.kind === 'add' || itemId === undefined ? entry : { ...entry, item: { itemId } }],
+  };
+}
+
+/** The photos and the sale of a card that the API does not know yet. */
+const partsOf = (all: readonly Entry[], addId: string) =>
+  all.filter(
+    (one): one is PhotoEntry | SaleEntry =>
+      one.kind !== 'add' && 'addId' in one.item && one.item.addId === addId,
+  );
+
 /** It goes out again, as if it was new. */
 export function again<E extends Entry>(entry: E): E {
   const next: E = { ...entry, state: 'waiting', tries: 0 };
@@ -230,9 +249,7 @@ export function changed(
     const next = how(entry);
     return { put: [next], drop: next.id === id ? [] : [id] };
   }
-  const isPart = (one: Entry) =>
-    one.kind !== 'add' && 'addId' in one.item && one.item.addId === id && one.state !== 'done';
-  return { drop: [id, ...all.filter(isPart).map((one) => one.id)] };
+  return { drop: [id, ...partsOf(all, id).map((one) => one.id)] };
 }
 
 /** Somebody has deleted the card that was sold. It is added once more, and the sale is about that one. */
@@ -280,7 +297,12 @@ export function finished(
 ): Change {
   const base = { ...entry, state: 'done' as const, isUnclear: false, doneAt };
   delete base.problem;
-  if (base.kind === 'add') return { put: [{ ...base, itemId: (answer as { id: string }).id }] };
+  if (base.kind === 'add') {
+    const { id: itemId } = answer as Answer<'POST /v1/items'>;
+    // Its photos and its sale can wait for longer than this entry is there, for example through a sign-out.
+    const parts = partsOf(all, base.id).map((one) => ({ ...one, item: { itemId } }));
+    return { put: [{ ...base, itemId }, ...parts] };
+  }
   if (base.kind === 'photo') {
     delete base.url; // whoever has it can upload something
     return { put: [base] };
@@ -298,19 +320,11 @@ export function finished(
 
 const DAY_MS = 86_400_000;
 
-/** What was sent more than a day ago, unless something still needs it. */
+/** What was sent more than a day ago. */
 export function outdated(all: readonly Entry[], now: number): Change | undefined {
-  const isOver = (entry: Entry) =>
-    entry.state === 'done' &&
-    !needsYou(entry) &&
-    now - Date.parse(entry.doneAt ?? entry.madeAt) > DAY_MS &&
-    !all.some(
-      (one) =>
-        one.kind !== 'add' &&
-        one.state !== 'done' &&
-        'addId' in one.item &&
-        one.item.addId === entry.id,
-    );
-  const drop = all.filter(isOver).map(({ id }) => id);
+  const drop = all
+    .filter((entry) => entry.state === 'done' && !needsYou(entry))
+    .filter(({ doneAt, madeAt }) => now - Date.parse(doneAt ?? madeAt) > DAY_MS)
+    .map(({ id }) => id);
   return drop.length === 0 ? undefined : { drop };
 }
