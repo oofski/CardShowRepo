@@ -116,10 +116,10 @@ export function OneTable({ booth }: { booth: SellerBooth }) {
       {isOpen && status !== 'invited' && (
         <div className="two">
           <Button kind="second" needsConnection onTap={() => setChanging(true)}>
-            Change the table
+            Change table
           </Button>
           <Button needsConnection isBusy={leave.isSending} onTap={goAway}>
-            Leave the show
+            Leave
           </Button>
         </div>
       )}

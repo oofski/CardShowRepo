@@ -110,7 +110,7 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
       <>
         <Note
           kind="good"
-          text={`${cardsText(step.count)} added. Only you see them until you show them to others.`}
+          text={`${cardsText(step.count)} added. Nobody else sees ${step.count === 1 ? 'it' : 'them'} until you say so.`}
         />
         <Button kind="main" href="/inventory">
           Open my inventory

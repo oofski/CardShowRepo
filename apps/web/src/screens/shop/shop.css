@@ -42,7 +42,7 @@
     font-size: 16pt;
   }
   .sign-code {
-    width: 13cm;
+    width: min(100%, 13cm);
   }
 }
 
