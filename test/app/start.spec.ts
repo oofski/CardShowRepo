@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib';
 import type { Page, Worker } from '@playwright/test';
 
 import { SCREENS } from '../../apps/web/src/screens.ts';
-import { cutConnection, expect, type RealPhone, test } from './person.ts';
+import { cutConnection, expect, push, type RealPhone, test } from './person.ts';
 
 /** All of the app is on the phone, and it answers. */
 const isKept = (page: Page) =>
@@ -53,21 +53,6 @@ test('the first page is small, each screen too, and the reader of codes is not l
 test.describe('news while the app is closed', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium lets a test send some');
 
-  /** As the server for news of the browser gives it to the phone. */
-  async function push(page: Page, data: string): Promise<void> {
-    const devtools = await page.context().newCDPSession(page);
-    const { promise, resolve } = Promise.withResolvers<string>();
-    devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
-      const [found] = registrations;
-      if (found !== undefined) resolve(found.registrationId);
-    });
-    await devtools.send('ServiceWorker.enable');
-    await devtools.send('ServiceWorker.deliverPushMessage', {
-      origin: new URL(page.url()).origin,
-      registrationId: await promise,
-      data,
-    });
-  }
   const shown = (page: Page) =>
     page.evaluate(async () => {
       const registration = await navigator.serviceWorker.ready;

@@ -124,6 +124,25 @@ export async function refuse(
   });
 }
 
+/**
+ * News while the app is closed, as the server of the browser gives it to the phone. Only in Chromium, and only a
+ * realPhone() shows it. Right after its start the browser can lose one, so send it until it is there.
+ */
+export async function push(page: Page, data: string): Promise<void> {
+  const devtools = await page.context().newCDPSession(page);
+  const { promise, resolve } = Promise.withResolvers<string>();
+  devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+    const [found] = registrations;
+    if (found !== undefined) resolve(found.registrationId);
+  });
+  await devtools.send('ServiceWorker.enable');
+  await devtools.send('ServiceWorker.deliverPushMessage', {
+    origin: new URL(page.url()).origin,
+    registrationId: await promise,
+    data,
+  });
+}
+
 export interface RealPhone {
   /** Of the app that is open now. */
   page: () => Page;
