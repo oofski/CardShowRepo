@@ -57,7 +57,7 @@ beforeAll(async () => {
   url = await server.listen({ host: '127.0.0.1', port: 0 });
   buyer = await api.addPerson();
   buyers = await Promise.all(Array.from({ length: 50 }, () => api.addPerson()));
-}, 30_000);
+});
 afterAll(async () => {
   await server.close();
   await pool.end();

@@ -228,4 +228,4 @@ it('runs as a job, and so do the copies of a seller and the level', async () => 
   await expect.poll(state, { timeout: 10_000 }).toEqual(['seller', 'details', 2]);
   await worker.stop(1_000);
   expect(deps.reportError).not.toHaveBeenCalled();
-}, 20_000);
+});

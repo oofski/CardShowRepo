@@ -43,7 +43,7 @@ beforeAll(async () => {
     }),
   );
   api.payments.chance = { notSent: 0, answerLost: 0, slowMs: 6 };
-}, 30_000);
+});
 afterAll(async () => {
   await server.close();
   await steps.close();

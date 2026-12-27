@@ -73,7 +73,7 @@ it('writes down what is over, and leaves the rest alone', async () => {
 
   const [entry] = await db.select().from(auditLog).where(eq(auditLog.entityId, over.offerId));
   expect(entry).toMatchObject({ action: 'offer.expired', actorId: null });
-}, 15_000);
+});
 
 it('works in batches until nothing is left, and stops between two when the worker stops', async () => {
   const { db, pool, database } = inventory;

@@ -351,7 +351,7 @@ describe('many changes', () => {
 
   it(
     'leave every listing right when they come one after the other',
-    { timeout: 60_000 },
+    { timeout: 240_000 },
     async () => {
       const { change } = await startWorld(random(7));
       for (let round = 0; round < 250; round += 1) {

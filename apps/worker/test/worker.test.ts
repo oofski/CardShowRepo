@@ -79,7 +79,7 @@ it('runs the heartbeat job and puts it on a schedule', async () => {
     { name: 'system.heartbeat', cron: '* * * * *', timezone: 'UTC' },
   ]);
   await worker.stop(1_000);
-}, 15_000);
+});
 
 it('leaves the connections to the API: five of its own and four for the queues at most', async () => {
   const worker = await start(database);
@@ -114,7 +114,7 @@ it('leaves the connections to the API: five of its own and four for the queues a
   expect(await count('pgboss%')).toBeLessThanOrEqual(4);
   await holder.end();
   await worker.stop(5_000);
-}, 20_000);
+});
 
 it('reports the error of a failed job, and stores none of its details', async () => {
   const onJobError = vi.fn<(error: unknown, context: unknown) => void>();
@@ -135,7 +135,7 @@ it('reports the error of a failed job, and stores none of its details', async ()
   });
   expect(JSON.stringify(await jobById(id))).not.toContain('SECRET');
   await worker.stop(1_000);
-}, 15_000);
+});
 
 it('finishes a running job before it stops', async () => {
   const worker = await startQueueWorker(database.config, {
@@ -157,4 +157,4 @@ it('finishes a running job before it stops', async () => {
   finish.resolve();
   await stopped;
   expect(await jobById(id)).toMatchObject({ state: 'completed' });
-}, 15_000);
+});

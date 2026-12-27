@@ -184,7 +184,7 @@ it('charges, pays out and gives back in the worker, also what nobody has asked f
   expect(kept.map((cents) => cents.reduce((sum, one) => sum + one, 0))).toEqual([10_000, 0]);
   expect((await payments.provider.findTransfer(first))?.amountCents).toBe(9_600);
   expect(await payments.provider.findTransfer(second)).toBeUndefined();
-}, 40_000);
+});
 
 it('reports each of 100 sales that need a person, and only ten of 100 jobs that fail alike', async () => {
   const { database, pool } = inventory;
@@ -220,4 +220,4 @@ it('reports each of 100 sales that need a person, and only ten of 100 jobs that 
   await worker.stop(5_000);
   expect(reported.filter((one) => one === 'Error undefined')).toHaveLength(10);
   expect(reported).toHaveLength(110);
-}, 60_000);
+});

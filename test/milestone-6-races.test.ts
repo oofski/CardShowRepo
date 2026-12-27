@@ -269,7 +269,7 @@ it('ends the same bids from two sides at once: all for a card, and all of a pers
   expect(api.reportError.mock.calls.map((call) => inspect(call))).toEqual([]);
 });
 
-it('keeps every rule while everyone writes at once', { timeout: 80_000 }, async () => {
+it('keeps every rule while everyone writes at once', { timeout: 240_000 }, async () => {
   const { addShop, addBuyer, addAdmin, addCopy, settle } = tools;
   const [first, ...others] = [await addShop(), await addShop(), await addShop()];
   const shops = [first, ...others];

@@ -546,4 +546,4 @@ it('names an action exactly when its route takes it', async () => {
   }
   expect(wrong).toEqual([]);
   expect(taken).toBeGreaterThan(40);
-}, 60_000);
+});

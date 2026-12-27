@@ -36,7 +36,7 @@ beforeEach(async () => {
   await inventory.db.delete(notifications);
   await inventory.db.delete(bids);
   await inventory.db.delete(items);
-}, 30_000);
+});
 
 const slab = { grader: 'PSA', grade: '10' } as const;
 async function addPerson(): Promise<string> {
@@ -150,7 +150,7 @@ it('tells everything once after a day without a worker, and nothing twice', asyn
   });
   const told = await db.select().from(bids).where(isNotNull(bids.toldAt));
   expect(told.filter(({ id }) => untold.includes(id))).toEqual([]);
-}, 20_000);
+});
 
 it('tells the owner about a bid of their staff like any other, and not the bidder', async () => {
   const { ownerId, sellerId, addStaff } = await addShop();

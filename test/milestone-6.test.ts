@@ -34,7 +34,7 @@ beforeAll(async () => {
   worker = await startQuickWorker(api);
   tools = marketTools(api, worker);
   market = await fillMarket(api, clock, worker, tools);
-}, 60_000);
+});
 afterAll(async () => {
   await worker.stop();
   await api.close();

@@ -103,12 +103,13 @@ describe('app_service', () => {
   });
 });
 
-/** Who may do what, for everything in our schemas. */
+/** Who may do what, for everything in our schemas. Postgres leaves the field empty until somebody changes it. */
 const allRights = () =>
   database.query(`
-    select nspname as name, nspacl::text as rights from pg_namespace
+    select nspname as name, coalesce(nspacl, acldefault('n', nspowner))::text as rights from pg_namespace
       where nspname in ('app', 'pgboss', 'drizzle')
-    union all select oid::regclass::text, relacl::text from pg_class
+    union all select oid::regclass::text,
+      coalesce(relacl, acldefault(case relkind when 'S' then 's' else 'r' end::"char", relowner))::text from pg_class
       where relnamespace in ('app'::regnamespace, 'pgboss'::regnamespace, 'drizzle'::regnamespace)
     order by 1`);
 

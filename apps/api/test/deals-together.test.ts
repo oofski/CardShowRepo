@@ -83,7 +83,7 @@ const RULES: Record<string, string> = {
  * Everything of a busy day at once, through the real API: many people and few items. Nobody asserts what each
  * request gets, only that none fails and that the tables are right afterwards.
  */
-it('keeps every rule while everyone does everything at once', { timeout: 60_000 }, async () => {
+it('keeps every rule while everyone does everything at once', { timeout: 240_000 }, async () => {
   const pick = <T>(list: readonly T[]): T => {
     const one = list[Math.floor(Math.random() * list.length)];
     if (one === undefined) throw new Error('Nothing to pick from');

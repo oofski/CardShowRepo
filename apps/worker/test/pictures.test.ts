@@ -370,7 +370,7 @@ describe('the studio picture of a slab', () => {
     expect(pictures.large.length).toBeGreaterThan(0);
     expect(numbers).toEqual([]);
     expect(performance.now() - start).toBeLessThan(15_000);
-  }, 20_000);
+  });
 });
 
 describe('the process for one photo', () => {

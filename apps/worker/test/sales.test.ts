@@ -414,4 +414,4 @@ it('runs as a job each minute', async () => {
   );
   expect(schedule).toEqual({ cron: '* * * * *' });
   await worker.stop(1_000);
-}, 15_000);
+});

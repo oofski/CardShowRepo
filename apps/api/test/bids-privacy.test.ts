@@ -36,7 +36,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await waitForRoomInTheHour();
   shop = await tools.addShop();
-}, 30_000);
+});
 afterEach(() => tools.throwReported());
 
 interface PublicBids {

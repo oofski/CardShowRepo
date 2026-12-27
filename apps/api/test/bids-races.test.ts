@@ -59,7 +59,7 @@ beforeAll(async () => {
   url = await server.listen({ host: '127.0.0.1', port: 0 });
   shops = await times(50, () => tools.addShop());
   admin = await api.addPerson({}, { isAdmin: true });
-}, 30_000);
+});
 afterAll(async () => {
   await server.close();
   await steps.close();
