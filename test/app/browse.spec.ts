@@ -231,6 +231,7 @@ test('an amount in a tile stays in one piece, clear of the heart', async ({ peop
   for (const priceCents of prices) await people.addItem(seller, { priceCents });
   await page.goto(`/cards?seller=${seller.handle}&sort=price_low`);
   await expect(page.getByText('$10,000,000')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready); // another one has another width
   for (const [width, text] of [
     [360, 100],
     [375, 100],
