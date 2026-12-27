@@ -15,7 +15,7 @@ let did: string[] = [];
 let subscription: { endpoint: string } | null = null;
 let permission = 'granted';
 let refusal: ApiError | undefined;
-const call = vi.fn(async (route: string) => {
+const call = vi.fn<(route: string) => Promise<unknown>>(async (route) => {
   did.push(route.split(' ')[0] ?? '');
   if (refusal !== undefined) throw refusal;
   return { id: 'd2' };
@@ -130,7 +130,7 @@ test.each([
     id: 'd2',
     endpoint: subscription?.endpoint,
     pushKey,
-    sentAt: expect.closeTo(Date.now(), -4),
+    sentAt: expect.closeTo(Date.now(), -4) as unknown,
   });
 });
 

@@ -21,7 +21,10 @@ const auth = {
     if (path === '/user') {
       return { factors: Object.entries(factors).map(([one, { status }]) => ({ id: one, status })) };
     }
-    if (method === 'DELETE') return void delete factors[id];
+    if (method === 'DELETE') {
+      delete factors[id];
+      return undefined;
+    }
     if (path === '/factors') {
       factors['new'] = { status: 'unverified', code: '111111' };
       return { id: 'new', totp: { uri: 'otpauth://x', secret: 'S', qr_code: 'a picture' } };

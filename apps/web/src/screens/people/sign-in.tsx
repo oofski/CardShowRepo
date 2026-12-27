@@ -1,90 +1,71 @@
 'use client';
 import { useState } from 'react';
 
-import { AuthError, type Contact } from '../../auth/session.ts';
 import { readSignIn, safePath, saveSignIn } from '../../auth/steps.ts';
+import { useInstall } from '../../offline/install.ts';
 import { Button } from '../../parts/Button.tsx';
-import { Field } from '../../parts/Field.tsx';
-import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { useAddress } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
+import { ByCode, type CodeStep } from './ByCode.tsx';
+import { type ContactKind, kindOf } from './contact.ts';
+import { HowToInstall } from './HowToInstall.tsx';
+import { Legal } from './Legal.tsx';
 
-const readTo = (typed: string): Contact =>
-  typed.includes('@') ? { email: typed.trim() } : { phone: typed.replaceAll(/[^\d+]/g, '') };
-
+/** The same for somebody new and for somebody we know, so it never says which of the two they are. */
 export default function SignIn() {
   const { auth } = useServices();
   const { query } = useAddress();
   const next = safePath(query.get('next'));
-  const [to, setTo] = useState(() => readSignIn()?.to);
-  const [typed, setTyped] = useState('');
-  const [code, setCode] = useState('');
-  const [problem, setProblem] = useState<string>();
-  const [isBusy, setBusy] = useState(false);
+  const [step, setStep] = useState<CodeStep>(() => readSignIn() ?? {});
+  const [kind, setKind] = useState<ContactKind>(step.to ? kindOf(step.to) : 'email');
 
-  async function run(work: () => Promise<void>) {
-    setBusy(true);
-    setProblem(undefined);
-    try {
-      await work();
-    } catch (error) {
-      if (!(error instanceof AuthError)) throw error;
-      const isWrong = error.code === 'otp_expired';
-      setProblem(isWrong ? 'This code is not right, or too old.' : 'That did not work. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-  const sendCode = () =>
-    run(async () => {
-      const contact = readTo(typed);
-      await auth.sendCode(contact);
-      saveSignIn({ ...readSignIn(), next, to: contact, sentAt: Date.now() });
-      setTo(contact);
-    });
-  const confirm = () =>
-    run(async () => {
-      if (to === undefined) return;
-      await auth.confirmCode(to, code.trim()); // the app goes on by itself
-    });
-
+  const keep = ({ to, sentAt }: CodeStep) => {
+    const { wish } = readSignIn() ?? {};
+    saveSignIn({ next, ...(wish && { wish }), ...(to && { to }), ...(sentAt && { sentAt }) });
+    setStep({ ...(to && { to }), ...(sentAt && { sentAt }) });
+  };
+  const isFirst = step.sentAt === undefined;
   return (
     <Frame title="Sign in or sign up" back="/cards">
-      {to === undefined ? (
-        <Form onSend={sendCode}>
-          <p>We send you a code. There is no password.</p>
-          <Field
-            label="Email or phone number"
-            value={typed}
-            onValue={setTyped}
-            autoComplete="email"
-            autoCapitalize="none"
-            isRequired
-          />
-          <Button kind="main" isSubmit isBusy={isBusy}>
-            Send the code
+      <div className="narrow stack">
+        {isFirst && <p>We send you a code. There is no password.</p>}
+        <ByCode
+          kind={kind}
+          step={step}
+          onStep={keep}
+          send={(to, proof) => auth.sendCode(to, proof)}
+          confirm={(to, code) => auth.confirmCode(to, code)} // the app goes on by itself
+        >
+          <Button onTap={() => setKind(kind === 'email' ? 'phone' : 'email')}>
+            {kind === 'email' ? 'Use my phone number' : 'Use my email'}
           </Button>
-        </Form>
-      ) : (
-        <Form onSend={confirm}>
-          <p>Type the numbers that we sent to {'email' in to ? to.email : to.phone}</p>
-          <Field
-            label="Code"
-            value={code}
-            onValue={setCode}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            isRequired
-          />
-          <Button kind="main" isSubmit isBusy={isBusy}>
-            Go on
-          </Button>
-          <Button onTap={() => setTo(undefined)}>Use another address</Button>
-        </Form>
-      )}
-      {problem && <Note kind="bad" text={problem} />}
+          <Legal />
+        </ByCode>
+        {isFirst && <InstallFirst />}
+      </div>
     </Frame>
+  );
+}
+
+/** The app on the home screen of an iPhone knows nothing of what somebody did in Safari. */
+function InstallFirst() {
+  const install = useInstall();
+  const [isOpen, setOpen] = useState(false);
+  if (install.state === 'elsewhere') {
+    const browser = install.phone === 'iphone' ? 'Safari' : 'Chrome';
+    return <Note kind="info" text={`Open this page in ${browser} first.`} />;
+  }
+  if (install.state !== 'by_hand' || install.phone !== 'iphone') return null;
+  return (
+    <>
+      <Note
+        kind="info"
+        text="Put the app on your home screen first. It has a sign-in of its own, and you would have to do it twice."
+        action={{ label: 'Show me how', onTap: () => setOpen(true) }}
+      />
+      <HowToInstall isOpen={isOpen} onClose={() => setOpen(false)} />
+    </>
   );
 }

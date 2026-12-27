@@ -1,57 +1,88 @@
 'use client';
 import { useState } from 'react';
 
-import { problemsOf } from '../../api/refusals.ts';
+import { problemsOf, refusalText } from '../../api/refusals.ts';
+import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
-import { safePath } from '../../auth/steps.ts';
+import { leave } from '../../leave.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Tick } from '../../parts/Choice.tsx';
 import { Field } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
+import { Loaded } from '../../parts/Loaded.tsx';
 import { Refused } from '../../parts/Refused.tsx';
-import { replace, useAddress } from '../../router.tsx';
+import { useServices } from '../../services.tsx';
+import { Legal } from './Legal.tsx';
+import './people.css';
 
+/** The first time only. The app goes on by itself as soon as the API knows them. */
 export default function Welcome() {
-  const { query } = useAddress();
+  const services = useServices();
   const [handle, setHandle] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [isOldEnough, setOldEnough] = useState(false);
-  const create = useSend('POST /v1/me', { refresh: ['GET /v1/me'] });
-  const problems = problemsOf(create.error);
+  const settings = useAnswer('GET /v1/settings', {});
+  const age = settings.data?.minimumAge;
+  const create = useSend('POST /v1/me', { refresh: ['GET /v1/me', 'GET /v1/settings'] });
+  const { error, isSending, send } = create;
+  const problems = problemsOf(error, { age });
+  const isTaken = error?.code === 'handle_taken';
 
-  async function send() {
-    const { error } = await create.send({ body: { handle, displayName, confirmedAge: 18 } });
-    // The answer to the first try got lost.
-    if (error !== undefined && error.code !== 'account_exists') return;
-    replace(safePath(query.get('next')));
-  }
   return (
     <Frame title="Choose your name" back="/cards">
-      <Form onSend={send} error={create.error}>
-        <Field
-          label="Short name"
-          hint="3 to 20 small letters, numbers and _. It cannot be changed later."
-          autoCapitalize="none"
-          isRequired
-          value={handle}
-          onValue={setHandle}
-          problem={problems('/handle')}
-        />
-        <Field
-          label="Your name or the name of your shop"
-          hint="Everyone sees it."
-          isRequired
-          value={displayName}
-          onValue={setDisplayName}
-          problem={problems('/displayName')}
-        />
-        <Tick label="I am 18 or older" isOn={isOldEnough} onChange={setOldEnough} />
-        <Refused by={create} />
-        <Button kind="main" isSubmit isBusy={create.isSending} isDisabled={!isOldEnough}>
-          Create my account
-        </Button>
-      </Form>
+      <div className="narrow">
+        <Form
+          error={error}
+          onSend={() =>
+            // The document names the age of today, and the API says which one it takes.
+            age && send({ body: { handle, displayName, confirmedAge: age as 18 } })
+          }
+        >
+          <div className="handle">
+            <Field
+              label="Short name"
+              hint="3 to 20 small letters, numbers and _. It cannot be changed later."
+              autoCapitalize="none"
+              autoComplete="username"
+              isRequired
+              value={handle}
+              onValue={(value) => setHandle(value.trim().toLowerCase().replace(/^@/, ''))}
+              problem={isTaken ? refusalText(create.route, error).text : problems('/handle')}
+            />
+          </div>
+          <Field
+            label="Your name or the name of your shop"
+            hint="Everyone sees it."
+            autoComplete="name"
+            isRequired
+            value={displayName}
+            onValue={setDisplayName}
+            problem={problems('/displayName')}
+          />
+          {age === undefined ? (
+            <Loaded by={settings}>{() => null}</Loaded>
+          ) : (
+            <Tick
+              label={`I am ${age} or older`}
+              isOn={isOldEnough}
+              onChange={setOldEnough}
+              problem={problems('/confirmedAge')}
+            />
+          )}
+          {!isTaken && <Refused by={create} />}
+          <Legal />
+          <Button
+            kind="main"
+            isSubmit
+            isBusy={isSending}
+            isDisabled={!isOldEnough || age === undefined}
+          >
+            Create my account
+          </Button>
+          <Button onTap={() => leave(services)}>Sign out</Button>
+        </Form>
+      </div>
     </Frame>
   );
 }
