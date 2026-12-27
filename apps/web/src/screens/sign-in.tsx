@@ -93,7 +93,7 @@ export default function SignIn() {
               name="code"
               inputMode="numeric"
               autoComplete="one-time-code"
-              pattern="[0-9]{6}"
+              pattern="[0-9]{6,10}"
               required
             />
           </label>

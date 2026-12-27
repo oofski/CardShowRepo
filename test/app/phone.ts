@@ -1,0 +1,173 @@
+// What happens to a phone at a show, for the tests in here. person.ts puts people in front of it.
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import AxeBuilder from '@axe-core/playwright';
+import { type BrowserContext, type BrowserType, expect, type Page } from '@playwright/test';
+
+import type { Routes } from '../../apps/web/src/api/schema.ts';
+import type { Site } from './web.ts';
+
+/** Fails when the page breaks a rule of WCAG 2.2 AA that a program can see. */
+export async function check(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    violations.map(({ id, help, nodes }) => ({ id, help, where: nodes.map(({ html }) => html) })),
+  ).toEqual([]);
+}
+
+/** For a person to look at. CI keeps them: test-results/pictures/cards-390.png. */
+export async function takePicture(page: Page, name: string): Promise<void> {
+  await page.evaluate(() => document.fonts.ready);
+  const { width } = page.viewportSize() ?? { width: 0 };
+  await page.screenshot({
+    path: `test-results/pictures/${name}-${width}.png`,
+    animations: 'disabled',
+  });
+}
+
+/**
+ * Writes down every error in the console, also a breach of our policy, and every request that goes to somebody else. The
+ * browser also calls a refusal of the API an error, and so it does with a connection that a test has cut. Both belong to
+ * a normal day.
+ */
+export function watch(context: BrowserContext, site: Site, errors: string[]): void {
+  const { appUrl, apiUrl, authUrl, storageUrl } = site;
+  const known = [appUrl, apiUrl, authUrl, storageUrl].map((url) => new URL(url).origin);
+  context.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const text = message.text();
+    const isAnswer = text.startsWith('Failed to load resource:');
+    const isOurFile =
+      message.location().url.startsWith(`${appUrl}/_next/`) && / status of \d/.test(text);
+    if (!isAnswer || isOurFile) errors.push(`${text} (${message.location().url})`);
+  });
+  context.on('weberror', (error) => errors.push(String(error.error().stack)));
+  context.on('request', (request) => {
+    const { protocol, origin, hostname } = new URL(request.url());
+    const isStandIn = hostname === 'js.stripe.com' || hostname.endsWith('.example.com');
+    if (protocol.startsWith('http') && !known.includes(origin) && !isStandIn) {
+      errors.push(`A request to ${origin}`);
+    }
+  });
+}
+
+/** No reception, for all tabs of this phone and for its service worker. */
+export const cutConnection = (page: Page) => page.context().setOffline(true);
+export const restoreConnection = (page: Page) => page.context().setOffline(false);
+
+/** The app is closed and opened again at the same address. What was only in its memory is gone. */
+export async function reopen(page: Page): Promise<Page> {
+  const [context, url] = [page.context(), page.url()];
+  await page.close();
+  const next = await context.newPage();
+  await next.goto(url);
+  return next;
+}
+
+type Route = keyof Routes;
+/** Whether a request belongs to a route such as 'GET /v1/items/{itemId}'. */
+function matcher(route: Route) {
+  const [method = '', path = ''] = route.split(' ');
+  const pattern = new RegExp(`^${path.replaceAll(/\{\w+\}/g, '[^/]+')}$`);
+  return { method, matches: (url: URL) => pattern.test(url.pathname) };
+}
+
+/**
+ * The next request of this kind reaches the API, and its answer never reaches the phone. `done` gives what the API has
+ * answered, once it has done its work.
+ */
+export async function loseAnswer(page: Page, route: Route): Promise<{ done: Promise<unknown> }> {
+  const { method, matches } = matcher(route);
+  const { promise: done, resolve } = Promise.withResolvers<unknown>();
+  let isOver = false;
+  await page.context().route(matches, async (request) => {
+    if (isOver || request.request().method() !== method) return request.fallback();
+    isOver = true;
+    const answer = await request.fetch();
+    resolve(await answer.json().catch(() => null));
+    return request.abort('connectionreset');
+  });
+  return { done };
+}
+
+/** The API refuses the next requests of this kind, as many as `times`. They never reach it. */
+export async function refuse(
+  page: Page,
+  route: Route,
+  {
+    status,
+    code = status === 429 ? 'rate_limited' : 'unavailable',
+    retryAfter,
+    times = 1,
+  }: { status: number; code?: string; retryAfter?: number; times?: number },
+): Promise<void> {
+  const { method, matches } = matcher(route);
+  let left = times;
+  await page.context().route(matches, async (request) => {
+    if (left === 0 || request.request().method() !== method) return request.fallback();
+    left -= 1;
+    const error = { code, message: 'Refused by the test', requestId: 'req-test' };
+    return request.fulfill({
+      status,
+      headers: {
+        'access-control-allow-origin': new URL(page.url()).origin,
+        'access-control-expose-headers': 'retry-after, x-request-id',
+        ...(retryAfter !== undefined && { 'retry-after': String(retryAfter) }),
+      },
+      json: { error },
+    });
+  });
+}
+
+export interface RealPhone {
+  /** Of the app that is open now. */
+  page: () => Page;
+  /** The battery is empty: the browser is gone at once, whatever it was doing. */
+  switchOff: () => Promise<void>;
+  /** All that was on its disk is there again. */
+  switchOn: (path: string) => Promise<Page>;
+}
+
+/**
+ * A browser of its own with a disk of its own. For what has to survive that somebody switches the phone off. It costs a
+ * second, so most tests take the browser that they share.
+ */
+export async function buyPhone(
+  browser: BrowserType,
+  prepare: (context: BrowserContext) => Promise<void>,
+): Promise<RealPhone & { throwAway: () => Promise<void> }> {
+  const disk = await mkdtemp(join(tmpdir(), 'phone-'));
+  let context: BrowserContext | undefined;
+  let page: Page | undefined;
+  const switchOff = async () => {
+    if (context === undefined) return;
+    const closed = context.waitForEvent('close');
+    // Its own name is the only thing that tells it from other browsers on this machine.
+    spawnSync('pkill', ['-9', '-f', `user-data-dir=${disk}`]);
+    await closed;
+    context = undefined;
+  };
+  return {
+    page: () => {
+      if (page === undefined) throw new Error('Switch the phone on first');
+      return page;
+    },
+    switchOff,
+    switchOn: async (path) => {
+      context = await browser.launchPersistentContext(disk);
+      await prepare(context);
+      page = context.pages()[0] ?? (await context.newPage());
+      await page.goto(path);
+      return page;
+    },
+    throwAway: async () => {
+      await switchOff();
+      await rm(disk, { recursive: true, force: true, maxRetries: 5 });
+    },
+  };
+}

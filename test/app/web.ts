@@ -1,0 +1,107 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync } from 'node:fs';
+import { readdir, stat, symlink } from 'node:fs/promises';
+import { type AddressInfo, createServer } from 'node:net';
+import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
+
+/** Where to find what host.ts has started. */
+export interface Site {
+  appUrl: string;
+  apiUrl: string;
+  authUrl: string;
+  storageUrl: string;
+  /** Takes orders for the stand-in of Stripe. */
+  controlUrl: string;
+  /** With the owner of the tables. */
+  databaseUrl: string;
+}
+/** By whether payments are on there. */
+export type Sites = Record<'off' | 'on', Site>;
+
+const ROOT = join(import.meta.dirname, '../..');
+const BUILD = join(ROOT, 'apps/web/.next');
+/** The files that the image has, in the same places. */
+export const BUILT_APP = join(BUILD, 'standalone/apps/web');
+
+const SOURCES = ['apps/web/app', 'apps/web/src', 'packages/domain/src', 'packages/slab/src'];
+
+/** Next leaves two folders out of what a host gets. The Dockerfile copies them, and a link is enough here. */
+export async function checkBuild(): Promise<void> {
+  const id = join(BUILD, 'BUILD_ID');
+  if (!existsSync(id)) throw new Error('The app is not built. Run: npm run app:build');
+  const { mtimeMs: builtAt } = await stat(id);
+  for (const folder of SOURCES) {
+    const found = await readdir(join(ROOT, folder), { recursive: true, withFileTypes: true });
+    for (const one of found.filter((entry) => entry.isFile())) {
+      const file = join(one.parentPath, one.name);
+      if ((await stat(file)).mtimeMs > builtAt) {
+        throw new Error(`${file} is newer than the built app. Run: npm run app:build`);
+      }
+    }
+  }
+  for (const [name, target] of [
+    ['.next/static', join(BUILD, 'static')],
+    ['public', join(ROOT, 'apps/web/public')],
+  ] as const) {
+    await symlink(target, join(BUILT_APP, name)).catch((error: unknown) => {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+    });
+  }
+}
+
+export async function findPort(): Promise<number> {
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, 'close');
+  return port;
+}
+
+export interface Web {
+  url: string;
+  stop: () => Promise<void>;
+}
+
+/** The web server as the image starts it. It ends with this process only when stop() is called. */
+export async function startWeb(
+  port: number,
+  settings: Record<string, string>,
+  folder = BUILT_APP,
+): Promise<Web> {
+  const child: ChildProcess = spawn(process.execPath, [join(folder, 'server.js')], {
+    stdio: ['ignore', 'ignore', 'inherit'],
+    env: {
+      NODE_ENV: 'production',
+      PATH: process.env['PATH'],
+      NEXT_TELEMETRY_DISABLED: '1',
+      HOSTNAME: '127.0.0.1',
+      PORT: String(port),
+      APP_ENV: 'local',
+      ...settings,
+    },
+  });
+  const url = `http://127.0.0.1:${port}`;
+  const isOver = () => child.exitCode !== null || child.signalCode !== null;
+  const stop = async () => {
+    if (isOver()) return;
+    const ended = once(child, 'exit');
+    child.kill();
+    await ended;
+  };
+  const isUp = () =>
+    fetch(`${url}/health`).then(
+      (answer) => answer.ok,
+      () => false,
+    );
+  for (let tries = 0; !(await isUp()); tries += 1) {
+    if (isOver() || tries > 300) {
+      await stop();
+      throw new Error('The web server did not start');
+    }
+    await setTimeout(100);
+  }
+  return { url, stop };
+}

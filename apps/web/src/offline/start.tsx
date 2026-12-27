@@ -2,26 +2,34 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 
 const HOUR = 60 * 60_000;
-/** For a browser without a service worker: this tab has loaded the page again already. */
+/** The version that this tab has loaded the page again for. Once for each, or a mistake could go on for ever. */
 const MARK = 'loaded-again';
 
 /** Somebody has asked for the new version, so nothing holds it up any more. */
 let isWanted = false;
-/** Another tab has brought the new version. This one still runs the old code. */
+/** The files on the phone are those of the next version already, and this page still runs the old one. */
 let isOld = false;
 
+const ownVersion = () =>
+  document.querySelector('meta[name=version]')?.getAttribute('content') ?? 'unknown';
 const findRegistration = async () => navigator.serviceWorker?.getRegistration();
 
-/** The new version, once all of its files are here. */
-async function waitForNext(registration: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
-  const next = registration.installing;
-  if (next === null) return registration.waiting;
-  const { promise, resolve } = Promise.withResolvers<ServiceWorker | null>();
+/** false = that did not help the last time. */
+function loadPageAgain(): boolean {
+  if (sessionStorage.getItem(MARK) === ownVersion()) return false;
+  sessionStorage.setItem(MARK, ownVersion());
+  location.reload();
+  return true;
+}
+
+/** Waits while a service worker is in this state. */
+function leaves(worker: ServiceWorker, state: ServiceWorkerState): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
   const look = () => {
-    if (next.state !== 'installing') resolve(registration.waiting);
+    if (worker.state !== state) resolve();
   };
-  next.addEventListener('statechange', look);
-  look(); // it can have ended meanwhile
+  worker.addEventListener('statechange', look);
+  look();
   return promise;
 }
 
@@ -31,16 +39,16 @@ async function waitForNext(registration: ServiceWorkerRegistration): Promise<Ser
  */
 export async function loadNewVersion(): Promise<boolean> {
   const registration = await findRegistration();
-  if (registration === undefined) {
-    if (sessionStorage.getItem(MARK) !== null) return false;
-    sessionStorage.setItem(MARK, 'yes');
-    location.reload();
-    return true;
+  if (registration === undefined) return loadPageAgain();
+  try {
+    await registration.update();
+  } catch {
+    return false; // no connection
   }
-  const next = await registration.update().then(waitForNext, () => null);
-  if (next === null) return false;
+  if (registration.installing) await leaves(registration.installing, 'installing');
+  if (!registration.waiting) return isOld && loadPageAgain();
   isWanted = true;
-  next.postMessage('take over');
+  registration.waiting.postMessage('take over');
   return true;
 }
 
@@ -77,41 +85,47 @@ export function Start({ canReload }: { canReload: () => boolean }) {
     let lookedAt = Date.now();
     let hadOne = container.controller !== null;
 
-    /** A new version is here. While nobody looks it takes over, and otherwise the person decides. */
+    /** A new version waits. While nobody looks it takes over, and otherwise the person decides. */
     const offer = () => {
       // The very first one waits for a moment too, and is no news.
       const next = registration?.active ? registration.waiting : null;
       if (!isOld && next === null) return;
       if (document.visibilityState === 'visible' || !mayReload()) setNew(true);
-      else if (isOld) location.reload();
+      else if (isOld) loadPageAgain();
       else next?.postMessage('take over');
+    };
+    /** The new version has taken over, here or in another tab. */
+    const follow = () => {
+      if (isWanted) location.reload();
+      else if (mayReload()) loadPageAgain();
+      else {
+        isOld = true;
+        setNew(true);
+      }
     };
     const begin = async () => {
       registration = await container.register('/sw.js', { updateViaCache: 'none' });
       signal.throwIfAborted();
-      registration.addEventListener(
-        'updatefound',
-        () => registration?.installing?.addEventListener('statechange', offer, { signal }),
-        { signal },
-      );
-      registration.installing?.addEventListener('statechange', offer, { signal });
+      const watch = () =>
+        registration?.installing?.addEventListener('statechange', offer, { signal });
+      registration.addEventListener('updatefound', watch, { signal });
+      watch();
       offer();
+      // A version that waited takes over when the app is closed. If it was opened again at once, this page still came
+      // from the one before.
+      const { controller } = container;
+      if (controller === null) return;
+      await leaves(controller, 'activating');
+      const kept = (await caches.keys()).filter((name) => name.startsWith('app-'));
+      if (kept.length > 0 && !kept.includes(`app-${ownVersion()}`)) follow();
     };
 
     container.addEventListener(
       'controllerchange',
       () => {
         // The first one has the files that this page already runs.
-        if (!hadOne) {
-          hadOne = true;
-          return;
-        }
-        if (isWanted || mayReload()) {
-          location.reload();
-          return;
-        }
-        isOld = true;
-        setNew(true);
+        if (hadOne) follow();
+        hadOne = true;
       },
       { signal },
     );

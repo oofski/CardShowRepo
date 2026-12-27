@@ -6,7 +6,7 @@ import { serviceWorker } from './service-worker.ts';
 import { type WebConfig, webConfig } from './settings.ts';
 
 export interface Version {
-  /** Changes with the files, the settings and the service worker, so that each of them reaches the phones. */
+  /** Changes with the build and with the settings, so that both reach the phones. */
   id: string;
   /** What /sw.js sends. */
   script: string;
@@ -49,10 +49,12 @@ export async function describeVersion(
     later,
     screens: hasServiceWorker ? SCREENS : [],
   };
-  const code = serviceWorker.toString();
-  const text = JSON.stringify([lists, settings, code]);
+  // Not the text of the function: the page and /sw.js have a copy each, and their short names can differ.
+  const build = hasServiceWorker ? await readFile(join(folder, 'BUILD_ID'), 'utf8') : 'off';
+  const text = JSON.stringify([build, lists, settings]);
   const id = createHash('sha256').update(text).digest('hex').slice(0, 16);
-  return { id, script: `(${code})(self, ${JSON.stringify({ version: id, ...lists })});\n` };
+  const values = JSON.stringify({ version: id, ...lists });
+  return { id, script: `(${serviceWorker.toString()})(self, ${values});\n` };
 }
 
 let known: Promise<Version> | undefined;
