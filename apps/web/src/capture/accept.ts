@@ -1,6 +1,15 @@
-import { cleanCertNumber, cleanUpc, type Grader, readSlabCode } from '@app/domain';
+import {
+  checkSide,
+  cleanCertNumber,
+  cleanUpc,
+  type FoundNumber,
+  type Grader,
+  isSameNumber,
+  readSlabCode,
+  readSlabNumber,
+} from '@app/domain';
 
-import { GONE_MS, SAME_TIMES } from './settings.ts';
+import { GONE_MS, PICTURE_MS, SAME_TIMES } from './settings.ts';
 
 /** What the reader found in a picture. The text can be anything, also the password of a Wi-Fi. */
 export interface Code {
@@ -42,13 +51,25 @@ const keyOf = (scanned: Scanned) =>
   scanned.what === 'box' ? scanned.upc : scanned.certNumber.replace(/^0+/, '');
 
 /**
- * Decides which reading counts: a link of a grader at once, and a bare number when it was read three times in a row. The
- * slab that was added last counts again only after it was away for a second.
+ * Decides which reading counts: a link of a grader at once, and a bare number when it was read three times in a row. A
+ * slab that was dealt with counts again only after it was away for a second.
  */
 export function createAcceptor() {
   /** How often each number of the last picture was read in a row. Pictures without one do not count. */
   let row = { times: new Map<string, number>(), at: -Infinity };
-  let done = { key: '', at: -Infinity };
+  /** What was dealt with and may still lie there, and for how many milliseconds no picture has shown it. */
+  const done = new Map<string, number>();
+  let lastAt = -Infinity;
+
+  function forgetWhatIsAway(found: ReadonlyMap<string, unknown>, now: number): void {
+    const passed = Math.min(PICTURE_MS, now - lastAt);
+    lastAt = now;
+    for (const [key, away] of done) {
+      if (found.has(key)) done.set(key, 0);
+      else if (away + passed > GONE_MS) done.delete(key);
+      else done.set(key, away + passed);
+    }
+  }
   return {
     /** All codes of one picture. `now` in milliseconds, by any clock. */
     read(
@@ -65,20 +86,19 @@ export function createAcceptor() {
         const key = keyOf(scanned);
         if (isSure || !found.has(key)) found.set(key, { scanned, isSure });
       }
+      forgetWhatIsAway(found, now);
       if (found.size === 0) return undefined;
-      if (found.has(done.key) && now - done.at <= GONE_MS) done.at = now;
-      else if (now - done.at > GONE_MS) done.key = '';
       const before = now - row.at > GONE_MS ? undefined : row.times;
       const times = new Map([...found.keys()].map((key) => [key, (before?.get(key) ?? 0) + 1]));
       row = { times, at: now };
       for (const [key, { scanned, isSure }] of found) {
-        if (key !== done.key && (isSure || (times.get(key) ?? 0) >= SAME_TIMES)) return scanned;
+        if (!done.has(key) && (isSure || (times.get(key) ?? 0) >= SAME_TIMES)) return scanned;
       }
       return undefined;
     },
     /** This one is added or put aside. It can still lie in front of the camera. */
-    note(scanned: Scanned, now: number): void {
-      done = { key: keyOf(scanned), at: now };
+    note(scanned: Scanned): void {
+      done.set(keyOf(scanned), 0);
       row = { times: new Map(), at: -Infinity };
     },
   };
@@ -88,20 +108,33 @@ export function createAcceptor() {
 export const gradersOf = (certNumber: string, all: readonly Grader[]): Grader[] =>
   all.filter((grader) => cleanCertNumber(grader, certNumber) !== undefined);
 
-/** The slab that a photo shows when that is another one than it should be. */
+/** As the server calls them, which has the same rule. */
+const FORMATS: Record<string, string> = {
+  QRCode: 'qr_code',
+  Code128: 'code_128',
+  Code39: 'code_39',
+  ITF: 'itf',
+};
+const numbersIn = ({ format, text }: Code): FoundNumber[] => {
+  const number = readSlabNumber(text);
+  // The phone looks at a photo only once, and all that follows is a question.
+  return number ? [{ ...number, format: FORMATS[format] ?? '', place: 'label', times: 2 }] : [];
+};
+
+/** What a photo shows when that is another slab than it should be, for a sentence. */
 export function otherSlab(
   codes: readonly Code[],
   { grader, certNumber }: { grader: Grader; certNumber: string | null },
-): { grader: Grader; certNumber: string } | undefined {
+): string | undefined {
   if (certNumber === null) return undefined;
-  const found = codes.flatMap((code) => {
-    // Only a link says for certain whose number it is.
-    const scanned = isLink(code.text) ? understand(code, 'slab') : undefined;
-    return scanned?.what === 'slab' && scanned.grader
-      ? [{ grader: scanned.grader, certNumber: scanned.certNumber }]
-      : [];
-  });
+  const slab = { grader, certNumber };
+  const found = codes.flatMap(numbersIn);
   // Two slabs can lie next to each other.
-  const isHere = found.some((one) => one.grader === grader && one.certNumber === certNumber);
-  return isHere ? undefined : found[0];
+  if (found.some((one) => isSameNumber(slab, one))) return undefined;
+  const other = found.find((one) => checkSide(slab, [one]) === 'differs');
+  if (other === undefined) return undefined;
+  // Only a link says whose number it is.
+  return other.grader
+    ? `${other.grader} ${other.number}`
+    : `the number ${cleanCertNumber(grader, other.number)}`;
 }

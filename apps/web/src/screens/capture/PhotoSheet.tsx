@@ -37,18 +37,20 @@ interface PhotoSheetProps {
   sides: readonly Side[];
   camera: Camera;
   reader: Reader;
+  onKept?: () => void;
   onClose: () => void;
 }
 
 const SIDES: Record<Side, string> = { front: 'Front', back: 'Back', other: 'Photo' };
 
 /** Takes the photos of one card and keeps them on the phone. The camera belongs to the page that opens it. */
-export function PhotoSheet({ of, sides, camera, reader, onClose }: PhotoSheetProps) {
+export function PhotoSheet({ of, sides, camera, reader, onKept, onClose }: PhotoSheetProps) {
   const [step, setStep] = useState(0);
   /** The front that was just taken, for somebody who is not happy with it. */
   const [before, setBefore] = useState<string>();
   const side = sides[step] ?? 'other';
   function goOn(entryId: string): void {
+    onKept?.();
     if (step + 1 === sides.length) onClose();
     setBefore(entryId);
     setStep(step + 1);
@@ -142,7 +144,7 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
       const doubts = (checked?.warnings ?? []).map((warning) => WARNINGS[warning]);
       if (other) {
         doubts.unshift(
-          `This photo shows ${other.grader} ${other.certNumber}, and the card is ${slab.grader} ${slab.certNumber}.`,
+          `This photo shows ${other}, and the card is ${slab.grader} ${slab.certNumber}.`,
         );
       }
       if (checked?.isSure && doubts.length === 0) await save(photo);
@@ -200,8 +202,12 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
       )}
       {taken === undefined && onAgain && (
         <div className="two">
-          <Button onTap={onAgain}>Front again</Button>
-          <Button onTap={onLeaveOut}>Leave it out</Button>
+          <Button isDisabled={isBusy} onTap={onAgain}>
+            Front again
+          </Button>
+          <Button isDisabled={isBusy} onTap={onLeaveOut}>
+            Leave it out
+          </Button>
         </div>
       )}
     </>

@@ -12,6 +12,8 @@ export const MOST_BYTES = 1_200_000;
 export const SAME_TIMES = 3;
 /** A slab counts again when it was away for so long. */
 export const GONE_MS = 1_000;
+/** A picture without the slab counts for so long at most: the reader rests now and then, and a slow phone reads seldom. */
+export const PICTURE_MS = 250;
 /** The two sizes in which the pictures of the camera are read by turns. Each of them finds codes that the other misses. */
 export const READ_WIDTHS = [1_080, 1_620];
 /** Lines of a barcode that have to agree. With fewer than 8 some numbers of boxes were wrong, and slabs need fewer. */

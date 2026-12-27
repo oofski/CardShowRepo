@@ -10,6 +10,7 @@ import {
   holdCamera,
   pictureOf,
   labelInView,
+  psaInView,
   putAway,
   slabInView,
   type TestCamera,
@@ -19,14 +20,18 @@ import { code } from '../../apps/worker/test/slab/draw.ts';
 import {
   check,
   cutConnection,
-  expect,
+  expect as expectSoon,
   loseAnswer,
   type Person,
+  refuse,
   reopen,
   restoreConnection,
   takePicture,
   test as base,
 } from './person.ts';
+
+/** The phone reads the codes itself, and a busy computer needs some seconds for that. */
+const expect = expectSoon.configure({ timeout: 15_000 });
 
 /** On the four slabs that go by in front of the camera of the browser. */
 const CERTS = ['41852963', '52963074', '63074185', '74185296'];
@@ -197,14 +202,14 @@ async function openScanner(seller: Person, { path = '/sell/scan', can = {} } = {
   return { page, camera };
 }
 
-/** Only the table, for more than a second, however fast this computer reads. */
+/** The same picture for more than a second of reading, however fast this computer is. */
+async function read(camera: TestCamera): Promise<void> {
+  const since = Date.now();
+  await expect.poll(() => camera.readSince(since), { timeout: 20_000 }).toBeGreaterThan(1_300);
+}
 async function seeNothing(camera: TestCamera): Promise<void> {
   await camera.show();
-  const readings = async () => (await camera.read()).length;
-  const before = await readings();
-  await expect.poll(readings).toBeGreaterThan(before);
-  const since = Date.now();
-  await expect.poll(() => Date.now() - since).toBeGreaterThan(1_200);
+  await read(camera);
 }
 
 test('the same slab counts again after a second away, and nothing counts while one is open', async ({
@@ -233,8 +238,7 @@ test('the same slab counts again after a second away, and nothing counts while o
   await expect(page.getByText('1 added')).toBeVisible();
 
   // It still lies there. The reader has seen it again many times, and it is no new one.
-  const seen = (await camera.read()).length;
-  await expect.poll(async () => (await camera.read()).length).toBeGreaterThan(seen + 5);
+  await read(camera);
   await expect(numberOf(page, /^PSA/)).toHaveCount(0);
   await camera.show(second);
   await expect(numberOf(page, 'PSA 52963074')).toBeVisible();
@@ -243,6 +247,124 @@ test('the same slab counts again after a second away, and nothing counts while o
   await camera.show(first);
   await expect(page.getByText('You have this one.')).toBeVisible();
   await expect.poll(async () => (await itemsOf(seller)).length).toBe(1);
+});
+
+test('nothing opens over what somebody does, and what they have dealt with does not come back', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { page, camera } = await openScanner(seller);
+  await button(page, 'Open the camera').click();
+  const [slab, other] = [
+    await pictureOf(psaInView('41852963')),
+    await pictureOf(psaInView('52963074')),
+  ];
+  await camera.show(slab);
+  await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
+  await button(page, 'Photos').click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('Good. Take the photo.')).toBeVisible();
+  // The reader rests while photos are taken, whatever is in front of the camera for a second.
+  const before = (await camera.read()).length;
+  await camera.show(other, 30);
+  expect((await camera.read()).length).toBe(before);
+  await camera.show(slab);
+  await button(sheet, 'Take the photo').click();
+  await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
+  await button(sheet, 'Take the photo').click();
+  await expect(sheet).toHaveCount(0);
+  // It lies there as before.
+  await read(camera);
+  await expect(numberOf(page, /^PSA/)).toHaveCount(0);
+
+  await button(page, 'Type the number').click();
+  await button(sheet, 'PSA').click();
+  await sheet.getByLabel('Number on the label').fill('63074185');
+  await camera.show(other, 30);
+  await expect(sheet.getByLabel('Number on the label')).toHaveValue('63074185');
+  await camera.show(slab);
+  await button(sheet, 'Close').click();
+  await read(camera);
+  await expect(numberOf(page, /^PSA/)).toHaveCount(0);
+
+  await putAway(page, true);
+  await putAway(page, false);
+  await camera.show(slab);
+  await read(camera);
+  await expect(numberOf(page, /^PSA/)).toHaveCount(0);
+  await expect.poll(async () => (await itemsOf(seller)).length).toBe(1);
+});
+
+test('a photo of the code that takes long: nothing is lost and nothing opens twice', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { page, camera } = await openScanner(seller);
+  await button(page, 'Open the camera').click();
+  await expect(page.locator('video')).toBeVisible();
+  // A phone with little power, and a photo with 48 megapixels.
+  await page.evaluate(() => {
+    const images = HTMLImageElement.prototype;
+    const decode = Reflect.get(images, 'decode') as () => Promise<void>; // the types leave out what it is called on
+    images.decode = async function wait() {
+      await new Promise((resolve) => addEventListener('decoded', resolve, { once: true }));
+      await decode.call(this);
+    };
+  });
+  const finish = () => page.evaluate(() => dispatchEvent(new Event('decoded')));
+  const own = page.getByLabel('Use the phone’s camera');
+  const take = async (certNumber: string) =>
+    own.setInputFiles({
+      name: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      buffer: await pictureOf(labelInView(certNumber)),
+    });
+  const hasRead = (certNumber: string) =>
+    expect.poll(async () => (await camera.read()).join(' ')).toContain(certNumber);
+
+  // Two readers would open one slab each, and the second would take the price of the first.
+  await take('41852963');
+  await expect(page.getByText('Looking at the photo.')).toBeVisible();
+  await camera.show(await pictureOf(labelInView('52963074')));
+  await expect(numberOf(page, /^PSA/)).toHaveCount(0);
+  await finish();
+  await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
+  await type(page, '420');
+  await button(page, 'Next').click();
+  await expect(numberOf(page, 'PSA 52963074')).toBeVisible();
+  await button(page, 'Do not add it').click();
+
+  // Whoever types the number meanwhile does not wait for the photo any more.
+  await camera.show();
+  await take('63074185');
+  await expect(page.getByText('Looking at the photo.')).toBeVisible();
+  await button(page, 'Type the number').click();
+  const sheet = page.getByRole('dialog', { name: 'Type the number' });
+  await button(sheet, 'PSA').click();
+  await sheet.getByLabel('Number on the label').fill('74185296');
+  await finish();
+  await hasRead('63074185');
+  await expect(sheet.getByLabel('Number on the label')).toHaveValue('74185296');
+  await button(sheet, 'Go on').click();
+  await expect(numberOf(page, 'PSA 74185296')).toBeVisible();
+  await type(page, '65');
+  await button(page, 'Next').click();
+  await expect(page.getByText('2 added')).toBeVisible();
+  await expect
+    .poll(async () =>
+      (await itemsOf(seller)).map(({ slab, priceCents }) => [slab?.certNumber, priceCents]),
+    )
+    .toEqual([
+      ['74185296', 6_500],
+      ['41852963', 42_000],
+    ]);
+
+  // They leave before it is done. Then nothing starts the reader again.
+  await take('63074185');
+  await button(page, 'Close').click();
+  await expect(page).toHaveURL('/sell');
+  await finish();
+  await expect.poll(camera.readers).toBe(0);
 });
 
 test('a bare number needs its grader, once for the whole table', async ({ people }) => {
@@ -350,7 +472,17 @@ test('without the camera there is a sentence and a way on', async ({ people }) =
   await camera.lose();
   await expect(page.getByText('The camera has stopped.')).toBeVisible();
   expect((await camera.tracks()).states).toEqual(['ended']);
+  // A call does the same without saying that it is over.
   await button(page, 'Try again').click();
+  await expect(page.locator('video')).toBeVisible();
+  await camera.mute();
+  await expect(page.getByText('The camera has stopped.')).toBeVisible();
+  await button(page, 'Try again').click();
+  await expect(page.locator('video')).toBeVisible();
+  // The camera app of the phone could not open while we have it.
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), own.click()]);
+  expect((await camera.tracks()).states).not.toContain('live');
+  await chooser.element().dispatchEvent('cancel');
   await camera.show(await pictureOf(labelInView('63074185')));
   await expect(numberOf(page, 'PSA 63074185')).toBeVisible();
   await button(page, 'Done').or(button(page, 'Do not add it')).click();
@@ -480,13 +612,18 @@ test('sealed boxes: a known one, a new one, and one without a connection', async
   await expect(page.getByText('Nobody has added this box yet.')).toBeVisible();
   await button(page, 'Write what it is').click();
   const sheet = page.getByRole('dialog', { name: 'Which box is it?' });
-  await sheet.getByLabel('Year').fill('2025');
+  await sheet.getByLabel('Year').fill('25');
   await sheet.getByLabel('Brand').fill('Topps');
   await sheet.getByLabel('Name').fill('Chrome');
   await button(sheet, 'That is it').click();
   await expect(sheet.getByText('Please choose one.')).toHaveCount(2);
   await sheet.getByLabel('Sport').selectOption('Baseball');
   await sheet.getByLabel('What kind of box?').selectOption('Blaster box');
+  // The API would refuse it, and nobody would hear of that before the box is packed away.
+  await button(sheet, 'That is it').click();
+  await expect(sheet.getByText('Write the year as 2024 or 2024-25.')).toBeVisible();
+  await expect(sheet.getByLabel('Year')).toBeFocused();
+  await sheet.getByLabel('Year').fill('2025');
   await check(page);
   await button(sheet, 'That is it').click();
   await expect(page.getByText('Topps Chrome, 2025 · Blaster box')).toBeVisible();
@@ -503,6 +640,7 @@ test('sealed boxes: a known one, a new one, and one without a connection', async
   await cutConnection(page);
   await camera.show(await pictureOf(boxInView('042100005264')));
   await expect(numberOf(page, 'Box 042100005264')).toBeVisible();
+  await expect(page.getByText('No connection. We ask you later which box it is.')).toBeVisible();
   await type(page, '50');
   await button(page, 'Next').click();
   await expect(page.getByText('5 added')).toBeVisible();
@@ -516,6 +654,38 @@ test('sealed boxes: a known one, a new one, and one without a connection', async
   await page.getByRole('link', { name: /needs you/ }).click();
   await expect(page.getByText('Which box is it? We look for its barcode.')).toBeVisible();
   expect(await itemsOf(seller)).toHaveLength(5);
+});
+
+test('one box stays one when its photos are taken, and only a lost connection is called one', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { page, camera } = await openScanner(seller, { path: '/sell/scan?what=box' });
+  await button(page, 'Open the camera').click();
+  await camera.show(await pictureOf(boxInView('071641000018')));
+  await expect(numberOf(page, 'Box 071641000018')).toBeVisible();
+  await button(page, 'Photos').click();
+  for (const side of ['Front', 'Back']) {
+    await expect(page.getByRole('heading', { name: new RegExp(`^${side} of`) })).toBeVisible();
+    await button(page, 'Take the photo').click();
+    await button(page, 'Use this photo').click();
+  }
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await read(camera);
+  await expect(numberOf(page, /^Box/)).toHaveCount(0);
+  await expect(page.getByText('1 added')).toBeVisible();
+  // The API is there, and has only no time now.
+  await refuse(page, 'POST /v1/scan/upc', { status: 429, retryAfter: 600 });
+  await camera.show(await pictureOf(boxInView('042100005264')));
+  await expect(page.getByText('We ask you later which box it is.')).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText('No connection');
+
+  // Then the connection goes, and the next time it is another reason.
+  await button(page, 'Do not add it').click();
+  await seeNothing(camera);
+  await cutConnection(page);
+  await camera.show(await pictureOf(boxInView('042100005264')));
+  await expect(page.getByText('No connection. We ask you later which box it is.')).toBeVisible();
 });
 
 test('only the owner is asked what a card has cost, and nobody at the table sees it', async ({
@@ -662,28 +832,28 @@ test('somebody who is wanted on a team joins it', async ({ people, world }) => {
   expect(shop).toMatchObject({ sellerId: seller.sellerId, role: 'staff' });
 });
 
-test('every page of selling fits a small phone, a computer and large text', async ({ people }) => {
-  const seller = await people.addSeller();
-  const { id } = await people.addItem(seller, { costCents: 30_000 });
-  const { id: unnamed } = await seller.ask('POST /v1/items', {
-    body: { sellerId: seller.sellerId, slab: { grader: 'PSA', certNumber: '87654321' } },
-  });
-  const page = await seller.open('/health');
-  const camera = await holdCamera(page);
-  const pages = {
-    '/sell': 'Scan a sealed box',
-    '/sell/type': 'It is not in the list',
-    [`/inventory/${id}`]: 'Look it up at PSA',
-    [`/inventory/${unnamed}`]: 'Same card as the last one',
-    '/sell/scan': 'Use the phone’s camera',
-  };
-  for (const [width, height, text] of [
-    [320, 640, 100],
-    [390, 844, 200],
-    [844, 390, 100],
-    [1_200, 850, 100],
-  ] as const) {
+for (const [width, height, text] of [
+  [320, 640, 100],
+  [390, 844, 200],
+  [844, 390, 100],
+  [1_200, 850, 100],
+] as const) {
+  test(`every page of selling fits ${width} x ${height} with ${text}% text`, async ({ people }) => {
+    const seller = await people.addSeller();
+    const { id } = await people.addItem(seller, { costCents: 30_000, hasPhoto: true });
+    const { id: unnamed } = await seller.ask('POST /v1/items', {
+      body: { sellerId: seller.sellerId, slab: { grader: 'PSA', certNumber: '87654321' } },
+    });
+    const page = await seller.open('/health');
+    const camera = await holdCamera(page);
     await page.setViewportSize({ width, height });
+    const pages = {
+      '/sell': 'Scan a sealed box',
+      '/sell/type': 'It is not in the list',
+      [`/inventory/${id}`]: 'Look it up at PSA',
+      [`/inventory/${unnamed}`]: 'Same card as the last one',
+      '/sell/scan': 'Use the phone’s camera',
+    };
     for (const [path, word] of Object.entries(pages)) {
       await page.goto(path);
       await page.evaluate((size) => {
@@ -699,5 +869,5 @@ test('every page of selling fits a small phone, a computer and large text', asyn
     await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
     await check(page);
     await takePicture(page, `fit-${text}-open`);
-  }
-});
+  });
+}

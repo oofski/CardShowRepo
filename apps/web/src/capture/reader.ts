@@ -1,14 +1,26 @@
+import { useEffect, useState } from 'react';
+
 import type { Done, Jobs } from './worker.ts';
 
 /** Reads codes and looks for slabs in a worker of its own. It starts with the first job. */
 export interface Reader {
-  /** Takes the picture away. Rejects when the reader does not start, such as without its file and a connection. */
+  /**
+   * Takes the picture away. Rejects when the reader does not start, such as without its file and a connection, and when
+   * the page was left meanwhile.
+   */
   ask: <K extends keyof Jobs>(job: K, input: Jobs[K]['input']) => Promise<Jobs[K]['output']>;
-  end: () => void;
 }
 
-export function createReader(): Reader {
+/** A reader for as long as the part that calls this is on the page. */
+export function useReader(): Reader {
+  const [reader] = useState(createReader);
+  useEffect(() => reader.begin(), [reader]);
+  return reader;
+}
+
+function createReader() {
   let worker: Worker | undefined;
+  let isHere = false;
   let count = 0;
   const open = new Map<number, (done: Done | undefined) => void>();
 
@@ -28,8 +40,10 @@ export function createReader(): Reader {
     return started;
   }
 
-  return {
+  const reader: Reader = {
     ask: async (job, input) => {
+      // Whoever still had a picture for it would start it again, and then nobody ends it.
+      if (!isHere) throw new Error('The page was left');
       worker ??= start();
       count += 1;
       const id = count;
@@ -39,6 +53,13 @@ export function createReader(): Reader {
       if (done === undefined || 'problem' in done) throw new Error('The reader did not answer');
       return done.output as never; // the worker answers what it was asked
     },
-    end,
   };
+  const begin = () => {
+    isHere = true;
+    return () => {
+      isHere = false;
+      end();
+    };
+  };
+  return { ...reader, begin };
 }

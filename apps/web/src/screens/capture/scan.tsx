@@ -7,7 +7,7 @@ import { createAcceptor, gradersOf, type Scanned } from '../../capture/accept.ts
 import { useCamera } from '../../capture/camera.ts';
 import { keepItem } from '../../capture/keep.ts';
 import { readPhoto } from '../../capture/read-photo.ts';
-import { createReader } from '../../capture/reader.ts';
+import { useReader } from '../../capture/reader.ts';
 import { useOwn } from '../../kept.ts';
 import { useCopy } from '../../offline/copy.ts';
 import type { AddEntry } from '../../offline/entries.ts';
@@ -59,7 +59,7 @@ export default function Scan() {
 function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
   const { sellerId, role } = shop;
   const camera = useCamera();
-  const [reader] = useState(createReader);
+  const reader = useReader();
   const [acceptor] = useState(createAcceptor);
   const video = useRef<HTMLVideoElement>(null);
   const photoParts = usePhotoParts();
@@ -80,6 +80,8 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [added, setAdded] = useState<readonly AddEntry[]>([]);
   const [isTyping, setTyping] = useState(false);
+  /** The camera of the phone has taken it, and its code is not read yet. Whoever types the number drops it. */
+  const [photo, setPhoto] = useState<File>();
   const [selling, setSelling] = useState<Line>();
   const [photosOf, setPhotosOf] = useState<Photographed>();
   const [problem, setProblem] = useState<string>();
@@ -99,10 +101,7 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
     // Whoever has tapped on "Scan a slab" wants the camera. Whoever has loaded this page again is asked first.
     if (navigator.userActivation?.isActive) camera.open();
   });
-  useEffect(() => {
-    start();
-    return () => reader.end();
-  }, [reader]);
+  useEffect(() => start(), []);
 
   function show(scanned: Scanned): void {
     navigator.vibrate?.(40);
@@ -118,12 +117,14 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
     );
   }
   function close(): void {
-    if (open) acceptor.note(open, performance.now());
+    if (open) acceptor.note(open);
     setOpen(undefined);
     setKnown(undefined);
   }
 
-  const isReading = open === undefined && !isTyping && photosOf === undefined;
+  // Nothing may open by itself over what somebody types or looks at, so there is one thing at a time.
+  const isReading =
+    open === undefined && !isTyping && photosOf === undefined && photo === undefined;
   const codes = useCodes(video, {
     what,
     reader,
@@ -135,13 +136,23 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
     },
   });
 
-  /** The camera of the phone has taken a photo of the code. */
-  async function look(file: File): Promise<void> {
-    setProblem(undefined);
-    const scanned = await readPhoto(file, { reader, what, grader });
+  const read = useEffectEvent((file: File) => readPhoto(file, { reader, what, grader }));
+  const take = useEffectEvent((scanned: Scanned | string) => {
+    setPhoto(undefined);
     if (typeof scanned === 'string') setProblem(scanned);
     else show(scanned);
-  }
+  });
+  useEffect(() => {
+    if (photo === undefined) return;
+    let isOver = false;
+    run(async () => {
+      const scanned = await read(photo);
+      if (!isOver) take(scanned);
+    });
+    return () => {
+      isOver = true;
+    };
+  }, [photo]);
 
   const amounts = amountsOf(draft, hasCost);
   const isWhole = open !== undefined && (open.what === 'box' || open.grader !== undefined);
@@ -205,7 +216,13 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
                 Done
               </Button>
             )}
-            <Button kind="second" onTap={() => setTyping(true)}>
+            <Button
+              kind="second"
+              onTap={() => {
+                setPhoto(undefined);
+                setTyping(true);
+              }}
+            >
               Type the number
             </Button>
           </>
@@ -230,7 +247,17 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
         <div className="scan-below stack tight">
           {problem !== undefined && <Note kind="bad" text={problem} />}
           {open === undefined ? (
-            <Looking what={what} codes={codes} camera={camera} onPhoto={look} added={added}>
+            <Looking
+              what={what}
+              codes={codes}
+              camera={camera}
+              hasPhoto={photo !== undefined}
+              onPhoto={(file) => {
+                setProblem(undefined);
+                setPhoto(file);
+              }}
+              added={added}
+            >
               {role === 'owner' && (
                 <Switch
                   label="Also ask what I paid"

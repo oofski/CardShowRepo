@@ -101,24 +101,32 @@ interface PageCamera {
   refusal: string | undefined;
   picture: ImageBitmap | undefined;
   set: MediaTrackConstraintSet;
-  /** Every text that the reader has given to the page. */
+  /** Every text that the reader has given to the page, and when. */
   read: string[];
+  readAt: number[];
+  /** The readers that run now. */
+  readers: number;
 }
 type WithCamera = typeof globalThis & { testCamera: PageCamera };
 
 /** A camera whose picture a test decides about. */
 export interface TestCamera {
-  /** Nothing but the table without a picture. */
-  show: (picture?: Buffer) => Promise<void>;
+  /** Nothing but the table without a picture. Waits until it is on the page, or for as many pictures as `frames` says. */
+  show: (picture?: Buffer, frames?: number) => Promise<void>;
   /** From now on the browser gives this mistake instead of a picture. undefined: it works again. */
   refuse: (name: string | undefined) => Promise<void>;
   /** How often the app has asked for the camera, and the states of all that it got. */
   tracks: () => Promise<{ asked: number; states: MediaStreamTrackState[] }>;
   /** The phone takes the camera away. */
   lose: () => Promise<void>;
+  /** Somebody calls, and the picture of the camera stands still. */
+  mute: () => Promise<void>;
   /** The light and the zoom that were set last. */
   settings: () => Promise<object>;
   read: () => Promise<string[]>;
+  /** For how long the reader has had pictures since then, one like the other. Breaks between them hardly count. */
+  readSince: (moment: number) => Promise<number>;
+  readers: () => Promise<number>;
 }
 
 /** Call it before the page is opened. `capabilities`: what this camera can do, such as { torch: true }. */
@@ -131,6 +139,8 @@ export async function holdCamera(page: Page, capabilities: object = {}): Promise
       picture: undefined,
       set: {},
       read: [],
+      readAt: [],
+      readers: 0,
     };
     Object.assign(globalThis, { testCamera: camera });
     // Whatever a test looks up on the page counts as a tap there.
@@ -139,9 +149,16 @@ export async function holdCamera(page: Page, capabilities: object = {}): Promise
     globalThis.Worker = class extends TheWorker {
       constructor(...how: ConstructorParameters<typeof Worker>) {
         super(...how);
+        camera.readers += 1;
         this.addEventListener('message', ({ data }: MessageEvent<{ output?: unknown }>) => {
-          if (Array.isArray(data.output)) camera.read.push(JSON.stringify(data.output));
+          if (!Array.isArray(data.output)) return;
+          camera.read.push(JSON.stringify(data.output));
+          camera.readAt.push(Date.now());
         });
+      }
+      override terminate(): void {
+        super.terminate();
+        camera.readers -= 1;
       }
     };
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
@@ -181,20 +198,23 @@ export async function holdCamera(page: Page, capabilities: object = {}): Promise
     });
   }, capabilities);
   return {
-    show: (picture) =>
-      page.evaluate(async (text) => {
-        const { testCamera } = globalThis as WithCamera;
-        const bytes = Uint8Array.from(atob(text ?? ''), (letter) => letter.codePointAt(0) ?? 0);
-        testCamera.picture =
-          text === undefined
-            ? undefined
-            : await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
-        // Until it is on the page. Some pictures from before are still on their way.
-        const video = [...document.querySelectorAll('video')].at(-1);
-        for (let count = 0; video && count < 6; count += 1) {
-          await new Promise((resolve) => video.requestVideoFrameCallback(resolve));
-        }
-      }, picture?.toString('base64')),
+    show: (picture, frames = 6) =>
+      page.evaluate(
+        async ([text, most]) => {
+          const { testCamera } = globalThis as WithCamera;
+          const bytes = Uint8Array.from(atob(text ?? ''), (letter) => letter.codePointAt(0) ?? 0);
+          testCamera.picture =
+            text === undefined
+              ? undefined
+              : await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+          // Some pictures from before are still on their way.
+          const video = [...document.querySelectorAll('video')].at(-1);
+          for (let count = 0; video && count < most; count += 1) {
+            await new Promise((resolve) => video.requestVideoFrameCallback(resolve));
+          }
+        },
+        [picture?.toString('base64'), frames] as const,
+      ),
     refuse: (name) =>
       page.evaluate((refusal) => {
         (globalThis as WithCamera).testCamera.refusal = refusal;
@@ -211,8 +231,24 @@ export async function holdCamera(page: Page, capabilities: object = {}): Promise
           track.dispatchEvent(new Event('ended'));
         }
       }),
+    mute: () =>
+      page.evaluate(() => {
+        for (const track of (globalThis as WithCamera).testCamera.tracks) {
+          Object.defineProperty(track, 'muted', { value: true });
+          track.dispatchEvent(new Event('mute'));
+        }
+      }),
     settings: () => page.evaluate(() => (globalThis as WithCamera).testCamera.set),
     read: () => page.evaluate(() => (globalThis as WithCamera).testCamera.read),
+    readSince: (moment) =>
+      page.evaluate((from) => {
+        const times = (globalThis as WithCamera).testCamera.readAt.filter((at) => at >= from);
+        return times.reduce(
+          (sum, at, index) => sum + Math.min(200, at - (times[index - 1] ?? at)),
+          0,
+        );
+      }, moment),
+    readers: () => page.evaluate(() => (globalThis as WithCamera).testCamera.readers),
   };
 }
 

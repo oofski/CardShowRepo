@@ -21,17 +21,21 @@ interface LookingProps {
   what: 'slab' | 'box';
   codes: ReturnType<typeof useCodes>;
   camera: Camera;
+  /** One that the phone's camera has taken is looked at. */
+  hasPhoto: boolean;
   onPhoto: (file: File) => unknown;
   added: readonly AddEntry[];
   children?: ReactNode;
 }
 
 /** While the camera looks for the next code. */
-export function Looking({ what, codes, camera, onPhoto, added, children }: LookingProps) {
+export function Looking({ what, codes, camera, hasPhoto, onPhoto, added, children }: LookingProps) {
   return (
     <>
       <NearlyFull />
-      {codes.state === 'broken' ? (
+      {hasPhoto ? (
+        <p role="status">Looking at the photo.</p>
+      ) : codes.state === 'broken' ? (
         <Note
           kind="warn"
           text="The scanner did not load. Type the number, or try again with a connection."
