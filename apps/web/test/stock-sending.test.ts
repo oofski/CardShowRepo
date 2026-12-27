@@ -1,6 +1,5 @@
+import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, expect, test, vi } from 'vitest';
-
-import type { QueryClient } from '@tanstack/react-query';
 
 import type { Call, CallOptions, Route } from '../src/api/call.ts';
 import type { Auth } from '../src/auth/session.ts';
@@ -30,13 +29,14 @@ vi.mock(import('../src/offline/copy.ts'), async () => ({
 }));
 vi.mock(import('../src/offline/start.tsx'), async () => ({ loadNewVersion }));
 
-/** Which answers of the API the pages have to load again. */
-const outOfDate: unknown[] = [];
-const queries = {
-  invalidateQueries: async ({ queryKey }: { queryKey: unknown[] }) => {
-    outOfDate.push(queryKey[0]);
-  },
-} as unknown as QueryClient; // the sender uses no more of it
+/** What the pages know from the API. */
+const KNOWN = ['GET /v1/deals', 'GET /v1/listings', 'GET /v1/me', 'GET /v1/subscriptions'];
+let queries: QueryClient;
+/** Which of it the pages have to load again. */
+async function outOfDate(): Promise<string[]> {
+  await vi.advanceTimersByTimeAsync(0); // nobody waits for the pages
+  return KNOWN.filter((route) => queries.getQueryState([route, {}])?.isInvalidated);
+}
 
 /** One tab of the app: its modules, with nothing in their memory. */
 async function openTab() {
@@ -57,7 +57,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now: START });
   newPhone('sam');
   vi.clearAllMocks();
-  outOfDate.length = 0;
+  queries = new QueryClient();
+  for (const route of KNOWN) queries.setQueryData([route, {}], 'known');
   return () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -306,7 +307,7 @@ test.each([
     const sale = saleOf({ itemId: 'a' }, { isUnclear: true });
     await tab.keep(sale);
     await tab.createSender('sam', pretendApi({ [SOLD]: () => refusal(status, code) }).call).send();
-    expect(outOfDate).toEqual(['GET /v1/me']);
+    expect(await outOfDate()).toEqual(['GET /v1/me']);
     // The API refuses them before it looks for the sale, so nobody knows whether an earlier try has arrived.
     expect(kept(sale.id)).toMatchObject({ state: 'stuck', isUnclear: status === 403 });
   },
@@ -350,7 +351,7 @@ test('after a sale the numbers on the pages are loaded again', async () => {
   const tab = await openTab();
   await tab.keep(saleOf({ itemId: 'a' }));
   await tab.createSender('sam', pretendApi({ [SOLD]: () => yes(1) }).call).send();
-  expect(outOfDate).toEqual(expect.arrayContaining(['GET /v1/subscriptions', 'GET /v1/deals']));
+  expect(await outOfDate()).toEqual(['GET /v1/deals', 'GET /v1/subscriptions']);
 });
 
 test('a phone that cannot read what waits says so, and keeps nobody from signing out', async () => {

@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 import { ApiError, type Call } from '../api/call.ts';
-import { lookAgain } from '../api/queries.ts';
+import { loadChanged, lookAgain } from '../api/queries.ts';
 import { run } from '../run.ts';
 
 /**
@@ -17,7 +17,7 @@ export const noticing =
       if (error instanceof ApiError) lookAgain(queries, error);
       // The card is gone, or somebody works for another shop only.
       if (error instanceof ApiError && error.code === 'not_found') {
-        run(() => queries.invalidateQueries({ queryKey: ['GET /v1/me'] }));
+        run(() => loadChanged(queries, ['GET /v1/me']));
       }
       throw error;
     }

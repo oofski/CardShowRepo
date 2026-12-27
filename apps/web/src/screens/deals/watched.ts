@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef } from 'react';
 
 import type { Answer, Input, ReadRoute } from '../../api/call.ts';
+import { loadChanged } from '../../api/queries.ts';
 import { type Asked, useAnswer } from '../../api/use-answer.ts';
 import { useNewsCount } from '../../parts/Frame.tsx';
 import { run } from '../../run.ts';
@@ -38,7 +39,7 @@ export function useSeen(about: string | undefined): void {
         () => true,
         () => false,
       );
-      if (isDone) await queries.invalidateQueries({ queryKey: ['GET /v1/notifications/count'] });
+      if (isDone) await loadChanged(queries, ['GET /v1/notifications/count']);
     });
   }, [unread, about, call, queries]);
 }

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
 import { ApiError } from '../../api/call.ts';
+import { loadChanged } from '../../api/queries.ts';
 import { otherText } from '../../api/refusals.ts';
 import type { SaleDetail } from '../../api/schema.ts';
 import { NoPhoto } from '../../capture/shrink.ts';
@@ -32,7 +33,7 @@ export function Evidence({ saleId, photos, canAdd }: EvidenceProps) {
   const [isSending, setSending] = useState(false);
   const [error, setError] = useState<ApiError>();
   const [noPhoto, setNoPhoto] = useState<NoPhoto>();
-  const reload = () => queries.invalidateQueries({ queryKey: ['GET /v1/sales/{saleId}'] });
+  const reload = () => loadChanged(queries, ['GET /v1/sales/{saleId}']);
 
   async function add(file: File) {
     setSending(true);

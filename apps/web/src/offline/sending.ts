@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 
 import { type Answer, ApiError, type Call, createCall, type ReadRoute } from '../api/call.ts';
+import { loadChanged } from '../api/queries.ts';
 import { report } from '../report.ts';
 import { run } from '../run.ts';
 import type { Services } from '../services.tsx';
@@ -390,7 +391,7 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
     }
     if (!hasSold) return;
     hasSold = false; // once for all that went out together
-    for (const route of ABOUT_SALES) run(() => queries.invalidateQueries({ queryKey: [route] }));
+    run(() => loadChanged(queries, ABOUT_SALES));
   }
 
   return {

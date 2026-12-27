@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
+import { loadChanged } from '../../api/queries.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import type { Copy } from '../../offline/copy.ts';
 import { Button } from '../../parts/Button.tsx';
@@ -53,7 +54,7 @@ export function About({ copy, count }: { copy: Copy; count: number }) {
     // Both numbers are of the same moment.
     const isNew = known.current !== 0 && known.current !== loadedAt;
     known.current = loadedAt;
-    if (isNew) run(() => queries.invalidateQueries({ queryKey: ['GET /v1/subscriptions'] }));
+    if (isNew) run(() => loadChanged(queries, ['GET /v1/subscriptions']));
   }, [loadedAt, queries]);
   if (loadedAt === 0) return <p />;
   const { count: published, limit } = data?.published ?? {};

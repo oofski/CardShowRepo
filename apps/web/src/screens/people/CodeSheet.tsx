@@ -1,6 +1,7 @@
 'use client';
 import { useQueryClient } from '@tanstack/react-query';
 
+import { loadChanged } from '../../api/queries.ts';
 import { enterCode } from '../../auth/factors.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
@@ -37,7 +38,7 @@ export function SecondStep({ onDone, onSetUp }: { onDone: () => void; onSetUp?: 
   const work = useAuthWork();
   const send = async (code: string) => {
     if (!(await work.run(() => enterCode(auth, code)))) return;
-    run(() => queries.invalidateQueries({ queryKey: ['GET /v1/me'] }));
+    run(() => loadChanged(queries, ['GET /v1/me']));
     onDone();
   };
   return (

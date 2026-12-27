@@ -1,10 +1,12 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { setImmediate } from 'node:timers/promises';
+
+import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import { ApiError, type Call, type Route } from '../src/api/call.ts';
-import { createQueries, lookAgain } from '../src/api/queries.ts';
+import { createQueries, loadChanged, lookAgain } from '../src/api/queries.ts';
 import { API_VERSION } from '../src/api/schema.ts';
 import { createAuth } from '../src/auth/session.ts';
 import { loadNewVersion } from '../src/offline/start.tsx';
@@ -33,13 +35,35 @@ test.each([
 ])('after %s the app loads what it knows wrong: %s', async (code, route) => {
   pretendBrowser();
   const queries = createQueries();
-  const load = vi.spyOn(queries, 'invalidateQueries').mockResolvedValue();
-  lookAgain(queries, refuse(code));
-  expect(load.mock.calls).toEqual(route === undefined ? [] : [[{ queryKey: [route] }]]);
+  const known = ['GET /v1/settings', 'GET /v1/me', 'GET /v1/deals'];
+  for (const one of known) queries.setQueryData([one, {}], 'known');
+  const wrong = () => known.filter((one) => queries.getQueryState([one, {}])?.isInvalidated);
   // Its own refusal is no reason to ask the same again, or it never ends.
-  load.mockClear();
   if (route !== undefined) lookAgain(queries, refuse(code, route as Route));
-  expect(load).not.toHaveBeenCalled();
+  await setImmediate();
+  expect(wrong()).toEqual([]);
+  lookAgain(queries, refuse(code));
+  await setImmediate();
+  expect(wrong()).toEqual(route === undefined ? [] : [route]);
+});
+
+test('what loads for the first time while something changes shows how it is after the change', async () => {
+  pretendBrowser();
+  const queries = createQueries();
+  const answers = [Promise.withResolvers<string>(), Promise.withResolvers<string>()];
+  let asked = 0;
+  const page = new QueryObserver(queries, {
+    queryKey: ['GET /v1/deals', {}],
+    queryFn: () => answers[asked++]?.promise ?? 'asked too often',
+  });
+  const leave = page.subscribe(() => {});
+  const isLoaded = loadChanged(queries, ['GET /v1/deals']);
+  answers[0]?.resolve('before');
+  answers[1]?.resolve('after');
+  await isLoaded;
+  expect(page.getCurrentResult().data).toBe('after');
+  expect(asked).toBe(2);
+  leave();
 });
 
 test('a version that the API does not take any more is replaced', () => {

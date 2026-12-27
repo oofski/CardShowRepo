@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useState } from 'react';
 
+import { loadChanged } from '../../api/queries.ts';
 import { countFactors, finishFactor, type NewFactor, startFactor } from '../../auth/factors.ts';
 import { authText } from '../../auth/texts.ts';
 import { Button } from '../../parts/Button.tsx';
@@ -47,7 +48,7 @@ function Phones() {
       work.run(async () => {
         await finishFactor(auth, factor.id, code);
         toast('This phone gives you codes now.');
-        await queries.invalidateQueries({ queryKey: ['GET /v1/me'] });
+        await loadChanged(queries, ['GET /v1/me']);
         setPhones((phones ?? 0) + 1);
         setFactor(undefined);
       });

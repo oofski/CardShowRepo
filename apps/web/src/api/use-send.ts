@@ -5,7 +5,7 @@ import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
 import { type Answer, ApiError, type Input, type ReadRoute, type Route } from './call.ts';
 import { callFor } from './needs.ts';
-import { lookAgain } from './queries.ts';
+import { loadChanged, lookAgain } from './queries.ts';
 import { mayPass, repeat } from './repeat.ts';
 import { keyOf, noteAnswered, noteSent } from './unanswered.ts';
 
@@ -85,10 +85,7 @@ export function useSend<R extends Route>(
     const isClear = result.error === undefined || !mayPass(result.error);
     if (isClear && sentId) noteAnswered(sentId);
     setClientId(isClear || !sentId ? crypto.randomUUID() : sentId);
-    const reload = () =>
-      queries.invalidateQueries({
-        predicate: ({ queryKey }) => refresh.some((one) => one === queryKey[0]),
-      });
+    const reload = () => loadChanged(queries, refresh);
     // Whoever has just got an account or a shop goes on to a page that is only for people who have one.
     if (refresh.includes('GET /v1/me') && result.error?.code !== 'offline') await reload();
     else run(reload);

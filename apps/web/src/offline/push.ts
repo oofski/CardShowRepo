@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { ApiError, type Call } from '../api/call.ts';
+import { loadChanged } from '../api/queries.ts';
 import { repeat } from '../api/repeat.ts';
 import { safePath } from '../auth/steps.ts';
 import { readOwn, useOwn, writeOwn } from '../kept.ts';
@@ -147,7 +148,7 @@ export function usePush(): Push {
   };
 }
 
-const NEWS = /^GET \/v1\/notifications/;
+const NEWS = ['GET /v1/notifications', 'GET /v1/notifications/count'] as const;
 
 /** What the service worker says, and this phone on the list of the API. For as long as the app is open. */
 export function useNewsOnPhone(): void {
@@ -162,9 +163,7 @@ export function useNewsOnPhone(): void {
     const hear = ({ data }: MessageEvent<'news' | { open: string } | undefined>) => {
       const path = typeof data === 'object' ? data.open : undefined;
       if (data !== 'news' && path === undefined) return;
-      const predicate = ({ queryKey }: { queryKey: readonly unknown[] }) =>
-        NEWS.test(String(queryKey[0]));
-      run(() => queries.invalidateQueries({ predicate }));
+      run(() => loadChanged(queries, NEWS));
       if (path !== undefined) go(safePath(path));
     };
     container.addEventListener('message', hear);

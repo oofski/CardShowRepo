@@ -1,5 +1,5 @@
 'use client';
-import { type Query, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactNode,
   useEffect,
@@ -11,7 +11,7 @@ import {
 
 import { createCall } from './api/call.ts';
 import { type Need, useNeed } from './api/needs.ts';
-import { createQueries } from './api/queries.ts';
+import { createQueries, loadChanged } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
 import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
 import { tidy, watchPerson } from './leave.ts';
@@ -344,7 +344,7 @@ function Asked({ Content, onEnd }: { Content: NeedSheet; onEnd: (isDone: boolean
 }
 
 /** What can be different when there is news. */
-const NEWS_ABOUT = new Set<unknown>([
+const NEWS_ABOUT = [
   'GET /v1/deals',
   'GET /v1/offers/{offerId}',
   'GET /v1/sales',
@@ -355,7 +355,7 @@ const NEWS_ABOUT = new Set<unknown>([
   'GET /v1/threads/{threadId}/messages',
   'GET /v1/notifications',
   'GET /v1/follows/ids',
-]);
+] as const;
 
 /** What goes on whatever screen is open. */
 function InBackground() {
@@ -372,8 +372,7 @@ function InBackground() {
 
   useEffect(() => {
     if (known.current !== undefined && known.current !== unread) {
-      const predicate = ({ queryKey }: Query) => NEWS_ABOUT.has(queryKey[0]);
-      run(() => queries.invalidateQueries({ predicate }));
+      run(() => loadChanged(queries, NEWS_ABOUT));
     }
     known.current = unread;
   }, [unread, queries]);
@@ -387,7 +386,7 @@ function InBackground() {
     if (wish === undefined) return;
     const { what: _what, ...body } = wish;
     call('POST /v1/follows', { body })
-      .then(() => queries.invalidateQueries({ queryKey: ['GET /v1/follows/ids'] }))
+      .then(() => loadChanged(queries, ['GET /v1/follows/ids']))
       .catch(() => {}); // the heart stays empty, and the person sees it
   }, [isIn, call, queries]);
   return null;

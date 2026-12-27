@@ -1,4 +1,4 @@
-import { QueryCache, QueryClient, type QueryKey } from '@tanstack/react-query';
+import { type Query, QueryCache, QueryClient, type QueryKey } from '@tanstack/react-query';
 
 import { readSettings, writeSettings } from '../kept.ts';
 import { loadNewVersion } from '../offline/start.tsx';
@@ -41,8 +41,22 @@ export function lookAgain(queries: QueryClient, { route, code }: ApiError): void
   if (code === 'update_required') run(loadNewVersion);
   const about = OUT_OF_DATE[code];
   if (about !== undefined && about !== route) {
-    run(() => queries.invalidateQueries({ queryKey: [about] }));
+    run(() => loadChanged(queries, [about]));
   }
+}
+
+/**
+ * After a change: what a page shows of these is loaded again, and the rest when a page needs it. What is on its way was
+ * asked for before the change. The library would wait for it when it is the first answer, and the page would then show how
+ * it was before.
+ */
+export async function loadChanged(
+  queries: QueryClient,
+  routes: readonly ReadRoute[],
+): Promise<void> {
+  const predicate = ({ queryKey: [route] }: Query) => routes.some((one) => one === route);
+  await queries.cancelQueries({ predicate });
+  await queries.invalidateQueries({ predicate });
 }
 
 /** Asks at once. A request that hangs is given up first, or the library would wait for its end. */
