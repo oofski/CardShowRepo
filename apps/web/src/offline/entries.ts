@@ -103,9 +103,19 @@ const itemKey = (entry: Entry, all: readonly Entry[]): string | undefined => {
 export const isSameItem = (a: Entry, b: Entry, all: readonly Entry[]): boolean =>
   itemKey(a, all) === itemKey(b, all);
 
+/** Whether `one` is a front that somebody has taken again with this photo. The same for a back. */
+const isBefore = (one: Entry, photo: PhotoEntry, all: readonly Entry[]): boolean =>
+  one.kind === 'photo' &&
+  one.side === photo.side &&
+  one.side !== 'other' &&
+  one.userId === photo.userId &&
+  one.madeAt < photo.madeAt &&
+  isSameItem(one, photo, all);
+
 /**
  * What goes out next in this lane. Sales first, because reception can be back for ten seconds only, then new items.
  * Of the photos first those that have failed least, then the fronts. Everything else in the order in which it was made.
+ * Of two fronts the API keeps the one that it hears of last, so a photo waits for the one that it replaces.
  * `sending`: the ids that are on their way already.
  */
 export function nextEntry(
@@ -127,7 +137,13 @@ export function nextEntry(
     if (entry.kind === 'photo') return entry.tries * 3 + SIDES.indexOf(entry.side);
     return entry.kind === 'sale' ? 0 : 1;
   };
-  return canGo.toSorted((a, b) => rank(a) - rank(b) || (a.madeAt < b.madeAt ? -1 : 1))[0];
+  return canGo
+    .toSorted((a, b) => rank(a) - rank(b) || (a.madeAt < b.madeAt ? -1 : 1))
+    .find(
+      (entry) =>
+        entry.kind !== 'photo' ||
+        !all.some((one) => one.state === 'waiting' && isBefore(one, entry, all)),
+    );
 }
 const SIDES: PhotoEntry['side'][] = ['front', 'back', 'other'];
 
@@ -305,7 +321,9 @@ export function finished(
   }
   if (base.kind === 'photo') {
     delete base.url; // whoever has it can upload something
-    return { put: [base] };
+    // Those that were stuck must not come after it, or they would take its place.
+    const before = all.filter((one) => one.state !== 'done' && isBefore(one, base, all));
+    return { put: [base], drop: before.map(({ id }) => id) };
   }
   const { priceCents, heldFor } = answer as Answer<'POST /v1/items/{itemId}/mark-sold'>;
   const photos = all.filter(
