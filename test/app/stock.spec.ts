@@ -895,6 +895,17 @@ test('somebody who was taken out of the team reads what to do with what they hav
   await rowOf(page, scanned.title).getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('button', { name: 'Delete it' }).click();
   await expect(page.getByRole('link', { name: '1 needs you' })).toBeVisible();
+
+  // It was a mistake, and they are back.
+  await world.query(
+    `insert into app.seller_members (id, seller_id, user_id, role)
+       values (gen_random_uuid(), $1, $2, 'staff')`,
+    [seller.sellerId, staff.id],
+  );
+  await page.reload();
+  await rowOf(page, card.player).getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('Sent today')).toBeVisible();
+  expect(await salesOf(world, card.id)).toMatchObject([{ soldBy: staff.id, priceCents: 42_000 }]);
 });
 
 /** Everything that the page has said since it was opened, also for a moment. */
