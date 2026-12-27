@@ -124,23 +124,32 @@ export async function refuse(
   });
 }
 
+/** An answer that no version of the API gives, to everything that this phone asks for. It breaks a screen. */
+export const talkNonsense = (page: Page) =>
+  page.route('**/v1/**', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': new URL(page.url()).origin },
+      json: { displayName: 'Marcus Vale $380' },
+    }),
+  );
+
 /**
  * News while the app is closed, as the server of the browser gives it to the phone. Only in Chromium, and only a
  * realPhone() shows it. Right after its start the browser can lose one, so send it until it is there.
  */
 export async function push(page: Page, data: string): Promise<void> {
   const devtools = await page.context().newCDPSession(page);
-  const { promise, resolve } = Promise.withResolvers<string>();
+  const { promise, resolve } = Promise.withResolvers<{
+    registrationId: string;
+    scopeURL: string;
+  }>();
   devtools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
-    const [found] = registrations;
-    if (found !== undefined) resolve(found.registrationId);
+    if (registrations[0] !== undefined) resolve(registrations[0]);
   });
   await devtools.send('ServiceWorker.enable');
-  await devtools.send('ServiceWorker.deliverPushMessage', {
-    origin: new URL(page.url()).origin,
-    registrationId: await promise,
-    data,
-  });
+  const { registrationId, scopeURL } = await promise;
+  const { origin } = new URL(scopeURL);
+  await devtools.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data });
 }
 
 export interface RealPhone {

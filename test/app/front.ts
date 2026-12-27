@@ -35,7 +35,7 @@ async function startFront(apiUrl: string): Promise<Front> {
       return;
     }
     const { method, headers } = request;
-    const forwarded = http.request(new URL(path, target), { method, headers });
+    const forwarded = http.request(target + path, { method, headers });
     forwarded.on('response', (answer) => {
       response.writeHead(answer.statusCode ?? 502, answer.headers);
       answer.pipe(response);

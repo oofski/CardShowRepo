@@ -2,10 +2,8 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import type { Page } from '@playwright/test';
-
 import { test as hosted } from './front.ts';
-import { check, expect, test } from './person.ts';
+import { check, expect, talkNonsense, test } from './person.ts';
 
 // The policy of the page is what keeps a script of somebody else away from the sign-in in localStorage.
 
@@ -93,21 +91,13 @@ test('a foreign script, style, address and frame are blocked', async ({ page, er
   thief.close();
 });
 
-/** An answer that no version of the API gives, to everything that this phone asks for. */
-const talkNonsense = (page: Page) =>
-  page.route('**/v1/**', (route) =>
-    route.fulfill({
-      headers: { 'access-control-allow-origin': new URL(page.url()).origin },
-      json: { displayName: 'Marcus Vale $380' },
-    }),
-  );
-
 test('a screen that breaks says so, in our look and with a way on', async ({ people, errors }) => {
   const page = await (await people.addPerson()).open('/cards');
   await talkNonsense(page);
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page did not open.');
   await check(page);
+  await expect(page.getByRole('link', { name: 'All cards' })).toHaveAttribute('href', '/cards');
   await page.unroute('**/v1/**');
   await page.getByRole('button', { name: 'Load again' }).click();
   await expect(page.getByText('This page did not open.')).toHaveCount(0);
@@ -156,6 +146,13 @@ test('an address that the app does not have is no page of the app', async ({ pag
   await page.goto('/nothing');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('This is not here.');
   await check(page);
+});
+
+test('nobody keeps the answer of /health: it would say that a dead server is well', async ({
+  request,
+}) => {
+  const { 'cache-control': kept } = (await request.get('/health')).headers();
+  expect(kept).toBe('no-store');
 });
 
 test('search engines stay out until there is a website', async ({ request }) => {

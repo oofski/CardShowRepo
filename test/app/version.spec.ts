@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { test } from './front.ts';
-import { expect, refuse } from './person.ts';
+import { expect, refuse, talkNonsense } from './person.ts';
 
 // How a phone gets the app, keeps it and gets the next version. Each step is one that went wrong in a trial, or that
 // nobody could take back: a phone with a broken app cannot be reached any more.
@@ -110,6 +110,42 @@ test('only the files of the app and its empty page are kept, and nothing that th
   const answer = await page.goto('/terms');
   expect([answer?.status(), answer?.fromServiceWorker()]).toEqual([404, false]);
   expect((await page.goto('/sold'))?.fromServiceWorker()).toBe(true);
+});
+
+test('an address with a slash too many leads to the same screen with the app and without it', async ({
+  host,
+  page,
+  request,
+}) => {
+  await host.deploy({});
+  await install(page);
+  for (const [address, right] of [
+    ['/shows/?q=a%26b', '/shows?q=a%26b'],
+    ['/shows//', '/shows'],
+    ['//shows', '/shows'],
+    ['//', '/'],
+  ] as const) {
+    const answer = await page.goto(host.front.url + address);
+    expect([page.url(), answer?.fromServiceWorker()]).toEqual([host.front.url + right, true]);
+    expect((await request.get(host.front.url + address)).url()).toBe(host.front.url + right);
+  }
+  // Not an address of somebody else.
+  const answer = await page.goto(`${host.front.url}//thief.example.com/`);
+  expect(answer?.status()).toBe(404);
+  expect(page.url()).toBe(`${host.front.url}/thief.example.com`);
+});
+
+test('what somebody sends to an address of the app reaches the server', async ({ host, page }) => {
+  await host.deploy({});
+  await install(page);
+  const answered = page.waitForResponse((one) => one.request().method() === 'POST');
+  await page.evaluate(() => {
+    const form = document.createElement('form');
+    Object.assign(form, { method: 'post', action: '/cards' });
+    document.body.append(form);
+    form.submit();
+  });
+  expect((await answered).fromServiceWorker()).toBe(false);
 });
 
 test('a worker of the app starts from the phone, with the part of its address after the #', async ({
@@ -299,6 +335,40 @@ test('a broken new version never takes the place of one that works', async ({ ho
   expect((await stateOf(page)).names).toHaveLength(1);
 });
 
+test('a screen that is broken loads the version that repairs it', async ({
+  host,
+  page,
+  errors,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  await install(page);
+  await talkNonsense(page);
+  const breaks = async () => {
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page did not open.');
+  };
+  const loadAgain = () => page.getByRole('button', { name: 'Load again' }).click();
+  await breaks();
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await nextIsHere(page);
+  await loadAgain();
+  await expect.poll(() => nameOf(page)).toBe('Two');
+
+  // Also when the phone has not heard of it, and when there is none.
+  await breaks();
+  await host.deploy({ settings: { APP_NAME: 'Three' } });
+  await loadAgain();
+  await expect.poll(() => nameOf(page)).toBe('Three');
+  await breaks();
+  host.front.app = undefined;
+  await page.unroute('**/v1/**');
+  await loadAgain();
+  await expect(page.getByText('This page did not open.')).toHaveCount(0);
+  expect(await nameOf(page)).toBe('Three');
+  errors.splice(0);
+});
+
 test('SERVICE_WORKER=off: everything comes from the server again, and what waits is still there', async ({
   host,
   page,
@@ -313,6 +383,17 @@ test('SERVICE_WORKER=off: everything comes from the server again, and what waits
   // Still registered: with it the address for the news of this phone would go.
   expect(await stateOf(page)).toMatchObject({ isRunning: true, names: [] });
   expect(await page.evaluate(() => localStorage.getItem('phone:kept'))).toBe('yes');
+  // Not even when an app with a shop asks for the reader.
+  const names = await page
+    .context()
+    .serviceWorkers()
+    .at(-1)
+    ?.evaluate(() => {
+      const scope = globalThis as unknown as { ExtendableMessageEvent: typeof MessageEvent };
+      dispatchEvent(new scope.ExtendableMessageEvent('message', { data: 'keep the rest' }));
+      return caches.keys();
+    });
+  expect(names).toEqual([]);
 
   await host.deploy({ settings: { APP_NAME: 'Three' } });
   await look(page);
@@ -351,19 +432,26 @@ test('an app that stays open asks for a new version once an hour', async ({ host
   await page.clock.install();
   await host.deploy({});
   await install(page);
-  let asked = 0;
-  host.front.detour = (path) => {
-    if (path === '/sw.js') asked += 1;
-    return undefined;
+  // Not the requests at the server: the browser also looks by itself, and joins two that come at once.
+  await page.evaluate(() => {
+    const { prototype } = ServiceWorkerRegistration;
+    const update = Reflect.get(prototype, 'update') as () => ReturnType<typeof prototype.update>;
+    Object.assign(window, { asked: 0 });
+    prototype.update = function count() {
+      Object.assign(window, { asked: Number(Reflect.get(window, 'asked')) + 1 });
+      return update.call(this);
+    };
+  });
+  /** How often it has asked when somebody comes back after this time. */
+  const comeBackAfter = async (time: string) => {
+    await page.clock.fastForward(time);
+    return page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      return Number(Reflect.get(window, 'asked'));
+    });
   };
-  const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await page.clock.fastForward('50:00');
-  await comeBack();
-  await page.clock.fastForward('15:00');
-  await comeBack();
-  await expect.poll(() => asked).toBe(1);
-  await page.clock.fastForward('30:00');
-  await comeBack();
-  await look(page);
-  expect(asked).toBe(2); // only by the last line
+  expect(await comeBackAfter('50:00')).toBe(0);
+  expect(await comeBackAfter('15:00')).toBe(1);
+  expect(await comeBackAfter('30:00')).toBe(1);
+  expect(await comeBackAfter('31:00')).toBe(2);
 });

@@ -5,8 +5,6 @@ const HOUR = 60 * 60_000;
 /** The version that this tab has loaded the page again for. Once for each, or a mistake could go on for ever. */
 const MARK = 'loaded-again';
 
-/** Somebody has asked for the new version, so nothing holds it up any more. */
-let isWanted = false;
 /** The files on the phone are those of the next version already, and this page still runs the old one. */
 let isOld = false;
 
@@ -33,23 +31,47 @@ function leaves(worker: ServiceWorker, state: ServiceWorkerState): Promise<void>
   return promise;
 }
 
+/** The page loads again as soon as the next version has the place of this one. */
+function takeOver(next: ServiceWorker): void {
+  const load = () => location.reload();
+  navigator.serviceWorker.addEventListener('controllerchange', load, { once: true });
+  next.postMessage('take over');
+}
+
 /**
  * For when somebody refuses this version of the app, as the API does with 426 and Supabase with captcha_failed. The page
  * loads again with the new one. false = there is none, or it does not arrive.
  */
 export async function loadNewVersion(): Promise<boolean> {
+  if (isOld && loadPageAgain()) return true;
   const registration = await findRegistration();
   if (registration === undefined) return loadPageAgain();
-  try {
-    await registration.update();
-  } catch {
-    return false; // no connection
+  if (!registration.waiting) {
+    try {
+      await registration.update();
+    } catch {
+      return false; // no connection
+    }
+    if (registration.installing) await leaves(registration.installing, 'installing');
   }
-  if (registration.installing) await leaves(registration.installing, 'installing');
-  if (!registration.waiting) return isOld && loadPageAgain();
-  isWanted = true;
-  registration.waiting.postMessage('take over');
+  if (!registration.waiting) return false;
+  takeOver(registration.waiting);
   return true;
+}
+
+/**
+ * For a page that is broken, in place of location.reload(): the phone would open the same version again, also when the
+ * one that repairs it is here already.
+ */
+export function loadAgain(): void {
+  // On a bad connection the browser goes on loading the new one after this page is gone.
+  const patience = new Promise<false>((resolve) => setTimeout(resolve, 5_000, false));
+  Promise.race([loadNewVersion(), patience]).then(
+    (isComing) => {
+      if (!isComing) location.reload();
+    },
+    () => location.reload(),
+  );
 }
 
 /**
@@ -96,11 +118,9 @@ export function Start({ canReload }: { canReload: () => boolean }) {
     };
     /** The new version has taken over, here or in another tab. */
     const follow = () => {
-      if (isWanted) location.reload();
-      else if (!mayReload() || !loadPageAgain()) {
-        isOld = true;
-        setNew(true);
-      }
+      if (mayReload() && loadPageAgain()) return;
+      isOld = true;
+      setNew(true);
     };
     const begin = async () => {
       registration = await container.register('/sw.js', { updateViaCache: 'none' });
@@ -147,21 +167,11 @@ export function Start({ canReload }: { canReload: () => boolean }) {
     return () => end.abort();
   }, []);
 
-  const load = () => {
-    isWanted = true;
-    findRegistration().then(
-      (registration) => {
-        if (registration?.waiting) registration.waiting.postMessage('take over');
-        else location.reload();
-      },
-      () => location.reload(),
-    );
-  };
   if (!isNew) return null;
   return (
     <div className="note new-version" role="status">
       There is a new version.
-      <button className="button" type="button" onClick={load}>
+      <button className="button" type="button" onClick={loadAgain}>
         Load it
       </button>
     </div>

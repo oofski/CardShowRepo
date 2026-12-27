@@ -53,66 +53,93 @@ test('the first page is small, each screen too, and the reader of codes is not l
 test.describe('news while the app is closed', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium lets a test send some');
 
-  const shown = (page: Page) =>
-    page.evaluate(async () => {
-      const registration = await navigator.serviceWorker.ready;
-      const found = await registration.getNotifications();
-      return found.map(({ title, tag, data }) => ({ title, tag, data: data as unknown }));
+  /** What the types of a page do not have. */
+  interface InWorker {
+    registration: ServiceWorkerRegistration;
+    clients: { openWindow: (path: string) => Promise<unknown> };
+    WindowClient: { prototype: { focus: () => Promise<unknown> } };
+    NotificationEvent: new (kind: string, init: { notification: Notification }) => Event;
+    did: unknown[];
+  }
+  const shown = (worker: Worker) =>
+    worker.evaluate(async () => {
+      const { registration } = globalThis as unknown as InWorker;
+      return (await registration.getNotifications()).map((one) => ({
+        title: one.title,
+        tag: one.tag,
+        silent: one.silent,
+        rings: Reflect.get(one, 'renotify') as boolean,
+        path: one.data as unknown,
+      }));
     });
-  /** Sends it until it is there: right after its start the browser can lose one. It is the only one then. */
-  const arrives = (page: Page, data: string, expected: object) =>
-    expect(async () => {
-      await push(page, data);
-      await expect.poll(() => shown(page), { timeout: 2_000 }).toMatchObject([expected]);
-    }).toPass();
   const message = (title: string, navigate: string) =>
     JSON.stringify({ web_push: 8030, notification: { title, navigate, tag: 'news' } });
-  const tapOn = (worker: Worker) =>
-    worker.evaluate(async () => {
-      const scope = globalThis as unknown as {
-        registration: ServiceWorkerRegistration;
-        NotificationEvent: new (kind: string, init: { notification: Notification }) => Event;
-      };
-      const [notification] = await scope.registration.getNotifications();
-      if (notification === undefined) throw new Error('There is nothing to tap on');
-      dispatchEvent(new scope.NotificationEvent('notificationclick', { notification }));
-    });
 
-  /** A phone that may show news. */
-  async function prepare(phone: RealPhone, appUrl: string): Promise<Page> {
+  /** A phone that may show news, with the app open. */
+  async function prepare(phone: RealPhone, appUrl: string) {
     const page = await phone.switchOn('/cards');
     await page.context().grantPermissions(['notifications'], { origin: appUrl });
     await isKept(page);
-    return page;
-  }
-
-  test('shows the last one only, and opens what it is about in the app that is open', async ({
-    realPhone,
-    world,
-  }) => {
-    const page = await prepare(await realPhone(), world.appUrl);
-    await arrives(page, message('An offer of $380', `${world.appUrl}/news?id=1`), {});
-    const last = { title: 'You sold it', tag: 'news', data: '/news?id=2' };
-    await arrives(page, message('You sold it', `${world.appUrl}/news?id=2`), last);
-
     const [worker] = page.context().serviceWorkers();
     if (worker === undefined) throw new Error('No service worker');
-    // The app learns of it, and opens the page itself.
-    const heard = page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          navigator.serviceWorker.addEventListener('message', ({ data }) => resolve(data));
-        }),
-    );
-    await tapOn(worker);
-    expect(await heard).toEqual({ open: '/news?id=2' });
-    expect(await shown(page)).toEqual([]);
+    /** Sends it until it is there: right after its start the browser can lose one. It is the only one then. */
+    const arrives = (data: string, expected: object) =>
+      expect(async () => {
+        await push(page, data);
+        await expect.poll(() => shown(worker), { timeout: 2_000 }).toMatchObject([expected]);
+      }).toPass();
+    return { page, worker, arrives };
+  }
+
+  test('shows the last one only, and opens what it is about', async ({ realPhone, world }) => {
+    const { page, worker, arrives } = await prepare(await realPhone(), world.appUrl);
+    const heard = await page.evaluateHandle(() => {
+      const list: unknown[] = [];
+      navigator.serviceWorker.addEventListener('message', ({ data }) => list.push(data));
+      return list;
+    });
+    // Only a real tap may open or focus a window, so write down that it was asked for.
+    await worker.evaluate(() => {
+      const scope = globalThis as unknown as InWorker;
+      scope.did = [];
+      const note = async (what: unknown) => scope.did.push(what);
+      Object.defineProperty(scope.clients, 'openWindow', { value: note });
+      scope.WindowClient.prototype.focus = () => note('focus');
+    });
+    const tap = () =>
+      worker.evaluate(async () => {
+        const scope = globalThis as unknown as InWorker;
+        const [notification] = await scope.registration.getNotifications();
+        if (notification === undefined) throw new Error('There is nothing to tap on');
+        dispatchEvent(new scope.NotificationEvent('notificationclick', { notification }));
+      });
+    const did = () => worker.evaluate(() => (globalThis as unknown as InWorker).did);
+
+    // Whoever looks at the app needs no sound. The app opens the page itself.
+    await arrives(message('An offer of $380', `${world.appUrl}/news?id=1`), { path: '/news?id=1' });
+    const last = { title: 'You sold it', tag: 'news', path: '/news?id=2', silent: true };
+    await arrives(message('You sold it', `${world.appUrl}/news?id=2`), last);
+    await tap();
+    await expect.poll(did).toEqual(['focus']);
+    expect(await shown(worker)).toEqual([]);
+    const all = await heard.jsonValue();
+    expect(all.slice(0, 2)).toEqual(['news', 'news']);
+    expect(all.at(-1)).toEqual({ open: '/news?id=2' });
+
+    // The app is closed. A second one takes the place of the first, and the phone rings again.
+    await page.goto('about:blank');
+    for (const id of ['3', '4']) {
+      const next = { path: `/news?id=${id}`, silent: false, rings: true };
+      await arrives(message('An offer of $390', `${world.appUrl}/news?id=${id}`), next);
+    }
+    await tap();
+    await expect.poll(did).toEqual(['focus', '/news?id=4']);
   });
 
   test('never leads anywhere else, and never stays silent', async ({ realPhone, world }) => {
-    const page = await prepare(await realPhone(), world.appUrl);
+    const { arrives } = await prepare(await realPhone(), world.appUrl);
     const thief = message('Free cards', 'https://thief.example.com/sign-in');
-    await arrives(page, thief, { title: 'Free cards', data: '/news' });
-    await arrives(page, 'not one of ours', { title: 'You have news', data: '/news' });
+    await arrives(thief, { title: 'Free cards', path: '/news' });
+    await arrives('not one of ours', { title: 'You have news', path: '/news' });
   });
 });

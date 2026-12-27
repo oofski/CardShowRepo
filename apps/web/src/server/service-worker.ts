@@ -14,7 +14,10 @@ interface Events {
   install: Work;
   activate: Work;
   message: Work & { data: unknown };
-  fetch: Work & { request: Request; respondWith: (answer: Promise<Response>) => void };
+  fetch: Work & {
+    request: Request;
+    respondWith: (answer: Response | Promise<Response>) => void;
+  };
   push: Work & { data: { json: () => unknown } | null };
   notificationclick: Work & { notification: Notification };
 }
@@ -87,18 +90,13 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
     await scope.clients.claim();
   }
 
-  async function answerWithFile(request: Request, path: string): Promise<Response> {
+  async function answerWith(path: string, request: Request): Promise<Response> {
     const cache = await caches.open(ours);
     const found = await cache.match(path);
     if (found !== undefined) return withoutAddress(found);
     const answer = await fetch(request);
     if (answer.ok && later.includes(path)) await cache.put(path, answer.clone());
     return answer;
-  }
-
-  async function answerWithShell(request: Request): Promise<Response> {
-    const found = await (await caches.open(ours)).match(SHELL);
-    return found === undefined ? fetch(request) : withoutAddress(found);
   }
 
   scope.addEventListener('install', (event) => {
@@ -109,7 +107,7 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
 
   scope.addEventListener('message', (event) => {
     if (event.data === 'take over') event.waitUntil(scope.skipWaiting());
-    if (event.data === 'keep the rest') {
+    if (event.data === 'keep the rest' && later.length > 0) {
       event.waitUntil(
         caches
           .open(ours)
@@ -121,13 +119,19 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
 
   scope.addEventListener('fetch', (event) => {
     const { request } = event;
-    const { origin, pathname } = new URL(request.url);
+    const { origin, pathname, search } = new URL(request.url);
     if (files.length === 0 || request.method !== 'GET' || origin !== scope.location.origin) return;
     if (pathname.startsWith('/_next/static/')) {
-      event.respondWith(answerWithFile(request, pathname));
-    } else if (request.mode === 'navigate' && screens.includes(pathname.split('/')[1] ?? '')) {
-      event.respondWith(answerWithShell(request));
+      event.respondWith(answerWith(pathname, request));
+      return;
     }
+    const parts = pathname.split('/').filter((part) => part !== '');
+    if (request.mode !== 'navigate' || !screens.includes(parts[0] ?? '')) return;
+    // The web server sends /cards/ on to /cards.
+    const path = `/${parts.join('/')}`;
+    event.respondWith(
+      path === pathname ? answerWith(SHELL, request) : Response.redirect(path + search),
+    );
   });
 
   /** Only ever an address of ours, whoever has sent the message. */
@@ -149,13 +153,15 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
     }
     const pages = await scope.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const isSeen = pages.some((page) => page.visibilityState === 'visible');
-    const icon = '/icons/icon-192.png';
-    await scope.registration.showNotification(title, {
+    // Takes the place of the last one, and rings again. The types do not know renotify yet.
+    const options: NotificationOptions & { renotify: boolean } = {
       tag: 'news',
-      icon,
+      renotify: true,
+      icon: '/icons/icon-192.png',
       data: path,
       silent: isSeen,
-    });
+    };
+    await scope.registration.showNotification(title, options);
     for (const page of pages) page.postMessage('news');
   }
   scope.addEventListener('push', (event) => event.waitUntil(showNews(event.data)));

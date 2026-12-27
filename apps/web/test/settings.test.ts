@@ -95,31 +95,35 @@ describe('settings of the web app', () => {
 });
 
 describe('policy', () => {
-  const partsOf = (env: Env) =>
-    new Map(
-      policyFor('number', read(env))
-        .split('; ')
-        .map((part) => [part.split(' ')[0], part] as const),
-    );
+  const partsOf = (env: Env) => policyFor('number', read(env)).split('; ');
 
-  it('names only our own servers, once each', () => {
-    const parts = partsOf(PRODUCTION);
-    expect(parts.get('connect-src')).toBe(
+  it('is this one in production, word for word', () => {
+    expect(partsOf(PRODUCTION)).toEqual([
+      "default-src 'none'",
+      "script-src 'self' 'nonce-number' 'strict-dynamic' 'wasm-unsafe-eval'",
+      "style-src 'self' 'nonce-number'",
       "connect-src 'self' https://app.example.com https://project.supabase.co https://sentry.example.com",
-    );
-    expect(parts.has('frame-src')).toBe(false);
-    expect(parts.has('upgrade-insecure-requests')).toBe(true);
-    expect(partsOf({ APP_ENV: 'local' }).has('upgrade-insecure-requests')).toBe(false);
+      "img-src 'self' blob: data: https://project.supabase.co",
+      "font-src 'self'",
+      "media-src 'self' blob:",
+      "manifest-src 'self'",
+      "worker-src 'self'",
+      "form-action 'self'",
+      "base-uri 'none'",
+      "frame-ancestors 'none'",
+      'upgrade-insecure-requests',
+    ]);
+    // A developer's machine has no https.
+    expect(partsOf({ APP_ENV: 'local' })).not.toContain('upgrade-insecure-requests');
   });
 
   it('lets Stripe and Cloudflare in only with their keys', () => {
     const staging = { ...PRODUCTION, APP_ENV: 'staging' };
     const stripe = partsOf({ ...staging, STRIPE_PUBLISHABLE_KEY: 'pk_test_1' });
-    expect(stripe.get('frame-src')).toBe(
-      'frame-src https://js.stripe.com https://hooks.stripe.com',
-    );
-    expect(stripe.get('connect-src')).toContain('https://api.stripe.com');
+    expect(stripe).toContain('frame-src https://js.stripe.com https://hooks.stripe.com');
+    expect(stripe.join()).toMatch(/connect-src [^,]* https:\/\/api\.stripe\.com/);
     const cloudflare = partsOf({ ...staging, TURNSTILE_SITE_KEY: '0x1' });
-    expect(cloudflare.get('frame-src')).toBe('frame-src https://challenges.cloudflare.com');
+    expect(cloudflare).toContain('frame-src https://challenges.cloudflare.com');
+    expect(cloudflare.join()).toMatch(/connect-src [^,]* https:\/\/challenges\.cloudflare\.com/);
   });
 });
