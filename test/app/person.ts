@@ -154,7 +154,9 @@ async function borrowNumber(use: (number: string) => Promise<void>): Promise<voi
     await use(`+${number}`);
   } finally {
     await connection.query(
-      `update auth.users set phone = null, phone_confirmed_at = null, phone_change = ''
+      // The code is always the same, so a token that nobody has used would lock out whoever comes next.
+      `update auth.users set phone = null, phone_confirmed_at = null, phone_change = '',
+           confirmation_token = '', phone_change_token = ''
          where $1 in (phone, phone_change)`,
       [number],
     );
