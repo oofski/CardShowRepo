@@ -283,7 +283,15 @@ test.describe('on the phone', () => {
     };
     const { id: offerId } = await offer(buyer, card.id);
     const first = await arrive(1, 'You have a new offer');
-    expect(JSON.stringify(first)).not.toMatch(/380|Jordan|Marcus/); // the phone can be locked
+    // Anybody can read it on a locked phone: no amount, no card and no name.
+    expect(first).toEqual({
+      web_push: 8030,
+      notification: {
+        title: 'You have a new offer',
+        navigate: expect.stringMatching(/^http:\/\/[\w.:]+\/news\?id=[\w-]{36}$/),
+        tag: 'news',
+      },
+    });
     // The open app looks at once, and not after half a minute.
     await expect(bell(page)).toHaveAccessibleName('News, 1 new', { timeout: 10_000 });
     await write(buyer, card.id);
