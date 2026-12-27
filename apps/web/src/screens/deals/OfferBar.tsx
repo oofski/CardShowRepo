@@ -3,6 +3,7 @@ import type { Offer } from '../../api/schema.ts';
 import { useSend } from '../../api/use-send.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
+import { Refused } from '../../parts/Refused.tsx';
 import { usePayments } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { totalOf } from '../../text/states.ts';
@@ -20,6 +21,9 @@ export function useAnswers() {
 
 export type OfferSheetName = 'counter' | 'buy' | 'sold';
 
+/** After these the page shows how the offer ended, and nothing has to be said on top of that. */
+const JUST_OVER = new Set(['offer_closed', 'not_your_turn', 'hold_over']);
+
 interface OfferBarProps {
   offer: Offer;
   by: ReturnType<typeof useAnswers>;
@@ -33,8 +37,16 @@ export const hasAnswers = ({ status, hold, sale, you, itemId }: Offer): boolean 
   sale !== null ||
   (you === 'buyer' && itemId !== null);
 
-/** What somebody can do with an offer now. The API says whose turn it is. */
-export function OfferBar({ offer, by, onOpen }: OfferBarProps) {
+/** What somebody can do with an offer now, and why it did not work. The API says whose turn it is. */
+export function OfferBar({
+  offer,
+  by,
+  priceCents,
+  onOpen,
+}: OfferBarProps & {
+  /** What the card costs, when that is known. */
+  priceCents: number | null;
+}) {
   const { status, isYourTurn, hold, sale, you, itemId, channel } = offer;
   const isBuyer = you === 'buyer';
   let content;
@@ -59,7 +71,21 @@ export function OfferBar({ offer, by, onOpen }: OfferBarProps) {
       </Button>
     );
   }
-  return <div className="answers">{content}</div>;
+  return (
+    <div className="answers">
+      {Object.values(by).map(
+        (one) =>
+          !JUST_OVER.has(one.error?.code ?? '') && (
+            <Refused
+              key={one.route}
+              by={one}
+              values={{ price: priceCents === null ? undefined : money(priceCents) }}
+            />
+          ),
+      )}
+      {content}
+    </div>
+  );
 }
 
 function Answers({ offer, by: { accept, decline }, onOpen }: OfferBarProps) {

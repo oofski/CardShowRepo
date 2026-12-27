@@ -50,6 +50,16 @@ function sentFrom(page: Page, route: keyof Routes): { clientId?: string }[] {
   return bodies;
 }
 
+/** The next requests of this kind wait on their way until arrive(). */
+async function holdBack(page: Page, method: string, url: string): Promise<{ arrive: () => void }> {
+  const { promise, resolve: arrive } = Promise.withResolvers<void>();
+  await page.route(url, async (route) => {
+    if (route.request().method() === method) await promise;
+    await route.fallback();
+  });
+  return { arrive };
+}
+
 async function scene(people: People) {
   const seller = await people.addSeller({ displayName: 'Northside Cards', table: '214' });
   const card = await people.addItem(seller);
@@ -129,6 +139,26 @@ test('a hold runs out on both phones', async ({ people, world }) => {
   await expect(button(shop, 'Sold for $380')).toBeHidden();
   await expect(button(page, 'Let it go')).toBeHidden();
   await expect(page.getByRole('link', { name: 'Look at the card' })).toBeVisible();
+});
+
+test('a hold ends while the seller types what the buyer pays', async ({ people, world }) => {
+  const { seller, card, buyer } = await scene(people);
+  const { id } = await makeOffer(buyer, card, 380);
+  await accept(seller, id);
+  const shop = await seller.open(`/deals/offers/${id}`);
+  await button(shop, 'Sold for $380').click();
+  await shop.getByLabel('Sold for').fill('370');
+  await world.query(
+    `update app.reservations set expires_at = now() + interval '1 second' where offer_id = $1`,
+    [id],
+  );
+  await expect(shop.getByText('Jordan Lee did not come in time.')).toBeVisible(SOON);
+  // The buyer is at the table, and the money is on it.
+  await expect(shop.getByLabel('Sold for')).toHaveValue('370');
+  await button(shop, 'Yes, sold for $370').click();
+  await expect(shop.getByText('Sold to Jordan Lee for $370.')).toBeVisible(SOON);
+  const { sales } = await buyer.ask('GET /v1/sales', { query: { as: 'buyer' } });
+  expect(sales).toMatchObject([{ priceCents: 37_000 }]);
 });
 
 test('each way to say no, as the other side reads it', async ({ people }) => {
@@ -219,6 +249,25 @@ test('one offer, whatever the Wi-Fi and the finger do', async ({ people }) => {
   expect(new Set(sent.map(({ clientId }) => clientId)).size).toBe(1);
   const { deals } = await seller.ask('GET /v1/deals', { query: { tab: 'pending' } });
   expect(deals).toMatchObject([{ amountCents: 38_000, status: 'open' }]);
+});
+
+test('an answer that comes late does not take anybody away from where they are', async ({
+  people,
+}) => {
+  const { card, buyer } = await scene(people);
+  const page = await buyer.open(`/items/${card.id}`);
+  const { arrive } = await holdBack(page, 'POST', '**/offers');
+  await button(page, 'Make offer').click();
+  await page.getByLabel('Your offer').fill('380');
+  await button(page, 'Send offer: $380').click();
+  await expect(button(page, 'Send offer: $380')).toHaveAttribute('aria-busy', 'true');
+  await button(page, 'Close').click();
+  await button(page, 'Message the seller').click();
+  await page.getByLabel('Your message').fill('I can come at 2');
+  arrive();
+  await expect(page.getByText('Offer sent.')).toBeVisible();
+  await expect(page.getByLabel('Your message')).toHaveValue('I can come at 2');
+  await expect(page).toHaveURL(`/items/${card.id}`);
 });
 
 test('two tabs make one offer, and the second one finds it', async ({ people }) => {
@@ -322,6 +371,57 @@ test('whoever works for two shops sells for the right one', async ({ people, wor
   await expect(shop.getByText('Sold to Jordan Lee for $380.')).toBeVisible(SOON);
   const { sales } = await seller.ask('GET /v1/sales', { query: { as: 'seller' } });
   expect(sales).toMatchObject([{ priceCents: 38_000, soldBy: { displayName: 'Sam Field' } }]);
+});
+
+test('why an answer did not work stands next to its button', async ({ people }) => {
+  const { seller, card, buyer } = await scene(people);
+  let { id } = await makeOffer(buyer, card, 300);
+  // They have bargained for a while, so the page is long.
+  for (const [person, dollars] of [
+    [seller, 410],
+    [buyer, 350],
+    [seller, 400],
+    [buyer, 380],
+  ] as const) {
+    ({ id } = await person.ask('POST /v1/offers/{offerId}/counter', {
+      path: { offerId: id },
+      body: { amountCents: dollars * 100 },
+    }));
+  }
+  const shop = await seller.open(`/deals/offers/${id}`);
+  await shop.setViewportSize({ width: 390, height: 600 });
+  await refuse(shop, 'POST /v1/offers/{offerId}/accept', { status: 409, code: 'buyer_not_ready' });
+  await button(shop, 'Accept $380').click();
+  const refusal = shop.getByText(/^The buyer cannot take it online at the moment\./);
+  await expect(refusal).toBeInViewport({ ratio: 1 });
+  await shop.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await expect(refusal).toBeInViewport({ ratio: 1 });
+  await shop.evaluate(() => scrollTo(0, 0));
+  await expect(refusal).toBeInViewport({ ratio: 1 });
+});
+
+test('only the owner of a shop is asked what a card has cost', async ({ people, world }) => {
+  const boss = await people.addSeller();
+  const { seller, card } = await scene(people);
+  // Somebody with a shop of their own who also works for another one.
+  await world.query(
+    `insert into app.seller_members (id, seller_id, user_id, role)
+       values (gen_random_uuid(), $1, $2, 'staff')`,
+    [seller.sellerId, boss.id],
+  );
+  const sell = async (person: Person, { id: itemId }: Item) => {
+    const { id } = await person.ask('POST /v1/items/{itemId}/mark-sold', {
+      path: { itemId },
+      body: { clientId: randomUUID(), priceCents: 40_000, showId: null },
+    });
+    return id;
+  };
+  const [own, theirs] = [await sell(boss, await people.addItem(boss)), await sell(seller, card)];
+  const page = await boss.open(`/deals/sales/${own}`);
+  await expect(page.getByRole('link', { name: 'Add what it cost' })).toBeVisible();
+  await page.goto(`/deals/sales/${theirs}`);
+  await expect(page.getByText('Sold for $400.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Add what it cost' })).toBeHidden();
 });
 
 test('a button is only there when the API says so', async ({ people }) => {
@@ -466,20 +566,53 @@ test('a message to a seller, and the answer while the next one is being typed', 
   await expect(shop.locator('.words')).toHaveCount(3);
 });
 
+test('a message about a card that is sold by now', async ({ people }) => {
+  const { seller, card, buyer } = await scene(people);
+  const sell = (itemId: string) =>
+    seller.ask('POST /v1/items/{itemId}/mark-sold', {
+      path: { itemId },
+      body: { clientId: randomUUID(), priceCents: 40_000, showId: null },
+    });
+  // They ask several sellers the same.
+  const text = 'Is this still for sale?';
+  const other = await people.addSeller({ displayName: 'Alpha Cards' });
+  const { id: itemId } = await people.addItem(other);
+  await buyer.ask('POST /v1/threads', { body: { itemId, body: text } });
+  const page = await buyer.open(`/items/${card.id}`);
+  await button(page, 'Message the seller').click();
+  await page.getByLabel('Your message').fill(text);
+  await sell(card.id);
+  await button(page, 'Send').click();
+  await expect(sheet(page).getByRole('alert')).toHaveText(/^This is not here any more\./);
+  await expect(page).toHaveURL(`/items/${card.id}`);
+
+  // This one arrives, its answer gets lost, and the card is sold before the phone asks again.
+  const next = await people.addItem(seller);
+  await page.goto(`/items/${next.id}`);
+  await page.route(
+    '**/v1/threads',
+    async (route) => {
+      await route.fetch();
+      await sell(next.id);
+      await route.abort('connectionreset');
+    },
+    { times: 1 },
+  );
+  await button(page, 'Message the seller').click();
+  await page.getByLabel('Your message').fill(text);
+  await button(page, 'Send').click();
+  await expect(page).toHaveURL(/\/deals\/messages\//, SOON);
+  await expect(page.getByRole('heading', { level: 1, name: 'Northside Cards' })).toBeVisible();
+  await expect(page.getByText(next.player)).toBeVisible();
+});
+
 test('what somebody goes on typing while a message is on its way is not lost', async ({
   people,
 }) => {
   const { seller, card, buyer } = await scene(people);
   const { thread } = await buyer.ask('POST /v1/threads', { body: { itemId: card.id, body: 'Hi' } });
   const page = await seller.open(`/deals/messages/${thread.id}`);
-  let arrive = () => {};
-  const onItsWay = new Promise<void>((resolve) => {
-    arrive = resolve;
-  });
-  await page.route('**/messages', async (route) => {
-    if (route.request().method() === 'POST') await onItsWay;
-    await route.continue();
-  });
+  const { arrive } = await holdBack(page, 'POST', '**/messages');
   const field = page.getByLabel('Message to Jordan Lee');
   await field.fill('Yes.');
   await button(page, 'Send').click();
@@ -489,6 +622,19 @@ test('what somebody goes on typing while a message is on its way is not lost', a
   arrive();
   await expect(page.locator('.words')).toHaveText(['Hi', 'Yes.']);
   await expect(field).toHaveValue('Come by');
+
+  // The same for somebody who has gone back to the list, and comes again to write something else.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const later = await holdBack(page, 'POST', '**/messages');
+  await field.fill('At 2.');
+  await button(page, 'Send').click();
+  await expect(button(page, 'Send')).toHaveAttribute('aria-busy', 'true');
+  await button(page, 'Back').click();
+  await page.getByRole('link', { name: /Jordan Lee/ }).click();
+  await field.fill('At table 214');
+  later.arrive();
+  await expect(page.locator('.words')).toHaveText(['Hi', 'Yes.', 'At 2.']);
+  await expect(field).toHaveValue('At table 214');
 });
 
 test('a long conversation loads what is older without a jump', async ({ people, world }) => {
@@ -497,14 +643,7 @@ test('a long conversation loads what is older without a jump', async ({ people, 
   await world.query('delete from app.messages where thread_id = $1', [thread.id]);
   await addMessages(world, thread.id, 100);
   const page = await buyer.open('/deals?tab=messages');
-  let arrive = () => {};
-  const isTime = new Promise<void>((resolve) => {
-    arrive = resolve;
-  });
-  await page.route(/before=\d/, async (route) => {
-    await isTime;
-    await route.continue();
-  });
+  const { arrive } = await holdBack(page, 'GET', '**/messages?*before=*');
   await page.getByRole('link', { name: /Northside Cards/ }).click();
   const all = page.locator('.message');
   await expect(all).toHaveCount(30);
@@ -520,7 +659,6 @@ test('a long conversation loads what is older without a jump', async ({ people, 
   expect(Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
 
   // Something new does not pull them down. It says so, and a tap leads there.
-  await page.unroute(/before=\d/);
   await write(seller, thread.id, 'One more');
   await expect(button(page, 'New message')).toBeVisible(SOON);
   await check(page);
@@ -605,6 +743,11 @@ test('blocks somebody, and nobody is told why', async ({ people }) => {
   await button(question, 'Block').click();
   await expect(shop.getByText('You have blocked Jordan Lee.')).toBeVisible();
   await expect(shop.getByLabel('Message to Jordan Lee')).toBeHidden();
+  // Nobody can answer there any more, so nothing waits.
+  await shop.goto('/deals?tab=messages');
+  await expect(shop.getByRole('link', { name: /Jordan Lee/ })).toBeVisible();
+  await expect(shop.getByText('Not answered')).toHaveCount(0);
+  await expect(shop.getByRole('link', { name: /^Messages/ })).toHaveText('Messages');
   const { deals } = await buyer.ask('GET /v1/deals', { query: { tab: 'pending' } });
   expect(deals).toEqual([]);
 

@@ -14,8 +14,9 @@ import { toast } from '../../parts/toast.tsx';
 import { useSettings } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { spanText } from '../../text/states.ts';
+import { useIsHere } from './here.ts';
 import { payCardText, Paying, usePaying } from './paying.tsx';
-import { readTerms, ShippingTerms, termsOf } from './Terms.tsx';
+import { chargeOf, readTerms, ShippingTerms, termsOf } from './Terms.tsx';
 
 interface CounterSheetProps {
   /** The one that is answered, as it is now. */
@@ -57,6 +58,7 @@ function CounterForm({
   const problems = problemsOf(counter.error);
   const isOver = offer.id !== answered.id || !offer.isYourTurn;
   const read = readTerms(terms);
+  const isHere = useIsHere();
 
   async function send() {
     if (typeof cents !== 'number' || read === undefined || isOver) return;
@@ -71,11 +73,11 @@ function CounterForm({
     });
     if (answer === undefined) return;
     toast('Your answer is sent.');
-    onDone();
+    if (isHere.current) onDone();
   }
 
   const minutes = isOnline ? times?.onlineOfferMinutes : times?.boothOfferMinutes;
-  const total = (cents ?? 0) + (read?.shippingPaidBy === 'buyer' ? read.shippingCents : 0);
+  const total = chargeOf(cents, read);
   return (
     <div className="stack">
       <Form id={FORM} onSend={send} error={counter.error}>
@@ -106,7 +108,7 @@ function CounterForm({
         {isBuyer ? 'The seller' : answered.other.displayName} then has {spanText(minutes)} to
         answer.
       </p>
-      {isBuyer && paying.card && typeof cents === 'number' && (
+      {isBuyer && paying.card && total !== undefined && (
         <p>
           When the seller says yes, your {payCardText(paying.card)} is charged <b>{money(total)}</b>{' '}
           at once.

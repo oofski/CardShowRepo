@@ -21,8 +21,9 @@ import { go } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
 import { money, priceText } from '../../text/money.ts';
 import { spanText } from '../../text/states.ts';
+import { useIsHere } from './here.ts';
 import { payCardText, Paying, usePaying } from './paying.tsx';
-import { readTerms, SELLER_SHIPS, ShippingTerms } from './Terms.tsx';
+import { chargeOf, readTerms, SELLER_SHIPS, ShippingTerms } from './Terms.tsx';
 import { WATCH_MS } from './watched.ts';
 
 type Listing = Answer<'GET /v1/listings/{itemId}'>;
@@ -83,6 +84,7 @@ function OfferForm({
   const problems = problemsOf(offer.error);
   const [isLooking, setLooking] = useState(false);
   const [gone, setGone] = useState<ApiError>();
+  const isHere = useIsHere();
 
   /** False when it is not what the person sees. Then the page says so, and they tap once more. */
   async function isStillSo(): Promise<boolean> {
@@ -102,7 +104,7 @@ function OfferForm({
 
   const read = readTerms(terms);
   async function send() {
-    if (typeof cents !== 'number' || read === undefined) return;
+    if (typeof cents !== 'number' || (isOnline && read === undefined)) return;
     if (who.state === 'nobody' || who.state === 'no_account') {
       const here = location.pathname + location.search;
       go(signInFirst(here, { what: 'offer', itemId: listing.id, amountCents: cents }));
@@ -110,7 +112,7 @@ function OfferForm({
     }
     setLooking(true);
     const isSame = await isStillSo().finally(() => setLooking(false));
-    if (!isSame) return;
+    if (!isSame || !isHere.current) return;
     const online = { ...read, ...(paying.card && { paymentMethodId: paying.card.id }) };
     const { answer } = await offer.send({
       path: { itemId: listing.id },
@@ -118,12 +120,12 @@ function OfferForm({
     });
     if (answer === undefined) return;
     toast('Offer sent.');
-    go(`/deals/offers/${answer.id}`);
+    if (isHere.current) go(`/deals/offers/${answer.id}`);
   }
 
   const isTooHigh = typeof cents === 'number' && priceCents !== null && cents > priceCents;
   const { card } = paying;
-  const total = (cents ?? 0) + (read?.shippingPaidBy === 'buyer' ? read.shippingCents : 0);
+  const total = chargeOf(cents, read);
   return (
     <div className="stack">
       <Form id={FORM} onSend={send} error={offer.error}>
@@ -172,7 +174,7 @@ function OfferForm({
           ? `Nothing is charged until the seller says yes. They have ${spanText(times?.onlineOfferMinutes)}.`
           : `You pay the seller at the table. Nothing is held until they say yes. They have ${spanText(times?.boothOfferMinutes)}.`}
       </p>
-      {isOnline && card && typeof cents === 'number' && (
+      {isOnline && card && total !== undefined && (
         <p>
           When the seller says yes, your {payCardText(card)} is charged <b>{money(total)}</b> at
           once.

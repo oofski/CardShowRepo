@@ -1,20 +1,26 @@
 'use client';
 import './deals.css';
 
+import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
+import type { Answer, ApiError } from '../../api/call.ts';
+import { callFor } from '../../api/needs.ts';
 import { useAnswer, useList } from '../../api/use-answer.ts';
 import { usePush } from '../../offline/push.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Chips } from '../../parts/Chips.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
-import { Loaded } from '../../parts/Loaded.tsx';
+import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
 import { Note } from '../../parts/Note.tsx';
+import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
-import { useSettings, useShop } from '../../person.tsx';
+import { useMe, useSettings, useShop } from '../../person.tsx';
 import { useAddress } from '../../router.tsx';
+import { run } from '../../run.ts';
+import { useServices } from '../../services.tsx';
 import { spanText } from '../../text/states.ts';
 import { MyBids } from './MyBids.tsx';
 import { DealRows, isUnanswered, OfferRow, SaleRow, ThreadRow } from './rows.tsx';
@@ -78,15 +84,27 @@ export default function Deals() {
 /** As many as one request brings. */
 const limit = 100;
 
+const SALES = 'GET /v1/sales';
+/** What is not over: first what this person has bought, and then what each of their shops has sold. */
 function useOpenSales() {
-  const sellerId = useShop()?.sellerId;
-  return {
-    bought: useAnswer('GET /v1/sales', { query: { as: 'buyer', open: 'true', limit } }),
-    sold: useAnswer(
-      'GET /v1/sales',
-      sellerId === undefined ? 'skip' : { query: { as: 'seller', sellerId, open: 'true', limit } },
-    ),
-  };
+  const { call } = useServices();
+  const shops = useMe()?.sellers ?? [];
+  const chosen = useShop()?.sellerId;
+  const sides = [
+    { as: 'buyer' } as const,
+    ...shops.map(({ sellerId }) => ({ as: 'seller', sellerId }) as const),
+  ];
+  const all = useQueries({
+    queries: sides.map((side): UseQueryOptions<Answer<typeof SALES>, ApiError> => {
+      const input = { query: { ...side, open: 'true', limit } } as const;
+      return {
+        queryKey: [SALES, input],
+        queryFn: ({ signal }) => callFor(call, SALES, input, { signal }),
+      };
+    }),
+  });
+  const [bought, ...sold] = all;
+  return { all, bought, sold: sold[shops.findIndex(({ sellerId }) => sellerId === chosen)] };
 }
 
 function useThreads() {
@@ -107,8 +125,8 @@ function useWaitingNow(): Record<(typeof LABELS)[number][0], number> {
   const { data } = useAnswer('GET /v1/deals', { query: { tab: 'pending', limit: 1 } }); // as for the tab below
   const { bought, sold } = useOpenSales();
   const { buying, selling } = useThreads();
-  const turns = ({ data: sales }: typeof bought) =>
-    sales?.sales.filter(({ isYourTurn }) => isYourTurn).length ?? 0;
+  const turns = (of: typeof bought) =>
+    of?.data?.sales.filter(({ isYourTurn }) => isYourTurn).length ?? 0;
   return {
     pending: data === undefined ? 0 : data.waiting + data.waitingSales + data.paymentProblems,
     purchases: turns(bought),
@@ -142,18 +160,18 @@ function Silent() {
 
 function Pending() {
   const deals = useList('GET /v1/deals', { query: { tab: 'pending', limit } });
-  const { bought, sold } = useOpenSales();
+  // Of all shops, like the offers and the number on the tab: whoever waits in one of them must not be forgotten.
+  const { all } = useOpenSales();
+  const missing = all.find(({ data }) => data === undefined);
   useReload(deals.reload);
   return (
     <>
       <Silent />
-      <WorkingFor />
       <Loaded by={deals}>
         {(pages) => {
-          const sales = [...(bought.data?.sales ?? []), ...(sold.data?.sales ?? [])];
           const { yours, theirs } = sortDeals(
             pages.flatMap((page) => page.deals),
-            sales,
+            all.flatMap(({ data }) => data?.sales ?? []),
           );
           return (
             <>
@@ -169,7 +187,17 @@ function Pending() {
                   <DealRows deals={theirs} onEnd={deals.reload} />
                 </section>
               )}
-              {yours.length + theirs.length === 0 && (
+              {missing?.error === null && <Loading />}
+              {missing?.error && (
+                <Refused
+                  by={{
+                    route: SALES,
+                    error: missing.error,
+                    reload: () => run(missing.refetch),
+                  }}
+                />
+              )}
+              {missing === undefined && yours.length + theirs.length === 0 && (
                 <Empty text="Nothing waits. Open a card and make an offer.">
                   <Button href="/cards">All cards</Button>
                 </Empty>

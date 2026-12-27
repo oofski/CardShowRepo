@@ -12,7 +12,6 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
-import { Refused } from '../../parts/Refused.tsx';
 import { Steps } from '../../parts/Steps.tsx';
 import { useMe, usePayments, useShop } from '../../person.tsx';
 import { money } from '../../text/money.ts';
@@ -59,9 +58,6 @@ interface NegotiationProps {
   turns: readonly Offer[];
 }
 
-/** After these the page shows how the offer ended, and nothing has to be said on top of that. */
-const JUST_OVER = new Set(['offer_closed', 'not_your_turn', 'hold_over']);
-
 function Negotiation({ offer, asked, turns }: NegotiationProps) {
   const { you, other, itemId, status, channel, hold, sale } = offer;
   const isBuyer = you === 'buyer';
@@ -93,12 +89,17 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
   const steps = isOnline
     ? ['Sent', 'Accepted', 'Paid', 'Shipped', 'Complete']
     : ['Sent', 'Accepted', 'Sold at the table'];
+  const done = doneOf(offer);
   const { handledBy } = offer;
   return (
     <Frame
       title="Offer"
       back="/deals"
-      bar={hasAnswers(offer) && <OfferBar offer={offer} by={answers} onOpen={setSheet} />}
+      bar={
+        hasAnswers(offer) && (
+          <OfferBar offer={offer} by={answers} priceCents={priceCents} onOpen={setSheet} />
+        )
+      }
       icons={
         offer.threadId !== null && (
           <IconButton
@@ -112,7 +113,7 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
       <Loaded by={asked}>
         {() => (
           <div className="stack narrow">
-            <Steps steps={steps} done={Math.min(doneOf(offer), steps.length)} />
+            {done > 0 && <Steps steps={steps} done={Math.min(done, steps.length)} />}
             <Said
               state={state}
               until={isAlive(offer) ? endOf({ offer }) : null}
@@ -124,19 +125,11 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
                 text="Nobody can pay online at the moment, so this offer can only end."
               />
             )}
-            {Object.values(answers).map(
-              (one) =>
-                !JUST_OVER.has(one.error?.code ?? '') && (
-                  <Refused
-                    key={one.route}
-                    by={one}
-                    values={{ price: priceCents === null ? undefined : money(priceCents) }}
-                  />
-                ),
-            )}
             {isOnline && !isBuyer && isOpen && !isStuck && (
               <p className="muted">
-                When you agree, the buyer pays at once, and you send the card.
+                {offer.isYourTurn
+                  ? 'When you agree, the buyer pays at once, and you send the card.'
+                  : 'When the buyer says yes, they pay at once, and you send the card.'}
                 {offer.youGetCents !== null && ` You get ${money(offer.youGetCents)} after fees.`}
               </p>
             )}
@@ -166,7 +159,8 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
         onClose={() => setSheet(undefined)}
       />
       <AcceptSheet offer={offer} isOpen={sheet === 'buy'} onClose={() => setSheet(undefined)} />
-      {!isBuyer && itemId !== null && hold?.isActive && !isOnline && (
+      {/* It stays when the hold ends: the buyer can be at the table, with the money in their hand. */}
+      {!isBuyer && itemId !== null && !isOnline && (hold?.isActive || sheet === 'sold') && (
         <Sold
           offer={offer}
           itemId={itemId}
@@ -188,25 +182,20 @@ function tableOf(listing: ListingPage | undefined): string | undefined {
   return number ? tableText(number) : undefined;
 }
 
-/** How many of the steps are done. */
-function doneOf({ status, sale }: Offer): number {
-  if (status !== 'accepted') return 1;
-  switch (sale?.state) {
-    case 'sold':
-      return 3;
-    case 'shipped':
-    case 'delivered':
-    case 'disputed':
-      return 4;
-    case 'completed':
-      return 5;
-    case 'reserved':
-    case 'refunded':
-    case 'cancelled':
-    case undefined:
-      return 2;
-  }
+/** How many of the steps are done. 0 = it came to nothing, and there is no next one. */
+function doneOf({ status, hold, sale }: Offer): number {
+  if (sale !== null) return SALE_DONE[sale.state] ?? 0;
+  if (status === 'open') return 1;
+  return hold?.isActive ? 2 : 0;
 }
+const SALE_DONE: Partial<Record<NonNullable<Offer['sale']>['state'], number>> = {
+  reserved: 2,
+  sold: 3,
+  shipped: 4,
+  delivered: 4,
+  disputed: 4,
+  completed: 5,
+};
 
 interface SoldProps {
   offer: Offer;

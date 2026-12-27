@@ -72,9 +72,9 @@ export function DealRows({ deals, onEnd }: { deals: readonly Deal[]; onEnd: () =
   );
 }
 
-/** The API says it like that: a conversation waits for whoever has not written the last message. */
-export const isUnanswered = ({ lastMessage, you }: Thread): boolean =>
-  lastMessage !== null && lastMessage.from !== you;
+/** The API says it like that: a conversation waits for whoever has not written the last message, if they can. */
+export const isUnanswered = ({ lastMessage, you, canWrite }: Thread): boolean =>
+  canWrite && lastMessage !== null && lastMessage.from !== you;
 
 export function ThreadRow({ thread }: { thread: Thread }) {
   const { id, about, other, lastMessage } = thread;

@@ -19,6 +19,15 @@ export function readTerms({ shippingPaidBy, shippingCents }: Terms) {
   return typeof shippingCents === 'number' ? { shippingPaidBy, shippingCents } : undefined;
 }
 
+/** What the buyer pays in all. Undefined as long as an amount is missing, so that nobody reads less than they pay. */
+export function chargeOf(
+  cents: number | null | undefined,
+  terms: ReturnType<typeof readTerms>,
+): number | undefined {
+  if (typeof cents !== 'number' || terms === undefined) return undefined;
+  return cents + (terms.shippingPaidBy === 'buyer' ? terms.shippingCents : 0);
+}
+
 interface ShippingTermsProps {
   you: Offer['you'];
   terms: Terms;

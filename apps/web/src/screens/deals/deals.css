@@ -1,4 +1,4 @@
-/* The answers in the bar of a page: the main one over the whole width, and the others below it. */
+/* The answers in the bar of a page: why one did not work, the main one over the whole width, and the others below it. */
 .answers {
   display: flex;
   flex-wrap: wrap;
@@ -8,7 +8,8 @@
 .answers > * {
   flex: 1 1 8.5rem;
 }
-.answers .main {
+.answers > .main,
+.answers > .note {
   flex-basis: 100%;
 }
 

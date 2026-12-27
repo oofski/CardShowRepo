@@ -24,8 +24,8 @@ export default function AddressPage() {
         }}
       />
       <p className="muted">
-        Only a seller reads it, once you have paid them. What you have bought already goes to the
-        address that you had then.
+        Only the other side of a sale reads it: a seller once you have paid, and a buyer who sends a
+        card back. What you have bought already goes to the address that you had then.
       </p>
     </div>
   );

@@ -17,18 +17,19 @@ type Line = [name: string, value: string];
 
 /** What was paid, and by whom. Every amount is one of the API. */
 export function SaleFacts({ sale }: { sale: SaleDetail }) {
-  const { you, channel, priceCents, shippingCents, chargedCents, fees, soldAt, show, soldBy } =
-    sale;
+  const { you, channel, state, fees, soldAt, show, soldBy } = sale;
+  const { priceCents, shippingCents, chargedCents } = sale;
   const me = useMe();
   const isBuyer = you === 'buyer';
   const isOnline = channel === 'online';
-  const isOwner = me?.sellers.some(({ role }) => role === 'owner');
+  /** Then nobody gets anything, and nobody reads who has bought it. */
+  const isOver = state === 'cancelled' || state === 'refunded';
   const lines: Line[] = [['Price', money(priceCents)]];
   if (isOnline && shippingCents > 0) {
     lines.push(['Shipping', money(shippingCents)]);
     lines.push(['In all', money(chargedCents)]);
   }
-  if (isOnline && fees !== null) {
+  if (isOnline && fees !== null && !isOver) {
     lines.push(['Card payment', money(-fees.processingCents)]);
     if (fees.appFeeCents > 0) lines.push(['Our fee', money(-fees.appFeeCents)]);
     lines.push(['You get', money(fees.sellerCents)]);
@@ -47,8 +48,9 @@ export function SaleFacts({ sale }: { sale: SaleDetail }) {
         ))}
       </dl>
       <p className="muted">{moneyText(sale)}</p>
-      {isBuyer && isOnline && <ShowName sale={sale} />}
-      {!isBuyer && !isOnline && isOwner && (
+      {isBuyer && isOnline && !isOver && <ShowName sale={sale} />}
+      {/* The fees are only for the owner of this shop, and so is what a card has cost. */}
+      {!isOnline && fees !== null && (
         <Button href={`/inventory/${sale.item.id}`}>Add what it cost</Button>
       )}
     </section>

@@ -20,6 +20,7 @@ import { go } from '../../router.tsx';
 import { gradeText } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { spanText } from '../../text/states.ts';
+import { useIsHere } from './here.ts';
 import { payCardText, Paying, usePaying } from './paying.tsx';
 
 type About =
@@ -78,7 +79,9 @@ function BidForm({
   const place = useSend('POST /v1/bids', {
     refresh: ['GET /v1/bids', 'GET /v1/cards/{cardId}/market', 'GET /v1/boxes/{boxId}/market'],
   });
-  const forLess = place.error?.code === 'listed_for_less' && place.error.details?.[0]?.known;
+  // The copy that costs less.
+  const forLess = place.error?.code === 'listed_for_less' && place.error.details?.[0]?.issue;
+  const isHere = useIsHere();
 
   async function send() {
     if (typeof cents !== 'number') return;
@@ -100,7 +103,7 @@ function BidForm({
     });
     if (answer === undefined) return;
     toast(`Your bid is there: ${money(answer.amountCents)}`);
-    onDone();
+    if (isHere.current) onDone();
   }
 
   const what = 'cardId' in about ? `one copy in ${gradeText(about.slab)}` : 'one sealed box';

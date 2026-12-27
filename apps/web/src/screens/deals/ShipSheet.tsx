@@ -12,6 +12,7 @@ import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { carrierName, CARRIERS } from '../../text/states.ts';
+import { useIsHere } from './here.ts';
 
 type Parcel = NonNullable<SaleDetail['shipment']>;
 
@@ -46,6 +47,7 @@ function ShipForm({
     refresh: ['GET /v1/sales/{saleId}', 'GET /v1/sales', 'GET /v1/deals'],
   });
   const problems = problemsOf(ship.error, { carrier: carrier && carrierName(carrier) });
+  const isHere = useIsHere();
   // Only the API knows which cards need one.
   const needsSignature = ship.error?.code === 'signature_required' || isSigned;
 
@@ -58,7 +60,7 @@ function ShipForm({
     });
     if (answer === undefined) return;
     toast('The number is saved.');
-    onDone();
+    if (isHere.current) onDone();
   }
   return (
     <Form onSend={send} error={ship.error}>

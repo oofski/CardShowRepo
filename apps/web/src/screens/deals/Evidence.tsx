@@ -1,11 +1,11 @@
 'use client';
+import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
 import { ApiError } from '../../api/call.ts';
 import type { SaleDetail } from '../../api/schema.ts';
-import { useQueryClient } from '@tanstack/react-query';
-import { Note } from '../../parts/Note.tsx';
 import { Icon } from '../../parts/icons.tsx';
+import { Note } from '../../parts/Note.tsx';
 import { Photos } from '../../parts/Photos.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { run } from '../../run.ts';
@@ -13,41 +13,23 @@ import { useServices } from '../../services.tsx';
 import { evidenceText } from '../../text/states.ts';
 import { sendEvidence } from './send-evidence.ts';
 
-const SALE = 'GET /v1/sales/{saleId}';
-
-/** The photos of a problem, of both sides. */
-export function EvidencePhotos({
-  photos,
-  onBroken,
-}: {
+interface EvidenceProps {
+  saleId: string;
   photos: SaleDetail['photos'];
-  onBroken: () => void;
-}) {
-  const shown = photos.flatMap(({ links }) =>
-    links === null ? [] : [{ kind: 'other' as const, large: links.large }],
-  );
-  const others = photos.filter(({ links }) => links === null);
-  return (
-    <div className="evidence stack tight">
-      {shown.length > 0 && <Photos photos={shown} name="the problem" onBroken={onBroken} />}
-      {others.map((photo) => (
-        <Note
-          key={photo.id}
-          kind={photo.status === 'rejected' ? 'bad' : 'info'}
-          text={evidenceText(photo)}
-        />
-      ))}
-    </div>
-  );
+  canAdd: boolean;
 }
 
-/** Takes a photo or one from the phone, and sends it at once. It stays with the sale, also when somebody stops here. */
-export function AddEvidence({ saleId }: { saleId: string }) {
+/**
+ * The photos of a problem. A new one is taken now or comes from the phone, and goes out at once. It stays with the sale,
+ * also when somebody stops here.
+ */
+export function Evidence({ saleId, photos, canAdd }: EvidenceProps) {
   const id = useId();
   const { call } = useServices();
   const queries = useQueryClient();
   const [isSending, setSending] = useState(false);
   const [error, setError] = useState<ApiError>();
+  const reload = () => queries.invalidateQueries({ queryKey: ['GET /v1/sales/{saleId}'] });
 
   async function add(file: File) {
     setSending(true);
@@ -58,29 +40,48 @@ export function AddEvidence({ saleId }: { saleId: string }) {
       if (!(reason instanceof ApiError)) throw reason;
       setError(reason);
     } finally {
+      await reload();
       setSending(false);
-      await queries.invalidateQueries({ queryKey: [SALE] });
     }
   }
+  const shown = photos.flatMap(({ links }) =>
+    links === null ? [] : [{ kind: 'other' as const, large: links.large }],
+  );
+  // The button says that one is on its way from here.
+  const others = photos.filter(
+    ({ links, status }) => links === null && !(isSending && status === 'waiting'),
+  );
   return (
-    <div className="stack tight">
-      <div className="pick" aria-busy={isSending}>
-        <input
-          id={id}
-          type="file"
-          accept="image/*"
-          disabled={isSending}
-          onChange={({ target }) => {
-            const [file] = target.files ?? [];
-            target.value = ''; // so that the same photo can be chosen once more
-            if (file !== undefined) run(() => add(file));
-          }}
+    <div className="evidence stack tight">
+      {shown.length > 0 && (
+        <Photos photos={shown} name="the problem" onBroken={() => run(reload)} />
+      )}
+      {others.map((photo) => (
+        <Note
+          key={photo.id}
+          kind={photo.status === 'rejected' ? 'bad' : 'info'}
+          text={evidenceText(photo)}
         />
-        <label className="button second" htmlFor={id}>
-          <Icon name="camera" />
-          {isSending ? 'Sending the photo' : 'Add a photo'}
-        </label>
-      </div>
+      ))}
+      {canAdd && (
+        <div className="pick" aria-busy={isSending}>
+          <input
+            id={id}
+            type="file"
+            accept="image/*"
+            disabled={isSending}
+            onChange={({ target }) => {
+              const [file] = target.files ?? [];
+              target.value = ''; // so that the same photo can be chosen once more
+              if (file !== undefined) run(() => add(file));
+            }}
+          />
+          <label className="button second" htmlFor={id}>
+            <Icon name="camera" />
+            {isSending ? 'Sending the photo' : 'Add a photo'}
+          </label>
+        </div>
+      )}
       {error && <Refused by={{ route: error.route, error }} />}
     </div>
   );

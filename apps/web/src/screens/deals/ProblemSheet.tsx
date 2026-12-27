@@ -13,7 +13,8 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { useSettings } from '../../person.tsx';
 import { problemWords, spanText } from '../../text/states.ts';
-import { AddEvidence, EvidencePhotos } from './Evidence.tsx';
+import { Evidence } from './Evidence.tsx';
+import { useIsHere } from './here.ts';
 
 type Reason = 'damaged' | 'fake' | 'wrong_item' | 'not_received';
 
@@ -48,13 +49,15 @@ function ProblemForm({ sale, onDone }: { sale: SaleDetail; onDone: () => void })
     refresh: ['GET /v1/sales/{saleId}', 'GET /v1/sales', 'GET /v1/deals'],
   });
 
+  const isHere = useIsHere();
+
   async function send() {
     setAsked(true);
     if (reason === undefined) return;
     const { answer } = await report.send({ path: { saleId: id }, body: { reason, note } });
     if (answer === undefined) return;
     toast('The seller knows about it now.');
-    onDone();
+    if (isHere.current) onDone();
   }
   return (
     <div className="stack">
@@ -79,11 +82,7 @@ function ProblemForm({ sale, onDone }: { sale: SaleDetail; onDone: () => void })
       {reason !== undefined && reason !== 'not_received' && (
         <section className="stack tight">
           <p className="legend">Photos that show it</p>
-          <EvidencePhotos
-            photos={photos.filter(({ from }) => from === 'buyer')}
-            onBroken={() => {}}
-          />
-          <AddEvidence saleId={id} />
+          <Evidence saleId={id} photos={photos.filter(({ from }) => from === 'buyer')} canAdd />
         </section>
       )}
       <p className="muted">

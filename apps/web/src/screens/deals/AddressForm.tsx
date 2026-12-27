@@ -12,6 +12,7 @@ import { Button } from '../../parts/Button.tsx';
 import { Field, Select } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Refused } from '../../parts/Refused.tsx';
+import { useIsHere } from './here.ts';
 
 const STATES =
   `AL Alabama, AK Alaska, AZ Arizona, AR Arkansas, CA California, CO Colorado, CT Connecticut, DE Delaware,
@@ -40,7 +41,7 @@ export function useAddressOf(when: 'now' | 'skip') {
 interface AddressFormProps {
   /** What is saved now. */
   address: Address | undefined;
-  onSaved: () => void;
+  onSaved: () => unknown;
 }
 
 export function AddressForm({ address, onSaved }: AddressFormProps) {
@@ -55,6 +56,7 @@ export function AddressForm({ address, onSaved }: AddressFormProps) {
   const queries = useQueryClient();
   const save = useSend('PUT /v1/me/address');
   const problems = problemsOf(save.error);
+  const isHere = useIsHere();
   /** The phone knows most of it, and fills it in. */
   const field = (name: keyof typeof typed, autoComplete: string) => ({
     value: typed[name],
@@ -67,7 +69,7 @@ export function AddressForm({ address, onSaved }: AddressFormProps) {
     const { answer } = await save.send({ body: typed });
     if (answer === undefined) return;
     queries.setQueryData([ADDRESS, {}], answer);
-    onSaved();
+    if (isHere.current) onSaved();
   }
   return (
     <Form onSend={send} error={save.error}>

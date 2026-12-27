@@ -13,6 +13,7 @@ import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { dayText } from '../../text/times.ts';
+import { useIsHere } from './here.ts';
 
 interface RatingSheetProps {
   sale: SaleDetail;
@@ -42,6 +43,8 @@ function RatingForm({ sale, onDone }: { sale: SaleDetail; onDone: () => void }) 
   const [isAsked, setAsked] = useState(false);
   const rate = useSend('POST /v1/sales/{saleId}/rating', { refresh: ['GET /v1/sales/{saleId}'] });
 
+  const isHere = useIsHere();
+
   async function send() {
     setAsked(true);
     if (stars === undefined) return;
@@ -52,7 +55,7 @@ function RatingForm({ sale, onDone }: { sale: SaleDetail; onDone: () => void }) 
     });
     if (answer === undefined) return;
     toast('Thank you.');
-    onDone();
+    if (isHere.current) onDone();
   }
   const until = ratings.until === null ? '' : `, or on ${dayText(ratings.until, now())}`;
   return (

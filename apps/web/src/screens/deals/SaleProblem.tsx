@@ -1,19 +1,10 @@
-import type { ReactNode } from 'react';
-
 import type { SaleDetail } from '../../api/schema.ts';
 import { answerText, decisionText, problemWords } from '../../text/states.ts';
-import { EvidencePhotos } from './Evidence.tsx';
-
-interface SaleProblemProps {
-  sale: SaleDetail;
-  onBroken: () => void;
-  /** To add a photo. */
-  children?: ReactNode;
-}
+import { Evidence } from './Evidence.tsx';
 
 /** What both sides have said about a problem, and how it ended. Every note is only ever text. */
-export function SaleProblem({ sale, onBroken, children }: SaleProblemProps) {
-  const { dispute, you, photos } = sale;
+export function SaleProblem({ sale }: { sale: SaleDetail }) {
+  const { id, dispute, you, photos, actions } = sale;
   // About a case of ours nobody reads more than that there is one.
   if (dispute === null || dispute.reason === 'check') return null;
   const { reason, note, answer, answerNote, decision, decisionNote } = dispute;
@@ -35,8 +26,7 @@ export function SaleProblem({ sale, onBroken, children }: SaleProblemProps) {
             </div>
           ),
       )}
-      <EvidencePhotos photos={photos} onBroken={onBroken} />
-      {children}
+      <Evidence saleId={id} photos={photos} canAdd={actions.includes('add_photo')} />
     </section>
   );
 }

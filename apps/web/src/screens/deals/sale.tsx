@@ -21,7 +21,6 @@ import { useSettings } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
 import { actionLabel, saleState, spanText } from '../../text/states.ts';
 import { AnswerSheet, type DisputeAnswer } from './AnswerSheet.tsx';
-import { AddEvidence } from './Evidence.tsx';
 import { PaySheet } from './PaySheet.tsx';
 import { ProblemSheet } from './ProblemSheet.tsx';
 import { RatingSheet } from './RatingSheet.tsx';
@@ -89,13 +88,15 @@ function OneSale({
   const cancel = useSend('POST /v1/sales/{saleId}/cancel', { refresh });
   const receive = useSend('POST /v1/sales/{saleId}/received', { refresh });
   const withdraw = useSend('POST /v1/disputes/{disputeId}/withdraw', { refresh });
-  const sends = [cancel, receive, withdraw];
   const path = { saleId: id };
+  /** Next to the button that it is about. */
+  const refusal = (one: typeof cancel | typeof receive | typeof withdraw) =>
+    !JUST_OVER.has(one.error?.code ?? '') && <Refused by={one} />;
 
   /** Whether a sale came from a bid only stands in its offer. undefined: nobody can say it at the moment. */
   async function isFromBid(): Promise<boolean | undefined> {
     const { offerId } = sale;
-    if (isBuyer || offerId === null) return false;
+    if (offerId === null) return false;
     const input = { path: { offerId } };
     const offer = await queries
       .fetchQuery<Offer>({
@@ -105,10 +106,18 @@ function OneSale({
       .catch(() => undefined);
     return offer && offer.bidId !== null;
   }
-  async function askToCancel() {
-    // One whose payment has failed never counts.
+  /** What has to be known before: for a buyer each one counts, and for a seller one from a bid. */
+  async function whatCounts(): Promise<string> {
+    if (isBuyer) {
+      return ' It counts against you. When that happens too often, you cannot bid for a while.';
+    }
+    // When the payment had failed, the seller did nothing wrong.
     const isBid = sale.paymentState === 'failed' ? false : await isFromBid();
-    const counts = `${isBid === undefined ? 'When it came from a bid, it' : 'It'} counts against you. When that happens too often, you cannot take bids for a while.`;
+    if (isBid === false) return '';
+    return ` ${isBid ? 'It' : 'When it came from a bid, it'} counts against you. When that happens too often, you cannot take bids for a while.`;
+  }
+  async function askToCancel() {
+    const counts = await whatCounts();
     const back = isBuyer
       ? 'Nothing is charged. What was paid already comes back to you.'
       : state === 'sold'
@@ -116,7 +125,7 @@ function OneSale({
         : 'The buyer does not get the card.';
     const isSure = await ask({
       title: isBuyer ? 'Cancel the purchase?' : 'Cancel the sale?',
-      text: isBid === false ? back : `${back} ${counts}`,
+      text: back + counts,
       yes: 'Cancel it',
       no: isBuyer ? 'Keep it' : 'Keep the sale',
       careful: true,
@@ -192,12 +201,24 @@ function OneSale({
     (action) => action !== main && !ELSEWHERE.includes(action) && !isTwice(action),
   );
   const parcel = isBuyer ? sale.returnShipment : sale.shipment;
+  const done = STEPS_DONE[state];
+  /** The card must not go now, so there is no time for it either. */
+  const isStopped = state === 'sold' && sale.isBankDisputeOpen && !actions.includes('ship');
+  // These waits have no end that means something.
+  const isEndless = isStopped || dispute?.status === 'admin' || sale.paymentState === 'processing';
 
   return (
     <Frame
       title={isBuyer ? 'Purchase' : 'Sale'}
       back={isBuyer ? '/deals?tab=purchases' : '/deals?tab=sales'}
-      bar={main && button(main, 'main')}
+      bar={
+        main && (
+          <div className="answers">
+            {refusal(receive)}
+            {button(main, 'main')}
+          </div>
+        )
+      }
       icons={
         threadId !== null &&
         other !== null && (
@@ -212,33 +233,28 @@ function OneSale({
       <Loaded by={asked}>
         {() => (
           <div className="stack narrow">
-            {isOnline && (
-              <Steps
-                steps={['Accepted', 'Paid', 'Shipped', 'Complete']}
-                done={STEPS_DONE[state] ?? 1}
-              />
+            {isOnline && done !== undefined && (
+              <Steps steps={['Accepted', 'Paid', 'Shipped', 'Complete']} done={done} />
             )}
             <Said
               state={saleState(sale, now())}
-              // These waits have no end that means something.
-              until={
-                dispute?.status === 'admin' || sale.paymentState === 'processing' ? null : dueAt
-              }
+              until={isEndless ? null : dueAt}
               onEnd={asked.reload}
             />
-            {sends.map(
-              (one) =>
-                !JUST_OVER.has(one.error?.code ?? '') && <Refused key={one.route} by={one} />,
+            {isBuyer && sale.paymentState === 'failed' && (
+              <p className="muted">
+                A purchase that is not paid counts against you. When that happens too often, you
+                cannot bid for a while.
+              </p>
             )}
-            {!isBuyer && sale.isBankDisputeOpen && (
+            {!isBuyer && sale.isBankDisputeOpen && !isStopped && (
               <Note kind="warn" text="The bank of the buyer is asking for the money back." />
             )}
+            {refusal(withdraw)}
             {rest.length > 0 && (
               <div className="answers">{rest.map((one) => button(one, 'second'))}</div>
             )}
-            <SaleProblem sale={sale} onBroken={asked.reload}>
-              {dispute !== null && actions.includes('add_photo') && <AddEvidence saleId={id} />}
-            </SaleProblem>
+            <SaleProblem sale={sale} />
             <SaleParcels sale={sale}>
               {actions.includes('correct_tracking') && button('correct_tracking', 'second')}
             </SaleParcels>
@@ -256,6 +272,7 @@ function OneSale({
             )}
             <SaleFacts sale={sale} />
             <SaleRatings sale={sale} />
+            {refusal(cancel)}
             {actions.includes('cancel') && button('cancel', 'second')}
           </div>
         )}
@@ -271,12 +288,11 @@ function OneSale({
       <RatingSheet sale={sale} isOpen={sheet === 'rate'} onClose={close} />
       {dispute !== null && (
         <AnswerSheet
-          disputeId={dispute.id}
+          sale={sale}
+          dispute={dispute}
           answer={
             sheet === 'refund' || sheet === 'return' || sheet === 'contest' ? sheet : undefined
           }
-          chargedCents={sale.chargedCents}
-          hasCard={dispute.reason !== 'not_received'}
           onClose={close}
         />
       )}
@@ -284,7 +300,9 @@ function OneSale({
   );
 }
 
+/** None for a sale that came to nothing: it has no next step. */
 const STEPS_DONE: Partial<Record<SaleDetail['state'], number>> = {
+  reserved: 1,
   sold: 2,
   shipped: 3,
   delivered: 3,

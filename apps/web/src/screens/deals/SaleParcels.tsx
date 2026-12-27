@@ -25,7 +25,8 @@ export function SaleParcels({ sale, children }: { sale: SaleDetail; children?: R
         </div>
       )}
       {returnShipment !== null && <OneParcel title="The way back" parcel={returnShipment} />}
-      {shipTo !== null && (
+      {/* Not while it goes back, or the buyer reads two addresses and sends it to themselves. */}
+      {shipTo !== null && returnTo === null && (
         <div>
           <h2>{isBuyer ? 'It goes to' : 'Send it to'}</h2>
           <AddressLines address={shipTo} />

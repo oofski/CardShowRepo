@@ -68,7 +68,11 @@ function Fields({
     setProblem(undefined);
     try {
       const checked = await elements.submit();
-      if (checked.error) return; // it says so in the form
+      if (checked.error) {
+        // What is wrong with a field stands in the form.
+        if (checked.error.type !== 'validation_error') setProblem(wordsOf(checked.error));
+        return;
+      }
       const options = { elements, redirect: 'if_required' } as const;
       const { error } =
         kind === 'save' ? await stripe.confirmSetup(options) : await stripe.confirmPayment(options);

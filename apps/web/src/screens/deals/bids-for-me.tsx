@@ -1,6 +1,8 @@
 'use client';
 import './deals.css';
 
+import { useState } from 'react';
+
 import type { BidForSeller } from '../../api/schema.ts';
 import { useList } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
@@ -10,13 +12,14 @@ import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
+import { askingPrice } from '../../parts/Price.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { usePayments, useShop } from '../../person.tsx';
 import { go, Link } from '../../router.tsx';
 import { money, priceText } from '../../text/money.ts';
 import { copyProblem } from '../../text/states.ts';
-import { askingPrice } from '../../parts/Price.tsx';
+import { useIsHere } from './here.ts';
 import { PaymentsOff } from './PaymentsOff.tsx';
 
 export default function BidsForMe() {
@@ -39,6 +42,9 @@ function Bids({ sellerId }: { sellerId: string }) {
     refresh: ['GET /v1/seller/bids', 'GET /v1/deals'],
   });
 
+  const [tapped, setTapped] = useState<BidForSeller>();
+  const isHere = useIsHere();
+
   async function sell(bid: BidForSeller) {
     const copies = bid.items.filter(({ refusal }) => refusal === null);
     const itemId =
@@ -59,8 +65,9 @@ function Bids({ sellerId }: { sellerId: string }) {
       no: 'Not now',
     });
     if (!isSure) return;
+    setTapped(bid);
     const { answer } = await accept.send({ path: { bidId: bid.id }, body: { itemId } });
-    if (answer !== undefined) {
+    if (answer !== undefined && isHere.current) {
       go(answer.sale ? `/deals/sales/${answer.sale.id}` : `/deals/offers/${answer.id}`);
     }
   }
@@ -68,10 +75,12 @@ function Bids({ sellerId }: { sellerId: string }) {
     <Frame title="Bids for my cards" back="/inventory">
       <div className="stack narrow">
         <WorkingFor />
-        <Refused by={accept} />
         <Loaded by={bids}>
           {(pages) => {
-            const all = pages.flatMap((page) => page.bids);
+            const all = withRefused(
+              pages.flatMap((page) => page.bids),
+              accept.error && tapped,
+            );
             if (all.length === 0) {
               return <Empty text="Nobody has bid for a card that you have." />;
             }
@@ -90,6 +99,7 @@ function Bids({ sellerId }: { sellerId: string }) {
                       <p>You get {money(bid.youGetCents)} after fees, before the postage.</p>
                     )}
                     <Refusals items={bid.items} />
+                    {bid.id === tapped?.id && <Refused by={accept} />}
                     {bid.items.some(({ refusal }) => refusal === null) && (
                       <Button
                         kind="second"
@@ -110,6 +120,16 @@ function Bids({ sellerId }: { sellerId: string }) {
       </div>
     </Frame>
   );
+}
+
+/** One that is over by now stays at its place, without a button, as long as the page says why it was refused. */
+function withRefused(
+  bids: readonly BidForSeller[],
+  refused: BidForSeller | undefined,
+): readonly BidForSeller[] {
+  if (refused === undefined || bids.some(({ id }) => id === refused.id)) return bids;
+  const place = bids.findIndex(({ amountCents }) => amountCents < refused.amountCents);
+  return bids.toSpliced(place === -1 ? bids.length : place, 0, { ...refused, items: [] });
 }
 
 /** Why some of the copies cannot go to this bid, each with the way to change that. */

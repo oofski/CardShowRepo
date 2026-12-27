@@ -8,7 +8,7 @@ import { now } from '../../api/clock.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import type { Message, Thread } from '../../api/schema.ts';
 import { useSend } from '../../api/use-send.ts';
-import { useOwn } from '../../kept.ts';
+import { readOwn, useOwn } from '../../kept.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button, IconButton } from '../../parts/Button.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
@@ -41,6 +41,8 @@ export default function ConversationPage({ id }: { id: string }) {
   return <Conversation asked={asked} data={data} />;
 }
 
+const draftOf = (threadId: string) => `draft:${threadId}`;
+
 interface ConversationProps {
   asked: AskedConversation;
   data: Answer<'GET /v1/threads/{threadId}/messages'>;
@@ -48,7 +50,7 @@ interface ConversationProps {
 
 function Conversation({ asked, data: { thread, messages } }: ConversationProps) {
   const { id, other, you, about, itemId, canWrite, isBlockedByYou } = thread;
-  const [text, setText] = useOwn(`draft:${id}`, '');
+  const [text, setText] = useOwn(draftOf(id), '');
   const [isMenu, setMenu] = useState(false);
   const [isPicking, setPicking] = useState(false);
   const [reported, setReported] = useState<string>();
@@ -184,15 +186,11 @@ interface WriteProps {
 
 function Write({ thread, text, onText, onSent }: WriteProps) {
   const id = useId();
-  const typed = useRef(text);
   const message = useSend('POST /v1/threads/{threadId}/messages', {
     refresh: ['GET /v1/threads/{threadId}/messages', 'GET /v1/threads'],
   });
   const problem = problemsOf(message.error)('/body');
-  const change = (next: string) => {
-    typed.current = next;
-    onText(next === '' ? undefined : next);
-  };
+  const change = (next: string) => onText(next === '' ? undefined : next);
 
   async function send() {
     const sent = text;
@@ -203,9 +201,9 @@ function Write({ thread, text, onText, onSent }: WriteProps) {
     });
     if (answer === undefined) return;
     onSent(answer);
-    // Somebody can go on typing while it is on its way.
-    const { current } = typed;
-    change(current.startsWith(sent) ? current.slice(sent.length).trimStart() : current);
+    // Somebody can go on typing while it is on its way, also after a look at another page. What is kept counts then.
+    const typed = readOwn<string>(draftOf(thread.id)) ?? '';
+    if (typed.startsWith(sent)) change(typed.slice(sent.length).trimStart());
   }
   return (
     <div className="write">
