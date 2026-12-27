@@ -545,6 +545,7 @@
       "text": "{grader} has no such grade. Choose one from the list.",
       "plain": "This grader has no such grade. Choose one from the list."
     },
+    "not_a_cert": "This is not a number of this grader.",
     "not_a_serial": "Write it as 12/99, or /99.",
     "not_a_maker_code": "The code on the back is CMP and 6 numbers.",
     "only_for_cards": "A sealed box has no grade and no serial number.",

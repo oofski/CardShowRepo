@@ -381,6 +381,9 @@ test('a problem with a photo, the card goes back, and so does the money', async 
   await report.getByLabel('It is damaged').check();
   await button(report, 'Send it to the seller').click();
   await expect(report.getByRole('alert')).toHaveText('Add a photo that shows the problem first.');
+  const bill = { name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') };
+  await report.getByLabel('Add a photo').setInputFiles(bill);
+  await expect(report.getByText('This is not a photo.')).toBeVisible();
   await report.getByLabel('Add a photo').setInputFiles(await photo('#884422'));
   await expect(report.getByRole('button', { name: 'Photo 1, show it large' })).toBeVisible(SOON);
   await expect(report.getByLabel('Tell the seller about it')).toHaveValue(/^The case is broken/);

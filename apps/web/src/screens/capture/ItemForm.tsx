@@ -1,0 +1,372 @@
+'use client';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+
+import type { Answer } from '../../api/call.ts';
+import { now } from '../../api/clock.ts';
+import { problemsOf } from '../../api/refusals.ts';
+import { useSend } from '../../api/use-send.ts';
+import { useOwn } from '../../kept.ts';
+import { type Item, putItem, useCopy } from '../../offline/copy.ts';
+import type { SaleEntry } from '../../offline/entries.ts';
+import { useWaiting } from '../../offline/waiting.ts';
+import { Button } from '../../parts/Button.tsx';
+import { MoneyField } from '../../parts/Field.tsx';
+import { Form } from '../../parts/Form.tsx';
+import { Frame } from '../../parts/Frame.tsx';
+import { Old } from '../../parts/Loaded.tsx';
+import { Refused } from '../../parts/Refused.tsx';
+import { toast } from '../../parts/toast.tsx';
+import type { Asked } from '../../api/use-answer.ts';
+import { useMe } from '../../person.tsx';
+import { replace } from '../../router.tsx';
+import { cardName } from '../../text/card-name.ts';
+import { money } from '../../text/money.ts';
+import { AskForNews } from '../people/PhoneNews.tsx';
+import { linesOf } from '../stock/stock.ts';
+import './capture.css';
+import { CostField } from './CostField.tsx';
+import { isFree } from './free.ts';
+import {
+  badgeOf,
+  changedMeanwhile,
+  changeOf,
+  costOf,
+  type Fields,
+  fieldsOf,
+  isSaved,
+  showingOf,
+  without,
+} from './item-draft.ts';
+import { ItemMenu } from './ItemMenu.tsx';
+import { ItemNotes } from './ItemNotes.tsx';
+import { ItemPhotos, PHOTOS } from './ItemPhotos.tsx';
+import { useStockParts } from './later-parts.ts';
+import { ShowRefused } from './ShowRefused.tsx';
+import { SlabFields } from './SlabFields.tsx';
+import { conflictOf, useWhich } from './use-which.ts';
+import { WhichCard, WhichFields } from './WhichCard.tsx';
+import { SEEN_BY, WhoCanSee } from './WhoCanSee.tsx';
+
+type FullItem = Answer<'GET /v1/items/{itemId}'>;
+type Visibility = Item['visibility'];
+const ITEM = 'GET /v1/items/{itemId}';
+const CHANGE = 'PATCH /v1/items/{itemId}';
+const REFRESH = { refresh: [ITEM, 'GET /v1/subscriptions'] } as const;
+const FORM = 'item';
+
+/** As the copy on this phone has it. */
+export const shortOf = (item: FullItem): Item => ({
+  ...item,
+  photos: item.photos.map((photo) => ({
+    ...photo,
+    thumbnail: photo.kind === 'front' ? (photo.links?.thumbnail ?? null) : null,
+  })),
+});
+
+interface ItemFormProps {
+  /** From the API, or from the copy on this phone while there is no connection. */
+  item: Item;
+  full: FullItem | undefined;
+  asked: Asked<FullItem>;
+  /** It is sold on this phone, and the API does not know that yet. */
+  sale: SaleEntry | undefined;
+}
+
+/** Everything about one own card. */
+export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
+  const { id: itemId, sellerId } = item;
+  const path = { itemId };
+  const queries = useQueryClient();
+  const stockParts = useStockParts();
+  const change = useSend(CHANGE, REFRESH);
+  const show = useSend(CHANGE, REFRESH);
+  const look = useSend(ITEM);
+  const isOwner = useMe()?.sellers.find((one) => one.sellerId === sellerId)?.role === 'owner';
+  const [lastSeenBy, setLastSeenBy] = useOwn<Visibility>('seen-by', 'private');
+  /** As it was when this person began to change something. What others save meanwhile must not get lost silently. */
+  const [start, setStart] = useState<Item>();
+  const [allTyped, setTyped] = useState<Partial<Fields>>({});
+  const [news, setNews] = useState<ReadonlySet<keyof Fields>>(new Set());
+  /** Somebody else has given it another name meanwhile. */
+  const [cardNow, setCardNow] = useState<string>();
+  const [tries, setTries] = useState(0);
+  const [isBusy, setBusy] = useState(false);
+  const [isJustSaved, setJustSaved] = useState(false);
+  const [isSelling, setSelling] = useState(false);
+  const goesOn = useRef(false);
+  const number = useRef<HTMLDivElement>(null);
+  const copy = useCopy();
+  const next = useNextUnnamed(item);
+
+  // A buyer can get it while somebody types. Then only its cost can be saved, and the rest waits until the hold is over.
+  const isLocked = sale !== undefined || item.saleState !== 'available';
+  const isOver = isLocked && item.saleState !== 'reserved' && sale === undefined;
+  const base = isLocked ? item : (start ?? item);
+  const begin = () => setStart((present) => present ?? item);
+  const naming = useWhich(base, 'search', begin);
+  const which = isLocked ? undefined : naming.which;
+  const isMissing = !isLocked && naming.isMissing;
+  const typed = isLocked ? costOf(allTyped) : allTyped;
+  const saved = fieldsOf(base);
+  const isUnnamed = base.card === null && base.sealedProduct === null;
+  const isNaming = isUnnamed && which !== undefined;
+  const isNew = isNaming && base.visibility === 'private';
+  const visibility = typed.visibility ?? (isNew ? lastSeenBy : base.visibility);
+  const value: Fields = { ...saved, ...typed, visibility };
+  const changed = without({ ...typed, visibility }, saved);
+  const isDirty = Object.keys(changed).length > 0 || which !== undefined || isMissing;
+
+  function update(fields: Partial<Fields>): void {
+    begin();
+    setJustSaved(false);
+    setTyped({ ...allTyped, ...fields });
+    setNews(new Set([...news].filter((name) => !(name in fields))));
+  }
+  /** The page shows the answer of the API now, and `left` stays typed. */
+  async function accept(answer: FullItem, left: Partial<Fields> = {}): Promise<void> {
+    queries.setQueryData([ITEM, { path }], answer);
+    setStart(Object.keys(left).length > 0 ? shortOf(answer) : undefined);
+    setTyped(left);
+    setNews(new Set());
+    setCardNow(undefined);
+    await putItem(answer);
+  }
+  /** Somebody else was quicker. What was typed stays, and the person sees both. */
+  function meet(latest: FullItem): void {
+    const after = shortOf(latest);
+    queries.setQueryData([ITEM, { path }], latest);
+    setNews(changedMeanwhile(changed, saved, fieldsOf(after)));
+    const isOther =
+      after.card?.id !== base.card?.id || after.sealedProduct?.id !== base.sealedProduct?.id;
+    if (which && isOther) setCardNow(cardName(after).spoken);
+    setStart(after);
+  }
+  async function send(
+    by: typeof change,
+    body: NonNullable<ReturnType<typeof changeOf>>,
+    version: number,
+  ): Promise<FullItem | undefined> {
+    const { answer, error } = await by.send({ path, body: { ...body, version } });
+    if (error?.code !== 'version_conflict') return answer;
+    const { answer: latest } = await look.send({ path });
+    if (latest === undefined) return undefined;
+    // The answer to an earlier try got lost, and the one who was quicker was this phone.
+    if (isSaved(body, shortOf(latest))) return latest;
+    meet(latest);
+    return undefined;
+  }
+  /** false: the API has refused it, and the page says why. */
+  async function showIt(
+    { version }: Pick<Item, 'version'>,
+    wanted: Partial<Fields>,
+    left?: Partial<Fields>,
+  ): Promise<boolean> {
+    const answer = await send(show, wanted, version);
+    if (answer !== undefined) await accept(answer, left);
+    return answer !== undefined;
+  }
+  /** What else somebody has typed is not saved with it, and stays. */
+  function takeDown(): Promise<boolean> {
+    const { visibility: _visibility, ...left } = typed;
+    return showIt(base, { visibility: 'private' }, left);
+  }
+
+  async function save(): Promise<void> {
+    const toNext = goesOn.current ? next : undefined;
+    goesOn.current = false;
+    setTries(tries + 1);
+    const isUnreadable = value.priceCents === undefined || value.costCents === undefined;
+    if (isBusy || isUnreadable || isMissing) return;
+    if ('priceCents' in changed && value.priceCents === 0 && !(await isFree())) return;
+    setBusy(true);
+    try {
+      const body = changeOf(changed, which, base);
+      const showing = showingOf(changed, base);
+      let present: Pick<Item, 'version'> = base;
+      if (body !== undefined) {
+        const answer = await send(change, body, base.version);
+        if (answer === undefined) return;
+        naming.reset();
+        await accept(answer, showing);
+        present = answer;
+      }
+      if (showing !== undefined && !(await showIt(present, showing))) return;
+      // For the next new card.
+      if (showing?.visibility !== undefined) setLastSeenBy(showing.visibility);
+      toast(
+        showing?.visibility === undefined
+          ? 'Saved.'
+          : showing.visibility === 'private'
+            ? 'Saved. Only you see it.'
+            : 'Saved. Everyone sees it now.',
+      );
+      if (toNext !== undefined) replace(`/inventory/${toNext}`);
+      else setJustSaved(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const problems = problemsOf(change.error);
+  /** Whether a refusal still says something. */
+  const isOpen = ({ error }: typeof change): boolean => {
+    // It was this phone that had been quicker, see send().
+    if (error?.code === 'version_conflict') return start !== undefined;
+    if (error?.code === 'not_available') return isLocked;
+    // The fields ask about it, and the person has answered.
+    return error?.code !== 'catalog_conflict' || conflictOf(error, naming) === undefined;
+  };
+  const nowText = (name: keyof Fields): string | undefined => {
+    if (!news.has(name)) return undefined;
+    const text = saved[name];
+    if (name === 'visibility') return SEEN_BY[saved.visibility];
+    if (typeof text === 'number') return money(text);
+    return text === '' || text === null ? 'empty' : String(text);
+  };
+  const submit = { isSubmit: FORM, isBusy, needsConnection: true } as const;
+
+  return (
+    <Frame
+      title="My card"
+      back="/inventory"
+      icons={!isLocked && <ItemMenu item={item} onTakeDown={takeDown} />}
+      bar={
+        isDirty ? (
+          isNaming && next !== undefined ? (
+            <>
+              <Button kind="main" {...submit} onTap={() => (goesOn.current = true)}>
+                Save, and the next one
+              </Button>
+              <Button kind="second" {...submit} onTap={() => (goesOn.current = false)}>
+                Save
+              </Button>
+            </>
+          ) : (
+            <Button kind="main" {...submit}>
+              Save
+            </Button>
+          )
+        ) : (
+          !isOver &&
+          !sale && (
+            <Button kind="main" onTap={() => setSelling(true)}>
+              Sold
+            </Button>
+          )
+        )
+      }
+    >
+      <div className="stack narrow">
+        {asked.error !== null && (
+          <Old by={{ ...asked, loadedAt: asked.loadedAt || copy.loadedAt }} />
+        )}
+        <ItemNotes item={item} sale={sale} isOwner={isOwner} />
+        <WhichCard
+          state={naming}
+          item={item}
+          slab={badgeOf(value)}
+          isLocked={isLocked}
+          now={cardNow}
+        >
+          {full && (
+            <Button
+              icon="camera"
+              onTap={() =>
+                document.querySelector(`#${PHOTOS}`)?.scrollIntoView({ block: 'center' })
+              }
+            >
+              Photos ({full.photos.filter(({ status }) => status !== 'waiting').length})
+            </Button>
+          )}
+        </WhichCard>
+        <Form id={FORM} onSend={save} error={change.error ? change.error : tries}>
+          {!isLocked && <WhichFields state={naming} error={change.error} isTried={tries > 0} />}
+          {isLocked ? (
+            <p>
+              Your price: <b>{base.priceCents === null ? 'Ask me' : money(base.priceCents)}</b>
+            </p>
+          ) : (
+            <>
+              {!base.sealedProduct && (
+                <div ref={number} className="stack">
+                  <SlabFields value={value} onChange={update} problems={problems} now={nowText} />
+                </div>
+              )}
+              <MoneyField
+                label="Asking price"
+                hint="Empty: buyers see “Ask me”"
+                cents={value.priceCents}
+                onCents={(priceCents) => update({ priceCents })}
+                problem={problems('/priceCents')}
+                now={nowText('priceCents')}
+              />
+            </>
+          )}
+          {isOwner && (
+            <CostField
+              key={item.costCents ?? 'none'} // a new one is hidden as soon as it is saved
+              isHidden={item.costCents !== null && item.costCents !== undefined}
+              cents={value.costCents}
+              onCents={(costCents) => update({ costCents })}
+              problem={problems('/costCents')}
+              now={nowText('costCents')}
+            />
+          )}
+          {!isLocked && (
+            <WhoCanSee
+              sellerId={sellerId}
+              value={visibility}
+              onValue={(seenBy) => update({ visibility: seenBy })}
+              ships={value.ships}
+              onShips={(ships) => update({ ships })}
+              now={nowText('visibility')}
+            />
+          )}
+          {isOpen(change) && <Refused by={change} />}
+          <Refused by={look} />
+          {isOpen(show) && (
+            <ShowRefused
+              by={show}
+              isOwner={isOwner}
+              onAlone={() => showIt(base, { visibility, ships: false })}
+            />
+          )}
+        </Form>
+        <ItemPhotos
+          item={item}
+          photos={full?.photos}
+          error={asked.error}
+          isLocked={isLocked}
+          onReload={asked.reload}
+          onNumber={() => number.current?.querySelector('input')?.focus()}
+        />
+        {isJustSaved && <AskForNews after="item" />}
+      </div>
+      {isSelling && stockParts && (
+        <stockParts.SoldSheet
+          sold={{
+            item: { itemId },
+            sellerId,
+            name: item,
+            photo: item.photos.find(({ thumbnail }) => thumbnail !== null)?.thumbnail ?? null,
+            priceCents: item.priceCents,
+          }}
+          isOpen
+          onClose={() => setSelling(false)}
+        />
+      )}
+    </Frame>
+  );
+}
+
+/** The id of the next own card that has no name yet, in the order of the inventory. */
+function useNextUnnamed({ id, sellerId }: Item): string | undefined {
+  const copy = useCopy();
+  const waiting = useWaiting();
+  const lines = linesOf(copy, waiting, sellerId, now());
+  const at = lines.findIndex((line) => line.id === id);
+  if (at === -1) return undefined; // of another shop of this person
+  const others = [...lines.slice(at + 1), ...lines.slice(0, at)];
+  return others.find((line) => line.isUnnamed && line.item !== undefined && !line.sale)?.id;
+}

@@ -1,10 +1,151 @@
-import { Empty } from '../../parts/Empty.tsx';
-import { Frame } from '../../parts/Frame.tsx';
+'use client';
+import { useState } from 'react';
 
+import { useAnswer } from '../../api/use-answer.ts';
+import { useSend } from '../../api/use-send.ts';
+import { now } from '../../api/clock.ts';
+import { useCopy } from '../../offline/copy.ts';
+import { useWaiting } from '../../offline/waiting.ts';
+import { Button } from '../../parts/Button.tsx';
+import { Frame } from '../../parts/Frame.tsx';
+import { Note } from '../../parts/Note.tsx';
+import { Refused } from '../../parts/Refused.tsx';
+import { WorkingFor } from '../../parts/WorkingFor.tsx';
+import { type Shop, useMe, useSettings, useShop } from '../../person.tsx';
+import { Link } from '../../router.tsx';
+import { AskForNews } from '../people/PhoneNews.tsx';
+import { linesOf } from '../stock/stock.ts';
+
+/** How cards come into the shop, and how somebody gets a shop. */
 export default function Sell() {
+  const shop = useShop();
   return (
     <Frame title="Sell">
-      <Empty text="Not built yet" />
+      <div className="stack narrow">
+        <WorkingFor />
+        {shop === undefined ? <NoShop /> : <Ways shop={shop} />}
+        <Invites />
+      </div>
     </Frame>
+  );
+}
+
+function NoShop() {
+  const open = useSend('POST /v1/seller', { refresh: ['GET /v1/me'] });
+  const free = useSettings()?.plans[0]?.publishedItemLimit;
+  return (
+    <div className="panel stack">
+      <h2>Sell your cards</h2>
+      <p>
+        It is free. {typeof free === 'number' && `You can show ${free} cards at the same time.`}
+      </p>
+      <Refused by={open} onAgain={() => open.send({})} />
+      <Button kind="main" isBusy={open.isSending} onTap={() => open.send({})}>
+        Open my shop
+      </Button>
+    </div>
+  );
+}
+
+function Ways({ shop: { sellerId } }: { shop: Shop }) {
+  const copy = useCopy();
+  const waiting = useWaiting();
+  const today = new Date(now()).toDateString();
+  const added = waiting.filter(
+    (entry) =>
+      entry.kind === 'add' &&
+      entry.sellerId === sellerId &&
+      new Date(entry.madeAt).toDateString() === today,
+  ).length;
+  const unnamed = linesOf(copy, waiting, sellerId, now()).filter(
+    ({ isUnnamed, sale }) => isUnnamed && sale === undefined,
+  ).length;
+  const isNew = copy.loadedAt > 0 && copy.items.length === 0 && added === 0;
+  return (
+    <>
+      <div className="stack tight">
+        <Button kind="main" icon="scan" href="/sell/scan">
+          Scan a slab
+        </Button>
+        <Button kind="second" icon="box" href="/sell/scan?what=box">
+          Scan a sealed box
+        </Button>
+        <Button kind="second" icon="plus" href="/sell/type">
+          Type it in
+        </Button>
+        <Button kind="second" icon="grid" href="/sell/import">
+          Add a list
+          <small>Faster for many cards</small>
+        </Button>
+      </div>
+      {added > 0 && (
+        <p>
+          <b>{added}</b> added today with this phone.
+        </p>
+      )}
+      {unnamed > 0 && (
+        <Note
+          kind="info"
+          text={`${unnamed} of your cards ${unnamed === 1 ? 'has' : 'have'} no name yet. Buyers see a card when it has one.`}
+          action={{ label: 'Name them', href: '/inventory?show=unnamed' }}
+        />
+      )}
+      {isNew && <Next />}
+      {added > 0 && <AskForNews after="item" />}
+    </>
+  );
+}
+
+/** For somebody who has just opened their shop. */
+function Next() {
+  const { data } = useAnswer('GET /v1/seller/booths', {});
+  if (data === undefined || data.booths.length > 0) return null;
+  return (
+    <Note
+      kind="info"
+      text="Where are you next? With your table, buyers at the show find your cards."
+      action={{ label: 'Add my table', href: '/seller/tables' }}
+    />
+  );
+}
+
+/** Somebody wants this person on their team. */
+function Invites() {
+  const me = useMe();
+  // The API tells it only to people who have confirmed both, and asks them to do it. Nobody wants that at a mere look.
+  const [isAsked, setAsked] = useState(false);
+  const mayAsk = isAsked || (me !== undefined && me.verificationLevel > 0);
+  const { data, error, reload, route } = useAnswer('GET /v1/invites', mayAsk ? {} : 'skip');
+  const accept = useSend('POST /v1/invites/{inviteId}/accept', {
+    refresh: ['GET /v1/me', 'GET /v1/invites'],
+  });
+  if (!mayAsk) {
+    return (
+      <p>
+        Were you asked to join a team? <Button onTap={() => setAsked(true)}>Show my invites</Button>
+      </p>
+    );
+  }
+  return (
+    <>
+      {isAsked && <Refused by={{ route, error, reload }} />}
+      {isAsked && data?.invites.length === 0 && <p>Nobody has invited you yet.</p>}
+      {data?.invites.map(({ id, sellerName, sellerHandle }) => (
+        <section key={id} className="panel stack tight">
+          <p>
+            <b>{sellerName}</b> <Link href={`/sellers/${sellerHandle}`}>@{sellerHandle}</Link> wants
+            you on their team.
+          </p>
+          <Button
+            kind="main"
+            isBusy={accept.isSending}
+            onTap={() => accept.send({ path: { inviteId: id } })}
+          >
+            Join
+          </Button>
+        </section>
+      ))}
+      <Refused by={accept} />
+    </>
   );
 }
