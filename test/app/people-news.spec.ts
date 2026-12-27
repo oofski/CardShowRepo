@@ -140,16 +140,25 @@ test('news leads to what it is about, and stays new when there is more than some
   await check(page);
   await takePicture(page, 'news');
 
+  // What they have seen on this page. The page of an offer or a conversation also says that its own news is read.
+  const isSeen = (request: Request) =>
+    request.url().endsWith('/v1/notifications/read') && !!request.postData()?.includes('seen');
+  const heard = () => page.waitForResponse((answer) => isSeen(answer.request()));
+
   // A third one comes, and this page does not know it yet.
   await offer(buyers[2] ?? seller, card.id);
+  let isHeard = heard();
   await offers.click();
+  await isHeard;
   await expect(page).toHaveURL(/\/deals\/offers\/[\w-]{36}$/);
   await expect(heading(page)).toHaveText('Offer');
   await expect.poll(async () => (await unreadOf(seller)).map(({ text }) => text)).toHaveLength(2);
   expect((await unreadOf(seller)).map(({ text }) => text)).toContain('3 new offers');
 
   await page.goBack();
+  isHeard = heard();
   await page.getByRole('link', { name: 'You have a new message' }).click();
+  await isHeard;
   await expect(page).toHaveURL(/\/deals\/messages\/[\w-]{36}$/);
   await expect
     .poll(async () => (await unreadOf(seller)).map(({ text }) => text))
@@ -158,20 +167,19 @@ test('news leads to what it is about, and stays new when there is more than some
   await page.goBack();
   await expect(page.getByRole('link', { name: '3 new offers' })).toBeVisible();
   const markAll = page.getByRole('button', { name: 'Mark all as read' });
-  // One more comes after they have looked at the list and before the API hears of it. The page of a conversation says
-  // that its own news is read, and that can still be on its way.
-  const isAll = (request: Request) =>
-    request.url().endsWith('/v1/notifications/read') && !!request.postData()?.includes('seen');
+  // One more comes after they have looked at the list and before the API hears of it.
   await page.route('**/v1/notifications/read', async (route) => {
-    if (isAll(route.request())) await write(buyers[0] ?? seller, other.id);
+    if (isSeen(route.request())) await write(buyers[0] ?? seller, other.id);
     await route.continue();
   });
-  const isMarked = page.waitForResponse((answer) => isAll(answer.request()));
+  isHeard = heard();
   await markAll.click();
-  await isMarked;
+  await isHeard;
   await page.unrouteAll();
   expect((await unreadOf(seller)).map(({ text }) => text)).toEqual(['You have a new message']);
-  await expect(page.getByText('New', { exact: true })).toHaveCount(1);
+  // Until the list comes again, it shows the offers as new and not the message.
+  const isNew = page.getByRole('listitem').filter({ has: page.getByText('New', { exact: true }) });
+  await expect(isNew).toHaveText([/^You have a new message/]);
   await markAll.click();
   await expect(markAll).toBeHidden();
   expect(await unreadOf(seller)).toEqual([]);
@@ -362,7 +370,7 @@ test.describe('on the phone', () => {
     });
     await page.goto('/account');
     await expect(page.getByText('Sam Second')).toBeVisible();
-    expect(new Set(seen)).toEqual(new Set(['fine']));
+    await expect.poll(() => [...new Set(seen)]).toEqual(['fine']);
     await expect(page.locator('body')).not.toContainText('Kim First');
     await expect(newsSwitch(page)).not.toBeChecked();
     expect(sent).toHaveLength(1);
@@ -463,6 +471,8 @@ test.describe('on the phone', () => {
     });
     await page.goto('/account');
     await expect(page.getByText('Put the app on your home screen')).toBeVisible();
+    // Before the answer is here the app says nothing about news either.
+    await page.waitForFunction(() => localStorage.getItem('settings')?.includes('"pushKey":null'));
     await expect(page.locator('main')).not.toContainText(/News on this phone|app is closed/);
   });
 });

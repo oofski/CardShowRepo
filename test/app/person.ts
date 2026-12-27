@@ -31,7 +31,7 @@ import sharp from 'sharp';
 
 import type { Routes } from '../../apps/web/src/api/schema.ts';
 import type { Session } from '../../apps/web/src/auth/session.ts';
-import { buyPhone, type RealPhone, watch } from './phone.ts';
+import { buyPhone, putAway, type RealPhone, watch } from './phone.ts';
 import type { Site, Sites } from './web.ts';
 
 export { expect } from '@playwright/test';
@@ -67,8 +67,16 @@ export interface Item {
 }
 
 const HOUR = 60 * 60_000;
+const CONSONANTS = 'bcdfghjklmnpqrstvwxz';
+/** Without vowels, or by chance it would be a word that a page must not have, such as "bid" while payments are off. */
 const word = () =>
-  Array.from({ length: 7 }, () => String.fromCodePoint(randomInt(97, 123))).join('');
+  Array.from({ length: 8 }, () => CONSONANTS[randomInt(CONSONANTS.length)]).join('');
+let cards = 0;
+/** The catalog of a run knows one player for each. So it is counted: at random two tests would take the same one. */
+const cardNumber = () => {
+  cards += 1;
+  return String(1e6 + Number(process.env['TEST_WORKER_INDEX']) * 1e4 + cards);
+};
 
 /** RFC 6238, as every app for codes does it. */
 export function codeOf(secret: string): string {
@@ -84,6 +92,9 @@ export function codeOf(secret: string): string {
   const at = (hash.at(-1) ?? 0) & 15;
   return String((hash.readUInt32BE(at) & 0x7f_ff_ff_ff) % 1_000_000).padStart(6, '0');
 }
+
+/** For a test that needs one: nobody else has it, and none is nearly the same, which the search would find too. */
+export const letters = (count = 12): string => (word() + word()).slice(0, count);
 
 async function send<T>(method: string, url: string, body: unknown, token?: string): Promise<T> {
   const isText = typeof body === 'string';
@@ -394,7 +405,7 @@ function createPeople(
           brand: 'Panini',
           year: '2024-25',
           setName: 'Prizm',
-          cardNumber: String(randomInt(1, 1e6)), // the catalog knows one player for each
+          cardNumber: cardNumber(),
           parallel,
           player,
         },
@@ -517,12 +528,15 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
     await use({
       ...site,
       query,
+      // Not accepted as long as another one waits or runs: the worker has one a minute, and other tests want it too.
       runJob: (queue) =>
-        sendTestJob(
-          { config: connection, owner: connection, query, drop: async () => {} },
-          queue,
-          {},
-        ),
+        expect(() =>
+          sendTestJob(
+            { config: connection, owner: connection, query, drop: async () => {} },
+            queue,
+            {},
+          ),
+        ).toPass(),
       stripe: async (name, ...args) =>
         (await send<{ result: never }>('POST', controlUrl, { name, args })).result,
     });
@@ -532,6 +546,7 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
   context: async ({ context, world, errors }, use) => {
     await prepare(context, world, errors);
     await use(context);
+    await putAway(context);
   },
   openPhone: async ({ browser, world, errors }, use) => {
     const contexts: BrowserContext[] = [];
@@ -541,7 +556,7 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
       await prepare(context, world, errors, session);
       return context;
     });
-    await Promise.all(contexts.map((context) => context.close()));
+    await Promise.all(contexts.map(putAway));
   },
   realPhone: async ({ playwright, browserName, world, errors }, use) => {
     const phones: Awaited<ReturnType<typeof buyPhone>>[] = [];
@@ -560,7 +575,7 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
     const people = createPeople(world, openPhone);
     await use(people);
     // An app that is still open would ask for people who are gone.
-    await Promise.all(browser.contexts().map((context) => context.close()));
+    await Promise.all(browser.contexts().map(putAway));
     await people.forget();
   },
 });

@@ -108,6 +108,20 @@ export function watch(context: BrowserContext, site: Site, errors: string[]): vo
 export const cutConnection = (page: Page) => page.context().setOffline(true);
 export const restoreConnection = (page: Page) => page.context().setOffline(false);
 
+/**
+ * For the end of a test. A request can still be on its way then, and what the test has put in its place finds nobody any
+ * more. That is no mistake, and Playwright would say that the test has failed.
+ */
+const letGo = (context: BrowserContext) =>
+  Promise.all(
+    [context, ...context.pages()].map((place) => place.unrouteAll({ behavior: 'ignoreErrors' })),
+  );
+export async function putAway(context: BrowserContext): Promise<void> {
+  if (context.isClosed()) return; // with the people of the test
+  await letGo(context);
+  await context.close();
+}
+
 /** The app is closed and opened again at the same address. What was only in its memory is gone. */
 export async function reopen(page: Page): Promise<Page> {
   const [context, url] = [page.context(), page.url()];
@@ -244,6 +258,7 @@ export async function buyPhone(
       return page;
     },
     throwAway: async () => {
+      if (context !== undefined) await letGo(context);
       await switchOff();
       await rm(disk, { recursive: true, force: true, maxRetries: 5 });
     },
