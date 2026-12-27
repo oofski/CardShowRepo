@@ -21,7 +21,7 @@ import { go } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
 import { money, priceText } from '../../text/money.ts';
 import { spanText } from '../../text/states.ts';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 import { payCardText, Paying, usePaying } from './paying.tsx';
 import { chargeOf, readTerms, SELLER_SHIPS, ShippingTerms } from './Terms.tsx';
 import { WATCH_MS } from './watched.ts';

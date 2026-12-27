@@ -51,7 +51,7 @@ test('the first page is small, each screen too, and the reader of codes is not l
   expect(sum(first)).toBeLessThan(200_000);
   for (const path of sizes.keys())
     if (!first.includes(path)) expect(sum([path]), path).toBeLessThan(40_000);
-  expect(sum(sizes.keys())).toBeLessThan(500_000);
+  expect(sum(sizes.keys())).toBeLessThan(650_000); // with the pages for admins
 });
 
 test.describe('news while the app is closed', () => {

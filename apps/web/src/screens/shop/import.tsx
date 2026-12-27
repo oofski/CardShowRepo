@@ -20,7 +20,7 @@ import { run } from '../../run.ts';
 import type { SPORT_NAMES } from '../../text/card-name.ts';
 import { cardsText } from './cards-text.ts';
 import { FoundList } from './FoundList.tsx';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 import { type FileProblem, type List, readList } from './list-file.ts';
 import { ListProblems } from './ListProblems.tsx';
 

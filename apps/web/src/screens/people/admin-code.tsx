@@ -8,6 +8,7 @@ import { Button } from '../../parts/Button.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loading } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
+import { QrCode } from '../../parts/QrCode.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { useMe } from '../../person.tsx';
 import { run } from '../../run.ts';
@@ -100,7 +101,11 @@ function NewPhone({ factor: { uri, secret } }: { factor: NewFactor }) {
       <p>
         Scan this with your authenticator app. Scan it with a second phone too, if you have one.
       </p>
-      <QrCode text={uri} />
+      <QrCode
+        text={uri}
+        label="A code for your authenticator app. The key below is the same."
+        className="qr"
+      />
       <p>Is the app on this phone? Then copy the key into it:</p>
       <p className="key">{secret.match(/.{1,4}/g)?.join(' ')}</p>
       <Button icon="copy" onTap={copy}>
@@ -108,36 +113,5 @@ function NewPhone({ factor: { uri, secret } }: { factor: NewFactor }) {
       </Button>
       <p>Then type the code that the app shows.</p>
     </>
-  );
-}
-
-/** Drawn as one line of squares. Only this page needs the code that makes it. */
-function QrCode({ text }: { text: string }) {
-  const [rows, setRows] = useState<boolean[][]>([]);
-  useEffect(() => {
-    let isOver = false;
-    import('uqr').then(
-      ({ encode }) => {
-        if (!isOver) setRows(encode(text, { border: 0 }).data);
-      },
-      () => {}, // the key below does the same
-    );
-    return () => {
-      isOver = true;
-    };
-  }, [text]);
-  if (rows.length === 0) return null;
-  const squares = rows.flatMap((row, y) =>
-    row.map((isDark, x) => (isDark ? `M${x} ${y}h1v1h-1z` : '')),
-  );
-  return (
-    <svg
-      className="qr"
-      viewBox={`0 0 ${rows.length} ${rows.length}`}
-      role="img"
-      aria-label="A code for your authenticator app. The key below is the same."
-    >
-      <path d={squares.join('')} />
-    </svg>
   );
 }

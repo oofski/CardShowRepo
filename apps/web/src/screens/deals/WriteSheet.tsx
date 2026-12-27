@@ -16,7 +16,7 @@ import { toast } from '../../parts/toast.tsx';
 import { useWho } from '../../person.tsx';
 import { go } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 
 interface WriteSheetProps {
   /** The card that the message is about. */

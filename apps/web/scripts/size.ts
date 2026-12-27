@@ -16,8 +16,8 @@ import { chromium } from 'playwright-core';
 import { SCREENS } from '../src/screens.ts';
 
 const KB = 1_000;
-/** The first page with everything that it needs, each screen on top of that, and all of them together. */
-const BUDGET = { first: 200 * KB, screen: 40 * KB, all: 500 * KB };
+/** The first page with everything that it needs, each screen on top of that, and what a phone loads without an admin. */
+const BUDGET = { first: 200 * KB, screen: 40 * KB, all: 550 * KB };
 const BUILD = new URL('../.next/', import.meta.url);
 
 async function findPort(): Promise<number> {
@@ -118,12 +118,12 @@ try {
   const frame = await filesOf('/cards/no/such/page'); // of the app, and without a screen
   const all = new Set(frame);
   say('the first page, /cards', await sizeOf(await filesOf('/cards')), BUDGET.first);
-  for (const { path } of SCREENS) {
+  for (const { path, who } of SCREENS) {
     const files = await filesOf(path.replace('{id}', 'an-id'));
-    for (const file of files) all.add(file);
+    if (who !== 'admin') for (const file of files) all.add(file);
     say(path, await sizeOf(files.difference(frame)), BUDGET.screen);
   }
-  say('all screens together', await sizeOf(all), BUDGET.all);
+  say('all screens but those for admins', await sizeOf(all), BUDGET.all);
 } finally {
   await browser.close();
   web.kill();

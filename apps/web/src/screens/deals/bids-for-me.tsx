@@ -19,7 +19,7 @@ import { usePayments, useShop } from '../../person.tsx';
 import { go, Link } from '../../router.tsx';
 import { money, priceText } from '../../text/money.ts';
 import { copyProblem } from '../../text/states.ts';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 import { PaymentsOff } from './PaymentsOff.tsx';
 
 export default function BidsForMe() {

@@ -396,13 +396,17 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
   await again.close();
 });
 
+/** The screens that a phone loads by itself, by their files. */
+const countFiles = () =>
+  new Set(SCREENS.filter(({ who }) => who !== 'admin').map(({ load }) => String(load))).size;
+
 test('every screen opens without a server, once the app is there', async ({ page, context }) => {
   const person = await addPerson();
   await signIn(page, person);
   await page.goto(`${APP}/cards`);
   await expect(page.getByRole('link', { name: 'News', exact: true })).toBeVisible();
   // One after the other, and some screens have several files. So until a second has brought no more.
-  const files = new Set(SCREENS.map(({ load }) => String(load))).size;
+  const files = countFiles();
   let before = 0;
   const areAllHere = async () => {
     const isLast = before > files;
@@ -1259,7 +1263,7 @@ test('a screen whose file did not arrive opens with the next tap', async ({ page
   page.on('request', (request) => {
     if (/static.*js$/.test(request.url())) loaded.add(request.url());
   });
-  const files = new Set(SCREENS.map(({ load }) => String(load))).size;
+  const files = countFiles();
   await page.reload();
   await expect(heading).toHaveText('Booths');
   await context.setOffline(true);

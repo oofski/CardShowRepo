@@ -14,7 +14,7 @@ import { toast } from '../../parts/toast.tsx';
 import { useSettings } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { spanText } from '../../text/states.ts';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 import { payCardText, Paying, usePaying } from './paying.tsx';
 import { chargeOf, readTerms, ShippingTerms, termsOf } from './Terms.tsx';
 

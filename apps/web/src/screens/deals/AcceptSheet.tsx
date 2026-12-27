@@ -10,7 +10,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { go } from '../../router.tsx';
 import { money } from '../../text/money.ts';
 import { amountText, totalOf } from '../../text/states.ts';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 import { payCardText, Paying, usePaying } from './paying.tsx';
 
 interface AcceptSheetProps {

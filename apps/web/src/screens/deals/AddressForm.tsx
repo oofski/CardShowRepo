@@ -12,7 +12,7 @@ import { Button } from '../../parts/Button.tsx';
 import { Field, Select } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Refused } from '../../parts/Refused.tsx';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 
 const STATES =
   `AL Alabama, AK Alaska, AZ Arizona, AR Arkansas, CA California, CO Colorado, CT Connecticut, DE Delaware,

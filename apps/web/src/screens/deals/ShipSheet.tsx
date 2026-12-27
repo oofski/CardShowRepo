@@ -12,7 +12,7 @@ import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { carrierName, CARRIERS } from '../../text/states.ts';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 
 type Parcel = NonNullable<SaleDetail['shipment']>;
 

@@ -196,10 +196,13 @@ function useShown(): Shown | undefined {
   return shown;
 }
 
-/** So that each screen opens at once, and without a connection when there is no service worker. */
+/**
+ * So that each screen opens at once, and without a connection when there is no service worker. Not those for admins: hardly
+ * anybody ever opens one.
+ */
 async function loadAll(): Promise<void> {
-  for (const { path, load: loadFile } of SCREENS) {
-    if (loaded.has(path)) continue;
+  for (const { path, who, load: loadFile } of SCREENS) {
+    if (loaded.has(path) || who === 'admin') continue;
     const file = await loadFile().catch(() => undefined);
     if (file === undefined) return; // no connection. It goes on when there is one
     loaded.set(path, file.default);

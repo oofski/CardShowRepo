@@ -9,7 +9,7 @@ import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { replace, useAddress } from '../../router.tsx';
 import { run } from '../../run.ts';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 
 /** Somebody was at Stripe, and we have not asked yet what has happened there. */
 const AWAY = 'at-stripe';

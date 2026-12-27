@@ -15,7 +15,7 @@ import { usePayments } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { bidState } from '../../text/states.ts';
 import { BidSheet } from './BidSheet.tsx';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 
 /** What somebody bids for. */
 export function aboutOf({ cardId, sealedProductId, slab }: Bid) {

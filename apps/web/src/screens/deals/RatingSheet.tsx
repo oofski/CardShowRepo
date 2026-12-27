@@ -13,7 +13,7 @@ import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { dayText } from '../../text/times.ts';
-import { useIsHere } from './here.ts';
+import { useIsHere } from '../../here.ts';
 
 interface RatingSheetProps {
   sale: SaleDetail;
