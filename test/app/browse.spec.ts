@@ -64,7 +64,6 @@ test('finds a card with words and filters, and comes back to the same place', as
   await search(page, word);
   await expect(page).toHaveURL(`/cards?q=${word}`);
   await expect(page.getByText('30 cards')).toBeVisible();
-  await takePicture(page, 'cards');
   await check(page);
 
   // The next page comes by itself, and a card far down opens.
@@ -121,13 +120,17 @@ test('a list, a card and the way back need one request each', async ({ people })
   const { id, player } = await people.addItem(seller);
   const other = await people.addItem(seller);
   const buyer = await people.addPerson();
+  const { id: offerId } = await buyer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: other.id },
+    body: { channel: 'booth', amountCents: 38_000 },
+  });
   const page = await buyer.open('/sell');
   await expect(page.getByRole('link', { name: 'News' })).toBeVisible();
   await page.clock.install();
   // The first card also asks for the own offers, once for all cards.
   await page.goto(`/sellers/${seller.handle}`);
   await tile(page, other.player).getByRole('link').click();
-  await expect(page.getByRole('button', { name: 'Make offer' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Your offer: \$380/ })).toBeVisible();
   await page.goBack();
   await expect(tile(page, player)).toBeVisible();
 
@@ -150,11 +153,18 @@ test('a list, a card and the way back need one request each', async ({ people })
     `GET /v1/cards/${card?.id}/comps?grader=PSA&grade=10`,
   ]);
 
+  // The same for a search of before.
+  await page.goto(`/cards?q=${player}`);
+  await expect(tile(page, player)).toBeVisible();
+  await page.clock.fastForward(20_000);
+  await search(page, other.player);
+  await expect(tile(page, other.player)).toBeVisible();
+  asked.length = 0;
+  await page.goBack();
+  await expect(tile(page, player)).toBeVisible();
+  expect(asked).toEqual([]);
+
   // With news somebody has read it once they have opened the card.
-  const { id: offerId } = await buyer.ask('POST /v1/items/{itemId}/offers', {
-    path: { itemId: other.id },
-    body: { channel: 'booth', amountCents: 38_000 },
-  });
   await seller.ask('POST /v1/offers/{offerId}/decline', { path: { offerId } });
   await page.goto(`/items/${other.id}`);
   await expect(page.getByRole('button', { name: 'Make offer' })).toBeVisible();
@@ -162,14 +172,23 @@ test('a list, a card and the way back need one request each', async ({ people })
   expect(asked.filter((one) => one === 'POST /v1/notifications/read')).toHaveLength(1);
 });
 
-test('opens a table at the show and sees its cards', async ({ people, page, world }) => {
+test('opens a table at the show and sees its cards', async ({ people, page, world, openPhone }) => {
   const showId = await addShow(people, { name: 'Dallas Card Show' });
   const [first, second] = [
     await people.addSeller({ showId, table: '214-216', displayName: 'Northside Cards' }),
     await people.addSeller({ showId, table: 'Lobby', displayName: 'Lone Star Breaks' }),
   ];
-  const card = await people.addItem(first, { hasPhoto: true });
-  await people.addItem(second);
+  const card = await people.addItem(first, { player: 'Marcus Vale', hasPhoto: true });
+  await people.addItem(second, {
+    player: 'Dre Holloway',
+    parallel: 'Gold',
+    serial: '12/50',
+    slab: { grader: 'BGS', certNumber: '0012345678', grade: '9.5' },
+    priceCents: 115_000,
+    hasPhoto: true,
+  });
+  await people.addItem(second, { player: 'Sam Okafor', slab: undefined, priceCents: null });
+  await people.addItem(second, { player: 'Jalen Cross', visibility: 'teaser', hasPhoto: true });
   await page.goto('/shows');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
   await page.goto(`/shows/${showId}`);
@@ -191,14 +210,28 @@ test('opens a table at the show and sees its cards', async ({ people, page, worl
   await expect(page.getByText('1 card at this table')).toBeVisible();
   await tile(page, card.player).getByRole('link').click();
   await expect(page.getByRole('link', { name: /Tables 214-216/ })).toBeVisible();
+  await page.goBack();
+  await page.getByRole('link', { name: 'Search them' }).click();
+  await page.getByRole('button', { name: 'One table' }).click(); // and all others are there again
+  await expect(page).toHaveURL('/cards');
 
   // The cards of the show, without asking which one.
   await page.goto('/cards');
   await page.getByRole('button', { name: 'At the show' }).click();
   await expect(page).toHaveURL(`/cards?showId=${showId}`);
-  await expect(page.getByText('2 cards in Dallas')).toBeVisible();
+  await expect(page.getByText('4 cards in Dallas')).toBeVisible();
+  await takePicture(page, 'cards');
   await page.getByRole('button', { name: 'At the show' }).click();
   await expect(page).toHaveURL('/cards');
+
+  // Somebody else has not said yet at which of two shows they are.
+  await addShow(people);
+  const other = await (await openPhone()).newPage();
+  await other.goto('/cards');
+  await other.getByRole('button', { name: 'At the show' }).click();
+  await expect(other.getByRole('dialog', { name: 'Which show are you at?' })).toBeVisible();
+  await other.getByRole('button', { name: 'Dallas Card Show' }).click();
+  await expect(other).toHaveURL(`/cards?showId=${showId}`);
 
   // Somebody who has left, or a show that is over: the code on the table still says something.
   const [booth] = await world.query('select id from app.booths where seller_id = $1', [
@@ -379,9 +412,38 @@ test('the copies of a card are there by grade', async ({ people, page }) => {
   await expect(page).toHaveURL(`/cards/${cardId}?raw=true`);
   await expect(page.getByRole('main').getByRole('listitem')).toHaveText(/Ask me/);
   await check(page);
+
+  // A box has no grade, and nobody can ask for one.
+  const { id: boxItem } = await seller.ask('POST /v1/items', {
+    body: {
+      sellerId: seller.sellerId,
+      sealedProduct: {
+        sport: 'golf',
+        brand: 'Upper Deck',
+        year: '2001',
+        name: `Golf ${letters()}`,
+        boxType: 'hobby_box',
+      },
+      priceCents: 12_500,
+      ships: false,
+    },
+  });
+  await seller.ask('POST /v1/items/bulk', {
+    body: { sellerId: seller.sellerId, itemIds: [boxItem], visibility: 'live' },
+  });
+  await page.goto(`/items/${boxItem}`);
+  await expect(page.getByText('Sealed', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sold prices')).toBeHidden();
+  await check(page);
+  await page.getByRole('link', { name: 'Others like this one' }).click();
+  await expect(page).toHaveURL(/\/boxes\//);
+  await expect(page.getByText('1 for sale')).toBeVisible();
+  await expect(page.getByText('2001 · Hobby box').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tell me when one is for sale' })).toBeHidden();
+  await check(page);
 });
 
-test('a teaser tells no price anywhere', async ({ people, page, context, world }) => {
+test('A teaser tells no price anywhere', async ({ people, page, context, world }) => {
   const seller = await people.addSeller();
   const word = letters();
   const player = `Jalen ${word}`;

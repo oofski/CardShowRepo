@@ -79,8 +79,6 @@ const COPIES = [
   { value: 'slab', label: 'In a slab' },
 ] as const satisfies readonly { value: WantCopy; label: string }[];
 const ANY = 'any';
-/** What nobody can leave empty. */
-const NEEDED = ['sport', 'player', 'year', 'brand', 'setName'] as const;
 
 interface WantFormProps {
   /** Left out when the person types it. */
@@ -100,10 +98,11 @@ function WantForm({ card, onOther, onDone }: WantFormProps) {
   const [saved, setSaved] = useState<Answer<'POST /v1/wants'>>();
   const want = useSend('POST /v1/wants', { refresh: ['GET /v1/wants', 'GET /v1/wants/matches'] });
   const problems = problemsOf(want.error, { grader });
-  const problemOf = (name: string) => {
-    const isEmpty = NEEDED.some((one) => one === name && draft[one].trim() === '');
-    return isChecked && isEmpty ? issueText(name, 'required') : problems(`/card/${name}`);
-  };
+  const problemOf = (name: string) =>
+    // The browser asks for the other fields by itself.
+    name === 'sport' && isChecked && draft.sport === ''
+      ? issueText('/card/sport', 'required')
+      : problems(`/card/${name}`);
 
   async function send(cardId = card?.id): Promise<void> {
     setChecked(true);

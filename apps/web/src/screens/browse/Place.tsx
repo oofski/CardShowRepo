@@ -40,14 +40,15 @@ export function TableLink({ booth }: { booth: Booth }) {
 export function Place({ listing }: { listing: Listing }) {
   const payments = usePayments();
   const { booths, visibility, ships } = listing;
-  const isUnclear = booths.length === 0 || (visibility === 'next_show' && booths.length > 1);
   const isSent = ships && payments;
+  const isSomewhere = booths.length === 0 && !isSent;
+  const isUnclear = isSomewhere || (visibility === 'next_show' && booths.length > 1);
   return (
     <section className="panel stack">
       {isUnclear && (
         <p className="place">
           <Icon name="pin" />
-          <b>{placeText({ ...listing, ships: false }, now(), payments)}</b>
+          <b>{placeText(listing, now(), payments)}</b>
         </p>
       )}
       {booths.map((booth) => (

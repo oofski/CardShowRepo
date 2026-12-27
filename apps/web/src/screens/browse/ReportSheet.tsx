@@ -22,7 +22,7 @@ const REASONS: Record<ReportReason, string> = {
   scam: 'It looks like a scam',
   fake: 'The card is fake',
   stolen: 'It is stolen',
-  wrong_card: 'It is another card than it says',
+  wrong_card: 'It is not the card that it says',
   gone: 'It is not for sale any more',
   impersonation: 'This person pretends to be somebody else',
   abuse: 'It is insulting or threatening',
@@ -66,7 +66,7 @@ function ReportForm({ about, onDone }: { about: ReportSheetProps['about']; onDon
   }
   return (
     <Form onSend={send} error={report.error}>
-      <p>We look at every report. They are not told, and you do not hear what came of it.</p>
+      <p>We look at every report. Nobody else learns of it, and you do not hear what came of it.</p>
       <Choice
         legend="What is wrong?"
         value={reason}
