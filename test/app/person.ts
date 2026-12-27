@@ -569,8 +569,15 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
   people: async ({ browser, world, openPhone }, use) => {
     const people = createPeople(world, openPhone);
     await use(people);
-    // An app that is still open would ask for people who are gone.
-    await Promise.all(browser.contexts().map((context) => context.close()));
+    // An app that is still open would ask for people who are gone. It asks again and again, so there can always be an
+    // answer that page.route() still waits for. That is no mistake.
+    await Promise.all(
+      browser.contexts().map(async (context) => {
+        const all = [context, ...context.pages()];
+        await Promise.all(all.map((one) => one.unrouteAll({ behavior: 'ignoreErrors' })));
+        await context.close();
+      }),
+    );
     await people.forget();
   },
 });
