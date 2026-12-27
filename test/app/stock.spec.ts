@@ -399,6 +399,8 @@ test('the next person on this phone sees and sends nothing of what waits, and th
   expect(JSON.stringify(await readStore(page, 'copy', 'items'))).not.toContain(card.player);
   await page.goto('/waiting');
   await expect(page.getByText('Something of another person waits on this phone.')).toBeVisible();
+  await expect(page.getByText('Nothing of yours waits.')).toBeVisible();
+  await expect(page.getByText('Everything on this phone is sent.')).toBeHidden();
   await expect(page.locator('body')).not.toContainText(card.player);
   expect(sales()).toBe(0);
   expect(await salesOf(world, card.id)).toEqual([]);

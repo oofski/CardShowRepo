@@ -40,7 +40,13 @@ export default function Waiting() {
         {reading === 'not yet' && <Loading shapes="rows" />}
         {reading === 'broken' && <Unreadable />}
         {reading === 'done' && all.length === 0 && (
-          <Empty text="Nothing waits. Everything on this phone is sent." />
+          <Empty
+            text={
+              isOthers
+                ? 'Nothing of yours waits.'
+                : 'Nothing waits. Everything on this phone is sent.'
+            }
+          />
         )}
         <Section title="Needs you" entries={needy}>
           {(entry) => <Trouble entry={entry} />}
