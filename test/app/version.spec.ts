@@ -674,6 +674,7 @@ test('a screen that is broken loads the version that repairs it', async ({
   people,
   errors,
 }) => {
+  test.slow(); // five versions, each with a web server of its own, and a page that has to be patient
   await host.deploy({ settings: { APP_NAME: 'One' } });
   // For a visitor most screens ask for nothing that could break them.
   const page = await (await people.addPerson()).open('/cards');

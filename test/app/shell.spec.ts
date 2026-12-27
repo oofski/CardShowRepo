@@ -580,7 +580,8 @@ test('after a sign-out nothing of the person is left, in any tab', async ({ page
   await asked;
 
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  for (const tab of [page, other]) await expect(tab).toHaveURL(`${APP}/cards`);
+  // The app waits for up to three seconds until the server has heard of it, and then the page loads.
+  for (const tab of [page, other]) await expect(tab).toHaveURL(`${APP}/cards`, { timeout: 15_000 });
   answer();
   for (const tab of [page, other]) {
     await expect(tab.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
