@@ -13,7 +13,7 @@ import { prepareZXingModule, readBarcodes, type ReaderOptions } from 'zxing-wasm
 
 import type { Code } from './accept.ts';
 import type { Look } from './hints.ts';
-import { LINES, LOOK_SIDE } from './settings.ts';
+import { FULL, LINES, LOOK_SIDE } from './settings.ts';
 
 // Everything that takes long, away from the page: reading codes and looking for a slab. reader.ts talks to it.
 
@@ -152,7 +152,10 @@ async function check(picture: ImageBitmap): Promise<Checked> {
   const found = findSlab(photo, smallOf(picture));
   if (found === undefined) return { corners: undefined, isSure: false, warnings: [], codes };
   const { corners, isSure } = found;
-  const warnings = warningsFor(measure(warp(photo, corners, 1_200, 1_980), corners));
+  const measured = measure(warp(photo, corners, 1_200, 1_980), corners);
+  // It fills the photo already, so nobody can come closer. The camera of this phone has no more pixels.
+  const isFull = measured.width > FULL * photo.width;
+  const warnings = warningsFor(measured).filter((one) => one !== 'too_small' || !isFull);
   return { corners, isSure, warnings, codes };
 }
 

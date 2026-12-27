@@ -27,7 +27,7 @@ interface CornerEditorProps {
   first: Corners;
   isBusy?: boolean;
   onFits: (corners: Corners) => unknown;
-  /** The other ways to go on. */
+  /** Another way to go on. */
   children?: ReactNode;
 }
 
@@ -90,7 +90,14 @@ export function CornerEditor({
   return (
     <div className="stack">
       <div className="fit-head">
-        <p>Put each point on a corner of the slab. The small picture shows the result.</p>
+        <div className="stack tight">
+          <p>Put each point on a corner of the slab. The small picture shows the result.</p>
+          <div>
+            <Button icon="turn" onTap={() => setCorners(turn(corners, size))}>
+              Turn
+            </Button>
+          </div>
+        </div>
         <div className="straight" role="img" aria-label="The slab, cut out and straight">
           <img
             src={photo}
@@ -144,7 +151,7 @@ export function CornerEditor({
           is at the top.
         </p>
       )}
-      <div className="stack tight">
+      <div className="fit-bar">
         <Button
           kind="main"
           isBusy={isBusy}
@@ -156,12 +163,7 @@ export function CornerEditor({
         >
           It fits
         </Button>
-        <div className="two">
-          <Button icon="turn" onTap={() => setCorners(turn(corners, size))}>
-            Turn
-          </Button>
-          {children}
-        </div>
+        {children}
       </div>
     </div>
   );

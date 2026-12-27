@@ -278,11 +278,13 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
           ) : (
             <>
               <div className="scan-name">
-                <h2 role="status">
-                  {open.what === 'box'
-                    ? `Box ${printedUpc(open.upc)}`
-                    : [open.grader, open.certNumber].filter(Boolean).join(' ')}
-                </h2>
+                <div role="status">
+                  <h2>
+                    {open.what === 'box'
+                      ? `Box ${printedUpc(open.upc)}`
+                      : [open.grader, open.certNumber].filter(Boolean).join(' ')}
+                  </h2>
+                </div>
                 <IconButton icon="close" label="Do not add it" onTap={close} />
               </div>
               {known ? (

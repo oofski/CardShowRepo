@@ -30,3 +30,6 @@ export const SHARP = 0.12;
 
 /** Less room than that, and the phone may not keep the photos. */
 export const LITTLE_ROOM = 50_000_000;
+
+/** A slab that takes so much of the width of a photo is as large as it can be. */
+export const FULL = 0.7;

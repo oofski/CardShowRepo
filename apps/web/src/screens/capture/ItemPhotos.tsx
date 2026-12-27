@@ -20,6 +20,9 @@ import { TakePhotos } from './TakePhotos.tsx';
 type Item = Answer<'GET /v1/items/{itemId}'>;
 type Side = Photo['kind'];
 
+/** For a button that leads here. */
+export const PHOTOS = 'photos';
+
 const REFRESH = { refresh: ['GET /v1/items/{itemId}'] } as const;
 const WAYS: Record<Way, string> = {
   corners: 'Set the corners',
@@ -90,7 +93,7 @@ export function ItemPhotos({ item, isLocked, onReload, onNumber }: ItemPhotosPro
   }
 
   return (
-    <section className="panel stack" aria-label="Photos">
+    <section id={PHOTOS} className="panel stack" aria-label="Photos">
       <h2 className="legend">Photos</h2>
       {shown.length > 0 && <Photos photos={shown} name={name.spoken} onBroken={onReload} />}
       {photos.map((photo) => {
@@ -129,7 +132,7 @@ export function ItemPhotos({ item, isLocked, onReload, onNumber }: ItemPhotosPro
       })}
       <Refused by={confirm} />
       <Refused by={remove} />
-      {photos.length === 0 && unsent === 0 && <p>No photo yet. A card with one sells faster.</p>}
+      {photos.length === 0 && unsent === 0 && <p>No photo yet.</p>}
       {unsent > 0 && (
         <p role="status">
           {unsent} {unsent === 1 ? 'photo waits' : 'photos wait'} on this phone to be sent.
@@ -138,10 +141,10 @@ export function ItemPhotos({ item, isLocked, onReload, onNumber }: ItemPhotosPro
       {!isLocked && (
         <div className="two">
           <Button kind="second" icon="camera" onTap={() => setSides(['front', 'back'])}>
-            Take front and back
+            Front and back
           </Button>
           <Button icon="plus" onTap={() => setSides(['other'])}>
-            One more photo
+            One more
           </Button>
         </div>
       )}

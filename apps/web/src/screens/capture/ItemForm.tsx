@@ -38,7 +38,7 @@ import {
 } from './item-draft.ts';
 import { ItemMenu } from './ItemMenu.tsx';
 import { ItemNotes } from './ItemNotes.tsx';
-import { ItemPhotos } from './ItemPhotos.tsx';
+import { ItemPhotos, PHOTOS } from './ItemPhotos.tsx';
 import { useStockParts } from './later-parts.ts';
 import { ShowRefused } from './ShowRefused.tsx';
 import { SlabFields } from './SlabFields.tsx';
@@ -242,7 +242,18 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
           <Old by={{ ...asked, loadedAt: asked.loadedAt || copy.loadedAt }} />
         )}
         <ItemNotes item={item} sale={sale} isOwner={isOwner} />
-        <WhichCard state={which} item={item} slab={badgeOf(value)} isLocked={isLocked} />
+        <WhichCard state={which} item={item} slab={badgeOf(value)} isLocked={isLocked}>
+          {full && (
+            <Button
+              icon="camera"
+              onTap={() =>
+                document.querySelector(`#${PHOTOS}`)?.scrollIntoView({ block: 'center' })
+              }
+            >
+              Photos ({full.photos.filter(({ status }) => status !== 'waiting').length})
+            </Button>
+          )}
+        </WhichCard>
         <Form id={FORM} onSend={save} error={change.error ? change.error : tries}>
           <WhichFields state={which} error={change.error} isTried={tries > 0} />
           {isLocked ? (

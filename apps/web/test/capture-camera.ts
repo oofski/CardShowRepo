@@ -1,0 +1,203 @@
+// A camera that shows drawn slabs, for the browser tests of scan and photos.
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type { Page } from '@playwright/test';
+import sharp from 'sharp';
+
+import {
+  code,
+  photograph,
+  psaLabel,
+  type Shape,
+  slab,
+  toJpeg,
+} from '../../worker/test/slab/draw.ts';
+
+/** What the camera sees when somebody holds the phone over a slab: 1,080 x 1,920. */
+export async function pictureOf(
+  shapes: readonly Shape[],
+  { table = 0x2a2f36 } = {},
+): Promise<Buffer> {
+  return toJpeg(await photograph(shapes, { table, width: 1_080, height: 1_920, grain: 4 }));
+}
+/** Grey enough that nobody takes it for a lamp that shines on the label. */
+const PAPER = 0xe4e4de;
+/**
+ * photo: in the middle of the picture, a little smaller than the frame. code: with its label in the middle, as somebody
+ * holds the phone who wants to scan it.
+ */
+export const slabInView = (label: Shape[], where: 'photo' | 'code' = 'photo'): Shape[] =>
+  slab(135, where === 'photo' ? 290 : 780, [
+    { x: 0, y: 0, width: 670, height: 200, colour: PAPER },
+    ...label.map((shape) => (shape.colour === 0xffffff ? { ...shape, colour: PAPER } : shape)),
+  ]);
+export const psaInView = (certNumber: string): Shape[] => slabInView(psaLabel(certNumber));
+export const labelInView = (certNumber: string): Shape[] =>
+  slabInView(psaLabel(certNumber), 'code');
+/** An older label: only a bare number in a barcode. */
+export const barcodeInView = (text: string): Shape[] =>
+  slabInView(code({ type: 'code128', text, x: 40, y: 20, module: 4 }), 'code');
+
+const FPS = 30;
+
+/**
+ * A video for the camera that Chromium pretends to have: a hand that lays one slab after the other in front of the phone,
+ * without an end. Gives the file.
+ */
+export async function filmSlabs(certNumbers: readonly string[]): Promise<string> {
+  const size = { width: 720, height: 1_280 };
+  const frames: Buffer[] = [];
+  const table = await sharp({ create: { ...size, channels: 3, background: '#2a2f36' } })
+    .jpeg()
+    .toBuffer();
+  for (const certNumber of certNumbers) {
+    for (let count = 0; count < FPS * 0.4; count += 1) frames.push(table);
+    const whole = sharp(await pictureOf(labelInView(certNumber)));
+    // Nobody holds a phone still.
+    const near = await Promise.all(
+      [0, 1, 2, 3, 4, 5].map((shake) =>
+        whole
+          .clone()
+          .extract({ left: 20 + shake * 3, top: 40 + shake * 4, width: 1_020, height: 1_813 })
+          .resize(size)
+          .jpeg({ quality: 82 })
+          .toBuffer(),
+      ),
+    );
+    for (let count = 0; count < FPS * 1.2; count += 1) {
+      const [frame] = near.slice(Math.floor(count / 3) % near.length);
+      if (frame) frames.push(frame);
+    }
+  }
+  const file = join(await mkdtemp(join(tmpdir(), 'camera-')), 'slabs.mjpeg');
+  await writeFile(file, Buffer.concat(frames));
+  return file;
+}
+/** What holdCamera() puts on the page. */
+interface PageCamera {
+  asked: number;
+  tracks: MediaStreamTrack[];
+  refusal: string | undefined;
+  picture: ImageBitmap | undefined;
+  set: MediaTrackConstraintSet;
+  /** Every text that the reader has given to the page. */
+  read: string[];
+}
+type WithCamera = typeof globalThis & { testCamera: PageCamera };
+
+/** A camera whose picture a test decides about. */
+export interface TestCamera {
+  /** Nothing but the table without a picture. */
+  show: (picture?: Buffer) => Promise<void>;
+  /** From now on the browser gives this mistake instead of a picture. undefined: it works again. */
+  refuse: (name: string | undefined) => Promise<void>;
+  /** How often the app has asked for the camera, and the states of all that it got. */
+  tracks: () => Promise<{ asked: number; states: MediaStreamTrackState[] }>;
+  /** The phone takes the camera away. */
+  lose: () => Promise<void>;
+  /** The light and the zoom that were set last. */
+  settings: () => Promise<object>;
+  read: () => Promise<string[]>;
+}
+
+/** Call it before the page is opened. `capabilities`: what this camera can do, such as { torch: true }. */
+export async function holdCamera(page: Page, capabilities: object = {}): Promise<TestCamera> {
+  await page.addInitScript((can) => {
+    const camera: PageCamera = {
+      asked: 0,
+      tracks: [],
+      refusal: undefined,
+      picture: undefined,
+      set: {},
+      read: [],
+    };
+    Object.assign(globalThis, { testCamera: camera });
+    // Whatever a test looks up on the page counts as a tap there.
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: false } });
+    const TheWorker = Worker;
+    globalThis.Worker = class extends TheWorker {
+      constructor(...how: ConstructorParameters<typeof Worker>) {
+        super(...how);
+        this.addEventListener('message', ({ data }: MessageEvent<{ output?: unknown }>) => {
+          if (Array.isArray(data.output)) camera.read.push(JSON.stringify(data.output));
+        });
+      }
+    };
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      value: async () => {
+        camera.asked += 1;
+        if (camera.refusal !== undefined) throw new DOMException('Refused', camera.refusal);
+        const canvas = document.createElement('canvas');
+        [canvas.width, canvas.height] = [1_080, 1_920];
+        const context = canvas.getContext('2d');
+        let count = 0;
+        const paint = () => {
+          count += 1;
+          if (context === null) return;
+          context.fillStyle = '#2a2f36';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          if (camera.picture) context.drawImage(camera.picture, 0, 0);
+          context.fillRect(0, 0, 1 + (count % 2), 1); // or there would be no next picture
+        };
+        paint();
+        const timer = setInterval(paint, 33);
+        const stream = canvas.captureStream(30);
+        for (const track of stream.getTracks()) {
+          const stop = track.stop.bind(track);
+          track.stop = () => {
+            clearInterval(timer);
+            stop();
+          };
+          track.getCapabilities = () => can;
+          track.applyConstraints = async (wanted) => {
+            Object.assign(camera.set, wanted?.advanced?.[0]);
+          };
+          camera.tracks.push(track);
+        }
+        return stream;
+      },
+    });
+  }, capabilities);
+  return {
+    show: (picture) =>
+      page.evaluate(async (text) => {
+        const { testCamera } = globalThis as WithCamera;
+        if (text === undefined) {
+          testCamera.picture = undefined;
+          return;
+        }
+        const bytes = Uint8Array.from(atob(text), (letter) => letter.codePointAt(0) ?? 0);
+        testCamera.picture = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+      }, picture?.toString('base64')),
+    refuse: (name) =>
+      page.evaluate((refusal) => {
+        (globalThis as WithCamera).testCamera.refusal = refusal;
+      }, name),
+    tracks: () =>
+      page.evaluate(() => {
+        const { asked, tracks } = (globalThis as WithCamera).testCamera;
+        return { asked, states: tracks.map(({ readyState }) => readyState) };
+      }),
+    lose: () =>
+      page.evaluate(() => {
+        // Only the browser itself can say it. stop() says nothing to the page.
+        for (const track of (globalThis as WithCamera).testCamera.tracks) {
+          track.dispatchEvent(new Event('ended'));
+        }
+      }),
+    settings: () => page.evaluate(() => (globalThis as WithCamera).testCamera.set),
+    read: () => page.evaluate(() => (globalThis as WithCamera).testCamera.read),
+  };
+}
+
+/** The app is put away, or comes back. The browser of a test is always in view. */
+export const putAway = (page: Page, isAway: boolean) =>
+  page.evaluate(
+    (state) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    },
+    isAway ? 'hidden' : 'visible',
+  );

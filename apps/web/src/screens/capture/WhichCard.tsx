@@ -41,7 +41,7 @@ export function WhichCard({ state, item, slab, isLocked = false, children }: Whi
     return (
       <section className="panel stack" aria-label="Which card">
         <h2 className="legend">{which ? 'Is this your card?' : 'Your card'}</h2>
-        <ul className="rows">
+        <ul>
           <CardRow item={name} {...(item && { photo })} hasBadges />
         </ul>
         {!isLocked && (
@@ -61,10 +61,12 @@ export function WhichCard({ state, item, slab, isLocked = false, children }: Whi
       <h2 className="legend">Which card is it?</h2>
       {last && (
         <>
-          <p>Same card as the last one?</p>
-          <ul className="rows">
-            <CardRow item={{ card: last }} onTap={() => choose({ cardId: last.id, card: last })} />
+          <ul>
+            <CardRow item={{ card: last }} />
           </ul>
+          <Button onTap={() => choose({ cardId: last.id, card: last })}>
+            Same card as the last one
+          </Button>
         </>
       )}
       <CardSearch
@@ -74,7 +76,7 @@ export function WhichCard({ state, item, slab, isLocked = false, children }: Whi
       {others.length > 0 && (
         <details>
           <summary>Your last cards</summary>
-          <ul className="rows">
+          <ul>
             {others.map((card) => (
               <CardRow
                 key={card.id}
@@ -85,7 +87,6 @@ export function WhichCard({ state, item, slab, isLocked = false, children }: Whi
           </ul>
         </details>
       )}
-      {children}
     </section>
   );
 }
@@ -96,10 +97,12 @@ interface WhichFieldsProps {
   error: ApiError | undefined;
   /** Somebody has tried to save it. */
   isTried: boolean;
+  /** There is nothing to go back to. */
+  isNew?: boolean;
 }
 
 /** The fields to type it in, and the question when the catalog has something else under this number. */
-export function WhichFields({ state, error, isTried }: WhichFieldsProps) {
+export function WhichFields({ state, error, isTried, isNew = false }: WhichFieldsProps) {
   const { mode, card, box, onCard, onBox, open, choose, reset } = state;
   if (mode !== 'card' && mode !== 'box') return null;
   const conflict = conflictOf(error, state);
@@ -127,9 +130,8 @@ export function WhichFields({ state, error, isTried }: WhichFieldsProps) {
       ) : (
         <BoxFields value={box} onChange={onBox} problems={problems} />
       )}
-      <Button onTap={() => (mode === 'card' ? open('search') : reset())}>
-        {mode === 'card' ? 'Search the list again' : 'Leave it as it was'}
-      </Button>
+      {mode === 'card' && <Button onTap={() => open('search')}>Search the list</Button>}
+      {mode === 'box' && !isNew && <Button onTap={reset}>Leave it as it was</Button>}
     </section>
   );
 }

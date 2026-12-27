@@ -174,7 +174,7 @@ function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () 
         />
         <WhichCard state={which} slab={badgeOf(value)} />
         <Form id={FORM} onSend={save} error={tries}>
-          <WhichFields state={which} error={undefined} isTried={tries > 0} />
+          <WhichFields state={which} error={undefined} isTried={tries > 0} isNew />
           {!isEmpty && (
             <>
               {!isBox && <SlabFields value={value} onChange={update} problems={() => undefined} />}

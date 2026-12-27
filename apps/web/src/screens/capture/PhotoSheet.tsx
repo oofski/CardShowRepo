@@ -195,8 +195,8 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
       )}
       {taken === undefined && onAgain && (
         <div className="two">
-          <Button onTap={onAgain}>Take the front again</Button>
-          <Button onTap={onLeaveOut}>Leave the back out</Button>
+          <Button onTap={onAgain}>Front again</Button>
+          <Button onTap={onLeaveOut}>Leave it out</Button>
         </div>
       )}
     </>
@@ -307,7 +307,7 @@ function Shot({
   );
 }
 const FIRST = {
-  slab: 'Lay the slab on a plain, dark sheet. Then its edge shows best.',
+  slab: 'Lay the slab on a plain, dark sheet.',
   card: 'Fit the card into the frame.',
   box: 'Show all of the box.',
 };
@@ -370,12 +370,12 @@ function Look({
       ) : (
         <>
           <img className="look" src={url} alt="What the camera took" />
-          <Button kind="main" isBusy={isBusy} onTap={() => onSave()}>
-            Use this photo
+          <Button icon="turn" onTap={onTurn}>
+            Turn
           </Button>
-          <div className="two">
-            <Button icon="turn" onTap={onTurn}>
-              Turn
+          <div className="fit-bar">
+            <Button kind="main" isBusy={isBusy} onTap={() => onSave()}>
+              Use this photo
             </Button>
             {again}
           </div>

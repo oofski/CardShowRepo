@@ -46,30 +46,32 @@
   border: 3px solid var(--surface);
   border-radius: var(--s3);
   filter: drop-shadow(0 0 2px var(--ink));
-  mask:
-    conic-gradient(from 90deg at 36px 36px, #0000 90deg, #000 0) 0 0,
-    conic-gradient(from 180deg at calc(100% - 36px) 36px, #0000 90deg, #000 0) 100% 0;
+  mask: conic-gradient(at 36px 36px, transparent 75%, var(--ink) 0) 0 0 / calc(100% - 36px)
+    calc(100% - 36px);
 }
 .target.code {
   width: 84%;
   height: 74%;
 }
+/* As narrow as the frame needs it. A wider one would cut off the picture above and below, and the slab would be small. */
 .finder-photo {
-  container-type: size;
-  height: max(220px, 92svh - 290px);
+  width: min(100%, max(240px, 92svh - 330px) / 1.6);
+  margin: 0 auto;
+  aspect-ratio: 1 / 1.6;
 }
 .target.slab {
-  height: min(94cqh, 84cqw * 1.65);
+  width: 84%;
   aspect-ratio: 1 / 1.65;
 }
 .target.card {
-  height: min(94cqh, 84cqw * 1.4);
+  width: 84%;
   aspect-ratio: 1 / 1.4;
 }
 .target.fits {
   border-color: var(--green);
 }
 .hint-line {
+  flex: none;
   min-height: 1.45em;
   font-weight: 600;
   text-align: center;
@@ -98,6 +100,9 @@ main:has(> .scan-page) {
   flex-basis: 96px;
   min-height: 96px;
 }
+.frame:has(.scan-page) .bar .second {
+  flex: 1;
+}
 .scan-name {
   display: flex;
   align-items: center;
@@ -112,13 +117,19 @@ main:has(> .scan-page) {
 .grades {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s2);
 }
 .grades .chips.wrap {
   width: auto;
 }
+.grades,
+.grades .chips {
+  gap: 6px;
+}
+.grades .chip {
+  padding: 0 10px;
+}
 .grades select {
-  width: 6.2rem;
+  width: 5.4rem;
 }
 .grades select[data-on='true'] {
   background: var(--ink);
@@ -208,6 +219,7 @@ main:has(> .scan-page) {
 }
 .pick-file .button {
   flex: 1;
+  padding: 6px var(--s3);
 }
 .pick-file input:focus-visible + .button {
   outline: 3px solid var(--blue);
@@ -226,6 +238,25 @@ main:has(> .scan-page) {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--s3);
+}
+.fit-head > div:first-child {
+  flex: 1;
+}
+/* Stays in view, however long the sheet is. */
+.fit-bar {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(-1 * (var(--s4) + var(--safe-bottom)));
+  display: flex;
+  gap: var(--s2);
+  margin: 0 calc(-1 * var(--s4)) calc(-1 * (var(--s4) + var(--safe-bottom)));
+  padding: 10px var(--s4) calc(10px + var(--safe-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.fit-bar .button {
+  flex: 1;
+  min-height: var(--tap-main);
 }
 .straight {
   position: relative;
@@ -293,4 +324,19 @@ main:has(> .scan-page) {
 }
 .loupe::after {
   inset: 30% calc(50% - 0.5px);
+}
+
+/* The page of one card */
+.grader-page {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+.row-of-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.as-written {
+  overflow-wrap: anywhere;
 }
