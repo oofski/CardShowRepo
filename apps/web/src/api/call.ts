@@ -88,8 +88,9 @@ export function createCall({
     }
     // A list of cards goes out as it is. Everything else is JSON.
     const isText = typeof body === 'string';
+    const askedAt = Date.now();
     try {
-      return await fetch(url, {
+      const response = await fetch(url, {
         method,
         keepalive,
         headers: {
@@ -99,6 +100,8 @@ export function createCall({
         ...(body !== undefined && { body: isText ? body : JSON.stringify(body) }),
         signal: limited(timeoutMs, signal),
       });
+      noteTime(response.headers.get('date'), askedAt);
+      return response;
     } catch (error) {
       if (signal?.aborted) throw error;
       throw new ApiError(route, 0);
@@ -117,7 +120,6 @@ export function createCall({
       });
       if (bearer !== undefined) response = await send(route, input, options, bearer);
     }
-    noteTime(response.headers.get('date'));
     // The types of the answers come from the document of the API, and its tests keep them true.
     if (response.status === 204) return null as never;
     const answer: unknown = await response.json().catch(() => undefined);
