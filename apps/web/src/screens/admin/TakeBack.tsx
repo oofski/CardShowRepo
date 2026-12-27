@@ -6,7 +6,7 @@ import { useSend } from '../../api/use-send.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
-import { DECIDED_ABOUT } from './item.tsx';
+import { DECIDED_ABOUT } from './decisions.ts';
 import { OutcomeForm } from './Tell.tsx';
 
 interface TakeBackProps {

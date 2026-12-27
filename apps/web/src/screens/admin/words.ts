@@ -79,3 +79,6 @@ export const ANSWERS: Record<NonNullable<WaitingDispute['answer']>, string> = {
   contest: 'The seller does not agree.',
   none: 'The seller did not answer in time.',
 };
+
+/** What an admin can write to somebody, at the most. */
+export const NOTE_LENGTH = 1_000;

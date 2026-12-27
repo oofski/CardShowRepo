@@ -21,8 +21,7 @@ import { toast } from '../../parts/toast.tsx';
 import { money } from '../../text/money.ts';
 import { dayText, timeText } from '../../text/times.ts';
 import { AboutPerson } from './AboutPerson.tsx';
-import { NOTE_LENGTH } from './Tell.tsx';
-import { ANSWERS, PROBLEMS } from './words.ts';
+import { ANSWERS, NOTE_LENGTH, PROBLEMS } from './words.ts';
 
 const ROUTE = 'GET /v1/admin/disputes/{disputeId}';
 const REFRESH = [

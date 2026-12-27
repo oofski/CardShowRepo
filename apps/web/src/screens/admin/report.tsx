@@ -18,7 +18,7 @@ import { dayText, timeText } from '../../text/times.ts';
 import { AboutItem, Taken } from './AboutItem.tsx';
 import { AboutPerson } from './AboutPerson.tsx';
 import { Conversation } from './Conversation.tsx';
-import { DECIDED_ABOUT, useRemovalEffect } from './item.tsx';
+import { DECIDED_ABOUT, LOCK_EFFECT, useRemovalEffect } from './decisions.ts';
 import { ReportList } from './ReportList.tsx';
 import { TakeBack } from './TakeBack.tsx';
 import { TellForm, type Words } from './Tell.tsx';
@@ -118,9 +118,6 @@ const ACTS: Record<Decision, string> = {
   warn: 'Warn them',
   suspend: 'Lock the account',
 };
-export const LOCK_EFFECT =
-  'They and their team are locked out at once, and nobody sees their cards. Their sales go on. They can still read this message, and answer it.';
-
 type Act = Exclude<Decision, 'none'>;
 
 /** Only what stands on this page. One that has come in meanwhile stays open, because nobody has read it. */

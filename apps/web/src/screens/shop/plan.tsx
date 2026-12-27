@@ -15,15 +15,10 @@ import { usePayments, useSettings } from '../../person.tsx';
 import { useServices } from '../../services.tsx';
 import { money } from '../../text/money.ts';
 import { dayText } from '../../text/times.ts';
+import { PLAN_NAMES } from './plan-names.ts';
 import { type CameBack, NotOpened, SAYS, useCameBack, useGoToStripe } from './stripe-pages.tsx';
 
 type Offered = Settings['plans'][number];
-export const PLAN_NAMES: Record<SellerPlan['plan'], string> = {
-  free: 'Free plan',
-  seller: 'Seller plan',
-  team: 'Team plan',
-  corporate: 'Corporate plan',
-};
 
 /** Which plan the shop has, and what others cost. Stripe sends people back to this address. */
 export default function Plan() {

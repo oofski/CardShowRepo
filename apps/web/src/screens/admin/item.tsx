@@ -1,7 +1,6 @@
 'use client';
 import { useState } from 'react';
 
-import type { ReadRoute } from '../../api/call.ts';
 import type { AdminItem } from '../../api/schema.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
@@ -10,20 +9,10 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
-import { usePayments } from '../../person.tsx';
 import { AboutItem } from './AboutItem.tsx';
 import { AboutPerson } from './AboutPerson.tsx';
+import { DECIDED_ABOUT, useRemovalEffect } from './decisions.ts';
 import { OutcomeForm, TellForm, type Words } from './Tell.tsx';
-
-/** What shows whether something is down, or somebody is locked. */
-export const DECIDED_ABOUT = [
-  'GET /v1/admin/items/{itemId}',
-  'GET /v1/admin/reports/{reportId}',
-  'GET /v1/admin/reports',
-  'GET /v1/admin/notices',
-  'GET /v1/admin/users/{handle}',
-  'GET /v1/admin/overview',
-] as const satisfies ReadRoute[];
 
 export default function Item({ id }: { id: string }) {
   const item = useAnswer('GET /v1/admin/items/{itemId}', { path: { itemId: id } });
@@ -43,15 +32,6 @@ export default function Item({ id }: { id: string }) {
         </Loaded>
       </div>
     </Frame>
-  );
-}
-
-/** What happens to a card besides the message to its seller. */
-export function useRemovalEffect(): string {
-  const payments = usePayments();
-  return (
-    'Nobody finds the card any more, and open offers for it end. The seller keeps it and can correct it, but not show it.' +
-    (payments ? ' A sale goes on, but the seller is not paid before one of us has decided.' : '')
   );
 }
 

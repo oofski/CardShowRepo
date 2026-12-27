@@ -6,12 +6,10 @@ import { Button } from '../../parts/Button.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { usePayments } from '../../person.tsx';
 import { SPORT_NAMES } from '../../text/card-name.ts';
+import { cardsText } from './cards-text.ts';
 import { warningLines } from './cells.ts';
 import { takeFocus } from './focus.ts';
 import { hasShips, type List, namesWithAccents } from './list-file.ts';
-
-export const cardsText = (count: number): string =>
-  `${count.toLocaleString('en-US')} ${count === 1 ? 'card' : 'cards'}`;
 
 interface FoundListProps {
   found: Answer<'POST /v1/items/import'>;

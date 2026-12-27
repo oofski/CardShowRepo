@@ -13,7 +13,7 @@ import { toast } from '../../parts/toast.tsx';
 import { useServices } from '../../services.tsx';
 import { showDay, showHours } from '../../text/times.ts';
 import { changesOf, isSavedElsewhere } from './changes.ts';
-import { NOBODY } from './new-show.tsx';
+import { NOBODY } from './handle.ts';
 import { ABOUT_SHOW, ROSTER } from './Roster.tsx';
 import { draftOf, isMoved, type ShowDraft, toShow } from './show-draft.ts';
 import { ShowFields } from './ShowForm.tsx';

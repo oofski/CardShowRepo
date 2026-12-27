@@ -11,6 +11,7 @@ import { Refused } from '../../parts/Refused.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { replace } from '../../router.tsx';
 import { useIsHere } from '../shop/here.ts';
+import { NOBODY } from './handle.ts';
 import { EMPTY_SHOW, toShow } from './show-draft.ts';
 import { ShowFields } from './ShowForm.tsx';
 
@@ -52,5 +53,3 @@ export default function NewShow() {
     </Frame>
   );
 }
-
-export const NOBODY = 'We do not find anybody with this name.';

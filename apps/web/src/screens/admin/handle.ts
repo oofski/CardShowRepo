@@ -3,3 +3,5 @@ export const toHandle = (text: string): string => {
   const handle = text.trim().replace(/^@/, '').toLowerCase();
   return /^\w+$/.test(handle) ? handle : '';
 };
+
+export const NOBODY = 'We do not find anybody with this name.';

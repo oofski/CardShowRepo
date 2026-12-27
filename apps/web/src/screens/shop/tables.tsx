@@ -16,7 +16,7 @@ import { type Shop, useShop } from '../../person.tsx';
 import { tableText } from '../../text/place.ts';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { AddShow, type TypedTable } from './AddShow.tsx';
-import { cardsText } from './FoundList.tsx';
+import { cardsText } from './cards-text.ts';
 import { isSameTable, OneTable } from './OneTable.tsx';
 import { TableSign } from './TableSign.tsx';
 

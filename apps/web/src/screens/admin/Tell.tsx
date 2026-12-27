@@ -11,16 +11,13 @@ import { Field, Select } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { DONE, outcomeText, REASONS } from '../people/notice-texts.ts';
-import { REASON_NAMES } from './words.ts';
+import { NOTE_LENGTH, REASON_NAMES } from './words.ts';
 
 export interface Words {
   reason: ReportReason;
   note: string;
 }
 type By = Pick<Send<Route>, 'route' | 'error' | 'goesOnAt' | 'isSending'>;
-
-/** The most that the API takes. */
-export const NOTE_LENGTH = 1_000;
 
 interface TellFormProps {
   /** What the button says: Take it down. */

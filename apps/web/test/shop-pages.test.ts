@@ -6,7 +6,7 @@ import { changesOf, isSavedElsewhere } from '../src/screens/admin/changes.ts';
 import { draftOf, EMPTY_SHOW, isMoved, toShow, ZONES } from '../src/screens/admin/show-draft.ts';
 import { toHandle } from '../src/screens/admin/handle.ts';
 import { daysOf, phoneZone, today } from '../src/screens/shop/days.ts';
-import { NOTE_LENGTH } from '../src/screens/admin/Tell.tsx';
+import { NOTE_LENGTH } from '../src/screens/admin/words.ts';
 import { SAYS } from '../src/screens/shop/stripe-pages.tsx';
 import { API } from './api-document.ts';
 
