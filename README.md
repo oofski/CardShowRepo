@@ -25,12 +25,12 @@ It has been run on Linux only. macOS and Windows are untested.
 
 | Command | What it does |
 | --- | --- |
-| `npm run check` | What the job "checks" does in CI. Needs Postgres running, and Docker. The jobs for the image, the restore, the load and the fresh clone have commands of their own below. Packages and secrets are only checked in CI |
+| `npm run check` | What the job "checks" does in CI, except that it does not compare `contract.json` with the one on `main`. Needs Postgres running, and Docker. The jobs for the image, the restore, the load and the fresh clone have commands of their own below. Packages and secrets are only checked in CI |
 | `npm test` | Tests only. Two files start services and databases of their own, so it needs Docker |
 | `npm run auth:check` | Signs up on the real local sign-in server, and tries 40 wrong passwords. Run it after a change to sign-in. Needs the containers of `npm run dev` |
 | `npm run format` | Formats the code |
 | `npm run db:generate -- --name <name>` | Writes a migration after a change in `packages/db/src/schema` |
-| `npm run photos:check` | The same for photos and the local storage server |
+| `npm run photos:check` | Uploads photos to the real local storage server. Run it after a change to photos. Needs the same containers |
 | `npm run image:check` | Runs the API and the worker from their image, with the settings of production. Needs `docker build -t card-show .` first |
 | `npm run restore:check` | Makes a backup, brings it back into an empty project and signs in there. Needs `docker build -t card-show-backup backup` too |
 | `npm run load` | Many people at once on real processes, for 4 minutes, with the times. Needs Docker and a computer that does nothing else, see [the RUNBOOK](docs/RUNBOOK.md#load) |

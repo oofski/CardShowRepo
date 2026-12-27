@@ -9,7 +9,7 @@
 | M4 Offers, booth sales, messages, profit and loss | Passed. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
-| M7 Harden | In progress, all six parts are joined. The milestone test, the final review and the gate are missing. Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
+| M7 Harden | Built, tested and reviewed. The check by the project manager agent and the [sign-off by the founder](SIGN_OFF.md) are missing. Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
 | M8 and M9 | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
@@ -219,3 +219,68 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 **Gate:** the project manager agent said no twice. The first time this file counted 27 tests double and left out five requirements, and the reviewer found that people who looked for a base card were moved to the gold one. The second time a rare gap was in no document: a card did not get its number back when a list was wrong about it. All of it is corrected. The third check, with all 5,657 tests green on GitHub, said that M7 may start (2026-12-26).
 
 **Next:** M7.
+
+## M7 Harden (2026-12-27)
+
+**Requirements:** the list of M7 in AGENTS.md section 11, and "Harden" in the build order of the PRD.
+
+**What changed:**
+
+- Limits for each person, for 15 kinds of requests, and by address for people who are not signed in. What one person can have at most, such as 25 open offers, holds exactly. Searches and imports take turns, so one person cannot stop the others.
+- The API and the worker use a database user with few rights. It cannot change the tables, erase the history or make anyone an admin.
+- The app runs without payments (`PAYMENTS=off`), and production only starts that way. `GET /v1/settings` tells the app what to hide.
+- One image for any host. `/ready` and `/status` for the host and for a monitor. The API answers "try again" and not with an error while the database is full or has no connection left. Encrypted backups at another company, and a restore that CI tries with each change. A restore drill cannot replace the backups of production.
+- The process that decodes photos of strangers is locked in, away from our keys.
+- Names cannot pretend to be us. There is an alarm when an admin is suspended or does a lot in an hour. A second factor counts for 12 hours.
+- Photo links are given again for half an hour, and a page does not wait for a slow photo server.
+- GitHub checks our packages for known holes and the whole history for secrets, every day.
+- The API is frozen as version 1.0.0: `apps/api/contract.json`. CI refuses a change that would break an app on someone's phone.
+
+**The list of AGENTS.md, and what proves it:**
+
+| Point | Proof |
+| --- | --- |
+| Dependency audit | `security.yml`, job packages |
+| Secret scan | `security.yml`, job secrets |
+| Authorization test for every endpoint | `apps/api/test/permissions.test.ts` as 21 kinds of caller, and `foreign-ids.test.ts` for every field that takes an id |
+| Rate limits on sign-in | `npm run auth:check` on the real sign-in server |
+| Rate limits on offers, messages and scans | `apps/api/test/too-many-requests.test.ts`, one test for each limited route |
+| Upload type and size | `photos`, `pictures`, `evidence`, `spreadsheet` tests, and `npm run photos:check` on the real storage server |
+| Backup and a tested restore | `npm run restore:check`, in CI |
+| Load test | `npm run load`, below |
+| Concurrency tests | the `-races` tests, `deals-together`, `most-at-once`, `purchase-simulation`, `test/restart.test.ts` |
+| API contract frozen and published | `npm run openapi:check` in CI, `contract.json`, tag `api-1.0.0` |
+| RUNBOOK | [Deploy](RUNBOOK.md#deploy), [Roll back](RUNBOOK.md#roll-back), [Failed payments and alarms about money](RUNBOOK.md#failed-payments-and-alarms-about-money), [Disputes](RUNBOOK.md#disputes) |
+| Signed off by a human | **Open.** [The list](SIGN_OFF.md) |
+
+**The load test** of 2026-12-27, on a computer with 4 processors, with Postgres limited to 2 processors and 2 GB, as in the size Small of Supabase:
+
+| | People do | Requests a second | Half within | 95 of 100 within | 99 of 100 searches within | Refused for a moment | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| The first show, 340 people | 23 things a second | 54 | 9 ms | 70 ms | 92 ms | 0 | all targets met |
+| A weekend, 6,000 people | 100 things a second | 222 | 13 ms | 83 ms | 124 ms | 0 | all targets met |
+| Too many people | 150 things a second | 325 | 100 ms | 1,438 ms | 3,009 ms | 21, only who looks | all targets met |
+
+After each one nothing was lost, there twice or wrong: no card sold twice, and everybody who looks for a card was told of it. The numbers of people are guesses (Q79).
+
+**Tests added:** about 1,320, now 6,975 in all. `test/milestone-7.test.ts` was written by an agent that had built none of M7. It runs the API and the worker as a host does, with the limited database user and without payments: a day at a show, people who ask too much, an attacker with an account, a worker that is killed, an API that stops, and the most that one person can have. 26 mistakes were planted one at a time, and each made it fail. CI also makes a backup and brings it back, runs the image with the settings of production, and kills a worker under load.
+
+**Review:** six reviewers checked the parts and found 39 problems. Four more checked the whole and found 27, and those who checked them refuted one and found 7 more. The test of this milestone found one. Three reviewers then checked the corrections and found 13. All are fixed or written down as known limits in DECISIONS.md. Nobody got at private data or money. The most serious:
+
+- After a restore drill, done as the RUNBOOK said, the daily backup saved the drill project and reported success. After a month no real backup would have been left.
+- Going back to the version before, after a restore, started the app on the old project, while `/ready` said that all was well.
+- The first correction of the restore could send a person past the photos, and the next backup would then have moved all of them to "deleted".
+- When the disk of the database is full, the RUNBOOK named the wrong cause.
+- A buyer could get past the 25 open offers by sending many at the same moment.
+
+**Not finished on purpose:** the sign-off, which only a person can give. A page to delete an account (Q88). A check against bots at the sign-up (Q77).
+
+**Not verified:** a real host with a proxy and its schedule, a hosted Supabase project (its limits for sign-in, its pooler, how it becomes read-only), real text messages and emails, a monitor that wakes a person, a place for backups at a real company, and Stripe.
+
+**For M8:** ask `GET /v1/settings` at the start and hide everything about payments when they are off. Send later messages to `/threads/{threadId}/messages`. After 503 or 429 wait as long as `retry-after` says, and show the time when it is long. Send what was done offline one after the other, with the same `clientId`. Renew the sign-in after half an hour. Use a link to a photo again while it is valid. The API goes out before the web app, and back after it.
+
+**Open questions:** Q74 to Q88 in [DECISIONS.md](DECISIONS.md). The most important before a pilot are Q41 (how people hear of an offer while the app is closed), Q75 (where the backups go) and Q77 (bots).
+
+**Gate:** open. The project manager agent has not checked M7 yet.
+
+**Next:** M8, the app.

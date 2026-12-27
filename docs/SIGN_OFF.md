@@ -18,7 +18,7 @@ Every change goes through seven checks. Open [the checks of the pull request](ht
 | [ ] | Only real pictures of the right size get in | **checks** sends a web page, a drawing that can load other files, a broken photo, a moving picture and one with far too many pixels. **fresh-clone** sends a file that is too large to the real photo server. Each is refused |
 | [ ] | The app runs without payments | **checks**. A whole day at a show with payments off, for sellers, visitors and an admin |
 | [ ] | A backup can be brought back | The check **restore**. It makes one, brings it back into an empty project, signs in there and opens a photo |
-| [ ] | It carries a show | The table of the load test under M7 in [PROGRESS.md](PROGRESS.md). It says "all targets met" for 340 people and for 6,000 on a weekend |
+| [ ] | It carries a show | The table of the load test under M7 in [PROGRESS.md](PROGRESS.md). It says "all targets met" for 340 people and for 6,000 on a weekend. Adding photos and lists is not part of it |
 | [ ] | Two people never get the same card | **checks**. 50 people accept at the same moment, and one gets it |
 | [ ] | The rules between app and server are fixed | The file [contract.json](../apps/api/contract.json) is there. From now on they only grow |
 
@@ -48,8 +48,10 @@ Every change goes through seven checks. Open [the checks of the pull request](ht
 | [ ] | Wrong passwords are slowed down there too | The command in the [RUNBOOK](RUNBOOK.md#set-up-the-supabase-project), step 7. It sends 60 wrong ones. About 30 are answered with 400, and the others are refused with 429. A phone on mobile data can still sign in |
 | [ ] | Two admins with a code on their phone | Both sign in once |
 | [ ] | Put the app on the real host and take it back once | With the [RUNBOOK](RUNBOOK.md), "Deploy" and "Roll back". A person does it |
-| [ ] | Bring back a real backup | [RUNBOOK](RUNBOOK.md#restore-drill), "Restore drill". It took ____ minutes. Sign-in and photos worked |
-| [ ] | The alarm reaches your phone | Stop the worker for 10 minutes. A message comes |
+| [ ] | Bring back a real backup | [RUNBOOK](RUNBOOK.md#restore-drill), "Restore drill". People go on using the app meanwhile. It took ____ minutes. Sign-in and a photo worked, and the drill project is deleted again |
+| [ ] | The backups have a place of their own | A bucket that you made by hand, with a key that may only use this bucket. A project for trying things out has another one |
+| [ ] | The alarm reaches your phone | A monitor asks `/status` once a minute. Stop the worker for 10 minutes. A message comes |
+| [ ] | The database lets enough requests in | At Supabase the pool size is 45 ([RUNBOOK](RUNBOOK.md#connections)) |
 | [ ] | The photo process is locked in on the real host | No report "PhotoProcessNotLocked" at Sentry |
 | [ ] | Try the page "The site is down at a show" once | The person who is called is ____ |
 

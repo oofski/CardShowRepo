@@ -13,7 +13,7 @@
 - **A new version:** [Deploy](#deploy) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
 - **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off)
 - **On your own computer:** [Made-up data locally](#made-up-data-locally) · [Start over locally](#start-over-locally)
-- **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Measures of the pilot](#measures-of-the-pilot)
+- **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Restore drill](#restore-drill) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Measures of the pilot](#measures-of-the-pilot)
 
 There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
 
@@ -663,7 +663,7 @@ docker logs --tail 20 worker-$version
 ```
 
 - **Two ports,** because the new API starts while the old one still runs. A proxy on the same machine has the certificate for https and sends everybody to one of them. The proxy is not tried, because it belongs to the host. Many hosts do all of this by themselves.
-- **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it and start it again as above. Its log goes with it. Not with `docker rm --force` while it runs: that ends it at once, and whoever is waiting for an answer gets none.
+- **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it and start it again as above, unless it is the one that people are using: see `docker ps`. Then the new version was never fetched ([Deploy](#deploy), step 1). Its log goes with it. Not with `docker rm --force` while it runs: that ends it at once, and whoever is waiting for an answer gets none.
 
   ```bash
   docker stop --timeout=10 api-$version; docker rm api-$version

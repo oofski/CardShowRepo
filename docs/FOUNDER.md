@@ -16,8 +16,10 @@ As of 2026-12-27, for M0 to M7. The builder keeps this list up to date. The numb
 | Before a pilot | [ ] Decide where the API and the worker run (Q16) | M7 | Yes |
 | Before a pilot | [ ] Choose a place for the backups, and two people who have their password (Q75) | M7 | A few dollars a month |
 | Before a pilot | [ ] Say who is called when the site is down at a show (Q78) | M7 | |
-| Before a pilot | [ ] Go through the [list for M7](SIGN_OFF.md) and sign it. About 30 minutes to look and an hour to do | M7 | |
+| Before a pilot | [ ] Go through the [list for M7](SIGN_OFF.md) and sign it. About 30 minutes now, and the rest with a real server and the app | M7 | |
 | Before a pilot | [ ] Find a show and a few sellers who try it, and ask them about bundles and trades (Q46) | M4 | |
+| After the start, every 3 months | [ ] Somebody tries whether a backup can be brought back: [Restore drill](RUNBOOK.md#restore-drill). It holds the data of real people, so it is deleted the same day | M7 | A second Supabase project for a day |
+| After the start, once a month and before a large show | [ ] Look at the size of the database: [the RUNBOOK](RUNBOOK.md#the-database-is-full) says where | M7 | |
 | Before the website | [ ] Product name, domain, budget, launch date (Q15) | M9 | |
 | When you are ready for payments | [ ] Set up Stripe for tests. The account exists since 2026-12-26. Steps 2 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once) are left, above all Connect, which pays the sellers. Then say so, and a secure form for the test key opens. Never paste a key into a chat | M5 | Nothing |
 | When you are ready for payments | [ ] Answer the five questions in part 2 | M5 | Nothing |
