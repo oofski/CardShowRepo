@@ -583,6 +583,7 @@
   "file": {
     "excel_file": "This is an Excel file. In Excel choose 'Save as' and then 'CSV UTF-8'.",
     "not_text": "This is not a list. Save your sheet as CSV first.",
+    "unreadable": "We cannot read this file. Save it on this phone first, and choose it again.",
     "empty": "The file is empty.",
     "no_header": "The first line has to name the columns, such as Player, Year, Set and Price.",
     "duplicate_column": "The column {column} is there twice. Delete one.",
@@ -591,7 +592,8 @@
     "too_many_cells": "Row {row} has more cells than there are columns.",
     "too_many_columns": "There are too many columns. Delete those without a name.",
     "too_many_rows": "There are too many rows. Split the list and send it in parts.",
-    "too_many_items": "Together there are too many cards. Split the list and send it in parts."
+    "too_many_items": "Together there are too many cards. Split the list and send it in parts.",
+    "one_mistake": "One cell needs a correction. Nothing was added yet."
   },
   "cells": {
     "required": "This cell is empty.",
