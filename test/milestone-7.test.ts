@@ -82,9 +82,12 @@ const reportsOf = ({ reports }: Site) =>
     .map(({ type, code }) => `${type} ${code}`);
 const findIn = (texts: string[], secrets: string[]) =>
   secrets.filter((secret) => texts.some((text) => text.includes(secret)));
+/** The log names who asks too much, in this one place, so that a person can find them. */
+const EAGER = /(?<="code":"too_many_requests"),"userId":"[^"]*"/g;
 /** Nothing that belongs to somebody is in a log or a report (AGENTS.md, section 2). */
 function expectNoSecrets(site: Site, ...services: Service[]): void {
-  const written = [...services.map(({ log }) => log()), ...site.reports.map(({ text }) => text)];
+  const logs = services.map(({ log }) => log().replaceAll(EAGER, ''));
+  const written = [...logs, ...site.reports.map(({ text }) => text)];
   const secrets = [...site.secrets, 'eyJ', '@example.com']; // each token begins like this
   expect(findIn(written, secrets)).toEqual([]);
 }
@@ -310,7 +313,9 @@ it('2. an attacker in the hall: they are stopped at each limit, and nobody who i
   expect(await count(site, 'from app.sales')).toBe(cards.length);
   await expectAllRules(site);
 
-  // An admin locks them out, and that counts for their next request (RUNBOOK, "Someone floods us").
+  // The log says who it is. An admin locks them out, and that counts for their next request (RUNBOOK, "Someone floods
+  // us").
+  expect(api.log()).toContain(`"code":"too_many_requests","userId":"${attacker.id}"`);
   const change = { status: 'suspended', reason: 'spam', note: 'You have written to everybody' };
   await must(admin, 'PATCH', `/admin/users/${attacker.handle}`, change);
   const last = await ask(attacker, 'GET', '/deals?tab=pending');
