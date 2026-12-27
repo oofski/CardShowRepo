@@ -9,8 +9,22 @@ import { waitBefore } from './repeat.ts';
 const ME = 'GET /v1/me';
 const SETTINGS = 'GET /v1/settings';
 
+/** One person has fewer open offers than that. */
+export const OWN_OFFERS = { query: { tab: 'pending', as: 'buyer', limit: 100 } } as const;
+
 /** Nobody asks for the same thing again before that. */
 const FRESH_MS = 15_000;
+
+/**
+ * What nearly every page shows a bit of, so it would be asked for with each card that somebody opens. When there is news
+ * and after an own action it is loaded again at once. Of the shows only a new one comes later.
+ */
+const KEPT: QueryKey[] = [
+  ['GET /v1/follows/ids'],
+  ['GET /v1/deals', { query: { tab: 'pending', limit: 1 } }],
+  ['GET /v1/deals', OWN_OFFERS],
+  ['GET /v1/shows'],
+];
 
 /** After these refusals the app knows something wrong about the person or about payments. */
 const OUT_OF_DATE: Record<string, ReadRoute> = {
@@ -60,6 +74,7 @@ export function createQueries(): QueryClient {
   });
   // Loaded at the start, when the app was away for a while, and after payments_off.
   queries.setQueryDefaults([SETTINGS], { staleTime: 10 * 60_000 });
+  for (const queryKey of KEPT) queries.setQueryDefaults(queryKey, { staleTime: 5 * 60_000 });
   const settings = readSettings<Answer<typeof SETTINGS>>();
   if (settings !== undefined) queries.setQueryData([SETTINGS, {}], settings, { updatedAt: 1 });
   return queries;
