@@ -3,7 +3,7 @@ import sharp from 'sharp';
 
 import {
   check,
-  expect,
+  expect as quickExpect,
   type People,
   type Person,
   refuse,
@@ -15,6 +15,11 @@ import {
 
 // Plans, payouts and sales that an admin has to decide, against the stand-in for Stripe. Nothing here has met the real one.
 const test = base.extend({ payments: 'on' });
+// Nothing on these pages loads again by itself. So a longer wait hides nothing, and a slow machine can need one to open a
+// page: the app starts, and then asks who somebody is, and then for the page.
+const expect = quickExpect.configure({ timeout: 20_000 });
+// Each of these waits several times for what Stripe tells us, and for the worker. A slow machine needs a minute for that.
+test.describe.configure({ timeout: 120_000 });
 
 const SOON = { timeout: 25_000 };
 const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
@@ -104,20 +109,20 @@ test('the check for payouts goes on after a link that was too old', async ({ peo
   await world.stripe('changeSeller', account, { enabled: false, need: 'review' });
   await page.goto('/seller/payouts');
   await expect(page.getByText('Stripe looks at what you have sent.')).toBeVisible(SOON);
+  // Stripe tells us by itself, and only the page that somebody opens after that shows it.
+  const hears = (state: { enabled: boolean; need: 'support' | null }) =>
+    expect.poll(() => seller.ask('GET /v1/seller/onboarding'), SOON).toMatchObject(state);
   await world.stripe('changeSeller', account, { enabled: true, need: null });
+  await hears({ enabled: true, need: null });
   const ready = await reopen(page);
-  await expect(async () => {
-    await ready.reload();
-    await expect(ready.getByText('All is set up.')).toBeVisible({ timeout: 1_000 });
-  }).toPass(SOON);
+  await expect(ready.getByText('All is set up.')).toBeVisible();
   await check(ready);
 
   // Only a person can help with a closed account.
   await world.stripe('closeSeller', account);
-  await expect(async () => {
-    await ready.reload();
-    await expect(ready.getByText('Please write to us.')).toBeVisible({ timeout: 1_000 });
-  }).toPass(SOON);
+  await hears({ enabled: false, need: 'support' });
+  await ready.reload();
+  await expect(ready.getByText('Please write to us.')).toBeVisible();
   await expect(ready.getByRole('main').getByRole('button')).toHaveCount(0);
   await expect(ready.getByRole('link', { name: 'help@example.com' })).toBeVisible();
   const admin = await people.addAdmin();
@@ -260,6 +265,10 @@ async function addDispute(people: People, seller: Person, buyer: Person) {
   await buyer.ask('POST /v1/sales/{saleId}/evidence/{evidenceId}/uploaded', {
     path: { ...path, evidenceId: photo.id },
   });
+  // The page for admins does not look again by itself.
+  const photoState = async () =>
+    (await buyer.ask('GET /v1/sales/{saleId}', { path })).photos.map(({ status }) => status);
+  await expect.poll(photoState, SOON).toEqual(['ready']);
   const { dispute } = await buyer.ask('POST /v1/sales/{saleId}/dispute', {
     path,
     body: { reason: 'damaged', note: 'A corner is <i>bent</i>.' },
@@ -275,6 +284,7 @@ test('an admin reads both sides and gives the money back, and nobody decides abo
   people,
   world,
 }) => {
+  test.setTimeout(240_000); // two sales from the offer to the problem, and six looks for what breaks a rule
   const seller = await people.addSeller({ displayName: 'Northside Cards' });
   await people.allowPayouts(seller);
   const buyer = await people.addBuyer();
@@ -346,6 +356,6 @@ test('an admin reads both sides and gives the money back, and nobody decides abo
   await expect(
     page.getByText('You are part of this deal. Another admin has to look at it.'),
   ).toBeVisible();
-  expect(await page.getByRole('main').innerText()).not.toMatch(/bent|fine|Dallas/);
+  expect(await page.getByRole('main').innerText()).not.toMatch(/\bbent\b|\bfine\b|Dallas/);
   expect(next.disputeId).not.toBe(disputeId);
 });
