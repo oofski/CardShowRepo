@@ -226,14 +226,20 @@ it('with the key everything that has begun runs to its end, and nothing new begi
 it('without a key nothing fails, people end what waits, and with a new key the rest goes on', async () => {
   api.payments.isOn = true;
   const [sent, regretted, late] = [await sell(), await sell(), await sell()];
+  const [paidByHand, taken] = [await sell(), await sell()];
   await tools.settle();
   const [unasked, given] = [await sell(), await sell()]; // the job of their charge still waits
   api.payments.isOn = false;
   api.payments.canAsk = false;
 
-  await sent.ship();
-  await sent.receive();
-  await passTime(sent.saleId);
+  const paymentOf = ({ saleId }: typeof sent) =>
+    api.payments.payments().find((payment) => payment.saleId === saleId);
+  api.payments.openChargeback(paymentOf(taken)?.ref ?? ''); // and no webhook can tell us
+  for (const sale of [sent, paidByHand, taken]) {
+    await sale.ship();
+    await sale.receive();
+    await passTime(sale.saleId);
+  }
   await regretted.cancel(shop.owner);
   await passTime(late.saleId); // never sent
   await passTime(unasked.saleId); // only Stripe could say whether it is paid
@@ -264,9 +270,11 @@ it('without a key nothing fails, people end what waits, and with a new key the r
   await worker.run('sellers.sync', { sellerId: shop.sellerId, what: 'plan' });
   await work();
   await work();
-  const all = [sent, regretted, late, unasked, given];
+  const all = [sent, paidByHand, taken, regretted, late, unasked, given];
   const look = () => Promise.all(all.map((sale) => sale.look()));
   expect(await look()).toEqual([
+    'completed/payout_pending, item completed',
+    'completed/payout_pending, item completed',
     'completed/payout_pending, item completed',
     'refunded/refund_pending, item available',
     'refunded/refund_pending, item available',
@@ -278,10 +286,24 @@ it('without a key nothing fails, people end what waits, and with a new key the r
   expect(await unasked.look()).toBe('cancelled/cancelled, item available');
 
   api.payments.canAsk = true;
+  const accountRef = seller?.objectRef ?? '';
+  const sellerHas = () => api.payments.money().sellers[accountRef] ?? 0;
+  const before = sellerHas();
+  // A person does it with the command in docs/RUNBOOK.md, which names the sale.
+  await api.payments.provider.transfer({
+    key: 'by hand',
+    saleId: paidByHand.saleId,
+    accountRef,
+    chargeRef: paymentOf(paidByHand)?.chargeRef ?? '',
+    amountCents: PRICE - FEE,
+  });
   await work();
   await tools.settle();
+  expect(sellerHas() - before).toBe(2 * (PRICE - FEE));
   expect(await look()).toEqual([
     'completed/paid_out, item completed',
+    'completed/paid_out, item completed',
+    'completed/payout_pending, item completed',
     'refunded/refunded, item available',
     'refunded/refunded, item available',
     'cancelled/cancelled, item available',

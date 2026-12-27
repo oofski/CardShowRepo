@@ -409,12 +409,14 @@ The API looks at Stripe at every start, and logs and reports what is not set up 
 | `PAYMENTS` | Key of Stripe | What happens |
 | --- | --- | --- |
 | `on` | Needed | Everything works |
-| `off` | Still there (only staging) | Nothing new begins: no card, bid, online offer, payout check or plan, and nothing is published that ships. **What had begun runs to its end:** charges, refunds, payouts, disputes, plans that are cancelled |
+| `off` | Still there (only staging) | Nothing new begins: no card, bid, online offer, payout check or plan, and nothing that ships goes live. **What had begun runs to its end:** charges, refunds, payouts, disputes, plans that are cancelled |
 | `off` | None (production) | The same, and the worker asks Stripe nothing. Offers at the table, holds, booth sales, messages, want lists, search and photos work as always |
 
 Whoever tries it all the same gets a 409 with the code `payments_off`, and nobody gets an error report for it.
 
-**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes stay private, until the seller switches shipping off. The limits of the plans count: the free one has 50 published items. An admin gives a larger one with `PATCH /v1/admin/sellers/{handle}` and `{"grantedPlan": "seller"}`.
+**Always change `PAYMENTS` and the key for the API and the worker together.** A worker without the key charges nobody for what the API sells. Only its log (`no key for the payment provider`) and the next `MoneyAlarm` say so.
+
+**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one with `PATCH /v1/admin/sellers/{handle}` and `{"grantedPlan": "seller"}`.
 
 **Switch them off again:** set `PAYMENTS=off` and **keep the key**. Open bids and online offers end by themselves within two days. The key may only go when this gives 0 everywhere:
 
@@ -429,13 +431,14 @@ select
 
 A bank can still take money back months after a sale. Without the key we only learn of it from Stripe's emails.
 
-**The key went too early?** Put it back, and leave `PAYMENTS=off`. The worker finds by itself what waits: money within minutes, sellers and plans within a day. Until then the daily `MoneyAlarm` counts the money. When the key cannot come back:
+**The key went too early?** Put it back, and leave `PAYMENTS=off`. The worker finds by itself what waits: money within minutes, sellers and plans within a day. Before it pays a seller it asks Stripe whether the buyer has gone to their bank meanwhile. For all other sales it only looks a week back. So when the key was away for longer, look through the disputes and refunds of that time in the Stripe Dashboard, and send their events again there. Until there is a key, the daily `MoneyAlarm` counts all the money that waits. When the key cannot come back:
 
 | What waits | Who ends it |
 | --- | --- |
 | A purchase that nobody has paid (`reserved`) | The buyer or the seller cancels it in the app, and the item is free at once. Nothing else ends it. Look in the Stripe Dashboard whether the card was charged all the same, and give that back there |
-| A paid card that was not sent | The seller sends or cancels it in the app. After that the money waits, see the next line |
-| A refund or a payout | You, in the Stripe Dashboard. The sale stays as it is in the app, so note in the ticket that it is settled |
+| A paid card that was not sent | The seller sends or cancels it in the app. After that the money waits, see the next two lines |
+| A refund | You, in the Stripe Dashboard. The sale stays as it is in the app, so note in the ticket that it is settled |
+| A payout | You, with the command under "Pay a seller by hand" [below](#alarms-about-money), and **never in the Dashboard**: a transfer from there does not say which sale it is for, so the app would pay the seller again once there is a key. The amount is in `app.money_moves` (`kind` is `transfer`). First look in the Dashboard whether the buyer has gone to their bank. Here too, note in the ticket that it is settled |
 | A plan | You, in the Stripe Dashboard: cancel the subscription, or Stripe goes on charging. The seller keeps the plan in the app until there is a key again |
 
 ## Alarms about money
@@ -474,7 +477,7 @@ where m.problem is not null order by m.updated_at desc;
 stripe transfers create --amount=<cents> --currency=usd --destination=<acct_... of the seller> --transfer-group=<sale id>
 ```
 
-**All together,** once a day at 14:23 UTC, with the type `MoneyAlarm`. The code counts, for example `refunds.2-disputes.1`. When the worker is down at that time, there is none that day.
+**All together,** once a day at 14:23 UTC, with the type `MoneyAlarm`. The code counts, for example `refunds.2-disputes.1`. When the worker is down at that time, there is none that day. While there is no key of Stripe, the first two rows count everything that waits, not only what is late.
 
 | Word | What waits |
 | --- | --- |

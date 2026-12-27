@@ -12,7 +12,7 @@ export async function registerSellerJobs(
   await worker.handle(
     'sellers.sync',
     ({ sellerId, what }) =>
-      asFarAsPossible((what === 'plan' ? syncPlan : syncPayouts)(deps, sellerId)),
+      asFarAsPossible(deps, (what === 'plan' ? syncPlan : syncPayouts)(deps, sellerId)),
     5,
   );
   await worker.handle('users.level', async ({ userId }) => {

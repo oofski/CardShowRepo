@@ -272,16 +272,22 @@ describe('the alarm', () => {
     ]);
   });
 
-  it('stays without a key, and nobody asks the provider then', async () => {
+  it('counts all that waits without a key, and nobody asks the provider then', async () => {
     await money.addSeller({ providerAccountId: 'acct_3' });
-    const { saleId } = await money.addSale('refunded', 'refund_pending');
-    await addMove(saleId, { kind: 'refund', status: 'waiting' }, 1.1);
+    await money.addSale('reserved', 'processing');
+    const refund = await money.addSale('refunded', 'refund_pending');
+    await addMove(refund.saleId, { kind: 'refund', status: 'waiting' }, 0);
+    const transfer = await money.addSale('completed', 'payout_pending');
+    await addMove(transfer.saleId, { kind: 'transfer', status: 'sending' }, 0);
+    await check(MORNING);
+    expect(alarms()).toEqual([]); // with a key it moves by itself
+    await money.database.query('delete from pgboss.job');
     money.fake.canAsk = false;
     onTestFinished(() => void (money.fake.canAsk = true));
     await check();
     expect(alarms()).toEqual([]);
     await check(MORNING);
-    expect(alarms()).toEqual([['MoneyAlarm', 'refunds.1']]);
+    expect(alarms()).toEqual([['MoneyAlarm', 'charges.1-refunds.1-transfers.1']]);
     expect(await money.jobsIn('sellers.sync')).toEqual([]);
   });
 

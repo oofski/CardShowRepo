@@ -6,7 +6,7 @@ import type { FakeRequest } from '@app/providers/testing';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
-import { readPaymentOf, stepSale } from '../src/index.ts';
+import { copyChargeback, readPaymentOf, stepSale } from '../src/index.ts';
 import { payOut } from '../src/money-out.ts';
 import { readSale } from '../src/rows.ts';
 import { startTestSales, type TestSales } from './test-sales.ts';
@@ -643,6 +643,39 @@ describe('an open case at the bank', () => {
       await step(saleId);
       expect(await test.stateOf(saleId)).toBe('completed/paid_out, item completed');
     }
+  });
+
+  it('stops the payout too when nobody has told us of it, however long ago it began', async () => {
+    const [open, lost] = [await addPaid(), await addPaid()];
+    const refs: string[] = [];
+    for (const saleId of [open, lost]) {
+      const createdAt = ago(30 * DAY);
+      await test.db.update(sales).set({ createdAt }).where(eq(sales.id, saleId));
+      vi.useFakeTimers({ toFake: ['Date'], now: ago(29 * DAY) });
+      refs.push(test.payments.openChargeback(paymentOf(saleId).ref));
+      vi.useRealTimers();
+      await test.move(saleId, ...TO_PAYOUT);
+    }
+    const [openRef = '', lostRef = ''] = refs;
+    test.payments.changeChargeback(lostRef, { status: 'lost' });
+    // One about a plan has nothing to do with them.
+    const { customerRef } = test;
+    test.payments.addSubscription({ customerRef, plan: 'seller', priceCents: 3_000 });
+    test.payments.openChargeback(test.payments.payments().at(-1)?.ref ?? '');
+    await Promise.all([open, lost].flatMap((saleId) => [step(saleId), step(saleId), step(saleId)]));
+    expect(await rowOf(open, 'transfer')).toEqual(['waiting', 1, null]);
+    expect(await test.stateOf(lost)).toBe('refunded/refunded, item refunded');
+    expect([(await moneyOf(open)).seller, (await moneyOf(lost)).seller]).toEqual([0, 0]);
+
+    // From here on the check of each hour looks at it.
+    const read = vi.spyOn(test.payments.provider, 'readChargeback');
+    await step(open);
+    expect(read).not.toHaveBeenCalled();
+    test.payments.changeChargeback(openRef, { status: 'won' });
+    await copyChargeback(test.deps, openRef);
+    await step(open);
+    expect(await test.stateOf(open)).toBe('completed/paid_out, item completed');
+    expect(test.reportError).not.toHaveBeenCalled();
   });
 
   it('stops a refund only when the bank has the money already', async () => {

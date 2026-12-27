@@ -20,7 +20,7 @@ export async function registerProviderEvents(
 ): Promise<void> {
   await worker.handle(
     'provider.event',
-    ({ eventId }) => asFarAsPossible(handleEvent(deps, eventId)),
+    ({ eventId }) => asFarAsPossible(deps, handleEvent(deps, eventId)),
     5,
   );
 }

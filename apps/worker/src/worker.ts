@@ -49,6 +49,7 @@ export interface NewsJobDependencies extends Pick<WorkerDependencies, 'notifiers
 /** For the jobs that end up at the payment provider. */
 export interface MoneyJobDependencies extends PaymentDependencies {
   storage: PhotoStorage;
+  logger: Pick<Logger, 'warn'>;
 }
 
 /** Jobs mostly wait for something else. The API needs the connections more, and a small database has few. */
@@ -109,7 +110,7 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   await worker.schedule('photos.clean', '*/5 * * * *');
 
   const { payments, reportError } = deps;
-  const money = { pool, jobs, storage, payments, reportError };
+  const money = { pool, jobs, storage, payments, reportError, logger };
   await registerPaymentJobs(worker, money);
   await registerSaleClock(worker, money);
   await registerEvidenceJobs(worker, money);
