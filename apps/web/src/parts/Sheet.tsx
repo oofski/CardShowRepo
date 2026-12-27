@@ -42,8 +42,10 @@ export function Sheet({ title, isOpen, onClose, bar, children }: SheetProps) {
         event.preventDefault(); // isOpen closes it
         onClose();
       }}
-      onClose={() => {
-        if (isOpen) onClose(); // a browser does not have to ask before it closes one
+      onClose={(event) => {
+        // A browser does not have to ask before it closes one. This one is still open when it was a sheet inside of it,
+        // and open again when another question has followed at once.
+        if (isOpen && !event.currentTarget.open) onClose();
       }}
       // Whoever marks text with a mouse can let go beside the sheet. That is no tap beside it.
       onPointerDown={(event) => {
