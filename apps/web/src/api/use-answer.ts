@@ -3,7 +3,7 @@ import {
   useInfiniteQuery,
   type UseInfiniteQueryResult,
   useQuery,
-  type UseQueryResult,
+  useQueryClient,
 } from '@tanstack/react-query';
 
 import { cameBack } from '../router.tsx';
@@ -11,6 +11,7 @@ import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
 import type { Answer, ApiError, Input, ReadRoute } from './call.ts';
 import { callFor } from './needs.ts';
+import { askAgain } from './queries.ts';
 
 /** What a screen knows about something that it has asked for. <Loaded> and <Refused> show each of these states. */
 export interface Asked<T> {
@@ -23,21 +24,34 @@ export interface Asked<T> {
   isOld: boolean;
   /** Milliseconds since 1970, by the clock of this phone. 0 = never. */
   loadedAt: number;
+  /** A request is on its way. */
+  isLoading: boolean;
+  /** Asks at once, also while another request hangs. */
   reload: () => void;
 }
 
-const asked = <T>(
-  route: ReadRoute,
-  { data, error, failureReason, dataUpdatedAt, refetch }: UseQueryResult<T, ApiError>,
-): Asked<T> => ({
-  route,
-  data,
-  error,
-  // Known before the last try, which can take a while.
-  isOld: data !== undefined && (error ?? failureReason) !== null,
-  loadedAt: dataUpdatedAt,
-  reload: () => run(refetch),
-});
+interface Found {
+  error: ApiError | null;
+  failureReason: ApiError | null;
+  dataUpdatedAt: number;
+  isFetching: boolean;
+}
+
+function useAsked<T>(route: ReadRoute, input: unknown, data: T | undefined, found: Found) {
+  const queries = useQueryClient();
+  // With something on the page a problem shows before the last try, which can take a while.
+  const error = found.error ?? (data === undefined ? null : found.failureReason);
+  const asked: Asked<T> = {
+    route,
+    data,
+    error,
+    isOld: data !== undefined && error !== null,
+    loadedAt: found.dataUpdatedAt,
+    isLoading: found.isFetching,
+    reload: () => run(() => askAgain(queries, [route, input])),
+  };
+  return asked;
+}
 
 /** Not all phones of a hall in the same second. It must not change while the page is drawn again, or the time starts anew. */
 const spread = (every: number, { state }: Query<never, ApiError, never>): number => {
@@ -61,7 +75,7 @@ export function useAnswer<R extends ReadRoute>(
     queryFn: ({ signal }) => callFor(call, route, input as Input<R>, { signal }), // enabled says so
     refetchInterval: every !== undefined && ((query) => spread(every, query as never)),
   });
-  return asked(route, result);
+  return useAsked(route, input, result.data, result);
 }
 
 /** The routes that answer page by page. */
@@ -72,11 +86,16 @@ export type ListRoute = {
 export interface AskedList<T> extends Asked<T[]> {
   hasMore: boolean;
   isLoadingMore: boolean;
+  /** The next page did not come. */
+  isMoreMissing: boolean;
   /** The next page. <More> calls it before somebody comes to the end. */
   loadMore: () => void;
 }
 
-/** The same for a long list. Going back shows it as it was, without a request. After 5 minutes it starts from the top. */
+/**
+ * The same for a long list. Going back shows it as it was, without a request, unless something about it has changed.
+ * After 5 minutes it starts from the top.
+ */
 export function useList<R extends ListRoute>(
   route: R,
   input: Input<R> | 'skip',
@@ -92,21 +111,21 @@ export function useList<R extends ListRoute>(
       return callFor(call, route, next, { signal });
     },
     getNextPageParam: (last) => (last as { next: string | null }).next ?? undefined, // see ListRoute
-    refetchOnMount: () => !cameBack(),
-    // Each would load all pages again.
+    // Each of them loads all pages again, so only when that is needed.
+    refetchOnMount: ({ state }) => !cameBack() || state.isInvalidated,
+    refetchOnReconnect: ({ state }) => state.error !== null,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
   });
-  const { data, error, hasNextPage, isFetchingNextPage, fetchNextPage } = result;
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = result;
+  const isAboutMore = isFetchingNextPage || isFetchNextPageError;
+  const none = { error: null, failureReason: null };
+  const { error, failureReason, dataUpdatedAt, isFetching } = result;
+  const found = { error, failureReason, dataUpdatedAt, isFetching, ...(isAboutMore && none) };
   return {
-    route,
-    data: data?.pages,
-    error,
-    isOld: data !== undefined && error !== null,
-    loadedAt: result.dataUpdatedAt,
-    reload: () => run(result.refetch),
+    ...useAsked(route, input, result.data?.pages, found),
     hasMore: hasNextPage,
     isLoadingMore: isFetchingNextPage,
+    isMoreMissing: isFetchNextPageError,
     loadMore: () => {
       if (hasNextPage && !isFetchingNextPage) run(fetchNextPage);
     },

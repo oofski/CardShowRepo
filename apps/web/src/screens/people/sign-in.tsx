@@ -8,7 +8,7 @@ import { Field } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Note } from '../../parts/Note.tsx';
-import { replace, useAddress } from '../../router.tsx';
+import { useAddress } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
 
 const readTo = (typed: string): Contact =>
@@ -47,8 +47,7 @@ export default function SignIn() {
   const confirm = () =>
     run(async () => {
       if (to === undefined) return;
-      await auth.confirmCode(to, code.trim());
-      replace(next);
+      await auth.confirmCode(to, code.trim()); // the app goes on by itself
     });
 
   return (

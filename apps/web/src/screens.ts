@@ -4,10 +4,19 @@ import type { ComponentType } from 'react';
 export type Screen = ComponentType<{ id: string }>;
 
 /**
- * Who may see a screen. anyone: also without signing in. person: signed in. account: has chosen a name, too. suspended:
- * the same, also when the account is locked. shop: works for one. The API checks all of it again.
+ * Who may see a screen. anyone: also without signing in. account: signed in and with a name. suspended: the same, also
+ * when the account is locked. shop: works for one. The API checks all of it again. stranger and person are for the two
+ * steps of the sign-in: not signed in, and without a name. Everybody else goes on from there.
  */
-export type Audience = 'anyone' | 'person' | 'account' | 'suspended' | 'shop' | 'owner' | 'admin';
+export type Audience =
+  | 'anyone'
+  | 'stranger'
+  | 'person'
+  | 'account'
+  | 'suspended'
+  | 'shop'
+  | 'owner'
+  | 'admin';
 
 export type Tab = 'cards' | 'booths' | 'sell' | 'inventory' | 'watching' | 'deals';
 
@@ -62,7 +71,7 @@ export const SCREENS: readonly ScreenEntry[] = [
   at('/watching', 'account', 'Watching', () => import('./screens/browse/watching.tsx'), 'watching'),
 
   // Signing in, and the account
-  at('/sign-in', 'anyone', 'Sign in', () => import('./screens/people/sign-in.tsx')),
+  at('/sign-in', 'stranger', 'Sign in', () => import('./screens/people/sign-in.tsx')),
   at('/welcome', 'person', 'Choose your name', () => import('./screens/people/welcome.tsx')),
   at('/news', 'account', 'News', () => import('./screens/people/news.tsx')),
   at('/account', 'account', 'Your account', () => import('./screens/people/account.tsx')),

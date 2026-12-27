@@ -39,6 +39,15 @@ test.afterEach(() => {
 });
 
 async function check(page: Page): Promise<void> {
+  // A sheet that comes up is still half transparent. What turns goes on for ever.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(({ effect }) => effect?.getComputedTiming().iterations !== Infinity)
+        .map(({ finished }) => finished),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     // It counts what a bar covers at the moment as too small. Our own rule of 44 px is stricter, see below.
@@ -75,6 +84,31 @@ async function findApi(): Promise<string> {
   return /apiUrl\\?":\\?"(http[^"\\]+)/.exec(page)?.[1] ?? '';
 }
 
+/** What stands on globalThis of the pages in apps/web/test/parts, see main.tsx. */
+interface ForTests {
+  database: typeof Database;
+  getStuck: () => Promise<unknown>;
+}
+
+/** What nobody can hit with a finger, and what does not fit on the page. */
+const measure = (page: Page) =>
+  page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>('a, button, input, select, textarea')];
+    const small = all.filter((one) => {
+      // Of these the whole line is what a finger hits.
+      const target = one.closest('.choice, .switch') ?? one;
+      const { width, height } = target.getBoundingClientRect();
+      return width > 0 && (width < 43.9 || height < 43.9);
+    });
+    const title = document.querySelector<HTMLElement>('.top .title, .top .search');
+    const letter = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return {
+      tooWide: document.documentElement.scrollWidth - innerWidth,
+      small: small.map((one) => one.outerHTML.slice(0, 120)),
+      isTitleWhole: !title?.textContent || title.offsetWidth > 6 * letter,
+    };
+  });
+
 const SIZES = [
   { width: 390, height: 844, text: 100 },
   { width: 320, height: 640, text: 100 },
@@ -90,22 +124,15 @@ for (const name of ['cards', 'card', 'sell', 'parts']) {
       await page.addStyleTag({ content: `html { font-size: ${text}% }` });
       await expect(page.locator('.tabs .count').first()).toHaveText('2');
       await check(page);
-      const found = await page.evaluate(() => {
-        const all = [
-          ...document.querySelectorAll<HTMLElement>('a, button, input, select, textarea'),
-        ];
-        const small = all.filter((one) => {
-          // Of these the whole line is what a finger hits.
-          const target = one.closest('.choice, .switch') ?? one;
-          const { width: w, height: h } = target.getBoundingClientRect();
-          return w > 0 && (w < 43.9 || h < 43.9);
-        });
-        return {
-          tooWide: document.documentElement.scrollWidth - innerWidth,
-          small: small.map((one) => one.outerHTML.slice(0, 120)),
-        };
-      });
-      expect(found).toEqual({ tooWide: 0, small: [] });
+      expect(await measure(page)).toEqual({ tooWide: 0, small: [], isTitleWhole: true });
+      const top = page.locator('.top');
+      const before = (await top.boundingBox())?.height ?? 0;
+      await page.evaluate(() => (globalThis as unknown as ForTests).getStuck());
+      await expect(page.getByRole('link', { name: '3 need you' })).toBeVisible();
+      expect(await measure(page)).toEqual({ tooWide: 0, small: [], isTitleWhole: true });
+      // It can take a line of its own, and no more of a small screen.
+      const after = (await top.boundingBox())?.height ?? 0;
+      expect(after - before).toBeLessThan(80);
     });
   }
 }
@@ -183,6 +210,9 @@ test('an amount becomes cents or a clear message', async ({ page }) => {
   await expect(field).toHaveAccessibleDescription('Write it as 40 or 40.50.');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(field).toHaveValue('1,25');
+  await field.fill('12345678'); // the number of a slab
+  await field.press('Tab');
+  await expect(field).toHaveAccessibleDescription('This is more than $10,000,000.');
   await page.getByRole('button', { name: 'Offer the full $420' }).click();
   await expect(field).toHaveValue('420');
   await field.fill('');
@@ -225,7 +255,7 @@ test('the database saves all of it or nothing, and says so only when it is on th
 }) => {
   await page.goto(bookUrl);
   const result = await page.evaluate(async () => {
-    const { database } = globalThis as unknown as { database: typeof Database }; // see main.tsx
+    const { database } = globalThis as unknown as ForTests;
     const { openDatabase, readAll, readOne, write } = database;
     const db = await openDatabase('test', 1, ['entries', 'files']);
     const put = (transaction: IDBTransaction, id: string) => {
@@ -450,7 +480,7 @@ test('each address opens for whom it is meant, and leads the others on', async (
     const address = path.replace('{id}', 'some_id');
     await page.goto(APP + address);
     const heading = page.getByRole('heading', { level: 1 });
-    if (who === 'anyone') {
+    if (who === 'anyone' || who === 'stranger') {
       await expect(page).toHaveTitle(`${title} · Show Floor`);
     } else {
       await expect(page).toHaveURL(`${APP}/sign-in?next=${encodeURIComponent(address)}`);
@@ -724,4 +754,437 @@ test('a form sends one offer, whatever the Wi-Fi and the finger do', async ({ pa
   await expect.poll(() => bodies.length).toBe(6);
   // After a clear answer it is a new offer.
   expect(new Set(bodies.map((body) => JSON.stringify(body))).size).toBe(2);
+});
+
+// ---- Bad Wi-Fi, and what people do meanwhile ----
+
+/** A small page with the real API behind it, see apps/web/test/parts/tries.tsx. */
+const openTry = (page: Page, name: string, { session }: Person, ...items: { id: string }[]) =>
+  page.goto(
+    `${bookUrl}?page=${name}&token=${session.accessToken}${items.map(({ id }) => `&item=${id}`).join('')}`,
+  );
+/** As when somebody comes back to the app after a minute. */
+async function comeBack(page: Page): Promise<void> {
+  await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + 60_000);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  );
+}
+/** Counts the requests of one kind. `path`: how it ends. */
+function count(page: Page, method: string, path: string): () => number {
+  let sum = 0;
+  page.on('request', (request) => {
+    if (request.method() === method && new URL(request.url()).pathname.endsWith(path)) sum += 1;
+  });
+  return () => sum;
+}
+
+test('going back shows what was changed in the meantime', async ({ page }) => {
+  const seller = await addSeller();
+  await openTry(page, 'items', seller);
+  await expect(page.getByRole('link', { name: '$420' })).toBeVisible();
+  const asked = count(page, 'GET', '/v1/items');
+  await page.getByRole('link', { name: '$420' }).click();
+  await expect(page.getByText('Price: $420')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('link', { name: '$420' })).toBeVisible();
+  await page.goForward();
+  expect(asked()).toBe(0); // nothing has changed
+  await page.getByRole('button', { name: 'Lower to $380' }).click();
+  await expect(page.getByText('Price: $380')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('link', { name: '$380' })).toBeVisible();
+});
+
+test('what may have arrived twice is never sent again, and the list shows whether it is there', async ({
+  page,
+}) => {
+  const seller = await addSeller();
+  await openTry(page, 'items', seller);
+  await expect(page.getByRole('link', { name: '$420' })).toBeVisible();
+  const sent = count(page, 'POST', '/v1/items/import');
+  await page.route('**/items/import', loseAnswer);
+  await page.getByRole('button', { name: 'Add a list' }).click();
+  await expect(page.getByRole('alert')).toHaveText(
+    'We do not know whether that arrived. Look at the list before you try again.',
+  );
+  await expect(page.getByRole('link', { name: '$55' })).toBeVisible();
+  expect(sent()).toBe(1);
+});
+
+test('"Try again" begins anew, also while a request hangs', async ({ page }) => {
+  const seller = await addSeller();
+  await page.clock.install();
+  let isFull = true;
+  await page.route(/\/v1\/(items|me)(\?.*)?$/, async (route) => {
+    if (!isFull) await route.continue();
+  });
+  await openTry(page, 'items', seller);
+  await expect(page.getByText('Loading')).toBeAttached();
+  await page.clock.fastForward(9_000);
+  await expect(page.getByText('This takes long. The Wi-Fi may be full.')).toBeVisible();
+  isFull = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('link', { name: '$420' })).toBeVisible({ timeout: 4_000 });
+
+  // The same for a page that first has to know who somebody is.
+  isFull = true;
+  await signIn(page, seller);
+  await page.goto(`${APP}/deals`);
+  await expect(page.getByText('Loading')).toBeAttached();
+  await page.clock.fastForward(9_000);
+  isFull = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('Not built yet')).toBeVisible({ timeout: 4_000 });
+});
+
+test('says from when something is, and loads it again when the connection is back', async ({
+  page,
+  context,
+}) => {
+  const seller = await addSeller();
+  await openTry(page, 'items', seller, seller.item);
+  await expect(page.getByText('Price: $420')).toBeVisible();
+  await context.setOffline(true);
+  await comeBack(page);
+  const old = page.locator('.old');
+  await expect(old).toContainText(/^No connection\. This is how it was at \d+:\d\d [AP]M\./);
+  await expect(page.getByText('Price: $420')).toBeVisible();
+  await context.setOffline(false);
+  await expect(old).toBeHidden();
+
+  // The API is there and has no answer. That is no lost connection.
+  await page.route('**/v1/items/*', (route) =>
+    route.fulfill({
+      status: 429,
+      headers: { 'retry-after': '200' },
+      json: { error: { code: 'too_many_requests', message: 'Too many', requestId: 'r' } },
+    }),
+  );
+  await comeBack(page);
+  await expect(old).toContainText(
+    /^This did not load again\. This is how it was at \d+:\d\d [AP]M\./,
+  );
+  await check(page);
+  await page.unroute('**/v1/items/*');
+  await old.getByRole('button', { name: 'Try again' }).click();
+  await expect(old).toBeHidden();
+
+  // A list is not loaded again each time, but it is after it could not be loaded.
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('link', { name: '$420' })).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Add a list' }).click();
+  await expect(old).toContainText('No connection.');
+  const asked = count(page, 'GET', '/v1/items');
+  await context.setOffline(false);
+  await expect(old).toBeHidden();
+  expect(asked()).toBe(1);
+  await context.setOffline(true);
+  await context.setOffline(false);
+  await page.waitForLoadState('networkidle');
+  expect(asked()).toBe(1);
+});
+
+test('a refusal that no field shows still says something', async ({ page }) => {
+  const buyer = await addPerson();
+  await page.goto(
+    `${bookUrl}?page=list&token=${buyer.session.accessToken}&q=${'long '.repeat(50)}`,
+  );
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('We cannot search for that. Change it, or start again.');
+  await expect(alert.getByRole('link', { name: 'Start again' })).toBeVisible();
+
+  await openTry(page, 'items', await addSeller(), { id: 'not-an-id' });
+  await expect(alert).toHaveText('This is not here any more.');
+
+  await openTry(page, 'write', buyer, { id: 'not-an-id' });
+  await page.getByRole('button', { name: 'Message the seller' }).click();
+  await page.getByLabel('Your message').fill('Is it still there?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(alert).toHaveText('Please check what you typed.');
+});
+
+/** Every answer of the API comes this much later. */
+const slowDown = (page: Page, ms: number) =>
+  page.route('**/v1/**', async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await route.fulfill({ response });
+  });
+
+test('a heart is what was tapped last, however slow the Wi-Fi is', async ({ page }) => {
+  const seller = await addSeller();
+  const buyer = await addPerson();
+  const heart = page.getByRole('button', { name: 'Follow card 0' });
+  const followed = async () => (await buyer.ask('GET /v1/follows/ids')).follows.length;
+  await openTry(page, 'rows', buyer, seller.item);
+  await slowDown(page, 300);
+  const changed = count(page, 'DELETE', '');
+  await heart.click();
+  await heart.click();
+  await expect(heart).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(changed).toBe(1);
+  await expect.poll(followed).toBe(0);
+
+  await heart.click();
+  await expect.poll(followed).toBe(1);
+  await page.waitForLoadState('networkidle');
+  await heart.click();
+  await heart.click();
+  await expect.poll(changed).toBe(2);
+  await expect.poll(followed).toBe(1);
+  await page.waitForLoadState('networkidle');
+  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+
+  // Somebody has taken it off on another phone. This page hears of it.
+  const [one] = (await buyer.ask('GET /v1/follows/ids')).follows;
+  await buyer.ask('DELETE /v1/follows/{followId}', { path: { followId: one?.id ?? '' } });
+  await comeBack(page);
+  await expect(heart).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a second tap on something else is sent too', async ({ page }) => {
+  const [first, second, buyer] = [await addSeller(), await addSeller(), await addPerson()];
+  await openTry(page, 'rows', buyer, first.item, second.item);
+  await slowDown(page, 300);
+  await page.getByRole('button', { name: 'Follow row 0' }).click();
+  await page.getByRole('button', { name: 'Follow row 1' }).click();
+  await expect(page.locator('main').getByRole('status')).toHaveText(
+    `${first.item.id} ${second.item.id}`,
+  );
+  expect((await buyer.ask('GET /v1/follows/ids')).follows).toHaveLength(2);
+});
+
+test('a message whose answer got lost is there once, also when somebody types it again', async ({
+  page,
+}) => {
+  const seller = await addSeller();
+  const buyer = await addPerson();
+  const sent: string[] = [];
+  let isLost = true;
+  await page.addInitScript(() => {
+    Math.random = () => 0.9; // the app waits long enough to say so
+  });
+  await page.route('**/v1/threads', async (route) => {
+    sent.push(route.request().postData() ?? '');
+    await (isLost ? loseAnswer(route) : route.continue());
+  });
+  const write = async (text: string) => {
+    await page.getByRole('button', { name: 'Message the seller' }).click();
+    await page.getByLabel('Your message').fill(text);
+    await page.getByRole('button', { name: 'Send' }).click();
+  };
+  await openTry(page, 'write', buyer, seller.item);
+  await write('Is it still there?');
+  // The truth, and not that the app is busy.
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText(
+    /^No connection\. We try again/,
+    { timeout: 10_000 },
+  );
+  await expect(page.getByRole('alert')).toContainText('No connection.', { timeout: 30_000 });
+  expect(new Set(sent).size).toBe(1);
+
+  // They close it, and the phone closes the app.
+  await page.keyboard.press('Escape');
+  await page.reload();
+  isLost = false;
+  await write('Is it still there?');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(new Set(sent).size).toBe(1);
+  // After a clear answer the same words are a new message.
+  await write('Is it still there?');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  const { threads } = await buyer.ask('GET /v1/threads', { query: { side: 'buying' } });
+  const { messages } = await buyer.ask('GET /v1/threads/{threadId}/messages', {
+    path: { threadId: threads[0]?.id ?? '' },
+  });
+  expect(messages.map(({ body }) => body)).toEqual(['Is it still there?', 'Is it still there?']);
+});
+
+test('a screen reader hears once that the app waits, and not each second', async ({ page }) => {
+  const seller = await addSeller();
+  await openTry(page, 'write', await addPerson(), seller.item);
+  await page.route('**/v1/threads', (route) =>
+    route.fulfill({
+      status: 429,
+      headers: { 'retry-after': '40' },
+      json: { error: { code: 'too_many_requests', message: 'Too many', requestId: 'r' } },
+    }),
+  );
+  await page.getByRole('button', { name: 'Message the seller' }).click();
+  await page.getByLabel('Your message').fill('Hello');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const note = page.getByRole('dialog').getByRole('status');
+  await expect(note).toContainText('We go on by ourselves in 38 s.');
+  const said = await note.ariaSnapshot();
+  expect(said).toContain('Too many at once. We go on by ourselves.');
+  await expect(note).toContainText('We go on by ourselves in 36 s.');
+  expect(await note.ariaSnapshot()).toBe(said);
+});
+
+test('marking text with the mouse does not close a sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 850 });
+  await page.goto(bookUrl);
+  await page.getByRole('button', { name: 'Open a sheet' }).click();
+  const field = page.getByLabel('Player');
+  await field.fill('Marcus Vale');
+  const { x = 0, y = 0 } = (await field.boundingBox()) ?? {};
+  await page.mouse.move(x + 60, y + 20);
+  await page.mouse.down();
+  await page.mouse.move(x - 200, y + 20);
+  await page.mouse.up();
+  await expect(field).toHaveValue('Marcus Vale');
+  await page.mouse.click(x - 200, y + 20);
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('nobody signs out by accident while something waits', async ({ page }) => {
+  const person = await addPerson();
+  await openTry(page, 'leave', person);
+  await page.getByRole('button', { name: 'Sell three' }).click();
+  await expect(page.getByText('Kept: 3')).toBeVisible();
+  const question = page.getByRole('dialog', { name: '3 sales are not sent yet.' });
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  for (const no of ['Stay', 'Close']) {
+    await signOut.click();
+    await question.getByRole('button', { name: no }).click();
+    await expect(question).toBeHidden();
+    expect(await isKept(page, person.id)).toBe(true);
+  }
+  await signOut.click();
+  await question.getByRole('button', { name: 'Sign out and keep them on this phone' }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('session'))).toBeNull();
+  await expect(page.getByText('Kept: 3')).toBeVisible();
+});
+
+test('what is over is loaded again, once', async ({ page }) => {
+  await page.clock.install();
+  await openTry(page, 'leave', await addPerson());
+  await expect(page.locator('.time-left')).toHaveText(/^(?:1:00|0:5\d) left$/);
+  const said = page.getByText('It is over');
+  await expect(said).toBeHidden();
+  await page.clock.fastForward(61_000);
+  await expect(said).toBeVisible();
+  await page.clock.fastForward(6_000); // the words go after five seconds
+  await expect(said).toBeHidden();
+  await page.clock.fastForward(3_000);
+  await expect(said).toBeHidden();
+});
+
+test('news come while the page is open, and bring what they are about', async ({ page }) => {
+  const person = await addPerson();
+  await signIn(page, person);
+  await page.clock.install();
+  let unread = 0;
+  await page.route('**/v1/notifications/count', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { unread, isMore: false } });
+  });
+  const news = count(page, 'GET', '/v1/notifications/count');
+  const deals = count(page, 'GET', '/v1/deals');
+  await page.goto(`${APP}/cards`);
+  await expect.poll(() => [news(), deals()]).toEqual([1, 1]);
+  await expect(page.getByRole('link', { name: 'News', exact: true })).toBeVisible();
+  await page.clock.fastForward(36_000);
+  await expect.poll(news).toBe(2);
+  expect(deals()).toBe(1);
+  unread = 2;
+  await page.clock.fastForward(36_000);
+  await expect(page.getByRole('link', { name: 'News, 2 new' })).toBeVisible();
+  await expect.poll(deals).toBe(2);
+});
+
+test('a stranger who taps a heart chooses a name, and then it is set', async ({ page }) => {
+  const seller = await addSeller();
+  const email = `m8-shell-${randomUUID()}@example.com`;
+  await page.goto(`${APP}/health`);
+  await page.evaluate((itemId) => {
+    const step = { next: '/shows', wish: { what: 'follow', itemId }, savedAt: Date.now() };
+    localStorage.setItem('signin', JSON.stringify(step));
+  }, seller.item.id);
+  await page.goto(`${APP}/sign-in?next=%2Fshows`);
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send the code' }).click();
+  await page.getByLabel('Code').fill(await readCode(email));
+  await page.getByRole('button', { name: 'Go on' }).click();
+  await expect(page).toHaveURL(`${APP}/welcome?next=%2Fshows`);
+  const { userId, accessToken } = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem('session') ?? '{}') as {
+        userId: string;
+        accessToken: string;
+      },
+  );
+  made.push(userId);
+
+  // They close the app here, and tap another heart later.
+  const other = await page.context().newPage();
+  await other.goto(`${bookUrl}?page=rows&token=${accessToken}&item=${seller.item.id}`);
+  await other.getByRole('button', { name: 'Follow card 0' }).click();
+  await expect(other).toHaveURL(/\/sign-in\?next=/);
+  await other.close();
+
+  await page.getByLabel('Short name').fill(`s_${randomUUID().slice(0, 8)}`);
+  await page.getByLabel('Your name or the name of your shop').fill('Sam Field');
+  await page.getByLabel('I am 18 or older').check();
+  const followed = page.waitForResponse('**/v1/follows');
+  await page.getByRole('button', { name: 'Create my account' }).click();
+  await expect(page).toHaveURL(`${APP}/shows`);
+  expect((await followed).status()).toBe(201);
+});
+
+test('a heart that the API refuses says why, and where to go on', async ({ page }) => {
+  const seller = await addSeller();
+  await openTry(page, 'rows', await addPerson(), seller.item);
+  await page.route('**/v1/follows', (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: { code: 'too_many_follows', message: 'Too many', requestId: 'r' } },
+    }),
+  );
+  const heart = page.getByRole('button', { name: 'Follow card 0' });
+  await heart.click();
+  await page.getByRole('dialog').locator('.button.main').click();
+  await expect(page).toHaveURL(/\/watching$/);
+  await page.goBack();
+  await expect(heart).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a screen whose file did not arrive opens with the next tap', async ({ page, context }) => {
+  await page.goto(`${APP}/cards`);
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('All cards');
+  await context.setOffline(true);
+  const tab = (name: string) => page.getByRole('navigation').getByRole('link', { name });
+  await tab('Booths').click();
+  await expect(heading).toHaveText('This page did not load.');
+  await tab('Cards').click();
+  await expect(heading).toHaveText('All cards');
+  await context.setOffline(false);
+  await tab('Booths').click();
+  await expect(heading).toHaveText('Booths');
+});
+
+test('a tap on the open tab goes to the top, and is no step back', async ({ page }) => {
+  await page.goto(`${APP}/shows`);
+  const tab = page.getByRole('navigation').getByRole('link', { name: 'Cards' });
+  await tab.click();
+  await expect(page).toHaveURL(`${APP}/cards`);
+  await page.evaluate(() => {
+    document.body.style.minHeight = '300vh';
+    scrollTo(0, 500);
+  });
+  await tab.click();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await tab.click();
+  await page.goBack();
+  await expect(page).toHaveURL(`${APP}/shows`);
+});
+
+test('an older iPhone comes back to the same place after the sign-in', async ({ page }) => {
+  // It came to iPhones with 17.0, and Next also supports 16.4.
+  await page.addInitScript(() => Reflect.deleteProperty(URLSearchParams.prototype, 'size'));
+  await page.goto(`${APP}/deals?tab=messages`);
+  await expect(page).toHaveURL(`${APP}/sign-in?next=%2Fdeals%3Ftab%3Dmessages`);
 });

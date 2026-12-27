@@ -54,7 +54,7 @@ const me = (more: Partial<Me>): Who => ({
 const works = (role: 'owner' | 'staff') => me({ sellers: [{ role }] as Me['sellers'] });
 const PEOPLE: Record<string, Who> = {
   nobody: { state: 'nobody' },
-  loading: { state: 'loading' },
+  loading: { state: 'loading', reload: () => {} },
   'no account': { state: 'no_account' },
   suspended: { state: 'suspended' },
   buyer: me({}),
@@ -65,7 +65,8 @@ const PEOPLE: Record<string, Who> = {
 /** In the order of PEOPLE. */
 const TABLE: Record<Audience, string> = {
   anyone: 'in, in, in, notices, in, in, in, in',
-  person: 'sign_in, wait, in, notices, in, in, in, in',
+  stranger: 'in, wait, welcome, notices, next, next, next, next',
+  person: 'sign_in, wait, in, notices, next, next, next, next',
   account: 'sign_in, wait, welcome, notices, in, in, in, in',
   suspended: 'sign_in, wait, welcome, in, in, in, in, in',
   shop: 'sign_in, wait, welcome, notices, sell, in, in, sell',

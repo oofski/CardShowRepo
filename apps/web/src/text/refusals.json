@@ -36,6 +36,19 @@
     "invalid_request": {
       "text": "Please check what you typed."
     },
+    "bad_search": {
+      "text": "We cannot search for that. Change it, or start again.",
+      "todo": {
+        "label": "Start again",
+        "href": ""
+      }
+    },
+    "offline": {
+      "text": "No connection. Try again when you are back online."
+    },
+    "not_sure": {
+      "text": "We do not know whether that arrived. Look at the list before you try again."
+    },
     "not_found": {
       "text": "This is not here any more."
     },
@@ -493,6 +506,20 @@
     },
     "busy": {
       "text": "People are adding this card right now. Try again in a moment."
+    }
+  },
+  "waiting": {
+    "too_many_requests": {
+      "text": "Too many at once. We go on by ourselves in {seconds} s.",
+      "plain": "Too many at once. We go on by ourselves."
+    },
+    "offline": {
+      "text": "No connection. We try again in {seconds} s.",
+      "plain": "No connection. We try again."
+    },
+    "unavailable": {
+      "text": "The app is very busy. We try again in {seconds} s.",
+      "plain": "The app is very busy. We try again."
     }
   },
   "fields": {

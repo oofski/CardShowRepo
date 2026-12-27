@@ -27,7 +27,6 @@ const NOT_FOR_PEOPLE: Record<string, string> = {
   upc_e: 'a kind of barcode',
   invalid_signature: 'only Stripe calls that route',
   web_push: 'a field of a message to a phone',
-  offline: 'our own, see refusals.ts',
 };
 /** What a field can lack, in the words of the library that checks it. For these the text is "Please check this". */
 const FALLS_BACK = ['unrecognized_keys', 'invalid_union', 'not_multiple_of', 'custom'];
@@ -169,8 +168,28 @@ test('a long wait has a time of day, and a short one counts down', () => {
   expect(refuse('too_many_requests', wait).text).toMatch(
     /^That was a lot in a short time\. You can go on at (?:\w{3} )?\d{1,2}:\d{2} [AP]M\.$/,
   );
-  expect(waitText({ status: 429 }, 12)).toBe('Too many at once. We go on by ourselves in 12 s.');
-  expect(waitText({ status: 503 }, 3)).toBe('The app is very busy. We try again in 3 s.');
+});
+
+test.each([
+  [429, 'too_many_requests', 'Too many at once. We go on by ourselves in 12 s.'],
+  [0, 'offline', 'No connection. We try again in 12 s.'],
+  [503, 'unavailable', 'The app is very busy. We try again in 12 s.'],
+  [500, 'internal_error', 'The app is very busy. We try again in 12 s.'],
+])('while the app waits after %i %s it says so', (status, code, text) => {
+  expect(waitText({ status, code }, 12)).toBe(text);
+  expect(waitText({ status, code })).toBe(text.replace(' in 12 s', '')); // for a screen reader
+});
+
+test('what is only read has no fields, so its refusal says what to do', () => {
+  const details = (path: string) => [{ path, issue: 'too_big' }];
+  const read = (route: Route, path: string) =>
+    refuse('invalid_request', { route, status: 400, details: details(path) });
+  expect(read('GET /v1/listings', '/q')).toEqual({
+    text: 'We cannot search for that. Change it, or start again.',
+    todo: { label: 'Start again', href: '' },
+  });
+  expect(read('GET /v1/listings/{itemId}', '/itemId').text).toBe('This is not here any more.');
+  expect(read('POST /v1/threads', '/itemId').text).toBe('Please check what you typed.');
 });
 
 test('says what nobody knows after a lost answer', () => {

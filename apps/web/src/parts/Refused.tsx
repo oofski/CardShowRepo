@@ -1,11 +1,18 @@
 'use client';
 import type { ApiError, Route } from '../api/call.ts';
 import { needOf } from '../api/needs.ts';
-import { refusalText, waitText } from '../api/refusals.ts';
+import { type Refusal, refusalText, waitText } from '../api/refusals.ts';
 import { mayPass } from '../api/repeat.ts';
 import { stepFor } from '../auth/steps.ts';
 import { Note } from './Note.tsx';
 import { useSecondsLeft } from './TimeLeft.tsx';
+
+/** Where the way out of a refusal leads from here. A step of the sign-in comes back afterwards. */
+export function addressOf({ href }: NonNullable<Refusal['todo']>): string {
+  const { pathname, search } = location;
+  const isStep = href === '/sign-in' || href === '/welcome';
+  return isStep ? stepFor(href, pathname + search) : href || pathname;
+}
 
 interface RefusedProps {
   /** What useSend(), useAnswer() or useList() gave. Nothing shows as long as all is well. */
@@ -25,17 +32,20 @@ interface RefusedProps {
 export function Refused({ by: { route, error, goesOnAt, reload }, values, onAgain }: RefusedProps) {
   const seconds = useSecondsLeft(goesOnAt);
   if (!error) return null;
-  if (goesOnAt !== undefined) return <Note kind="info" text={waitText(error, seconds)} />;
-  // The fields say it themselves, see problemsOf().
-  if (error.code === 'invalid_request' && error.details?.length) return null;
+  if (goesOnAt !== undefined) {
+    const text = (
+      <>
+        <span className="sr">{waitText(error)}</span>
+        <span aria-hidden="true">{waitText(error, seconds)}</span>
+      </>
+    );
+    return <Note kind="info" text={text} />;
+  }
   const { text, todo } = refusalText(route, error, values);
   const again = onAgain ?? reload;
-  if (todo !== undefined) {
-    const { label, href } = todo;
-    const isStep = href === '/sign-in' || href === '/welcome';
-    const here = location.pathname + location.search;
-    const action = { label, href: isStep ? stepFor(href, here) : href };
-    return <Note kind="bad" text={text} action={action} />;
+  // Words that stand on the page and not in its address are changed right there.
+  if (todo !== undefined && (todo.href !== '' || location.search !== '')) {
+    return <Note kind="bad" text={text} action={{ label: todo.label, href: addressOf(todo) }} />;
   }
   // Somebody has closed the sheet for a code. The same request opens it again.
   const label = needOf(error) !== undefined ? 'Go on' : mayPass(error) ? 'Try again' : undefined;

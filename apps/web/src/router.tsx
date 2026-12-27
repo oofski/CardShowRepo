@@ -30,8 +30,12 @@ function tell(how: typeof move): void {
   for (const listener of listeners) listener();
 }
 
-/** Opens a screen as a step that the back button undoes. */
+/** Opens a screen as a step that the back button undoes. The one that is open, such as its own tab, goes to its top. */
 export function go(href: string): void {
+  if (href === location.pathname + location.search) {
+    scrollTo(0, 0);
+    return;
+  }
   const entry: Entry = { place: place() + 1 };
   positions.set(place(), scrollY);
   positions.delete(entry.place);

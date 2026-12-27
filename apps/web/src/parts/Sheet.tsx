@@ -20,6 +20,7 @@ interface SheetProps {
 export function Sheet({ title, isOpen, onClose, bar, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const isBeside = useRef(false);
   const id = useId();
   // Before the page is drawn, and before a sheet that goes with its page is taken away: only then the focus goes back.
   useLayoutEffect(() => {
@@ -44,8 +45,12 @@ export function Sheet({ title, isOpen, onClose, bar, children }: SheetProps) {
       onClose={() => {
         if (isOpen) onClose(); // a browser does not have to ask before it closes one
       }}
+      // Whoever marks text with a mouse can let go beside the sheet. That is no tap beside it.
+      onPointerDown={(event) => {
+        isBeside.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (isBeside.current && event.target === event.currentTarget) onClose();
       }}
     >
       {isOpen && (

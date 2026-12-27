@@ -123,11 +123,12 @@ interface Shown {
 
 const loaded = new Map<string, Screen>();
 
-async function load({ path, load: loadFile }: ScreenEntry): Promise<void> {
-  if (loaded.has(path)) return;
+async function load({ path, load: loadFile }: ScreenEntry): Promise<Screen> {
   try {
-    loaded.set(path, (await loadFile()).default);
+    const { default: screen } = await loadFile();
+    loaded.set(path, screen);
     sessionStorage.removeItem(TRIED);
+    return screen;
   } catch {
     // Its file has gone with an older version, or there is no connection.
     const signal = AbortSignal.timeout(4_000);
@@ -139,7 +140,7 @@ async function load({ path, load: loadFile }: ScreenEntry): Promise<void> {
       sessionStorage.setItem(TRIED, 'yes');
       location.reload();
     }
-    loaded.set(path, NotLoaded);
+    return NotLoaded; // only now. The next tap tries again
   }
 }
 const TRIED = 'loaded-again-for-a-file';
@@ -171,8 +172,8 @@ function useShown(): Shown | undefined {
     if (screen === undefined || isHere) return;
     let isOver = false;
     run(async () => {
-      await load(screen);
-      if (!isOver) setShown({ address, id, screen, Content: loaded.get(screen.path) });
+      const Content = await load(screen);
+      if (!isOver) setShown({ address, id, screen, Content });
     });
     return () => {
       isOver = true;
@@ -183,8 +184,13 @@ function useShown(): Shown | undefined {
   useEffect(() => {
     if (!isReady) return;
     // The page that somebody looks at comes first.
-    const timer = setTimeout(() => run(loadAll), 3_000);
-    return () => clearTimeout(timer);
+    const loadOthers = () => run(loadAll);
+    const timer = setTimeout(loadOthers, 3_000);
+    addEventListener('online', loadOthers);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener('online', loadOthers);
+    };
   }, [isReady]);
   return shown;
 }
@@ -194,7 +200,7 @@ async function loadAll(): Promise<void> {
   for (const { path, load: loadFile } of SCREENS) {
     if (loaded.has(path)) continue;
     const file = await loadFile().catch(() => undefined);
-    if (file === undefined) return; // no connection. Whoever opens it tries again
+    if (file === undefined) return; // no connection. It goes on when there is one
     loaded.set(path, file.default);
   }
 }
@@ -218,23 +224,20 @@ function Page({ address, id, screen, Content }: Shown) {
   const { app } = useServices();
   const who = useWho();
   const admission = screen === undefined ? 'not_here' : admit(screen.who, who);
-  const here = path + (query.size > 0 ? `?${query}` : '');
+  const search = query.toString(); // `size` came to iPhones only with 17.0
+  const here = search === '' ? path : `${path}?${search}`;
   const next = safePath(query.get('next'));
-  const isDone =
-    (path === '/sign-in' && who.state !== 'nobody') ||
-    (path === '/welcome' && who.state === 'account');
-  const elsewhere = isDone
-    ? next
-    : {
-        in: undefined,
-        wait: undefined,
-        unknown: undefined,
-        not_here: undefined,
-        sign_in: stepFor('/sign-in', here),
-        welcome: stepFor('/welcome', here),
-        notices: '/account/notices',
-        sell: '/sell',
-      }[admission];
+  const elsewhere = {
+    in: undefined,
+    wait: undefined,
+    unknown: undefined,
+    not_here: undefined,
+    sign_in: stepFor('/sign-in', here),
+    welcome: stepFor('/welcome', path === '/sign-in' ? next : here),
+    next,
+    notices: '/account/notices',
+    sell: '/sell',
+  }[admission];
   useEffect(() => {
     // They may be on their way to another page already.
     if (elsewhere !== undefined && location.pathname === path) replace(elsewhere);
@@ -257,7 +260,11 @@ function Page({ address, id, screen, Content }: Shown) {
   } else if (!isIn || Content === undefined) {
     content = (
       <Frame title={title} back="/cards">
-        {who.state === 'unknown' ? <Refused by={who.asked} /> : <Loading />}
+        {who.state === 'unknown' ? (
+          <Refused by={who.asked} />
+        ) : (
+          <Loading {...(who.state === 'loading' && { onAgain: who.reload })} />
+        )}
       </Frame>
     );
   } else {

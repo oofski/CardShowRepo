@@ -45,6 +45,7 @@ const asked = <T,>(more: Partial<Asked<T>>): Asked<T> => ({
   error: null,
   isOld: false,
   loadedAt: NOW - 3_600_000,
+  isLoading: false,
   reload: () => toast('Loads again'),
   ...more,
 });
@@ -170,16 +171,22 @@ function Messages() {
 
 function Answers() {
   const list: AskedList<never> = {
-    ...asked<never[]>({ data: [], error: refusal('offline', 0) }),
+    ...asked<never[]>({ data: [] }),
     hasMore: true,
     isLoadingMore: false,
+    isMoreMissing: true,
     loadMore: () => toast('Loads more'),
   };
   return (
     <Part name="Loaded, Loading, More">
-      <Loaded by={asked<string>({ data: 'What was loaded before', isOld: true })}>
-        {(text) => <p>{text}</p>}
-      </Loaded>
+      {[refusal('offline', 0), refusal('internal_error', 500)].map((error) => (
+        <Loaded
+          key={error.code}
+          by={asked<string>({ data: 'What was loaded before', isOld: true, error })}
+        >
+          {(text) => <p>{text}</p>}
+        </Loaded>
+      ))}
       <Loaded by={asked<string>({ error: refusal('not_found', 404) })}>{() => null}</Loaded>
       <Loading shapes="rows" />
       <Loading shapes="tiles" />

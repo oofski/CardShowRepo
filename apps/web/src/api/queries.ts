@@ -1,4 +1,4 @@
-import { QueryCache, QueryClient } from '@tanstack/react-query';
+import { QueryCache, QueryClient, type QueryKey } from '@tanstack/react-query';
 
 import { readKept, writeKept } from '../kept.ts';
 import { loadNewVersion } from '../offline/start.tsx';
@@ -28,6 +28,12 @@ export function lookAgain(queries: QueryClient, { route, code }: ApiError): void
   }
 }
 
+/** Asks at once. A request that hangs is given up first, or the library would wait for its end. */
+export async function askAgain(queries: QueryClient, queryKey: QueryKey): Promise<void> {
+  await queries.cancelQueries({ queryKey, exact: true });
+  await queries.refetchQueries({ queryKey, exact: true });
+}
+
 /** The memory of one person. The settings are also kept on the phone, so that the app knows them without a connection. */
 export function createQueries(): QueryClient {
   const queries: QueryClient = new QueryClient({
@@ -45,6 +51,7 @@ export function createQueries(): QueryClient {
         // The same for a no. Otherwise each part that appears on the page would ask once more.
         retryOnMount: ({ state }) => Date.now() - state.errorUpdatedAt > FRESH_MS,
         networkMode: 'always', // in a hall a phone often thinks that it has a connection, or none
+        refetchOnReconnect: true, // which 'always' switches off
         // Whoever waits for a page wants to know why. It loads again by itself when they come back to it.
         retry: (tries, error) => (waitBefore(error as ApiError, tries) ?? Infinity) <= 10_000,
         retryDelay: (tries, error) => waitBefore(error as ApiError, tries) ?? 0,

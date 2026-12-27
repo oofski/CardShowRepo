@@ -1,4 +1,5 @@
 import type { Answer, ReadRoute, Route } from '../../src/api/call.ts';
+import type { Entry } from '../../src/offline/entries.ts';
 
 /** Made-up people and cards. Nobody here is real. */
 type Listing = Answer<'GET /v1/listings'>['listings'][number];
@@ -188,6 +189,25 @@ export const me: Answer<'GET /v1/me'> = {
   ],
   createdAt: '2026-12-01T12:00:00Z',
 };
+
+/** A sale that this phone has not sent. */
+export const saleOf = (
+  userId: string,
+  index: number,
+  state: Entry['state'] = 'waiting',
+): Entry => ({
+  kind: 'sale',
+  id: `sale-${index}`,
+  userId,
+  sellerId: id(1),
+  madeAt: '2026-12-27T12:00:00Z',
+  title: 'Marcus Vale',
+  state,
+  isUnclear: false,
+  tries: 0,
+  item: { itemId: id(10) },
+  body: { priceCents: 38_000, showId: null, soldAt: '2026-12-27T12:00:00Z' },
+});
 
 let asked = 0;
 /** Three pages. The page says how often it has asked for one. */

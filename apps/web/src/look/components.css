@@ -163,12 +163,14 @@ main {
 }
 .top-row {
   display: flex;
+  flex-wrap: wrap; /* what waits here goes below a title that needs the room */
   align-items: center;
+  justify-content: flex-end;
   gap: var(--s1);
   min-height: 60px;
   max-width: 1160px;
   margin: 0 auto;
-  padding: 0 var(--s2);
+  padding: var(--s1) var(--s2);
 }
 .top-row > .title:first-child,
 .top-row > .search {
@@ -176,9 +178,12 @@ main {
 }
 .title {
   flex: 1;
-  min-width: 0;
+  min-width: min(100%, 7rem);
   font-size: var(--text-h2);
   font-weight: 700;
+}
+.title:empty {
+  min-width: 0;
 }
 .top-row > .muted {
   padding-right: var(--s2);
@@ -194,8 +199,19 @@ main {
   text-align: center;
 }
 .old {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
   border-radius: var(--r-field);
   margin-bottom: var(--s3);
+}
+.old p {
+  flex: 1 1 12rem; /* with a large text the button goes below it */
+}
+.old .button {
+  background: var(--surface);
 }
 .icon-button {
   display: grid;
@@ -333,7 +349,7 @@ main {
 /* Search */
 .search {
   flex: 1;
-  min-width: 0;
+  min-width: min(100%, 8rem);
   position: relative;
 }
 .search input {

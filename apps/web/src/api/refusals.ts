@@ -5,7 +5,7 @@ import { ONCE } from './repeat.ts';
 
 export interface Refusal {
   text: string;
-  /** Where the person can do something about it. */
+  /** Where the person can do something about it. '' = the page that is open, without the filters in its address. */
   todo?: { label: string; href: string };
 }
 
@@ -16,6 +16,7 @@ interface Words {
 }
 type Values = Record<string, string | number | undefined>;
 const CODES: Record<string, Words & Refusal> = refusals.codes;
+const WAITING: Record<string, Words> = refusals.waiting;
 const FIELDS: Record<string, string | Words> = refusals.fields;
 const OTHERS: Record<string, Record<string, string>> = {
   file: refusals.file,
@@ -40,11 +41,8 @@ function fill(words: string | Words, values: Values): string {
  * API says, because it can grow. `values`: what the page knows for words such as {price}.
  */
 export function refusalText(route: Route, error: ApiError, values: Values = {}): Refusal {
-  const { code, details = [], requestId, waitMs, message } = error;
-  if (ONCE.has(route) && (code === 'offline' || code === 'unavailable')) {
-    return { text: 'We do not know whether that arrived. Look at the list before you try again.' };
-  }
-  if (code === 'offline') return { text: 'No connection. Try again when you are back online.' };
+  const { details = [], requestId, waitMs, message } = error;
+  const code = meaningOf(route, error);
   const words = CODES[`${route} ${code}`] ?? CODES[code];
   if (words === undefined) return { text: message };
   const known = details.find((one) => one.known !== undefined)?.known;
@@ -59,11 +57,20 @@ export function refusalText(route: Route, error: ApiError, values: Values = {}):
   return words.todo === undefined ? { text } : { text, todo: words.todo };
 }
 
-/** While the app waits until it sends the same thing again. */
-export const waitText = ({ status }: { status: number }, seconds: number): string =>
-  status === 429
-    ? `Too many at once. We go on by ourselves in ${seconds} s.`
-    : `The app is very busy. We try again in ${seconds} s.`;
+/** The code, or what it means for something that is sent only once, or only read. */
+function meaningOf(route: Route, { code, details = [] }: ApiError): string {
+  if (ONCE.has(route) && (code === 'offline' || code === 'unavailable')) return 'not_sure';
+  if (code !== 'invalid_request' || !route.startsWith('GET ')) return code;
+  // Nobody has typed the id of a page. Its link is wrong.
+  const isAboutId = details.some(({ path }) => route.includes(`{${path.slice(1)}}`));
+  return isAboutId ? 'not_found' : 'bad_search';
+}
+
+/** While the app waits until it sends the same thing again. Without `seconds` for a screen reader, which reads it once. */
+export function waitText({ status, code }: { status: number; code: string }, seconds?: number) {
+  const words = WAITING[status === 429 ? 'too_many_requests' : code] ?? WAITING['unavailable'];
+  return fill(words ?? '', { seconds });
+}
 
 /** What is wrong with one field. `path` as the API names it, such as /card/year. */
 export function issueText(path: string, issue: string, values: Values = {}): string {

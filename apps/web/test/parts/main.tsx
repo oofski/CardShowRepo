@@ -10,14 +10,16 @@ import { ApiError, type Call, createCall } from '../../src/api/call.ts';
 import { createQueries } from '../../src/api/queries.ts';
 import { createAuth, type Session } from '../../src/auth/session.ts';
 import * as database from '../../src/offline/database.ts';
+import { keep } from '../../src/offline/waiting.ts';
 import { Questions } from '../../src/parts/ask.tsx';
 import { CurrentTab } from '../../src/parts/Frame.tsx';
 import { Toasts } from '../../src/parts/toast.tsx';
 import { WhoIsHere } from '../../src/person.tsx';
 import { ServicesContext } from '../../src/services.tsx';
-import { ANSWERS, me, pageOfListings } from './examples.ts';
+import { ANSWERS, me, pageOfListings, saleOf } from './examples.ts';
 import { AllParts } from './all-parts.tsx';
 import { CardPage, CardsPage, ListPage, OfferPage, SellPage } from './pages.tsx';
+import { ItemsPage, LeavePage, RowsPage, WritePage } from './tries.tsx';
 
 const PAGES = {
   parts: AllParts,
@@ -26,6 +28,10 @@ const PAGES = {
   sell: SellPage,
   offer: OfferPage,
   list: ListPage,
+  items: ItemsPage,
+  rows: RowsPage,
+  write: WritePage,
+  leave: LeavePage,
 };
 const query = new URLSearchParams(location.search);
 const name = (query.get('page') ?? 'parts') as keyof typeof PAGES; // typed by a developer
@@ -84,8 +90,9 @@ function Book() {
   );
 }
 
-// For the test of what stands in the database of the phone. The app has no page for it.
-Object.assign(globalThis, { database });
+// For what no button does: the database of the phone, and something that could not be sent.
+const getStuck = () => Promise.all([1, 2, 3].map((index) => keep(saleOf(me.id, index, 'stuck'))));
+Object.assign(globalThis, { database, getStuck });
 
 const root = document.querySelector('#root');
 if (root === null) throw new Error('No place for the page');

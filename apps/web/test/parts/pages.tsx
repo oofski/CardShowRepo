@@ -78,7 +78,8 @@ export function ListPage() {
 }
 
 function CardList() {
-  const list = useList('GET /v1/listings', { query: { limit: 24 } });
+  const q = useAddressBar().query.get('q') ?? undefined;
+  const list = useList('GET /v1/listings', { query: { limit: 24, q } });
   return (
     <Frame title="All cards">
       <Button href="/?page=list&item=1">Open one</Button>

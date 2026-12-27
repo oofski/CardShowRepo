@@ -1,8 +1,9 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, use, useSyncExternalStore } from 'react';
 
 import { type Answer, ApiError, type Route } from './api/call.ts';
+import { askAgain } from './api/queries.ts';
 import { useAnswer } from './api/use-answer.ts';
 import { readOwn, useOwn, writeOwn } from './kept.ts';
 import { run } from './run.ts';
@@ -16,7 +17,7 @@ export type Shop = Me['sellers'][number];
 /** Who is in front of the phone, as far as we know. */
 export type Who =
   | { state: 'nobody' }
-  | { state: 'loading' }
+  | { state: 'loading'; reload: () => void }
   /** Signed in, and the API has not answered yet on this phone. */
   | { state: 'unknown'; asked: { route: Route; error: ApiError; reload: () => void } }
   | { state: 'no_account' }
@@ -29,16 +30,19 @@ export const useWho = (): Who => use(WhoContext);
 /** Two refusals say something about the person, so they are answers here. A form that is open stays while we ask again. */
 type Known = Exclude<Who, { state: 'nobody' | 'loading' | 'unknown' }>;
 
+const KEY = ['GET /v1/me', 'who'];
+
 /** Asks once for the whole app. When something about the person has changed, load 'GET /v1/me' again. */
 export function WhoIsHere({ children }: { children: ReactNode }) {
   const { auth, call } = useServices();
+  const queries = useQueryClient();
   const isSignedIn = useSyncExternalStore(
     auth.subscribe,
     () => auth.read() !== undefined,
     () => false,
   );
-  const { data, error, refetch } = useQuery<Known, ApiError>({
-    queryKey: ['GET /v1/me', 'who'],
+  const { data, error } = useQuery<Known, ApiError>({
+    queryKey: KEY,
     enabled: isSignedIn,
     initialData: () => {
       const me = readOwn<Me>('me');
@@ -61,11 +65,12 @@ export function WhoIsHere({ children }: { children: ReactNode }) {
   });
   let who: Who = { state: 'nobody' };
   if (isSignedIn) {
+    const reload = () => run(() => askAgain(queries, KEY));
     who =
       data ??
       (error === null
-        ? { state: 'loading' }
-        : { state: 'unknown', asked: { route: 'GET /v1/me', error, reload: () => run(refetch) } });
+        ? { state: 'loading', reload }
+        : { state: 'unknown', asked: { route: 'GET /v1/me', error, reload } });
   }
   return <WhoContext value={who}>{children}</WhoContext>;
 }
@@ -103,6 +108,8 @@ export type Admission =
   | 'unknown'
   | 'sign_in'
   | 'welcome'
+  /** This step of the sign-in is done. On to what they wanted to do. */
+  | 'next'
   | 'notices'
   | 'sell'
   /** "This is not here." We do not say that there is something for others. */
@@ -112,10 +119,11 @@ export function admit(audience: Audience, who: Who): Admission {
   // Whoever is locked out reads why, and can answer. They sign out to look around like everybody else.
   if (who.state === 'suspended') return audience === 'suspended' ? 'in' : 'notices';
   if (audience === 'anyone') return 'in';
-  if (who.state === 'nobody') return 'sign_in';
+  if (who.state === 'nobody') return audience === 'stranger' ? 'in' : 'sign_in';
   if (who.state === 'loading') return 'wait';
-  if (who.state === 'unknown') return 'unknown';
+  if (who.state === 'unknown') return audience === 'stranger' ? 'next' : 'unknown';
   if (who.state === 'no_account') return audience === 'person' ? 'in' : 'welcome';
+  if (audience === 'stranger' || audience === 'person') return 'next';
   const { isAdmin, sellers } = who.me;
   if (audience === 'admin') return isAdmin ? 'in' : 'not_here';
   if (audience === 'shop' || audience === 'owner') {

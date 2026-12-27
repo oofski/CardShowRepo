@@ -1,15 +1,15 @@
-import type { Answer } from '../api/call.ts';
+import type { Answer, ApiError } from '../api/call.ts';
 
 export type Item = Answer<'GET /v1/items/{itemId}'>;
 
 export interface Copy {
   /** Unsold items of the chosen shop, the newest first. What waits on this phone is not laid over them. */
   items: readonly Item[];
-  /** Milliseconds since 1970. undefined = nothing was ever loaded on this phone. */
-  loadedAt: number | undefined;
+  /** Milliseconds since 1970. 0 = nothing was ever loaded on this phone. */
+  loadedAt: number;
   isLoading: boolean;
-  /** Why the last try did not work. */
-  error: unknown;
+  /** Why the last try did not work. <Old by={copy} /> says it above the list. */
+  error: ApiError | null;
   /** Loads it again, for example after already_sold. */
   reload: () => void;
 }
@@ -20,9 +20,9 @@ export function useCopy(): Copy {
 }
 const NOTHING: Copy = {
   items: [],
-  loadedAt: undefined,
+  loadedAt: 0,
   isLoading: false,
-  error: undefined,
+  error: null,
   reload: () => {},
 };
 

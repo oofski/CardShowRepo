@@ -21,14 +21,19 @@ const LONG_MS = 8_000;
 export function Loading({ shapes = 'rows', onAgain }: LoadingProps) {
   const [isLong, setLong] = useState(false);
   useEffect(() => {
+    if (isLong) return;
     const timer = setTimeout(() => setLong(true), LONG_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [isLong]);
+  const again = () => {
+    setLong(false); // so that something happens after the tap
+    onAgain?.();
+  };
   return (
     <div>
       <div role="status" className="stack tight">
         {isLong ? <p>This takes long. The Wi-Fi may be full.</p> : <p className="sr">Loading</p>}
-        {isLong && onAgain && <Button onTap={onAgain}>Try again</Button>}
+        {isLong && onAgain && <Button onTap={again}>Try again</Button>}
       </div>
       <div className={`shapes ${shapes === 'tiles' ? 'grid' : 'stack'}`} aria-hidden="true">
         {Array.from({ length: COUNTS[shapes] }, (_, index) => (
@@ -57,17 +62,28 @@ export function Loaded<T>({ by, shapes, values, children }: LoadedProps<T>) {
   if (data === undefined) return <Loading {...(shapes && { shapes })} onAgain={by.reload} />;
   return (
     <>
-      {by.isOld && <Old loadedAt={by.loadedAt} />}
+      {by.isOld && <Old by={by} />}
       {children(data)}
     </>
   );
 }
 
 /** For what is kept on the phone, too. */
-export function Old({ loadedAt }: { loadedAt: number }) {
+export function Old({
+  by,
+}: {
+  by: Pick<Asked<unknown>, 'error' | 'loadedAt' | 'isLoading' | 'reload'>;
+}) {
+  const { error, loadedAt, isLoading, reload } = by;
   return (
-    <p className="old" role="status">
-      No connection. This is how it was at {timeText(loadedAt)}.
-    </p>
+    <div className="old">
+      <p role="status">
+        {error?.code === 'offline' ? 'No connection.' : 'This did not load again.'} This is how it
+        was at {timeText(loadedAt)}.
+      </p>
+      <Button isBusy={isLoading} onTap={reload}>
+        Try again
+      </Button>
+    </div>
   );
 }

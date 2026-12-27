@@ -1,7 +1,7 @@
 'use client';
 import { type HTMLInputTypeAttribute, type ReactNode, useId, useState } from 'react';
 
-import { NOT_MONEY, plainMoney, readMoney } from '../text/money.ts';
+import { moneyProblem, plainMoney, readMoney } from '../text/money.ts';
 
 /** What every field has around it. */
 interface Around {
@@ -99,20 +99,27 @@ interface MoneyFieldProps extends Around {
   /** null = empty. undefined = nobody can tell which amount that is, so it must not be sent. */
   cents: number | null | undefined;
   onCents: (cents: number | null | undefined) => void;
+  isRequired?: boolean;
 }
 
 const inField = (cents: number | null | undefined) =>
   cents === null || cents === undefined ? '' : plainMoney(cents);
 
 /** Dollars, as people type them: 1,250 or $40 or 40.5 */
-export function MoneyField({ cents, onCents, problem, ...around }: MoneyFieldProps) {
+export function MoneyField({
+  cents,
+  onCents,
+  isRequired = false,
+  problem,
+  ...around
+}: MoneyFieldProps) {
   const [text, setText] = useState(inField(cents));
   const [isTyping, setTyping] = useState(false);
   // The page can also set it, with a button for the full price.
   const shown = readMoney(text) === cents ? text : inField(cents);
   const isWrong = !isTyping && cents === undefined && shown !== '';
   return (
-    <Labelled {...around} problem={isWrong ? NOT_MONEY : problem}>
+    <Labelled {...around} problem={isWrong ? moneyProblem(shown) : problem}>
       {(props) => (
         <div className="money">
           <input
@@ -120,6 +127,7 @@ export function MoneyField({ cents, onCents, problem, ...around }: MoneyFieldPro
             type="text"
             inputMode="decimal"
             autoComplete="off"
+            required={isRequired}
             value={shown}
             onChange={(event) => {
               setTyping(true);

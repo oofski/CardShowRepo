@@ -34,7 +34,8 @@ export function TimeLeft({ until, onEnd }: TimeLeftProps) {
     onEnd?.();
   }, [isOver, until, onEnd]);
   return (
-    <time className="time-left" dateTime={until}>
+    // A timer is read aloud when somebody comes to it, and not each second.
+    <time className="time-left" role="timer" dateTime={until}>
       {leftText(until, now())} left
     </time>
   );
