@@ -1,12 +1,13 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 
 import {
   check,
-  expect,
+  expect as quickExpect,
   loseAnswer,
   type Person,
   refuse,
@@ -15,8 +16,13 @@ import {
   test,
   type World,
 } from './person.ts';
+import { BUILT_APP } from './web.ts';
 
 // Running a shop: a list of cards, tables at shows, the team and the money. payments-on.spec.ts has plans and payouts.
+
+// Nothing on these pages loads again by itself. So a longer wait hides nothing, and a slow machine can need one to open a
+// page: the app starts, and then asks who somebody is, and then for the page.
+const expect = quickExpect.configure({ timeout: 20_000 });
 
 const HOUR = 60 * 60_000;
 const letters = () => crypto.randomUUID().replaceAll(/[\d-]/g, '');
@@ -257,19 +263,33 @@ test('files that are no list say what to do with them', async ({ people }) => {
   await expect(page.getByText(/^Row /)).toHaveCount(0);
   // More bytes than the API takes, and more rows than it takes.
   for (const rows of [5_001, 100_000]) {
+    // The page says the same about both, so only the answer tells that it is about this one.
+    const answer = page.waitForResponse('**/v1/items/import?*');
     await chooseFile(page, `Player,Price\n${'Marcus Vale from Dallas,45\n'.repeat(rows)}`);
+    await answer;
     await expect(page.getByText('We look through your list.')).toBeHidden();
     await expect(page.getByText('There are too many rows.')).toBeVisible();
   }
 });
 
 test('a list with 5,000 rows, and one with the letters of an old Excel', async ({ people }) => {
+  test.setTimeout(120_000); // the API looks through all of them twice, and saves them
   const seller = await people.addSeller();
   const page = await seller.open('/sell/import');
   const set = `Chrome ${letters()}`;
   const rows = Array.from(
     { length: 5_000 },
     (_, index) => `Hockey,Topps,2024,${set},${index + 1},Player ${index},${index % 90}.50,no`,
+  );
+  // As long as nobody has read these words, the answer does not come.
+  const { promise: isRead, resolve: goOn } = Promise.withResolvers<void>();
+  await page.route(
+    '**/v1/items/import?*',
+    async (route) => {
+      await isRead;
+      await route.fallback();
+    },
+    { times: 1 },
   );
   await chooseFile(
     page,
@@ -278,6 +298,7 @@ test('a list with 5,000 rows, and one with the letters of an old Excel', async (
   await expect(
     page.getByText('We look through your list. A long one takes a while.'),
   ).toBeVisible();
+  goOn();
   await page.getByRole('button', { name: 'Add 5,000 cards' }).click();
   await expect(page.getByText('5,000 cards added.')).toBeVisible({ timeout: 40_000 });
 
@@ -617,6 +638,16 @@ async function scan(picture: Buffer): Promise<string | undefined> {
   return found?.text;
 }
 
+/** The one file of the built app that has these words, such as those of a library. */
+async function fileWith(words: string): Promise<string> {
+  const folder = join(BUILT_APP, '.next/static/chunks');
+  const names = (await readdir(folder)).filter((name) => name.endsWith('.js'));
+  const texts = await Promise.all(names.map((name) => readFile(join(folder, name), 'utf8')));
+  const found = names.filter((_, index) => texts[index]?.includes(words));
+  expect(found).toHaveLength(1);
+  return found[0] ?? '';
+}
+
 test('the QR code for the table opens the shop, also from paper', async ({
   people,
   world,
@@ -626,16 +657,16 @@ test('the QR code for the table opens the shop, also from paper', async ({
   const { player } = await people.addItem(seller);
   const staff = await people.addStaff(seller);
   const page = await staff.open('/seller/tables');
+  // Only whoever wants a sign loads what draws it. The app also loads its other screens meanwhile, so look for that file.
+  const loaded = () =>
+    page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name));
+  const file = expect.stringContaining(await fileWith('Data too long'));
   await page.getByRole('button', { name: 'QR code for my table' }).waitFor();
-  await page.waitForLoadState('networkidle');
-  const files: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().endsWith('.js')) files.push(request.url());
-  });
+  expect(await loaded()).not.toContainEqual(file);
   await page.getByRole('button', { name: 'QR code for my table' }).click();
   const code = page.getByRole('img', { name: 'QR code with the address below' });
   await expect(code.locator('path')).toHaveAttribute('d', /^M/);
-  expect(files).toHaveLength(1); // only whoever wants a sign loads what draws it
+  expect(await loaded()).toContainEqual(file);
 
   const address = `${world.appUrl}/sellers/${seller.handle}`;
   await expect(page.getByText(address.replace('http://', ''), { exact: true })).toBeVisible();
@@ -831,7 +862,10 @@ test('profit and loss to the cent, for the days of this phone', async ({ people,
   const kept = await page.evaluate(() =>
     JSON.stringify([localStorage, sessionStorage, document.title, location.href]),
   );
-  expect(kept).not.toMatch(/38050|380\.50|6549|65\.49|Vale/);
+  // Any four digits can stand in an id, or in a longer number such as a time.
+  const words = kept.replaceAll(/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/g, 'id');
+  expect(words).not.toMatch(/\b(?:38050|6549)\b|380\.50|65\.49/);
+  for (const { player } of cards) expect(words).not.toContain(player);
 });
 
 test('an expense is saved once and deleted after a question, also without a plan', async ({
@@ -942,7 +976,7 @@ test('every page of the shop fits a small phone, a computer and large letters', 
   people,
   world,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(240_000); // it looks 27 times for what breaks a rule, and a slow machine needs some seconds for each
   const seller = await people.addSeller({
     displayName: 'Bartholomew Featherstonehaugh Collectibles',
     table: 'Lobby North Entrance 214-216',
