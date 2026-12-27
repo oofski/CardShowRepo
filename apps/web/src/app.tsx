@@ -130,7 +130,8 @@ async function load({ path, load: loadFile }: ScreenEntry): Promise<void> {
     sessionStorage.removeItem(TRIED);
   } catch {
     // Its file has gone with an older version, or there is no connection.
-    const isThere = await fetch('/health', { cache: 'no-store' }).then(
+    const signal = AbortSignal.timeout(4_000);
+    const isThere = await fetch('/health', { cache: 'no-store', signal }).then(
       ({ ok }) => ok,
       () => false,
     );
@@ -241,7 +242,8 @@ function Page({ address, id, screen, Content }: Shown) {
 
   const title = admission === 'not_here' ? 'This is not here.' : (screen?.title ?? '');
   useTitle(`${title} · ${app.appName}`);
-  useArrival(path, here);
+  const isIn = admission === 'in' && elsewhere === undefined;
+  useArrival(path, here, isIn);
 
   let content: ReactNode;
   if (admission === 'not_here') {
@@ -252,7 +254,7 @@ function Page({ address, id, screen, Content }: Shown) {
         </Empty>
       </Frame>
     );
-  } else if (admission !== 'in' || elsewhere !== undefined || Content === undefined) {
+  } else if (!isIn || Content === undefined) {
     content = (
       <Frame title={title} back="/cards">
         {who.state === 'unknown' ? <Refused by={who.asked} /> : <Loading />}
@@ -281,17 +283,27 @@ function useTitle(title: string): void {
   }, [title]);
 }
 
+/** The page that somebody was on before. Not a part of the page, because all of that begins anew with another person. */
+let lastPath: string | undefined;
+
 /** What a browser does when it opens a page: the place on the page, and where a screen reader begins. */
-function useArrival(path: string, here: string): void {
-  const last = useRef<string>(undefined);
+function useArrival(path: string, here: string, isIn: boolean): void {
   useLayoutEffect(() => {
-    const isFirst = last.current === undefined;
-    const isNewPage = last.current !== path;
-    last.current = path;
+    const isFirst = lastPath === undefined;
+    const isNewPage = lastPath !== path;
+    lastPath = path;
     if (isFirst) return;
     restorePosition(isNewPage);
     if (isNewPage) document.querySelector('h1')?.focus({ preventScroll: true });
   }, [path, here]);
+
+  const hasWaited = useRef(false);
+  useLayoutEffect(() => {
+    // The heading of the empty page had the focus, and has gone with it.
+    const isLost = hasWaited.current && document.activeElement === document.body;
+    if (isIn && isLost) document.querySelector('h1')?.focus({ preventScroll: true });
+    hasWaited.current = !isIn;
+  }, [isIn]);
 }
 
 /** The sheet for what the API wants from a person before it goes on. */
