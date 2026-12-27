@@ -60,7 +60,7 @@ function Doubts({ lines }: { lines: string[] }) {
   return (
     <section className="panel stack tight">
       <h2>Please look at these again</h2>
-      <ul className="lines">
+      <ul className="cell-lines">
         {shown.map((line) => (
           <li key={line}>{line}</li>
         ))}

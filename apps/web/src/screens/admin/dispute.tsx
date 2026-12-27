@@ -21,6 +21,7 @@ import { toast } from '../../parts/toast.tsx';
 import { money } from '../../text/money.ts';
 import { dayText, timeText } from '../../text/times.ts';
 import { AboutPerson } from './AboutPerson.tsx';
+import { NOTE_LENGTH } from './Tell.tsx';
 import { ANSWERS, PROBLEMS } from './words.ts';
 
 const ROUTE = 'GET /v1/admin/disputes/{disputeId}';
@@ -78,7 +79,7 @@ function About({ one }: { one: DisputeCase }) {
       <p>
         <b>{PROBLEMS[reason]}.</b> {decision ? ENDINGS[decision] : WAITS_FOR[status]}
       </p>
-      {decisionNote !== null && <p className="typed">{decisionNote}</p>}
+      {decisionNote !== null && <p className="admin-typed">{decisionNote}</p>}
       {reason === 'check' && (
         <p>
           One of the two is locked out, or we have taken the card down. The buyer has not
@@ -127,7 +128,7 @@ function Side({ one, side, onBroken }: SideProps) {
       <h2>{side === 'buyer' ? 'The buyer' : 'The seller'}</h2>
       <AboutPerson person={one[side]} />
       {side === 'seller' && one.answer && <p>{ANSWERS[one.answer]}</p>}
-      {text !== null && <p className="typed">{text}</p>}
+      {text !== null && <p className="admin-typed">{text}</p>}
       <SidePhotos photos={photos} side={side} onBroken={onBroken} />
     </section>
   );
@@ -272,7 +273,7 @@ function DecideForm({ one, decision, onDone }: DecideFormProps) {
         hint={`Both @${one.buyer.handle} and @${one.seller.handle} read exactly this.`}
         isLong
         isRequired
-        maxLength={1_000}
+        maxLength={NOTE_LENGTH}
         value={note}
         onValue={setNote}
         problem={problemsOf(decide.error)('/note')}

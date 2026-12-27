@@ -1,0 +1,292 @@
+import type { Page } from '@playwright/test';
+import sharp from 'sharp';
+
+import { SAYS } from '../../apps/web/src/screens/shop/stripe-pages.tsx';
+import {
+  check,
+  expect,
+  type People,
+  type Person,
+  reopen,
+  takePicture,
+  test as base,
+  type World,
+} from './person.ts';
+
+// Plans, payouts and sales that an admin has to decide, against the stand-in for Stripe. Nothing here has met the real one.
+const test = base.extend({ payments: 'on' });
+
+const SOON = { timeout: 25_000 };
+const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
+/** What somebody has begun at Stripe, by our own tables. */
+async function refOf(world: World, person: Person, sql: string): Promise<string> {
+  const [row] = await world.query(sql, [person.sellerId]);
+  const ref = row?.['ref'];
+  if (typeof ref !== 'string') throw new Error('Nothing was begun at Stripe');
+  return ref;
+}
+const CHECKOUT = `select provider_checkout_id as ref from app.subscriptions
+  where seller_id = $1 order by created_at desc limit 1`;
+const ACCOUNT = 'select provider_account_id as ref from app.seller_accounts where id = $1';
+
+test('a plan counts once Stripe says so, and an address never does', async ({ people, world }) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/seller/plan');
+  await expect(page.getByText('0 of 50 cards are shown.')).toBeVisible();
+  await expect(page.getByText('$30 a month')).toBeVisible();
+  await expect(page.getByText('4% of the price')).toBeVisible();
+  await check(page);
+  await takePicture(page, 'plan');
+  await page.getByRole('button', { name: 'Choose the Seller plan' }).click();
+  await expect(page.getByRole('heading', { name: 'A page of Stripe' })).toBeVisible();
+  const secret = page.url();
+  expect(secret).toMatch(/^https:\/\/checkout\.example\.com\//);
+
+  // Whoever writes the address themselves has not paid.
+  await page.goto(`/seller/plan?${SAYS.bought}`);
+  await expect(page.getByText('Stripe has told us nothing about a payment yet.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Free plan' }).first()).toBeVisible();
+  await expect(page.getByText(/^You have the/)).toHaveCount(0);
+  await expect(page).toHaveURL('/seller/plan');
+  await check(page);
+  // The page of Stripe opens private data, so it is nowhere on this phone.
+  const kept = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(kept).not.toContain('checkout.example.com');
+
+  await world.stripe('payCheckout', await refOf(world, seller, CHECKOUT));
+  await page.getByRole('button', { name: 'Look again' }).click();
+  await expect(page.getByText('You have the Seller plan now.')).toBeVisible(SOON);
+  await expect(page.getByText('$30 a month.')).toBeVisible();
+  await expect(page.getByText('There is no limit.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Choose the/ })).toHaveCount(0);
+  await check(page);
+
+  // The way to Stripe and back asks there again, without any word in the address.
+  await page.getByRole('button', { name: 'Change the plan or the card' }).click();
+  await expect(page.getByRole('heading', { name: 'A page of Stripe' })).toBeVisible();
+  const [asked] = await Promise.all([
+    page.waitForRequest((request) => request.url().endsWith('/v1/seller/refresh')),
+    page.goto('/seller/plan'),
+  ]);
+  expect(asked.method()).toBe('POST');
+
+  await page.getByRole('button', { name: 'Cancel the plan' }).click();
+  const question = dialog(page, 'Cancel the Seller plan?');
+  await expect(
+    question.getByText('After that you can show 50 cards at the same time.'),
+  ).toBeVisible();
+  await question.getByRole('button', { name: 'Keep it' }).click();
+  expect((await seller.ask('GET /v1/subscriptions')).subscription?.endsAt).toBeNull();
+  await page.getByRole('button', { name: 'Cancel the plan' }).click();
+  await question.getByRole('button', { name: 'Cancel the plan' }).click();
+  await expect(page.getByText('It is cancelled, and ends on')).toBeVisible(SOON);
+  await expect(page.getByRole('button', { name: 'Cancel the plan' })).toHaveCount(0);
+});
+
+test('the check for payouts goes on after a link that was too old', async ({ people, world }) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/account');
+  await page.getByRole('link', { name: 'Payouts' }).click();
+  await expect(page.getByText('Stripe first checks who you are')).toBeVisible();
+  await check(page);
+  await page.getByRole('button', { name: 'Start the check' }).click();
+  await expect(page.getByRole('heading', { name: 'A page of Stripe' })).toBeVisible();
+
+  await page.goto(`/seller/payouts?${SAYS.expired}`);
+  await expect(page.getByText('That page was open for too long.')).toBeVisible();
+  await expect(page.getByText('Stripe needs something more from you.')).toBeVisible(SOON);
+  await expect(page).toHaveURL('/seller/payouts');
+  await check(page);
+  await page.getByRole('button', { name: 'Go on with the check' }).click();
+  await expect(page.getByRole('heading', { name: 'A page of Stripe' })).toBeVisible();
+
+  const account = await refOf(world, seller, ACCOUNT);
+  await world.stripe('changeSeller', account, { enabled: false, need: 'review' });
+  await page.goto('/seller/payouts');
+  await expect(page.getByText('Stripe looks at what you have sent.')).toBeVisible(SOON);
+  await world.stripe('changeSeller', account, { enabled: true, need: null });
+  const ready = await reopen(page);
+  await expect(async () => {
+    await ready.reload();
+    await expect(ready.getByText('All is set up.')).toBeVisible({ timeout: 1_000 });
+  }).toPass(SOON);
+  await check(ready);
+
+  // Only a person can help with a closed account.
+  await world.stripe('closeSeller', account);
+  await expect(async () => {
+    await ready.reload();
+    await expect(ready.getByText('Please write to us.')).toBeVisible({ timeout: 1_000 });
+  }).toPass(SOON);
+  await expect(ready.getByRole('main').getByRole('button')).toHaveCount(0);
+  await expect(ready.getByRole('link', { name: 'help@example.com' })).toBeVisible();
+  const admin = await people.addAdmin();
+  const office = await admin.open('/admin');
+  await expect(
+    office.getByRole('heading', { name: 'Stripe has closed their account' }),
+  ).toBeVisible();
+  await expect(office.getByText(`@${seller.handle}`)).toBeVisible();
+});
+
+/** As if somebody had switched payments off, for one phone. */
+async function switchOff(page: Page, person: Person): Promise<void> {
+  const settings = await person.ask('GET /v1/settings');
+  await page.context().route('**/v1/settings', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': new URL(page.url()).origin },
+      json: { ...settings, onlinePayments: false },
+    }),
+  );
+}
+
+test('a plan and payouts that have begun stay when payments are switched off', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller();
+  await seller.ask('POST /v1/subscriptions', { body: { plan: 'team' } });
+  await world.stripe('payCheckout', await refOf(world, seller, CHECKOUT));
+  await people.allowPayouts(seller);
+  const page = await seller.open('/account');
+  await switchOff(page, seller);
+  await page.goto('/seller/plan');
+  await expect(page.getByRole('heading', { name: 'Team plan' })).toBeVisible();
+  await expect(page.getByText('$100 a month.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel the plan' })).toBeVisible();
+  await page.goto('/seller/payouts');
+  await expect(page.getByText('All is set up.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'See my payouts' })).toBeVisible();
+
+  // Somebody else has begun nothing, and reads nothing about it.
+  const other = await people.addSeller();
+  const phone = await other.open('/account');
+  await switchOff(phone, other);
+  await phone.goto('/seller/plan');
+  await expect(phone.getByRole('heading', { name: 'Free plan' })).toBeVisible();
+  expect(await phone.getByRole('main').innerText()).not.toMatch(/\$|month/);
+  await phone.goto('/seller/payouts');
+  await expect(phone.getByRole('heading', { name: 'Not at the moment' })).toBeVisible();
+});
+
+/** A sale that was paid and has arrived, and the two do not agree about the card. */
+async function addDispute(people: People, seller: Person, buyer: Person) {
+  const item = await people.addItem(seller, { ships: true, hasPhoto: true });
+  const { paymentMethods } = await buyer.ask('GET /v1/me/payment-methods');
+  const offer = await buyer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: item.id },
+    body: {
+      channel: 'online',
+      amountCents: 38_000,
+      shippingPaidBy: 'buyer',
+      shippingCents: 500,
+      paymentMethodId: paymentMethods[0]?.id ?? '',
+    },
+  });
+  const { sale } = await seller.ask('POST /v1/offers/{offerId}/accept', {
+    path: { offerId: offer.id },
+  });
+  const path = { saleId: sale?.id ?? '' };
+  const state = async () => (await seller.ask('GET /v1/sales/{saleId}', { path })).state;
+  await expect.poll(state, SOON).toBe('sold');
+  await seller.ask('POST /v1/sales/{saleId}/shipment', {
+    path,
+    body: { carrier: 'usps', trackingNumber: '9400111899223197428497' },
+  });
+  await buyer.ask('POST /v1/sales/{saleId}/received', { path });
+  const jpeg = await sharp({
+    create: { width: 900, height: 700, channels: 3, background: '#884422' },
+  })
+    .jpeg()
+    .toBuffer();
+  const { photo, upload } = await buyer.ask('POST /v1/sales/{saleId}/evidence', {
+    path,
+    body: { contentType: 'image/jpeg', bytes: jpeg.length },
+  });
+  await fetch(upload.url, {
+    method: upload.method,
+    headers: upload.headers,
+    body: new Uint8Array(jpeg),
+  });
+  await buyer.ask('POST /v1/sales/{saleId}/evidence/{evidenceId}/uploaded', {
+    path: { ...path, evidenceId: photo.id },
+  });
+  const { dispute } = await buyer.ask('POST /v1/sales/{saleId}/dispute', {
+    path,
+    body: { reason: 'damaged', note: 'A corner is <i>bent</i>.' },
+  });
+  await seller.ask('POST /v1/disputes/{disputeId}/answer', {
+    path: { disputeId: dispute?.id ?? '' },
+    body: { answer: 'contest', note: 'It was fine when I sent it.' },
+  });
+  return { ...path, disputeId: dispute?.id ?? '', player: item.player };
+}
+
+test('an admin reads both sides and gives the money back, and nobody decides about their own sale', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller({ displayName: 'Northside Cards' });
+  await people.allowPayouts(seller);
+  const buyer = await people.addBuyer();
+  const { saleId, disputeId, player } = await addDispute(people, seller, buyer);
+  const admin = await people.addAdmin();
+  const page = await admin.open('/admin');
+  await page.getByRole('link', { name: /^Problems with sales/ }).click();
+  await check(page);
+  await page.getByRole('link', { name: new RegExp(player) }).click();
+  await expect(page.getByText('A corner is <i>bent</i>.')).toBeVisible(); // as text and nothing else
+  await expect(page.getByText('It was fine when I sent it.')).toBeVisible();
+  await expect(page.getByText('The buyer is in Dallas, TX 75201.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'USPS 9400111899223197428497' })).toHaveAttribute(
+    'rel',
+    'noopener noreferrer',
+  );
+  await expect(page.getByRole('button', { name: /show it large/ })).toBeVisible(SOON);
+  for (const [width, text] of [
+    [320, 100],
+    [1200, 100],
+    [390, 200],
+    [390, 100],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate((percent) => {
+      document.documentElement.style.fontSize = `${percent}%`;
+    }, text);
+    await check(page);
+  }
+  await takePicture(page, 'dispute');
+
+  await page.getByRole('button', { name: 'Money back' }).click();
+  const sheet = dialog(page, 'Money back');
+  await expect(sheet.getByText('$385.')).toBeVisible();
+  await expect(sheet.getByText('keeps the card. This is final.')).toBeVisible();
+  await expect(
+    sheet.getByText(`Both @${buyer.handle} and @${seller.handle} read exactly this.`),
+  ).toBeVisible();
+  const act = sheet.getByRole('button', { name: 'Money back' });
+  await expect(act).toBeDisabled(); // money never moves with one tap
+  await sheet.getByLabel('Why?').fill('The photo shows the bent corner.');
+  await check(page);
+  await act.click();
+  await expect(page.getByText('The buyer got the money back.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do we do?' })).toHaveCount(0);
+  const { dispute } = await seller.ask('GET /v1/sales/{saleId}', { path: { saleId } });
+  expect(dispute).toMatchObject({
+    decision: 'refunded',
+    decisionNote: 'The photo shows the bent corner.',
+  });
+
+  // An admin who works for the seller reads one sentence, and nothing of the two sides.
+  const next = await addDispute(people, seller, buyer);
+  await world.query(
+    `insert into app.seller_members (id, seller_id, user_id, role)
+       values (gen_random_uuid(), $1, $2, 'staff')`,
+    [seller.sellerId, admin.id],
+  );
+  await page.goto(`/admin/disputes/${next.disputeId}`);
+  await expect(
+    page.getByText('You are part of this deal. Another admin has to look at it.'),
+  ).toBeVisible();
+  expect(await page.getByRole('main').innerText()).not.toMatch(/bent|fine|Dallas/);
+  expect(next.disputeId).not.toBe(disputeId);
+});

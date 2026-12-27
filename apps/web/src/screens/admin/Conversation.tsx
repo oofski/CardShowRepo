@@ -61,7 +61,7 @@ export function Conversation({ reportId }: { reportId: string }) {
             <p className="muted">
               {writer.displayName} @{writer.handle}, the {from}, {timeText(sentAt)}
             </p>
-            <p className="typed">{body}</p>
+            <p className="admin-typed">{body}</p>
           </li>
         ))}
       </ol>

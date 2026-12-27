@@ -91,12 +91,12 @@ export function Taken({
   removal: NonNullable<AdminRating['removal']>;
 }) {
   return (
-    <div className="preview">
+    <div className="admin-preview">
       <p>
         <b>Taken down on {dayText(at)}: </b>
         {REASON_NAMES[reason]}
       </p>
-      <p className="typed">{note}</p>
+      <p className="admin-typed">{note}</p>
     </div>
   );
 }

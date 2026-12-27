@@ -1,15 +1,12 @@
 /* Only what the parts do not have. */
 
 /* What somebody wrote, as they typed it. */
-.typed {
+.admin-typed {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-h3 {
-  font-size: var(--text-m);
-}
 /* What the person will read, before it is sent. */
-.preview {
+.admin-preview {
   padding: var(--s3) var(--s4);
   border-left: 3px solid var(--ink);
   background: var(--chip);

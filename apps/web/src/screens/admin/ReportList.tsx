@@ -25,7 +25,7 @@ export function ReportList({ reports, subject }: ReportListProps) {
               <b>{REASON_NAMES[report.reason]}</b>{' '}
               {report.decision && <Badge>{DECIDED[report.decision]}</Badge>}
             </p>
-            {report.note !== null && <p className="typed">{report.note}</p>}
+            {report.note !== null && <p className="admin-typed">{report.note}</p>}
             <Seen report={report} subject={subject} />
             <p className="muted">
               {report.reporter === null ? 'Our own check' : reporterText(report.reporter)},{' '}

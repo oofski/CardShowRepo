@@ -111,8 +111,8 @@ test('a list with mistakes says the row and the column, and is added once it is 
   ).toEqual(
     expect.arrayContaining(
       [
-        ...[{ player: 'Marcus Vale', priceCents: 4_550, costCents: 102_000 }],
-        ...[{ player: 'Dre Holloway', priceCents: null, costCents: null }],
+        { player: 'Marcus Vale', priceCents: 4_550, costCents: 102_000 },
+        { player: 'Dre Holloway', priceCents: null, costCents: null },
       ].map((item) => ({ ...item, visibility: 'private', ships: false })),
     ),
   );
@@ -568,10 +568,14 @@ test('profit and loss to the cent, for the days of this phone', async ({ people,
   const lines = async () => (await numbers()).split('\n').filter(Boolean);
   await expect(page.getByText('1 sale for $410 has no cost, so it is not counted.')).toBeVisible();
   expect(await lines()).toEqual([
-    ...['1 sale', '$380.50'],
-    ...['What the cards cost', '-$300'],
-    ...['Expenses', '-$15.01'],
-    ...['Profit', '$65.49'],
+    '1 sale',
+    '$380.50',
+    'What the cards cost',
+    '-$300',
+    'Expenses',
+    '-$15.01',
+    'Profit',
+    '$65.49',
   ]);
   await expect(page.getByText('Not sold yet')).toBeVisible();
   await check(page);
@@ -580,10 +584,14 @@ test('profit and loss to the cent, for the days of this phone', async ({ people,
   await page.getByLabel('When').selectOption('Last month');
   await expect(page.getByText('$100.01')).toBeVisible();
   expect(await lines()).toEqual([
-    ...['1 sale', '$100.01'],
-    ...['What the cards cost', '-$99.99'],
-    ...['Expenses', '$0'],
-    ...['Profit', '$0.02'],
+    '1 sale',
+    '$100.01',
+    'What the cards cost',
+    '-$99.99',
+    'Expenses',
+    '$0',
+    'Profit',
+    '$0.02',
   ]);
   await page.getByLabel('When').selectOption('All time');
   await expect(page.getByText('2 sales')).toBeVisible();

@@ -1,12 +1,12 @@
 /* Only what the parts do not have. */
 
 /* Sentences below each other, such as what is wrong in a list. */
-.lines li + li {
+.cell-lines li + li {
   margin-top: var(--s2);
   padding-top: var(--s2);
   border-top: 1px solid var(--line);
 }
-.lines {
+.cell-lines {
   overflow-wrap: anywhere;
 }
 

@@ -71,7 +71,7 @@ function Thing({
       return (
         <section className="panel stack tight">
           <h2>The message</h2>
-          <p className="typed">{now.body}</p>
+          <p className="admin-typed">{now.body}</p>
           <p className="muted">
             From the {now.from}, {timeText(now.sentAt)}, about {now.about}
           </p>
@@ -90,7 +90,7 @@ function AboutRating({ rating, writer }: { rating: AdminRating; writer: string }
   return (
     <section className="panel stack tight">
       <h2>{stars} of 5 stars</h2>
-      {comment !== null && <p className="typed">{comment}</p>}
+      {comment !== null && <p className="admin-typed">{comment}</p>}
       <p className="muted">
         About {about.displayName} @{about.handle}, {dayText(visibleAt)}
       </p>

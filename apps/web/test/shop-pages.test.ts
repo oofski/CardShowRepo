@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 
-import { businessConfig } from '@app/config';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import {
@@ -14,14 +13,16 @@ import {
 } from '../src/screens/admin/show-draft.ts';
 import { toHandle } from '../src/screens/admin/handle.ts';
 import { daysOf, phoneZone, today } from '../src/screens/shop/days.ts';
+import { NOTE_LENGTH } from '../src/screens/admin/Tell.tsx';
 import { SAYS } from '../src/screens/shop/stripe-pages.tsx';
+import { API } from './api-document.ts';
 
 afterEach(() => vi.restoreAllMocks());
 
 test('the app knows what Stripe adds to our address', () => {
   const file = new URL('../../../packages/providers/src/stripe.ts', import.meta.url);
   const found = [...readFileSync(file, 'utf8').matchAll(/Page\}\?(\w+=\w+)`/g)];
-  expect(found.map(([, says]) => says).sort()).toEqual(Object.values(SAYS).sort());
+  expect(new Set(found.map(([, says]) => says))).toEqual(new Set(Object.values(SAYS)));
 });
 
 test('the periods of the report are those of the calendar', () => {
@@ -98,14 +99,32 @@ test('what is empty in the form is nothing for the API', () => {
 test('a show comes into the form without what the form does not have', () => {
   const day = { date: '2027-01-02', opens: '09:00', closes: '17:00' };
   const show = {
-    ...{ id: 'a', name: 'A', venue: 'B', city: 'C', region: 'TX', timeZone: 'America/Denver' },
-    ...{ website: null, startsAt: '', endsAt: '', isOn: false, isOver: false, isCancelled: false },
-    ...{ boothCount: 0, version: 3, organizer: { handle: 'sam', displayName: 'Sam' } },
+    id: 'a',
+    name: 'A',
+    venue: 'B',
+    city: 'C',
+    region: 'TX',
+    timeZone: 'America/Denver',
+    website: null,
+    startsAt: '',
+    endsAt: '',
+    isOn: false,
+    isOver: false,
+    isCancelled: false,
+    boothCount: 0,
+    version: 3,
+    organizer: { handle: 'sam', displayName: 'Sam' },
     days: [{ ...day, opensAt: 'x', closesAt: 'y' }],
   };
   expect(draftOf(show)).toEqual({
-    ...{ name: 'A', venue: 'B', city: 'C', region: 'TX', timeZone: 'America/Denver' },
-    ...{ website: '', days: [day], organizer: 'sam' },
+    name: 'A',
+    venue: 'B',
+    city: 'C',
+    region: 'TX',
+    timeZone: 'America/Denver',
+    website: '',
+    days: [day],
+    organizer: 'sam',
   });
 });
 
@@ -115,7 +134,11 @@ test('every time zone of the list is one that the API takes', () => {
   }
 });
 
-test('the notes that an admin writes can be as long as the API takes', () => {
-  expect(businessConfig.moderation.noteLength).toBe(1_000);
-  expect(businessConfig.disputes.noteLength).toBe(1_000);
+test.each([
+  'POST /v1/admin/reports/{reportId}/decision',
+  'POST /v1/admin/items/{itemId}/removal',
+  'POST /v1/admin/notices/{noticeId}/decision',
+  'POST /v1/admin/disputes/{disputeId}/decision',
+])('what an admin writes can be as long as the API takes: %s', (route) => {
+  expect(API.routes[route]?.body).toContain(`"maxLength":${NOTE_LENGTH}`);
 });

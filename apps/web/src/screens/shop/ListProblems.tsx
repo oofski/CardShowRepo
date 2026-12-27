@@ -59,7 +59,7 @@ export function ListProblems({ by, fileProblem, sport, onSport, onAgain }: ListP
           />
         </section>
       )}
-      <ul className="panel lines">
+      <ul className="panel cell-lines">
         {mistakeLines(details).map((line) => (
           <li key={line}>{line}</li>
         ))}

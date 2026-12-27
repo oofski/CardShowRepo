@@ -94,18 +94,18 @@ export function AboutNotice({ notice }: { notice: AdminNotice }) {
       </p>
       {item && <p>{item.title}</p>}
       {rating && (
-        <p className="typed">
+        <p className="admin-typed">
           {rating.stars} of 5 stars{rating.comment !== null && `: ${rating.comment}`}
         </p>
       )}
-      {note !== null && <p className="typed">{note}</p>}
+      {note !== null && <p className="admin-typed">{note}</p>}
       <p className="muted">
         By @{sentBy.handle} on {dayText(createdAt)}
       </p>
       {answer && (
         <div>
           <p className="muted">They answered on {dayText(answer.at)}:</p>
-          <p className="typed">{answer.text}</p>
+          <p className="admin-typed">{answer.text}</p>
         </div>
       )}
       {item && !notice.isYours && <Button href={`/admin/items/${item.id}`}>Open the card</Button>}

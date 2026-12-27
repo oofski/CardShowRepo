@@ -92,10 +92,11 @@ export const SCREENS: readonly ScreenEntry[] = [
   at('/sell/type', 'account', 'New card', () => import('./screens/capture/type-in.tsx'), 'sell'),
   at('/sell/import', 'shop', 'Add a list', () => import('./screens/shop/import.tsx'), 'sell'),
   at('/inventory', 'shop', 'Inventory', () => import('./screens/stock/inventory.tsx'), 'inventory'),
+  // Not "bids", and below not "address" or "payment cards": these also open while nobody can pay online.
   at(
     '/inventory/bids',
     'shop',
-    'Bids for my cards',
+    'For my cards',
     () => import('./screens/deals/bids-for-me.tsx'),
     'inventory',
   ),
@@ -113,11 +114,11 @@ export const SCREENS: readonly ScreenEntry[] = [
     () => import('./screens/deals/conversation.tsx'),
     'deals',
   ),
-  at('/account/address', 'account', 'Address', () => import('./screens/deals/address.tsx')),
+  at('/account/address', 'account', 'Your account', () => import('./screens/deals/address.tsx')),
   at(
     '/account/cards',
     'account',
-    'Payment cards',
+    'Your account',
     () => import('./screens/deals/payment-cards.tsx'),
   ),
 
@@ -126,7 +127,8 @@ export const SCREENS: readonly ScreenEntry[] = [
   at('/seller/team', 'owner', 'Team', () => import('./screens/shop/team.tsx')),
   at('/seller/money', 'owner', 'Money', () => import('./screens/shop/money.tsx')),
   at('/seller/plan', 'owner', 'Plan', () => import('./screens/shop/plan.tsx')),
-  at('/seller/payouts', 'owner', 'Payouts', () => import('./screens/shop/payouts.tsx')),
+  // Not "payouts", for the same reason.
+  at('/seller/payouts', 'owner', 'Your shop', () => import('./screens/shop/payouts.tsx')),
 
   // For us. The person who runs a show opens its page too, and the API says whether they may.
   at(

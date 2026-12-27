@@ -20,7 +20,7 @@ export interface Words {
 type By = Pick<Send<Route>, 'route' | 'error' | 'goesOnAt' | 'isSending'>;
 
 /** The most that the API takes. */
-const NOTE_LENGTH = 1_000;
+export const NOTE_LENGTH = 1_000;
 
 interface TellFormProps {
   /** What the button says: Take it down. */
@@ -149,12 +149,12 @@ function NoteField({ handle, children, ...rest }: NoteFieldProps) {
 
 function Preview({ handle, lines }: { handle: string; lines: readonly string[] }) {
   return (
-    <section className="preview stack tight">
+    <section className="admin-preview stack tight">
       <h3>@{handle} reads</h3>
       {lines
         .filter((line) => line.trim() !== '')
-        .map((line) => (
-          <p key={line} className="typed">
+        .map((line, index) => (
+          <p key={index} className="admin-typed">
             {line}
           </p>
         ))}
