@@ -259,6 +259,33 @@ test('the page says what somebody can do with their own card, one on hold and on
   await expect(other.getByRole('button', { name: 'Make offer' })).toBeHidden();
   await expect(other.getByRole('button', { name: 'Message the seller' })).toBeVisible();
   await check(other);
+  // They had typed an amount before they signed in. Nobody can send it any more.
+  await other.evaluate((itemId) => {
+    const wish = { what: 'offer', itemId, amountCents: 38_000 };
+    const step = { next: `/items/${itemId}`, wish, savedAt: Date.now() };
+    localStorage.setItem('signin', JSON.stringify(step));
+  }, id);
+  await other.reload();
+  await expect.poll(() => other.evaluate(() => localStorage.getItem('signin'))).toBeNull();
+  await expect(other.getByText('On hold for somebody else.')).toBeVisible();
+  await expect(dialog(other, 'Make offer')).toBeHidden();
+
+  // The card is sold while somebody writes to its seller. What they type stays until they close it.
+  await other.getByRole('button', { name: 'Message the seller' }).click();
+  await seller.ask('POST /v1/items/{itemId}/mark-sold', {
+    path: { itemId: id },
+    body: { clientId: crypto.randomUUID(), priceCents: 38_000, showId: seller.showId },
+  });
+  await other.clock.install();
+  await other.clock.fastForward(20_000);
+  const gone = other.waitForResponse(`**/v1/listings/${id}`);
+  await other.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  ); // back to the app
+  expect((await gone).status()).toBe(404);
+  await expect(dialog(other, 'Message the seller')).toBeVisible();
+  await other.getByRole('button', { name: 'Close' }).click();
+  await expect(other.getByText('This card is not for sale any more.')).toBeVisible();
 });
 
 test('somebody reports a card and a seller, blocks them, and an admin looks at both', async ({

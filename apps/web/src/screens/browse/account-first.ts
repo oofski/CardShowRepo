@@ -16,18 +16,19 @@ export function useAccountFirst(): (work: () => void, wish?: Wish) => void {
   };
 }
 
-/** What somebody wanted on this page before they signed in. `onWish` opens the sheet for it again, once. */
+/** What somebody wanted on this page before they signed in. `onWish` opens the sheet for it again, once it can. */
 export function useWish(
   itemId: string | undefined,
   onWish: (wish: Exclude<Wish, { what: 'follow' }>) => void,
+  isReady = true,
 ): void {
   const isIn = useWho().state === 'account';
   const open = useEffectEvent(onWish);
   useEffect(() => {
     // They can have gone somewhere else meanwhile.
-    if (!isIn || readSignIn()?.next !== here()) return;
+    if (!isIn || !isReady || readSignIn()?.next !== here()) return;
     const wish =
       takeWish('offer', itemId) ?? takeWish('message', itemId) ?? takeWish('want', itemId);
     if (wish !== undefined) open(wish);
-  }, [isIn, itemId]);
+  }, [isIn, isReady, itemId]);
 }

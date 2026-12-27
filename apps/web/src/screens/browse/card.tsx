@@ -43,18 +43,23 @@ type Open =
 
 export default function Card({ id }: { id: string }) {
   const listing = useAnswer('GET /v1/listings/{itemId}', { path: { itemId: id } });
-  const [open, setOpen] = useState<Open>();
-  const isOwn = useIsOwn(listing.data?.seller.handle);
-  useWish(id, setOpen);
-  useReadNews(id);
-  const payments = usePayments();
   const { data, error } = listing;
+  const [open, setOpen] = useState<Open>();
+  const isOwn = useIsOwn(data?.seller.handle);
+  const payments = usePayments();
+  const openAgain = (wish: Open) => {
+    // It can have gone on hold while somebody signed in, and the page says so.
+    const mayOffer = data !== undefined && offerNote(data, payments) === undefined;
+    if (wish.what !== 'offer' || mayOffer) setOpen(wish);
+  };
+  useWish(id, openAgain, data !== undefined);
+  useReadNews(id);
   // Sold, taken down, or a link that is cut. Nobody but its seller learns which.
-  if (error?.status === 404 || error?.status === 400) return <Gone id={id} last={data} />;
+  const isGone = error?.status === 404 || error?.status === 400;
+  // Whoever types a message at this moment keeps it until they close the sheet.
+  if (isGone && (data === undefined || open === undefined)) return <Gone id={id} last={data} />;
 
   const name = data && cardName(data);
-  // It can have gone on hold while somebody signed in.
-  const mayOffer = data !== undefined && !isOwn && offerNote(data, payments) === undefined;
   const close = () => setOpen(undefined);
   return (
     <Frame
@@ -73,7 +78,7 @@ export default function Card({ id }: { id: string }) {
             listing={data}
             {...(open?.what === 'offer' &&
               open.amountCents !== undefined && { amountCents: open.amountCents })}
-            isOpen={open?.what === 'offer' && mayOffer}
+            isOpen={open?.what === 'offer' && !isOwn}
             onClose={close}
           />
           <WriteSheet
