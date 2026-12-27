@@ -76,6 +76,14 @@ async function sellNow(page: Page, yes: Locator, isThere: Locator): Promise<void
   }).toPass();
   await page.clock.resume();
 }
+/**
+ * Whether everything of this phone has arrived. The badge at the top does not tell that: it says nothing about what
+ * waits for less than three seconds. An app leaves out what only a newer one knows.
+ */
+const isAllSent = async (page: Page) =>
+  (await readEntries(page)).every(
+    ({ kind, state }) => state === 'done' || !['add', 'photo', 'sale'].includes(kind),
+  );
 /** How often this phone has asked for something. */
 function count(page: Page, method: string, path: RegExp): () => number {
   let asked = 0;
@@ -331,9 +339,7 @@ test('a day without a connection: cards, photos and sales are kept, corrected, a
     return route.abort();
   });
   await restoreConnection(page);
-  await pass(page, () =>
-    expect(page.getByRole('link', { name: / waiting$/ })).toBeHidden({ timeout: 300 }),
-  );
+  await pass(page, async () => expect(await isAllSent(page)).toBe(true));
   await expect(page.getByRole('heading', { name: 'Sent today' })).toBeVisible();
 
   const { items } = await seller.ask('GET /v1/items', { query: { sellerId: seller.sellerId } });
@@ -382,7 +388,7 @@ test('two members of staff sell the same card without a connection: one counts, 
     await expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible();
   }
   await restoreConnection(mine);
-  await expect(mine.getByRole('link', { name: '1 waiting' })).toBeHidden(SOON);
+  await expect.poll(() => isAllSent(mine), SOON).toBe(true);
   await restoreConnection(theirs);
   await theirs.getByRole('link', { name: '1 needs you' }).click();
   await expect(
@@ -544,7 +550,7 @@ test('a tab that the phone has put to sleep holds up nobody, and a closed one ne
     .toBe(1);
   await awake.clock.fastForward(31_000);
   await expect(awake.getByText('Sent today')).toBeVisible(SOON);
-  await expect(awake.getByRole('link', { name: / waiting$/ })).toBeHidden(SOON);
+  await expect.poll(() => isAllSent(awake), SOON).toBe(true);
 
   await devtools.send('Page.setWebLifecycleState', { state: 'active' });
   await expect(asleep.getByText('Sent today')).toBeVisible();
@@ -622,7 +628,7 @@ test('the app of last week and the one of next week read the same database', asy
   const again = await reopen(page);
   await expect(again.getByRole('link', { name: '2 waiting' })).toBeVisible();
   await restoreConnection(again);
-  await expect(again.getByRole('link', { name: / waiting$/ })).toBeHidden(SOON);
+  await expect.poll(() => isAllSent(again), SOON).toBe(true);
   expect(await salesOf(world, card.id)).toMatchObject([{ priceCents: 38_000 }]);
   const left = await readEntries(again);
   expect(left).toContainEqual(expect.objectContaining({ howFast: 9, state: 'done' }));
@@ -698,8 +704,8 @@ test('what the API does not take has a question and a way out', async ({ people,
   const sale = rowOf(page, gone.player);
   await expect(sale).toContainText('This card was deleted. Add it again and save the sale?');
   await sale.getByRole('button', { name: 'Add it again' }).click();
-  await expect(page.getByRole('link', { name: / you$/ })).toBeHidden(SOON);
-  await expect(page.getByRole('link', { name: / waiting$/ })).toBeHidden(SOON);
+  await expect.poll(() => isAllSent(page), SOON).toBe(true);
+  await expect(page.getByRole('link', { name: / you$| waiting$/ })).toBeHidden();
   const sold = await world.query(
     `select c.player, s.price_cents as price from app.sales s
        join app.items i on i.id = s.item_id join app.cards c on c.id = i.card_id
@@ -763,7 +769,7 @@ test('a box that was scanned without a connection gets its name, and nothing gue
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(rowOf(page, 'Topps Chrome').getByText('New box · $99')).toBeVisible();
   await restoreConnection(page);
-  await expect(page.getByRole('link', { name: '1 waiting' })).toBeHidden(SOON);
+  await expect.poll(() => isAllSent(page), SOON).toBe(true);
   const { items } = await seller.ask('GET /v1/items');
   expect(items.map((one) => [one.sealedProduct?.name, one.priceCents])).toEqual([
     ['Chrome', 9_900],
@@ -782,7 +788,8 @@ test('a box that was scanned without a connection gets its name, and nothing gue
   await form.getByLabel('Name').fill('Heritage');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form).toBeHidden();
-  await expect(page.getByRole('link', { name: / you$| waiting$/ })).toBeHidden(SOON);
+  await expect.poll(() => isAllSent(page), SOON).toBe(true);
+  await expect(page.getByRole('link', { name: / you$| waiting$/ })).toBeHidden();
   const [newest] = (await seller.ask('GET /v1/items')).items;
   expect(newest?.sealedProduct?.name).toBe('Heritage');
 });
