@@ -12,6 +12,9 @@ const SETTINGS = 'GET /v1/settings';
 /** One person has fewer open offers than that. */
 export const OWN_OFFERS = { query: { tab: 'pending', as: 'buyer', limit: 100 } } as const;
 
+/** Nothing else tells somebody about an offer that is over in half an hour. */
+export const NEWS_EVERY_MS = 30_000;
+
 /** Nobody asks for the same thing again before that. */
 const FRESH_MS = 15_000;
 
@@ -75,6 +78,8 @@ export function createQueries(): QueryClient {
   // Loaded at the start, when the app was away for a while, and after payments_off.
   queries.setQueryDefaults([SETTINGS], { staleTime: 10 * 60_000 });
   for (const queryKey of KEPT) queries.setQueryDefaults(queryKey, { staleTime: 5 * 60_000 });
+  // The bell asks by itself that often, so no page has to.
+  queries.setQueryDefaults(['GET /v1/notifications/count'], { staleTime: NEWS_EVERY_MS });
   const settings = readSettings<Answer<typeof SETTINGS>>();
   if (settings !== undefined) queries.setQueryData([SETTINGS, {}], settings, { updatedAt: 1 });
   return queries;
