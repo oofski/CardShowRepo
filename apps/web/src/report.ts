@@ -36,7 +36,7 @@ export function framesOf(stack: string, origin: string): Frame[] {
     const [, chrome, safari, , path = '', row, column] = found;
     return {
       filename: origin + path,
-      function: chrome ?? safari ?? '?',
+      function: chrome || safari || '?',
       lineno: Number(row),
       colno: Number(column),
       in_app: true,
