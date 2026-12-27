@@ -175,18 +175,28 @@ function Bar({ listing, isOwn, offer, onOpen }: PartProps & { offer: Offer | und
   );
 }
 
-function Gone({ id, last }: { id: string; last: Listing | undefined }) {
+/** From the list where somebody has tapped it, which is older than the sale. */
+function useKnown(id: string) {
   const queries = useQueryClient();
-  // Somebody has tapped it in a list that is older than the sale.
-  const lists = queries.getQueriesData<{ pages: Answer<'GET /v1/listings'>[] }>({
-    queryKey: ['GET /v1/listings'],
-  });
-  const known =
-    last ??
-    lists
-      .flatMap(([, list]) => list?.pages ?? [])
-      .flatMap(({ listings }) => listings)
-      .find((one) => one.id === id);
+  const pagesOf = <R extends 'GET /v1/listings' | 'GET /v1/follows' | 'GET /v1/wants/matches'>(
+    route: R,
+  ) =>
+    queries
+      .getQueriesData<Answer<R> | { pages: Answer<R>[] }>({ queryKey: [route] })
+      .flatMap(([, found]) => (found === undefined ? [] : 'pages' in found ? found.pages : found));
+  const listings = [
+    ...pagesOf('GET /v1/listings').flatMap((page) => page.listings),
+    ...pagesOf('GET /v1/follows').flatMap(({ follows }) => follows.map(({ listing }) => listing)),
+    ...pagesOf('GET /v1/wants/matches').flatMap(({ matches }) =>
+      matches.map(({ listing }) => listing),
+    ),
+  ];
+  return listings.find((listing) => listing?.id === id);
+}
+
+function Gone({ id, last }: { id: string; last: Listing | undefined }) {
+  const listed = useKnown(id);
+  const known = last ?? listed;
   return (
     <Frame title="Card" back="/cards">
       <Empty text="This card is not for sale any more.">

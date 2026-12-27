@@ -1,7 +1,7 @@
 'use client';
 import './browse.css';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { now } from '../../api/clock.ts';
 import { useAnswer } from '../../api/use-answer.ts';
@@ -12,6 +12,7 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Heart } from '../../parts/Heart.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
+import { cameBack } from '../../router.tsx';
 import { tableText } from '../../text/place.ts';
 import { openText, showDays } from '../../text/times.ts';
 import { countText } from './filters.ts';
@@ -54,9 +55,8 @@ function PresentShow() {
 function OneShow({ id }: { id: string }) {
   const shows = useShows();
   const listed = shows.data?.shows.find((show) => show.id === id);
-  // Those that are over are not in the list.
-  const isMissing = listed === undefined && (shows.data !== undefined || shows.error !== null);
-  const one = useAnswer('GET /v1/shows/{showId}', isMissing ? { path: { showId: id } } : 'skip');
+  // Those that are over are not in the list. Nor does one show wait for a list of all.
+  const one = useAnswer('GET /v1/shows/{showId}', listed ? 'skip' : { path: { showId: id } });
   const show = listed ?? one.data;
   useReadNews(id);
   useAtShow(show?.isOn ? id : undefined);
@@ -99,14 +99,21 @@ function ShowPage({ show }: { show: Show }) {
           </Button>
         )}
       </section>
-      {!isClosed && <Tables show={show} />}
+      {!isClosed && <Tables key={show.id} show={show} />}
     </>
   );
 }
 
+/** What was typed last to find a table, by show. For whoever comes back from one table to look at the next. */
+const typed = new Map<string, string>();
+
 function Tables({ show }: { show: Show }) {
   const booths = useAnswer('GET /v1/shows/{showId}/booths', { path: { showId: show.id } });
-  const [text, setText] = useState('');
+  const [first] = useState(() => (cameBack() && typed.get(show.id)) || '');
+  const [text, setText] = useState(first);
+  useEffect(() => {
+    typed.set(show.id, text);
+  }, [show.id, text]);
   return (
     <section className="stack tight">
       <h2>Sellers who use this app</h2>
@@ -119,7 +126,7 @@ function Tables({ show }: { show: Show }) {
               <SearchField
                 label="Find a table or seller"
                 placeholder="Find a table or seller"
-                value=""
+                value={first}
                 onText={setText}
                 onSearch={setText}
               />

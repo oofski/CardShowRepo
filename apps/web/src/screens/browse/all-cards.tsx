@@ -46,11 +46,20 @@ export default function AllCards() {
   const { ships, ...others } = readFilters(query);
   // Nobody reads a word about shipping while nobody can buy online, so a link cannot ask for it either.
   const filters: Filters = usePayments() && ships ? { ...others, ships } : others;
+  const { q = '' } = filters;
+  const [typed, setTyped] = useState({ q, text: q });
+  // Another search came from outside, with the back button for example.
+  if (typed.q !== q) setTyped({ q, text: q });
+  const words = typed.text.trim();
   const [isFiltering, setFiltering] = useState(false);
 
-  /** A filter is no step back: the back button would take them away one by one. */
+  /**
+   * A filter is no step back: the back button would take them away one by one. With new words in the search field it is a
+   * search too, or the page would show the words above cards that have nothing to do with them.
+   */
   function filter(next: Filters): void {
-    replace(addressWith(path, next));
+    const open = words === q.trim() ? replace : go;
+    open(addressWith(path, { ...next, q: words }));
     scrollTo(0, 0);
   }
 
@@ -77,8 +86,9 @@ export default function AllCards() {
         <SearchField
           label="Search cards"
           placeholder="Player, set or number"
-          value={filters.q ?? ''}
-          onSearch={(q) => go(addressWith(path, { ...filters, q }))}
+          value={q}
+          onText={(text) => setTyped({ q, text })}
+          onSearch={(text) => go(addressWith(path, { ...filters, q: text }))}
         />
       }
       icons={<PersonIcons />}
@@ -87,7 +97,11 @@ export default function AllCards() {
       {/* Each search is a list of its own, so that going back to one shows it as it was. */}
       <Results key={addressWith('', filters)} filters={filters} onFilter={filter} />
       {isFiltering && (
-        <FilterSheet filters={filters} onShow={filter} onClose={() => setFiltering(false)} />
+        <FilterSheet
+          filters={{ ...filters, q: words || undefined }}
+          onShow={filter}
+          onClose={() => setFiltering(false)}
+        />
       )}
     </Frame>
   );

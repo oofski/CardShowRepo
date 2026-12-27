@@ -124,6 +124,11 @@ test('a card is on the want list until somebody ends it', async ({ people }) => 
   await expect(page.getByText('Please fill this in.')).toBeVisible();
   await expect(page.getByLabel('Sport')).toBeFocused();
   await page.getByLabel('Sport').selectOption('Basketball');
+  await page.getByLabel('Up to').fill('4,00');
+  await page.getByRole('button', { name: 'Tell me', exact: true }).click();
+  await expect(page.getByLabel('Up to')).toBeFocused();
+  await expect(page.getByLabel('Up to')).toHaveAccessibleDescription(/^Write it as 40 or 40\.50\./);
+  await page.getByLabel('Up to').fill('400');
   await page.getByRole('button', { name: 'Tell me', exact: true }).click();
   await expect(page.getByText('Write the year as 2024 or 2024-25.')).toBeVisible();
   await check(page);
@@ -149,16 +154,26 @@ test('a card is on the want list until somebody ends it', async ({ people }) => 
   await page.getByRole('button', { name: 'Tell me', exact: true }).click();
   await expect(dialog(page, `Under this number there is ${player}. Is it that one?`)).toBeVisible();
   await page.getByRole('button', { name: 'Yes, that one' }).click();
-  await expect(page.getByText('It is on your list. 1 is for sale now, from $420.')).toBeVisible();
+  await expect(page.getByText('It is on your list. We found 1 already, from $420.')).toBeVisible();
   await check(page);
   await page.getByRole('button', { name: 'Close' }).click();
 
-  // At a show it is a list to walk along.
-  await expect(page.getByRole('heading', { name: 'For sale now' })).toBeVisible();
+  // At a show it is a list to walk along, with nothing from another show. Two shops can have the same name.
+  const elsewhere = await people.addSeller();
+  const { id: otherCopy } = await elsewhere.ask('POST /v1/items', {
+    body: { sellerId: elsewhere.sellerId, card, priceCents: 40_000, ships: false },
+  });
+  await elsewhere.ask('POST /v1/items/bulk', {
+    body: { sellerId: elsewhere.sellerId, itemIds: [otherCopy], visibility: 'live' },
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'What we found' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link').filter({ hasText: player })).toHaveCount(2);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Any copy' })).toContainText('2 found');
   await check(page);
   await page.goto(`/watching?tab=wants&showId=${seller.showId}`);
   await expect(page.getByRole('main').getByRole('listitem')).toContainText(
-    'Table A12, Dallas Cards',
+    `Table A12, Dallas Cards @${seller.handle}`,
   );
   await check(page);
   await page.getByRole('link', { name: 'My want list' }).click();
@@ -242,6 +257,19 @@ test('the page says what somebody can do with their own card, one on hold and on
   await expect(own.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect(own.getByRole('button', { name: 'Report' })).toBeHidden();
   await check(own);
+  // Nor can they follow themselves, at their table or before anything is for sale.
+  const { booths } = await seller.ask('GET /v1/listings/{itemId}', { path: { itemId: id } });
+  await own.goto(`/booths/${booths[0]?.id}`);
+  await expect(own.getByText('1 card at this table')).toBeVisible();
+  await expect(own.getByRole('button', { name: 'Follow Dallas Cards' })).toBeHidden();
+  const beginner = await people.addSeller();
+  const empty = await beginner.open(`/sellers/${beginner.handle}`);
+  await expect(empty.getByText('Nothing of yours is for sale right now.')).toBeVisible();
+  await expect(empty.getByRole('link', { name: 'Open my inventory' })).toHaveAttribute(
+    'href',
+    '/inventory',
+  );
+  await check(empty);
 
   const buyer = await first.open(`/items/${id}`);
   const link = buyer.getByRole('link', { name: /^Your offer: \$380, until / });
@@ -305,6 +333,7 @@ test('somebody reports a card and a seller, blocks them, and an admin looks at b
   await menu(phone, 'Report');
   await phone.getByRole('button', { name: 'Send the report' }).click();
   await expect(phone.getByText('Choose one of these.')).toBeVisible();
+  await expect(phone.getByRole('radio').first()).toBeFocused(); // which is far above the button
   await phone.getByText('The card is fake').click();
   await phone.getByLabel('What should we know?').fill('The label has the wrong font.');
   await check(phone);
@@ -320,14 +349,20 @@ test('somebody reports a card and a seller, blocks them, and an admin looks at b
   await phone.getByRole('button', { name: 'More' }).click();
   await expect(phone.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect(phone.getByRole('button', { name: 'Block this seller' })).toBeHidden();
+  await expect(phone.getByRole('link', { name: 'Look at it as an admin' })).toBeHidden();
   await buyer.ask('POST /v1/threads', { body: { itemId: id, body: 'Is it still there?' } });
   await phone.reload();
   await menu(phone, 'Block this seller');
-  await expect(dialog(phone, 'Block Northside Cards?')).toBeVisible();
+  await expect(dialog(phone, `Block Northside Cards @${seller.handle}?`)).toBeVisible();
   await check(phone);
   await phone.getByRole('button', { name: 'Block', exact: true }).click();
   await expect(phone.getByText('Northside Cards is blocked.')).toBeVisible();
   expect((await buyer.ask('GET /v1/blocks')).blocks).toHaveLength(1);
+
+  await phone.goto(`/sellers/${seller.handle}`);
+  await phone.getByRole('button', { name: 'More' }).click();
+  await expect(phone.getByRole('button', { name: 'Report' })).toBeVisible();
+  await expect(phone.getByRole('link', { name: 'Look at it as an admin' })).toBeHidden();
 
   // A stranger signs in first.
   await page.goto(`/sellers/${seller.handle}`);
@@ -383,7 +418,7 @@ test('every page fits a small phone, a computer and a large text', async ({ peop
   for (const [path, words] of [
     [`/cards?seller=${seller.handle}`, '1 card'],
     [`/items/${id}`, 'Number of the slab'],
-    [`/cards/${listing.card?.id}`, '1 for sale'],
+    [`/cards/${listing.card?.id}`, '1 copy'],
     [`/shows/${seller.showId}`, 'Sellers who use this app'],
     [`/booths/${listing.booths[0]?.id}`, 'at this table'],
     [`/sellers/${seller.handle}`, 'No ratings yet'],
@@ -549,6 +584,16 @@ test.describe('with payments', () => {
     await expect(sale).toContainText(/, Anonymous$/);
     await expect(page.getByText(quiet.handle)).toBeHidden();
     await check(page);
+    // What was paid stands with the copies of the card, and there nobody reads who it was.
+    await sale.getByRole('link').click();
+    await page.getByText('Sold prices').click();
+    const paid = page.locator('details');
+    await expect(paid.getByRole('term')).toHaveText(/^PSA 10, \w{3} \d+$/);
+    await expect(paid.getByRole('definition')).toHaveText('$410');
+    // Somebody who gives a name can be told from another one with the same.
+    await world.query('update app.sales set is_anonymous = false where id = $1', [path.saleId]);
+    await page.goto('/sold');
+    await expect(sale).toContainText(`Jordan Lee @${quiet.handle}`);
     await page.goto('/cards');
     await page.getByRole('button', { name: 'Filters' }).click();
     await expect(page.getByText('Ships to me')).toBeVisible();

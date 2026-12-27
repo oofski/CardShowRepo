@@ -26,8 +26,6 @@ const PAUSE_MS = 500;
 const inCents = (value: unknown) => (typeof value === 'number' ? value : null);
 const readYear = (text: string) => (YEAR.test(text) ? Number(text) : undefined);
 const inYear = (year: number | undefined) => (year === undefined ? '' : String(year));
-const yearProblem = (text: string) =>
-  text.length >= 4 && !YEAR.test(text) ? 'Write the year as 2024.' : undefined;
 
 /** Everything that has no button of its own. It is only on the page while it is open. */
 export function FilterSheet({ filters, onShow, onClose }: FilterSheetProps) {
@@ -40,11 +38,18 @@ export function FilterSheet({ filters, onShow, onClose }: FilterSheetProps) {
   const [to, setTo] = useState<number | null | undefined>(inCents(filters.maxPriceCents));
   const [firstYear, setFirstYear] = useState(inYear(filters.minYear));
   const [lastYear, setLastYear] = useState(inYear(filters.maxYear));
+  // Each try leads to what is wrong, also when it is the same as before.
+  const [tries, setTries] = useState(0);
 
   const isReadable =
     from !== undefined &&
     to !== undefined &&
     [firstYear, lastYear].every((year) => year === '' || YEAR.test(year));
+  // Nobody is corrected while they type.
+  const yearProblem = (year: string) =>
+    year !== '' && !YEAR.test(year) && (tries > 0 || year.length === 4)
+      ? 'Write the year as 2024.'
+      : undefined;
   const next: Filters = {
     ...filters,
     sport: sport === 'any' ? undefined : sport,
@@ -80,8 +85,12 @@ export function FilterSheet({ filters, onShow, onClose }: FilterSheetProps) {
     >
       <Form
         id="filters"
+        error={tries}
         onSend={() => {
-          if (!isReadable) return;
+          if (!isReadable) {
+            setTries(tries + 1);
+            return;
+          }
           onClose();
           onShow(next);
         }}

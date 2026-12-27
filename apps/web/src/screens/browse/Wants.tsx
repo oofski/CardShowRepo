@@ -19,6 +19,7 @@ import { toast } from '../../parts/toast.tsx';
 import { useAddress } from '../../router.tsx';
 import { money } from '../../text/money.ts';
 import { tableText } from '../../text/place.ts';
+import { TILES } from './filters.ts';
 import { useTheShow } from './the-show.ts';
 import { Tiles } from './Tiles.tsx';
 import { WantSheet } from './WantSheet.tsx';
@@ -27,7 +28,7 @@ type Want = Answer<'GET /v1/wants'>['wants'][number];
 
 const LIST = '/watching?tab=wants';
 
-/** What somebody looks for, and what is for sale of it. */
+/** What somebody looks for, and what we found of it. Some of that can still be "Coming soon". */
 export function Wants() {
   const showId = useAddress().query.get('showId');
   return showId === null ? <WantList /> : <WalkAlong showId={showId} />;
@@ -35,7 +36,7 @@ export function Wants() {
 
 function WantList() {
   const wants = useList('GET /v1/wants', {});
-  const matches = useList('GET /v1/wants/matches', { query: { limit: 24 } });
+  const matches = useList('GET /v1/wants/matches', { query: { limit: TILES } });
   const { show } = useTheShow();
   const [isAdding, setAdding] = useState(false);
   const [changing, setChanging] = useState<Want>();
@@ -50,7 +51,7 @@ function WantList() {
       </div>
       {found.length > 0 && (
         <section className="stack tight">
-          <h2>For sale now</h2>
+          <h2>What we found</h2>
           {show && (
             <Button icon="pin" href={`${LIST}&showId=${show.id}`}>
               Walk along at {show.name}
@@ -75,7 +76,7 @@ function WantList() {
                 {all.map((want) => (
                   <CardRow key={want.id} item={want.title} onTap={() => setChanging(want)}>
                     <span className="muted">{copyText(want)}</span>
-                    {want.offered.count > 0 && <span>{want.offered.count} for sale now</span>}
+                    {want.offered.count > 0 && <span>{want.offered.count} found</span>}
                   </CardRow>
                 ))}
               </ul>
@@ -177,7 +178,7 @@ function WalkAlong({ showId }: { showId: string }) {
                       <Price price={listing.price} />
                       <span>
                         {booth?.tableNumber ? tableText(booth.tableNumber) : 'Table not known yet'},{' '}
-                        {listing.seller.displayName}
+                        {listing.seller.displayName} @{listing.seller.handle}
                       </span>
                     </CardRow>
                   );

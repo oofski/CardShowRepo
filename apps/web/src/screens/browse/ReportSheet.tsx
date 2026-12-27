@@ -48,13 +48,13 @@ export function ReportSheet({ about, isOpen, onClose }: ReportSheetProps) {
 function ReportForm({ about, onDone }: { about: ReportSheetProps['about']; onDone: () => void }) {
   const [reason, setReason] = useState<ReportReason>();
   const [note, setNote] = useState('');
-  const [isAsked, setAsked] = useState(false);
+  const [tries, setTries] = useState(0);
   const report = useSend('POST /v1/reports');
   const problems = problemsOf(report.error);
   const subject = subjectOf(about);
 
   async function send() {
-    setAsked(true);
+    setTries(tries + 1);
     if (reason === undefined) return;
     const text = note.trim();
     const { answer } = await report.send({
@@ -65,7 +65,7 @@ function ReportForm({ about, onDone }: { about: ReportSheetProps['about']; onDon
     onDone();
   }
   return (
-    <Form onSend={send} error={report.error}>
+    <Form onSend={send} error={report.error ?? tries}>
       <p>We look at every report. Nobody else learns of it, and you do not hear what came of it.</p>
       <Choice
         legend="What is wrong?"
@@ -75,7 +75,7 @@ function ReportForm({ about, onDone }: { about: ReportSheetProps['about']; onDon
           value: one,
           label: REASONS[one],
         }))}
-        problem={isAsked && reason === undefined ? 'Choose one of these.' : undefined}
+        problem={tries > 0 && reason === undefined ? 'Choose one of these.' : undefined}
       />
       <Field
         label="What should we know?"

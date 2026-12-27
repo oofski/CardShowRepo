@@ -21,7 +21,7 @@ export function BlockSeller({ itemId }: { itemId: string }) {
   if (thread === undefined || thread.isBlockedByYou) return null;
   const tap = async () => {
     const isSure = await ask({
-      title: `Block ${thread.other.displayName}?`,
+      title: `Block ${thread.other.displayName} @${thread.other.handle}?`,
       text: 'Neither of you can write or make offers any more. Open offers between you end. A hold stays. They are not told.',
       yes: 'Block',
       no: 'Cancel',

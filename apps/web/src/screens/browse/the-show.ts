@@ -11,7 +11,7 @@ export const useShows = () => useAnswer('GET /v1/shows', {});
 
 /**
  * The show where this phone is: the one that somebody has opened while it was on, or the only one that is on. We never
- * ask the phone for its place. `several`: more than one is on, and nobody has said which.
+ * ask the phone for its place. `on`: all of them, for the question which one it is.
  */
 export function useTheShow(): {
   show: Show | undefined;

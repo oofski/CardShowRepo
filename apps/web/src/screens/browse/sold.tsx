@@ -58,7 +58,8 @@ function Sales() {
                   <span className="line">
                     <b className="price">{money(sale.totalCents)}</b>
                     <span className="muted">
-                      {soldDay(sale.soldOn)}, {sale.buyer?.displayName ?? 'Anonymous'}
+                      {soldDay(sale.soldOn)},{' '}
+                      {sale.buyer ? `${sale.buyer.displayName} @${sale.buyer.handle}` : 'Anonymous'}
                     </span>
                   </span>
                 </CardRow>

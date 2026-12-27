@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
-import { check, expect, type People, type Person, takePicture, test } from './person.ts';
+import type { Answer } from '../../apps/web/src/api/call.ts';
+import { check, expect, measure, type People, type Person, takePicture, test } from './person.ts';
 
 // What everybody sees: the cards, one card, the shows with their tables, and the shops.
 
@@ -42,6 +43,28 @@ const search = async (page: Page, words: string) => {
 };
 const tile = (page: Page, player: string) =>
   page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: player }) });
+
+/** A sealed box for sale. */
+async function addBox(seller: Person): Promise<string> {
+  const { id } = await seller.ask('POST /v1/items', {
+    body: {
+      sellerId: seller.sellerId,
+      sealedProduct: {
+        sport: 'golf',
+        brand: 'Upper Deck',
+        year: '2001',
+        name: `Golf ${letters()}`,
+        boxType: 'hobby_box',
+      },
+      priceCents: 12_500,
+      ships: false,
+    },
+  });
+  await seller.ask('POST /v1/items/bulk', {
+    body: { sellerId: seller.sellerId, itemIds: [id], visibility: 'live' },
+  });
+  return id;
+}
 
 /** Where a card lies: only its page and the lists of the API know it. */
 async function find(person: Person, itemId: string) {
@@ -124,6 +147,146 @@ test(
   },
 );
 
+test('the sheet with filters says what it cannot read, and one button empties it', async ({
+  people,
+  page,
+}) => {
+  const seller = await people.addSeller();
+  for (const priceCents of [5_000, 15_000, 25_000]) await people.addItem(seller, { priceCents });
+  // A link that is wrong, and nobody has typed anything yet.
+  await page.goto(`/cards?seller=${seller.handle}&minYear=abc`);
+  await page.getByRole('button', { name: 'Filters' }).click();
+  const show = page.getByRole('button', { name: 'Show cards' });
+  const year = page.getByLabel('Year from');
+  await show.click();
+  await expect(year).toHaveAccessibleDescription('Write the year as 2024.');
+  await expect(year).toBeFocused();
+  await year.fill('99');
+  await page.getByLabel('Sport').focus();
+  await show.click();
+  await expect(year).toHaveAccessibleDescription('Write the year as 2024.');
+  await expect(year).toBeFocused();
+  await check(page);
+
+  await year.fill('1999');
+  const price = page.getByLabel('Price to');
+  await price.fill('1,25');
+  await show.click();
+  await expect(price).toHaveAccessibleDescription('Write it as 40 or 40.50.');
+  await expect(price).toBeFocused();
+  await price.fill('');
+  await page.getByLabel('Price from').fill('200');
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await expect(year).toHaveValue('');
+  await expect(page.getByLabel('Price from')).toHaveValue('');
+  await page.getByLabel('Price from').fill('100');
+  await page.getByRole('button', { name: 'Show 2 cards' }).click();
+  await expect(page).toHaveURL(`/cards?minPriceCents=10000&seller=${seller.handle}`);
+  await expect(page.getByText('2 cards')).toBeVisible();
+});
+
+test('a filter also takes what stands in the search field', async ({ people, page }) => {
+  const seller = await people.addSeller();
+  const [first, second] = [await people.addItem(seller), await people.addItem(seller)];
+  const list = `/cards?seller=${seller.handle}`;
+  const field = page.getByRole('searchbox', { name: 'Search cards' });
+  await page.goto(list);
+  await expect(tile(page, second.player)).toBeVisible();
+  await field.fill(first.player);
+  await page.getByRole('button', { name: 'Graded' }).click();
+  await expect(tile(page, second.player)).toBeHidden();
+  await expect(tile(page, first.player)).toBeVisible();
+  const words = encodeURIComponent(first.player).replaceAll('%20', '+');
+  await expect(page).toHaveURL(`/cards?q=${words}&graded=true&seller=${seller.handle}`);
+
+  // It was a search too, so the back button undoes it. What was typed then is no search of this page.
+  await page.goBack();
+  await expect(page).toHaveURL(list);
+  await expect(field).toHaveValue('');
+  await page.getByLabel('Sort').selectOption('Newest');
+  await expect(page).toHaveURL(`${list}&sort=newest`);
+  await expect(tile(page, second.player)).toBeVisible();
+
+  await field.fill(second.player);
+  await page.getByRole('button', { name: 'Filters' }).click();
+  await page.getByText('With a price').click();
+  await page.getByRole('button', { name: 'Show 1 card' }).click();
+  await expect(tile(page, second.player)).toBeVisible();
+  await expect(tile(page, first.player)).toBeHidden();
+
+  // The API knows new words only after a while, so what it says about a slip comes from us here.
+  await page.route('**/v1/listings?*', async (route) => {
+    const answer = await route.fetch();
+    const found = (await answer.json()) as Answer<'GET /v1/listings'>;
+    const corrections = [{ typed: 'ramsay', used: ['ramsey', 'ramsley'] }];
+    await route.fulfill({ response: answer, json: { ...found, corrections } });
+  });
+  await page.reload();
+  await expect(page.getByText('Nothing for ramsay. Showing ramsey or ramsley.')).toBeVisible();
+});
+
+test('an amount in a tile stays in one piece, clear of the heart', async ({ people, page }) => {
+  const seller = await people.addSeller({ table: '214' });
+  const prices = [42_000, 999_950, 1_250_050, 12_500_050, 128_999_950, 1_000_000_000];
+  for (const priceCents of prices) await people.addItem(seller, { priceCents });
+  await page.goto(`/cards?seller=${seller.handle}&sort=price_low`);
+  await expect(page.getByText('$10,000,000')).toBeVisible();
+  for (const [width, text] of [
+    [360, 100],
+    [375, 100],
+    [390, 100],
+    [412, 115],
+    [390, 200],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    const tiles = await page.evaluate((percent) => {
+      document.documentElement.style.fontSize = `${percent}%`;
+      return [...document.querySelectorAll('.tile')].map((one) => {
+        const amount = one.querySelector('.price')?.firstChild;
+        const heart = one.querySelector('.heart span')?.getBoundingClientRect();
+        if (!amount || !heart) throw new Error('No tile');
+        const range = document.createRange();
+        range.selectNodeContents(amount);
+        const [line, ...others] = [...range.getClientRects()];
+        const { right = 0, bottom = 0 } = line ?? {};
+        return {
+          amount: amount.textContent,
+          isWhole: others.length === 0 && right <= one.getBoundingClientRect().right - 8,
+          isClear: right <= heart.left || bottom <= heart.top,
+        };
+      });
+    }, text);
+    expect(tiles, `${width} px, ${text}%`).toEqual(
+      ['$420', '$9,999.50', '$12,500.50', '$125,000.50', '$1,289,999.50', '$10,000,000'].map(
+        (amount) => ({ amount, isWhole: true, isClear: true }),
+      ),
+    );
+  }
+  // The large one on the page of a card.
+  for (const amount of ['$12,500.50', '$1,289,999.50']) {
+    await page.goto(`/cards?seller=${seller.handle}&sort=price_low`);
+    await page.getByRole('link').filter({ hasText: amount }).click();
+    const price = page.getByText(amount);
+    await expect(price).toBeVisible();
+    for (const [width, text] of [
+      [320, 100],
+      [390, 200],
+    ] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate((percent) => {
+        document.documentElement.style.fontSize = `${percent}%`;
+      }, text);
+      const rows = await price.evaluate((one) => {
+        const range = document.createRange();
+        range.selectNodeContents(one);
+        return range.getClientRects().length;
+      });
+      expect(rows, `${amount} at ${width} px, ${text}%`).toBe(1);
+      expect((await measure(page)).tooWide).toBe(0);
+    }
+  }
+});
+
 test('a list, a card and the way back need one request each', async ({ people }) => {
   const seller = await people.addSeller();
   const { id, player } = await people.addItem(seller);
@@ -156,7 +319,7 @@ test('a list, a card and the way back need one request each', async ({ people })
   // What others have paid is only loaded for somebody who wants to see it.
   await page.goForward();
   await page.getByText('Sold prices').click();
-  await expect(page.getByText('Nobody has sold one here yet.')).toBeVisible();
+  await expect(page.getByText('We have no sold prices for this one yet.')).toBeVisible();
   const { card } = await find(buyer, id);
   expect(asked.filter((one) => !one.startsWith('GET /v1/listings/'))).toEqual([
     `GET /v1/cards/${card?.id}/comps?grader=PSA&grade=10`,
@@ -214,10 +377,19 @@ test(
     await takePicture(page, 'booths');
     await check(page);
 
-    await page.getByRole('searchbox', { name: 'Find a table or seller' }).fill('215');
+    const words = page.getByRole('searchbox', { name: 'Find a table or seller' });
+    await words.fill('215');
     await expect(page.getByRole('link', { name: /Lone Star/ })).toBeHidden();
     await page.getByRole('link', { name: /Tables 214-216/ }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tables 214-216');
+    // Whoever compares a few of them does not type it again. A new look at the show begins with all.
+    await page.goBack();
+    await expect(words).toHaveValue('215');
+    await expect(page.getByRole('link', { name: /Lone Star/ })).toBeHidden();
+    await page.getByRole('link', { name: 'Cards', exact: true }).click();
+    await page.getByRole('link', { name: 'Booths', exact: true }).click();
+    await expect(words).toHaveValue('');
+    await page.getByRole('link', { name: /Tables 214-216/ }).click();
     await expect(page.getByText(`@${first.handle}`)).toBeVisible();
     await expect(page.getByText('1 card at this table')).toBeVisible();
     await tile(page, card.player).getByRole('link').click();
@@ -236,8 +408,18 @@ test(
     await page.getByRole('button', { name: 'At the show' }).click();
     await expect(page).toHaveURL('/cards');
 
-    // Somebody else has not said yet at which of two shows they are.
+    // Somebody else has not said yet at which of two shows they are. A code on a table or of a shop says it.
+    const booth = (await find(first, card.id)).booths[0]?.id;
     await addShow(people, 'Another Show');
+    for (const path of [`/booths/${booth}`, `/sellers/${second.handle}`]) {
+      const visitor = await (await openPhone()).newPage();
+      await visitor.goto(path);
+      await expect(visitor.getByText(/^\d cards?$/)).toBeVisible();
+      await expect(visitor.getByRole('button', { name: /^Follow / }).first()).toBeVisible();
+      await visitor.goto('/cards');
+      await visitor.getByRole('button', { name: 'At the show' }).click();
+      await expect(visitor).toHaveURL(`/cards?showId=${showId}`);
+    }
     const other = await (await openPhone()).newPage();
     await other.goto('/cards');
     await other.getByRole('button', { name: 'At the show' }).click();
@@ -246,10 +428,7 @@ test(
     await expect(other).toHaveURL(`/cards?showId=${showId}`);
 
     // Somebody who has left, or a show that is over: the code on the table still says something.
-    const [booth] = await world.query('select id from app.booths where seller_id = $1', [
-      first.sellerId,
-    ]);
-    await page.goto(`/booths/${String(booth?.['id'])}`);
+    await page.goto(`/booths/${booth}`);
     await expect(page.getByRole('link', { name: 'Dallas Card Show' })).toBeVisible();
     await world.query(`update app.shows set ends_at = now() - interval '1 minute' where id = $1`, [
       showId,
@@ -267,7 +446,7 @@ test('a show tells its hours on its own clock, and when it moves or is cancelled
   page,
   world,
 }) => {
-  const timeZone = 'America/New_York';
+  const timeZone = 'Pacific/Honolulu';
   const startsAt = new Date(Date.now() - 40 * HOUR);
   const opens = new Date(Date.now() - 2 * HOUR);
   const endsAt = new Date(Date.now() + 5 * HOUR);
@@ -278,8 +457,8 @@ test('a show tells its hours on its own clock, and when it moves or is cancelled
     },
     { opensAt: opens.toISOString(), closesAt: endsAt.toISOString() },
   ];
-  const place = { timeZone, city: 'New York', region: 'NY' };
-  const showId = await people.addShow({ name: 'East Side Show', startsAt, endsAt, days, ...place });
+  const place = { timeZone, city: 'Honolulu', region: 'HI' };
+  const showId = await people.addShow({ name: 'Island Show', startsAt, endsAt, days, ...place });
   const seller = await people.addSeller({ showId, table: '7' });
   await world.query(
     `update app.booths set table_number = null, status = 'claimed', show_agrees = false where seller_id = $1`,
@@ -292,7 +471,7 @@ test('a show tells its hours on its own clock, and when it moves or is cancelled
       .replace('\u202f', ' ');
   await page.goto(`/shows/${showId}`);
   await expect(page.getByText(`${at(opens)} to ${at(endsAt)}`).first()).toBeVisible();
-  await expect(page.getByText('Times are those of New York.')).toBeVisible();
+  await expect(page.getByText('Times are those of Honolulu.')).toBeVisible();
   await check(page);
 
   // The number is not known yet, and only the seller says that they are there.
@@ -303,7 +482,9 @@ test('a show tells its hours on its own clock, and when it moves or is cancelled
   await expect(page.getByRole('link', { name: /Table not known yet/ })).toBeVisible();
   await expect(page.getByText('The show has not confirmed it.')).toBeVisible();
 
-  const moved = [new Date(Date.now() + 30 * DAY), new Date(Date.now() + 30 * DAY + HOUR)];
+  // Ten in the evening there, which is the next day on this phone.
+  const evening = new Date(Date.now() + 30 * DAY).setUTCHours(8, 0, 0, 0);
+  const moved = [new Date(evening), new Date(evening + HOUR)];
   await world.query('update app.shows set starts_at = $2, ends_at = $3, days = $4 where id = $1', [
     showId,
     ...moved,
@@ -317,12 +498,37 @@ test('a show tells its hours on its own clock, and when it moves or is cancelled
     day: 'numeric',
   }).format(moved[0]);
   await expect(page.getByText(`Offers start when the show opens: ${day}`)).toBeVisible();
+  await expect(page.getByText(`Island Show, ${day}`, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Make offer' })).toBeHidden();
 
   await world.query('update app.shows set cancelled_at = now() where id = $1', [showId]);
   await page.goto(`/shows/${showId}`);
   await expect(page.getByText('This show is cancelled.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open its cards' })).toBeHidden();
+});
+
+test('the page of a show opens while the list of all shows hangs', async ({ people, page }) => {
+  const seller = await people.addSeller({ displayName: 'Northside Cards' });
+  const asked = requestsOf(page);
+  await page.clock.install();
+  // No answer ever comes.
+  let isStuck = false;
+  await page.route(/\/v1\/shows$/, () => {});
+  await page.route(/\/v1\/shows\/[\w-]+$/, (route) => (isStuck ? undefined : route.fallback()));
+  await page.goto(`/shows/${seller.showId}`);
+  await expect(page.getByRole('link', { name: /Northside Cards/ })).toBeVisible();
+
+  // The show hangs too. The button asks for it, and not for something that nobody waits for.
+  isStuck = true;
+  await page.reload();
+  await expect(page.locator('.shapes')).toBeVisible();
+  await page.clock.fastForward(9_000);
+  await expect(page.getByText('This takes long. The Wi-Fi may be full.')).toBeVisible();
+  asked.length = 0;
+  isStuck = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('link', { name: /Northside Cards/ })).toBeVisible();
+  expect(asked).toContain(`GET /v1/shows/${seller.showId}`);
 });
 
 test('shows photos, price, grade, number, past sales and place', async ({ people, page }) => {
@@ -368,8 +574,21 @@ test('shows photos, price, grade, number, past sales and place', async ({ people
   await expect(main.getByRole('link', { name: /^Table 214/ })).toBeVisible();
   await expect(main.getByText(`@${seller.handle}`)).toBeVisible();
 
+  // Only sales over the app count, and they need payments, so two of them come from us here.
+  await page.route('**/v1/cards/*/comps?*', async (route) => {
+    const answer = await route.fetch();
+    const comps = (await answer.json()) as Answer<'GET /v1/cards/{cardId}/comps'>;
+    const sale = { source: 'own' as const, slab: { grader: 'PSA' as const, grade: '10' } };
+    const sales = [
+      { ...sale, totalCents: 41_000, soldOn: `${new Date().getFullYear()}-01-02` },
+      { ...sale, totalCents: 38_950, soldOn: '2024-12-31' },
+    ];
+    await route.fulfill({ response: answer, json: { ...comps, sales } });
+  });
   await main.getByText('Sold prices').click();
-  await expect(main.getByText('Nobody has sold one here yet.')).toBeVisible();
+  const sold = main.locator('details');
+  await expect(sold.getByRole('term')).toHaveText(['PSA 10, Jan 2', 'PSA 10, Dec 31, 2024']);
+  await expect(sold.getByRole('definition')).toHaveText(['$410', '$389.50']);
   const elsewhere = main.getByRole('link', { name: 'Look up sold prices' }).first();
   await expect(elsewhere).toHaveAttribute('rel', 'noopener noreferrer');
   await expect(elsewhere).toHaveAccessibleDescription('eBay');
@@ -377,7 +596,7 @@ test('shows photos, price, grade, number, past sales and place', async ({ people
 
   // Every copy of the same card.
   await main.getByRole('link', { name: 'Others like this one' }).click();
-  await expect(page.getByText('1 for sale')).toBeVisible();
+  await expect(page.getByText('1 copy')).toBeVisible();
   await expect(page.getByRole('button', { name: 'PSA 10 (1)' })).toBeHidden(); // there is only one grade
   await check(page);
   await main.getByRole('listitem').getByRole('link').click();
@@ -421,10 +640,10 @@ test('the copies of a card are there by grade', async ({ people, page }) => {
   });
   const cardId = (await find(seller, itemIds[0] ?? '')).card?.id;
   await page.goto(`/cards/${cardId}`);
-  await expect(page.getByText('4 for sale')).toBeVisible();
+  await expect(page.getByText('4 copies')).toBeVisible();
   await page.getByRole('button', { name: 'PSA 9 (2)' }).click();
   await expect(page).toHaveURL(`/cards/${cardId}?grader=PSA&grade=9`);
-  await expect(page.getByText('2 for sale from $250')).toBeVisible();
+  await expect(page.getByText('2 copies from $250')).toBeVisible();
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2);
   await page.getByRole('button', { name: 'Raw (1)' }).click();
   await expect(page).toHaveURL(`/cards/${cardId}?raw=true`);
@@ -432,30 +651,13 @@ test('the copies of a card are there by grade', async ({ people, page }) => {
   await check(page);
 
   // A box has no grade, and nobody can ask for one.
-  const { id: boxItem } = await seller.ask('POST /v1/items', {
-    body: {
-      sellerId: seller.sellerId,
-      sealedProduct: {
-        sport: 'golf',
-        brand: 'Upper Deck',
-        year: '2001',
-        name: `Golf ${letters()}`,
-        boxType: 'hobby_box',
-      },
-      priceCents: 12_500,
-      ships: false,
-    },
-  });
-  await seller.ask('POST /v1/items/bulk', {
-    body: { sellerId: seller.sellerId, itemIds: [boxItem], visibility: 'live' },
-  });
-  await page.goto(`/items/${boxItem}`);
+  await page.goto(`/items/${await addBox(seller)}`);
   await expect(page.getByText('Sealed', { exact: true })).toBeVisible();
   await expect(page.getByText('Sold prices')).toBeHidden();
   await check(page);
   await page.getByRole('link', { name: 'Others like this one' }).click();
   await expect(page).toHaveURL(/\/boxes\//);
-  await expect(page.getByText('1 for sale')).toBeVisible();
+  await expect(page.getByText('1 copy')).toBeVisible();
   await expect(page.getByText('2001 · Hobby box').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tell me when one is for sale' })).toBeHidden();
   await check(page);
@@ -515,7 +717,8 @@ test('A teaser tells no price anywhere', async ({ people, page, context, world }
       },
     });
   });
-  await page.goto(`/items/${teaser.id}`);
+  // What somebody else has put behind the address does not go on.
+  await page.goto(`/items/${teaser.id}?utm_source=mail`);
   await expect(page.getByText('Coming soon')).toBeVisible();
   await expect(page.getByText('Not for sale yet. Follow it, and we tell you.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Make offer' })).toBeHidden();
@@ -543,6 +746,10 @@ test('A teaser tells no price anywhere', async ({ people, page, context, world }
     await one.goto(path);
     await expect(one.getByText('Coming soon')).toBeVisible();
     expect(await say(one)).not.toMatch(hint);
+    // Nor does it say that somebody could buy it now.
+    expect(await one.getByRole('main').innerText()).not.toMatch(
+      /\d (is |are )?for sale|for sale now/i,
+    );
   }
   expect((await Promise.all(answers)).join('\n')).not.toMatch(hint);
 });
@@ -607,7 +814,7 @@ test('an old link to a card that was joined goes on with the other one', async (
   await page.goto(`/cards/${oldId}?grader=PSA&grade=10`);
   await expect(page).toHaveURL(`/cards/${newId}?grader=PSA&grade=10`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(other.player);
-  await expect(page.getByText('2 for sale from $420')).toBeVisible();
+  await expect(page.getByText('2 copies from $420')).toBeVisible();
   expect(asked.filter((one) => one.includes('/market'))).toHaveLength(1);
 });
 
@@ -625,6 +832,32 @@ test('a card that was sold a moment ago leads to others like it', async ({ peopl
   await check(page);
   await page.getByRole('link', { name: 'Look for others' }).click();
   await expect(page).toHaveURL(/\/cards\/[\w-]+$/);
+
+  // The same for one that somebody watches or looks for.
+  const buyer = await people.addPerson();
+  const phone = await buyer.open('/cards');
+  for (const path of [
+    '/watching',
+    '/watching?tab=wants',
+    `/watching?tab=wants&showId=${seller.showId}`,
+  ]) {
+    const item = await people.addItem(seller);
+    const cardId = (await find(seller, item.id)).card?.id ?? '';
+    await buyer.ask('POST /v1/follows', { body: { itemId: item.id } });
+    await buyer.ask('POST /v1/wants', { body: { cardId } });
+    await phone.goto(path);
+    const link = phone.getByRole('main').getByRole('link').filter({ hasText: item.player });
+    await expect(link).toBeVisible();
+    await seller.ask('POST /v1/items/{itemId}/mark-sold', {
+      path: { itemId: item.id },
+      body: { clientId: crypto.randomUUID(), priceCents: 40_000, showId: seller.showId },
+    });
+    await link.click();
+    await expect(phone.getByRole('link', { name: 'Look for others' })).toHaveAttribute(
+      'href',
+      `/cards/${cardId}`,
+    );
+  }
 });
 
 test('without payments nobody reads about shipping, bids or online sales', async ({
@@ -639,6 +872,7 @@ test('without payments nobody reads about shipping, bids or online sales', async
   await world.query('update app.items set ships = true where id = $1', [id]);
   const listing = await find(seller, id);
   expect(listing.ships).toBe(true);
+  const box = await find(seller, await addBox(seller));
   const buyer = await people.addPerson();
   await buyer.ask('POST /v1/follows', { body: { itemId: id } });
   const phone = await buyer.open('/cards');
@@ -662,6 +896,7 @@ test('without payments nobody reads about shipping, bids or online sales', async
     '/cards?q=nothing+like+this',
     `/items/${id}`,
     `/cards/${listing.card?.id}`,
+    `/boxes/${box.sealedProduct?.id}`,
     '/shows',
     `/shows/${seller.showId}`,
     `/booths/${booth?.id}`,

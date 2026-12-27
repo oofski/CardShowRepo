@@ -94,18 +94,19 @@ function WantForm({ card, onOther, onDone }: WantFormProps) {
   const [grader, setGrader] = useState<Grader | typeof ANY>(ANY);
   const [grade, setGrade] = useState(ANY);
   const [cents, setCents] = useState<number | null | undefined>(null);
-  const [isChecked, setChecked] = useState(false);
+  // Each try leads to what is wrong, also when it is the same as before.
+  const [tries, setTries] = useState(0);
   const [saved, setSaved] = useState<Answer<'POST /v1/wants'>>();
   const want = useSend('POST /v1/wants', { refresh: ['GET /v1/wants', 'GET /v1/wants/matches'] });
   const problems = problemsOf(want.error, { grader });
   const problemOf = (name: string) =>
     // The browser asks for the other fields by itself.
-    name === 'sport' && isChecked && draft.sport === ''
+    name === 'sport' && tries > 0 && draft.sport === ''
       ? issueText('/card/sport', 'required')
       : problems(`/card/${name}`);
 
   async function send(cardId = card?.id): Promise<void> {
-    setChecked(true);
+    setTries(tries + 1);
     const typed = toWanted(draft);
     if (cents === undefined || (cardId === undefined && typed === undefined)) return;
     const { answer, error } = await want.send({
@@ -135,7 +136,7 @@ function WantForm({ card, onOther, onDone }: WantFormProps) {
 
   if (saved) return <Offered want={saved} />;
   return (
-    <Form onSend={() => send()} error={want.error ?? isChecked}>
+    <Form onSend={() => send()} error={want.error ?? tries}>
       <p className="muted">Nobody sees your list.</p>
       {card ? (
         <ul className="rows">
@@ -200,10 +201,8 @@ function Offered({ want: { cardId, offered } }: { want: Answer<'POST /v1/wants'>
   const from = lowestPriceCents === null ? '' : `, from ${money(lowestPriceCents)}`;
   return (
     <>
-      <Note
-        kind="good"
-        text={`It is on your list. ${count} ${count === 1 ? 'is' : 'are'} for sale now${from}.`}
-      />
+      {/* Not "for sale": one that is "Coming soon" counts too. */}
+      <Note kind="good" text={`It is on your list. We found ${count} already${from}.`} />
       <Button kind="main" href={cardId === null ? '/watching?tab=wants' : `/cards/${cardId}`}>
         Look at {count === 1 ? 'it' : 'them'}
       </Button>

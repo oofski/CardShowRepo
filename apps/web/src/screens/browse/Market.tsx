@@ -17,7 +17,7 @@ import { cardName, gradeText } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { timeText } from '../../text/times.ts';
 import { useAccountFirst, useWish } from './account-first.ts';
-import { addressWith, type Filters, readFilters, TILES } from './filters.ts';
+import { addressWith, countText, type Filters, readFilters, TILES } from './filters.ts';
 import { groupOf } from './HighBid.tsx';
 import { ownBid, PlaceBid, useOwnBids } from './PlaceBid.tsx';
 import { soldDay, SoldPrices } from './SoldPrices.tsx';
@@ -108,7 +108,8 @@ function Copies({ market }: { market: Data }) {
           ) : (
             <div className="stack tight">
               <p role="status">
-                <b>{page.total.count} for sale</b>
+                {/* Not "for sale": one that is "Coming soon" counts too. */}
+                <b>{countText(page.total, ['copy', 'copies'])}</b>
                 {chosen && chosen.asks.lowestCents !== null && (
                   <span className="muted"> from {money(chosen.asks.lowestCents)}</span>
                 )}

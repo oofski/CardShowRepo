@@ -76,7 +76,13 @@ export default function Seller({ id }: { id: string }) {
         <Loaded by={list} shapes="tiles">
           {([page]) =>
             !page || page.total.count === 0 ? (
-              <Empty text="Nothing for sale right now. Follow this seller, and we tell you." />
+              isOwn ? (
+                <Empty text="Nothing of yours is for sale right now.">
+                  <Button href="/inventory">Open my inventory</Button>
+                </Empty>
+              ) : (
+                <Empty text="Nothing for sale right now. Follow this seller, and we tell you." />
+              )
             ) : (
               <div className="stack tight">
                 <div className="line">

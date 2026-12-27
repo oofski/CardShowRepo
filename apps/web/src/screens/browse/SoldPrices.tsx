@@ -50,7 +50,8 @@ export function SoldPrices({ cardId, copy }: SoldPricesProps) {
 }
 
 function Sales({ sales }: Pick<Comps, 'sales'>) {
-  if (sales.length === 0) return <p className="muted">Nobody has sold one here yet.</p>;
+  // What was paid at a table is not public, so this does not say that nobody has sold one.
+  if (sales.length === 0) return <p className="muted">We have no sold prices for this one yet.</p>;
   return (
     <dl className="facts">
       {sales.map(({ slab, totalCents, soldOn }, index) => (

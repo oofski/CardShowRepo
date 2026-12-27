@@ -68,6 +68,9 @@ export function countHidden({
 }
 
 /** 38 cards, or 1,000+ cards. */
-export function countText({ count, isMore }: { count: number; isMore: boolean }): string {
-  return `${count.toLocaleString('en-US')}${isMore ? '+' : ''} ${count === 1 && !isMore ? 'card' : 'cards'}`;
+export function countText(
+  { count, isMore }: { count: number; isMore: boolean },
+  [one, many] = ['card', 'cards'],
+): string {
+  return `${count.toLocaleString('en-US')}${isMore ? '+' : ''} ${count === 1 && !isMore ? one : many}`;
 }
