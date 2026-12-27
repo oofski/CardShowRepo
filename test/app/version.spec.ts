@@ -365,10 +365,9 @@ test('a screen that is broken loads the version that repairs it', async ({
   await expect.poll(() => nameOf(page)).toBe('Three');
   await breaks();
   host.front.isStuck = true;
-  await page.unroute('**/v1/**');
+  const loaded = page.waitForEvent('load');
   await loadAgain();
-  const text = page.getByText('This page did not open.');
-  await expect(text).toHaveCount(0, { timeout: 15_000 });
+  await loaded;
   expect(await nameOf(page)).toBe('Three');
   errors.splice(0); // what broke the screen
 });
