@@ -10,7 +10,8 @@
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
 | M7 Harden | Built, tested and checked. It counts as passed once the founder has signed the [list](SIGN_OFF.md). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
-| M8 and M9 | Not started |
+| M8 The app | In progress: the base stands, the screens are being built. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
+| M9 Website | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
 
@@ -284,3 +285,19 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 **Gate:** the project manager agent said yes at the first check, with all 6,975 tests green on GitHub (2026-12-27). A new reviewer took 26 corrections out one at a time, and a test noticed each. They found one gap, in a text of the RUNBOOK, which is corrected. AGENTS.md lets nothing start before M7 has passed, and that needs the signature. M8 starts all the same, on the founder's order of 2026-12-26 to build one milestone after the other.
 
 **Next:** M8, the app.
+
+## M8 The app (in progress since 2026-12-27)
+
+**Requirements:** the M8 row of AGENTS.md section 11.
+
+**Finished so far, the base:**
+
+- The web server and the service worker (`apps/web`): one page for all screens, a strict policy, settings without a secret, an image of its own, and an app that opens without a connection.
+- What all screens stand on: the client from the OpenAPI file, sign-in by code, the look, the parts, the texts of all refusals.
+- API 1.1.0: times and a key for news in the settings, the owner of each shop, and phones that get news. Migration `0011_push`. The worker sends news to phones.
+- `packages/slab`: the phone finds a slab in a photo with the same code as the server.
+- Browser tests on the real API, worker, sign-in and photo servers (`npm run app:check`), with a job of their own on GitHub.
+
+**Review of the base:** three reviewers found 30 problems. All were real, and all are fixed.
+
+**Next:** the screens, then the test of the milestone and a final review.

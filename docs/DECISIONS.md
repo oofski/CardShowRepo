@@ -227,7 +227,7 @@ The signing key in `compose.yaml` is public on purpose. It only signs for `http:
 
 ### D5. Error messages are left out of logs and error reports (2026-12-25)
 
-Outside development. Database errors quote the values of a query, such as an address, and ground rule 8 forbids logging those. We keep the type, code, table, stack trace and request id. The list of what may pass is in `packages/observability/src/safe-error.ts`.
+Outside development. Database errors quote the values of a query, such as an address, and ground rule 8 forbids logging those. We keep the type, code, table, stack trace and request id. The list of what may pass is in `packages/domain/src/safe-message.ts`, and the app uses the same one.
 
 ### D6. Migrations are a separate step, under a lock (2026-12-25)
 
@@ -577,10 +577,16 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 ### D40. One app, one page (2026-12-27)
 
 - The app is one page of Next.js that holds all screens. What the server sends is the same for everybody, so it can stay on the phone and opens without reception. The public website of M9 will be other pages of the same Next app.
+- An address that the app does not have, and a file that is missing, gives 404. Otherwise a phone would keep a page in the place of a script.
+- **An address never opens a page for somebody it is not meant for.** Strangers go to the sign-in and come back, people without a shop go to Sell, and all others read "This is not here."
 - The types of every route come from `apps/api/openapi.json` through a script of our own (`npm run client`). CI refuses a client that does not fit the API. The generators that exist make more code or need more packages, and none knows our refusals.
 - The app decides nothing about money, permissions or states. It shows what the API says, and each refusal in plain words. A code that it does not know shows the message of the API, so the API can grow while old apps are open.
-- **A request is sent again only when that is safe:** at most three times, after no answer, 429 and 503, with the same `clientId`. After a long wait the app says at what time it goes on.
+- **A request is sent again only when that is safe:** at most three times, after no answer, 429 and 503, with the same `clientId`. After a long wait the app says at what time it goes on. It does not go out by itself when the phone has slept for more than a minute.
+- **The `clientId` of a request without a clear answer stays on the phone for an hour.** Whoever types exactly the same again in that time sends the same request, and not a second one.
+- Going back shows a list as it was, without a request. It loads again when something about it has changed, and after five minutes.
+- People type "1,250", "$40" and "40.5". The app does not guess what "1,25" means, because it can be 1.25 or a slip in 1,250.
 - Only the browser holds the sign-in. A strict policy (no script from elsewhere, none inside the page) stands against stolen tokens. The texts of other people are never shown as anything but text, and links in messages cannot be tapped.
+- An error report of the app has the type, the place in our files, the pattern of the address, the version, the browser and the number of a request that failed on our side. It has no text, no name and no address.
 - Light only, and only in English. Everything that can be tapped has at least 44 pixels, and CI checks each screen for people who use large text or a screen reader.
 
 ### D41. Sign-in by code (2026-12-27)
@@ -589,6 +595,9 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - A code by email has 8 digits, because Supabase counts wrong codes only for each address and never for the person. With 6 digits somebody who tries for an hour had a chance of a few percent. Those by text message have 6, because phones fill them in, and are short-lived.
 - The iPhone can close the app while somebody reads the mail. So the app remembers for half an hour that a code is on its way, and what the person wanted to do.
 - Whoever wanted to make an offer sees it filled in after the sign-in and taps once more: minutes have passed, and the card can be on hold.
+- Whoever signs in without an account chooses a name right away, also when they came from a public page. Otherwise the heart or the offer that they wanted would be lost.
+- **Bad reception never signs anybody out,** and no trouble at Supabase does. Only six of its answers do, such as a sign-in that was ended.
+- "Sign out on all my phones" only counts when the server has heard of it. Without a connection the app says so, and the person stays signed in.
 - A second account with the same person is not joined. The app says that a number belongs to another account.
 
 ### D42. Without reception (2026-12-27)
@@ -600,20 +609,27 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - Not in the queue: changing or showing a card to others, offers and messages. A price that arrives an hour late does more harm than none.
 - The inventory is on the phone too, so that a seller can look up and sell without reception. Pictures are not. The cost is only on the phone of the owner (Q96).
 - After a sign-out nothing of the person is left on the phone except what waits (Q95). A phone that was signed out elsewhere deletes its copy at the next contact.
-- The page itself is kept by a service worker, which never keeps an answer of the API. A new version takes over when nothing is being typed. `SERVICE_WORKER=off` empties it on every phone and never touches what waits.
+- The page itself is kept by a service worker, which never keeps an answer of the API. `SERVICE_WORKER=off` empties it on every phone at its next look for a version, and never touches what waits. It never removes itself, because the address for news would go with it.
+- **A phone takes a version whole or not at all,** and copies the files that it has already. A version is the build together with the settings, so a changed setting reaches every phone too. The page carries its version, so the page of one server is never mixed with the files of another during a deploy.
+- A new version takes over when the app is in the background and nothing is typed. Otherwise a bar offers it. What is typed is never lost, also when another tab brings the version.
+- When a page is broken, "Load again" takes the newer version if there is one, because that can be the repair. When it breaks once more, the app also forgets what the API has said last about the person and the settings, because it starts with these answers. They carry the version of the API, and those of another one do not count.
 
 ### D43. News on the phone (2026-12-27)
 
 - **Push is the careful default for Q41:** it is free, needs no account, and only reaches people who said yes. It is asked for after somebody has done something that needs it, and never at the start.
+- Web Push with about 100 lines of our own on `node:crypto`, and no package. The text of a message is one of our fixed sentences and stands as the title.
 - What stands on a locked screen has no price, no name of an anonymous bidder and nothing that only the app may show.
 - The addresses of phones come from strangers. The worker only calls those of Google, Apple, Mozilla and Microsoft, follows nothing to elsewhere, and never waits long. News in the app never waits for a push.
-- A phone belongs to the person who used it last. Whoever signs out gets no more news there.
+- **A phone belongs to whoever has signed in on it last.** Whose it is, is looked up before each message, also before the second try. Whoever signs out gets no more news there.
+- News is marked before it is sent, so nothing goes out twice. When a service does not answer we try once more after two seconds. When three different people in a row did not get theirs, the service counts as away until the next run a minute later, for up to an hour. Three, because one person alone can have phones that never work.
+- There is one message at a time on a phone. A new one takes the place of the last and rings again, because an offer can end after 30 minutes. While the app is open it makes no sound.
+- **Known limits:** when a service is away for longer than two seconds, the dozen people who were tried just then have the news only in the app. "Sign out on all my phones" ends the sign-ins, but we do not know which phones are meant, so the others go on getting the plain texts until the app is opened there, or for 90 days.
 
 ### D44. Scan and photos on the phone (2026-12-27)
 
 - One program reads the codes on all phones (`zxing-wasm`), because Safari has none of its own. It lies on our own address and works without reception.
 - **A number is believed when it came from a link of the grader, or was read three times.** What the app does not understand is never shown, kept or sent.
-- The phone finds the slab with the same code as the worker (`packages/slab`). The corners go to the server only when a person has seen them. The straight picture itself is always made by the worker.
+- The phone finds the slab with the same code as the worker (`packages/slab`). 508 drawn photos gave the same corners and doubts as before it was shared, and 170 of them the same pictures, byte for byte. Only the small copy to look at is made differently on the phone, so it is sure less often there, and asks. The corners go to the server only when a person has seen them. The straight picture itself is always made by the worker.
 - Photos are made smaller on the phone, at most 1.2 MB, and lose the place where they were taken there already.
 - The three hints of `SLAB_CAPTURE.md` are shown and stop nobody. There is no shutter that releases by itself.
 
@@ -637,7 +653,10 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 ### D46. Running the app (2026-12-27)
 
-- The web app is an image of its own, without any secret: it stops when it sees one. It faces everybody, and what it does not have cannot be stolen.
+- The web app is an image of its own, without any secret: it stops when it sees one. It faces everybody, and what it does not have cannot be stolen. It is built without a network after `npm ci`, so Next cannot install anything by itself.
+- The policy has a new number for each page and allows no script and no style by its text. A page that a phone has kept has the same number until the next version.
+- The browser tests (`test/app`) start the real API, worker, sign-in and photo servers. Only Stripe is a stand-in, and the app has no code for tests.
+- Errors of the web server itself are only in its log, and not at Sentry.
 - Its settings are read when it starts and not when it is built, so staging and production run the same image. A changed setting reaches every phone as a new version.
 - One address for the app and the API is recommended: with two, each page asks twice as often. The host sends `/v1`, `/ready` and `/status` to the API.
 - The API goes out first and the web app second, and back the other way round.

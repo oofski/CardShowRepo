@@ -5,6 +5,7 @@
 - **The app does not work:** [The site is down at a show](#the-site-is-down-at-a-show) · [What people notice](#what-people-notice) · [The database is full](#the-database-is-full) · [Somebody holds a lock](#somebody-holds-a-lock) · [Someone floods us](#someone-floods-us) · [Find the cause of an error](#find-the-cause-of-an-error)
 - **After a new version, or data is gone:** [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore)
 - **Somebody got in:** [An admin account was taken over](#an-admin-account-was-taken-over) · [A key got out](#a-key-got-out)
+- **On phones:** [The app is broken on phones](#the-app-is-broken-on-phones) · [News does not reach a phone](#news-does-not-reach-a-phone)
 - **Money:** [Failed payments and alarms about money](#failed-payments-and-alarms-about-money) · [Disputes](#disputes) · [Cases at the bank](#cases-at-the-bank) · [Stripe](#stripe)
 - **People and cards:** [Reports](#reports) · [Accounts](#accounts) · [Photos](#photos) · [Bids and news](#bids-and-news) · [Search](#search)
 
@@ -29,7 +30,7 @@ There is no host and no Supabase project yet. The commands below ran on one mach
 | `"database":"down"` | Supabase, or the way to it | Look at [status.supabase.com](https://status.supabase.com). A restart does not help. All green there? Then open `/ready`. If it says `migration`, our tables are not there or the app has no rights to them: [Deploy](#deploy), step 4. If not, look in the log of the API for the last line `the database does not answer`, and for the `code` in it. `28P01`: somebody has changed the password of the app, so put the right one into [`DATABASE_URL`](#settings). `53100`: [The database is full](#the-database-is-full). `53300` or `XX000`: this API gets no connection, see [Connections](#connections) |
 | `"worker":"late"` | The worker is gone | Restart the worker. If it ends again at once, look for a `code` in the last line of its log. `migration_missing`: somebody put a version out without its migration, and `/ready` of the new API says `migration` too. Go to [Deploy](#deploy), step 4. `25006` or `53100`: [The database is full](#the-database-is-full). Selling goes on without it. Photos and news wait, and nothing is lost |
 | `"jobs":"late"`, and the worker is `ok` | It has more to do than it can, mostly photos | Wait. A restart does not make it faster. If it gets worse, search its log for `job failed` |
-| All `ok`, but nobody can sign in, and admins get "try again" | Supabase Auth is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Who is signed in goes on for up to an hour. **Do not restart the API:** a new one does not know the keys for the sign-ins, and then they cannot go on either |
+| All `ok`, but nobody can sign in, and admins get "try again" | Supabase Auth is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Who is signed in goes on for up to an hour, and nobody has to sign in again afterwards. The app needs up to a minute and a half to notice that Supabase is back. **Do not restart the API:** a new one does not know the keys for the sign-ins, and then they cannot go on either |
 | All `ok`, but new pictures are missing, and nobody can add a photo | Supabase Storage is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Everything else works |
 | All `ok`, but people get "try again" when they save something | Somebody holds a lock in the database | [Somebody holds a lock](#somebody-holds-a-lock) |
 | All `ok`, but people get "too many requests", or "try again" when they look | Too many ask at once | [Someone floods us](#someone-floods-us) |
@@ -180,6 +181,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
    former=<the version that runs now>   # docker ps
    version=$(git rev-parse --short HEAD)
    docker build --build-arg RELEASE=$version --tag card-show:$version .
+   docker build -f apps/web/Dockerfile --build-arg RELEASE=$version --tag card-show-web:$version .
    ```
 
    When `version` is the same as `former`, the new version is not here yet: step 1.
@@ -206,7 +208,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
    `ready` = let the proxy of the host send the traffic to this port, and stop the old one: `docker stop --timeout=10 api-$former`. `migration` = step 4 is missing. It goes away by itself after the migration.
 6. **Start the new worker** with the last two lines there, and stop the old one: `docker stop --timeout=10 worker-$former`. Two at the same time do no harm: each job is done by one of them.
 7. **Look:** `/status` is 200 within two minutes. Sign in, search, open a photo. No new problem in Sentry. The API and the worker report at their start what is not set up right.
-8. The web app comes after the API (M8). For a way back it is the other way around.
+8. **Start the new web app** with the last lines in [Host](#host), and only now: it can need a route that only the new API has. When `/health` answers, let the proxy send the traffic to its port, and stop the old one: `docker stop web-$former`. For a way back it is the other way around. Phones take the new version when the app is put away, or when somebody taps "Load it".
 
 **The very first time** there is nothing to back up, so leave out step 3. After step 4 come two steps that are never needed again: the password of the app and the bucket for the photos (steps 4 and 5 of [Set up the Supabase project](#set-up-the-supabase-project)).
 
@@ -280,6 +282,15 @@ git checkout <the version that runs now> && npm ci
 cp -r <this folder>/packages/db/migrations/. packages/db/migrations/
 npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api/test/sales.test.ts
 ```
+
+## The app is broken on phones
+
+**A phone keeps the app, so a repair has to reach it.** First look whether it is the app at all: [Is it working?](#is-it-working)
+
+- **"This page did not open.":** bring out the repair as a normal version, or the former version again ([Roll back](#roll-back)). "Load again" on that page takes it.
+- **The app does not even show that page:** start the web app with `SERVICE_WORKER=off` in `web.env`. Every phone then forgets the files that it has kept and loads the app from the server again. What waits on a phone to be sent stays there. Take the line out with the next version that works.
+- Phones look for a new version at each start, and an open app once an hour when somebody comes back to it. Nobody has to install anything again.
+- **Which version does a phone run?** In a browser on a computer: the element `<meta name="version">` of the page, and the name of the cache `app-<version>`.
 
 ## Backup
 
@@ -515,7 +526,7 @@ Not tried, because no payment has ever run.
 
 **A service with a wrong setting stops at once and names it, never its value.** All settings are environment variables. The rules for them are in `packages/config/src/env.ts`, and for the backup in `backup/`.
 
-Two files, both only in the secret store of the host and in a password manager: `production.env` for the API, the worker and the migration, and `backup.env` for the backup. In a file for Docker there are no quotes, and each value is one line.
+Two files with secrets, both only in the secret store of the host and in a password manager: `production.env` for the API, the worker and the migration, and `backup.env` for the backup. A third one, `web.env`, is for the web app and has no secret. In a file for Docker there are no quotes, and each value is one line.
 
 | Setting | For | What |
 | --- | --- | --- |
@@ -533,6 +544,7 @@ Two files, both only in the secret store of the host and in a password manager: 
 | `APP_URL` * | API, worker, migration | The web app, and the only page in a browser that may use the API |
 | `CLIENT_ADDRESS` * | API, worker, migration | How we learn who is calling: [The address of the caller](#the-address-of-the-caller) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` | API, worker, migration | Staging with `PAYMENTS=on` needs all three, with test keys. Production refuses the first two. A live key is refused everywhere |
+| `PUSH_PRIVATE_KEY` | API, worker | A secret, from `npm run push:key`. With it phones get news while the app is closed, and without it nothing of that runs. Both services need the same one. With a new one nobody gets news before they have opened the app again. **A restore drill must not have it,** or real people get messages |
 | `ADMIN_SECOND_FACTOR` | API | `off` is only possible in staging, for as long as the app has no page for the code (M8) |
 | `LOG_LEVEL`, `API_HOST`, `API_PORT` | API, worker | `info`, `0.0.0.0` and 3000 |
 | `RELEASE` | API, worker | In the image already: the commit it was built from |
@@ -543,6 +555,20 @@ Two files, both only in the secret store of the host and in a password manager: 
 | `BACKUP_PASSWORD` * | Backup | Make one with `openssl rand -base64 30`, and write it down in two places first |
 | `KEEP_DAYS` | Backup | 30. At least 1 |
 | `BACKUP_PING_URL` | Backup | The monitor that misses a backup |
+
+**`web.env` is for the web app, and has no secret in it.** Everybody who opens the app can read all of it. Everything marked * is needed in staging and production, and the addresses there begin with `https://` and have no slash at the end.
+
+| Setting | What |
+| --- | --- |
+| `APP_ENV` *, `API_URL` *, `AUTH_URL` *, `AUTH_PUBLISHABLE_KEY` *, `STORAGE_URL` *, `SENTRY_DSN` * | As above. `API_URL` is where phones reach the API. The app should have its own project at Sentry |
+| `SUPPORT_EMAIL` * | Where people write to when they need help |
+| `APP_NAME` | The name under the icon, at most 30 characters. "Show Floor" when it is missing (Q15) |
+| `TERMS_URL`, `PRIVACY_URL` | The pages for them, once a lawyer has written them |
+| `TURNSTILE_SITE_KEY` | The check against bots at the sign-in (Q77). Set it here first, and then the secret at Supabase. Not tried |
+| `STRIPE_PUBLISHABLE_KEY` | Begins with `pk_test_`. Only in staging, for the form of a payment card |
+| `SERVICE_WORKER=off` | [The app is broken on phones](#the-app-is-broken-on-phones) |
+
+The web app does not start when it finds one of the secrets from the table above, such as `DATABASE_URL`, `SUPABASE_SECRET_KEY` or `PUSH_PRIVATE_KEY`.
 
 An empty value counts as missing. After a change start the API and then the worker anew, as in [Host](#host). A restart is not enough, because a container keeps the settings that it was made with. **Then remove the stopped containers of the version before too:** they have the old settings, and a [Roll back](#roll-back) would start them.
 
@@ -663,6 +689,17 @@ docker run $options --name worker-$version --memory=2g card-show:$version node a
 docker logs --tail 20 worker-$version
 ```
 
+The web app has an image and a file of settings of its own:
+
+```bash
+webport=3003   # 3004 when docker ps shows that the version before has 3003
+docker run --detach --restart=unless-stopped --env-file ../web.env --read-only --cap-drop=ALL --security-opt=no-new-privileges --log-opt max-size=100m --log-opt max-file=20 --log-opt compress=true --name web-$version --memory=512m --publish 127.0.0.1:$webport:3000 card-show-web:$version
+curl http://127.0.0.1:$webport/health
+```
+
+- **One address for the app and the API** is the easiest (D46): the proxy sends `/v1`, `/ready` and `/status` to the API, and everything else to the web app. With two addresses it works too, and each page asks twice as often.
+- Wait for `/health` of the web app and not for its port: Next opens the port before it has looked at the settings. No cache may keep this answer. After `docker stop` it ends with 143, and that is fine.
+- **The worker must reach** `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com` over https, for news on phones.
 - **Two ports,** because the new API starts while the old one still runs. A proxy on the same machine has the certificate for https and sends everybody to one of them. The proxy is not tried, because it belongs to the host. Many hosts do all of this by themselves.
 - **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it and start it again as above, unless it is the one that people are using: see `docker ps`. Then the new version was never fetched ([Deploy](#deploy), step 1). Its log goes with it. Not with `docker rm --force` while it runs: that ends it at once, and whoever is waiting for an answer gets none.
 
@@ -1081,10 +1118,27 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
   | `listings.changed` | after a change | Tells who looks for a card, or follows it. When it has failed for good, the next change of the price sends it again |
   | `follows.tell` | minute 41 | Tells who follows a seller of new cards |
   | `reports.find` | minute 17 | Looks for the same certificate twice, and for photos of other slabs |
-  | `news.send` | every minute | Gives news to the services in the list `notifiers`. The list is empty, so it only ticks the news off (Q41) |
-  | `news.clean` | 09:19 UTC | Deletes news that is older than 90 days (Q71) |
+  | `news.send` | every minute | Sends news to phones, ten at a time. When a service does not answer, once more after two seconds. When it is away, the rest waits for the next run. Without `PUSH_PRIVATE_KEY` it only ticks the news off |
+  | `push.hello` | when a phone is new | Sends "This phone gets your news now", so its owner sees that it works |
+  | `news.clean` | 09:19 UTC | Deletes news that is older than 90 days (Q71), and phones where nobody has opened the app for as long |
 
-- **Add a service for messages (Q41):** write an adapter for `Notifier` (`packages/providers`) and put it into the list in `apps/worker/src/main.ts`. Send text messages only to people who have agreed to them: a confirmed phone number is not a yes, and nothing stores one yet.
+- **Add a service for emails or text messages (Q41):** write an adapter for `TextNotifier` (`packages/providers`) and put it into the list in `apps/worker/src/main.ts`. Send text messages only to people who have agreed to them: a confirmed phone number is not a yes, and nothing stores one yet.
+
+## News does not reach a phone
+
+- **On an iPhone the app has to be on the home screen,** or Apple gives us no way to it.
+- Let the person switch news off and on in the app, and wait a minute for "This phone gets your news now".
+- **The reports at Sentry** have the queue `news.send` or `push.hello` and one of these codes. There is one for each code and run, so in an outage one a minute.
+
+  | Code | What it is |
+  | --- | --- |
+  | `unavailable` | No clear answer, twice. These few people have it only in the app, and the others get it a minute later |
+  | `http_403` | The service does not take our signature. Mostly the key has changed, and the app was not opened since |
+  | `http_307` and the like | The address leads elsewhere, and we do not follow |
+  | Another `http_...` | A mistake of ours |
+
+  A phone that is gone is deleted without a report.
+- **Does something wait?** `select count(*), min(send_at) from app.notifications where send_at < now();`
 
 ## Shows
 
@@ -1364,6 +1418,7 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
 | `STORAGE_S3_KEY_ID` and `STORAGE_S3_SECRET` | All files | Supabase, Storage, S3: a new key, and delete the old one |
 | The key of the place for the backups | It can delete them. Without `BACKUP_PASSWORD` it cannot read them | At that company |
 | `BACKUP_PASSWORD` | Every backup that somebody has a copy of | Make a new one, run a backup with it into a new folder, look that it can be restored, and delete the old ones |
+| `PUSH_PRIVATE_KEY` | Whoever also has the addresses in our database can write to these phones | `npm run push:key`, and start the API and the worker with it. Each phone gets news again once the app was open on it |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Payments, or events that look like those of Stripe | Stripe, Developers: roll the key, or the secret of the endpoint |
 | The accounts at Supabase, GitHub and the host, and their tokens (`sbp_...`) | Everything | Change the password, end all sessions, delete the tokens. Look who else is an owner |
 | The key that signs the sign-ins. Only Supabase has it | Anybody can be anybody | Authentication, Signing keys: make a new one, "Rotate keys", and "Revoke" the old one. Everybody signs in again. **Then wait 10 minutes and start the API anew,** not earlier: Supabase itself hands out its old list of keys for that long, and the API keeps what it gets for ten more. Until then somebody with the old key still gets in, but not as an admin. If that is happening right now, stop the API for these minutes |
@@ -1424,7 +1479,7 @@ Not tried on a hosted project.
 - **A new major version** (the first number) is a pull request of its own. Read what has changed first.
 - **The job `packages` is red, and nobody has changed anything:** somebody has found a hole in a package that we use. `npm audit` names it. When there is no update yet, look whether we use that part at all. Then either set a version by hand under `overrides` in `package.json`, or write down in `docs/DECISIONS.md` why it does not touch us and wait. Never run `npm audit fix --force`: it also takes major versions.
 - **The job `secrets` is red:** it names the file, the line and the commit. [A key got out](#a-key-got-out). When it is no secret, add a narrow exception to `.gitleaks.toml`.
-- **Node** stands in four places: `.node-version`, `engines` in `package.json`, and both `FROM` lines of the `Dockerfile`. Dependabot only sees the last two. Change all of them together.
+- **Node** stands in six places: `.node-version`, `engines` in `package.json`, and both `FROM` lines of `Dockerfile` and of `apps/web/Dockerfile`. Dependabot only sees the last four. Change all of them together.
 - **Postgres at Supabase** gets a new first number, such as 18 after 17, when somebody presses "Upgrade project" there, or with a new project. The backup needs at least the same one. Else it stops with `aborting because of server version mismatch`, and nothing is saved. Then put the new version and its digest into the line `FROM postgres:` of `backup/Dockerfile` (`docker pull postgres:18` shows the digest), build the image as in [Backup](#backup), and run it. This can be done before the upgrade: 18 also saves and restores a 17.
 - **Nobody watches these,** so look twice a year: gitleaks in `.github/workflows/security.yml` (the checksum is in the file `gitleaks_<version>_checksums.txt` of its release) and the command line of Supabase in `package.json`.
 - **GitHub stops the daily check after 60 days without a change in the repository.** Switch it on again under Actions.
