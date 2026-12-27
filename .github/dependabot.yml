@@ -18,6 +18,6 @@ updates:
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
   - package-ecosystem: docker
-    directories: [/, /backup]
+    directories: [/, /apps/web, /backup]
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
