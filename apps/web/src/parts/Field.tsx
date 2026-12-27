@@ -134,7 +134,6 @@ export function MoneyField({
               setText(event.target.value);
               onCents(readMoney(event.target.value));
             }}
-            onFocus={() => setTyping(true)}
             onKeyDown={(event) => {
               if (event.key === 'Enter') setTyping(false); // sends the form, and the field keeps the focus
             }}
