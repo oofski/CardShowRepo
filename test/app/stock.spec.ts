@@ -371,7 +371,7 @@ test('the next person on this phone sees and sends nothing of what waits, and th
 }) => {
   const [first, next] = [await people.addSeller(), await people.addSeller()];
   const card = await people.addItem(first, { costCents: 12_345 });
-  let page = await first.open('/inventory');
+  const page = await first.open('/inventory');
   await expect(rowOf(page, card.player)).toBeVisible();
   await cutConnection(page);
   await sell(page, card.player);
@@ -385,9 +385,14 @@ test('the next person on this phone sees and sends nothing of what waits, and th
     const session = JSON.stringify(await person.signIn());
     await page.evaluate((text) => localStorage.setItem('session', text), session);
   };
-  await signIn(next);
+  // Somebody without a shop, so nothing takes the place of the cards. They are deleted.
+  await signIn(await people.addPerson());
   await restoreConnection(page);
-  page = await reopen(page);
+  await page.goto('/cards');
+  await expect.poll(() => readStore(page, 'copy', 'items')).toEqual([]);
+  expect(await dump(page)).not.toContain('12345');
+  await signIn(next);
+  await page.goto('/inventory');
   await expect(page.getByText('Nothing here yet.')).toBeVisible();
   expect(JSON.stringify(await readStore(page, 'copy', 'items'))).not.toContain(card.player);
   await page.goto('/waiting');
