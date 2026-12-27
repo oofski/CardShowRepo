@@ -39,20 +39,18 @@ export interface ApiDocument {
   components: { schemas: Record<string, Schema> };
 }
 
-/** 1: a lower number takes less. -1: a higher one does. */
-const LIMITS = {
-  maximum: 1,
-  exclusiveMaximum: 1,
-  maxLength: 1,
-  maxItems: 1,
-  minimum: -1,
-  exclusiveMinimum: -1,
-  minLength: -1,
-  minItems: -1,
-};
+/** 1: a lower number takes less. -1: a higher one does. And the word for a limit that is itself not taken. */
+const LIMITS: [word: string, sign: 1 | -1, before?: string][] = [
+  ['maximum', 1, 'exclusiveMaximum'],
+  ['minimum', -1, 'exclusiveMinimum'],
+  ['maxLength', 1],
+  ['minLength', -1],
+  ['maxItems', 1],
+  ['minItems', -1],
+];
 /** All that compareSchemas() looks at by name, and words for people. */
 const KNOWN = new Set([
-  ...Object.keys(LIMITS),
+  ...LIMITS.flatMap(([word, , before = word]) => [word, before]),
   '$ref',
   'type',
   'enum',
@@ -66,8 +64,12 @@ const KNOWN = new Set([
   'items',
   'prefixItems',
   'description',
+  'deprecated',
+  'examples',
   'readOnly',
 ]);
+/** Without them a request may have more than before. */
+const RULES = new Set(['format', 'pattern']);
 
 /**
  * What would break an app that was built with the frozen document and that people have on their phones. A request may
@@ -134,8 +136,12 @@ export function findBreaks(frozen: ApiDocument, now: ApiDocument): string[] {
     const found: string[] = [];
     const say = (what: string, field = '') => found.push(`${at}${field} ${what}`);
 
-    for (const word of new Set([...Object.keys(old), ...Object.keys(next)])) {
-      const isLooser = word === 'pattern' && (!isRequest || next[word] === undefined);
+    // When only one of the two is a list of kinds, such as an id that can be null now, its rules stand in the kinds,
+    // which are compared below. Only the default is still next to them.
+    const isOneList = kindsOf(old).length > 1 !== kindsOf(next).length > 1;
+    const words = isOneList ? ['default'] : [...Object.keys(old), ...Object.keys(next)];
+    for (const word of new Set(words)) {
+      const isLooser = isRequest ? RULES.has(word) && !(word in next) : word === 'pattern';
       if (KNOWN.has(word) || isLooser || isDeepStrictEqual(old[word], next[word])) continue;
       say(`has another ${word}`);
     }
@@ -176,10 +182,9 @@ export function findBreaks(frozen: ApiDocument, now: ApiDocument): string[] {
       }
     }
 
-    for (const [word, sign] of Object.entries(LIMITS)) {
-      const limitOf = ({ [word]: limit }: Schema) =>
-        typeof limit === 'number' ? limit * sign : Infinity;
-      if (isRequest && limitOf(next) < limitOf(old)) say(`has a narrower ${word}`);
+    for (const limit of LIMITS) {
+      if (isRequest && reachOf(next, limit) < reachOf(old, limit))
+        say(`has a narrower ${limit[0]}`);
     }
 
     for (const [name, one] of Object.entries(old.properties ?? {})) {
@@ -222,11 +227,30 @@ export function findBreaks(frozen: ApiDocument, now: ApiDocument): string[] {
 
 /** Before 1.0.0 everything can still change. From then on there has to be a frozen copy. */
 const isFixed = ({ info }: ApiDocument) => !info.version.startsWith('0.');
+const isNewer = ({ info }: ApiDocument, than: ApiDocument) =>
+  info.version.localeCompare(than.info.version, 'en', { numeric: true }) > 0;
 
 /** What is wrong with the document of today. undefined = there is no frozen copy. */
 export function checkContract(frozen: ApiDocument | undefined, now: ApiDocument): string[] {
-  if (frozen !== undefined) return findBreaks(frozen, now);
-  return isFixed(now) ? ['apps/api/contract.json is gone. Bring it back from git'] : [];
+  if (frozen === undefined) {
+    return isFixed(now) ? ['apps/api/contract.json is gone. Bring it back from git'] : [];
+  }
+  const breaks = findBreaks(frozen, now);
+  if (!isNewer(frozen, now)) return breaks;
+  // checkCopy() takes a new first number for an accepted break, and the API would still have its old version.
+  const isHigher = 'apps/api/contract.json has a higher version than apps/api/src/app.ts';
+  return [`${isHigher}. Only npm run openapi:freeze writes it`, ...breaks];
+}
+
+/** Why this frozen copy cannot take the place of the one before. undefined = there is none. */
+export function checkCopy(before: ApiDocument | undefined, now: ApiDocument | undefined): string[] {
+  if (before === undefined || isDeepStrictEqual(before, now)) return [];
+  if (now === undefined) return ['It is gone. Bring it back from git'];
+  if (!isNewer(now, before)) return ['Give it a new version in apps/api/src/app.ts first'];
+  const [was, is] = [before.info.version, now.info.version];
+  const breaks = Number.parseInt(is, 10) > Number.parseInt(was, 10) ? [] : findBreaks(before, now);
+  if (breaks.length === 0) return [];
+  return [...breaks, 'A break needs a new first number of the version, such as 2.0.0 after 1.4.0'];
 }
 
 /** Why the document of today cannot become the frozen copy. Whoever accepts breaks knows which apps are installed. */
@@ -236,10 +260,9 @@ export function refuseFreeze(
   acceptsBreaks: boolean,
 ): string[] {
   if (!isFixed(now)) return ['Set the version in apps/api/src/app.ts to 1.0.0 first'];
-  if (frozen === undefined || isDeepStrictEqual(frozen, now)) return [];
-  if (frozen.info.version === now.info.version)
-    return ['Give it a new version in apps/api/src/app.ts first'];
-  return acceptsBreaks ? [] : findBreaks(frozen, now);
+  const problems = checkCopy(frozen, now);
+  if (problems.length > 0 || acceptsBreaks || frozen === undefined) return problems;
+  return findBreaks(frozen, now);
 }
 
 /** Refusals have no schema: their codes are only in the text, and all but a few have a "_". */
@@ -266,7 +289,19 @@ function resolve(document: ApiDocument, node: Schema): Schema {
   return resolve(document, schema);
 }
 
-const kindsOf = (node: Schema): Schema[] => node.anyOf ?? node.oneOf ?? [node];
+/** How far a request can go. "Over 0" goes as far as 1 when there are only whole numbers, and else almost to 0. */
+function reachOf(node: Schema, [word, sign, before = '']: (typeof LIMITS)[number]): number {
+  const limitOf = (name: string) => {
+    const limit = node[name];
+    return typeof limit === 'number' ? limit * sign : Infinity;
+  };
+  const step = typesOf(node).includes('integer') ? 1 : 1e-6;
+  return Math.min(limitOf(word), limitOf(before) - step);
+}
+
+/** Without its default, which belongs to the field and not to a kind. */
+const kindsOf = (node: Schema): Schema[] =>
+  node.anyOf ?? node.oneOf ?? [{ ...node, default: undefined }];
 const nameOfKind = (node: Schema): string =>
   node.$ref?.split('/').at(-1) ?? typesOf(node).join(' or ');
 const typesOf = (node: Schema): string[] => [node.type ?? 'anything'].flat();

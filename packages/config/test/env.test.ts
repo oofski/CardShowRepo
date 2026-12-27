@@ -205,6 +205,28 @@ describe('loadConfig', () => {
     expect(problems).toContain('API_PORT: ');
   });
 
+  it.each([
+    ['DATABASE_POOL_MAX', ['0', '101', '2.5', 'many'], ['1', '100']],
+    ['API_PORT', ['0', '65536', '30.5', 'http'], ['1', '65535']],
+    ['LOG_LEVEL', ['verbose', 'INFO'], ['debug', 'silent']],
+    [
+      'STORAGE_URL',
+      ['storage', 'ftp://storage.example.com', 'http://127.0.0.1:1/', 'http://127.0.0.1:1/a?b=c'],
+      ['http://127.0.0.1:1/storage/v1'],
+    ],
+    // With anything else, messages of Stripe would get into our log.
+    ['STRIPE_SUPPRESS_NOTICES', ['false', '1', 'yes', 'TRUE'], ['true']],
+  ])('takes only what %s can be', (name, wrong, right) => {
+    for (const value of wrong) {
+      const problems = problemsIn({ ...LOCAL, [name]: value }).split('\n');
+      expect([value, ...problems.slice(1)]).toEqual([
+        value,
+        expect.stringContaining(`  - ${name}: `),
+      ]);
+    }
+    for (const value of right) expect(problemsIn({ ...LOCAL, [name]: value })).toBe('');
+  });
+
   it('requires error reporting when deployed', () => {
     expect(problemsIn({ ...PRODUCTION, SENTRY_DSN: '' })).toContain('SENTRY_DSN: required');
     expect(problemsIn({ ...STAGING, SENTRY_DSN: undefined })).toContain('SENTRY_DSN: required');

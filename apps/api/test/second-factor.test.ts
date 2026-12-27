@@ -143,6 +143,16 @@ describe('the session of an admin', () => {
   });
 });
 
+it('tells us when Supabase does not know our key, and does not send an admin to the sign-in', async () => {
+  const strong = await api.addPerson({ hasSecondFactor: true }, { isAdmin: true });
+  api.reportError.mockClear();
+  api.auth.mode = 'wrong key';
+  const answer = await api.call(strong, 'GET', '/v1/admin/overview');
+  api.auth.mode = 'ok';
+  expect(answer.statusCode).toBe(503);
+  expect(api.reportError).toHaveBeenCalledOnce();
+});
+
 it('shows on the account, so that the app can ask for the code', async () => {
   const me = async (person: Person) => (await api.call(person, 'GET', '/v1/me')).json<object>();
   expect(await me(admin)).toMatchObject({ isAdmin: true, hasSecondFactor: false });

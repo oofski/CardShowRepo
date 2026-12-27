@@ -227,7 +227,7 @@ export async function createOffer(
   if ((await tx.$count(offers, and(ofBuyer, eq(offers.itemId, item.id)))) > 0) {
     throw refused('offer_open');
   }
-  // Offers for several items at the same moment can go over it by a few, and nothing depends on that.
+  await lockOffersOf(tx, account.id);
   if ((await tx.$count(offers, ofBuyer)) >= businessConfig.openOffersPerBuyer) {
     throw refused('too_many_offers');
   }
@@ -239,6 +239,16 @@ export async function createOffer(
   await insertOffer(tx, account.id, { ...offer, madeBy: 'buyer', paymentMethodRef: cardRef });
   await openThread(tx, { ...two, about: itemTitle });
   return { offerId, isNew: true };
+}
+
+/**
+ * Offers of one buyer for several items wait for each other, so that they can be counted. Take it after the item:
+ * whoever has it waits for no item and no person.
+ */
+export async function lockOffersOf(tx: Transaction, buyerId: string): Promise<void> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`offers of ${buyerId}`}, 0))`,
+  );
 }
 
 /** Closes an offer and makes a new one with other terms and a full new time. */
@@ -261,6 +271,12 @@ export async function counterOffer(
   await refuseDeal(tx, payments, offer);
   if (item.priceCents !== null && amountCents > item.priceCents) throw refused('above_price');
   if (channel === 'online') refuseCharge(amountCents + shipping.shippingCents);
+  // While we waited for the item its time can have run out, and then the buyer may have made another one instead.
+  await lockOffersOf(tx, buyerId);
+  const isOnTime = gt(offers.expiresAt, sql`clock_timestamp()`);
+  if ((await tx.$count(offers, and(eq(offers.id, parentOfferId), isOnTime))) === 0) {
+    throw refused('offer_closed');
+  }
   const sellerUserId = side === 'seller' ? { sellerUserId: account.id } : {};
   await endOffers(tx, account.id, eq(offers.id, parentOfferId), {
     status: 'countered',

@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { type ApiDocument, checkContract, findBreaks, refuseFreeze } from '../src/contract.ts';
+import {
+  type ApiDocument,
+  checkContract,
+  checkCopy,
+  findBreaks,
+  refuseFreeze,
+} from '../src/contract.ts';
 
 const text = readFileSync(new URL('../openapi.json', import.meta.url), 'utf8');
 const read = () => JSON.parse(text) as ApiDocument;
@@ -40,6 +46,15 @@ const drop = (list: string[] | undefined, value: string) => {
   list?.splice(at, 1);
 };
 const TEXT: Schema = { type: 'string' };
+/** As Zod writes it. What is said about the field itself stands next to the kinds. */
+const makeNullable = (field: Schema) => {
+  const { default: usual, ...kind } = structuredClone(field);
+  for (const word of Object.keys(field)) delete field[word];
+  Object.assign(field, {
+    anyOf: [kind, { type: 'null' }],
+    ...(usual !== undefined && { default: usual }),
+  });
+};
 
 const BREAKS: [what: string, change: (now: Parts) => void, says: string][] = [
   ['a path is gone', ({ paths }) => delete paths['/v1/feed'], 'GET /v1/feed: is gone'],
@@ -222,6 +237,30 @@ const BREAKS: [what: string, change: (now: Parts) => void, says: string][] = [
     'GET /v1/cards: query limit has another default',
   ],
   [
+    'a query takes null, and means something else when it is left out',
+    ({ query }) => {
+      const limit = query('GET /cards', 'limit');
+      makeNullable(limit);
+      limit['default'] = 10;
+    },
+    'GET /v1/cards: query limit has another default',
+  ],
+  [
+    'a number has to be over 1',
+    ({ body }) =>
+      (there(body('PATCH /items/{itemId}').properties?.['version'])['exclusiveMinimum'] = 1),
+    'PATCH /v1/items/{itemId}: body/version has a narrower minimum',
+  ],
+  [
+    'a number that could be 0 has to be over 0',
+    ({ body }) => {
+      const price = there(body('POST /items/{itemId}/mark-sold').properties?.['priceCents']);
+      delete price['minimum'];
+      price['exclusiveMinimum'] = 0;
+    },
+    'POST /v1/items/{itemId}/mark-sold: body/priceCents has a narrower minimum',
+  ],
+  [
     'a page can only be smaller',
     ({ query }) => (query('GET /cards', 'limit')['maximum'] = 20),
     'GET /v1/cards: query limit has a narrower maximum',
@@ -275,7 +314,8 @@ const BREAKS: [what: string, change: (now: Parts) => void, says: string][] = [
   ],
 ];
 
-const HARMLESS: [what: string, change: (now: Parts) => void][] = [
+/** wayBack: what the check says when somebody takes the change back later, and it is a break then. */
+const HARMLESS: [what: string, change: (now: Parts) => void, wayBack?: string][] = [
   ['a new path', ({ paths }) => Object.assign(paths, { '/v1/new': paths['/v1/feed'] })],
   [
     'a new field in an answer',
@@ -333,6 +373,62 @@ const HARMLESS: [what: string, change: (now: Parts) => void][] = [
     'a body that takes null',
     ({ body }) => (there(body('POST /scan/cert').properties?.['grader']).type = ['string', 'null']),
   ],
+  [
+    'a body that takes null for an id',
+    ({ body }) => makeNullable(there(body('POST /follows').properties?.['itemId'])),
+    'POST /v1/follows: body/itemId takes no null',
+  ],
+  [
+    'a body that takes null for a time',
+    ({ body }) =>
+      makeNullable(there(body('POST /items/{itemId}/mark-sold').properties?.['soldAt'])),
+    'POST /v1/items/{itemId}/mark-sold: body/soldAt takes no null',
+  ],
+  [
+    'a query that takes null and still means the same when it is left out',
+    ({ query }) => makeNullable(query('GET /cards', 'limit')),
+    'GET /v1/cards: query limit takes no null',
+  ],
+  [
+    'an answer that is never null any more',
+    ({ field }) => {
+      const dueAt = field('Sale', 'dueAt');
+      Object.assign(dueAt, there(dueAt.anyOf)[0]);
+      delete dueAt.anyOf;
+    },
+    '/dueAt can be null',
+  ],
+  [
+    'a number that had to be over 0 and can be 0',
+    ({ body }) => {
+      const version = there(body('PATCH /items/{itemId}').properties?.['version']);
+      delete version['exclusiveMinimum'];
+      version['minimum'] = 0;
+    },
+    'PATCH /v1/items/{itemId}: body/version has a narrower minimum',
+  ],
+  [
+    'a whole number over 0 that has to be 1 or more',
+    ({ body }) => {
+      const version = there(body('PATCH /items/{itemId}').properties?.['version']);
+      delete version['exclusiveMinimum'];
+      version['minimum'] = 1;
+    },
+  ],
+  [
+    'an id that can be any text',
+    ({ body }) => {
+      const itemId = there(body('POST /follows').properties?.['itemId']);
+      delete itemId['format'];
+      delete itemId['pattern'];
+    },
+    'POST /v1/follows: body/itemId has another format',
+  ],
+  [
+    'a field that is better left out from now on',
+    ({ body }) => (there(body('PATCH /me').properties?.['displayName'])['deprecated'] = true),
+  ],
+  ['an example for a field', ({ field }) => (field('Me', 'handle')['examples'] = ['dallas_cards'])],
   [
     'other words for people',
     ({ operation, field }) => {
@@ -394,7 +490,19 @@ it.each(HARMLESS)('accepts %s', (_, change) => {
   expect(findBreaks(read(), now)).toEqual([]);
 });
 
+it.each(HARMLESS.flatMap(([what, change, says]) => (says ? [[what, change, says] as const] : [])))(
+  'finds the way back of %s',
+  (_, change, says) => {
+    const before = read();
+    change(partsOf(before));
+    expect(findBreaks(before, read())).toContainEqual(expect.stringContaining(says));
+  },
+);
+
 describe('the frozen copy', () => {
+  const IS_HIGHER =
+    'apps/api/contract.json has a higher version than apps/api/src/app.ts. Only npm run openapi:freeze writes it';
+  const FIRST_NUMBER = 'A break needs a new first number of the version, such as 2.0.0 after 1.4.0';
   const versioned = (version: string) => {
     const api = read();
     api.info.version = version;
@@ -416,9 +524,16 @@ describe('the frozen copy', () => {
   it('is what each change is compared with', () => {
     const frozen = versioned('1.0.0');
     expect(checkContract(frozen, frozen)).toEqual([]);
-    for (const version of ['0.9.0', '1.0.0', '1.1.0', '2.0.0']) {
+    for (const version of ['1.0.0', '1.1.0', '2.0.0']) {
       expect(checkContract(frozen, broken(version))).toEqual(['GET /v1/feed: is gone']);
     }
+    expect(checkContract(frozen, broken('0.9.0'))).toEqual([IS_HIGHER, 'GET /v1/feed: is gone']);
+  });
+
+  it('never has a higher version than the API', () => {
+    const frozen = versioned('1.10.0');
+    expect(checkContract(frozen, versioned('1.9.0'))).toEqual([IS_HIGHER]);
+    expect(checkContract(frozen, versioned('1.11.0'))).toEqual([]);
   });
 
   it('can only be replaced with a new version, and only a person can accept a break', () => {
@@ -433,6 +548,7 @@ describe('the frozen copy', () => {
       refuseFreeze(frozen, more, false),
       refuseFreeze(frozen, broken('2.0.0'), false),
       refuseFreeze(frozen, broken('2.0.0'), true),
+      refuseFreeze(frozen, broken('1.1.0'), true),
     ];
     expect(tries).toEqual([
       ['Set the version in apps/api/src/app.ts to 1.0.0 first'],
@@ -442,6 +558,34 @@ describe('the frozen copy', () => {
       [],
       ['GET /v1/feed: is gone'],
       [],
+      ['GET /v1/feed: is gone', FIRST_NUMBER],
+    ]);
+  });
+
+  it('needs a higher version for each change, and a new first number for a break', () => {
+    const [frozen, NEW] = [
+      versioned('1.9.0'),
+      'Give it a new version in apps/api/src/app.ts first',
+    ];
+    const tries = [
+      checkCopy(undefined, undefined),
+      checkCopy(undefined, frozen),
+      checkCopy(frozen, versioned('1.9.0')),
+      checkCopy(frozen, versioned('1.10.0')),
+      checkCopy(frozen, broken('2.0.0')),
+      checkCopy(frozen, undefined),
+      checkCopy(frozen, broken('1.9.0')),
+      checkCopy(frozen, versioned('1.8.9')),
+      checkCopy(frozen, broken('1.10.0')),
+      checkCopy(versioned('10.0.0'), broken('9.9.9')),
+    ];
+    expect(tries).toEqual([
+      ...Array.from({ length: 5 }, () => []),
+      ['It is gone. Bring it back from git'],
+      [NEW],
+      [NEW],
+      ['GET /v1/feed: is gone', FIRST_NUMBER],
+      [NEW],
     ]);
   });
 });

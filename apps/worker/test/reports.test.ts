@@ -357,6 +357,18 @@ describe('an admin who does very much in an hour', () => {
     expect(await codes()).toEqual([]);
   });
 
+  it('counts two that begin in the same microsecond as two', async () => {
+    const admin = await addAdmin();
+    await act(admin, ACTIONS - 1);
+    const at = { createdAt: new Date(), updatedAt: new Date() };
+    const row = { actorId: admin, action: 'report.decided', entity: 'report', ...at } as const;
+    for (const entityId of [randomUUID(), randomUUID()]) {
+      const isOne = [row, { ...row, action: 'notice.sent', entity: 'notice' as const }];
+      await inventory.db.insert(auditLog).values(isOne.map((one) => ({ ...one, entityId })));
+    }
+    expect(await codes()).toEqual([`adminActions.${ACTIONS + 1}`]);
+  });
+
   it('does not count looking, and not what they buy and sell themselves', async () => {
     const admin = await addAdmin();
     await act(admin, ACTIONS);

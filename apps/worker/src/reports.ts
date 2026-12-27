@@ -121,7 +121,8 @@ const adminAlarm = (message: string, code: string) =>
  * One admin did more in an hour than a person who reads does: perhaps somebody else has the account. What they do as
  * a seller or a buyer does not count, and neither does looking.
  *
- * Suspending one person writes many rows, but it is one action: all rows of a transaction have the same updated_at.
+ * Suspending one person writes many rows, but it is one action: all rows of a transaction have the same updated_at and
+ * the same xmin. The time alone is not enough, because two requests can begin in the same microsecond.
  * Each action looks back for an hour, because the full hour of this job can cut an attack into two harmless halves.
  */
 async function watchAdmins(
@@ -138,7 +139,7 @@ async function watchAdmins(
         and (l.entity in ('user', 'notice', 'report', 'rating', 'card', 'dispute', 'show')
           or l.action in ('item.removed', 'item.put_back', 'seller.plan_granted'))
         and l.action not in ('report.read', 'dispute.read')
-      group by l.actor_id, l.updated_at
+      group by l.actor_id, l.updated_at, l.xmin::text
     ), counted as (
       select actor_id, done_at, count(*) over hour_before as actions,
         count(*) filter (where is_suspension) over hour_before as suspensions

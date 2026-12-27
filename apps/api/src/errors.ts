@@ -50,12 +50,17 @@ export class HttpError extends Error {
   }
 }
 
-/** The same answer for every limit. How long to wait is no secret. */
+const inWords = (seconds: number): string => {
+  const [count, unit] = seconds < 60 ? [seconds, 'second'] : [Math.ceil(seconds / 60), 'minute'];
+  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+};
+
+/** The same answer for every limit, except for how long to wait. That is no secret. */
 export class TooManyRequestsError extends HttpError {
   readonly seconds: number;
 
   constructor(seconds: number) {
-    super(429, 'too_many_requests', 'Too many requests. Wait a moment and try again');
+    super(429, 'too_many_requests', `Too many requests. Try again in ${inWords(seconds)}`);
     this.name = 'TooManyRequestsError';
     this.seconds = seconds;
   }

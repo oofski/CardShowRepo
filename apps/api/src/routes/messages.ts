@@ -17,6 +17,9 @@ import {
   writeAboutItem,
   writeMessage,
 } from '../messages.ts';
+import { inWords } from '../openapi.ts';
+
+const { routes: limits } = businessConfig.limits;
 
 const messageSchema = z
   .object({
@@ -79,7 +82,10 @@ export const messageRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, 
         summary: 'Write to a seller about an item',
         description:
           'Only the buyer can begin a conversation, about an item that is public now. There is one for ' +
-          'each buyer and item, so a second message lands in the first one. A 409 is own_item (they belong to ' +
+          'each buyer and item, so a second message lands in the first one. But every call counts as a new ' +
+          `conversation, also the same message again, and one person has ${inWords(limits.conversations)}. So ` +
+          'send every further message with POST /threads/{threadId}/messages, which takes ' +
+          `${inWords(limits.messages)}. A 409 is own_item (they belong to ` +
           'this seller, so show no button for it) or contact_closed: the two cannot write to each other any ' +
           'more. When the item is not public any more, a message that is ' +
           'sent again gets 404 too, although the first one may have arrived. So before you say that it was ' +

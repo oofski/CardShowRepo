@@ -18,8 +18,8 @@ export interface FakeAuthUser {
 
 export interface FakeAuth {
   url: string;
-  /** What the server does with a request. silent = it never answers. */
-  mode: 'ok' | 'down' | 'silent' | 'error' | 'html';
+  /** What the server does with a request. silent = it never answers. wrong key = it does not know our key. */
+  mode: 'ok' | 'down' | 'silent' | 'error' | 'html' | 'wrong key';
   /** Requests by path. */
   requests: Record<string, number>;
   keys: JWK[];
@@ -55,6 +55,7 @@ export async function startFakeAuth(): Promise<FakeAuth> {
     if (auth.mode === 'error') return answer(500, { msg: 'broken' });
     if (auth.mode === 'html') return void res.writeHead(200).end('<html>');
     if (path === '/.well-known/jwks.json') return answer(200, { keys: auth.keys });
+    if (auth.mode === 'wrong key') return answer(401, { message: 'Invalid API key' });
     if (path === '/settings') return answer(200, auth.settings);
     if (path !== '/user') return answer(404, {});
     const payload = req.headers.authorization?.split('.')[1] ?? '';

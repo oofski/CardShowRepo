@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { type AddressInfo, createServer, type Server } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { type AppConfig, type DatabaseConfig, loadConfig } from '@app/config';
+import { type AppConfig, businessConfig, type DatabaseConfig, loadConfig } from '@app/config';
 import { createTestDatabase, type TestDatabase } from '@app/db/testing';
 import { createLogger } from '@app/observability';
 import {
@@ -193,6 +193,32 @@ describe('the start', () => {
     expect(reported()).toEqual([]);
     await ask('10.0.0.1'); // nobody comes from there, except on a developer's machine
     expect(reported()).toEqual(['ClientAddressWrong: CLIENT_ADDRESS does not fit this host']);
+  });
+
+  it('limits how often somebody asks', async () => {
+    const { url } = await start({}, database.config);
+    const authorization = `Bearer ${await auth.tokenFor(await addAccount())}`;
+    const headers = { authorization, 'content-type': 'application/json' };
+    const [{ max } = { max: 0 }] = businessConfig.limits.routes.conversations;
+    const answers = await Promise.all(
+      Array.from({ length: max + 1 }, () =>
+        fetch(`${url}/v1/threads`, { method: 'POST', headers, body: '{}' }),
+      ),
+    );
+    const statuses = answers.map(({ status }) => status).toSorted((a, b) => a - b);
+    expect(statuses).toEqual([...Array.from({ length: max }, () => 400), 429]);
+  });
+
+  it('is not ready any more once the database is gone', async () => {
+    const own = await createTestDatabase(inject('databaseServerUrl'));
+    const { url } = await start({}, own.config);
+    const look = async () => {
+      const response = await fetch(`${url}/ready`);
+      return [response.status, await response.json()];
+    };
+    expect(await look()).toEqual([200, { status: 'ready' }]);
+    await own.drop();
+    expect(await look()).toMatchObject([503, { reason: 'database' }]);
   });
 
   it('says what is wrong at Supabase, and does not stop for it', async () => {

@@ -151,6 +151,17 @@ describe('errors', () => {
     expect(response.body + logs()).not.toContain('SECRET');
   });
 
+  it.each([
+    [1, '1 second'],
+    [59, '59 seconds'],
+    [60, '1 minute'],
+    [61, '2 minutes'],
+    [4_320, '72 minutes'], // a report too much in a day
+  ])('tells a person how long to wait: %i', (seconds, words) => {
+    const { message } = new TooManyRequestsError(seconds);
+    expect(message).toBe(`Too many requests. Try again in ${words}`);
+  });
+
   it('reports an outage ten times, and not once for each request', async () => {
     const statuses = await Promise.all(
       Array.from({ length: 100 }, async () => (await app.inject('/throw/away')).statusCode),
