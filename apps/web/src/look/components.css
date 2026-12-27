@@ -538,11 +538,9 @@ main .chips.wrap,
 .price.words {
   font-size: var(--text-button);
 }
+/* With large text it grows only as far as the longest one fits on a phone. */
 .price-page {
-  font-size: min(
-    var(--price-page),
-    12.5vw
-  ); /* the longest one fits a phone, also with large text */
+  font-size: min(var(--price-page), 12.5vw);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
