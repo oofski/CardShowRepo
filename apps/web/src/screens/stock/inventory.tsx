@@ -145,7 +145,7 @@ export default function Inventory() {
         <div className="line">
           {chosen === undefined ? (
             <>
-              <About copy={copy} count={lines.length} />
+              {isKnown ? <About copy={copy} count={lines.length} /> : <p />}
               <span className="answers">
                 {isKnown && <IconButton icon="turn" label="Load again" onTap={copy.reload} />}
                 {all.length > 0 && <Button onTap={() => setChosen(new Set())}>Select</Button>}

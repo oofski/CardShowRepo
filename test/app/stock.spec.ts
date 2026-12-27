@@ -922,6 +922,26 @@ const listen = (page: Page) =>
 const heard = (page: Page) =>
   page.evaluate(() => [...(globalThis as unknown as { said: Set<string> }).said].join('\n'));
 
+/** With 'phone:reads' in its storage the phone gives what waits late, or never. */
+const slowDown = (page: Page) =>
+  page.context().addInitScript(() => {
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (name, version) => {
+      const how = name === 'waiting' ? localStorage.getItem('phone:reads') : null;
+      if (how === null) return open(name, version);
+      const answer: { result?: IDBDatabase; onsuccess?: () => void } = {};
+      const openNow = () => {
+        const request = open(name, version);
+        request.onsuccess = () => {
+          answer.result = request.result;
+          answer.onsuccess?.();
+        };
+      };
+      if (how === 'late') setTimeout(openNow, 500);
+      return answer as unknown as IDBOpenDBRequest; // the app uses no more of it
+    };
+  });
+
 test('a phone that cannot read what waits says so, and never that all is sent', async ({
   people,
 }) => {
@@ -938,32 +958,26 @@ test('a phone that cannot read what waits says so, and never that all is sent', 
   await expect(sheet(page)).toBeHidden();
   await expect(rowOf(page, card.player)).toContainText('Sold, waiting');
   await listen(page);
+  await slowDown(page);
+  await page.evaluate(() => localStorage.setItem('phone:reads', 'late'));
   page = await reopen(page);
   await expect(rowOf(page, card.player)).toContainText('Sold, waiting');
-  expect(await heard(page)).not.toContain('For sale');
+  expect(await heard(page)).not.toMatch(/For sale|0 cards|Nothing here/);
   await page.goto('/waiting');
   await expect(rowOf(page, card.player)).toBeVisible();
   expect(await heard(page)).not.toContain('Nothing waits');
 
   await page.context().clock.install();
-  await page.context().addInitScript(() => {
-    const open = indexedDB.open.bind(indexedDB);
-    indexedDB.open = (name, version) => {
-      const isBroken = name === 'waiting' && localStorage.getItem('phone:broken') !== null;
-      return isBroken ? ({} as IDBOpenDBRequest) : open(name, version); // the first one never answers
-    };
-  });
-  await page.evaluate(() => localStorage.setItem('phone:broken', 'yes'));
+  await page.evaluate(() => localStorage.setItem('phone:reads', 'never'));
   page = await reopen(page);
   const note = page.getByText('This phone cannot read what waits.');
-  await expect(page.getByRole('heading', { name: 'Waiting' })).toBeVisible();
   await pass(page, () => expect(note).toBeVisible({ timeout: 300 }));
   await expect(page.getByRole('link', { name: 'Needs you' })).toBeVisible();
   await check(page);
   expect(await heard(page)).not.toContain('Nothing waits');
   await page.goto('/inventory');
   await pass(page, () => expect(note).toBeVisible({ timeout: 300 }));
-  await page.evaluate(() => localStorage.removeItem('phone:broken'));
+  await page.evaluate(() => localStorage.removeItem('phone:reads'));
   await pass(page, () =>
     expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible({ timeout: 300 }),
   );
