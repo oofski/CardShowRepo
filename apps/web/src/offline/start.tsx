@@ -97,8 +97,7 @@ export function Start({ canReload }: { canReload: () => boolean }) {
     /** The new version has taken over, here or in another tab. */
     const follow = () => {
       if (isWanted) location.reload();
-      else if (mayReload()) loadPageAgain();
-      else {
+      else if (!mayReload() || !loadPageAgain()) {
         isOld = true;
         setNew(true);
       }
