@@ -28,6 +28,6 @@ bucket_time() {
 same_project() {
   local here there
   here=$(bucket_time)
-  there=$(rclone lsf photos: --dirs-only --format t --include /photos/) || fail 'The storage does not answer.'
+  there=$(TZ=UTC rclone lsf photos: --dirs-only --format t --include /photos/) || fail 'The storage does not answer.'
   [ "$here" = "$there" ] || fail 'DATABASE_URL and STORAGE_S3_URL are of two different projects. Nothing was changed.'
 }

@@ -31,8 +31,10 @@ owners() {
 }
 owner=$(owners)
 if [ -z "$owner" ] || [ "${1-}" = new-project ]; then
+  # In a schedule it would switch all of this off, so it fails there from the second time on.
+  [ "$owner" != "$project" ] || fail 'BACKUP_TO is for this project already. Run it without "new-project".'
   same_project
-  before=$owner
+  before=${owner//$'\n'/ and }
   if [ -z "$owner" ]; then
     # A wrong password finds no mark either. Then there is something here that it cannot open.
     rclone lsf "$BACKUP_TO" > "$work/all"

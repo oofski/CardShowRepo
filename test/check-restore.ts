@@ -79,7 +79,7 @@ function runBackup(servers: Servers, command: string[], change: Record<string, s
     BACKUP_TO: 'elsewhere:backups',
     RCLONE_CONFIG_ELSEWHERE_TYPE: 's3',
     RCLONE_CONFIG_ELSEWHERE_PROVIDER: 'Rclone',
-    RCLONE_CONFIG_ELSEWHERE_USE_ALREADY_EXISTS: 'true',
+    RCLONE_CONFIG_ELSEWHERE_USE_ALREADY_EXISTS: 'true', // so that this refusal is an error
     RCLONE_CONFIG_ELSEWHERE_ENDPOINT: `http://127.0.0.1:${PLACE_PORT}`,
     RCLONE_CONFIG_ELSEWHERE_ACCESS_KEY_ID: 'the_key',
     RCLONE_CONFIG_ELSEWHERE_SECRET_ACCESS_KEY: 'the_secret',
@@ -331,6 +331,20 @@ try {
     'sold|paid|t',
   );
 
+  say('A new password for the app');
+  const DATABASE_URL = fresh.settings.DATABASE_URL.replace(':app_service@', ':No%23body%25knows@');
+  await givePassword(fresh, DATABASE_URL);
+  // Whoever is connected with the old one is thrown out, and cannot come back.
+  await waitFor('they are out', async () => (await fetch(`${api}/ready`)).status === 503);
+  await service.stop();
+  await worker.stop();
+  service = await startService('api', { ...fresh.settings, DATABASE_URL, API_PORT });
+  worker = await startService('worker', { ...fresh.settings, DATABASE_URL });
+  strictEqual((await fetch(`${api}/ready`)).status, 200);
+  const log = await run('docker', ['logs', `${PREFIX}-new-postgres-1`]);
+  strictEqual(log.match(/ PASSWORD 'SCRAM-SHA-256\$/g)?.length, 2);
+  doesNotMatch(log, /PASSWORD '(?!SCRAM)|No#body/i);
+
   say('A backup of the restored project, before a person has said that it is the real one');
   const kept30Days = await everyBackup();
   // With one day, there would be something to delete.
@@ -353,6 +367,7 @@ try {
   say('A backup of the restored project, once a person has said that it is the real one');
   const takeOver = () => runBackup(fresh, ['./backup.sh', 'new-project']);
   match(await takeOver(), /from now on\. Before: 127\..*\n.* backup \S+: /);
+  await rejects(takeOver(), /for this project already/); // it cannot stay in a schedule
   // Two at once: neither takes the name of the other.
   const files = async () => (await list('db')).split('\n').length;
   const filesBefore = await files();
@@ -380,20 +395,8 @@ try {
   await rejects(runBackup(fresh, ['./backup.sh'], { STORAGE_S3_SECRET: 'guessed' }), /Signature/);
   strictEqual(stillOpen.length, heard);
 
-  say('A new password for the app');
-  const changed = fresh.settings.DATABASE_URL.replace(':app_service@', ':No%23body%25knows@');
-  await givePassword(fresh, changed);
-  // Whoever has the old one is out at once, and does not come back.
-  strictEqual((await fetch(`${api}/ready`)).status, 503);
   await service.stop();
   await worker.stop();
-  service = await startService('api', { ...fresh.settings, DATABASE_URL: changed, API_PORT });
-  strictEqual((await fetch(`${api}/ready`)).status, 200);
-  await service.stop();
-  const log = await run('docker', ['logs', `${PREFIX}-new-postgres-1`]);
-  strictEqual(log.match(/ PASSWORD 'SCRAM-SHA-256\$/g)?.length, 2);
-  doesNotMatch(log, /PASSWORD '(?!SCRAM)|No#body/i);
-
   const third = await startServers('new', 20);
   await prepareStorage(third);
   match(await runBackup(third, ['./restore.sh']), /photos that are missing: 3 of 6/);

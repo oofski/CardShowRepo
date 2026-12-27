@@ -95,10 +95,15 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 
    When `version` is the same as `former`, the new version is not here yet: step 1.
 3. **Back up,** and wait for the line `backup ...`: see [Backup](#backup).
-4. **Migrate.** The address is the one of the owner of the tables (`postgres`). It never goes into a file of the services. The first line asks for it without showing it.
+4. **Migrate.** The address is the one of the owner of the tables (`postgres`). It never goes into a file of the services. This asks for it, without showing it:
 
    ```bash
    read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL
+   ```
+
+   Then:
+
+   ```bash
    docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show:$version node packages/db/scripts/migrate.ts; echo $?
    ```
 
@@ -114,7 +119,7 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 7. **Look:** `/status` is 200 within two minutes. Sign in, search, open a photo. No new problem in Sentry. The API and the worker report at their start what is not set up right.
 8. The web app comes after the API (M8). For a way back it is the other way around.
 
-**The very first time** there is nothing to back up, so leave out step 3. After step 4 come two steps that are never needed again: the password of the app (step 6 of [Restore](#restore)) and the bucket for the photos (step 3 there).
+**The very first time** there is nothing to back up, so leave out step 3. After step 4 come two steps that are never needed again: the password of the app and the bucket for the photos (steps 4 and 5 of [Set up the Supabase project](#set-up-the-supabase-project)).
 
 ## A migration failed
 
@@ -123,7 +128,7 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 | In the line | What to do |
 | --- | --- |
 | `55P03` | A table was busy for more than five seconds. A backup or a long query does that. Run step 4 again |
-| `28P01`, `3D000`, `ENOTFOUND`, `ECONNREFUSED`, or no `"code"` at all | The address in `MIGRATE_DATABASE_URL` is wrong, or nobody answers there. Read it in again, as in step 4 |
+| `28P01`, `3D000`, `ENOTFOUND`, `ECONNREFUSED`, or no `"code"` at all | The address in `MIGRATE_DATABASE_URL` is wrong, or nobody answers there. Read it in again, as in step 4. When it is right and the host has no IPv6, take the other address in [Connections](#connections) |
 | `42501` | That was the address with `app_service`. Read in the one with `postgres`, the owner of the tables. If it was that one: the last row |
 | `CERT` or `SIGNATURE` | `DATABASE_CA_CERT` in `production.env` is missing, or it is another one: [Settings](#settings) |
 | `pgboss` or `pg-boss` | Our tables are done, and it stopped at the job queues. Run it again, it goes on where it was |
@@ -217,7 +222,7 @@ It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 44
 - **How to notice that it does not run:** a cron monitor in Sentry gives an address. Put it into `BACKUP_PING_URL`, and Sentry writes when a day passes without a backup. Not tried with Sentry.
 - **Every 3 months** a person tries whether it can be brought back: [Restore drill](#restore-drill). CI does the same with made-up data for each change (`npm run restore:check`).
 
-**The first backup in a new place** also says `BACKUP_TO is for ... from now on. Before: nobody`. With `Before: a project that it did not name` there are backups already, and it cannot know whose. Look once more whether `backup.env` is that of the right project.
+**The first backup in a new place** also says `BACKUP_TO is for ... from now on. Before: nobody`. With `Before: a project that it did not name` there are backups already, and it cannot know whose. Look once more whether `backup.env` is that of the right project. `BACKUP_TO holds something that BACKUP_PASSWORD cannot open` means that there are backups with another password, or files of somebody else. Then nothing was saved: take the right password, or a new folder.
 
 **Another project:** the backup stops with `BACKUP_TO is for ..., and these settings are of ...`. Nothing was saved, moved or deleted. One place only takes the backups of one project, because those of another one would push the real ones out within a month. Each project shows with the address of its storage and the time when its bucket was made. Which one is the real one?
 
@@ -258,7 +263,7 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
    docker run --rm --env-file ../backup.env card-show-backup ./restore.sh 2027-03-01T094700Z-17432
    ```
 
-   It compares all numbers with those of the backup and stops at a difference. Then it lists what does not fit together. `photos that are missing` should be 0, or a few that somebody deleted while the backup ran. If it breaks off while it copies the photos, the database is there already: `./restore.sh photos` goes on. When it refuses, see "This project is not empty" below.
+   It compares all numbers with those of the backup and stops at a difference. Then it lists what does not fit together. `photos that are missing` should be 0, or a few that somebody deleted while the backup ran. If it breaks off while it copies the photos, the database is there already: `./restore.sh photos` goes on. When it refuses, see "This project is not empty" below. `Unable to find image`: build it first, as in [Backup](#backup).
 5. **Migrate,** as in step 4 of [Deploy](#deploy), with the owner of the new project. This is needed even when no migration is new: it gives the app its rights.
 6. **Give the app its password.** This takes it from `DATABASE_URL` in `production.env`, and ends with `done`:
 
@@ -280,7 +285,7 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
    docker run --rm --env-file ../backup.env card-show-backup ./backup.sh new-project
    ```
 
-   Until then each backup is refused, so that nobody takes a drill for the real one. It ends with `backup ...` as always. Then start the schedule again, **without `new-project`**.
+   Until then each backup is refused, so that nobody takes a drill for the real one. It ends with `backup ...` as always. `new-project` works only this once. Then start the schedule again, as it was before.
 9. **Tell people:** everybody signs in again. What they did after the time of the backup is gone: new accounts, items, offers, messages. Cards that they sold at the table since then look unsold, so they mark them as sold again.
 
 **`This project is not empty`:** look first whether `backup.env` really has the addresses of the new project. Then it depends on what it found:
@@ -343,33 +348,48 @@ Not tried, because no payment has ever run.
    time docker run --rm --env-file ../drill-backup.env card-show-backup ./restore.sh
    ```
 
-5. **Migrate, and give the app its password.** The first line asks for the address of `postgres` in the drill project, without showing it.
+5. **Migrate, and give the app its password.** This asks for the address of `postgres` in the drill project, without showing it:
 
    ```bash
    read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL
-   docker run --rm --env-file ../drill-production.env -e MIGRATE_DATABASE_URL card-show:$version node packages/db/scripts/migrate.ts; echo $?
-   docker run --rm --env-file ../drill-production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
    ```
 
-   The second line ends with `0`, and the third one with `done`.
+   This ends with `0`:
+
+   ```bash
+   docker run --rm --env-file ../drill-production.env -e MIGRATE_DATABASE_URL card-show:$version node packages/db/scripts/migrate.ts; echo $?
+   ```
+
+   And this with `done`:
+
+   ```bash
+   docker run --rm --env-file ../drill-production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
+   ```
 6. **Start only the API,** with a name and a port of its own. No worker: it would do work of production a second time.
 
    ```bash
    docker run --rm --detach --name drill-api --env-file ../drill-production.env --publish 127.0.0.1:3009:3000 card-show:$version
+   ```
+
+   After some seconds this says `ready`:
+
+   ```bash
    curl http://127.0.0.1:3009/ready
    ```
 
-   After some seconds it says `ready`. Sentry can get a report that something `is not set up right`: that is the drill project.
-7. **Sign in and open a photo.** It asks for the email address and the password of an account that you know, and does not show the password.
+   Sentry can get a report that something `is not set up right`: that is the drill project.
+7. **Sign in and open a photo,** with an account that you know. Type its email address, and then its password, which does not show:
+
+   ```bash
+   read -r EMAIL && read -rs PASSWORD
+   ```
 
    ```bash
    AUTH_URL=https://<the drill project>.supabase.co/auth/v1
    KEY=<its AUTH_PUBLISHABLE_KEY>
-   read -r EMAIL
-   read -rs PASSWORD
    TOKEN=$(curl -sS "$AUTH_URL/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' \
      -d "{\"email\": \"$EMAIL\", \"password\": \"$PASSWORD\"}" | grep -o '"access_token":"[^"]*' | cut -d '"' -f 4)
-   curl -sS http://127.0.0.1:3009/v1/me -H "Authorization: Bearer $TOKEN"
+   curl -sS http://127.0.0.1:3009/v1/me -H "Authorization: Bearer $TOKEN"; echo
    curl -sS http://127.0.0.1:3009/v1/listings | grep -oE 'https://[^"]+' | head -n 1
    ```
 
@@ -1203,14 +1223,24 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
 | The key that signs the sign-ins. Only Supabase has it | Anybody can be anybody | Authentication, Signing keys: make a new one, "Rotate keys", and "Revoke" the old one. Everybody signs in again. **Then wait 10 minutes and start the API anew,** not earlier: Supabase itself hands out its old list of keys for that long, and the API keeps what it gets for ten more. Until then somebody with the old key still gets in, but not as an admin. If that is happening right now, stop the API for these minutes |
 | `AUTH_PUBLISHABLE_KEY`, `SENTRY_DSN` | Nothing. They are public | |
 
-**A new password for the app.** Make one with `openssl rand -hex 24` and write it into `DATABASE_URL` in `production.env`. The first line asks for the address of `postgres` without showing it. The second one ends with `done`:
+**A new password for the app.** Make one with `openssl rand -hex 24` and write it into `DATABASE_URL` in `production.env`. This asks for the address of `postgres`, without showing it:
 
 ```bash
 read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL
+```
+
+And this ends with `done`:
+
+```bash
 docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
 ```
 
-Do not do it in the SQL editor. Supabase writes such a command into its log, with the password. The command also ends all connections of the app. Postgres only asks for a password when a connection begins, so a thief who is connected would stay.
+Do not do it in the SQL editor. Supabase writes such a command into its log, with the password. The command also ends all connections of the app. Postgres only asks for a password when a connection begins, so a thief who is connected would stay. Now remove the two that run with the old password, and start both again as in [Host](#host):
+
+```bash
+version=<the version that runs>   # docker ps
+docker rm --force api-$version worker-$version
+```
 
 **After a new password for `postgres`** run this in the SQL editor, for the same reason. The new one has to be saved before, or their program is back at once with the old one:
 
