@@ -300,4 +300,6 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 
 **Review of the base:** three reviewers found 30 problems. All were real, and all are fixed.
 
+**Tests so far:** 7,378, and 87 in a browser.
+
 **Next:** the screens, then the test of the milestone and a final review.
