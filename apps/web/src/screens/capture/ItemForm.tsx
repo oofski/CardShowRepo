@@ -31,6 +31,7 @@ import {
   badgeOf,
   changedMeanwhile,
   changeOf,
+  costOf,
   type Fields,
   fieldsOf,
   isSaved,
@@ -85,7 +86,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const [lastSeenBy, setLastSeenBy] = useOwn<Visibility>('seen-by', 'private');
   /** As it was when this person began to change something. What others save meanwhile must not get lost silently. */
   const [start, setStart] = useState<Item>();
-  const [typed, setTyped] = useState<Partial<Fields>>({});
+  const [allTyped, setTyped] = useState<Partial<Fields>>({});
   const [news, setNews] = useState<ReadonlySet<keyof Fields>>(new Set());
   /** Somebody else has given it another name meanwhile. */
   const [cardNow, setCardNow] = useState<string>();
@@ -98,24 +99,28 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const copy = useCopy();
   const next = useNextUnnamed(item);
 
-  const base = start ?? item;
+  // A buyer can get it while somebody types. Then only its cost can be saved, and the rest waits until the hold is over.
+  const isLocked = sale !== undefined || item.saleState !== 'available';
+  const isOver = isLocked && item.saleState !== 'reserved' && sale === undefined;
+  const base = isLocked ? item : (start ?? item);
   const begin = () => setStart((present) => present ?? item);
-  const which = useWhich(base, 'search', begin);
+  const naming = useWhich(base, 'search', begin);
+  const which = isLocked ? undefined : naming.which;
+  const isMissing = !isLocked && naming.isMissing;
+  const typed = isLocked ? costOf(allTyped) : allTyped;
   const saved = fieldsOf(base);
   const isUnnamed = base.card === null && base.sealedProduct === null;
-  const isNaming = isUnnamed && which.which !== undefined;
+  const isNaming = isUnnamed && which !== undefined;
   const isNew = isNaming && base.visibility === 'private';
   const visibility = typed.visibility ?? (isNew ? lastSeenBy : base.visibility);
   const value: Fields = { ...saved, ...typed, visibility };
   const changed = without({ ...typed, visibility }, saved);
-  const isDirty = Object.keys(changed).length > 0 || which.which !== undefined || which.isMissing;
-  const isLocked = sale !== undefined || base.saleState !== 'available';
-  const isOver = isLocked && base.saleState !== 'reserved' && sale === undefined;
+  const isDirty = Object.keys(changed).length > 0 || which !== undefined || isMissing;
 
   function update(fields: Partial<Fields>): void {
     begin();
     setJustSaved(false);
-    setTyped({ ...typed, ...fields });
+    setTyped({ ...allTyped, ...fields });
     setNews(new Set([...news].filter((name) => !(name in fields))));
   }
   /** The page shows the answer of the API now, and `left` stays typed. */
@@ -134,7 +139,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     setNews(changedMeanwhile(changed, saved, fieldsOf(after)));
     const isOther =
       after.card?.id !== base.card?.id || after.sealedProduct?.id !== base.sealedProduct?.id;
-    if (which.which && isOther) setCardNow(cardName(after).spoken);
+    if (which && isOther) setCardNow(cardName(after).spoken);
     setStart(after);
   }
   async function send(
@@ -172,17 +177,17 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     goesOn.current = false;
     setTries(tries + 1);
     const isUnreadable = value.priceCents === undefined || value.costCents === undefined;
-    if (isBusy || isUnreadable || which.isMissing) return;
+    if (isBusy || isUnreadable || isMissing) return;
     if ('priceCents' in changed && value.priceCents === 0 && !(await isFree())) return;
     setBusy(true);
     try {
-      const body = changeOf(changed, which.which, base);
+      const body = changeOf(changed, which, base);
       const showing = showingOf(changed, base);
       let present: Pick<Item, 'version'> = base;
       if (body !== undefined) {
         const answer = await send(change, body, base.version);
         if (answer === undefined) return;
-        which.reset();
+        naming.reset();
         await accept(answer, showing);
         present = answer;
       }
@@ -208,8 +213,9 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const isOpen = ({ error }: typeof change): boolean => {
     // It was this phone that had been quicker, see send().
     if (error?.code === 'version_conflict') return start !== undefined;
+    if (error?.code === 'not_available') return isLocked;
     // The fields ask about it, and the person has answered.
-    return error?.code !== 'catalog_conflict' || conflictOf(error, which) === undefined;
+    return error?.code !== 'catalog_conflict' || conflictOf(error, naming) === undefined;
   };
   const nowText = (name: keyof Fields): string | undefined => {
     if (!news.has(name)) return undefined;
@@ -257,7 +263,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         )}
         <ItemNotes item={item} sale={sale} isOwner={isOwner} />
         <WhichCard
-          state={which}
+          state={naming}
           item={item}
           slab={badgeOf(value)}
           isLocked={isLocked}
@@ -275,7 +281,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
           )}
         </WhichCard>
         <Form id={FORM} onSend={save} error={change.error ? change.error : tries}>
-          <WhichFields state={which} error={change.error} isTried={tries > 0} />
+          {!isLocked && <WhichFields state={naming} error={change.error} isTried={tries > 0} />}
           {isLocked ? (
             <p>
               Your price: <b>{base.priceCents === null ? 'Ask me' : money(base.priceCents)}</b>
@@ -309,6 +315,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
           )}
           {!isLocked && (
             <WhoCanSee
+              sellerId={sellerId}
               value={visibility}
               onValue={(seenBy) => update({ visibility: seenBy })}
               ships={value.ships}
@@ -329,6 +336,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         <ItemPhotos
           item={item}
           photos={full?.photos}
+          error={asked.error}
           isLocked={isLocked}
           onReload={asked.reload}
           onNumber={() => number.current?.querySelector('input')?.focus()}

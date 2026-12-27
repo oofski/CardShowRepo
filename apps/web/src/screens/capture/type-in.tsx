@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 
+import { problemsOf } from '../../api/refusals.ts';
 import { useSend } from '../../api/use-send.ts';
 import { keepItem } from '../../capture/keep.ts';
 import { useOwn } from '../../kept.ts';
@@ -19,7 +20,7 @@ import { nameOf } from '../stock/stock.ts';
 import './capture.css';
 import { CostField } from './CostField.tsx';
 import { isFree } from './free.ts';
-import { badgeOf, type Fields, idsOf, nameOfWhich, slabOf } from './item-draft.ts';
+import { badgeOf, type Fields, idsOf, nameOfWhich, refusalOf, slabOf } from './item-draft.ts';
 import { SavedCard } from './SavedCard.tsx';
 import { SlabFields } from './SlabFields.tsx';
 import { useWhich } from './use-which.ts';
@@ -85,21 +86,23 @@ function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () 
   const isEmpty = which.which === undefined && !which.isMissing;
   const update = (change: Partial<Fields>) => setTyped({ ...typed, ...change });
 
+  const slab = isBox ? null : slabOf(value);
+  const serial = isBox ? '' : value.serial.trim();
+  const product = which.which && {
+    ...idsOf(which.which),
+    ...(slab && { slab }),
+    ...(serial !== '' && { serial }),
+  };
+  const refusal = product && refusalOf(product);
+  const error = tries > 0 ? refusal : undefined;
+
   async function save(): Promise<void> {
     setTries(tries + 1);
-    const { priceCents, costCents, serial } = value;
-    if (isBusy || which.which === undefined) return;
+    const { priceCents, costCents } = value;
+    if (isBusy || which.which === undefined || refusal) return;
     if (priceCents === undefined || costCents === undefined) return;
     if (priceCents === 0 && !(await isFree())) return;
-    const slab = isBox ? null : slabOf(value);
-    const body = {
-      ...idsOf(which.which),
-      ...(slab && { slab }),
-      ...(!isBox && serial.trim() !== '' && { serial: serial.trim() }),
-      priceCents,
-      ...(costCents !== null && { costCents }),
-      ships,
-    };
+    const body = { ...product, priceCents, ...(costCents !== null && { costCents }), ships };
     const name = nameOfWhich(which.which, badgeOf(value));
     const title = typeof name === 'string' ? name : cardName(nameOf(body) ?? name).spoken;
     setBusy(true);
@@ -177,10 +180,12 @@ function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () 
         />
         <WhichCard state={which} slab={badgeOf(value)} />
         <Form id={FORM} onSend={save} error={tries}>
-          <WhichFields state={which} error={undefined} isTried={tries > 0} isNew />
+          <WhichFields state={which} error={error} isTried={tries > 0} />
           {!isEmpty && (
             <>
-              {!isBox && <SlabFields value={value} onChange={update} problems={() => undefined} />}
+              {!isBox && (
+                <SlabFields value={value} onChange={update} problems={problemsOf(error)} />
+              )}
               <MoneyField
                 label="Asking price"
                 hint="Empty: buyers see “Ask me”"
@@ -198,6 +203,7 @@ function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () 
                 <p>Only you see it. You can show it to others when there is a connection.</p>
               ) : (
                 <WhoCanSee
+                  sellerId={sellerId}
                   value={value.visibility}
                   onValue={(seenBy) => update({ visibility: seenBy })}
                   ships={value.ships}

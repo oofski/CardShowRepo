@@ -13,6 +13,7 @@ import { money } from '../../text/money.ts';
 import { nameOf } from '../stock/stock.ts';
 import './capture.css';
 import { useStockParts } from './later-parts.ts';
+import { photosOfNew } from './photo-text.ts';
 import { TakePhotos } from './TakePhotos.tsx';
 
 /** A card that only this phone knows. As soon as it is sent, its real page takes the place of this one. */
@@ -22,9 +23,7 @@ export function UnsentCard({ entry, sale }: { entry: AddEntry; sale: SaleEntry |
   const parts = useStockParts();
   const [isTaking, setTaking] = useState(false);
   const [isSelling, setSelling] = useState(false);
-  const photos = waiting.filter(
-    (one) => one.kind === 'photo' && 'addId' in one.item && one.item.addId === id,
-  ).length;
+  const photos = photosOfNew(waiting, entry);
   const name = (body.cardId === undefined ? nameOf(body) : undefined) ?? title;
   const { slab } = body;
   const isBox = entry.upc !== undefined || body.sealedProduct || body.sealedProductId;
@@ -41,7 +40,7 @@ export function UnsentCard({ entry, sale }: { entry: AddEntry; sale: SaleEntry |
               Sold
             </Button>
             <Button kind="second" icon="camera" onTap={() => setTaking(true)}>
-              Photos{photos > 0 && ` (${photos})`}
+              Photos{photos.count > 0 && ` (${photos.count})`}
             </Button>
           </>
         )
@@ -79,7 +78,7 @@ export function UnsentCard({ entry, sale }: { entry: AddEntry; sale: SaleEntry |
             kind: isBox ? 'box' : slab ? 'slab' : 'card',
             ...(slab && { slab: { grader: slab.grader, certNumber: slab.certNumber ?? null } }),
           }}
-          sides={['front', 'back']}
+          sides={photos.next}
           onClose={() => setTaking(false)}
         />
       )}

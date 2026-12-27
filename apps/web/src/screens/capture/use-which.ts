@@ -16,6 +16,8 @@ export interface WhichState {
   which: Which | undefined;
   /** It cannot be saved yet. */
   isMissing: boolean;
+  /** It has a name already, and reset() goes back to it. */
+  isKnown: boolean;
   card: CardDraft;
   box: BoxDraft;
   onCard: (card: CardDraft) => void;
@@ -47,8 +49,10 @@ export function useWhich(
   const [opened, setOpened] = useState<Mode>();
   const mode = opened ?? (isKnown ? 'shown' : first);
   const [picked, setPicked] = useState<Which>();
-  const [card, setCard] = useState(() => filled(EMPTY_CARD, product?.card ?? null));
-  const [box, setBox] = useState(() => filled(EMPTY_BOX, product?.sealedProduct ?? null));
+  const [typedCard, setCard] = useState<CardDraft>();
+  const [typedBox, setBox] = useState<BoxDraft>();
+  const card = typedCard ?? filled(EMPTY_CARD, product?.card ?? null);
+  const box = typedBox ?? filled(EMPTY_BOX, product?.sealedProduct ?? null);
 
   let which: Which | undefined;
   if (mode === 'card') {
@@ -62,6 +66,7 @@ export function useWhich(
     mode,
     which,
     isMissing: which === undefined && (mode === 'card' || mode === 'box'),
+    isKnown,
     card,
     box,
     onCard: (next) => {
@@ -81,6 +86,8 @@ export function useWhich(
     reset: () => {
       setPicked(undefined);
       setOpened(undefined);
+      setCard(undefined);
+      setBox(undefined);
     },
   };
 }

@@ -1,39 +1,36 @@
 'use client';
 import { useEffect, useEffectEvent, useState } from 'react';
 
+import type { ApiError } from '../../api/call.ts';
 import { useSend } from '../../api/use-send.ts';
 import type { Item } from '../../offline/copy.ts';
+import type { PhotoEntry } from '../../offline/entries.ts';
 import { useWaiting } from '../../offline/waiting.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
-import { Note } from '../../parts/Note.tsx';
 import { Photos } from '../../parts/Photos.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
+import { run } from '../../run.ts';
 import { cardName } from '../../text/card-name.ts';
 import './capture.css';
-import { usePhotoParts } from './later-parts.ts';
-import { notesOf, type Photo, SIDE_NAMES, type Way } from './photo-text.ts';
+import { usePhotoParts, useStockParts } from './later-parts.ts';
+import { OnePhoto } from './OnePhoto.tsx';
+import { missingSides, type Photo, type Side, SIDE_NAMES, toShow, type Way } from './photo-text.ts';
 import type { Photographed } from './PhotoSheet.tsx';
 import { TakePhotos } from './TakePhotos.tsx';
-
-type Side = Photo['kind'];
 
 /** For a button that leads here. */
 export const PHOTOS = 'photos';
 
 const REFRESH = { refresh: ['GET /v1/items/{itemId}'] } as const;
-const WAYS: Record<Way, string> = {
-  corners: 'Set the corners',
-  confirm: 'Yes, I compared it',
-  number: 'Correct the number',
-  again: 'Take it again',
-};
 
 interface ItemPhotosProps {
   item: Item;
-  /** Undefined without a connection, because their links come from the API. */
+  /** Undefined until the API has answered, because their links come from there. */
   photos: Photo[] | undefined;
+  /** Why it does not answer. */
+  error: ApiError | null;
   /** On hold or sold: its photos stay as they are. */
   isLocked: boolean;
   onReload: () => void;
@@ -42,27 +39,48 @@ interface ItemPhotosProps {
 }
 
 /** The photos of an own card, what is wrong with them, and what somebody can do about it. */
-export function ItemPhotos({ item, photos: known, isLocked, onReload, onNumber }: ItemPhotosProps) {
+export function ItemPhotos({
+  item,
+  photos: known,
+  error,
+  isLocked,
+  onReload,
+  onNumber,
+}: ItemPhotosProps) {
   const { id, sellerId, slab, sealedProduct } = item;
   const name = cardName(item);
   const waiting = useWaiting();
   const parts = usePhotoParts();
+  const stockParts = useStockParts();
   const confirm = useSend('POST /v1/items/{itemId}/photos/{photoId}/confirm', REFRESH);
   const remove = useSend('DELETE /v1/items/{itemId}/photos/{photoId}', REFRESH);
-  const [sides, setSides] = useState<readonly Side[]>();
-  const [cornersOf, setCornersOf] = useState<Photo>();
+  const removeRefused = useSend('DELETE /v1/items/{itemId}/photos/{photoId}', REFRESH);
+  const [taking, setTaking] = useState<{ sides: readonly Side[]; instead?: Photo }>();
+  /** The id of the photo whose corners somebody sets. */
+  const [cornersOf, setCornersOf] = useState<string>();
   const own = waiting.filter(
-    (entry) => entry.kind === 'photo' && 'itemId' in entry.item && entry.item.itemId === id,
+    (entry): entry is PhotoEntry =>
+      entry.kind === 'photo' && 'itemId' in entry.item && entry.item.itemId === id,
   );
-  const unsent = own.filter(({ state }) => state !== 'done').length;
-  const sent = own.length - unsent;
+  const unsent = own.filter(({ state }) => state === 'waiting');
+  const stuck = own.filter(({ state }) => state === 'stuck');
+  const sent = own.length - unsent.length - stuck.length;
   const lookAgain = useEffectEvent(onReload);
   useEffect(() => {
     if (sent > 0) lookAgain(); // another one has arrived
   }, [sent]);
 
-  // The API has a place for each photo before its file is there. Only the queue knows about that.
-  const photos = known?.filter(({ status }) => status !== 'waiting') ?? [];
+  const photos = toShow(
+    known ?? [],
+    [...unsent, ...stuck].map(({ side }) => side),
+  );
+  const missing = missingSides([
+    ...unsent.map(({ side }) => side),
+    ...item.photos
+      .filter(({ status }) => status === 'ready' || status === 'processing')
+      .map(({ kind }) => kind),
+  ]);
+  const crooked = photos.find((photo) => photo.id === cornersOf);
   const shown = photos.flatMap(({ kind, links }) =>
     links === null ? [] : [{ kind, large: links.large }],
   );
@@ -75,8 +93,10 @@ export function ItemPhotos({ item, photos: known, isLocked, onReload, onNumber }
   };
 
   async function go(way: Way, photo: Photo): Promise<void> {
-    if (way === 'corners') setCornersOf(photo);
-    if (way === 'again') setSides([photo.kind]);
+    if (way === 'corners') setCornersOf(photo.id);
+    if (way === 'again') {
+      setTaking({ sides: [photo.kind], ...(photo.status === 'rejected' && { instead: photo }) });
+    }
     if (way === 'number') onNumber();
     if (way === 'confirm' && slab?.certNumber) {
       const path = { itemId: id, photoId: photo.id };
@@ -97,67 +117,77 @@ export function ItemPhotos({ item, photos: known, isLocked, onReload, onNumber }
     <section id={PHOTOS} className="panel stack" aria-label="Photos">
       <h2 className="legend">Photos</h2>
       {shown.length > 0 && <Photos photos={shown} name={name.spoken} onBroken={onReload} />}
-      {photos.map((photo) => {
-        const notes = notesOf(photo, slab);
-        const ways = new Set(notes.flatMap((note) => note.ways));
-        return (
-          <div
-            key={photo.id}
-            className="stack tight"
-            role="group"
-            aria-label={SIDE_NAMES[photo.kind]}
-          >
-            <div className="line">
-              <h3>{SIDE_NAMES[photo.kind]}</h3>
-              {!isLocked && (
-                <Button icon="trash" isBusy={remove.isSending} onTap={() => drop(photo)}>
-                  Delete
-                </Button>
-              )}
-            </div>
-            {notes.map(({ kind, text }) => (
-              <Note key={text} kind={kind} text={text} />
-            ))}
-            {!isLocked && ways.size > 0 && (
-              <div className="row-of-ways">
-                {[...ways].map((way) => (
-                  <Button key={way} onTap={() => go(way, photo)}>
-                    {WAYS[way]}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {photos.map((photo) => (
+        <OnePhoto
+          key={photo.id}
+          photo={photo}
+          slab={slab}
+          isLocked={isLocked}
+          isDeleting={remove.isSending}
+          onDelete={() => drop(photo)}
+          onWay={(way) => go(way, photo)}
+        />
+      ))}
       <Refused by={confirm} />
       <Refused by={remove} />
-      {photos.length === 0 && unsent === 0 && (
-        <p>{known ? 'No photo yet.' : 'You see them when there is a connection.'}</p>
+      {stuck.map((entry) => (
+        <div
+          key={entry.id}
+          className="stack tight"
+          role="group"
+          aria-label={SIDE_NAMES[entry.side]}
+        >
+          <h3>{SIDE_NAMES[entry.side]}</h3>
+          {stockParts && <stockParts.Trouble entry={entry} />}
+        </div>
+      ))}
+      {known && photos.length + unsent.length + stuck.length === 0 && <p>No photo yet.</p>}
+      {known === undefined && error?.code === 'offline' && (
+        <p>You see them when there is a connection.</p>
       )}
-      {unsent > 0 && (
+      {unsent.length > 0 && (
         <p role="status">
-          {unsent} {unsent === 1 ? 'photo waits' : 'photos wait'} on this phone to be sent.
+          {unsent.length} {unsent.length === 1 ? 'photo waits' : 'photos wait'} on this phone to be
+          sent.
         </p>
       )}
       {!isLocked && (
         <div className="two">
-          <Button kind="second" icon="camera" onTap={() => setSides(['front', 'back'])}>
-            Front and back
-          </Button>
-          <Button icon="plus" onTap={() => setSides(['other'])}>
+          {missing.length > 0 && (
+            <Button kind="second" icon="camera" onTap={() => setTaking({ sides: missing })}>
+              {missing.length === 2 ? 'Front and back' : `Add the ${missing[0]}`}
+            </Button>
+          )}
+          <Button icon="plus" onTap={() => setTaking({ sides: ['other'] })}>
             One more
           </Button>
         </div>
       )}
-      {sides && <TakePhotos of={of} sides={sides} onClose={() => setSides(undefined)} />}
+      {taking && (
+        <TakePhotos
+          of={of}
+          sides={taking.sides}
+          onKept={() => {
+            if (taking.instead === undefined) return;
+            // Nobody waits for that, and the server forgets it by itself after some days.
+            const path = { itemId: id, photoId: taking.instead.id };
+            run(() => removeRefused.send({ path }));
+          }}
+          onClose={() => setTaking(undefined)}
+        />
+      )}
       <Sheet
-        title={cornersOf ? `Corners: ${SIDE_NAMES[cornersOf.kind]}` : ''}
-        isOpen={cornersOf !== undefined}
+        title={crooked ? `Corners: ${SIDE_NAMES[crooked.kind]}` : ''}
+        isOpen={crooked !== undefined}
         onClose={() => setCornersOf(undefined)}
       >
-        {cornersOf && parts && (
-          <parts.SetCorners itemId={id} photo={cornersOf} onDone={() => setCornersOf(undefined)} />
+        {crooked && parts && (
+          <parts.SetCorners
+            itemId={id}
+            photo={crooked}
+            onReload={onReload}
+            onDone={() => setCornersOf(undefined)}
+          />
         )}
       </Sheet>
     </section>

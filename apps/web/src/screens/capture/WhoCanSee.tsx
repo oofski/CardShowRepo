@@ -1,9 +1,10 @@
 'use client';
 import { now } from '../../api/clock.ts';
-import { type Item, useCopy } from '../../offline/copy.ts';
+import { useAnswer } from '../../api/use-answer.ts';
+import { type Item, type Table, useCopy } from '../../offline/copy.ts';
 import { Choice, Switch } from '../../parts/Choice.tsx';
 import { Note } from '../../parts/Note.tsx';
-import { usePayments, useSettings } from '../../person.tsx';
+import { usePayments, useSettings, useShop } from '../../person.tsx';
 import { tableText } from '../../text/place.ts';
 import { showDay, dateIn } from '../../text/times.ts';
 import { placesOf } from '../stock/stock.ts';
@@ -11,6 +12,8 @@ import { placesOf } from '../stock/stock.ts';
 type Visibility = Item['visibility'];
 
 interface WhoCanSeeProps {
+  /** Of the shop that has the card. */
+  sellerId: string;
   value: Visibility;
   onValue: (value: Visibility) => void;
   ships: boolean;
@@ -26,10 +29,27 @@ export const SEEN_BY: Record<Visibility, string> = {
   private: 'Only me',
 };
 
+/** The tables of a shop. The phone has only those of the shop that somebody has chosen. Undefined: not known yet. */
+function useTables(sellerId: string): readonly Table[] | undefined {
+  const copy = useCopy();
+  const isChosen = useShop()?.sellerId === sellerId;
+  const asked = useAnswer('GET /v1/seller/booths', isChosen ? 'skip' : { query: { sellerId } });
+  if (!isChosen) return asked.data?.booths;
+  return copy.loadedAt === 0 ? undefined : copy.tables;
+}
+
 /** Who can see the card, and where buyers find it then. */
-export function WhoCanSee({ value, onValue, ships, onShips, now: changed }: WhoCanSeeProps) {
+export function WhoCanSee({
+  sellerId,
+  value,
+  onValue,
+  ships,
+  onShips,
+  now: changed,
+}: WhoCanSeeProps) {
   const payments = usePayments();
-  const { tables } = useCopy();
+  const known = useTables(sellerId);
+  const tables = known ?? [];
   const at = now();
   const { present } = placesOf(tables, at);
   const placeOf = (showId: string) => {
@@ -68,7 +88,7 @@ export function WhoCanSee({ value, onValue, ships, onShips, now: changed }: WhoC
         ]}
       />
       {changed !== undefined && <p className="now">Now: {changed}</p>}
-      {value === 'next_show' && next === undefined && (
+      {value === 'next_show' && known !== undefined && next === undefined && (
         <Note
           kind="info"
           text="You have no table at a show that is still to come. Buyers read “Next show, date not known yet”."

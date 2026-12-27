@@ -1,6 +1,6 @@
 'use client';
 import type { Corners } from '@app/domain';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useSend } from '../../api/use-send.ts';
 import { type Size, startCorners, toSend } from '../../capture/corners.ts';
@@ -17,18 +17,21 @@ const BUSY = { waitMs: 3_000, times: 5 };
 export function SetCorners({
   itemId,
   photo,
+  onReload,
   onDone,
 }: {
   itemId: string;
   photo: Photo;
+  /** Asks the API for the photo again, because its link is good for an hour only. */
+  onReload: () => void;
   onDone: () => void;
 }) {
   const change = useSend('PATCH /v1/items/{itemId}/photos/{photoId}', {
     refresh: ['GET /v1/items/{itemId}'],
   });
-  const [size, setSize] = useState<Size>();
+  /** With the link that it had: with a newer one it would load again under the finger. */
+  const [opened, setOpened] = useState<{ url: string; size: Size }>();
   const [isWaiting, setWaiting] = useState(false);
-  const original = photo.links?.original;
   async function save(corners: Corners): Promise<void> {
     const path = { itemId, photoId: photo.id };
     setWaiting(true);
@@ -43,17 +46,12 @@ export function SetCorners({
     }
     setWaiting(false);
   }
-  if (!original)
-    return <Note kind="bad" text="This photo is not here at the moment. Take it again." />;
-  if (size === undefined) {
+  if (opened === undefined) {
     return (
-      <img
-        className="look"
-        src={original}
-        alt="As you took it"
-        onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
-          setSize({ width, height })
-        }
+      <Original
+        url={photo.links?.original}
+        onOpen={(url, size) => setOpened({ url, size })}
+        onReload={onReload}
       />
     );
   }
@@ -61,13 +59,58 @@ export function SetCorners({
   return (
     <>
       <CornerEditor
-        photo={original}
-        size={size}
-        first={startCorners(found, size)}
+        photo={opened.url}
+        size={opened.size}
+        first={startCorners(found, opened.size)}
         isBusy={isWaiting}
         onFits={save}
       />
       {!isWaiting && <Refused by={change} />}
     </>
+  );
+}
+
+/** The photo while it loads, and a way on when it does not come. */
+function Original({
+  url,
+  onOpen,
+  onReload,
+}: {
+  url: string | null | undefined;
+  onOpen: (url: string, size: Size) => void;
+  onReload: () => void;
+}) {
+  const [broken, setBroken] = useState<string>();
+  const hasAsked = useRef(false);
+  if (!url || url === broken) {
+    return (
+      <Note
+        kind="bad"
+        text="This photo is not here at the moment."
+        action={{
+          label: 'Try again',
+          onTap: () => {
+            setBroken(undefined);
+            onReload();
+          },
+        }}
+      />
+    );
+  }
+  return (
+    <img
+      className="look"
+      src={url}
+      alt="As you took it"
+      onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
+        onOpen(url, { width, height })
+      }
+      onError={() => {
+        setBroken(url);
+        // The page can have been open for longer than its links are good.
+        if (!hasAsked.current) onReload();
+        hasAsked.current = true;
+      }}
+    />
   );
 }

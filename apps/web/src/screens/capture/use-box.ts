@@ -8,8 +8,8 @@ import { run } from '../../run.ts';
 import { cardName } from '../../text/card-name.ts';
 
 export interface Box {
-  /** new: nobody has added it yet. later: nobody could be asked. */
-  state: 'looking' | 'known' | 'new' | 'later';
+  /** new: nobody has added it yet. later: the API did not say it. offline: nobody could be asked. */
+  state: 'looking' | 'known' | 'new' | 'later' | 'offline';
   name?: string;
   body?: Pick<AddBody, 'sealedProductId' | 'sealedProduct'>;
 }
@@ -21,7 +21,7 @@ export function useBox(upc: string | undefined, sellerId: string): Box {
   const scan = useSend('POST /v1/scan/upc');
   const [answered, setAnswered] = useState<{ upc: string; box: Box }>();
   const own = upc === undefined ? undefined : findOwn(upc);
-  const isAsked = upc !== undefined && own === undefined && answered?.upc !== upc;
+  const isUnknown = own === undefined;
 
   function findOwn(code: string): Box | undefined {
     const item = items.find(({ sealedProduct }) => sealedProduct?.upc === code);
@@ -40,18 +40,24 @@ export function useBox(upc: string | undefined, sellerId: string): Box {
 
   const ask = useEffectEvent((code: string) => scan.send({ body: { sellerId, code } }));
   useEffect(() => {
-    if (!isAsked) return;
+    if (upc === undefined || !isUnknown) return;
+    let isOver = false;
     run(async () => {
-      const { answer } = await ask(upc);
+      const { answer, error } = await ask(upc);
+      if (isOver) return;
       const product = answer?.product;
-      let box: Box = { state: answer === undefined ? 'later' : 'new' };
+      let box: Box = { state: !error ? 'new' : error.code === 'offline' ? 'offline' : 'later' };
       if (product) {
         const name = cardName({ sealedProduct: product }).spoken;
         box = { state: 'known', name, body: { sealedProductId: product.id } };
       }
       setAnswered({ upc, box });
     });
-  }, [isAsked, upc]);
+    return () => {
+      isOver = true;
+      setAnswered(undefined); // the next time the API can have another answer
+    };
+  }, [isUnknown, upc]);
 
   return own ?? (answered?.upc === upc ? answered?.box : undefined) ?? { state: 'looking' };
 }

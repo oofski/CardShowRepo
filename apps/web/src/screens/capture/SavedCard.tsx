@@ -11,6 +11,7 @@ import { Note } from '../../parts/Note.tsx';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { nameOf } from '../stock/stock.ts';
 import { useStockParts } from './later-parts.ts';
+import { photosOfNew } from './photo-text.ts';
 import { ShowRefused } from './ShowRefused.tsx';
 import { TakePhotos } from './TakePhotos.tsx';
 
@@ -36,11 +37,7 @@ export function SavedCard({ entryId, isAsked, show, isOwner, onAlone }: SavedCar
   const { slab } = body;
   const isSeen = item !== undefined && item.visibility !== 'private';
   const needsHelp = state === 'stuck';
-  const photos = waiting.filter(
-    (one) =>
-      one.kind === 'photo' &&
-      ('addId' in one.item ? one.item.addId === entryId : one.item.itemId === itemId),
-  ).length;
+  const photos = photosOfNew(waiting, entry);
   return (
     <div className="stack narrow">
       {!needsHelp && (
@@ -67,7 +64,7 @@ export function SavedCard({ entryId, isAsked, show, isOwner, onAlone }: SavedCar
       </ul>
       <div className="two">
         <Button kind="second" icon="camera" onTap={() => setTaking(true)}>
-          {photos > 0 ? `Photos (${photos})` : 'Take photos'}
+          {photos.count > 0 ? `Photos (${photos.count})` : 'Take photos'}
         </Button>
         <Button href={`/inventory/${itemId ?? entryId}`}>Open it</Button>
       </div>
@@ -81,7 +78,7 @@ export function SavedCard({ entryId, isAsked, show, isOwner, onAlone }: SavedCar
             kind: body.sealedProduct ? 'box' : slab ? 'slab' : 'card',
             ...(slab && { slab: { grader: slab.grader, certNumber: slab.certNumber ?? null } }),
           }}
-          sides={['front', 'back']}
+          sides={photos.next}
           onClose={() => setTaking(false)}
         />
       )}

@@ -32,14 +32,15 @@ interface WhichCardProps {
  * outside of the form. WhichFields belongs into it.
  */
 export function WhichCard({ state, item, slab, isLocked = false, now, children }: WhichCardProps) {
-  const { mode, which, open, choose, reset } = state;
+  const { mode, isKnown, open, choose, reset } = state;
   const { items } = useCopy();
-  if (mode === 'card' || mode === 'box') return null;
+  const which = isLocked ? undefined : state.which;
+  if (!isLocked && (mode === 'card' || mode === 'box')) return null;
   const photo = item?.photos.find(({ thumbnail }) => thumbnail !== null)?.thumbnail ?? null;
   const name: Badged | string | undefined = which
     ? nameOfWhich(which, slab)
     : item && { ...item, slab: slab ?? null };
-  if (mode === 'shown' && name !== undefined) {
+  if ((isLocked || mode === 'shown') && name !== undefined) {
     return (
       <section className="panel stack" aria-label="Which card">
         <h2 className="legend">{which ? 'Is this your card?' : 'Your card'}</h2>
@@ -58,7 +59,9 @@ export function WhichCard({ state, item, slab, isLocked = false, now, children }
       </section>
     );
   }
-  const [last, ...others] = lastCards(items, item?.id ?? '');
+  // Another shop of this person does not have the cards that only this one knows.
+  const own = items.filter(({ sellerId }) => item === undefined || sellerId === item.sellerId);
+  const [last, ...others] = lastCards(own, item?.id ?? '');
   return (
     <section className="panel stack" aria-label="Which card">
       <h2 className="legend">Which card is it?</h2>
@@ -90,9 +93,11 @@ export function WhichCard({ state, item, slab, isLocked = false, now, children }
           </ul>
         </details>
       )}
+      {isKnown && <Button onTap={reset}>{AS_IT_WAS}</Button>}
     </section>
   );
 }
+const AS_IT_WAS = 'Leave it as it was';
 
 interface WhichFieldsProps {
   state: WhichState;
@@ -100,13 +105,11 @@ interface WhichFieldsProps {
   error: ApiError | undefined;
   /** Somebody has tried to save it. */
   isTried: boolean;
-  /** There is nothing to go back to. */
-  isNew?: boolean;
 }
 
 /** The fields to type it in, and the question when the catalog has something else under this number. */
-export function WhichFields({ state, error, isTried, isNew = false }: WhichFieldsProps) {
-  const { mode, card, box, onCard, onBox, open, choose, reset } = state;
+export function WhichFields({ state, error, isTried }: WhichFieldsProps) {
+  const { mode, isKnown, card, box, onCard, onBox, open, choose, reset } = state;
   if (mode !== 'card' && mode !== 'box') return null;
   const conflict = conflictOf(error, state);
   const refused = problemsOf(error);
@@ -134,7 +137,7 @@ export function WhichFields({ state, error, isTried, isNew = false }: WhichField
         <BoxFields value={box} onChange={onBox} problems={problems} />
       )}
       {mode === 'card' && <Button onTap={() => open('search')}>Search the list</Button>}
-      {mode === 'box' && !isNew && <Button onTap={reset}>Leave it as it was</Button>}
+      {isKnown && <Button onTap={reset}>{AS_IT_WAS}</Button>}
     </section>
   );
 }

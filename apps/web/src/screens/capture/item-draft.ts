@@ -1,6 +1,18 @@
-import { cleanCertNumber, type Grader } from '@app/domain';
+import {
+  cardIdentityKey,
+  cleanCardNumber,
+  cleanCertNumber,
+  cleanMakerCode,
+  cleanSerial,
+  cleanSetName,
+  cleanUpc,
+  cleanYear,
+  compareKey,
+  type Grader,
+  isSamePlayer,
+} from '@app/domain';
 
-import type { Answer, Input } from '../../api/call.ts';
+import { type Answer, ApiError, type Input } from '../../api/call.ts';
 import type { Item } from '../../offline/copy.ts';
 import type { AddBody } from '../../offline/entries.ts';
 import type { Badged } from '../../parts/Badge.tsx';
@@ -56,6 +68,10 @@ export const fieldsOf = (item: Known): Fields => ({
   visibility: item.visibility,
   ships: item.ships,
 });
+
+/** All that can still be changed of a card that somebody has on hold or has bought. */
+export const costOf = (typed: Partial<Fields>): Partial<Fields> =>
+  'costCents' in typed ? { costCents: typed.costCents } : {};
 
 /** Only what somebody has really changed. */
 export function without(typed: Partial<Fields>, saved: Fields): Partial<Fields> {
@@ -127,16 +143,74 @@ export function showingOf(
   return Object.keys(change).length === 0 ? undefined : change;
 }
 
+/** What the API would not take, by its own rules. A phone without a connection hears of that only hours later. */
+export function refusalOf({ card, sealedProduct, slab, serial }: AddBody): ApiError | undefined {
+  const cleanCert = (text: string) => slab && cleanCertNumber(slab.grader, text);
+  const details = [
+    { path: '/card/year', issue: 'not_a_year', text: card?.year, clean: cleanYear },
+    {
+      path: '/card/makerCode',
+      issue: 'not_a_maker_code',
+      text: card?.makerCode,
+      clean: cleanMakerCode,
+    },
+    {
+      path: '/sealedProduct/year',
+      issue: 'not_a_year',
+      text: sealedProduct?.year,
+      clean: cleanYear,
+    },
+    { path: '/slab/certNumber', issue: 'not_a_cert', text: slab?.certNumber, clean: cleanCert },
+    { path: '/serial', issue: 'not_a_serial', text: serial, clean: cleanSerial },
+  ].flatMap(({ path, issue, text, clean }) =>
+    !text || clean(text) !== undefined ? [] : [{ path, issue }],
+  );
+  if (details.length === 0) return undefined;
+  return new ApiError('POST /v1/items', 400, { code: 'invalid_request', details });
+}
+
+type TypedCard = NonNullable<AddBody['card']>;
+type TypedBox = NonNullable<AddBody['sealedProduct']>;
+
+/** What the API makes of a card: it cleans the texts, and takes one that it knows by another spelling. */
+function isSameCard(typed: TypedCard, saved: NonNullable<Known['card']>): boolean {
+  const { sport, brand, insertName = '', variation = '', parallel = '', player } = typed;
+  const { makerCode, isAutograph, isRookie } = typed;
+  const year = cleanYear(typed.year) ?? '';
+  const setName = cleanSetName(typed.setName, year, brand);
+  const cardNumber = cleanCardNumber(typed.cardNumber ?? '');
+  const names = {
+    sport,
+    brand,
+    year,
+    setName,
+    insertName,
+    cardNumber,
+    variation,
+    parallel,
+    player,
+  };
+  return (
+    cardIdentityKey(names) === cardIdentityKey(saved) &&
+    isSamePlayer(typed, saved) &&
+    (makerCode === undefined || cleanMakerCode(makerCode) === saved.makerCode) &&
+    (isAutograph === undefined || isAutograph === saved.isAutograph) &&
+    (isRookie === undefined || isRookie === saved.isRookie)
+  );
+}
+const isSameBox = (typed: TypedBox, saved: NonNullable<Known['sealedProduct']>): boolean =>
+  typed.sport === saved.sport &&
+  typed.boxType === saved.boxType &&
+  cleanYear(typed.year) === saved.year &&
+  compareKey(typed.brand + typed.name) === compareKey(saved.brand + saved.name) &&
+  (typed.upc === undefined || cleanUpc(typed.upc) === saved.upc);
+
 /**
  * Whether the API has this already. After an answer got lost, the same request is refused as the change of somebody else,
  * and it was us.
  */
 export function isSaved(change: Change, item: Known): boolean {
   const { cardId, card, sealedProductId, sealedProduct, slab, serial, ...rest } = change;
-  const isPartOf = (typed: object | undefined, saved: object | null) =>
-    typed === undefined ||
-    (saved !== null &&
-      Object.entries(typed).every(([name, value]) => Reflect.get(saved, name) === value));
   const saved = fieldsOf(item);
   const isSlab =
     slab === undefined ||
@@ -150,11 +224,12 @@ export function isSaved(change: Change, item: Known): boolean {
   return (
     (cardId === undefined || cardId === item.card?.id) &&
     (sealedProductId === undefined || sealedProductId === item.sealedProduct?.id) &&
-    isPartOf(card, item.card) &&
-    isPartOf(sealedProduct, item.sealedProduct) &&
+    (card === undefined || (item.card !== null && isSameCard(card, item.card))) &&
+    (sealedProduct === undefined ||
+      (item.sealedProduct !== null && isSameBox(sealedProduct, item.sealedProduct))) &&
     isSlab &&
-    (serial === undefined || (serial ?? '') === saved.serial) &&
-    isPartOf(rest, item)
+    (serial === undefined || (serial === null ? null : cleanSerial(serial)) === item.serial) &&
+    Object.entries(rest).every(([name, value]) => Reflect.get(item, name) === value)
   );
 }
 

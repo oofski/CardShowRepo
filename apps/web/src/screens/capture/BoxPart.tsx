@@ -1,12 +1,14 @@
 'use client';
 import { useState } from 'react';
 
+import { problemsOf } from '../../api/refusals.ts';
 import type { AddBody } from '../../offline/entries.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Select } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { BoxFields, EMPTY_BOX, toBox } from '../stock/BoxFields.tsx';
+import { refusalOf } from './item-draft.ts';
 import type { Box } from './use-box.ts';
 
 /** Nobody has more of the same on a table. */
@@ -34,8 +36,10 @@ export function BoxPart({ box, upc, count, onCount, onWritten }: BoxPartProps) {
         </p>
       )}
       {box.state === 'looking' && <p role="status">We look which box it is. You can go on.</p>}
-      {box.state === 'later' && (
-        <p role="status">No connection. We ask you later which box it is.</p>
+      {(box.state === 'later' || box.state === 'offline') && (
+        <p role="status">
+          {box.state === 'offline' && 'No connection. '}We ask you later which box it is.
+        </p>
       )}
       {box.state === 'new' && (
         <div className="line">
@@ -68,15 +72,17 @@ function WriteBox({ upc, onDone }: { upc: string; onDone: BoxPartProps['onWritte
   const [value, setValue] = useState(EMPTY_BOX);
   const [tries, setTries] = useState(0);
   const { sport, boxType } = value;
+  const product = toBox(value, upc);
+  const refusal = product && refusalOf({ sealedProduct: product });
   function send(): void {
-    const product = toBox(value, upc);
-    if (product) onDone(product);
+    if (product && !refusal) onDone(product);
     else setTries(tries + 1);
   }
   // The browser says itself that a text is missing. A list has no such word.
   const problems = (name: string) => {
+    if (tries === 0) return undefined;
     const isEmpty = (name === 'sport' && !sport) || (name === 'boxType' && !boxType);
-    return tries > 0 && isEmpty ? 'Please choose one.' : undefined;
+    return isEmpty ? 'Please choose one.' : problemsOf(refusal)(`/sealedProduct/${name}`);
   };
   return (
     <Form onSend={send} error={tries}>
