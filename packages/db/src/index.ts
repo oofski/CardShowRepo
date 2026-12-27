@@ -29,7 +29,10 @@ export {
   createReadinessCheck,
   type Database,
   isDatabaseBusy,
+  type PoolOptions,
+  type Queryable,
   type Transaction,
+  withReserve,
   withTransaction,
 } from './pool.ts';
 export {

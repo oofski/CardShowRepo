@@ -1,8 +1,19 @@
 # Runbook
 
-**Something is wrong right now:** [The site is down at a show](#the-site-is-down-at-a-show) · [Someone floods us](#someone-floods-us) · [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore) · [An admin account was taken over](#an-admin-account-was-taken-over) · [A key got out](#a-key-got-out) · [What people notice](#what-people-notice)
+**Something is wrong right now**
 
-**Planned work:** [Deploy](#deploy) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off) · [Change the API](#change-the-api) · [Set up the Supabase project](#set-up-the-supabase-project) · [Updates](#updates) · [Load](#load)
+- **The app does not work:** [The site is down at a show](#the-site-is-down-at-a-show) · [What people notice](#what-people-notice) · [The database is full](#the-database-is-full) · [Somebody holds a lock](#somebody-holds-a-lock) · [Someone floods us](#someone-floods-us) · [Find the cause of an error](#find-the-cause-of-an-error)
+- **After a new version, or data is gone:** [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore)
+- **Somebody got in:** [An admin account was taken over](#an-admin-account-was-taken-over) · [A key got out](#a-key-got-out)
+- **Money:** [Failed payments and alarms about money](#failed-payments-and-alarms-about-money) · [Disputes](#disputes) · [Cases at the bank](#cases-at-the-bank) · [Stripe](#stripe)
+- **People and cards:** [Reports](#reports) · [Accounts](#accounts) · [Photos](#photos) · [Bids and news](#bids-and-news) · [Search](#search)
+
+**Planned work**
+
+- **A new version:** [Deploy](#deploy) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
+- **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off)
+- **On your own computer:** [Made-up data locally](#made-up-data-locally) · [Start over locally](#start-over-locally)
+- **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Measures of the pilot](#measures-of-the-pilot)
 
 There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
 
@@ -14,10 +25,14 @@ There is no host and no Supabase project yet. The commands below ran on one mach
 | --- | --- | --- |
 | Three times `ok`, and the app works on your phone too | The Wi-Fi of the hall | Tell people to use mobile data. There is nothing to repair |
 | No answer at all | The host, or the API | Restart the API there. If it does not come back, look at the status page of the host |
-| `"database":"down"` | Supabase, or the way to it | Look at [status.supabase.com](https://status.supabase.com). A restart does not help. If `/ready` says `migration`, it does answer, but our tables are not there or the app has no rights to them: [Deploy](#deploy), step 4 |
-| `"worker":"late"` | The worker is gone | Restart the worker. If it ends again at once, look for a `code` in the last line of its log: `migration_missing` means that somebody put a version out without its migration, and `/ready` of the new API says `migration` too. Go to [Deploy](#deploy), step 4. Selling goes on without it. Photos and news wait, and nothing is lost |
+| `"database":"read_only"` | Its disk is nearly full. People can look, but nobody can save anything or sign in | [The database is full](#the-database-is-full) |
+| `"database":"down"` | Supabase, or the way to it | Look at [status.supabase.com](https://status.supabase.com). A restart does not help. All green there? Then open `/ready`. If it says `migration`, our tables are not there or the app has no rights to them: [Deploy](#deploy), step 4. If not, look in the log of the API for the last line `the database does not answer`, and for the `code` in it. `28P01`: somebody has changed the password of the app, so put the right one into [`DATABASE_URL`](#settings). `53100`: [The database is full](#the-database-is-full). `53300` or `XX000`: this API gets no connection, see [Connections](#connections) |
+| `"worker":"late"` | The worker is gone | Restart the worker. If it ends again at once, look for a `code` in the last line of its log. `migration_missing`: somebody put a version out without its migration, and `/ready` of the new API says `migration` too. Go to [Deploy](#deploy), step 4. `25006` or `53100`: [The database is full](#the-database-is-full). Selling goes on without it. Photos and news wait, and nothing is lost |
 | `"jobs":"late"`, and the worker is `ok` | It has more to do than it can, mostly photos | Wait. A restart does not make it faster. If it gets worse, search its log for `job failed` |
-| All `ok`, but people get "too many requests" or "try again" | Somebody asks too much | [Someone floods us](#someone-floods-us) |
+| All `ok`, but nobody can sign in, and admins get "try again" | Supabase Auth is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Who is signed in goes on for up to an hour. **Do not restart the API:** a new one does not know the keys for the sign-ins, and then they cannot go on either |
+| All `ok`, but new pictures are missing, and nobody can add a photo | Supabase Storage is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Everything else works |
+| All `ok`, but people get "try again" when they save something | Somebody holds a lock in the database | [Somebody holds a lock](#somebody-holds-a-lock) |
+| All `ok`, but people get "too many requests", or "try again" when they look | Too many ask at once | [Someone floods us](#someone-floods-us) |
 
 **Did it begin right after a new version?** Then do not look for the reason now: [Roll back](#roll-back).
 
@@ -31,8 +46,8 @@ There is no host and no Supabase project yet. The commands below ran on one mach
 
 | Check | Meaning |
 | --- | --- |
-| `GET /status` returns 200 | Everything works, also in the background. On 503 it names what does not: see the table above. `worker` is late after five minutes without a sign of life, `jobs` when one is due for more than ten. An answer is kept for 15 seconds, so look twice after a repair. A new worker needs up to a minute |
-| `GET /ready` returns 200 | The API can take requests: it reaches the database, and the migration of its version has run. The host asks this every 10 seconds. On 503 it sends traffic elsewhere, but does not restart: a restart fixes neither a database nor a migration. It says nothing about the worker, because a dead worker must not take the API away |
+| `GET /status` returns 200 | The database, the worker and its jobs are well. On 503 it names what is not: see the table above. `worker` is late after five minutes without a sign of life, `jobs` when one is due for more than ten. An answer is kept for 15 seconds, so look twice after a repair. A new worker needs up to a minute. It does not ask Supabase Auth, Storage or Stripe |
+| `GET /ready` returns 200 | The API can take requests: it reaches the database, and the migration of its version has run. The host asks this every 10 seconds. On 503 it sends traffic elsewhere, but does not restart: a restart fixes neither a database nor a migration. It says nothing about the worker, because a dead worker must not take the API away. It is also `ready` while the database is read-only, because people can still look |
 | `GET /health` returns 200 | The process runs. Only when this fails should the host restart the API |
 
 The worker has no address of its own. It ends when it cannot go on, so the host only has to start it again.
@@ -46,10 +61,63 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 | An API stops while another one runs | Nothing | Nothing |
 | The photo storage is slow | Every page with a picture that needs a new link takes up to 2 seconds longer. We use a link for half an hour | Nothing |
 | The photo storage is away, or needs more than 2 seconds | New pictures are missing at once, and all others within half an hour. Every few seconds one page takes 2 seconds longer. No new photos | Nothing |
+| Supabase Auth is away | Nobody can sign in, sign up or get a new password, and admins can do nothing. Who is signed in goes on until their sign-in has to be renewed, an hour at most. After a restart of the API nobody who is signed in can go on | Nothing |
+| The database is read-only | Everybody can look. Whoever saves something gets "try again", and nobody can sign in | Nothing. The app sends it again |
+| Somebody holds a lock in the database | Whoever needs the same rows gets "try again" after some seconds. The rest goes on | Nothing |
 | Stripe is slow or away | No new cards, bids or online offers. What was accepted is charged later | Nothing |
 | More people than we can serve | Whoever looks gets "try again". Sales, offers and messages go first and take some seconds | Nothing |
 
 `test/restart.test.ts` and `npm run load:quick` try the first three on each pull request.
+
+## The database is full
+
+**At 95% of its disk Supabase makes the database read-only.** People can look, but nobody can save anything or sign in. `/status` says `"database":"read_only"`, and the logs have the code `25006`. It ends by itself below 95%. When the disk is really full Postgres can stop: `/status` says `down`, and the logs have `53100`.
+
+1. **See how much it is:** Supabase, Database, Settings. What takes the space, in the SQL editor:
+
+   ```sql
+   select (select pg_size_pretty(sum(pg_database_size(datname))) from pg_database) as data,
+     (select pg_size_pretty(sum(size)) from pg_ls_waldir()) as log_of_changes;
+   ```
+
+   Much `log_of_changes` comes from a lot of writing in a short time, such as an import. It gets less by itself within some minutes.
+2. **Get a larger disk.** This costs money and deletes nothing.
+   - **Free plan:** the disk has 2 GB and never grows. Take the Pro plan (Organization, Billing), which has 8 GB.
+   - **Pro plan:** the disk grows by itself, but not above 8 GB while the Spend Cap is on. Switch that off (Organization, Billing, Cost control). When it still does not grow, make it larger by hand (Database, Settings). After that it can refuse another change for four hours, so take enough.
+3. **Look at `/status` until it says `ok`.** There is nothing to restart. A worker that has ended comes back by itself within a minute or two, and what waited is done then. Still `read_only` after ten minutes, although there is space? A connection from that time can keep it for half an hour. Restart the API and the worker.
+4. **It says `down`, and the disk is full:** first step 2. Then restart the project (Settings, General), and wait about ten minutes.
+
+**Do not delete rows to get space.** The disk gets nothing back from that at first, and what is in `app` are the sales, the money and the history. If something has to be corrected by hand meanwhile, begin with `begin read write;` in place of `begin;`.
+
+**Look at the size once a month, and before a large show.** 320,000 items and 21,000 people take about 0.6 GB, without the photos: those are not in the database. The Free plan also has a limit of 500 MB as the average of a month. Above that Supabase can close the project, and that has nothing to do with the disk.
+
+The steps at Supabase are from its page [Database size](https://supabase.com/docs/guides/platform/database-size), December 2026, and not tried. The rest is tried on our own Postgres.
+
+## Somebody holds a lock
+
+**Some people get "try again" each time they save something, others can go on, and `/status` says `ok`.** The log of the API has lines `request failed` with the code `55P03`. Mostly somebody has changed something by hand in the database and has not finished it: a `begin` without a `commit`. Our own requests give up after four seconds, so they are never the reason for long.
+
+1. **Who is it?** In the SQL editor. One line for each connection that others wait for now, or that has changed something and has not finished it for 30 seconds:
+
+   ```sql
+   select pid, usename, application_name, state, now() - xact_start as since, left(query, 60) as query
+   from pg_stat_activity
+   where cardinality(pg_blocking_pids(pid)) = 0 and (
+     pid in (select unnest(pg_blocking_pids(w.pid)) from pg_stat_activity w)
+     or (backend_xid is not null and xact_start < now() - interval '30 seconds')
+   )
+   order by since desc;
+   ```
+
+   `idle in transaction` = it has begun something, and now it does nothing. No line, or only some that are a few seconds old: look again after half a minute. If there is still no old one, it is not a lock.
+2. **Is it you, or somebody whom you can ask?** Finish it in the same window with `commit;`, or with `rollback;` when you are not sure. When it is a migration (`migrate`), wait for its end.
+3. **Otherwise end it.** What it has not finished is undone, and nothing else happens:
+
+   ```sql
+   select pg_terminate_backend(<pid>);
+   ```
+
+   `t` = done. People can save again at once.
 
 ## Find the cause of an error
 
@@ -57,12 +125,33 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 2. Search the logs for that id, or search Sentry for the tag `requestId`. For a job, use `jobId`.
 3. Messages show as `[message removed]` outside development, because they can quote user data. Use the type, the code and the stack trace.
 
+| In the log | What it is |
+| --- | --- |
+| `ProviderUnavailableError` | Somebody else does not answer. The first line of the `stack` says who: `auth.ts` or `storage.ts` (Supabase), or `stripe-client.ts` |
+| `55P03` | [Somebody holds a lock](#somebody-holds-a-lock) |
+| `25006`, `53100` | [The database is full](#the-database-is-full) |
+| `28P01` | The password in `DATABASE_URL` is wrong |
+| `53300`, or `XX000` many times | The database, or the pooler in front of it, has no connection left: [Connections](#connections) |
+
 ## Someone floods us
 
 **Wait two minutes and look at `/status`. The app defends itself:** each person and each network has limits (`packages/config/src/business.ts`), and searches take turns, so that one caller cannot take all places. Whoever asks too much gets 429, and everybody else goes on. Do not restart the API: that sets all counters back to zero.
 
-1. **See what it is.** Each line `request completed` in the log of the API has the route, the status and, for a refusal, its `code`. Many `too_many_requests` on one route: the limits hold, and there is nothing to do. Many `unavailable`: the database cannot follow.
-2. **One person with an account:** an admin suspends them ([Accounts](#accounts)). It works from their next request.
+1. **See what it is.** Each line `request completed` in the log of the API has the route, the status and, for a refusal, its `code`. Many `too_many_requests` on one route: the limits hold, and there is nothing to do. Many `unavailable`: the database cannot follow, or something else is away: [Find the cause of an error](#find-the-cause-of-an-error).
+2. **Somebody with an account?** Then the lines `too_many_requests` have a `userId`. This shows who had the most in the last ten minutes:
+
+   ```bash
+   version=<the version that runs now>   # docker ps
+   docker logs --since 10m api-$version | grep too_many_requests | grep -o '"userId":"[^"]*"' | sort | uniq -c | sort -rn | head
+   ```
+
+   No line: they are strangers, go to 3. Many people with a few each: honest people, go to 4. One with nearly all of them: find the handle in the SQL editor.
+
+   ```sql
+   select handle, display_name, status from app.users where id = '<userId>';
+   ```
+
+   Then an admin suspends them: "Lock someone out" in [Accounts](#accounts). It works from their next request, but the public pages still answer them, up to the limit. When there is no such row, they have only signed up. Ban them in Supabase (Authentication, Users), which works within an hour. Not tried.
 3. **Strangers from many addresses:** only the host can stop them, before they reach us. Switch on its protection against attacks, or put one in front, such as Cloudflare. Then [The address of the caller](#the-address-of-the-caller) changes too. Not tried. We never write an address into the log, so look for it at the host.
 4. **Honest people are refused:** a hall shares one address, and those who are signed in have a limit of their own. Tell them to sign in or to use mobile data. A limit that is too low is one number in `business.ts`, and a new version.
 5. **Somebody uses up the text messages of the sign-in:** nobody can sign up for the rest of the hour, and who is signed in goes on. Switch on the check against bots in Supabase (Authentication, Attack Protection). Not tried, and the app has to show it (M8).
@@ -493,15 +582,20 @@ Tried here with answers that take 5 to 600 ms, and not on a real host.
 
 | | Connections |
 | --- | --- |
-| API | 11: 10 for requests, 1 for sending jobs |
+| API | 12: 10 for requests, 1 for sending jobs, 1 for `/ready` and `/status` |
 | Worker | 9: 5 for its work, 3 for the queues, 1 for sending jobs |
-| Both twice, during a deploy | 40 |
+| Both twice, during a deploy | 42 |
 | Migration and backup | 1 and 2 |
 
-- **A second API** needs 11 more, 22 during a deploy. Then take the size Small at Supabase, and 60.
+Counted while more people came than one API can serve: the API took all 12, and the worker 8.
+
+- **That fits into the sizes Nano and Micro,** which allow 60. The rest is for Supabase itself.
+- **A second API** needs 12 more, 24 during a deploy. Then take the size Small at Supabase, which allows 90, and set the pool to 70.
+- **Too few?** People get "try again", and the log of the API has the code `53300`, or `XX000` from the pooler. An API that gets none at all is not `ready`, and its `/status` says `down`. See who has them, as below.
 - **Address:** the direct connection when the host has IPv6, else the session pooler. Both have port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues, and the services refuse it.
-- **With the pooler the user is `app_service.<project>`,** as for `postgres.<project>`. We expect that and have not tried it. If it does not work, use the direct connection.
-- **Who has them:**
+- **With the pooler the user is `app_service.<project>`,** as for `postgres.<project>`. The API and the worker have run behind the program that Supabase uses for it (Supavisor 2.9.5), but not on a hosted project.
+- **No other pooler,** unless it clears a connection before somebody else gets it (`DISCARD ALL`). That of Supabase does. Without it pages fail with the code `42P05`.
+- **Who has them.** Behind the pooler all of them are called `Supavisor`:
 
   ```sql
   select usename, application_name, state, count(*) from pg_stat_activity where usename is not null group by 1, 2, 3 order by 4 desc;
@@ -518,7 +612,7 @@ Tried here with answers that take 5 to 600 ms, and not on a real host.
 
 Measured: a request takes about 5 ms of a processor in the API and 6 ms in the database. So one API is at 70% with about 150 requests a second, and the weekend above keeps 1.4 processors of the database busy. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
 
-- **It gets tight** when many lines `request completed` have the code `unavailable`. With a `responseTimeMs` of about 5,000 all connections were taken. With `55P03` in the log somebody else held the same row for too long. Look at the processors of the API and of the database.
+- **It gets tight** when many lines `request completed` have the code `unavailable`. With a `responseTimeMs` of about 5,000 all connections were taken. With `55P03` in the log [somebody holds a lock](#somebody-holds-a-lock). Look at the processors of the API and of the database.
 - **The API is above 70%:** start another one. Count the [connections](#connections) first. More of them do not help when the database is the one that is full.
 - **The database is above 70%:** take a larger size at Supabase.
 - **The morning of a show:** one worker makes the pictures of 100 slabs in 2 to 4 minutes. When ten sellers begin at once, start a second worker. Nobody waits long for the photos of somebody else: the first ten of each seller come first.
@@ -534,6 +628,8 @@ npm run load:quick         # 40 seconds, on the Postgres of "npm run dev"
 ```
 
 It starts the real API and worker as processes, with stand-ins for Supabase Auth, Storage and Stripe, and plays people on 100,000 listings. It makes a database of its own, takes none of your settings, and refuses a server that is not on this computer. Then it says what was slow, which target was missed, and whether anything is lost, there twice or wrong.
+
+**It adds no photos and no lists.** Most of what sellers do on the morning of a show is that. How long one worker needs for the photos stands above, and was measured without a crowd.
 
 | | People | Processes | Targets |
 | --- | --- | --- | --- |
@@ -556,18 +652,24 @@ docker run --rm card-show:$version setpriv --no-new-privs --landlock-access=fs -
 
 `0` = it works there. Anything else: photos work too, but a hole in a photo decoder would open the keys of the worker. The worker reports `PhotoProcessNotLocked` at each start. Choose another host, or accept that in writing.
 
-This is how the two services start. Other hosts call these options read-only disk, dropped capabilities and memory:
+This is how the two services start. Other hosts call these options read-only disk, dropped capabilities, memory and how long logs are kept:
 
 ```bash
 port=3001   # 3002 when docker ps shows that the version before has 3001
-options="--detach --restart=unless-stopped --env-file ../production.env --read-only --cap-drop=ALL --security-opt=no-new-privileges"
+options="--detach --restart=unless-stopped --env-file ../production.env --read-only --cap-drop=ALL --security-opt=no-new-privileges --log-opt max-size=100m --log-opt max-file=20 --log-opt compress=true"
 docker run $options --name api-$version --memory=1g --publish 127.0.0.1:$port:3000 card-show:$version
 docker run $options --name worker-$version --memory=2g card-show:$version node apps/worker/src/main.ts
 docker logs --tail 20 worker-$version
 ```
 
 - **Two ports,** because the new API starts while the old one still runs. A proxy on the same machine has the certificate for https and sends everybody to one of them. The proxy is not tried, because it belongs to the host. Many hosts do all of this by themselves.
-- **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it with `docker rm --force api-$version` and start it again as above.
+- **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it and start it again as above. Its log goes with it. Not with `docker rm --force` while it runs: that ends it at once, and whoever is waiting for an answer gets none.
+
+  ```bash
+  docker stop --timeout=10 api-$version; docker rm api-$version
+  ```
+
+- **The log of a container goes back for about 5 million requests.** That is 30 hours of a full show, and weeks without one. When somebody floods us it can be only an hour, so save it first: `docker logs api-<the version that runs now> > api.log`. It takes 0.3 GB of the disk at most. Without the three `--log-opt` it grows until the disk is full. Many hosts keep the logs themselves: look how much and for how long.
 - Stopped containers of the version before wait for a way back. Remove what is older than that.
 - The health check of the API is `/ready`, the one for restarts `/health` ([Is it working?](#is-it-working)). The worker has none.
 - The image runs without root rights, without npm, and with a disk that it cannot write to. Do not put another program in front of `node`, such as `npm start`: it would swallow the SIGTERM.
@@ -687,7 +789,7 @@ The API looks at Stripe at every start, and logs and reports what is not set up 
   | Later | You, in the Stripe Dashboard. The app follows by itself, and takes the share of the seller back |
 
   In the Dashboard give back **all of it, never a part**. The app has no refund of a part, and a person then has to sort out what the seller gets (see `partly_refunded` below). When a refund by hand fails, do nothing: the app sends its own. Only the alarm `refund_failed` needs you.
-- **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone. More in "Cases at the bank" below. What comes as an alarm is in "Alarms about money".
+- **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone. More in "Cases at the bank" below. What comes as an alarm is in [Failed payments and alarms about money](#failed-payments-and-alarms-about-money).
 - **Give a plan back:** in the Dashboard, refund the payment and cancel the subscription at once. A refund alone does not end the plan.
 
 ## Payments on and off
@@ -726,14 +828,30 @@ A bank can still take money back months after a sale. Without the key we only le
 | A purchase that nobody has paid (`reserved`) | The buyer or the seller cancels it in the app, and the item is free at once. Nothing else ends it. Look in the Stripe Dashboard whether the card was charged all the same, and give that back there |
 | A paid card that was not sent | The seller sends or cancels it in the app. After that the money waits, see the next two lines |
 | A refund | You, in the Stripe Dashboard. The sale stays as it is in the app, so note in the ticket that it is settled |
-| A payout | You, with the command under "Pay a seller by hand" [below](#alarms-about-money), and **never in the Dashboard**: a transfer from there does not say which sale it is for, so the app would pay the seller again once there is a key. The amount is in `app.money_moves` (`kind` is `transfer`). First look in the Dashboard whether the buyer has gone to their bank. Here too, note in the ticket that it is settled |
+| A payout | You, with the command under "Pay a seller by hand" [below](#failed-payments-and-alarms-about-money), and **never in the Dashboard**: a transfer from there does not say which sale it is for, so the app would pay the seller again once there is a key. The amount is in `app.money_moves` (`kind` is `transfer`). First look in the Dashboard whether the buyer has gone to their bank. Here too, note in the ticket that it is settled |
 | A plan | You, in the Stripe Dashboard: cancel the subscription, or Stripe goes on charging. The seller keeps the plan in the app until there is a key again |
 
-## Alarms about money
+## Failed payments and alarms about money
 
-The app settles nearly everything by itself: it looks at Stripe again and repeats what got no answer. What only a person can settle comes as an error report. Messages of errors never leave the app, so the report only has a code.
+**A card was declined: nobody of us has to do anything, and no alarm comes.** It happens when a seller accepts an online offer or a bid, because only then the card is charged.
 
-**One sale.** Each comes once for each sale. The same word stands next to it:
+- The buyer reads "A purchase needs you", and has **24 hours** to pay in the app, with another card or after a question of their bank. Nobody else can buy the item meanwhile. The seller is told nothing, but sees that the payment has failed.
+- When the buyer does not pay, the sale is cancelled and the item is for sale again, at once and by itself. Both are told.
+- The seller can cancel earlier, and also sell the card at the table. That does not count against them.
+- Whoever has two purchases in 30 days that ended unpaid cannot bid for a while: [Bids and news](#bids-and-news).
+
+**Somebody asks about it?** In the SQL editor. `declined`: another card can help. `confirm`: the bank wants to ask the buyer. Only their bank knows why it said no.
+
+```sql
+select id, state, payment_state, payment_problem, due_at, ended_because
+from app.sales where item_id = '<item id>' order by created_at desc;
+```
+
+**The payment for a plan failed:** Stripe tries it again for some days, and the seller keeps the plan for up to 14 days. Then the app ends it. The seller can put in another card on the page of Stripe, which they open in the app.
+
+**Everything else that goes wrong with money is an alarm.** The app settles nearly everything by itself: it looks at Stripe again and repeats what got no answer. What only a person can settle comes as an error report. Messages of errors never leave the app, so the report only has a code.
+
+**One sale,** with the type `SaleProblem`. Each code comes once for each sale. The same word stands next to it:
 
 ```sql
 select s.id, s.state, s.payment_state, m.kind, m.problem, m.provider_ref, m.amount_cents, m.updated_at
@@ -796,7 +914,7 @@ select 'seller.account_taken_away', 'seller_account', id from changed;
 
 ## Disputes
 
-A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided. Until the app has pages for it (M8), an admin uses three calls:
+A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided: `disputes` in [`MoneyAlarm`](#failed-payments-and-alarms-about-money). Until the app has pages for it (M8), an admin uses three calls:
 
 1. `GET /v1/admin/disputes`: what waits, the oldest first.
 2. `GET /v1/admin/disputes/<id>`: the notes and photos of both, the parcels, and any case at the bank. It is written down who opened one. Notes, photos and tracking numbers are private: never copy them into a ticket, a chat or a log.
@@ -812,7 +930,7 @@ A buyer reports a card, and the seller has 3 days to answer. When the two do not
 - **What came back is wrong** (`answer` is `contest` after a return): `refund` or `complete`. A second return is not possible.
 - **The reason is `check`:** the 48 hours are over, and one of the two is suspended or we have taken the item down. See `status` of `buyer` and `seller`, and `itemRemovedAt` of the sale. `GET /v1/admin/items/<itemId>` then says why. The buyer has not complained, perhaps because they do not know. Decide who should have the money. Both sides only read that we look at it, so do not write more in the note.
 - **`address_required`:** the seller has no address for a return. Ask them to add one, or choose another decision.
-- **`own_deal`:** another admin has to do it. That is why there are two ("Accounts" below).
+- **`own_deal`:** another admin has to do it. That is why there are two: [Accounts](#accounts).
 
 ## Cases at the bank
 
@@ -828,7 +946,7 @@ A buyer can ask their bank for the money, up to about 120 days after they paid. 
   ```
 
 - **What to send:** the tracking number (`app.shipments`) and what the two wrote to each other. For a small sale an answer costs more than it brings.
-- `is_refundable` is true: the bank only asks. When the buyer is right, give them all the money back, see "Every day" above. That ends the case too.
+- `is_refundable` is true: the bank only asks. When the buyer is right, give them all the money back: [Every day](#every-day). That ends the case too.
 - **Lost:** the sale becomes `refunded` by itself, and the app tries to take the money back from the seller.
 
 The error reports with the type `BankCaseAlarm` need a person. Their code says what it is:
@@ -1129,7 +1247,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   where l.entity_id = '<id of the person, item, offer, sale, card or report>' order by l.created_at;
   ```
 
-- **Many 503 answers with the code `unavailable`:** Supabase Auth does not answer. People who are signed in can go on until their sign-in has to be renewed, which is an hour at most. Nobody can sign in, sign up or renew meanwhile, and the admins cannot use the second factor.
+- **Nobody can sign in, and admins get "try again":** Supabase Auth is away. See the table in [The site is down at a show](#the-site-is-down-at-a-show).
 
 ## Change the API
 

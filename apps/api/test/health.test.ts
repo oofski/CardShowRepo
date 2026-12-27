@@ -13,6 +13,7 @@ import {
   expect,
   inject,
   it,
+  onTestFinished,
   vi,
 } from 'vitest';
 
@@ -140,9 +141,48 @@ describe('GET /status', () => {
     expect(await ask()).toEqual([503, { ...FINE, jobs: 'late' }]);
   });
 
+  it('says that nobody can save anything, also when that began after the first connection', async () => {
+    const setReadOnly = (value: 'on' | 'off') =>
+      database.query(`begin read write;
+        alter database ${name} set default_transaction_read_only = ${value}; commit`);
+    const name = new URL(database.owner.url).pathname.slice(1);
+    onTestFinished(async () => {
+      await setReadOnly('off');
+    });
+    await heartbeat('1 minute');
+    const { get } = await start(database.config);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    expect(await get('/status')).toEqual([200, FINE]);
+    await setReadOnly('on');
+    vi.advanceTimersByTime(16_000);
+    expect(await get('/status')).toEqual([503, { ...FINE, database: 'read_only' }]);
+    expect(await get('/ready')).toEqual([200, { status: 'ready' }]); // people can still look
+  });
+
+  it('says it too when the connection itself cannot write', async () => {
+    await heartbeat('1 minute');
+    const address = new URL(database.config.url);
+    const role = address.searchParams.get('options');
+    address.searchParams.set('options', `${role} -c default_transaction_read_only=on`);
+    const { get } = await start({ ...database.config, url: address.href });
+    expect(await get('/status')).toEqual([503, { ...FINE, database: 'read_only' }]);
+  });
+
   it('says that the database is gone', async () => {
     const { get } = await start({ url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 });
     expect(await get('/status')).toEqual([503, { database: 'down', worker: 'late', jobs: 'late' }]);
+  });
+
+  it('writes down why the database is gone, and nothing else about it', async () => {
+    const address = new URL(database.config.url);
+    address.password = 'changed-by-somebody';
+    const { get } = await start({ ...database.config, url: address.href });
+    expect(await get('/status')).toMatchObject([503, { database: 'down' }]);
+    expect(logs).toHaveLength(1);
+    expect(JSON.parse(logs[0] ?? '')).toMatchObject({
+      err: { code: '28P01', message: '[message removed]' },
+      msg: 'the database does not answer',
+    });
   });
 
   it('asks the database once for everybody who comes in 15 seconds', async () => {

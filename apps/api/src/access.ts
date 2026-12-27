@@ -80,6 +80,10 @@ export function callerOf(req: FastifyRequest): string {
   return caller;
 }
 
+/** Who sent a good token, also when they were refused. A stranger is not in here: they only count by their address. */
+const people = new WeakMap<FastifyRequest, string>();
+export const personOf = (req: FastifyRequest): string | undefined => people.get(req);
+
 /**
  * Checks every request to the routes in this scope, before its body is read. A route without an access
  * rule stops the API from starting, so none can be left open by accident.
@@ -129,6 +133,7 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
     const network = userId === undefined ? options.networkFor(req) : undefined;
     const caller = userId ?? `from ${network?.name}`;
     callers.set(req, caller);
+    if (userId !== undefined) people.set(req, userId);
     if (limit === 'none' || network?.isOurs) return;
     const counts = [{ key: caller, limits: userId === undefined ? limits.address : limits.person }];
     if (userId !== undefined && limit !== undefined) {
