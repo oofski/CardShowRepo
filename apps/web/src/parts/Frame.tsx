@@ -1,5 +1,5 @@
 'use client';
-import { createContext, type ReactNode, use } from 'react';
+import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 
 import { useAnswer } from '../api/use-answer.ts';
 import { stepFor } from '../auth/steps.ts';
@@ -159,21 +159,40 @@ export function PersonIcons() {
   );
 }
 
+/** What goes out within this time needs no word. Otherwise each card that somebody scans would flash one. */
+const SOON_MS = 3_000;
+/** Whether something has waited for longer than that. `since`: the moment from which the oldest one waits. */
+function useIsLate(since: number): boolean {
+  const lateAt = since + SOON_MS;
+  const [passed, setPassed] = useState(() => Date.now());
+  useEffect(() => {
+    if (lateAt === Infinity) return; // nothing waits
+    // Never longer than that, also when somebody has set the clock of the phone back.
+    const rest = Math.min(Math.max(lateAt - Date.now(), 0), SOON_MS);
+    const timer = setTimeout(() => setPassed(Math.max(lateAt, Date.now())), rest);
+    return () => clearTimeout(timer);
+  }, [lateAt]);
+  return passed >= lateAt;
+}
+
 /** What this phone has not sent yet, and what somebody has to know about something that it has sent. */
 function Unsent() {
   const all = useWaiting();
+  const isOffline = useIsOffline();
   const reading = useReading();
   const hasShop = useShop() !== undefined;
   const needy = all.filter(needsYou).length;
-  const unsent = all.filter(({ state }) => state !== 'done').length;
+  const unsent = all.filter(({ state }) => state !== 'done');
+  const isLate = useIsLate(Math.min(...unsent.map(({ madeAt }) => Date.parse(madeAt))));
   // The phone does not give us what waits, and the page behind this says what to do.
   const isBroken = reading === 'broken' && hasShop;
-  if (needy + unsent === 0 && !isBroken) return null;
+  const isSaid = needy > 0 || isBroken || (unsent.length > 0 && (isLate || isOffline));
+  if (!isSaid) return null;
   const need = isBroken ? 'Needs you' : `${needy} ${needy === 1 ? 'needs' : 'need'} you`;
   const isBad = isBroken || needy > 0;
   return (
     <Link className={`badge unsent${isBad ? ' bad' : ''}`} href="/waiting">
-      {isBad ? need : `${unsent} waiting`}
+      {isBad ? need : `${unsent.length} waiting`}
     </Link>
   );
 }

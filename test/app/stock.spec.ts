@@ -183,6 +183,46 @@ test.describe('on a phone without a service worker', () => {
   });
 });
 
+test('what goes out at once flashes no badge, and what takes longer gets one', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const [quick, slow] = [await people.addItem(seller), await people.addItem(seller)];
+  const page = await openWithClock(seller, '/inventory');
+  const badge = page.getByRole('link', { name: '1 waiting' });
+  const yes = sheet(page).getByRole('button', { name: /^Yes, sold/ });
+  await expect(rowOf(page, slow.player)).toBeVisible();
+  await page.evaluate(() => {
+    const look = () => {
+      if (document.querySelector('.badge.unsent')) document.body.dataset['flash'] = 'seen';
+    };
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
+  });
+  await sell(page, quick.player);
+  await sellNow(page, yes, page.getByText('Sold for $420.'));
+  await expect(rowOf(page, quick.player)).toBeHidden();
+  expect(await page.evaluate(() => document.body.dataset['flash'])).toBeUndefined();
+
+  const { promise: isAllowed, resolve: allow } = Promise.withResolvers<void>();
+  await page.route(/mark-sold$/, async (route) => {
+    await isAllowed;
+    await route.continue();
+  });
+  await sell(page, slow.player);
+  await expect(yes).toBeEnabled();
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000);
+  const isAsked = page.waitForRequest(/mark-sold$/);
+  await yes.click();
+  await isAsked;
+  await page.clock.runFor(2_000);
+  await expect(badge).toBeHidden();
+  await page.clock.runFor(1_500);
+  await expect(badge).toBeVisible();
+  await page.clock.resume();
+  allow();
+  await expect(badge).toBeHidden(SOON);
+});
+
 for (const isOffline of [false, true]) {
   const where = isOffline ? ', also without a connection' : '';
   test(`the buyer who had it on hold comes first, with their price${where}`, async ({
