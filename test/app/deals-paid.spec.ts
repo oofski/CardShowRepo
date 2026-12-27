@@ -20,9 +20,13 @@ import {
 
 // Purchases that are paid online, against the stand-in for Stripe. Nothing here has met the real one.
 const test = base.extend({ payments: 'on' });
-test.describe.configure({ mode: 'parallel' });
+// Two phones that wait for each other look again every 10 to 15 seconds, so a whole sale takes half a minute, and twice as
+// long on a slow machine.
+test.describe.configure({ mode: 'parallel', timeout: 120_000 });
 
 const SOON = { timeout: 25_000 };
+/** For a page that opens: the app starts, and then asks who somebody is, and then for the page. */
+const OPENS = { timeout: 20_000 };
 const button = (page: Page | Locator, name: string | RegExp) => page.getByRole('button', { name });
 const TRACKING = '9400111899223197428497'; // its last digit fits, as that of USPS does
 
@@ -131,6 +135,12 @@ const showBids = (world: World, bidder: Person) =>
     `update app.bids set created_at = created_at - interval '2 hours' where buyer_id = $1`,
     [bidder.id],
   );
+/** What Stripe has of one buyer. Others buy at the same time, for the same amounts. */
+async function paymentsOf(world: World, buyer: Person) {
+  const sales = await world.query('select id from app.sales where buyer_id = $1', [buyer.id]);
+  const ids = sales.map(({ id }) => id);
+  return (await world.stripe('payments')).filter(({ saleId }) => ids.includes(saleId));
+}
 /** The time that ends the present state is over. */
 async function endWait(world: World, saleId: string) {
   await world.query(`update app.sales set due_at = now() - interval '1 second' where id = $1`, [
@@ -171,12 +181,14 @@ test('buys online, from the first card to the last star', async ({ people, world
   await check(page);
   await takePicture(page, 'offer-online');
   await button(page, 'Send offer: $400').click();
-  await expect(page.getByText(/^Offer sent: \$400 and \$5 for shipping\./)).toBeVisible();
+  await expect(page.getByText(/^Offer sent: \$400 and \$5 for shipping\./)).toBeVisible(OPENS);
 
   const shop = await seller.open('/deals');
   await shop.getByRole('link', { name: card.player }).click();
   // What the API says, and not what the app has worked out.
-  await expect(shop.getByText(/you send the card\. You get \$389 after fees\.$/)).toBeVisible();
+  await expect(shop.getByText(/you send the card\. You get \$389 after fees\.$/)).toBeVisible(
+    OPENS,
+  );
   await button(shop, 'Accept $400').click();
   await shop.getByRole('link', { name: 'See the sale' }).click(SOON);
   await expect(shop.getByText(/^Paid\. Send it by /)).toBeVisible(SOON);
@@ -223,9 +235,11 @@ test('buys online, from the first card to the last star', async ({ people, world
   await takePicture(page, 'purchase');
 
   const saleId = page.url().split('/').at(-1) ?? '';
-  expect((await seller.ask('GET /v1/sales/{saleId}', { path: { saleId } })).isAnonymous).toBe(
-    false,
-  );
+  await expect
+    .poll(
+      async () => (await seller.ask('GET /v1/sales/{saleId}', { path: { saleId } })).isAnonymous,
+    )
+    .toBe(false);
   await endWait(world, saleId);
   await button(page, 'Rate the seller').click(SOON);
   await button(page, 'Send').click();
@@ -254,9 +268,11 @@ test('a card that is refused, once, twice, and then another one', async ({ peopl
   const saleId = await buy(buyer, seller, card);
   await isNow(buyer, saleId, 'failed');
   const page = await buyer.open('/deals');
-  await expect(page.getByRole('link', { name: 'Pending (1)' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Pending (1)' })).toBeVisible(OPENS);
   await page.getByRole('link', { name: /Your card was refused\. Choose another one by / }).click();
-  await expect(page.getByText(/^A purchase that is not paid counts against you\./)).toBeVisible();
+  await expect(page.getByText(/^A purchase that is not paid counts against you\./)).toBeVisible(
+    OPENS,
+  );
   await check(page);
   await button(page, 'Pay $385').click();
   await payWith(page, 'declined', 'Pay $385');
@@ -284,7 +300,7 @@ test('a bank that wants to ask, and a payment that takes a while', async ({ peop
   const saleId = await buy(buyer, seller, card);
   await isNow(buyer, saleId, 'failed');
   const page = await buyer.open(`/deals/sales/${saleId}`);
-  await expect(page.getByText(/^Your bank wants to ask you\. Do it by /)).toBeVisible();
+  await expect(page.getByText(/^Your bank wants to ask you\. Do it by /)).toBeVisible(OPENS);
   await button(page, 'Go on with your bank').click();
   await payWith(page, 'pending', 'Pay $385');
   const wait = page.getByText('Your payment is on its way. Look here again in a few minutes.');
@@ -322,18 +338,16 @@ test('says yes to a price online: what is charged is said before, and it is one 
   const page = await buyer.open(`/deals/offers/${first.id}`); // as it stands in the news
   await expect(
     page.getByText(/^The seller asks \$390 and \$7 for shipping\. You have until /),
-  ).toBeVisible();
+  ).toBeVisible(OPENS);
   const shop = await seller.open(`/deals/offers/${first.id}`);
   await expect(
     shop.getByText(/^When the buyer says yes, they pay at once, and you send the card\./),
-  ).toBeVisible();
+  ).toBeVisible(OPENS);
   await shop.context().close();
   await button(page, 'Buy it for $397').click();
   const sheet = page.getByRole('dialog', { name: 'Buy it' });
   await expect(sheet.getByText(/^Your \w+ \d{4} is charged \$397 now\.$/)).toBeVisible();
-  expect(
-    (await world.stripe('payments')).filter(({ amountCents }) => amountCents === 39_700),
-  ).toEqual([]);
+  expect(await paymentsOf(world, buyer)).toEqual([]);
   await check(page);
   await takePicture(page, 'accept-online');
 
@@ -357,8 +371,7 @@ test('says yes to a price online: what is charged is said before, and it is one 
   await button(sheet, 'Buy it for $402').dblclick();
   await expect(page).toHaveURL(/\/deals\/sales\//, SOON);
   await expect(page.getByText(/^Paid\. The seller sends it by /)).toBeVisible(SOON);
-  const mine = (await world.stripe('payments')).filter(({ amountCents }) => amountCents === 40_200);
-  expect(mine).toMatchObject([{ status: 'paid' }]);
+  expect(await paymentsOf(world, buyer)).toMatchObject([{ amountCents: 40_200, status: 'paid' }]);
 });
 
 test('a problem with a photo, the card goes back, and so does the money', async ({
@@ -396,7 +409,7 @@ test('a problem with a photo, the card goes back, and so does the money', async 
 
   const shop = await seller.open('/deals');
   await shop.getByRole('link', { name: /The buyer says: It is damaged\. Answer by / }).click();
-  await expect(shop.getByText('The case is broken.\nSee the corner.')).toBeVisible();
+  await expect(shop.getByText('The case is broken.\nSee the corner.')).toBeVisible(OPENS);
   await expect(button(shop, 'Photo 1, show it large')).toBeVisible();
   await check(shop);
   await takePicture(shop, 'problem-seller');
@@ -487,16 +500,17 @@ test('a seller who does not agree, and a buyer who takes it back', async ({ peop
   await page.getByLabel('It is a fake').check();
   await page.getByLabel('Tell the seller about it').fill('The label looks wrong');
   // It arrives, and the phone does not hear of it. The storage does not take the same one twice.
-  await page.route(
-    (url) => url.origin === new URL(world.storageUrl).origin,
-    async (route) => {
-      await route.fetch();
-      await route.abort('connectionreset');
-    },
-    { times: 1 },
-  );
+  let hasLost = false;
+  await page.route(`${new URL(world.storageUrl).origin}/**`, async (route) => {
+    // The page also loads photos from there.
+    if (hasLost || route.request().method() !== 'PUT') return route.fallback();
+    hasLost = true;
+    await route.fetch();
+    return route.abort('connectionreset');
+  });
   await page.getByLabel('Add a photo').setInputFiles(await photo('#224488'));
   await expect(button(page, 'Photo 1, show it large')).toBeVisible(SOON);
+  expect(hasLost).toBe(true);
   await button(page, 'Send it to the seller').click();
 
   const shop = await seller.open(`/deals/sales/${saleId}`);
@@ -554,6 +568,7 @@ test('a parcel that never came, and a purchase that nobody wants any more', asyn
   await expect(page.getByLabel('Tell the seller about it')).toHaveValue('I have looked again');
   await page.keyboard.press('Escape');
   const shop = await seller.open(`/deals/sales/${saleId}`);
+  await expect(button(shop, 'Give the money back')).toBeVisible(OPENS);
   await expect(button(shop, 'Take the card back')).toBeHidden(); // nobody has it
   await button(shop, 'Give the money back').click();
   const answer = shop.getByRole('dialog', { name: 'Give the money back' });
@@ -585,7 +600,7 @@ test('nobody is told to send a card whose money the bank takes back', async ({ p
   const saleId = await buy(buyer, seller, card);
   await isNow(buyer, saleId, 'paid');
   const shop = await seller.open('/deals');
-  await expect(shop.getByText(/^Paid\. Send it by /)).toBeVisible();
+  await expect(shop.getByText(/^Paid\. Send it by /)).toBeVisible(OPENS);
   const [payment] = (await world.stripe('payments')).filter((one) => one.saleId === saleId);
   await world.stripe('openChargeback', payment?.ref ?? '');
   await expect
@@ -597,7 +612,7 @@ test('nobody is told to send a card whose money the bank takes back', async ({ p
     .toBe(true);
   for (const tab of ['pending', 'sales']) {
     await shop.goto(`/deals?tab=${tab}`);
-    await expect(shop.getByText('Do not send the card yet. Look at the sale.')).toBeVisible();
+    await expect(shop.getByText('Do not send the card yet. Look at the sale.')).toBeVisible(OPENS);
   }
   const newsAboutSale = async () => {
     const { notifications } = await seller.ask('GET /v1/notifications', {
@@ -609,7 +624,7 @@ test('nobody is told to send a card whose money the bank takes back', async ({ p
   await shop.getByRole('link', { name: card.player }).click();
   await expect(
     shop.getByText('Do not send the card. The bank of the buyer is asking for the money back.'),
-  ).toBeVisible();
+  ).toBeVisible(OPENS);
   await expect(shop.getByRole('timer')).toBeHidden(); // as if there were a time to send it
   await expect.poll(newsAboutSale, SOON).toBe(0); // they have seen it
   // No bid was behind it, so nothing counts.
@@ -643,12 +658,17 @@ test('why a bid or a sale could not be changed stands where somebody has tapped'
   await check(shop);
   await takePicture(shop, 'bid-refused');
 
-  // This one is over by now, so it is not in the list any more. They still read why nothing happens.
+  // This one is over once they tap, so it is not in the list any more. They still read why nothing happens. Not before
+  // the tap: the app also loads the list again when there is news.
+  let isOver = false;
+  shop.on('request', (request) => {
+    isOver ||= request.method() === 'POST' && request.url().endsWith('/accept');
+  });
   await shop.route('**/v1/seller/bids?*', async (route) => {
     const response = await route.fetch();
     const { bids, ...rest } = (await response.json()) as { bids: { amountCents: number }[] };
-    const json = { ...rest, bids: bids.filter(({ amountCents }) => amountCents !== 30_000) };
-    await route.fulfill({ response, json });
+    const isThere = ({ amountCents }: { amountCents: number }) => !isOver || amountCents !== 30_000;
+    await route.fulfill({ response, json: { ...rest, bids: bids.filter(isThere) } });
   });
   await refuse(shop, accept, { status: 409, code: 'bid_closed' });
   await tap();
@@ -668,6 +688,7 @@ test('why a bid or a sale could not be changed stands where somebody has tapped'
   await ship(seller, saleId);
   const page = await buyer.open(`/deals/sales/${saleId}`);
   await refuse(page, 'POST /v1/sales/{saleId}/received', { status: 409, code: 'busy' });
+  await expect(button(page, 'It is here')).toBeVisible(OPENS); // before there is nothing to scroll
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await button(page, 'It is here').click();
   await button(page.getByRole('dialog'), 'It is here').click();
@@ -689,13 +710,13 @@ test('what waits in another shop is on the list, too', async ({ people, world })
   // The list says that nothing waits only when it knows that.
   await refuse(page, 'GET /v1/sales', { status: 409, code: 'busy', times: 3 });
   await page.goto('/deals');
-  await expect(page.getByRole('link', { name: 'Pending (1)' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Pending (1)' })).toBeVisible(OPENS);
   await expect(page.getByRole('main').getByRole('alert').first()).toBeVisible();
   await expect(page.getByText(/^Nothing waits\./)).toBeHidden();
   await page.goto('/deals');
-  await expect(page.getByRole('heading', { name: 'Your turn' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your turn' })).toBeVisible(OPENS);
   await page.getByRole('link', { name: /Paid\. Send it by / }).click();
-  await expect(button(page, 'Add the tracking number')).toBeVisible();
+  await expect(button(page, 'Add the tracking number')).toBeVisible(OPENS);
 });
 
 /**
@@ -722,10 +743,11 @@ async function addSecondCard(world: World, buyer: Person, page: Page): Promise<s
   return second;
 }
 /** Of the payment for a sale, as it goes to Stripe. */
-const chargedCard = async (world: World, amountCents: number) =>
+const chargedCard = async (world: World, buyer: Person, amountCents: number) =>
   world.query(
-    `select payment_method_ref as card from app.money_moves where kind = 'charge' and amount_cents = $1`,
-    [amountCents],
+    `select payment_method_ref as card from app.money_moves join app.sales on sales.id = sale_id
+       where kind = 'charge' and buyer_id = $1 and amount_cents = $2`,
+    [buyer.id, amountCents],
   );
 
 test('the payment card that somebody chooses is the one that is charged', async ({
@@ -751,10 +773,10 @@ test('the payment card that somebody chooses is the one that is charged', async 
     page.getByText('When the seller says yes, your Visa 1881 is charged $301.11 at once.'),
   ).toBeVisible();
   await button(page, /^Send offer/).click();
-  await expect(page.getByText(/^Offer sent:/)).toBeVisible();
+  await expect(page.getByText(/^Offer sent:/)).toBeVisible(OPENS);
   const offerId = page.url().split('/').at(-1) ?? '';
   await seller.ask('POST /v1/offers/{offerId}/accept', { path: { offerId } });
-  expect(await chargedCard(world, 30_111)).toEqual([{ card: second }]);
+  expect(await chargedCard(world, buyer, 30_111)).toEqual([{ card: second }]);
 
   // Another price from the seller: they say yes with the second one again.
   const { paymentMethods } = await buyer.ask('GET /v1/me/payment-methods');
@@ -773,7 +795,7 @@ test('the payment card that somebody chooses is the one that is charged', async 
   await expect(page.getByText('Your Visa 1881 is charged $302.22 now.')).toBeVisible();
   await button(page.getByRole('dialog'), 'Buy it for $302.22').click();
   await expect(page).toHaveURL(/\/deals\/sales\//, SOON);
-  expect(await chargedCard(world, 30_222)).toEqual([{ card: second }]);
+  expect(await chargedCard(world, buyer, 30_222)).toEqual([{ card: second }]);
 
   const last = await addCard();
   await page.goto(`/items/${last.id}`);
@@ -791,7 +813,7 @@ test('the payment card that somebody chooses is the one that is charged', async 
     path: { bidId: bids[0]?.id ?? '' },
     body: { itemId: last.id },
   });
-  expect(await chargedCard(world, 30_333)).toEqual([{ card: second }]);
+  expect(await chargedCard(world, buyer, 30_333)).toEqual([{ card: second }]);
   // They want to take it back at the same moment, and read why that does not work.
   await button(page, 'Take it back').click();
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('This bid is over.');
@@ -807,7 +829,7 @@ test('an offer at the table after a look at what sending it costs', async ({ peo
   await page.getByRole('dialog').getByText('I do', { exact: true }).click();
   await page.getByText('I am at the show').click();
   await button(page, 'Send offer: $400').click();
-  await expect(page.getByText(/^Offer sent: \$400\. /)).toBeVisible();
+  await expect(page.getByText(/^Offer sent: \$400\. /)).toBeVisible(OPENS);
 });
 
 test('a bid with a saved card, that card, and the bid taken back', async ({ people }) => {
@@ -898,7 +920,7 @@ test('a seller takes a bid, and reads before what counts against them', async ({
     body: { sellerId: seller.sellerId, itemIds: [copy.id], visibility: 'live' },
   });
   const shop = await seller.open('/inventory/bids');
-  await expect(shop.getByText('Anonymous')).toBeVisible();
+  await expect(shop.getByText('Anonymous')).toBeVisible(OPENS);
   await expect(shop.locator('main')).not.toContainText('Jordan');
   await expect(
     shop.getByText(/^You get \$\d+(\.\d\d)? after fees, before the postage\.$/),
@@ -945,7 +967,7 @@ test('payment cards are saved in the form of Stripe, which only loads when it op
   page.context().on('request', (request) => {
     if (request.url().startsWith('https://js.stripe.com/')) loaded += 1;
   });
-  await expect(page.getByText('No payment card yet.')).toBeVisible();
+  await expect(page.getByText('No payment card yet.')).toBeVisible(OPENS);
   expect(loaded).toBe(0);
   await button(page, 'Add a payment card').click();
   await payWith(page, 'works', 'Save this card');
@@ -959,7 +981,7 @@ test('payment cards are saved in the form of Stripe, which only loads when it op
 
   // Without a connection it says so, and works again afterwards.
   const other = await buyer.open('/account/cards');
-  await expect(other.getByText(/^Good until /)).toHaveCount(2);
+  await expect(other.getByText(/^Good until /)).toHaveCount(2, OPENS);
   await other.context().route('https://js.stripe.com/**', (route) => route.abort(), { times: 1 });
   await button(other, 'Use another payment card').click();
   await button(other, 'Try again').click();
@@ -1033,19 +1055,21 @@ test('what has begun goes on when payments are switched off', async ({ people })
   await shop.goto(`/deals/offers/${offer.id}`);
   await expect(
     shop.getByText('Nobody can pay online at the moment, so this offer can only end.'),
-  ).toBeVisible();
+  ).toBeVisible(OPENS);
   await expect(button(shop, /^Accept/)).toBeHidden();
   await button(shop, 'No thanks').click();
   await expect(shop.getByText('You said no.')).toBeVisible();
 
   await shop.goto('/inventory/bids');
-  await expect(shop.getByRole('heading', { level: 1, name: 'Not at the moment' })).toBeVisible();
+  await expect(shop.getByRole('heading', { level: 1, name: 'Not at the moment' })).toBeVisible(
+    OPENS,
+  );
 
   // What Stripe still has of somebody can go. The offer has ended, so nothing needs it.
   const page = await buyer.open('/health');
   await switchOff(page, buyer);
   await page.goto('/account/cards');
-  await expect(page.getByText(/^Visa \d{4}$/)).toBeVisible();
+  await expect(page.getByText(/^Visa \d{4}$/)).toBeVisible(OPENS);
   await expect(button(page, /payment card$/)).toHaveCount(0);
   await check(page);
   await button(page, 'Remove').click();
@@ -1115,8 +1139,8 @@ for (const { width, text } of [
       await page.setViewportSize({ width, height: 844 });
       for (const address of addresses) {
         await page.goto(address);
-        await expect(page.locator('main')).not.toBeEmpty();
-        await expect(page.locator('.shapes')).toHaveCount(0);
+        await expect(page.locator('main')).not.toBeEmpty(OPENS);
+        await expect(page.locator('.shapes')).toHaveCount(0, OPENS);
         await page.evaluate((size) => {
           document.documentElement.style.fontSize = size;
         }, `${text}%`);

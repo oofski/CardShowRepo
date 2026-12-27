@@ -1,25 +1,33 @@
 import type { Page } from '@playwright/test';
 
 import { SCREENS } from '../../apps/web/src/screens.ts';
-import { expect, type People, type Person, test } from './person.ts';
+import { expect as quickExpect, type People, type Person, test } from './person.ts';
 
 // While nobody can pay online, no page says a word about it. New pages are looked at by themselves, from screens.ts.
 test.describe.configure({ mode: 'parallel' });
+// A slow machine can need longer to open a page: the app starts, and then asks who somebody is, and then for the page.
+const expect = quickExpect.configure({ timeout: 20_000 });
 
 /** Shipping, bids, plan prices, payment cards and payouts. */
 const WORDS =
   /\bship\w*|\bbids?\b|\bbidd\w+|\bpayouts?\b|\bpayment cards?\b|\b(?:a|per) month\b|\$(?:30|100)(?![\d,.])/i;
 
-/** Everything that somebody reads, sees in the list of tabs or hears from a screen reader. */
-const wordsOf = (page: Page) =>
-  page.evaluate(() => {
+/** Everything that somebody reads, sees in the list of tabs or hears from a screen reader. `ours`: cards of this test. */
+const wordsOf = (page: Page, ours: readonly string[] = []) =>
+  page.evaluate((ids) => {
+    // Other tests sell cards at the same time, and one of them can cost as much as a plan.
+    for (const tile of document.querySelectorAll('.tile')) {
+      const href = tile.querySelector('a')?.getAttribute('href') ?? '';
+      if (ids.some((id) => href.endsWith(id))) continue;
+      tile.querySelector<HTMLElement>('.price')?.style.setProperty('display', 'none');
+    }
     const names = ['aria-label', 'alt', 'placeholder', 'title'];
     const hidden = names.flatMap((name) =>
       Array.from(document.querySelectorAll(`[${name}]`), (one) => one.getAttribute(name)),
     );
     const options = Array.from(document.querySelectorAll('option'), (one) => one.textContent);
     return [document.title, document.body.innerText, ...hidden, ...options].join('\n');
-  });
+  }, ours);
 
 /** One of everything that has a page: a card, a box, a show, an offer, a sale, a message and a report. */
 async function addWorld(people: People) {
@@ -102,13 +110,17 @@ async function addWorld(people: People) {
     if (path.includes('{id}') && id === undefined) throw new Error(`Which ${path}?`);
     return path.replace('{id}', id ?? '');
   });
-  return { paths, people: { buyer, owner: seller, staff, admin } satisfies Record<string, Person> };
+  return {
+    paths,
+    ours: [card.id, boxItemId],
+    people: { buyer, owner: seller, staff, admin } satisfies Record<string, Person>,
+  };
 }
 
 for (const name of ['visitor', 'buyer', 'owner', 'staff', 'admin'] as const) {
   test(`no page says a word about paying online to: ${name}`, async ({ people, page: visitor }) => {
-    test.setTimeout(150_000);
-    const { paths, people: known } = await addWorld(people);
+    test.setTimeout(300_000); // about 50 pages, and a slow machine needs some seconds for each
+    const { paths, ours, people: known } = await addWorld(people);
     const page = name === 'visitor' ? visitor : await known[name].open('/cards');
     const found: string[] = [];
     for (const path of paths) {
@@ -117,7 +129,7 @@ for (const name of ['visitor', 'buyer', 'owner', 'staff', 'admin'] as const) {
       // Some parts of a page come after the rest, and a page that has not come says nothing about anything.
       await page.waitForLoadState('networkidle');
       await expect(page.locator('.shapes')).toHaveCount(0);
-      const word = WORDS.exec(await wordsOf(page))?.[0];
+      const word = WORDS.exec(await wordsOf(page, ours))?.[0];
       if (word !== undefined) found.push(`${path}: ${word}`);
     }
     expect(found).toEqual([]);

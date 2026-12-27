@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 import {
   check,
-  expect,
+  expect as quickExpect,
   loseAnswer,
   type People,
   type Person,
@@ -15,6 +15,12 @@ import {
 } from './person.ts';
 
 // The pages for admins, and the one for whoever runs a show.
+
+// Nothing on these pages loads again by itself. So a longer wait hides nothing, and a slow machine can need one to open a
+// page: the app starts, and then asks who somebody is, and then for the page.
+const expect = quickExpect.configure({ timeout: 20_000 });
+// Several people open pages here one after the other, which takes as many times as long there.
+test.describe.configure({ timeout: 120_000 });
 
 const HOUR = 60 * 60_000;
 const letters = () => crypto.randomUUID().replaceAll(/[\d-]/g, '');
@@ -109,7 +115,7 @@ test('an admin is asked for the code, takes a card down, the seller reads the re
   }
   await expect(notice).toContainText('The label is not one of PSA.');
   expect(await phone.getByRole('main').innerText()).not.toMatch(
-    new RegExp(`report|${buyer.handle}|font`, 'i'),
+    new RegExp(`\\breport|${buyer.handle}|\\bfont\\b`, 'i'), // whole words, because names here are random letters
   );
   await notice.getByRole('button', { name: 'Answer' }).click();
   await phone.getByLabel('What do you want to tell us?').fill('Here is the mail from PSA.');
@@ -221,8 +227,11 @@ test('a private conversation takes a second tap, and that is written down', asyn
   await expect(page.getByText('Is it <b>real</b>?')).toBeVisible(); // as text and nothing else
   await expect(page.getByRole('heading', { name: 'The conversation' })).toBeFocused();
   await check(page);
-  // Coming back to the page is no new look.
+  // Coming back to the page a while later loads the report again, and is no new look at what they wrote.
+  const again = page.waitForResponse(`**/v1/admin/reports/${reportId}`);
+  await page.clock.setSystemTime(Date.now() + 60_000);
   await page.evaluate(() => dispatchEvent(new Event('visibilitychange')));
+  await again;
   expect(looks()).toBe(1);
   expect(await countDone(world, admin, 'thread.read')).toBe(1);
 
@@ -690,16 +699,24 @@ test('two people change one show, and neither writes over the other without seei
   await expect(sheet.getByLabel('Hall')).toHaveAccessibleDescription(/Now: Hall A/);
   await expect(sheet.getByLabel('City')).toHaveAccessibleDescription(/Now: Frisco/);
   await check(page);
+  // The page also loads the show again, which can take a while. Whoever goes on meanwhile does not meet their own change.
+  const { promise: hasArrived, resolve: arrive } = Promise.withResolvers<void>();
+  await page.route(`**/v1/shows/${showId}/roster`, async (route) => {
+    await hasArrived;
+    await route.fallback();
+  });
   await save.click();
   await expect(sheet).toBeHidden();
   expect(await read()).toMatchObject({ venue: 'Hall B', city: 'Frisco' });
+  await page.getByRole('button', { name: 'Change it' }).click();
+  await expect(sheet.getByLabel('Hall')).toHaveValue('Hall B');
 
   // An own answer that got lost is no conflict.
-  await page.getByRole('button', { name: 'Change it' }).click();
   await sheet.getByLabel('City').fill('Allen');
   const lost = await loseAnswer(page, 'PATCH /v1/shows/{showId}');
   await save.click();
   await lost.done;
+  arrive();
   await expect(sheet).toBeHidden();
   expect(await read()).toMatchObject({ city: 'Allen' });
 
@@ -891,7 +908,7 @@ test('two entries for one card are joined, after both names and the question', a
 test('every page for admins fits a small phone, a computer and large letters', async ({
   people,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(240_000); // it looks 33 times for what breaks a rule, and a slow machine needs some seconds for each
   const admin = await people.addAdmin();
   const seller = await people.addSeller({
     displayName: 'Bartholomew Featherstonehaugh Collectibles',

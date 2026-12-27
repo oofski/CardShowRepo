@@ -1,6 +1,8 @@
 'use client';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import type { Answer } from '../../api/call.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import { notThere } from '../../api/repeat.ts';
 import type { ManagedShow } from '../../api/schema.ts';
@@ -30,6 +32,7 @@ const dayLine = (day: ManagedShow['days'][number]) => `${showDay(day.date)}, ${s
 /** What somebody has typed stays when a colleague saves something else meanwhile, and they see what that is. */
 export function ChangeShow({ show, isAdmin, onDone }: ChangeShowProps) {
   const { call } = useServices();
+  const queries = useQueryClient();
   const [before] = useState(() => draftOf(show));
   const [draft, setDraft] = useState(before);
   const change = useSend('PATCH /v1/shows/{showId}', { refresh: ABOUT_SHOW });
@@ -59,14 +62,22 @@ export function ChangeShow({ show, isAdmin, onDone }: ChangeShowProps) {
       ...(website !== undefined && { website: whole.website ?? null }),
       ...(organizer !== undefined && { organizerHandle: whole.organizerHandle ?? null }),
     };
-    const { error } = await change.send({ path, body: { version: show.version, ...wanted } });
-    if (error === undefined) return finish();
+    const { answer, error } = await change.send({
+      path,
+      body: { version: show.version, ...wanted },
+    });
+    if (error === undefined) return finish(answer);
     if (error.code !== 'version_conflict') return;
     // Perhaps it was our own first try, whose answer got lost.
     const fresh = await call(ROSTER, { path }).catch(() => undefined);
-    if (fresh && notThere(changes, draftOf(fresh.show)).length === 0) finish();
+    if (fresh && notThere(changes, draftOf(fresh.show)).length === 0) finish(fresh.show);
   }
-  const finish = () => {
+  const finish = (saved: ManagedShow) => {
+    // At once. Until the page has loaded again, the next change would meet this one as that of somebody else.
+    queries.setQueryData<Answer<typeof ROSTER>>(
+      [ROSTER, { path }],
+      (roster) => roster && { ...roster, show: saved },
+    );
     toast('Saved.');
     onDone();
   };
