@@ -399,18 +399,25 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
 test('every screen opens without a server, once the app is there', async ({ page, context }) => {
   const person = await addPerson();
   await signIn(page, person);
+  let files = 0;
+  page.on('requestfinished', (request) => {
+    if (/static.*js$/.test(request.url())) files += 1;
+  });
   await page.goto(`${APP}/cards`);
   await expect(page.getByRole('link', { name: 'News', exact: true })).toBeVisible();
-  const files = new Set(SCREENS.map(({ load }) => String(load))).size;
+  // One screen is loaded after the other, and each has several files. So all are there when no more come.
+  const screens = new Set(SCREENS.map(({ load }) => String(load))).size;
+  let before = 0;
   await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          performance.getEntriesByType('resource').filter(({ name }) => /static.*js$/.test(name))
-            .length,
-      ),
+    .poll(
+      () => {
+        const isQuiet = files === before;
+        before = files;
+        return isQuiet && files > screens;
+      },
+      { intervals: [1_000], timeout: 30_000 },
     )
-    .toBeGreaterThan(files);
+    .toBe(true);
   await context.setOffline(true);
   const asked: string[] = [];
   page.on('request', (request) => {
