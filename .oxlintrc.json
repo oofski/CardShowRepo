@@ -9,7 +9,13 @@
   "categories": {
     "correctness": "error"
   },
-  "ignorePatterns": ["**/node_modules/**", ".vitest/**", "coverage/**"],
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/next-env.d.ts",
+    ".vitest/**",
+    "coverage/**"
+  ],
   "env": {
     "es2026": true,
     "node": true
@@ -133,6 +139,26 @@
           "setInterval",
           "setImmediate"
         ]
+      }
+    },
+    {
+      "files": ["apps/web/**/*.ts", "apps/web/**/*.tsx"],
+      "plugins": [
+        "eslint",
+        "typescript",
+        "unicorn",
+        "oxc",
+        "import",
+        "promise",
+        "react",
+        "jsx-a11y",
+        "nextjs"
+      ],
+      "env": { "browser": true },
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "error",
+        "react/react-in-jsx-scope": "off"
       }
     }
   ]

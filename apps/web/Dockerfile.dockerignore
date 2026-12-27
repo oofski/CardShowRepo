@@ -1,0 +1,11 @@
+*
+!package.json
+!package-lock.json
+!.npmrc
+!tsconfig.json
+!apps/web
+apps/web/.next
+apps/web/node_modules
+apps/web/e2e
+apps/web/test
+apps/web/test-results

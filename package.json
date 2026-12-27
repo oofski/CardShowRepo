@@ -9,11 +9,11 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm run db:check && npm run openapi:check && npm test",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run db:check && npm run openapi:check && npm run client:check && npm test",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",
-    "typecheck": "tsc",
+    "typecheck": "tsc && next typegen apps/web && tsc --project apps/web",
     "test": "vitest run",
     "db:generate": "npm run generate --workspace @app/db --",
     "db:check": "npm run check --workspace @app/db",
@@ -32,7 +32,11 @@
     "load:quick": "node test/load/run.ts quick",
     "openapi": "node apps/api/scripts/openapi.ts",
     "openapi:check": "node apps/api/scripts/openapi.ts --check",
-    "openapi:freeze": "node apps/api/scripts/openapi.ts --freeze"
+    "openapi:freeze": "node apps/api/scripts/openapi.ts --freeze",
+    "client": "node apps/web/scripts/client.ts",
+    "client:check": "node apps/web/scripts/client.ts --check",
+    "app:build": "npm run build --workspace @app/web",
+    "app:check": "playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

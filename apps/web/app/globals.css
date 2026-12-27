@@ -1,0 +1,42 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #f7f7f8;
+  color: #111;
+}
+nav {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  background: #fff;
+  border-top: 1px solid #e7e8ea;
+}
+nav a {
+  flex: 1;
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  color: #111;
+  text-decoration: none;
+}
+main {
+  padding: 16px 16px 80px;
+}
+input,
+button {
+  font: inherit;
+  min-height: 44px;
+}
+label {
+  display: block;
+  margin: 8px 0;
+}
+li a {
+  display: block;
+  min-height: 44px;
+  line-height: 44px;
+}
+ul {
+  list-style: none;
+  padding: 0;
+}

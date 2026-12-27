@@ -6,3 +6,6 @@ coverage/
 *.tsbuildinfo
 # What the command line of Supabase remembers, such as the project
 supabase/.temp/
+.next/
+next-env.d.ts
+test-results/

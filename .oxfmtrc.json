@@ -5,6 +5,7 @@
     "**/*.md",
     "packages/db/migrations/meta/**",
     "apps/api/openapi.json",
-    "apps/api/contract.json"
+    "apps/api/contract.json",
+    "apps/web/src/api/schema.ts"
   ]
 }
