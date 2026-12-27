@@ -72,10 +72,7 @@ async function limitConnections(limit: number): Promise<string> {
   await database.query(`create role ${name} login password 'few' connection limit ${limit}
     in role app_service; alter role ${name} set role = app_service`);
   onTestFinished(async () => {
-    const owner = new Client({ connectionString: inject('databaseServerUrl') });
-    await owner.connect();
-    await owner.query(`drop role ${name}`);
-    await owner.end();
+    await database.query(`drop role ${name}`);
   });
   const address = new URL(database.owner.url);
   address.username = name;
