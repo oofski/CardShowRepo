@@ -712,7 +712,7 @@ select 'seller.account_taken_away', 'seller_account', id from changed;
 
 ## Disputes
 
-A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided. Until the app has pages for it (M8), an admin uses three calls:
+A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided: `disputes` in [`MoneyAlarm`](#failed-payments-and-alarms-about-money). Until the app has pages for it (M8), an admin uses three calls:
 
 1. `GET /v1/admin/disputes`: what waits, the oldest first.
 2. `GET /v1/admin/disputes/<id>`: the notes and photos of both, the parcels, and any case at the bank. It is written down who opened one. Notes, photos and tracking numbers are private: never copy them into a ticket, a chat or a log.
@@ -728,7 +728,7 @@ A buyer reports a card, and the seller has 3 days to answer. When the two do not
 - **What came back is wrong** (`answer` is `contest` after a return): `refund` or `complete`. A second return is not possible.
 - **The reason is `check`:** the 48 hours are over, and one of the two is suspended or we have taken the item down. See `status` of `buyer` and `seller`, and `itemRemovedAt` of the sale. `GET /v1/admin/items/<itemId>` then says why. The buyer has not complained, perhaps because they do not know. Decide who should have the money. Both sides only read that we look at it, so do not write more in the note.
 - **`address_required`:** the seller has no address for a return. Ask them to add one, or choose another decision.
-- **`own_deal`:** another admin has to do it. That is why there are two ("Accounts" below).
+- **`own_deal`:** another admin has to do it. That is why there are two: [Accounts](#accounts).
 
 ## Cases at the bank
 
@@ -744,7 +744,7 @@ A buyer can ask their bank for the money, up to about 120 days after they paid. 
   ```
 
 - **What to send:** the tracking number (`app.shipments`) and what the two wrote to each other. For a small sale an answer costs more than it brings.
-- `is_refundable` is true: the bank only asks. When the buyer is right, give them all the money back, see "Every day" above. That ends the case too.
+- `is_refundable` is true: the bank only asks. When the buyer is right, give them all the money back: [Every day](#every-day). That ends the case too.
 - **Lost:** the sale becomes `refunded` by itself, and the app tries to take the money back from the seller.
 
 The error reports with the type `BankCaseAlarm` need a person. Their code says what it is:

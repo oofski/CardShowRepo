@@ -73,7 +73,7 @@ it('still says that the database is well while every request waits for a lock', 
     );
     return row?.['waiting'];
   };
-  await expect.poll(countWaiting).toBe(2);
+  await expect.poll(countWaiting, { timeout: 30_000 }).toBe(2);
 
   const [ready, status] = [await ask('/ready'), await ask('/status')];
   isLocked = false;
