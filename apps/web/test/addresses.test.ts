@@ -51,17 +51,15 @@ const me = (more: Partial<Me>): Who => ({
   state: 'account',
   me: { isAdmin: false, sellers: [], ...more } as Me, // admit() reads no more of it
 });
-const works = (role: 'owner' | 'staff'): Partial<Me> => ({
-  sellers: [{ sellerId: 's', role, plan: 'free', payoutsEnabled: false }],
-});
+const works = (role: 'owner' | 'staff') => me({ sellers: [{ role }] as Me['sellers'] });
 const PEOPLE: Record<string, Who> = {
   nobody: { state: 'nobody' },
   loading: { state: 'loading' },
   'no account': { state: 'no_account' },
   suspended: { state: 'suspended' },
   buyer: me({}),
-  staff: me(works('staff')),
-  owner: me(works('owner')),
+  staff: works('staff'),
+  owner: works('owner'),
   admin: me({ isAdmin: true }),
 };
 /** In the order of PEOPLE. */

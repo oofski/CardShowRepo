@@ -1,7 +1,4 @@
-import '@fontsource-variable/inter/wght.css';
-
-import '../src/look/tokens.css';
-import '../src/look/components.css';
+import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 

@@ -166,6 +166,13 @@ export const listings: Listing[] = [
   },
 ];
 
+type Shop = Answer<'GET /v1/me'>['sellers'][number];
+const shop = (role: Shop['role'], plan: Shop['plan'], displayName: string): Shop =>
+  Object.assign(
+    { sellerId: id(displayName.length), role, plan, payoutsEnabled: false },
+    { seller: { handle: 'a_shop', displayName } },
+  );
+
 export const me: Answer<'GET /v1/me'> = {
   id: id(90),
   handle: 'northside_cards',
@@ -176,8 +183,8 @@ export const me: Answer<'GET /v1/me'> = {
   isAdmin: false,
   hasSecondFactor: false,
   sellers: [
-    { sellerId: id(91), role: 'owner', plan: 'free', payoutsEnabled: false },
-    { sellerId: id(92), role: 'staff', plan: 'team', payoutsEnabled: false },
+    shop('owner', 'free', 'Northside Cards'),
+    shop('staff', 'team', 'Lakeside Sports Cards and Collectibles'),
   ],
   createdAt: '2026-12-01T12:00:00Z',
 };
