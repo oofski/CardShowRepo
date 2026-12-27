@@ -122,9 +122,9 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
     setKnown(undefined);
   }
 
-  // Nothing may open by itself over what somebody types or looks at, so there is one thing at a time.
+  // Nothing may open by itself over what somebody types or looks at, nor when they are about to leave.
   const isReading =
-    open === undefined && !isTyping && photosOf === undefined && photo === undefined;
+    open === undefined && !isTyping && !isBusy && photosOf === undefined && photo === undefined;
   const codes = useCodes(video, {
     what,
     reader,
@@ -192,6 +192,7 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
     });
   }
   async function finish(): Promise<void> {
+    setPhoto(undefined);
     const [only] = added;
     if (what === 'box' || only === undefined) replace('/inventory');
     else if (added.length > 1) replace('/inventory?show=unnamed');

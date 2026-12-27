@@ -1003,13 +1003,12 @@ test('a photo that is here already gets its corners later, and as often as someb
   await expect(button(sheet, 'It fits')).toBeVisible();
   await context.unroute(`**/v1/items/${id}`, renew);
   await button(sheet, 'Close').click();
-  // Nor does the new one work.
+  // Now the API has none that works.
   await page.reload();
-  await context.route('**/original?*', tooOld);
   await button(page, 'Set the corners').click();
   await expect(sheet.getByText('This photo is not here at the moment.')).toBeVisible();
   await check(page);
-  await context.unroute('**/original?*');
+  await context.unroute('**/original?token*');
   await button(sheet, 'Try again').click();
   await expect(button(sheet, 'It fits')).toBeVisible();
   await check(page);
