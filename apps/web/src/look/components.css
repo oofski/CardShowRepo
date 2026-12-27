@@ -161,12 +161,15 @@ main {
   border-bottom: 1px solid var(--line);
   padding-top: var(--safe-top);
 }
-.top-row {
+.top-row,
+.top-end {
   display: flex;
-  flex-wrap: wrap; /* what waits here goes below a title that needs the room */
+  flex-wrap: wrap; /* a title keeps its room, and the icons go below it */
   align-items: center;
   justify-content: flex-end;
   gap: var(--s1);
+}
+.top-row {
   min-height: 60px;
   max-width: 1160px;
   margin: 0 auto;
@@ -178,14 +181,14 @@ main {
 }
 .title {
   flex: 1;
-  min-width: min(100%, 7rem);
+  min-width: min(100%, 6rem);
   font-size: var(--text-h2);
   font-weight: 700;
 }
 .title:empty {
   min-width: 0;
 }
-.top-row > .muted {
+.top-end > .muted {
   padding-right: var(--s2);
 }
 .no-connection,

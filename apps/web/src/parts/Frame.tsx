@@ -58,8 +58,10 @@ export function Frame({
             {title}
           </h1>
           {top ?? (isTitleHidden && <span className="title" />)}
-          <Unsent />
-          {icons ?? (back === undefined && <PersonIcons />)}
+          <div className="top-end">
+            <Unsent />
+            {icons ?? (back === undefined && <PersonIcons />)}
+          </div>
         </div>
         {under}
       </header>

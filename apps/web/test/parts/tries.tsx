@@ -86,11 +86,14 @@ function Item({ itemId }: { itemId: string }) {
 export function RowsPage() {
   const itemIds = useAddressBar().query.getAll('item');
   const follow = useSend('POST /v1/follows', { refresh: ['GET /v1/follows/ids'] });
+  const write = useSend('POST /v1/threads');
   const [answers, setAnswers] = useState<string[]>([]);
   async function add(itemId: string) {
     const { answer } = await follow.send({ body: { itemId } });
     setAnswers((before) => [...before, answer?.itemId ?? 'none']);
   }
+  const say = (body: string) =>
+    write.send({ body: { clientId: write.clientId, itemId: itemIds[0] ?? '', body } });
   return (
     <Frame title="Rows">
       {itemIds.map((itemId, index) => (
@@ -100,6 +103,8 @@ export function RowsPage() {
         </div>
       ))}
       <p role="status">{answers.join(' ')}</p>
+      <Button onTap={() => say('Hello')}>Say hello</Button>
+      <Button onTap={() => say('Is it still there?')}>Ask for it</Button>
     </Frame>
   );
 }

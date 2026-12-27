@@ -258,4 +258,5 @@ test('after a conflict of versions: was it our own change?', () => {
   };
   expect(notThere({ priceCents: 40_000, slab: { grader: 'PSA', grade: '10' } }, now)).toEqual([]);
   expect(notThere({ priceCents: 38_000, serial: null }, now)).toEqual(['priceCents']);
+  expect(notThere({ priceCents: 40_000, version: undefined }, now)).toEqual([]);
 });

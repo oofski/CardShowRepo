@@ -105,7 +105,7 @@ const measure = (page: Page) =>
     return {
       tooWide: document.documentElement.scrollWidth - innerWidth,
       small: small.map((one) => one.outerHTML.slice(0, 120)),
-      isTitleWhole: !title?.textContent || title.offsetWidth > 6 * letter,
+      isTitleWhole: !title?.textContent || title.offsetWidth >= 6 * letter,
     };
   });
 
@@ -435,21 +435,20 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
   await again.close();
 });
 
+const countFiles = (page: Page) =>
+  page.evaluate(
+    () =>
+      performance.getEntriesByType('resource').filter(({ name }) => /static.*js$/.test(name))
+        .length,
+  );
+
 test('every screen opens without a server, once the app is there', async ({ page, context }) => {
   const person = await addPerson();
   await signIn(page, person);
   await page.goto(`${APP}/cards`);
   await expect(page.getByRole('link', { name: 'News', exact: true })).toBeVisible();
   const files = new Set(SCREENS.map(({ load }) => String(load))).size;
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          performance.getEntriesByType('resource').filter(({ name }) => /static.*js$/.test(name))
-            .length,
-      ),
-    )
-    .toBeGreaterThan(files);
+  await expect.poll(() => countFiles(page)).toBeGreaterThan(files);
   await context.setOffline(true);
   const asked: string[] = [];
   page.on('request', (request) => {
@@ -886,6 +885,34 @@ test('says from when something is, and loads it again when the connection is bac
   expect(asked()).toBe(1);
 });
 
+test('when the next page of a list does not come, what is there stays', async ({ page }) => {
+  const seller = await addSeller();
+  let isBroken = true;
+  await page.route('**/v1/items*', async (route) => {
+    const isFirst = !route.request().url().includes('after=');
+    const response = await route.fetch({
+      url: route
+        .request()
+        .url()
+        .replace(/after=\w+/, ''),
+    });
+    const { items } = (await response.json()) as { items: unknown[] };
+    if (isFirst) await route.fulfill({ response, json: { items, next: 'abc' } });
+    else if (isBroken)
+      await route.fulfill({ status: 400, json: { error: { code: 'invalid_request' } } });
+    else await route.fulfill({ response, json: { items: [], next: null } });
+  });
+  await openTry(page, 'items', seller);
+  const again = page.getByRole('button', { name: 'Try again' });
+  await expect(page.getByRole('alert')).toHaveText('That did not load.');
+  await expect(page.getByRole('link', { name: '$420' })).toBeVisible();
+  await expect(again).toHaveCount(1);
+  isBroken = false;
+  await again.click();
+  await expect(again).toBeHidden();
+  await expect(page.getByRole('link', { name: '$420' })).toBeVisible();
+});
+
 test('a refusal that no field shows still says something', async ({ page }) => {
   const buyer = await addPerson();
   await page.goto(
@@ -954,7 +981,25 @@ test('a second tap on something else is sent too', async ({ page }) => {
     `${first.item.id} ${second.item.id}`,
   );
   expect((await buyer.ask('GET /v1/follows/ids')).follows).toHaveLength(2);
+
+  // Each message has an id of its own, or the second would be taken for the first.
+  const sent = page.waitForResponse((response) =>
+    /still there/.test(response.request().postData() ?? ''),
+  );
+  await page.getByRole('button', { name: 'Say hello' }).click();
+  await page.getByRole('button', { name: 'Say hello' }).click();
+  await page.getByRole('button', { name: 'Ask for it' }).click();
+  await sent;
+  expect(await messagesOf(buyer)).toEqual(['Hello', 'Is it still there?']);
 });
+
+/** What this person has written to a seller. */
+async function messagesOf(buyer: Person): Promise<string[]> {
+  const { threads } = await buyer.ask('GET /v1/threads', { query: { side: 'buying' } });
+  const path = { threadId: threads[0]?.id ?? '' };
+  const { messages } = await buyer.ask('GET /v1/threads/{threadId}/messages', { path });
+  return messages.map(({ body }) => body);
+}
 
 test('a message whose answer got lost is there once, also when somebody types it again', async ({
   page,
@@ -995,11 +1040,7 @@ test('a message whose answer got lost is there once, also when somebody types it
   // After a clear answer the same words are a new message.
   await write('Is it still there?');
   await expect(page.getByRole('dialog')).toBeHidden();
-  const { threads } = await buyer.ask('GET /v1/threads', { query: { side: 'buying' } });
-  const { messages } = await buyer.ask('GET /v1/threads/{threadId}/messages', {
-    path: { threadId: threads[0]?.id ?? '' },
-  });
-  expect(messages.map(({ body }) => body)).toEqual(['Is it still there?', 'Is it still there?']);
+  expect(await messagesOf(buyer)).toEqual(['Is it still there?', 'Is it still there?']);
 });
 
 test('a screen reader hears once that the app waits, and not each second', async ({ page }) => {
@@ -1164,6 +1205,14 @@ test('a screen whose file did not arrive opens with the next tap', async ({ page
   await context.setOffline(false);
   await tab('Booths').click();
   await expect(heading).toHaveText('Booths');
+
+  // All others come by themselves as soon as there is a connection.
+  await page.reload();
+  await expect(heading).toHaveText('Booths');
+  await context.setOffline(true);
+  await context.setOffline(false);
+  const files = new Set(SCREENS.map(({ load }) => String(load))).size;
+  await expect.poll(() => countFiles(page), { timeout: 2_500 }).toBeGreaterThan(files);
 });
 
 test('a tap on the open tab goes to the top, and is no step back', async ({ page }) => {

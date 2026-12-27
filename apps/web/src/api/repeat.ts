@@ -62,9 +62,12 @@ export async function repeat<T>(
 
 /**
  * After version_conflict: which of the values that we wanted are not there. None: the change was our own, and its
- * answer got lost. `now` is the thing as it was just loaded again.
+ * answer got lost. `now` is the thing as it was just loaded again. What is undefined was not asked for.
  */
-export function notThere<T extends object>(wanted: Partial<T>, now: T): (keyof T)[] {
+export function notThere<T extends object>(
+  wanted: { [Name in keyof T]?: T[Name] | undefined },
+  now: T,
+): (keyof T)[] {
   const names = Object.keys(wanted) as (keyof T)[]; // Object.keys() does not know the type of its own object
   return names.filter(
     (name) =>
