@@ -11,7 +11,7 @@ import { photograph, psaLabel, slab, toJpeg } from '../apps/worker/test/slab/dra
 
 const APP_IMAGE = process.env['APP_IMAGE'] ?? 'card-show';
 /** Begins the names of all containers, so that nothing else is ever touched. */
-const PREFIX = process.env['CHECK_NAME'] ?? 'card-show-check';
+export const PREFIX = process.env['CHECK_NAME'] ?? 'card-show-check';
 
 /** The first of the ports that a check takes. Linux gives the ones below 61000 to connections that go out. */
 export const FIRST_PORT = 61_300;

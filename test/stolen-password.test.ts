@@ -18,7 +18,7 @@ it('the SQL of the RUNBOOK throws out whoever is connected with a stolen passwor
   const runbook = await readFile(new URL('../docs/RUNBOOK.md', import.meta.url), 'utf8');
   const [, page = ''] = runbook.split('\n## A key got out\n');
   const [, sql = ''] = /```sql\n(.*?)```/s.exec(page.split('\n## ')[0] ?? '') ?? [];
-  expect(sql).toContain('app_service');
+  expect(sql).toContain(`usename = 'postgres'`);
   // All tests share this server, so the one who is robbed is somebody else.
   const role = `robbed_${randomBytes(8).toString('hex')}`;
   const owner = await connect();
@@ -44,10 +44,9 @@ it('the SQL of the RUNBOOK throws out whoever is connected with a stolen passwor
   const thief = steal().catch((error: unknown) => error);
   try {
     await expect.poll(() => isIn).toBe(true);
-    // When the new password is only saved at the very end, there is time to come back.
-    await owner.query(
-      `${sql.replaceAll('app_service', role).replaceAll('<new>', 'fresh')}; select pg_sleep(0.3)`,
-    );
+    // As the page says, the new password is saved before. Else there is time to come back.
+    await owner.query(`alter role ${role} password 'fresh'`);
+    await owner.query(sql.replaceAll('postgres', role));
     isOver = true;
     expect(await thief).toMatchObject({ code: '28P01' });
     await (await connect(role, 'fresh')).end();
