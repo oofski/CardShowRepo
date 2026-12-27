@@ -526,6 +526,10 @@ test('after a sign-out nothing of the person is left, in any tab', async ({ page
   await signIn(page, person);
   await page.goto(`${APP}/account`);
   await expect(page.getByText('Sam Field')).toBeVisible();
+  // The cards of the shop are on the phone now, and this tab asks for nothing more. Otherwise it could be the one that
+  // renews the sign-in.
+  const copy = `u:${person.id}:copy`;
+  await expect.poll(() => page.evaluate((key) => key in localStorage, copy)).toBe(true);
   await page.evaluate((id) => {
     localStorage.setItem(`u:${id}:draft`, '"I can pay $380"');
     localStorage.setItem('phone:show', '"dallas"');

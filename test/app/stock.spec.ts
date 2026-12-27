@@ -832,7 +832,7 @@ test.describe('with payments', () => {
     await check(page);
     await outcome.getByRole('button', { name: 'For the table only' }).click();
     await page.getByRole('button', { name: 'Yes, for the table only' }).click();
-    await expect(page.getByText('1 are shown now.')).toBeVisible();
+    await expect(page.getByText('1 is shown now.')).toBeVisible();
     const [item] = (await seller.ask('GET /v1/items')).items;
     expect(item).toMatchObject({ id: card.id, visibility: 'live', ships: false });
   });

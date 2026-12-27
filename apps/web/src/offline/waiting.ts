@@ -15,9 +15,11 @@ export { holdBack, sendNow } from './sending.ts';
 export async function keep(entry: Entry, bytes?: ArrayBuffer): Promise<void> {
   await change((all) => kept(all, entry), bytes && { id: entry.id, bytes });
   run(sendNow);
-  // Otherwise the phone may delete all of it when it needs room.
-  (async () => navigator.storage.persist())().catch(() => {});
+  // Otherwise the phone may delete all of it when it needs room. Some browsers ask the person, so only once.
+  if (!isAsked) (async () => navigator.storage.persist())().catch(() => {});
+  isAsked = true;
 }
+let isAsked = false;
 
 /** false: a request is under way or has no answer yet, so it is too late to change or delete it. */
 export async function changeEntry(

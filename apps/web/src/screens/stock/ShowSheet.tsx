@@ -20,7 +20,7 @@ import { tableText } from '../../text/place.ts';
 import { placesOf } from './stock.ts';
 
 const BULK = 'POST /v1/items/bulk';
-type Refused = Answer<typeof BULK>['refused'][number];
+type Unshown = Answer<typeof BULK>['refused'][number];
 type Way = Exclude<Item['visibility'], 'private'>;
 
 const count = (number: number, one = 'card') => `${number} ${one}${number === 1 ? '' : 's'}`;
@@ -29,8 +29,12 @@ const count = (number: number, one = 'card') => `${number} ${one}${number === 1 
 export interface Outcome {
   way: Item['visibility'];
   done: number;
-  refused: readonly Refused[];
+  refused: readonly Unshown[];
 }
+
+/** 31 are shown now. */
+export const outcomeText = ({ way, done }: Outcome): string =>
+  `${done} ${done === 1 ? 'is' : 'are'} ${way === 'private' ? 'taken down' : 'shown now'}.`;
 
 /** So many go in one request. */
 const AT_ONCE = 500;
@@ -42,7 +46,7 @@ export function useShowMany(sellerId: string) {
     ids: readonly string[],
     visibility: Item['visibility'],
   ): Promise<Outcome | undefined> {
-    const outcome = { way: visibility, done: 0, refused: [] as Refused[] };
+    const outcome = { way: visibility, done: 0, refused: [] as Unshown[] };
     for (let at = 0; at < ids.length; at += AT_ONCE) {
       const itemIds = ids.slice(at, at + AT_ONCE);
       const { answer } = await bulk.send({ body: { sellerId, itemIds, visibility } });
@@ -115,12 +119,14 @@ function Ways({ ids, sellerId, onOutcome }: Omit<ShowSheetProps, 'isOpen' | 'onC
 }
 
 /** What somebody can do about a refusal, for one card. `alone`: sell it at the table and do not send it. */
-const REPAIRS: Partial<Record<Refused['reason'], string>> = {
+const REPAIRS: Partial<Record<Unshown['reason'], string>> = {
   not_identified: 'Name the card',
   photo_required: 'Take a photo',
   catalog_conflict: 'Open the card',
   removed: 'See why',
 };
+/** Of each reason. Nobody reads more of them in a sheet. */
+const MOST_LINES = 10;
 const MAY_BE_ALONE = new Set<string>(['photo_required', 'payments_off', 'payouts_required']);
 
 /** Which cards were refused, and why. */
@@ -164,7 +170,7 @@ function Reasons({
   const itemOf = (id: string) => items.find((item) => item.id === id);
 
   /** Nobody has to send these. Then they need neither a photo nor a payout check. */
-  async function showAlone(reason: Refused['reason']): Promise<void> {
+  async function showAlone(reason: Unshown['reason']): Promise<void> {
     const same = refused.filter((one) => one.reason === reason);
     const isSure = await ask({
       title: `Show ${count(same.length)} for the table only?`,
@@ -192,20 +198,13 @@ function Reasons({
     const all = { way, done: done + next.done, refused: [...others, ...next.refused] };
     setOutcome(all);
     if (all.refused.length > 0) return;
-    toast(`${all.done} are shown now.`);
+    toast(outcomeText(all));
     onClose();
   }
 
   return (
     <>
-      {done > 0 && (
-        <Note
-          kind="good"
-          text={
-            isDown ? `${done} are taken down.` : `${done} ${done === 1 ? 'is' : 'are'} shown now.`
-          }
-        />
-      )}
+      {outcome.done > 0 && <Note kind="good" text={outcomeText(outcome)} />}
       {reasons.map((reason) => {
         const same = refused.filter((one) => one.reason === reason);
         const { text, todo } = reasonText(reason);
@@ -217,7 +216,7 @@ function Reasons({
             </h3>
             <p>{text}</p>
             <ul className="rows">
-              {same.map(({ itemId, removedItemId }) => (
+              {same.slice(0, MOST_LINES).map(({ itemId, removedItemId }) => (
                 <CardRow
                   key={itemId}
                   item={itemOf(itemId) ?? 'Card'}
@@ -227,6 +226,7 @@ function Reasons({
                 </CardRow>
               ))}
             </ul>
+            {same.length > MOST_LINES && <p>And {same.length - MOST_LINES} more.</p>}
             {MAY_BE_ALONE.has(reason) && (
               <Button
                 needsConnection
@@ -250,7 +250,7 @@ function Reasons({
 }
 
 /** The words that the page of one card has for the same thing. */
-function reasonText(code: Refused['reason']): Refusal {
+function reasonText(code: Unshown['reason']): Refusal {
   const route = 'PATCH /v1/items/{itemId}';
   return refusalText(route, new ApiError(route, 409, { code, message: 'It did not work.' }));
 }

@@ -2,13 +2,10 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 
 import type { AskedList } from '../../api/use-answer.ts';
-import { useAnswer } from '../../api/use-answer.ts';
-import { type Copy, mustReload, useCopy } from '../../offline/copy.ts';
+import { mustReload, useCopy } from '../../offline/copy.ts';
 import { useWaiting } from '../../offline/waiting.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
-import { Chips } from '../../parts/Chips.tsx';
-import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loading, Old } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
@@ -16,13 +13,13 @@ import { Refused } from '../../parts/Refused.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
-import { usePayments, useShop } from '../../person.tsx';
+import { useShop } from '../../person.tsx';
 import { cameBack, replace, useAddress } from '../../router.tsx';
-import { timeText } from '../../text/times.ts';
+import { About, Elsewhere, Filters, Nothing } from './Around.tsx';
 import { ChooseRow, Row } from './Rows.tsx';
-import { type Outcome, OutcomeSheet, ShowSheet, useShowMany } from './ShowSheet.tsx';
+import { type Outcome, OutcomeSheet, outcomeText, ShowSheet, useShowMany } from './ShowSheet.tsx';
 import { type Sellable, SoldSheet } from './SoldSheet.tsx';
-import { type Filter, FILTERS, fits, type Line, linesOf, readFilter, search } from './stock.ts';
+import { type Filter, fits, type Line, linesOf, readFilter, search } from './stock.ts';
 import './stock.css';
 
 /** So many lines at once. 5,000 of them would stop an older phone for seconds. */
@@ -68,13 +65,14 @@ export default function Inventory() {
   /** What nobody has sent or sold yet. The rest cannot be shown. */
   const mayChoose = ({ item, sale }: Line) => item !== undefined && sale === undefined;
   const all = found.filter(mayChoose).map(({ id }) => id);
-  const ids = [...(chosen ?? [])].filter((id) => copy.items.some((item) => item.id === id));
+  const known = useMemo(() => new Set(copy.items.map(({ id }) => id)), [copy.items]);
+  const ids = [...(chosen ?? [])].filter((id) => known.has(id));
 
   function say(next: Outcome): void {
     setShowing(false);
     setChosen(undefined);
     if (next.refused.length > 0) setOutcome(next);
-    else toast(`${next.done} ${next.way === 'private' ? 'taken down' : 'shown now'}.`);
+    else toast(outcomeText(next));
     if (next.refused.some(({ reason }) => reason === 'not_found')) mustReload();
   }
   async function takeDown() {
@@ -219,89 +217,3 @@ const moreOf = (hasMore: boolean, loadMore: () => void): AskedList<unknown> => (
   isMoreMissing: false,
   loadMore,
 });
-
-/** Only those that find something, with how many. */
-function Filters({
-  lines,
-  filter,
-  onFilter,
-}: {
-  lines: readonly Line[];
-  filter: Filter;
-  onFilter: (filter: Filter) => void;
-}) {
-  const chips = FILTERS.map(({ name, label }) => ({
-    name,
-    label,
-    count: lines.filter((line) => fits(line, name)).length,
-  })).filter(({ name, count }) => name === 'all' || name === filter || count > 0);
-  return (
-    <Chips
-      label="Which cards"
-      chips={chips.map(({ name, label, count }) => ({
-        label: name === 'all' ? label : `${label} (${count})`,
-        isOn: name === filter,
-        onTap: () => onFilter(name),
-      }))}
-    />
-  );
-}
-
-/** 214 cards on this phone, as of 9:12 AM. And for the owner how many of them others see. */
-function About({ copy, count }: { copy: Copy; count: number }) {
-  const isOwner = useShop()?.role === 'owner';
-  const { data } = useAnswer('GET /v1/subscriptions', isOwner ? {} : 'skip');
-  if (copy.loadedAt === 0) return <p />;
-  const { count: published, limit } = data?.published ?? {};
-  return (
-    <div>
-      <p>
-        <b>
-          {count.toLocaleString('en-US')} {count === 1 ? 'card' : 'cards'}
-        </b>{' '}
-        <span className="muted">as of {timeText(copy.loadedAt)}</span>
-      </p>
-      {published !== undefined && (
-        <p className="muted">
-          {limit ? `${published} of ${limit} cards are shown` : `${published} are shown`}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function Nothing({ isAll, filter }: { isAll: boolean; filter: Filter }) {
-  if (!isAll) {
-    return (
-      <Empty text={filter === 'all' ? 'No card fits. Try fewer words.' : 'No card fits here.'}>
-        {filter !== 'all' && <Button href="/inventory">All my cards</Button>}
-      </Empty>
-    );
-  }
-  return (
-    <Empty text="Nothing here yet. Scan your first slab.">
-      <Button kind="main" href="/sell/scan">
-        Scan a slab
-      </Button>
-    </Empty>
-  );
-}
-
-/** What is about the same cards and stands on another page. */
-function Elsewhere({ sellerId }: { sellerId: string }) {
-  const payments = usePayments();
-  const { data } = useAnswer(
-    'GET /v1/seller/bids',
-    payments ? { query: { sellerId, limit: 1 } } : 'skip',
-  );
-  return (
-    <div className="answers">
-      <Button href="/deals?tab=sales">Sold cards</Button>
-      {payments && (
-        <Button href="/inventory/bids">
-          Bids for my cards{data !== undefined && ` (${data.total})`}
-        </Button>
-      )}
-    </div>
-  );
-}
