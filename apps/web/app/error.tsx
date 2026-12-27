@@ -14,6 +14,7 @@ export default function Broken({ error }: { error: unknown }) {
   useEffect(() => report(error), [error]);
 
   const tryAgain = () => {
+    if (isBusy) return; // or a second tap would forget the answers before anybody knows that this was not enough
     setBusy(true);
     // Not at once: without a connection nobody brings them back, and a seller needs them.
     if (sessionStorage.getItem(TRIED) !== null) forgetAnswers();

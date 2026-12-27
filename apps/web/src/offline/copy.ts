@@ -188,16 +188,18 @@ async function load(): Promise<void> {
     if (source !== mine) return;
     isRead = true;
     set({ ...next, error: null });
-    await save(mine);
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (source !== mine) return;
     // They do not work there any more, and its prices do not belong on this phone. 404: they work for another shop.
     if (error.status === 403 || error.status === 404) await forgetCopy(undefined);
     set({ error });
+    return;
   } finally {
     if (source === mine) set({ isLoading: false });
   }
+  // Not a part of the loading: whoever wants a newer one gets it, also while the disk is slow.
+  await save(mine);
 }
 
 async function ask(

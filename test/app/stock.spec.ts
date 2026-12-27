@@ -822,15 +822,35 @@ test('a copy that breaks the page at each start is loaded again, and what waits 
   page = await reopen(page);
   for (let tries = 0; tries < 2; tries += 1) {
     await expect(page.getByRole('heading', { name: 'This page did not open.' })).toBeVisible();
-    // The next page says the same as this one, so wait until it is there.
+    // The next page says the same as this one, so wait until it is there. A second tap does not count as another try.
     const isLoaded = page.waitForEvent('load');
-    await page.getByRole('button', { name: 'Load again' }).click();
+    await page.getByRole('button', { name: 'Load again' }).dblclick();
     await isLoaded;
   }
   await expect(rowOf(page, card.player)).toBeVisible();
   await expect(page.getByRole('link', { name: '1 needs you' })).toBeVisible();
   expect(errors.splice(0).length).toBeGreaterThan(0);
 });
+
+/** The disk of this phone is slow: nothing is written into the copy of the cards before letGo(). */
+async function keepBusy(page: Page): Promise<{ letGo: () => Promise<void> }> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open('copy');
+        request.onsuccess = () => {
+          const store = request.result.transaction('items', 'readwrite').objectStore('items');
+          const goOn = () => {
+            if ('isFree' in globalThis) return;
+            store.count().onsuccess = goOn;
+            resolve();
+          };
+          goOn();
+        };
+      }),
+  );
+  return { letGo: () => page.evaluate(() => void Object.assign(globalThis, { isFree: true })) };
+}
 
 test('the list loads again by itself and by hand, and a card that is gone does not come back', async ({
   people,
@@ -850,15 +870,17 @@ test('the list loads again by itself and by hand, and a card that is gone does n
     mine.items.find(({ slab }) => scanned.title.endsWith(`${slab?.certNumber}`)) ?? {};
   await seller.ask('DELETE /v1/items/{itemId}', { path: { itemId } });
   const later = await people.addItem(seller);
+  const { letGo } = await keepBusy(page);
   await page.clock.fastForward(11 * 60_000);
   await expect(rowOf(page, later.player)).toBeVisible();
   await expect(rowOf(page, scanned.title)).toBeHidden();
   await expect(page.getByText('2 of 50 cards are shown')).toBeVisible();
 
   await seller.ask('DELETE /v1/items/{itemId}', { path: { itemId: card.id } });
-  await expect.poll(() => dump(page)).toContain(later.player); // before that the phone still writes it down
-  await page.getByRole('button', { name: 'Load again' }).click();
+  await page.getByRole('button', { name: 'Load again' }).click(); // the disk is not ready with the one before
   await expect(rowOf(page, card.player)).toBeHidden();
+  await letGo();
+  await expect.poll(() => dump(page)).not.toContain(card.player);
   await expect(page.getByText('1 card', { exact: true })).toBeVisible();
   await expect(page.getByText('1 of 50 cards are shown')).toBeVisible();
 });
