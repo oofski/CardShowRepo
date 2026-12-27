@@ -218,7 +218,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     if (typeof text === 'number') return money(text);
     return text === '' || text === null ? 'empty' : String(text);
   };
-  const save_ = { isSubmit: FORM, isBusy, needsConnection: true } as const;
+  const submit = { isSubmit: FORM, isBusy, needsConnection: true } as const;
 
   return (
     <Frame
@@ -229,15 +229,15 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         isDirty ? (
           isNaming && next !== undefined ? (
             <>
-              <Button kind="main" {...save_} onTap={() => (goesOn.current = true)}>
+              <Button kind="main" {...submit} onTap={() => (goesOn.current = true)}>
                 Save, and the next one
               </Button>
-              <Button kind="second" {...save_} onTap={() => (goesOn.current = false)}>
+              <Button kind="second" {...submit} onTap={() => (goesOn.current = false)}>
                 Save
               </Button>
             </>
           ) : (
-            <Button kind="main" {...save_}>
+            <Button kind="main" {...submit}>
               Save
             </Button>
           )
@@ -299,6 +299,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
           )}
           {isOwner && (
             <CostField
+              key={item.costCents ?? 'none'} // a new one is hidden as soon as it is saved
               isHidden={item.costCents !== null && item.costCents !== undefined}
               cents={value.costCents}
               onCents={(costCents) => update({ costCents })}
@@ -325,14 +326,13 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             />
           )}
         </Form>
-        {full && (
-          <ItemPhotos
-            item={full}
-            isLocked={isLocked}
-            onReload={asked.reload}
-            onNumber={() => number.current?.querySelector('input')?.focus()}
-          />
-        )}
+        <ItemPhotos
+          item={item}
+          photos={full?.photos}
+          isLocked={isLocked}
+          onReload={asked.reload}
+          onNumber={() => number.current?.querySelector('input')?.focus()}
+        />
         {isJustSaved && <AskForNews after="item" />}
       </div>
       {isSelling && stockParts && (

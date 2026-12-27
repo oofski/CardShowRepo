@@ -33,6 +33,8 @@ const patch = (
   itemId: string,
   body: Parameters<typeof seller.ask<'PATCH /v1/items/{itemId}'>>[1]['body'],
 ) => seller.ask('PATCH /v1/items/{itemId}', { path: { itemId }, body });
+const pick = (sheet: ReturnType<Page['getByRole']>, buffer: Buffer, name = 'photo.jpg') =>
+  sheet.getByLabel('Your photos').setInputFiles({ name, mimeType: 'image/jpeg', buffer });
 /** A slab that was only scanned. */
 const addScanned = (seller: Person, certNumber: string, more = {}) =>
   seller.ask('POST /v1/items', {
@@ -293,6 +295,7 @@ test('what a card has cost is hidden until the owner taps, and the staff never l
   await page.getByLabel('Your cost').fill('320');
   await save(page).click();
   await expect.poll(async () => (await get(seller, id)).costCents).toBe(32_000);
+  await expect(button(page, 'Show')).toBeVisible(); // hidden again
   // Without a connection it is there too, because buyers bargain in halls without Wi-Fi.
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
   await cutConnection(page);
@@ -300,6 +303,12 @@ test('what a card has cost is hidden until the owner taps, and the staff never l
   await expect(page.getByText('No connection. This is how it was')).toBeVisible();
   await button(page, 'Show').click();
   await expect(page.getByLabel('Your cost')).toHaveValue('320');
+  // A photo waits on the phone, like a sale.
+  await expect(page.getByText('You see them when there is a connection.')).toBeVisible();
+  await button(page, 'One more').click();
+  await pick(page.getByRole('dialog'), await pictureOf([]));
+  await button(page.getByRole('dialog'), 'Use this photo').click();
+  await expect(page.getByText('1 photo waits on this phone to be sent.')).toBeVisible();
   await price(page).fill('500');
   await expect(save(page).or(button(page, /^Save/))).toBeDisabled();
 
@@ -544,8 +553,6 @@ function watchUploads(page: Page): Buffer[] {
   });
   return files;
 }
-const pick = (sheet: ReturnType<Page['getByRole']>, buffer: Buffer, name = 'photo.jpg') =>
-  sheet.getByLabel('Your photos').setInputFiles({ name, mimeType: 'image/jpeg', buffer });
 /** As a phone stores it: on its side, with a word that turns it, and with where it was taken. */
 async function asPhoneFile(upright: Sharp): Promise<Buffer> {
   const file = await upright.rotate(270).jpeg({ quality: 90 }).toBuffer();

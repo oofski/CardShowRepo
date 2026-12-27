@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useEffectEvent, useState } from 'react';
 
-import type { Answer } from '../../api/call.ts';
 import { useSend } from '../../api/use-send.ts';
+import type { Item } from '../../offline/copy.ts';
 import { useWaiting } from '../../offline/waiting.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
@@ -17,7 +17,6 @@ import { notesOf, type Photo, SIDE_NAMES, type Way } from './photo-text.ts';
 import type { Photographed } from './PhotoSheet.tsx';
 import { TakePhotos } from './TakePhotos.tsx';
 
-type Item = Answer<'GET /v1/items/{itemId}'>;
 type Side = Photo['kind'];
 
 /** For a button that leads here. */
@@ -33,6 +32,8 @@ const WAYS: Record<Way, string> = {
 
 interface ItemPhotosProps {
   item: Item;
+  /** Undefined without a connection, because their links come from the API. */
+  photos: Photo[] | undefined;
   /** On hold or sold: its photos stay as they are. */
   isLocked: boolean;
   onReload: () => void;
@@ -41,7 +42,7 @@ interface ItemPhotosProps {
 }
 
 /** The photos of an own card, what is wrong with them, and what somebody can do about it. */
-export function ItemPhotos({ item, isLocked, onReload, onNumber }: ItemPhotosProps) {
+export function ItemPhotos({ item, photos: known, isLocked, onReload, onNumber }: ItemPhotosProps) {
   const { id, sellerId, slab, sealedProduct } = item;
   const name = cardName(item);
   const waiting = useWaiting();
@@ -61,7 +62,7 @@ export function ItemPhotos({ item, isLocked, onReload, onNumber }: ItemPhotosPro
   }, [sent]);
 
   // The API has a place for each photo before its file is there. Only the queue knows about that.
-  const photos = item.photos.filter(({ status }) => status !== 'waiting');
+  const photos = known?.filter(({ status }) => status !== 'waiting') ?? [];
   const shown = photos.flatMap(({ kind, links }) =>
     links === null ? [] : [{ kind, large: links.large }],
   );
@@ -131,7 +132,9 @@ export function ItemPhotos({ item, isLocked, onReload, onNumber }: ItemPhotosPro
       })}
       <Refused by={confirm} />
       <Refused by={remove} />
-      {photos.length === 0 && unsent === 0 && <p>No photo yet.</p>}
+      {photos.length === 0 && unsent === 0 && (
+        <p>{known ? 'No photo yet.' : 'You see them when there is a connection.'}</p>
+      )}
       {unsent > 0 && (
         <p role="status">
           {unsent} {unsent === 1 ? 'photo waits' : 'photos wait'} on this phone to be sent.
