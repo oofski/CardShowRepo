@@ -67,7 +67,8 @@ export const SCREENS: readonly ScreenEntry[] = [
   at('/shows/{id}', 'anyone', 'Show', () => import('./screens/browse/booths.tsx'), 'booths'),
   at('/booths/{id}', 'anyone', 'Table', () => import('./screens/browse/booth.tsx'), 'booths'),
   at('/sellers/{id}', 'anyone', 'Seller', () => import('./screens/browse/seller.tsx'), 'cards'),
-  at('/sold', 'anyone', 'Sold online', () => import('./screens/browse/sold.tsx'), 'cards'),
+  // Not "sold online": the address also opens while nobody can pay online.
+  at('/sold', 'anyone', 'Sold cards', () => import('./screens/browse/sold.tsx'), 'cards'),
   at('/watching', 'account', 'Watching', () => import('./screens/browse/watching.tsx'), 'watching'),
 
   // Signing in, and the account
