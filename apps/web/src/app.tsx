@@ -10,7 +10,7 @@ import {
 } from 'react';
 
 import { createCall } from './api/call.ts';
-import { useNeed } from './api/needs.ts';
+import { type Need, useNeed } from './api/needs.ts';
 import { createQueries } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
 import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
@@ -35,8 +35,6 @@ import {
 } from './router.tsx';
 import { run } from './run.ts';
 import { findScreen, type Screen, type ScreenEntry, SCREENS } from './screens.ts';
-import { CodeSheet } from './screens/people/CodeSheet.tsx';
-import { ConfirmSheet } from './screens/people/ConfirmSheet.tsx';
 import type { AppSettings } from './server/settings.ts';
 import { type Services, ServicesContext, useServices } from './services.tsx';
 
@@ -314,20 +312,30 @@ function useArrival(path: string, here: string, isIn: boolean): void {
   }, [isIn]);
 }
 
-/** The sheet for what the API wants from a person before it goes on. */
+/** What the API can want from a person before it goes on. Hardly anybody needs one at the start, so they come later. */
+const SHEETS = {
+  code: async () => (await import('./screens/people/CodeSheet.tsx')).CodeSheet,
+  confirm: async () => (await import('./screens/people/ConfirmSheet.tsx')).ConfirmSheet,
+};
+type NeedSheet = Awaited<ReturnType<(typeof SHEETS)[Need]>>;
+
 function Needs() {
   const open = useNeed();
-  const sheet = (need: 'code' | 'confirm') => ({
-    isOpen: open?.need === need,
-    onClose: () => open?.end(false),
-    onDone: () => open?.end(true),
-  });
-  return (
-    <>
-      <CodeSheet {...sheet('code')} />
-      <ConfirmSheet {...sheet('confirm')} />
-    </>
-  );
+  const [sheets, setSheets] = useState<{ [K in Need]?: NeedSheet }>({});
+  useEffect(() => {
+    if (open === undefined) return;
+    const { need, end } = open;
+    SHEETS[need]().then(
+      (sheet) => setSheets((known) => ({ ...known, [need]: sheet })),
+      () => end(false), // no connection. The button says what the API has said
+    );
+  }, [open]);
+  const Content = open && sheets[open.need];
+  return Content && <Asked Content={Content} onEnd={open.end} />;
+}
+
+function Asked({ Content, onEnd }: { Content: NeedSheet; onEnd: (isDone: boolean) => void }) {
+  return <Content isOpen onClose={() => onEnd(false)} onDone={() => onEnd(true)} />;
 }
 
 /** What can be different when there is news. */

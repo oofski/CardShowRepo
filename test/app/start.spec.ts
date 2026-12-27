@@ -26,9 +26,13 @@ test('the first page is small, each screen too, and the reader of codes is not l
 }) => {
   const asked = new Set<string>();
   page.on('request', (request) => asked.add(new URL(request.url()).pathname));
+  // A few seconds later the app loads all other screens. On a slow computer that would be before we have counted.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1_000);
   await page.goto('/cards');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const first = [...asked].filter((path) => path.endsWith('.js'));
+  await page.clock.resume();
   await isKept(page);
   const all = await page.evaluate(async () => {
     const [name = ''] = await caches.keys();

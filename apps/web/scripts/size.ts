@@ -72,9 +72,11 @@ async function filesOf(address: string): Promise<Set<string>> {
     return route.fulfill({ path: new URL(pathname.replace('/_next/', ''), BUILD).pathname });
   });
   const page = await context.newPage();
+  // A few seconds later the app loads all other screens. On a slow computer that would be before we have counted.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1_000);
   await page.goto(app + address);
   await page.waitForSelector('h1');
-  // Later the app loads all other screens too.
   const found = new Set(files);
   await context.close();
   return found;

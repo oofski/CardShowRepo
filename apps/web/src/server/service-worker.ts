@@ -109,17 +109,13 @@ export function serviceWorker(scope: Scope, { version, files, later, screens }: 
 
   /** The version before keeps its files, because it can still be open. The one before that does not. */
   async function replace(cacheName: string): Promise<void> {
-    if ((await caches.match(REPLACED, { cacheName })) !== undefined) {
-      await caches.delete(cacheName);
-    } else if ((await caches.match(SHELL, { cacheName })) !== undefined) {
-      await (await caches.open(cacheName)).put(REPLACED, new Response());
-    }
-    // One without a page arrives just now.
+    if ((await caches.match(REPLACED, { cacheName })) !== undefined) await caches.delete(cacheName);
+    else await (await caches.open(cacheName)).put(REPLACED, new Response());
   }
 
   async function takeOver(): Promise<void> {
     if (!isOff) {
-      // The version before this one may have taken over so late that it saw this one complete already.
+      // The version before may have taken over only a moment ago, when this one was on the phone already.
       await (await caches.open(ours)).delete(REPLACED);
       for (const cacheName of await findOthers()) await replace(cacheName);
     }

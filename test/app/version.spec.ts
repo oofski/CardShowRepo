@@ -671,7 +671,8 @@ test('a screen that is broken loads the version that repairs it', async ({
   await host.deploy({ settings: { APP_NAME: 'One' } });
   // For a visitor most screens ask for nothing that could break them.
   const page = await (await people.addPerson()).open('/cards');
-  await install(page);
+  const holdOn = await letGo(page);
+  await openFirst(page);
   await talkNonsense(page);
   await page.clock.install();
   const isBroken = () =>
@@ -690,21 +691,34 @@ test('a screen that is broken loads the version that repairs it', async ({
 
   // Also when the phone has not heard of it: one tap, and the page waits. Its patience has no end while the clock stands.
   await breaks();
-  await host.deploy({ settings: { APP_NAME: 'Three' } });
+  await host.deploy({ files: { 'later.wasm': 'large' }, settings: { APP_NAME: 'Three' } });
   await page.clock.pauseAt(Date.now() + 60_000);
   await loadAgain();
   await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Three');
 
+  // Also when it is here and still has to wait.
+  await page.clock.resume();
+  await breaks();
+  holdOn();
+  const old = await keepBusy(page);
+  await host.deploy({ settings: { APP_NAME: 'Four' } });
+  await look(page);
+  await expect.poll(() => workersOf(page)).toEqual(['activated', 'installed', undefined]);
+  await page.clock.pauseAt(Date.now() + 300_000);
+  await loadAgain();
+  old.free();
+  await letGo(page);
+  await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Four');
+
   // It does not wait for one that cannot be installed.
   await page.clock.resume();
   await breaks();
-  await host.deploy({ files: { 'new.js': '1' }, settings: { APP_NAME: 'Four' } });
+  await host.deploy({ files: { 'new.js': '1' }, settings: { APP_NAME: 'Five' } });
   host.front.detour = (path) => (path.endsWith('/new.js') ? null : undefined);
   await page.clock.pauseAt(Date.now() + 600_000);
   const loaded = page.waitForEvent('load');
   await loadAgain();
   await loaded;
-  host.front.detour = () => undefined;
 
   // And nobody waits for ever where nothing arrives.
   await page.clock.resume();
@@ -713,7 +727,7 @@ test('a screen that is broken loads the version that repairs it', async ({
   const patient = page.waitForEvent('load');
   await loadAgain();
   await patient;
-  expect(await nameOf(page)).toBe('Three');
+  expect(await nameOf(page)).toBe('Four');
   await isBroken(); // the last time, before we forget why
   errors.splice(0);
 });
