@@ -1,0 +1,358 @@
+import { beforeEach, expect, test, vi } from 'vitest';
+
+import type { Answer } from '../src/api/call.ts';
+import { API_VERSION } from '../src/api/schema.ts';
+import { run } from '../src/run.ts';
+import { disk, fakeDatabase, newPhone, phone, pretendApi, refusal } from './stock-phone.ts';
+
+vi.mock(import('../src/offline/database.ts'), async () => fakeDatabase as never);
+
+type FullItem = Answer<'GET /v1/items/{itemId}'>;
+const START = Date.parse('2026-12-27T18:00:00Z');
+beforeEach(() => {
+  vi.useFakeTimers({ now: START });
+  newPhone('sam');
+  return () => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  };
+});
+
+async function openApp() {
+  vi.resetModules();
+  const [copy, { ApiError }] = await Promise.all([
+    import('../src/offline/copy.ts'),
+    import('../src/api/call.ts'),
+  ]);
+  phone.ApiError = ApiError;
+  return copy;
+}
+
+const photo = (kind: 'front' | 'back'): FullItem['photos'][number] => ({
+  id: kind,
+  kind,
+  status: 'ready',
+  problem: null,
+  links: { large: 'l', thumbnail: `small ${kind}`, original: 'o' },
+  corners: null,
+  settings: null,
+  checks: null,
+  certCheck: null,
+  createdAt: '2026-12-27T12:00:00Z',
+});
+const itemOf = (number: number, more: Partial<FullItem> = {}): FullItem => ({
+  id: `item-${number}`,
+  sellerId: 'shop',
+  card: null,
+  sealedProduct: null,
+  slab: { grader: 'PSA', certNumber: String(number), grade: '9', check: 'not_checked' },
+  serial: null,
+  priceCents: number,
+  costCents: 12_345,
+  currency: 'USD',
+  visibility: 'live',
+  saleState: 'available',
+  ships: false,
+  photos: [photo('back'), photo('front')],
+  flags: [],
+  removal: null,
+  version: 1,
+  createdAt: new Date(START - number * 1_000).toISOString(),
+  updatedAt: new Date(START).toISOString(),
+  ...more,
+});
+const ITEMS = 'GET /v1/items';
+/** `pages`: what the API has, page by page. */
+const apiWith = (pages: FullItem[][], answers: Parameters<typeof pretendApi>[0] = {}) =>
+  pretendApi({
+    [ITEMS]: ({ query }: { query: { after?: string } }) => {
+      const page = Number(query.after ?? 0);
+      return { items: pages[page] ?? [], next: page + 1 < pages.length ? String(page + 1) : null };
+    },
+    'GET /v1/seller/booths': () => ({ booths: [], itemsWithoutShow: 0 }),
+    'GET /v1/deals': () => ({ deals: [] }),
+    ...answers,
+  });
+const idsOf = (items: readonly { id: string }[]) => items.map(({ id }) => id);
+const onDisk = () => [...(disk.get('items')?.keys() ?? [])].toSorted();
+
+test('loads page by page, keeps it for the next start, and asks again only when it is old', async () => {
+  const api = apiWith([[itemOf(1), itemOf(2)], [itemOf(3)]]);
+  const app = await openApp();
+  await app.openCopy(api.call, 'shop');
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2', 'item-3']);
+  expect(app.presentCopy()).toMatchObject({ isWhole: true, loadedAt: START, error: null });
+  expect(api.asked.find(({ route }) => route === ITEMS)?.input).toEqual({
+    query: { sellerId: 'shop', isSold: 'false', limit: 100, after: undefined },
+  });
+  const asked = api.asked.length;
+
+  const again = await openApp(); // the phone was switched off
+  vi.setSystemTime(START + 9 * 60_000);
+  await again.openCopy(api.call, 'shop');
+  expect(idsOf(again.presentCopy().items)).toEqual(['item-1', 'item-2', 'item-3']);
+  expect(api.asked).toHaveLength(asked);
+  vi.setSystemTime(START + 11 * 60_000);
+  await again.openCopy(api.call, 'shop');
+  expect(api.asked.length).toBeGreaterThan(asked);
+});
+
+test('without a connection it is there as it was, and says why it is old', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  const again = await openApp();
+  vi.setSystemTime(START + 60 * 60_000);
+  vi.stubGlobal('navigator', { onLine: false });
+  await again.openCopy(apiWith([], { [ITEMS]: () => refusal(0) }).call, 'shop');
+  expect(again.presentCopy()).toMatchObject({
+    items: [{ id: 'item-1' }],
+    loadedAt: START,
+    error: { code: 'offline' },
+  });
+});
+
+test('of the photos only the small one of the front stays', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  const kept = JSON.stringify([...(disk.get('items')?.values() ?? [])]);
+  expect(kept).toContain('small front');
+  expect(kept).not.toMatch(/small back|"large"|"original"/);
+  expect(app.presentCopy().items[0]?.costCents).toBe(12_345); // the API gives it to the owner only
+});
+
+test('a card that was sold or changed while the copy was loaded is not there as it was', async () => {
+  const app = await openApp();
+  const pages = [[itemOf(1), itemOf(2), itemOf(4)], [itemOf(3)]];
+  const api = apiWith(pages, {
+    [ITEMS]: async ({ query }: { query: { after?: string } }) => {
+      if (query.after === undefined) return { items: pages[0], next: '1' };
+      await app.dropItem('item-1');
+      await app.putItem(itemOf(2, { priceCents: 99 }));
+      await app.putItem(itemOf(4, { saleState: 'sold' }));
+      await app.putItem(itemOf(9, { sellerId: 'another shop' }));
+      return { items: pages[1], next: null };
+    },
+  });
+  await app.openCopy(api.call, 'shop');
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-2', 'item-3']);
+  expect(app.presentCopy().items[0]?.priceCents).toBe(99);
+  expect(onDisk()).toEqual(['item-2', 'item-3']);
+});
+
+test('a new copy takes the place of the old one: what is sold or of another shop is gone', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1), itemOf(2)]]).call, 'shop');
+  const other = apiWith([[itemOf(7, { sellerId: 'other' })]]);
+  await app.openCopy(other.call, 'other');
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-7']);
+  expect(onDisk()).toEqual(['item-7']);
+});
+
+test.each([true, false])(
+  'whoever signs out while it is loaded leaves nothing behind (emptied already: %s)',
+  async (isEmptied) => {
+    const app = await openApp();
+    const api = apiWith([], {
+      [ITEMS]: async () => {
+        localStorage.removeItem('session');
+        if (isEmptied) await app.forgetCopy(undefined);
+        return { items: [itemOf(1)], next: null };
+      },
+    });
+    await app.openCopy(api.call, 'shop');
+    expect(onDisk()).toEqual([]);
+    expect(JSON.stringify(localStorage)).not.toContain('loadedAt');
+  },
+);
+
+test('on a full phone the copy from before stays, and the next start without a connection has it', async () => {
+  const app = await openApp();
+  const pages = [[itemOf(1)]];
+  const { call } = apiWith(pages);
+  await app.openCopy(call, 'shop');
+  phone.isFull = true;
+  pages[0] = [itemOf(2)];
+  vi.setSystemTime(START + 11 * 60_000);
+  await app.openCopy(call, 'shop').catch(() => {}); // it is reported
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-2']);
+  const again = await openApp();
+  vi.stubGlobal('navigator', { onLine: false });
+  await again.openCopy(apiWith([], { [ITEMS]: () => refusal(0) }).call, 'shop');
+  expect(again.presentCopy()).toMatchObject({ items: [{ id: 'item-1' }], loadedAt: START });
+});
+
+test('a phone that wakes up late does not go back to its old copy', async () => {
+  const pages = [[itemOf(1)]];
+  const { call } = apiWith(pages);
+  await (await openApp()).openCopy(call, 'shop');
+  const app = await openApp();
+  Object.assign(phone, { isAsleep: true, isFull: true });
+  pages[0] = [itemOf(2)];
+  await app.openCopy(call, 'shop').catch(() => {}); // it is reported
+  phone.isAsleep = false;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-2']);
+});
+
+test('cards of another shop never count as those of this one, also when the phone breaks off', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  phone.isFull = true;
+  const other = apiWith([[itemOf(7, { sellerId: 'other' })]]);
+  await app.openCopy(other.call, 'other').catch(() => {});
+  expect(JSON.stringify(localStorage)).not.toContain('loadedAt');
+});
+
+test('a card that was added while the phone reads its copy is there', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  const again = await openApp();
+  phone.afterRead = () => run(() => again.putItem(itemOf(2)));
+  await again.openCopy(apiWith([]).call, 'shop');
+  expect(idsOf(again.presentCopy().items)).toEqual(['item-1', 'item-2']);
+});
+
+test('two tabs: what one has changed is in the other one, also while that one loads', async () => {
+  const [one, two] = [await openApp(), await openApp()];
+  // Both show the inventory.
+  for (const { subscribe } of [one, two]) subscribe(() => {});
+  await one.openCopy(apiWith([[itemOf(1), itemOf(2)]]).call, 'shop');
+  const slow = Promise.withResolvers<unknown>();
+  const colleague = itemOf(3, { priceCents: 99 });
+  const api = apiWith([], {
+    [ITEMS]: (_, count) =>
+      count === 1 ? slow.promise : { items: [itemOf(2), colleague], next: null },
+  });
+  vi.setSystemTime(START + 11 * 60_000);
+  const opened = two.openCopy(api.call, 'shop');
+  await vi.waitUntil(() => api.routes().includes(ITEMS));
+  await one.putItem(itemOf(3));
+  await one.dropItem('item-1');
+  slow.resolve({ items: [itemOf(1), itemOf(2)], next: null });
+  await opened;
+  expect(idsOf(two.presentCopy().items)).toEqual(['item-2', 'item-3']);
+  expect(onDisk()).toEqual(['item-2', 'item-3']);
+
+  // A colleague changes the card afterwards. What this tab knows of it by itself is older than that.
+  vi.setSystemTime(START + 22 * 60_000);
+  await two.openCopy(api.call, 'shop');
+  await vi.waitUntil(() => one.presentCopy().loadedAt === START + 22 * 60_000);
+  expect(one.presentCopy().items.map(({ priceCents }) => priceCents)).toEqual([2, 99]);
+});
+
+test('for the next person it is emptied, and for the same one it stays', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  await app.forgetCopy('sam');
+  expect(onDisk()).toEqual(['item-1']);
+  localStorage.setItem('session', JSON.stringify({ userId: 'kim' }));
+  await app.forgetCopy('kim');
+  expect(onDisk()).toEqual([]);
+});
+
+// The second answer is for somebody who also has a shop of their own.
+test.each([
+  [403, 'forbidden'],
+  [404, 'not_found'],
+])('whoever does not work there any more loses the copy (%i)', async (status, code) => {
+  const app = await openApp();
+  let isMember = true;
+  const { call } = apiWith([], {
+    [ITEMS]: () => (isMember ? { items: [itemOf(1)], next: null } : refusal(status, code)),
+  });
+  await app.openCopy(call, 'shop');
+  expect(onDisk()).toEqual(['item-1']);
+  isMember = false;
+  vi.setSystemTime(START + 11 * 60_000);
+  await app.openCopy(call, 'shop');
+  expect(onDisk()).toEqual([]);
+  expect(app.presentCopy().items).toEqual([]);
+});
+
+test('a copy of another version of the API or of the app counts as none', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  const { 'u:sam:copy': about = '' } = localStorage as unknown as Record<string, string>;
+  const others = [about.replace(API_VERSION, '0.9'), about.replace('"shape":1', '"shape":0')];
+  for (const [index, other] of others.entries()) {
+    expect(other).not.toBe(about);
+    localStorage.setItem('u:sam:copy', other);
+    const again = await openApp();
+    await again.openCopy(apiWith([[itemOf(10 + index)]]).call, 'shop');
+    expect(idsOf(again.presentCopy().items)).toEqual([`item-${10 + index}`]);
+  }
+});
+
+test('a phone that does not answer at once is asked again', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  const again = await openApp();
+  vi.stubGlobal('navigator', { onLine: false });
+  vi.stubGlobal('document', { visibilityState: 'visible' });
+  phone.isAsleep = true;
+  await again.openCopy(apiWith([], { [ITEMS]: () => refusal(0) }).call, 'shop');
+  expect(again.presentCopy().items).toEqual([]);
+  phone.isAsleep = false;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(idsOf(again.presentCopy().items)).toEqual(['item-1']);
+});
+
+test('more than 50 pages: the newest are there, and the copy knows that it is not all', async () => {
+  const app = await openApp();
+  const pages = Array.from({ length: 51 }, (_, page) => [itemOf(page)]);
+  await app.openCopy(apiWith(pages).call, 'shop');
+  expect(app.presentCopy().items).toHaveLength(50);
+  expect(app.presentCopy().isWhole).toBe(false);
+});
+
+test('the first page of a large inventory is there while the rest is loaded, with who holds what', async () => {
+  const app = await openApp();
+  const [second, third] = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()];
+  const hold = { id: 'o', itemId: 'item-1', status: 'accepted', hold: { isActive: true } };
+  const api = apiWith([], {
+    [ITEMS]: (_, count) =>
+      [{ items: [itemOf(1)], next: '1' }, second.promise, third.promise][count - 1],
+    'GET /v1/deals': () => ({ deals: [hold] }),
+  });
+  const opened = app.openCopy(api.call, 'shop');
+  await vi.waitUntil(() => api.routes().filter((route) => route === ITEMS).length === 2);
+  expect(app.presentCopy()).toMatchObject({
+    items: [{ id: 'item-1' }],
+    holds: [{ id: 'o' }],
+    loadedAt: 0,
+  });
+  await app.putItem(itemOf(9)); // it was scanned meanwhile
+  second.resolve({ items: [itemOf(2)], next: '2' });
+  await vi.waitUntil(() => app.presentCopy().items.length > 2);
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2', 'item-9']);
+  third.resolve({ items: [itemOf(3)], next: null });
+  await opened;
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2', 'item-3', 'item-9']);
+});
+
+test('a phone that is slow at the start does not go back to the shop of before', async () => {
+  await (await openApp()).openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  const app = await openApp();
+  phone.isAsleep = true;
+  await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  phone.isAsleep = false;
+  await app.openCopy(apiWith([[itemOf(7, { sellerId: 'other' })]]).call, 'other');
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-7']);
+});
+
+test('only an offer that holds the card now is a hold', async () => {
+  const { holdsOf } = await openApp();
+  const deal = (status: string, hold: object | null) =>
+    ({ id: status, itemId: 'a', amountCents: 1, status, hold }) as never;
+  expect(
+    idsOf(
+      holdsOf([
+        deal('accepted', { isActive: true }),
+        deal('accepted', { isActive: false }),
+        deal('accepted', null),
+        deal('open', null),
+      ]),
+    ),
+  ).toEqual(['accepted']);
+});

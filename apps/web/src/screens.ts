@@ -101,7 +101,8 @@ export const SCREENS: readonly ScreenEntry[] = [
     'inventory',
   ),
   at('/inventory/{id}', 'shop', 'My card', () => import('./screens/capture/item.tsx'), 'inventory'),
-  at('/waiting', 'shop', 'Waiting', () => import('./screens/stock/waiting.tsx'), 'inventory'),
+  // Not only with a shop: somebody who does not work there any more still has to read what became of their sales.
+  at('/waiting', 'account', 'Waiting', () => import('./screens/stock/waiting.tsx'), 'inventory'),
 
   // Offers, sales and messages
   at('/deals', 'account', 'Deals', () => import('./screens/deals/deals.tsx'), 'deals'),

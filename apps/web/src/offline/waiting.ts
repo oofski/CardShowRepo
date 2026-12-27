@@ -1,70 +1,118 @@
 import { useSyncExternalStore } from 'react';
 
-import type { Entry } from './entries.ts';
+import { signedInId } from '../auth/session.ts';
+import { run } from '../run.ts';
+import { addedAgain, again, changed, type Entry, kept } from './entries.ts';
+import { sendNow } from './sending.ts';
+import {
+  change,
+  presentEntries,
+  presentReading,
+  readEntries,
+  type Reading,
+  subscribe,
+} from './store.ts';
 
-// Not built yet: this one only keeps things until the page is loaded again, and sends nothing.
-let entries: readonly Entry[] = [];
-const listeners = new Set<() => void>();
-function change(next: readonly Entry[]): void {
-  entries = next;
-  for (const listener of listeners) listener();
+export { holdBack, sendNow } from './sending.ts';
+
+/**
+ * Keeps something until it is sent. Resolves when it is on the disk, so only then say "Saved on this phone". Rejects
+ * when this phone cannot keep it, and then the person has to know at once. The bytes are the file of a photo.
+ */
+export async function keep(entry: Entry, bytes?: ArrayBuffer): Promise<void> {
+  await change((all) => kept(all, entry), bytes && { id: entry.id, bytes });
+  run(sendNow);
+  // Otherwise the phone may delete all of it when it needs room. Some browsers ask the person, so only once.
+  if (!isAsked) (async () => navigator.storage.persist())().catch(() => {});
+  isAsked = true;
 }
+let isAsked = false;
 
-/** Resolves when it is on the disk. Only then say "Saved on this phone". The bytes are the file of a photo. */
-export async function keep(entry: Entry, _bytes?: ArrayBuffer): Promise<void> {
-  change([...entries, entry]);
-}
-
-/** false: a request is under way, so it is too late to change or delete it. */
+/** false: a request is under way or has no answer yet, so it is too late to change or delete it. */
 export async function changeEntry(
   id: string,
   how: ((entry: Entry) => Entry) | 'delete',
 ): Promise<boolean> {
-  const entry = entries.find((one) => one.id === id);
-  if (entry === undefined || entry.isUnclear) return false;
-  change(
-    how === 'delete'
-      ? entries.filter((one) => one !== entry)
-      : entries.map((one) => (one === entry ? how(entry) : one)),
-  );
-  return true;
+  return (await change((all) => changed(all, id, how))) !== undefined;
+}
+
+/** Sends something again that was stuck. Also when nobody knows whether it was saved, because it is the same request. */
+export async function tryAgain(id: string): Promise<void> {
+  await change((all) => {
+    const entry = all.find((one) => one.id === id && one.state === 'stuck');
+    return entry && { put: [again(entry)] };
+  });
+}
+
+/** For a sale whose card somebody has deleted meanwhile. */
+export async function addAgain(saleId: string): Promise<void> {
+  await change((all) => addedAgain(all, saleId, crypto.randomUUID()));
 }
 
 /** As it is as soon as the API has answered, and after `ms` at the latest. Look at its state. */
-export async function whenDone(id: string, ms: number): Promise<Entry> {
-  await new Promise((resolve) => setTimeout(resolve, ms));
-  const entry = entries.find((one) => one.id === id);
-  if (entry === undefined) throw new Error('This entry was deleted');
-  return entry;
+export function whenDone(id: string, ms: number): Promise<Entry> {
+  return new Promise((resolve, reject) => {
+    const find = () => presentEntries().find((one) => one.id === id);
+    const end = () => {
+      unsubscribe();
+      clearTimeout(timer);
+      const entry = find();
+      if (entry === undefined) reject(new Error('This entry was deleted'));
+      else resolve(entry);
+    };
+    const timer = setTimeout(end, ms);
+    const isWaiting = () => find()?.state === 'waiting';
+    const unsubscribe = subscribe(() => {
+      if (!isWaiting()) end();
+    });
+    if (!isWaiting()) end();
+  });
 }
 
-/** Tries now, and resolves when nothing is left or nothing more can go out. */
-export async function sendNow(): Promise<void> {}
-
-/** What was sent today, too, with state "done". Only of whoever is signed in. */
-export function useWaiting(): readonly Entry[] {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => entries,
-    () => NOTHING,
-  );
+let own: { of: string | undefined; from: readonly Entry[]; entries: readonly Entry[] } = {
+  of: undefined,
+  from: [],
+  entries: [],
+};
+/** Only of whoever is signed in now, also for the moment in which somebody else has just signed in. */
+function ownEntries(): readonly Entry[] {
+  const [of, from] = [signedInId(), presentEntries()];
+  if (own.of !== of || own.from !== from) {
+    own = { of, from, entries: from.filter(({ userId }) => userId === of) };
+  }
+  return own.entries;
 }
 const NOTHING: readonly Entry[] = [];
 
-/** What is not sent yet of this person. For the question at the sign-out. */
-export async function readUnsent(userId: string): Promise<Entry[]> {
-  return entries.filter((entry) => entry.userId === userId && entry.state !== 'done');
-}
+/** What was sent today, too, with state "done". Only of whoever is signed in. */
+export const useWaiting = (): readonly Entry[] =>
+  useSyncExternalStore(subscribe, ownEntries, () => NOTHING);
+
+/** Whether useWaiting() has all of it. */
+export const useReading = (): Reading =>
+  useSyncExternalStore(subscribe, presentReading, () => 'not yet');
 
 /** Whether something of somebody else waits on this phone. Say no more about it than that. */
-export function useOthersWait(): boolean {
-  return false;
+export const useOthersWait = (): boolean =>
+  useSyncExternalStore(
+    subscribe,
+    () => presentEntries().some((one) => one.state !== 'done' && one.userId !== signedInId()),
+    () => false,
+  );
+
+/**
+ * What is not sent yet of this person. For the question at the sign-out. When this phone cannot read it, it is nothing:
+ * that must not keep anybody from signing out, and what waits stays where it is.
+ */
+export async function readUnsent(userId: string): Promise<Entry[]> {
+  const all = await readEntries().catch(() => []);
+  return all.filter((entry) => entry.userId === userId && entry.state !== 'done');
 }
 
 /** For a sign-out: deletes what other people than this one have sent. What they have not sent stays. */
 export async function forgetSent(exceptFor: string | undefined): Promise<void> {
-  change(entries.filter((entry) => entry.state !== 'done' || entry.userId === exceptFor));
+  await change((all) => {
+    const sent = all.filter((entry) => entry.state === 'done' && entry.userId !== exceptFor);
+    return sent.length === 0 ? undefined : { drop: sent.map(({ id }) => id) };
+  });
 }
