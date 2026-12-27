@@ -8,7 +8,7 @@ import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 
 import { SCREENS } from '../../apps/web/src/screens.ts';
 import { phoneText } from '../../apps/web/src/screens/people/contact.ts';
-import { test as withHost } from './front.ts';
+import { test as withFront } from './front.ts';
 import {
   check,
   codeOf,
@@ -21,6 +21,7 @@ import {
   restoreConnection,
   takePicture,
   test as base,
+  type World,
 } from './person.ts';
 
 // Signing in, and everything about the person. people-news.spec.ts has the news.
@@ -58,14 +59,17 @@ function watchSignUps(page: Page, authUrl: string): () => Promise<void> {
     }
   };
 }
-const test = base.extend<{ stranger: Page }>({
-  /** The phone of somebody who signs up in this test. */
-  stranger: async ({ page, world }, use) => {
-    const forget = watchSignUps(page, world.authUrl);
-    await use(page);
-    await forget();
-  },
-});
+/** The phone of somebody who signs up in this test. */
+const stranger = async (
+  { page, world }: { page: Page; world: World },
+  use: (page: Page) => Promise<void>,
+) => {
+  const forget = watchSignUps(page, world.authUrl);
+  await use(page);
+  await forget();
+};
+const test = base.extend<{ stranger: Page }>({ stranger });
+const withHost = withFront.extend<{ stranger: Page }>({ stranger });
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const goOn = (page: Page) => page.getByRole('button', { name: 'Go on' });
@@ -1053,8 +1057,7 @@ withHost.describe('without a service worker, so that each page comes from the se
   withHost.use({ serviceWorkers: 'block' });
   withHost(
     'the check against bots is switched on while a phone has the app',
-    async ({ host, page, errors, world }) => {
-      const forget = watchSignUps(page, world.authUrl);
+    async ({ host, stranger: page, errors, world }) => {
       const proofs = await checkProofs(page, world.authUrl);
       let isAway = true;
       await page.route('https://challenges.cloudflare.com/**', (route) =>
@@ -1082,15 +1085,13 @@ withHost.describe('without a service worker, so that each page comes from the se
       await expect(heading(page)).toHaveText('Choose your name');
       expect(proofs).toEqual([undefined, '0x1 proof 1']); // the first came from the old version
       onlyCloudflare(errors);
-      await forget();
     },
   );
 });
 
 withHost(
   'the check against bots: each code needs a proof of its own, and a refusal does not take the code away',
-  async ({ host, page, errors, world }) => {
-    const forget = watchSignUps(page, world.authUrl);
+  async ({ host, stranger: page, errors, world }) => {
     let isRefused = false;
     const proofs = await checkProofs(page, world.authUrl, () => !isRefused);
     await page.route('https://challenges.cloudflare.com/**', (route) =>
@@ -1130,7 +1131,6 @@ withHost(
     onlyCloudflare(errors);
     await typeCode(page, await readCode(email));
     await expect(heading(page)).toHaveText('Choose your name');
-    await forget();
   },
 );
 
