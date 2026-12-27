@@ -19,7 +19,7 @@ import {
   test as base,
 } from './person.ts';
 
-// Signing in, and everything about the person. news.spec.ts has the news.
+// Signing in, and everything about the person. people-news.spec.ts has the news.
 
 /** Notes who signs up on this phone, and gives the way to take them out of the sign-in server afterwards. */
 function watchSignUps(page: Page, authUrl: string): () => Promise<void> {

@@ -172,7 +172,7 @@ export interface World extends Site {
   /** As the owner of the tables. For what no route does, such as a time that has passed. */
   query: (sql: string, values?: unknown[]) => Promise<Record<string, unknown>[]>;
   /** Does now what the worker does once a minute, such as 'deals.expire' or 'sales.advance'. */
-  runJob: (queue: 'deals.expire' | 'sales.advance') => Promise<unknown>;
+  runJob: (queue: 'deals.expire' | 'sales.advance' | 'news.send') => Promise<unknown>;
   /** What somebody does at Stripe. The API hears of it within a moment. See FakePayments. */
   stripe: <K extends StripeOrder>(
     name: K,
