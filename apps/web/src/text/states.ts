@@ -174,6 +174,9 @@ export type AboutSale = Pick<Sale, 'you' | 'channel' | 'state' | 'paymentState' 
   priceCents?: number | undefined;
   paymentProblem?: SaleDetail['paymentProblem'];
   dispute?: Pick<Dispute, 'reason' | 'status'> | null;
+  /** Only in a list. */
+  isYourTurn?: boolean;
+  /** Only on the page of a sale, like the one below. */
   actions?: SaleDetail['actions'];
   isBankDisputeOpen?: boolean;
 };
@@ -208,8 +211,20 @@ const MONEY: Record<Sale['paymentState'], Both> = {
   },
   refunded: { buyer: 'You got your money back.', seller: 'The buyer got the money back.' },
 };
-export const moneyText = ({ you, paymentState }: Pick<Sale, 'you' | 'paymentState'>): string =>
-  find(MONEY, paymentState)?.[you] ?? NOT_KNOWN;
+export function moneyText({
+  you,
+  paymentState,
+  state,
+  isBankDisputeOpen,
+}: Pick<Sale, 'you' | 'paymentState'> &
+  Partial<Pick<AboutSale, 'state' | 'isBankDisputeOpen'>>): string {
+  // A buyer is not told when the seller gets the money, so for them it stays "paid".
+  if (state === 'completed' && paymentState === 'paid') return 'Paid.';
+  if (isBankDisputeOpen && paymentState === 'payout_pending') {
+    return 'Your money waits for the bank of the buyer.';
+  }
+  return find(MONEY, paymentState)?.[you] ?? NOT_KNOWN;
+}
 
 const ENDED: Record<NonNullable<Sale['endedBecause']>, Both> = {
   payment_failed: both('It was not paid in time.'),
@@ -284,34 +299,47 @@ const WE_LOOK = { text: 'We are looking at it.', next: 'You do not have to do an
 
 const SALE: Record<Sale['state'], Both<Tell>> = {
   reserved: {
-    buyer: ({ you, paymentState, paymentProblem }, until) => {
-      if (paymentState !== 'failed') return { text: moneyText({ you, paymentState }) };
-      const problem = paymentProblem ?? 'unclear';
+    buyer: (sale, until) => {
+      if (sale.paymentState !== 'failed') return { text: moneyText(sale) };
+      const problem = sale.paymentProblem ?? 'unclear';
       return find(PAY_AGAIN, problem)?.(until) ?? { text: NOT_KNOWN };
     },
-    seller: ({ you, paymentState }, until) => ({
-      text: moneyText({ you, paymentState }),
-      next: paymentState === 'failed' ? `The buyer has${by(until, 'until')}.` : undefined,
+    seller: (sale, until) => ({
+      text: moneyText(sale),
+      next: sale.paymentState === 'failed' ? `The buyer has${by(until, 'until')}.` : undefined,
     }),
   },
   sold: {
-    buyer: (_sale, until) => ({ text: 'Paid.', next: `The seller sends it${by(until)}.` }),
-    seller: ({ isBankDisputeOpen, actions }, until) =>
-      isBankDisputeOpen && !actions?.includes('ship')
-        ? {
-            text: 'Do not send the card.',
-            next: 'The bank of the buyer is asking for the money back.',
-          }
-        : { text: 'Paid.', next: `Send it${by(until)}.` },
+    buyer: ({ isBankDisputeOpen }, until) => ({
+      text: 'Paid.',
+      next: isBankDisputeOpen
+        ? 'Your bank is asking for the money back, so the card may not be sent.'
+        : `The seller sends it${by(until)}.`,
+    }),
+    // Whoever sends a card whose money the bank takes back loses both. So only the API says that it can go.
+    seller: ({ isYourTurn, actions }, until) => {
+      if (isYourTurn || actions?.includes('ship')) {
+        return { text: 'Paid.', next: `Send it${by(until)}.` };
+      }
+      if (actions) {
+        return {
+          text: 'Do not send the card.',
+          next: 'The bank of the buyer is asking for the money back.',
+        };
+      }
+      return isYourTurn === undefined
+        ? { text: 'Paid.', next: 'Look at the sale before you send the card.' }
+        : { text: 'Do not send the card yet.', next: 'Look at the sale.' };
+    },
   },
   shipped: {
     buyer: (_sale, until) => ({
       text: 'On its way.',
-      next: `Tell us when it is here.${until ? ` Without a word it counts as delivered on ${until}.` : ''}`,
+      next: `Tell us when it is here.${until ? ` Without a word it counts as delivered after ${until}.` : ''}`,
     }),
     seller: (_sale, until) => ({
       text: 'On its way.',
-      next: until && `Without a word from the buyer it counts as delivered on ${until}.`,
+      next: until && `Without a word from the buyer it counts as delivered after ${until}.`,
     }),
   },
   delivered: {
@@ -333,9 +361,9 @@ const SALE: Record<Sale['state'], Both<Tell>> = {
       channel === 'booth'
         ? { text: `You bought it${priceCents === undefined ? '' : ` for ${money(priceCents)}`}.` }
         : { text: 'Complete.' },
-    seller: ({ channel, other, priceCents, you, paymentState }) => {
-      if (channel === 'online')
-        return { text: 'Complete.', next: moneyText({ you, paymentState }) };
+    seller: (sale) => {
+      const { channel, other, priceCents } = sale;
+      if (channel === 'online') return { text: 'Complete.', next: moneyText(sale) };
       const to = other === null ? '' : ` to ${other.displayName}`;
       return { text: `Sold${to}${priceCents === undefined ? '' : ` for ${money(priceCents)}`}.` };
     },
@@ -357,7 +385,13 @@ const PAY_AGAIN: Record<
 
 function disputeState(sale: AboutSale, until: string | undefined): State {
   const { dispute, you } = sale;
-  if (!dispute) return WE_LOOK;
+  // An offer does not know whom it waits for. Somebody can have three days, so it must not calm them down.
+  if (!dispute) {
+    return {
+      text: 'There is a question about this sale.',
+      next: 'Look at the sale. It can be your turn.',
+    };
+  }
   // Neither side learns more than that.
   if (dispute.reason === 'check') return { text: 'We are checking this sale.' };
   return find(DISPUTED, dispute.status)?.[you](sale, until) ?? { text: NOT_KNOWN };
@@ -448,7 +482,7 @@ export function evidenceText({
   problem,
 }: Pick<DisputePhoto, 'status' | 'problem'>): string {
   const texts: Record<typeof status, string> = {
-    waiting: 'This photo did not arrive.',
+    waiting: 'This photo has not arrived yet. If it does not come, add it again.',
     processing: 'We are looking at this photo.',
     ready: 'This photo is there.',
     rejected: problem === null ? 'This photo did not work.' : otherText('photo', problem),

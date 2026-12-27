@@ -22,6 +22,7 @@ import {
   spanText,
   type State,
 } from '../src/text/states.ts';
+import { SENTENCES } from './deals-sentences.ts';
 
 type Side = Offer['you'];
 const SIDES = ['buyer', 'seller'] as const;
@@ -141,40 +142,65 @@ const ofBid = (change: Partial<Bid>) => say(bidState({ ...bid, ...change }, NOW)
 /** The type of a value that comes out of openapi.json. A new one is meant to come through here. */
 const as = <T>(value: string) => value as T;
 
+/** What the money of a sale does in each of its states. */
+const paymentOf = (state: string, you: Side): SaleDetail['paymentState'] => {
+  if (state === 'reserved') return 'processing';
+  if (state === 'completed') return you === 'buyer' ? 'paid' : 'payout_pending';
+  if (state === 'refunded') return 'refund_pending';
+  return state === 'cancelled' ? 'cancelled' : 'paid';
+};
+
 /** What the app says about each value of each list, by where the list stands in the contract. */
 const SAID: Record<string, (value: string, you: Side) => string> = {
-  'Offer.status': (value, you) => {
-    const both = SIDES.map((madeBy) =>
-      ofOffer(you, { status: as(value), madeBy, isYourTurn: madeBy !== you, hold }),
-    );
-    return both.join(' ');
-  },
+  'Offer.status': (value, you) =>
+    SIDES.map((madeBy) =>
+      ofOffer(you, {
+        status: as(value),
+        madeBy,
+        isYourTurn: madeBy !== you,
+        hold: { ...hold, isActive: true },
+      }),
+    )
+      .filter((text, index, all) => all.indexOf(text) === index)
+      .join(' / '),
   'Offer.expiredBecause': (value, you) =>
     ofOffer(you, { status: 'expired', expiredBecause: as(value) }),
   'Offer.hold.endedBecause': (value, you) =>
     ofOffer(you, { status: 'accepted', hold: { ...hold, endedBecause: as(value) } }),
   'Offer.sale.state': (value, you) =>
-    ofOffer(you, { ...online, sale: { ...payment, state: as(value) } }),
+    ofOffer(you, {
+      ...online,
+      sale: {
+        ...payment,
+        state: as(value),
+        paymentState: paymentOf(value, you),
+        payBy: value === 'reserved' ? LATER : null,
+      },
+    }),
   'Offer.sale.paymentState': (value, you) => moneyText({ you, paymentState: as(value) }),
   'Offer.sale.problem': (value, you) =>
     ofOffer(you, {
       ...online,
       sale: { ...payment, paymentState: 'failed', problem: as(value) },
     }),
-  'SaleDetail.state': (value, you) => ofSale(you, { state: as(value), dispute }),
+  'SaleDetail.state': (value, you) =>
+    ofSale(you, {
+      state: as(value),
+      paymentState: paymentOf(value, you),
+      dispute,
+      actions: value === 'sold' && you === 'seller' ? ['ship'] : [],
+    }),
   'SaleDetail.paymentState': (value, you) => moneyText({ you, paymentState: as(value) }),
   'SaleDetail.paymentProblem': (value, you) =>
     ofSale(you, { state: 'reserved', paymentState: 'failed', paymentProblem: as(value) }),
   'SaleDetail.endedBecause': (value, you) => endedText({ you, endedBecause: as(value) }),
-  'SaleDetail.actions': (value, you) =>
-    `${actionLabel(as(value), sale, you) ?? NOT_KNOWN}`.replace(/\w$/, '$&.'),
-  'Dispute.reason': (value, you) =>
-    `${problemWords(as(value))}. ${ofSale(you, { state: 'disputed', dispute: { ...dispute, reason: as(value) } })}`,
+  'SaleDetail.actions': (value, you) => actionLabel(as(value), sale, you) ?? NOT_KNOWN,
+  'Dispute.reason': (value) => problemWords(as(value)),
   'Dispute.status': (value, you) =>
     ofSale(you, { state: 'disputed', dispute: { ...dispute, status: as(value) } }),
   'Dispute.answer': (value, you) => answerText(as(value), you),
   'Dispute.decision': (value, you) => decisionText(as(value), you),
-  'Shipment.carrier': (value) => `${carrierName(as(value))}.`,
+  'Shipment.carrier': (value) => carrierName(as(value)),
   'Shipment.deliveredBy': (value) => receivedText(as(value)),
   'Bid.status': (value) => ofBid({ status: as(value) }),
   'Bid.endedBecause': (value) => ofBid({ status: 'expired', endedBecause: as(value) }),
@@ -189,6 +215,8 @@ const NO_STATE = [
   /\.items\.visibility$/, // a seller reads it in the inventory
 ];
 const LIKE: Record<string, string> = {
+  'Offer.sale.paymentState': 'SaleDetail.paymentState',
+  'Offer.sale.problem': 'SaleDetail.paymentProblem',
   'Sale.state': 'SaleDetail.state',
   'Sale.paymentState': 'SaleDetail.paymentState',
   'Sale.endedBecause': 'SaleDetail.endedBecause',
@@ -247,22 +275,18 @@ const CASES = LISTS.flatMap(([path, values]) =>
   ),
 );
 test.each(CASES)('%s %s has a sentence for the %s', (path, value, you) => {
-  const tell = SAID[LIKE[path] ?? path];
-  const text = tell?.(value, you) ?? '';
-  // What the app says about a value that it does not know. TypeScript asks for a text too, and a test can be read.
-  expect(text).not.toBe(tell?.('something_new', you));
-  expect(text).not.toContain(NOT_KNOWN);
-  expect(text).not.toMatch(/undefined|null|NaN|\w_\w|Invalid|!/);
-  // Whole sentences: each begins with a large letter and has an end.
-  expect(text).toMatch(/^[A-Z$].*[.?]$/);
-  expect(text).not.toMatch(/ {2}|\.\.|[.?] [a-z]/);
+  const list = LIKE[path] ?? path;
+  const said = SENTENCES[list]?.[value];
+  const sentence = typeof said === 'string' ? said : said?.[you === 'buyer' ? 0 : 1];
+  expect(sentence, `Write down what ${value} means`).toBeDefined();
+  expect(SAID[list]?.(value, you)).toBe(sentence);
 });
 
 test('an app that is older than the API says something that is not wrong', () => {
   for (const [path, tell] of Object.entries(SAID)) {
     for (const you of SIDES) {
       const text = `${path}: ${tell('something_new', you)}`;
-      expect(text).toMatch(/: \S.+\.$/);
+      expect(text).toMatch(/: [A-Z].+$/);
       expect(text).not.toMatch(/something_new|undefined/);
     }
   }
@@ -375,14 +399,41 @@ test('a case that we look at has no time, and a check says nothing more', () => 
 });
 
 test('nobody sends a card whose money the bank wants back', () => {
-  expect(ofSale('seller', { actions: ['ship'] })).toMatch(/^Paid\. Send it by /);
-  const text = ofSale('seller', { isBankDisputeOpen: true });
-  expect(text).toMatch(/^Do not send the card\./);
-  expect(text).not.toMatch(/Send it by/);
-  // While the bank only asks, it can still go.
-  expect(ofSale('seller', { isBankDisputeOpen: true, actions: ['ship'] })).toMatch(
-    /^Paid\. Send it by /,
+  expect(ofSale('seller', { actions: ['ship'] })).toBe('Paid. Send it by 2:47 PM.');
+  const held = { isBankDisputeOpen: true };
+  expect(ofSale('seller', held)).toBe(
+    'Do not send the card. The bank of the buyer is asking for the money back.',
   );
+  // While the bank only asks, it can still go.
+  expect(ofSale('seller', { ...held, actions: ['ship'] })).toBe('Paid. Send it by 2:47 PM.');
+  expect(ofSale('buyer', held)).toBe(
+    'Paid. Your bank is asking for the money back, so the card may not be sent.',
+  );
+
+  // A list does not know why, only that it is not the turn of the seller. An offer does not even know that.
+  const listed = { ...payment, ...parties('seller'), channel: 'online', state: 'sold' } as const;
+  const inList = { ...listed, paymentState: 'paid', dueAt: LATER } as const;
+  expect(say(saleState({ ...inList, isYourTurn: false }, NOW))).toBe(
+    'Do not send the card yet. Look at the sale.',
+  );
+  expect(say(saleState({ ...inList, isYourTurn: true }, NOW))).toBe('Paid. Send it by 2:47 PM.');
+  expect(
+    ofOffer('seller', { ...online, sale: { ...payment, state: 'sold', paymentState: 'paid' } }),
+  ).toBe('Paid. Look at the sale before you send the card.');
+});
+
+test('money that waits for a bank is not on its way', () => {
+  const complete = { state: 'completed', paymentState: 'payout_pending' } as const;
+  expect(ofSale('seller', { ...complete, isBankDisputeOpen: true })).toBe(
+    'Complete. Your money waits for the bank of the buyer.',
+  );
+});
+
+test('nobody keeps the money of a sale that is complete', () => {
+  expect(moneyText({ you: 'buyer', state: 'delivered', paymentState: 'paid' })).toBe(
+    'Paid. We keep the money until the sale is complete.',
+  );
+  expect(moneyText({ you: 'buyer', state: 'completed', paymentState: 'paid' })).toBe('Paid.');
 });
 
 test('a buyer never reads that the payout waits', () => {
