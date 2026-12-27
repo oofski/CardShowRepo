@@ -80,6 +80,14 @@ export const isNormalDay = (text: string): boolean =>
   text === 'Viewport argument key "interactive-widget" not recognized and ignored.';
 
 /**
+ * What Safari says about each request that was still on its way when the page was loaded again. It uses the same words
+ * when a server does not let the page read an answer. But then the page has nothing to show, and the test fails there.
+ * Chromium has a sentence of its own for that, and runs all of these tests too.
+ */
+const isCutOff = (text: string): boolean =>
+  /^(?:\w+: )?Fetch API cannot load \S+ due to access control checks\./.test(text);
+
+/**
  * Writes down every error in the console, also a breach of our policy, and every request that goes to somebody else. The
  * browser also calls a refusal of the API an error, and so it does with a connection that a test has cut. Both belong to
  * a normal day.
@@ -94,7 +102,10 @@ export function watch(context: BrowserContext, site: Site, errors: string[]): vo
       message.location().url.startsWith(`${appUrl}/_next/`) && / status of \d/.test(text);
     if (!isNormalDay(text) || isOurFile) errors.push(`${text} (${message.location().url})`);
   });
-  context.on('weberror', (error) => errors.push(String(error.error().stack)));
+  context.on('weberror', (error) => {
+    const text = String(error.error().stack);
+    if (!isCutOff(text)) errors.push(text);
+  });
   context.on('request', (request) => {
     const { protocol, origin, hostname } = new URL(request.url());
     const isStandIn = hostname === 'js.stripe.com' || hostname.endsWith('.example.com');
