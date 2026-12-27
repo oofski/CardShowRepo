@@ -548,7 +548,7 @@ test('after a sign-out nothing of the person is left, in any tab', async ({ page
   await expect(other.getByText('Sam Field')).toBeVisible();
   await asked;
 
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   for (const tab of [page, other]) await expect(tab).toHaveURL(`${APP}/cards`);
   answer();
   for (const tab of [page, other]) {
