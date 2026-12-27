@@ -10,7 +10,7 @@
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
 | M7 Harden | Built, tested and checked. It counts as passed once the founder has signed the [list](SIGN_OFF.md). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
-| M8 The app | In progress: the base stands, the screens are being built. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
+| M8 The app | In progress: four of six groups of screens are joined, the last two are being built. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
 | M9 Website | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
@@ -300,6 +300,17 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 
 **Review of the base:** three reviewers found 30 problems. All were real, and all are fixed.
 
-**Tests so far:** 7,378, and 87 in a browser.
+**Finished so far, the screens.** Each group was built by one agent, reviewed by a second one and corrected by a third:
 
-**Next:** the screens, then the test of the milestone and a final review.
+- **Sign-in and account:** codes by mail and text message, the second contact, the second step of an admin, notices, blocks, news, news on the phone, installing. 15 findings.
+- **Browsing:** all cards, one card, copies of a card, shows, tables, sellers, sold cards, the want list. 12 findings.
+- **Deals:** offers, holds, messages, purchases, problems, ratings and bids from both sides. 21 findings. Payments only against our stand-in for Stripe.
+- **Inventory and selling without a connection:** what is sold, added or photographed waits on the phone and goes out exactly once. 14 findings. A test with lost answers, killed browsers and two people on one phone compares the end with the database.
+
+All findings were real and are corrected.
+
+**Review of how a new version reaches a phone:** two reviewers found that a version could delete the files of the one after it, and that an iPhone could show "There is a new version" for ever. The page now asks the service worker in charge. Tried in Chromium and in the engine of Safari on Linux, not on an iPhone.
+
+**Tests so far:** 7,902, and 244 in a browser.
+
+**Next:** scanning and photos, the pages for the shop and for admins, then the test of the milestone and a final review.
