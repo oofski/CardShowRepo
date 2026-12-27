@@ -1,39 +1,28 @@
 # Sign-off for M7
 
-**Open.** The builder has prepared and tested everything, but the plan says that a person signs M7 off. That is you. Go through the list and write a date next to each point.
+**Open.** The builder has prepared and tested everything, but the plan says that a person signs M7 off. That is you. Write a date next to each point.
 
-## Look at it (about 30 minutes)
+**Sign when parts 1 and 2 are done.** Parts 3 and 4 need a real server or the app, which do not exist yet. They have to be done before the first show, and the signature does not wait for them.
 
-| | Point | How you see it yourself |
+## 1. Look at it (about 20 minutes)
+
+Every change goes through seven checks. Open [the checks of the pull request](https://github.com/oofski/CardShowRepo/pull/8/checks). A green tick means that all of it worked, and one mistake makes it red.
+
+| | Point | Where you see it |
 | --- | --- | --- |
-| [ ] | No known hole in the packages we use | On GitHub: Actions, Security, job "packages" is green |
-| [ ] | No password or key in the code, not even in old versions | The same page, job "secrets" is green |
-| [ ] | Nobody can see or change what belongs to someone else | Actions, CI, job "checks" is green. In it every address of the API is tried as 21 kinds of people |
-| [ ] | Nobody can flood us | With a test account write to 21 sellers. The 21st is refused, and another account goes on |
-| [ ] | Wrong passwords are slowed down | Nobody can type fast enough to see it, so there is a command: [RUNBOOK](RUNBOOK.md#set-up-the-supabase-project), step 7. It sends 40 wrong ones, and the last ones are refused with 429. A phone on mobile data can still sign in |
-| [ ] | Only real pictures of the right size get in | Try to upload a PDF as a photo. It is refused |
-| [ ] | The app runs without payments | Open it: no "Ships", no bids, no plans to buy. Offers at the table, holds and "sold" work |
-| [ ] | It carries a show | Read the report of the load test in [PROGRESS.md](PROGRESS.md). It says "all targets met" for 340 people and for 6,000 on a weekend |
-| [ ] | Two people never get the same card | Named in [PROGRESS.md](PROGRESS.md): 50 people accept at the same moment, one gets it |
-| [ ] | The rules between app and server are fixed | Open the documentation page on staging. From now on it only grows |
+| [ ] | No known hole in the packages we use | The check **packages** |
+| [ ] | No password or key in the code, not even in old versions | The check **secrets** |
+| [ ] | Nobody can see or change what belongs to someone else | The check **checks**. It tries every address of the API as 21 kinds of people |
+| [ ] | Nobody can flood us | **checks**. One person sends 100 requests at a time and another writes to everybody. Both are stopped, and everybody else gets each answer at the first try |
+| [ ] | Wrong passwords are slowed down | The check **fresh-clone**. It sends 40 wrong passwords to the real sign-in server. The later ones are refused, and another phone can still sign in |
+| [ ] | Only real pictures of the right size get in | **checks** sends a web page, a drawing that can load other files, a broken photo, a moving picture and one with far too many pixels. **fresh-clone** sends a file that is too large to the real photo server. Each is refused |
+| [ ] | The app runs without payments | **checks**. A whole day at a show with payments off, for sellers, visitors and an admin |
+| [ ] | A backup can be brought back | The check **restore**. It makes one, brings it back into an empty project, signs in there and opens a photo |
+| [ ] | It carries a show | The table of the load test under M7 in [PROGRESS.md](PROGRESS.md). It says "all targets met" for 340 people and for 6,000 on a weekend |
+| [ ] | Two people never get the same card | **checks**. 50 people accept at the same moment, and one gets it |
+| [ ] | The rules between app and server are fixed | The file [contract.json](../apps/api/contract.json) is there. From now on they only grow |
 
-## Do it (about an hour, before the first show)
-
-| | Point | How |
-| --- | --- | --- |
-| [ ] | Merge the pull requests, from 1 upwards | On GitHub. Until then the daily check of packages does not run |
-| [ ] | Protect the main branch | GitHub, Settings, Rules: only through a pull request, with green checks. Also switch on Dependabot, secret scanning, code scanning and two-step sign-in |
-| [ ] | Set up Supabase as in the [RUNBOOK](RUNBOOK.md#set-up-the-supabase-project) | No line of `npm run supabase:diff` then says `[update]`. Lines with `[remote-only]` are what was set by hand |
-| [ ] | Raise the limit for emails to 300 an hour | At Supabase: Authentication, Rate Limits. Only possible once there is a mail service |
-| [ ] | Two admins with a code on their phone | Both sign in once |
-| [ ] | Put the app on the real host and take it back once | With the [RUNBOOK](RUNBOOK.md), "Deploy" and "Roll back". A person does it |
-| [ ] | The server sees the right address of a phone | As an admin open the overview without Wi-Fi. "yourNetwork" is the number that a page like "what is my IP" shows |
-| [ ] | Bring back a real backup | [RUNBOOK](RUNBOOK.md), "Restore". It took ____ minutes. Sign-in and photos worked |
-| [ ] | The alarm reaches your phone | Stop the worker for 10 minutes. A message comes |
-| [ ] | The photo process is locked in on the real host | No report "PhotoProcessNotLocked" at Sentry |
-| [ ] | Try the page "The site is down at a show" once | The person who is called is ____ |
-
-## Agree to it
+## 2. Agree to it
 
 - [ ] Backups are at ____ and not at Supabase. The password is at ____ and at ____. Without it nobody can help us.
 - [ ] Up to ____ hours of data can be lost: 24 with a daily backup, 1 on show days.
@@ -47,3 +36,28 @@
   - One person can use up our text messages for an hour.
 
 **M7 signed off by:** ____________ **on:** ____________
+
+## 3. Do it with a real server (about an hour, before the first show)
+
+| | Point | How |
+| --- | --- | --- |
+| [ ] | Merge the pull requests, from 1 upwards | On GitHub. Until then the daily check of packages does not run |
+| [ ] | Protect the main branch | GitHub, Settings, Rules: only through a pull request, with green checks. Also switch on Dependabot, secret scanning, code scanning and two-step sign-in |
+| [ ] | Set up Supabase as in the [RUNBOOK](RUNBOOK.md#set-up-the-supabase-project) | No line of `npm run supabase:diff` then says `[update]`. Lines with `[remote-only]` are what was set by hand |
+| [ ] | Raise the limit for emails to 300 an hour | At Supabase: Authentication, Rate Limits. Only possible once there is a mail service |
+| [ ] | Wrong passwords are slowed down there too | The command in the [RUNBOOK](RUNBOOK.md#set-up-the-supabase-project), step 7. It sends 60 wrong ones. About 30 are answered with 400, and the others are refused with 429. A phone on mobile data can still sign in |
+| [ ] | Two admins with a code on their phone | Both sign in once |
+| [ ] | Put the app on the real host and take it back once | With the [RUNBOOK](RUNBOOK.md), "Deploy" and "Roll back". A person does it |
+| [ ] | Bring back a real backup | [RUNBOOK](RUNBOOK.md#restore-drill), "Restore drill". It took ____ minutes. Sign-in and photos worked |
+| [ ] | The alarm reaches your phone | Stop the worker for 10 minutes. A message comes |
+| [ ] | The photo process is locked in on the real host | No report "PhotoProcessNotLocked" at Sentry |
+| [ ] | Try the page "The site is down at a show" once | The person who is called is ____ |
+
+## 4. Try it with the app (after M8, before the first show)
+
+| | Point | How |
+| --- | --- | --- |
+| [ ] | Nobody can flood us | Tap "message" for 21 sellers, quickly one after the other. The 21st has to wait about three minutes, and another account goes on |
+| [ ] | Only pictures get in | Try to upload a PDF as a photo. It is refused |
+| [ ] | The app runs without payments | No "Ships", no bids, no plans to buy. Offers at the table, holds and "sold" work |
+| [ ] | The server sees the right address of a phone | As an admin open the overview without Wi-Fi. "yourNetwork" is the number that a page like "what is my IP" shows |

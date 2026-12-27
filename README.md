@@ -7,6 +7,7 @@ A marketplace for sports card singles and sealed wax, at card shows and online. 
 - Where we are: [docs/PROGRESS.md](docs/PROGRESS.md)
 - Decisions and open questions: [docs/DECISIONS.md](docs/DECISIONS.md)
 - Running it: [docs/RUNBOOK.md](docs/RUNBOOK.md)
+- The API that apps can rely on: [apps/api/contract.json](apps/api/contract.json), and every route with its description on the documentation page of a running API (see below)
 
 ## Start
 
@@ -24,7 +25,7 @@ It has been run on Linux only. macOS and Windows are untested.
 
 | Command | What it does |
 | --- | --- |
-| `npm run check` | Everything CI checks except the fresh-clone run. Needs Postgres running |
+| `npm run check` | What the job "checks" does in CI. Needs Postgres running, and Docker. The jobs for the image, the restore, the load and the fresh clone have commands of their own below. Packages and secrets are only checked in CI |
 | `npm test` | Tests only. Two files start services and databases of their own, so it needs Docker |
 | `npm run auth:check` | Signs up on the real local sign-in server, and tries 40 wrong passwords. Run it after a change to sign-in. Needs the containers of `npm run dev` |
 | `npm run format` | Formats the code |
