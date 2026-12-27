@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { signedInId } from '../auth/session.ts';
 import { run } from '../run.ts';
 import { addedAgain, again, changed, type Entry, kept } from './entries.ts';
-import { sendNow } from './sending.ts';
+import { sendNow } from './sender.ts';
 import {
   change,
   presentEntries,
@@ -13,7 +13,7 @@ import {
   subscribe,
 } from './store.ts';
 
-export { holdBack, sendNow } from './sending.ts';
+export { holdBack, sendNow } from './sender.ts';
 
 /**
  * Keeps something until it is sent. Resolves when it is on the disk, so only then say "Saved on this phone". Rejects

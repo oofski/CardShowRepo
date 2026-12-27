@@ -17,7 +17,7 @@ import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
 import { tidy, watchPerson } from './leave.ts';
 import { useCopy } from './offline/copy.ts';
 import { useNewsOnPhone } from './offline/push.ts';
-import { useSending } from './offline/sending.ts';
+import { useSending } from './offline/sender.ts';
 import { keepReader, loadAgain, Start } from './offline/start.tsx';
 import { Questions } from './parts/ask.tsx';
 import { Button } from './parts/Button.tsx';

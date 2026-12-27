@@ -1,10 +1,10 @@
-import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useSyncExternalStore } from 'react';
+import type { QueryClient } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 
 import { type Answer, ApiError, type Call, createCall, type ReadRoute } from '../api/call.ts';
 import { report } from '../report.ts';
 import { run } from '../run.ts';
-import { type Services, useServices } from '../services.tsx';
+import type { Services } from '../services.tsx';
 import { dropItem, mustReload, putItem } from './copy.ts';
 import {
   type Entry,
@@ -21,6 +21,7 @@ import {
   without,
 } from './entries.ts';
 import { noticing } from './noticing.ts';
+import { presentHeld, setSender } from './sender.ts';
 import { change, presentEntries, readEntries, readFile, subscribe } from './store.ts';
 
 const AGAIN_MS = 5_000;
@@ -91,17 +92,21 @@ export function startSending(
 ): () => void {
   const userId = auth.read()?.userId;
   if (userId === undefined) return () => {};
+  // Somebody else can have signed in meanwhile, in another tab too. Nothing of this person goes out in their name.
+  const isHere = () => auth.read()?.userId === userId;
   const token = async (refused?: string) => {
     const found = await auth.token(refused);
-    // Somebody else can have signed in meanwhile, in another tab too. Nothing of this person goes out in their name.
-    return auth.read()?.userId === userId ? found : undefined;
+    return isHere() ? found : undefined;
   };
   const sender = createSender(userId, createCall({ apiUrl: app.apiUrl, token }), queries);
-  current = sender;
+  const send = async () => {
+    if (isHere()) await sender.send();
+  };
+  const letGo = setSender({ ...sender, send });
   pauses = {};
 
   const wake = () => {
-    if (document.visibilityState === 'visible') run(sender.send);
+    if (document.visibilityState === 'visible') run(send);
   };
   const connected = () => {
     sender.forgetConnection();
@@ -119,36 +124,7 @@ export function startSending(
     unsubscribe();
     removeEventListener('online', connected);
     document.removeEventListener('visibilitychange', connected);
-    if (current === sender) current = undefined;
-  };
-}
-
-type Sender = ReturnType<typeof createSender>;
-let current: Sender | undefined;
-
-/** For the whole time that the app is open. */
-export function useSending(): void {
-  const services = useServices();
-  const queries = useQueryClient();
-  useEffect(() => startSending(services, queries), [services, queries]);
-}
-
-/** Tries now. Resolves when nothing more can go out, and after a few seconds at the latest: photos take their time. */
-export async function sendNow(): Promise<void> {
-  if (current === undefined) return;
-  current.forgetConnection();
-  await Promise.race([current.send(), new Promise((resolve) => setTimeout(resolve, AGAIN_MS))]);
-}
-
-/** What somebody is changing or deleting at the moment. Otherwise it could go out as it was, and that is final. */
-const held = new Set<string>();
-
-/** Keeps something from going out. Call what it gives when the person has decided. */
-export function holdBack(id: string): () => void {
-  held.add(id);
-  return () => {
-    held.delete(id);
-    run(sendNow);
+    letGo();
   };
 }
 
@@ -217,7 +193,7 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
 
   const nextOf = (all: readonly Entry[], lane: Lane, sending: readonly string[] = []) => {
     for (const [id, until] of resting) if (until <= Date.now()) resting.delete(id);
-    const notNow = new Set([...sending, ...resting.keys(), ...held]);
+    const notNow = new Set([...sending, ...resting.keys(), ...presentHeld()]);
     return nextEntry(all, { userId, lane, sending: notNow });
   };
 

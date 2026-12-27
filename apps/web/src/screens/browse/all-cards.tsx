@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import { useList } from '../../api/use-answer.ts';
+import { loadLater } from '../../later.ts';
 import { choose } from '../../parts/ask.tsx';
-import { Button } from '../../parts/Button.tsx';
 import { type Chip, Chips } from '../../parts/Chips.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Select } from '../../parts/Field.tsx';
@@ -14,20 +14,18 @@ import { usePayments } from '../../person.tsx';
 import { go, replace, useAddress } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { gradeText } from '../../text/card-name.ts';
-import { AskForNews } from '../people/PhoneNews.tsx';
-import { useAccountFirst, useWish } from './account-first.ts';
 import {
   addressWith,
   countHidden,
   countText,
   type Filters,
+  NOTHING_FITS,
   readFilters,
   TILES,
 } from './filters.ts';
 import { FilterSheet } from './FilterSheet.tsx';
 import { useShows, useTheShow } from './the-show.ts';
 import { FoundCards } from './Tiles.tsx';
-import { WantSheet } from './WantSheet.tsx';
 
 const SWITCHES = [
   { name: 'graded', label: 'Graded' },
@@ -201,33 +199,17 @@ function Results({ filters, onFilter }: ResultsProps) {
   );
 }
 
+// Comes later, with the form for the want list: hardly anybody needs it at the start.
+const NothingFits = lazy(() => loadLater(() => import('./NothingFits.tsx')));
+
 function Nothing({ filters }: { filters: Filters }) {
-  const { path } = useAddress();
-  const first = useAccountFirst();
-  const [isWanted, setWanted] = useState(false);
-  const [isSaved, setSaved] = useState(false);
-  useWish(undefined, ({ what }) => setWanted(what === 'want'));
   const { q, sort: _sort, ...others } = filters;
   if (q === undefined && Object.keys(others).length === 0) {
     return <Empty text="No cards yet. Sellers add them before the show." />;
   }
   return (
-    <>
-      <Empty text="No card fits. Try fewer words, or clear the filters.">
-        {q !== undefined && (
-          <Button kind="main" onTap={() => first(() => setWanted(true), { what: 'want' })}>
-            Tell me when one is for sale
-          </Button>
-        )}
-        <Button onTap={() => go(path)}>Clear filters</Button>
-      </Empty>
-      {isSaved && <AskForNews after="want" />}
-      <WantSheet
-        {...(q !== undefined && { words: q })}
-        isOpen={isWanted}
-        onClose={() => setWanted(false)}
-        onSaved={() => setSaved(true)}
-      />
-    </>
+    <Suspense fallback={<Empty text={NOTHING_FITS} />}>
+      <NothingFits q={q} />
+    </Suspense>
   );
 }

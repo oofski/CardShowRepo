@@ -468,12 +468,34 @@ test('somebody else signs in while a sale is on its way out: it does not go in t
   });
   const stop = tab.startSending({ app: { apiUrl: 'http://api' } as AppSettings, auth }, queries);
   await tab.sendNow();
-  stop();
   expect(sent).toEqual([
     { path: '/v1/settings', bearer: 'Bearer token of sam' },
     { path: '/v1/items/a/mark-sold', bearer: undefined },
   ]);
   expect(kept(sale.id)).toMatchObject({ state: 'waiting', userId: 'sam' });
+  stop();
+});
+
+test('somebody else has signed in, and this page has not noticed it yet: it asks for nothing', async () => {
+  const tab = await openTab();
+  await tab.keep(saleOf({ itemId: 'a' }));
+  let present = 'sam';
+  const auth = {
+    read: () => ({ userId: present }),
+    token: async () => 'a token',
+  } as unknown as Auth;
+  const page = { visibilityState: 'hidden', addEventListener() {}, removeEventListener() {} };
+  vi.stubGlobal('document', page);
+  vi.stubGlobal('removeEventListener', () => {});
+  const ask = vi.fn<() => Promise<Response>>(async () => Response.json({ onlinePayments: false }));
+  vi.stubGlobal('fetch', ask);
+  const stop = tab.startSending({ app: { apiUrl: 'http://api' } as AppSettings, auth }, queries);
+  present = 'kim';
+  page.visibilityState = 'visible';
+  await vi.advanceTimersByTimeAsync(20_000);
+  await tab.sendNow();
+  stop();
+  expect(ask).not.toHaveBeenCalled();
 });
 
 test('two tabs: what one has finished stays, whatever the other one hears afterwards', async () => {

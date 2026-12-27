@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { FakePhone } from '@app/providers/testing';
-import type { Page, Route } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { build, type InlineConfig, preview } from 'vite';
 
 import {
@@ -156,15 +156,20 @@ test('news leads to what it is about, and stays new when there is more than some
     .toEqual(['3 new offers']);
 
   await page.goBack();
+  await expect(page.getByRole('link', { name: '3 new offers' })).toBeVisible();
   const markAll = page.getByRole('button', { name: 'Mark all as read' });
-  // One more comes after they have looked at the list and before the API hears of it.
-  const read = '**/v1/notifications/read';
-  const writeFirst = async (route: Route) => {
-    await write(buyers[0] ?? seller, other.id);
+  // One more comes after they have looked at the list and before the API hears of it. The page of a conversation says
+  // that its own news is read, and that can still be on its way.
+  const isAll = (request: Request) =>
+    request.url().endsWith('/v1/notifications/read') && !!request.postData()?.includes('seen');
+  await page.route('**/v1/notifications/read', async (route) => {
+    if (isAll(route.request())) await write(buyers[0] ?? seller, other.id);
     await route.continue();
-  };
-  await page.route(read, writeFirst, { times: 1 });
-  await Promise.all([page.waitForResponse(read), markAll.click()]);
+  });
+  const isMarked = page.waitForResponse((answer) => isAll(answer.request()));
+  await markAll.click();
+  await isMarked;
+  await page.unrouteAll();
   expect((await unreadOf(seller)).map(({ text }) => text)).toEqual(['You have a new message']);
   await expect(page.getByText('New', { exact: true })).toHaveCount(1);
   await markAll.click();

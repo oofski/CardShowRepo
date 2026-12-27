@@ -1,4 +1,6 @@
 import { randomInt } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
 
@@ -24,6 +26,7 @@ import {
   slabOf,
   takePhoto,
 } from '../../apps/web/test/stock-waiting.ts';
+import { BUILT_APP } from './web.ts';
 
 const SOLD = 'POST /v1/items/{itemId}/mark-sold';
 const rowOf = (page: Page, text: string) => page.getByRole('listitem').filter({ hasText: text });
@@ -479,6 +482,41 @@ test('a tab that the phone has put to sleep holds up nobody, and a closed one ne
   await expect
     .poll(async () => (await readEntries(awake)).every(({ state }) => state === 'done'))
     .toBe(true);
+});
+
+test('a sale goes out, also when the part of the app that sends arrives late', async ({
+  people,
+  page,
+  world,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  // A phone that has none of the files yet, and no service worker that would keep them.
+  await page.addInitScript(
+    (session) => {
+      localStorage.setItem('session', session);
+      Object.defineProperty(Navigator.prototype, 'serviceWorker', { get: () => undefined });
+    },
+    JSON.stringify(await seller.signIn()),
+  );
+  const folder = join(BUILT_APP, '.next/static/chunks');
+  const names = (await readdir(folder)).filter((name) => name.endsWith('.js'));
+  const texts = await Promise.all(names.map((name) => readFile(join(folder, name), 'utf8')));
+  const files = names.filter((_, at) => texts[at]?.includes('waiting-photos')); // the name of its lock
+  let lost = 0;
+  const isFile = ({ pathname }: URL) => files.some((name) => pathname.endsWith(name));
+  await page.route(isFile, (route) => {
+    lost += 1;
+    return route.abort();
+  });
+  await page.clock.install();
+  await page.goto('/cards');
+  await keepOn(page, [saleOf(seller, { itemId: card.id })]);
+  await expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible();
+  await pass(page, async () => expect(lost).toBeGreaterThan(2)); // more often than the pages that need it too
+  expect(await salesOf(world, card.id)).toEqual([]);
+  await page.unroute(isFile);
+  await pass(page, async () => expect(await salesOf(world, card.id)).toHaveLength(1));
 });
 
 test('the app of last week and the one of next week read the same database', async ({
@@ -995,7 +1033,7 @@ test('the sign-in has ended while a sale waits: the start page says so, and it g
   const card = await people.addItem(seller);
   const page = await seller.open('/waiting');
   await cutConnection(page);
-  await keepOn(page, [saleOf(seller, { itemId: card.id }, { title: 'Marcus' })]);
+  await keepOn(page, [saleOf(seller, { itemId: card.id }, { title: 'What waits' })]);
   await expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible();
   // "Sign out on all my phones", on another one.
   const text = await page.evaluate(() => localStorage.getItem('session') ?? '');
@@ -1010,7 +1048,7 @@ test('the sign-in has ended while a sale waits: the start page says so, and it g
   await expect(page).toHaveURL(/\/cards$/);
   const line = page.getByText('Something waits on this phone.');
   await expect(line).toBeVisible();
-  await expect(page.locator('body')).not.toContainText('Marcus');
+  await expect(page.locator('body')).not.toContainText('What waits');
   await check(page);
   await line.getByRole('link', { name: 'Sign in again to send it.' }).click();
   await expect(page).toHaveURL('/sign-in?next=%2Fwaiting');
