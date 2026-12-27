@@ -8,8 +8,8 @@ const page = () => document.documentElement;
 export const goToEnd = () => scrollTo(0, page().scrollHeight);
 
 /**
- * Where somebody is in a conversation. It begins at its end, stays there when something new comes, and stays at the same
- * message when older ones appear above it. Safari does not do the last one by itself.
+ * Where somebody is in a conversation. It begins at its end, stays there when something new comes, and stays at the
+ * same message when older ones appear above it. Safari does not do the last one by itself.
  *
  * @param typed what stands in the field below, which grows with it.
  * @returns whether there is something new that this person does not see yet.

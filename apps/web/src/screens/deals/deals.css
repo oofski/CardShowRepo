@@ -1,4 +1,4 @@
-/* The answers in the bar of a page: why one did not work, the main one over the whole width, and the others below it. */
+/* The answers in the bar of a page: why one did not work, then the main one, and the others below it. */
 .answers {
   display: flex;
   flex-wrap: wrap;

@@ -24,7 +24,7 @@ export interface StripeForm {
 }
 interface ConfirmOptions {
   elements: StripeForm;
-  /** Cards never leave the page: the bank asks in a window of Stripe on top of it. So no secret gets into an address. */
+  /** Cards never leave the page: the bank asks in a window of Stripe on top of it. No secret gets into an address. */
   redirect: 'if_required';
 }
 export interface StripeProblem {

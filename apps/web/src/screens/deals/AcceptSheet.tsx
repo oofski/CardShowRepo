@@ -29,7 +29,7 @@ export function AcceptSheet({ offer, isOpen, onClose }: AcceptSheetProps) {
 }
 
 function AcceptForm({ offer: latest, onClose }: Pick<AcceptSheetProps, 'offer' | 'onClose'>) {
-  // The two can bargain on with another phone. What this buys stays the same, or somebody pays more than they have read.
+  // The two can bargain on with another phone. What this buys stays the same, so nobody pays more than they have read.
   const [offer] = useState(latest);
   const isOver = latest.id !== offer.id || !latest.isYourTurn;
   const isHere = useIsHere();

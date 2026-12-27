@@ -19,7 +19,7 @@ interface PaySheetProps {
   onClose: () => void;
 }
 
-/** Pays for a purchase whose card was refused, or whose bank wants to ask. It is one payment, however often somebody tries. */
+/** Pays for a purchase whose card was refused, or whose bank wants to ask. It is one payment, however often they try. */
 export function PaySheet({ sale, isOpen, onClose }: PaySheetProps) {
   return (
     <Sheet title={`Pay ${money(sale.chargedCents)}`} isOpen={isOpen} onClose={onClose}>

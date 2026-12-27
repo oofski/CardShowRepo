@@ -20,8 +20,8 @@ interface EvidenceProps {
 }
 
 /**
- * The photos of a problem. A new one is taken now or comes from the phone, and goes out at once. It stays with the sale,
- * also when somebody stops here.
+ * The photos of a problem. A new one is taken now or comes from the phone, and goes out at once. It stays with the
+ * sale, also when somebody stops here.
  */
 export function Evidence({ saleId, photos, canAdd }: EvidenceProps) {
   const id = useId();
