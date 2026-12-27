@@ -346,7 +346,7 @@ It starts the real API and worker as processes, with stand-ins for Supabase Auth
 | overload | 150, from 50 addresses | 1 and 1 | Only 503, only for whoever looks. No sale, offer or message is refused |
 | quick | 20, from one address, on 10,000 listings | 2 and 2. A worker is killed, and an API stops | Everything is right, and 95 of 100 answers come in 3 seconds. It says nothing about speed |
 
-**Ctrl-C stops it and removes what it has made.** Only after a hard kill its Postgres stays, and the next run would be slower beside it: `docker rm --force $(docker ps --quiet --filter name=card-show-load)`.
+**Ctrl-C stops it and removes what it has made.** Only after a hard kill its Postgres stays, and the next run would be slower beside it: `docker rm --force --volumes $(docker ps --quiet --filter name=card-show-load)`.
 
 **Run it with nothing else on the computer.** The weekend needs nearly all of 4 processors, so it misses its targets when a test runs next to it. It says so when something else is busy, and then its times mean little. The hosted Supabase has never been tried under load. The last report is in [PROGRESS.md](PROGRESS.md).
 

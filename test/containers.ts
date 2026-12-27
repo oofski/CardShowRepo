@@ -91,7 +91,7 @@ export const migrate = ({ owner, settings }: Servers) =>
 
 const services = [`${PREFIX}-api`, `${PREFIX}-worker`];
 /** Also what a run that was stopped has left. */
-export const removeServices = () => run('docker', ['rm', '--force', ...services]);
+export const removeServices = () => run('docker', ['rm', '--force', '--volumes', ...services]);
 /** For when a check fails: they are gone soon. */
 export async function showLogs(): Promise<void> {
   for (const name of services) {
@@ -107,7 +107,7 @@ export async function startService(
   options: readonly string[] = [],
 ) {
   const name = `${PREFIX}-${app}`;
-  await run('docker', ['rm', '--force', name]);
+  await run('docker', ['rm', '--force', '--volumes', name]);
   const command = ['node', `apps/${app}/src/main.ts`];
   await run('docker', [
     'run',
@@ -130,7 +130,7 @@ export async function startService(
       await run('docker', ['stop', '--timeout=10', name]);
       const code = await run('docker', ['inspect', '--format={{.State.ExitCode}}', name]);
       const seconds = (Date.now() - start) / 1_000;
-      await run('docker', ['rm', name]);
+      await run('docker', ['rm', '--volumes', name]);
       return { exitCode: Number(code), seconds };
     },
   };

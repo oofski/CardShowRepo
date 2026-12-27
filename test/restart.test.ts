@@ -92,7 +92,7 @@ it('keeps every sale, offer and item when Postgres ends twice while 20 people wo
     expect(new Set(rows.map(({ id }) => id))).toEqual(ids);
     expect(rows).toHaveLength(ids.size);
   }
-}, 60_000);
+});
 
 it('charges a card once when the worker is killed while Stripe does it', async () => {
   const api = await startTestApi(inject('databaseServerUrl'));
@@ -151,4 +151,4 @@ it('charges a card once when the worker is killed while Stripe does it', async (
   expect(await api.database.query('select kind, status from app.money_moves')).toEqual([
     { kind: 'charge', status: 'done' },
   ]);
-}, 60_000);
+});

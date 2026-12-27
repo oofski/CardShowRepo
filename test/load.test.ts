@@ -25,7 +25,7 @@ async function stopHalfWay(
   const run = spawn(process.execPath, [driver, step], { env, stdio: 'ignore' });
   onTestFinished(() => void run.kill());
   const ended = once(run, 'exit');
-  await expect.poll(hasBegun, { timeout: 20_000, interval: 200 }).toBe(true);
+  await expect.poll(hasBegun, { timeout: 60_000, interval: 200 }).toBe(true);
   run.kill('SIGINT');
   await sleep(100);
   run.kill('SIGINT'); // npm repeats it
@@ -46,7 +46,7 @@ it('leaves no database and no logs behind when it is stopped', async () => {
   );
   expect(await countDatabases()).toBe(0);
   expect(await readdir(folder)).toEqual([]);
-}, 60_000);
+});
 
 it('leaves no server behind when it is stopped', async () => {
   const name = `${process.env['LOAD_NAME'] ?? 'card-show-load'}-${process.pid}`;
@@ -55,7 +55,7 @@ it('leaves no server behind when it is stopped', async () => {
   await stopHalfWay('pilot', { LOAD_NAME: name }, async () => (await findServer()) !== '');
   // Docker answers a moment before it is gone.
   await expect.poll(findServer, { timeout: 5_000 }).toBe('');
-}, 60_000);
+});
 
 it('leaves no service behind when it is killed', async () => {
   const api = await startTestApi(inject('databaseServerUrl'));

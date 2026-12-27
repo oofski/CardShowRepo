@@ -29,7 +29,7 @@ export async function startServer(
 ): Promise<Server> {
   const name = `${process.env['LOAD_NAME'] ?? 'card-show-load'}-${randomBytes(3).toString('hex')}`;
   const stop = async () => {
-    await docker('rm', '--force', name);
+    await docker('rm', '--force', '--volumes', name);
   };
   try {
     await docker(
