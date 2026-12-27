@@ -1135,6 +1135,14 @@ test('nobody signs out by accident while something waits', async ({ page }) => {
 
 test('what is over is loaded again, once', async ({ page }) => {
   await page.clock.install();
+  // The app sets its clock by the answers of the API, and this test moves that clock.
+  await page.addInitScript(() => {
+    const { prototype } = Headers;
+    const read = Reflect.get(prototype, 'get') as typeof prototype.get;
+    prototype.get = function get(name) {
+      return name === 'date' ? null : read.call(this, name);
+    };
+  });
   await openTry(page, 'leave', await addPerson());
   await expect(page.locator('.time-left')).toHaveText(/^(?:1:00|0:5\d) left$/);
   const said = page.getByText('It is over');
