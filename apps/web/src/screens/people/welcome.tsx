@@ -1,5 +1,4 @@
 'use client';
-import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { problemsOf } from '../../api/refusals.ts';
@@ -14,19 +13,17 @@ import { Refused } from '../../parts/Refused.tsx';
 import { replace, useAddress } from '../../router.tsx';
 
 export default function Welcome() {
-  const queries = useQueryClient();
   const { query } = useAddress();
   const [handle, setHandle] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [isOldEnough, setOldEnough] = useState(false);
-  const create = useSend('POST /v1/me');
+  const create = useSend('POST /v1/me', { refresh: ['GET /v1/me'] });
   const problems = problemsOf(create.error);
 
   async function send() {
     const { error } = await create.send({ body: { handle, displayName, confirmedAge: 18 } });
     // The answer to the first try got lost.
     if (error !== undefined && error.code !== 'account_exists') return;
-    await queries.invalidateQueries({ queryKey: ['GET /v1/me'] });
     replace(safePath(query.get('next')));
   }
   return (

@@ -12,6 +12,7 @@ import {
   type Route as ApiRoute,
 } from '../../apps/web/src/api/call.ts';
 import { repeat } from '../../apps/web/src/api/repeat.ts';
+import type * as Database from '../../apps/web/src/offline/database.ts';
 import { SCREENS } from '../../apps/web/src/screens.ts';
 
 const APP =
@@ -210,6 +211,44 @@ test('a long list loads by itself, and comes back as it was', async ({ page }) =
   await expect(page.locator('html')).toHaveAttribute('data-asked', '3'); // once for each page
 });
 
+test('the database saves all of it or nothing, and says so only when it is on the disk', async ({
+  page,
+}) => {
+  await page.goto(bookUrl);
+  const file = new URL('../../apps/web/src/offline/database.ts', import.meta.url).pathname;
+  const result = await page.evaluate(async (path) => {
+    // Vite gives a page every file of the repository.
+    const database = (await import(path)) as typeof Database;
+    const { openDatabase, readAll, readOne, write } = database;
+    const db = await openDatabase('test', 1, ['entries', 'files']);
+    const put = (transaction: IDBTransaction, id: string) => {
+      for (const store of ['entries', 'files']) transaction.objectStore(store).put({ id });
+    };
+    await write(db, ['entries', 'files'], (transaction) => put(transaction, 'a'));
+    const refused = await write(db, ['entries', 'files'], async (transaction) => {
+      put(transaction, 'b');
+      const found = await readOne<{ id: string }>(transaction, 'entries', 'a');
+      throw new Error(`Not after ${found?.id}`);
+    }).catch((error: unknown) => String(error));
+    // What is in the store is seen by a page that opens it anew.
+    db.close();
+    const again = await openDatabase('test', 1, ['entries', 'files']);
+    const kept = [await readAll(again, 'entries'), await readAll(again, 'files')];
+    again.close();
+    indexedDB.deleteDatabase('test');
+    return {
+      refused,
+      kept,
+      missing: await readOne(await openDatabase('test', 1, ['x']), 'x', 'a'),
+    };
+  }, `/@fs${file}`);
+  expect(result).toEqual({
+    refused: 'Error: Not after a',
+    kept: [[{ id: 'a' }], [{ id: 'a' }]],
+    missing: undefined,
+  });
+});
+
 // ---- The app, with the real API and sign-in server ----
 
 interface Person {
@@ -329,6 +368,15 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
   await expect(app.getByText('This name looks like one of ours.')).toBeVisible();
   await check(app);
 
+  // They look at another app for a minute. Ours asks again who they are, and what is typed stays.
+  const asked = app.waitForResponse('**/v1/me');
+  await app.clock.setSystemTime(Date.now() + 60_000);
+  await app.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  );
+  await asked;
+  await expect(app.getByLabel('Your name or the name of your shop')).toHaveValue('Card Support');
+
   // The account is made, and the phone never hears of it. The next try finds it there.
   await app.getByLabel('Your name or the name of your shop').fill('Sam Field');
   let isFirst = true;
@@ -417,6 +465,22 @@ test('each address opens for whom it is meant, and leads the others on', async (
     await expect(page).toHaveURL(APP + url);
   }
   await check(page);
+});
+
+test('somebody who is locked out reads why, whatever they open', async ({ page }) => {
+  await signIn(page, await addPerson());
+  await page.route('**/v1/me', (route) =>
+    route.fulfill({
+      status: 403,
+      headers: { 'access-control-allow-origin': APP },
+      json: { error: { code: 'account_suspended', message: 'Locked', requestId: 'r' } },
+    }),
+  );
+  for (const address of ['/cards', '/deals', '/account/notices']) {
+    await page.goto(APP + address);
+    await expect(page).toHaveURL(`${APP}/account/notices`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Messages from us');
+  }
 });
 
 test('two tabs that slept for a day renew the sign-in once, also when the answer gets lost', async ({

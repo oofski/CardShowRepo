@@ -35,7 +35,7 @@ export interface Send<R extends Route> {
 
 /**
  * Sends something, and again when no answer came. Afterwards it loads what is written in `refresh` again, also after a
- * refusal, because then the page was out of date.
+ * refusal, because then the page was out of date. 'GET /v1/me' stands for everything about the person: see useWho().
  */
 export function useSend<R extends Route>(
   route: R,
@@ -71,11 +71,13 @@ export function useSend<R extends Route>(
     // Without a clear yes or no, the next tap has to send the same id, or the same thing is done twice.
     if (result.error === undefined || !mayPass(result.error)) setClientId(crypto.randomUUID());
     if (result.error?.code !== 'offline') {
-      run(() =>
+      const reload = () =>
         queries.invalidateQueries({
           predicate: ({ queryKey }) => refresh.some((one) => one === queryKey[0]),
-        }),
-      );
+        });
+      // Whoever has just got an account or a shop goes on to a page that is only for people who have one.
+      if (refresh.includes('GET /v1/me')) await reload();
+      else run(reload);
     }
     setSending(false);
     running.current = undefined;

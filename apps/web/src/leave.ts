@@ -12,12 +12,23 @@ import { run } from './run.ts';
 /** Whose things may be on this phone. It is written before the first of them and deleted after the last. */
 const OWNER = 'owner';
 
+const within = <T>(ms: number, work: Promise<T>): Promise<T> =>
+  Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('Too slow')), ms);
+    }),
+  ]);
+
 /** Deletes everything of anybody else than this person. What waits and is not sent stays, and only they can send it. */
 export async function tidy(userId: string | undefined): Promise<void> {
   const owner = localStorage.getItem(OWNER);
   if (owner !== null && owner !== userId) {
     forgetOthers(userId);
-    await Promise.allSettled([stopPush(), forgetCopy(userId), forgetSent(userId)]);
+    const work = [stopPush(), forgetCopy(userId), forgetSent(userId)];
+    const results = await Promise.allSettled(work.map((one) => within(5_000, one)));
+    // The name of the owner stays, so the next start of the app tries again.
+    if (results.some(({ status }) => status === 'rejected')) return;
     localStorage.removeItem(OWNER);
   }
   if (userId !== undefined) localStorage.setItem(OWNER, userId);
@@ -43,14 +54,6 @@ export function watchPerson(auth: Auth): () => void {
     run(() => tidy(userId).finally(() => location.replace('/cards')));
   });
 }
-
-const within = <T>(ms: number, work: Promise<T>): Promise<T> =>
-  Promise.race([
-    work,
-    new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('Too slow')), ms);
-    }),
-  ]);
 
 /**
  * Signs out, after a question when something waits. false: the person stays. 'global' ends the sign-in on all phones,
