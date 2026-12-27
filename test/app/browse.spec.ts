@@ -41,79 +41,81 @@ async function find(person: Person, itemId: string) {
   return person.ask('GET /v1/listings/{itemId}', { path: { itemId } });
 }
 
-test('finds a card with words and filters, and comes back to the same place', async ({
-  people,
-  page,
-}) => {
-  const seller = await people.addSeller({ displayName: 'Northside Cards', table: '214' });
-  const word = `Vale${letters()}`;
-  // $10 to $300. The first five have no slab.
-  await Promise.all(
-    Array.from({ length: 30 }, (_, index) =>
-      people.addItem(seller, {
-        player: `Marcus ${word}`,
-        priceCents: (index + 1) * 1_000,
-        hasPhoto: index % 5 !== 0,
-        ...(index < 5 && { slab: undefined }),
-      }),
-    ),
-  );
-  await page.goto('/cards');
-  const asked = requestsOf(page);
-  const searches = () => asked.filter((one) => one.startsWith('GET /v1/listings?'));
-  await search(page, word);
-  await expect(page).toHaveURL(`/cards?q=${word}`);
-  await expect(page.getByText('30 cards')).toBeVisible();
-  await check(page);
+test(
+  'finds a card with words and filters, and comes back to the same place',
+  { tag: '@iphone' },
+  async ({ people, page }) => {
+    const seller = await people.addSeller({ displayName: 'Northside Cards', table: '214' });
+    const word = `Vale${letters()}`;
+    // $10 to $300. The first five have no slab.
+    await Promise.all(
+      Array.from({ length: 30 }, (_, index) =>
+        people.addItem(seller, {
+          player: `Marcus ${word}`,
+          priceCents: (index + 1) * 1_000,
+          hasPhoto: index % 5 !== 0,
+          ...(index < 5 && { slab: undefined }),
+        }),
+      ),
+    );
+    await page.goto('/cards');
+    const asked = requestsOf(page);
+    const searches = () => asked.filter((one) => one.startsWith('GET /v1/listings?'));
+    await search(page, word);
+    await expect(page).toHaveURL(`/cards?q=${word}`);
+    await expect(page.getByText('30 cards')).toBeVisible();
+    await check(page);
 
-  // The next page comes by itself, and a card far down opens.
-  const cards = page.getByRole('main').getByRole('listitem');
-  await cards.last().scrollIntoViewIfNeeded();
-  await expect(cards).toHaveCount(30);
-  await cards.nth(27).evaluate((one) => one.scrollIntoView({ block: 'center' }));
-  const before = await page.evaluate(() => scrollY);
-  expect(before).toBeGreaterThan(1_500);
-  await cards.nth(27).getByRole('link').click();
-  await expect(page.getByRole('button', { name: 'Make offer' })).toBeVisible();
-  asked.length = 0;
-  await page.goBack();
-  await expect(page.getByText('30 cards')).toBeVisible();
-  await expect(cards).toHaveCount(30);
-  expect(await page.evaluate(() => scrollY)).toBe(before);
-  await expect(cards.nth(27)).toBeInViewport();
-  expect(asked).toEqual([]);
+    // The next page comes by itself, and a card far down opens.
+    const cards = page.getByRole('main').getByRole('listitem');
+    await cards.last().scrollIntoViewIfNeeded();
+    await expect(cards).toHaveCount(30);
+    await cards.nth(27).evaluate((one) => one.scrollIntoView({ block: 'center' }));
+    const before = await page.evaluate(() => scrollY);
+    expect(before).toBeGreaterThan(1_500);
+    await cards.nth(27).getByRole('link').click();
+    await expect(page.getByRole('button', { name: 'Make offer' })).toBeVisible();
+    asked.length = 0;
+    await page.goBack();
+    await expect(page.getByText('30 cards')).toBeVisible();
+    await expect(cards).toHaveCount(30);
+    // Some phones round it.
+    expect(Math.abs((await page.evaluate(() => scrollY)) - before)).toBeLessThanOrEqual(1);
+    await expect(cards.nth(27)).toBeInViewport();
+    expect(asked).toEqual([]);
 
-  // A filter stands in the address and is no step back.
-  await page.getByRole('button', { name: 'Graded' }).click();
-  await expect(page).toHaveURL(`/cards?q=${word}&graded=true`);
-  await expect(page.getByText('25 cards')).toBeVisible();
-  expect(await page.evaluate(() => scrollY)).toBe(0);
+    // A filter stands in the address and is no step back.
+    await page.getByRole('button', { name: 'Graded' }).click();
+    await expect(page).toHaveURL(`/cards?q=${word}&graded=true`);
+    await expect(page.getByText('25 cards')).toBeVisible();
+    expect(await page.evaluate(() => scrollY)).toBe(0);
 
-  // The number on the button is known before somebody takes it, and nobody asks for it twice.
-  await page.getByRole('button', { name: 'Filters' }).click();
-  asked.length = 0;
-  await page.getByLabel('Price to').fill('100');
-  await expect(page.getByRole('button', { name: 'Show 5 cards' })).toBeVisible();
-  await check(page);
-  await page.getByRole('button', { name: 'Show 5 cards' }).click();
-  await expect(page).toHaveURL(`/cards?q=${word}&graded=true&maxPriceCents=10000`);
-  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
-  await expect(cards).toHaveCount(5);
-  expect(searches()).toHaveLength(1);
+    // The number on the button is known before somebody takes it, and nobody asks for it twice.
+    await page.getByRole('button', { name: 'Filters' }).click();
+    asked.length = 0;
+    await page.getByLabel('Price to').fill('100');
+    await expect(page.getByRole('button', { name: 'Show 5 cards' })).toBeVisible();
+    await check(page);
+    await page.getByRole('button', { name: 'Show 5 cards' }).click();
+    await expect(page).toHaveURL(`/cards?q=${word}&graded=true&maxPriceCents=10000`);
+    await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
+    await expect(cards).toHaveCount(5);
+    expect(searches()).toHaveLength(1);
 
-  await page.getByLabel('Sort').selectOption('Lowest price');
-  await expect(cards.first()).toContainText('$60');
-  await expect(cards.last()).toContainText('$100');
+    await page.getByLabel('Sort').selectOption('Lowest price');
+    await expect(cards.first()).toContainText('$60');
+    await expect(cards.last()).toContainText('$100');
 
-  // A search is a step. Its filters are there again, too.
-  await search(page, `${word} silver`);
-  await expect(page).toHaveURL(/q=\w+\+silver/);
-  await page.goBack();
-  await expect(page).toHaveURL(`/cards?q=${word}&graded=true&maxPriceCents=10000&sort=price_low`);
-  await expect(cards.first()).toContainText('$60');
-  await page.goBack();
-  await expect(page).toHaveURL('/cards');
-});
+    // A search is a step. Its filters are there again, too.
+    await search(page, `${word} silver`);
+    await expect(page).toHaveURL(/q=\w+\+silver/);
+    await page.goBack();
+    await expect(page).toHaveURL(`/cards?q=${word}&graded=true&maxPriceCents=10000&sort=price_low`);
+    await expect(cards.first()).toContainText('$60');
+    await page.goBack();
+    await expect(page).toHaveURL('/cards');
+  },
+);
 
 test('a list, a card and the way back need one request each', async ({ people }) => {
   const seller = await people.addSeller();
@@ -172,82 +174,86 @@ test('a list, a card and the way back need one request each', async ({ people })
   expect(asked.filter((one) => one === 'POST /v1/notifications/read')).toHaveLength(1);
 });
 
-test('opens a table at the show and sees its cards', async ({ people, page, world, openPhone }) => {
-  const showId = await addShow(people, { name: 'Dallas Card Show' });
-  const [first, second] = [
-    await people.addSeller({ showId, table: '214-216', displayName: 'Northside Cards' }),
-    await people.addSeller({ showId, table: 'Lobby', displayName: 'Lone Star Breaks' }),
-  ];
-  const card = await people.addItem(first, { player: 'Marcus Vale', hasPhoto: true });
-  await people.addItem(second, {
-    player: 'Dre Holloway',
-    parallel: 'Gold',
-    serial: '12/50',
-    slab: { grader: 'BGS', certNumber: '0012345678', grade: '9.5' },
-    priceCents: 115_000,
-    hasPhoto: true,
-  });
-  await people.addItem(second, { player: 'Sam Okafor', slab: undefined, priceCents: null });
-  await people.addItem(second, { player: 'Jalen Cross', visibility: 'teaser', hasPhoto: true });
-  await page.goto('/shows');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
-  await page.goto(`/shows/${showId}`);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dallas Card Show');
-  await page.getByRole('button', { name: 'Back' }).click();
+test(
+  'opens a table at the show and sees its cards',
+  { tag: '@iphone' },
+  async ({ people, page, world, openPhone }) => {
+    const showId = await addShow(people, { name: 'Dallas Card Show' });
+    const [first, second] = [
+      await people.addSeller({ showId, table: '214-216', displayName: 'Northside Cards' }),
+      await people.addSeller({ showId, table: 'Lobby', displayName: 'Lone Star Breaks' }),
+    ];
+    const card = await people.addItem(first, { player: 'Marcus Vale', hasPhoto: true });
+    await people.addItem(second, {
+      player: 'Dre Holloway',
+      parallel: 'Gold',
+      serial: '12/50',
+      slab: { grader: 'BGS', certNumber: '0012345678', grade: '9.5' },
+      priceCents: 115_000,
+      hasPhoto: true,
+    });
+    await people.addItem(second, { player: 'Sam Okafor', slab: undefined, priceCents: null });
+    await people.addItem(second, { player: 'Jalen Cross', visibility: 'teaser', hasPhoto: true });
+    await page.goto('/shows');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+    await page.goto(`/shows/${showId}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dallas Card Show');
+    await page.getByRole('button', { name: 'Back' }).click();
 
-  // The tab remembers where somebody is.
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
-  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Dallas Card Show');
-  await expect(page.getByText('Convention Center')).toBeVisible();
-  await takePicture(page, 'booths');
-  await check(page);
+    // The tab remembers where somebody is.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+    await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Dallas Card Show');
+    await expect(page.getByText('Convention Center')).toBeVisible();
+    await takePicture(page, 'booths');
+    await check(page);
 
-  await page.getByRole('searchbox', { name: 'Find a table or seller' }).fill('215');
-  await expect(page.getByRole('link', { name: /Lone Star/ })).toBeHidden();
-  await page.getByRole('link', { name: /Tables 214-216/ }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tables 214-216');
-  await expect(page.getByText(`@${first.handle}`)).toBeVisible();
-  await expect(page.getByText('1 card at this table')).toBeVisible();
-  await tile(page, card.player).getByRole('link').click();
-  await expect(page.getByRole('link', { name: /Tables 214-216/ })).toBeVisible();
-  await page.goBack();
-  await page.getByRole('link', { name: 'Search them' }).click();
-  await page.getByRole('button', { name: 'One table' }).click(); // and all others are there again
-  await expect(page).toHaveURL('/cards');
+    await page.getByRole('searchbox', { name: 'Find a table or seller' }).fill('215');
+    await expect(page.getByRole('link', { name: /Lone Star/ })).toBeHidden();
+    await page.getByRole('link', { name: /Tables 214-216/ }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tables 214-216');
+    await expect(page.getByText(`@${first.handle}`)).toBeVisible();
+    await expect(page.getByText('1 card at this table')).toBeVisible();
+    await tile(page, card.player).getByRole('link').click();
+    await expect(page.getByRole('link', { name: /Tables 214-216/ })).toBeVisible();
+    await page.goBack();
+    await page.getByRole('link', { name: 'Search them' }).click();
+    await page.getByRole('button', { name: 'One table' }).click(); // and all others are there again
+    await expect(page).toHaveURL('/cards');
 
-  // The cards of the show, without asking which one.
-  await page.goto('/cards');
-  await page.getByRole('button', { name: 'At the show' }).click();
-  await expect(page).toHaveURL(`/cards?showId=${showId}`);
-  await expect(page.getByText('4 cards in Dallas')).toBeVisible();
-  await takePicture(page, 'cards');
-  await page.getByRole('button', { name: 'At the show' }).click();
-  await expect(page).toHaveURL('/cards');
+    // The cards of the show, without asking which one.
+    await page.goto('/cards');
+    await page.getByRole('button', { name: 'At the show' }).click();
+    await expect(page).toHaveURL(`/cards?showId=${showId}`);
+    await expect(page.getByText('4 cards in Dallas')).toBeVisible();
+    await takePicture(page, 'cards');
+    await page.getByRole('button', { name: 'At the show' }).click();
+    await expect(page).toHaveURL('/cards');
 
-  // Somebody else has not said yet at which of two shows they are.
-  await addShow(people);
-  const other = await (await openPhone()).newPage();
-  await other.goto('/cards');
-  await other.getByRole('button', { name: 'At the show' }).click();
-  await expect(other.getByRole('dialog', { name: 'Which show are you at?' })).toBeVisible();
-  await other.getByRole('button', { name: 'Dallas Card Show' }).click();
-  await expect(other).toHaveURL(`/cards?showId=${showId}`);
+    // Somebody else has not said yet at which of two shows they are.
+    await addShow(people);
+    const other = await (await openPhone()).newPage();
+    await other.goto('/cards');
+    await other.getByRole('button', { name: 'At the show' }).click();
+    await expect(other.getByRole('dialog', { name: 'Which show are you at?' })).toBeVisible();
+    await other.getByRole('button', { name: 'Dallas Card Show' }).click();
+    await expect(other).toHaveURL(`/cards?showId=${showId}`);
 
-  // Somebody who has left, or a show that is over: the code on the table still says something.
-  const [booth] = await world.query('select id from app.booths where seller_id = $1', [
-    first.sellerId,
-  ]);
-  await page.goto(`/booths/${String(booth?.['id'])}`);
-  await expect(page.getByRole('link', { name: 'Dallas Card Show' })).toBeVisible();
-  await world.query(`update app.shows set ends_at = now() - interval '1 minute' where id = $1`, [
-    showId,
-  ]);
-  await page.reload();
-  await expect(page.getByText('This table is not here any more.')).toBeVisible();
-  await check(page);
-  await page.goto(`/shows/${showId}`);
-  await expect(page.getByText('This show is over.')).toBeVisible();
-});
+    // Somebody who has left, or a show that is over: the code on the table still says something.
+    const [booth] = await world.query('select id from app.booths where seller_id = $1', [
+      first.sellerId,
+    ]);
+    await page.goto(`/booths/${String(booth?.['id'])}`);
+    await expect(page.getByRole('link', { name: 'Dallas Card Show' })).toBeVisible();
+    await world.query(`update app.shows set ends_at = now() - interval '1 minute' where id = $1`, [
+      showId,
+    ]);
+    await page.reload();
+    await expect(page.getByText('This table is not here any more.')).toBeVisible();
+    await check(page);
+    await page.goto(`/shows/${showId}`);
+    await expect(page.getByText('This show is over.')).toBeVisible();
+  },
+);
 
 test('a show tells its hours on its own clock, and when it moves or is cancelled', async ({
   people,
