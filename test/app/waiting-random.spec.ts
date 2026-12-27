@@ -76,13 +76,18 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
   const photo = await takePhoto();
   /** What each entry is about, with the price that its person has typed last. */
   const wanted = new Map<string, { person: Person; entry: Entry; cents: number }>();
-  async function work(person: Person): Promise<Entry[]> {
+  /**
+   * What belongs to one card comes at once. keep() knows a card by the id of the API as soon as there is one, and
+   * keepOn() does not: after a change of person a photo would wait for a card that the phone has forgotten.
+   */
+  async function work(person: Person): Promise<Entry[][]> {
     const cents = () => 1_000 + below(90_000);
     const soldAt = () => new Date(Date.now() - below(5 * 3_600_000)).toISOString();
-    const entries: Entry[] = [];
+    const all: Entry[][] = [];
     for (let at = 0; at < CARDS; at += 1) {
       const card = slabOf(person, { priceCents: cents() });
-      entries.push(card);
+      const entries: Entry[] = [card];
+      all.push(entries);
       const isSold = isLikely(0.4);
       if (!isSold || isLikely(0.5)) {
         for (const side of ['front', 'back'] as const) {
@@ -93,14 +98,14 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
       if (isSold) entries.push(saleOf(person, { addId: card.id }, body));
       if (at % 2 === 0) {
         const { id } = await people.addItem(person);
-        entries.push(saleOf(person, { itemId: id }, { ...body, priceCents: cents() }));
+        all.push([saleOf(person, { itemId: id }, { ...body, priceCents: cents() })]);
       }
     }
-    for (const entry of entries) {
+    for (const entry of all.flat()) {
       const price = entry.kind === 'photo' ? 0 : (entry.body.priceCents ?? 0);
       wanted.set(entry.id, { person, entry, cents: price });
     }
-    return entries;
+    return all;
   }
   const things = [...(await work(owner)), ...(await work(guest))];
 
@@ -233,14 +238,16 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
   let timesOff = 0;
   const left = async () => {
     const waiting = (await readEntries(page())).filter(({ state }) => state !== 'done');
-    // Only the dice say that something of ours is broken. Every other question would be a mistake of the app.
+    // These come from the dice: three times broken, or a photo that did not get through ten times. Every other question
+    // would be a mistake of the app.
+    const byDice = new Set(['internal_error', 'not_uploaded']);
     const codes = waiting.flatMap(({ problem }) => problem?.code ?? []);
-    expect(codes.filter((code) => code !== 'internal_error')).toEqual([]);
+    expect(codes.filter((code) => !byDice.has(code))).toEqual([]);
     return waiting;
   };
   // They come one after the other, while the first ones are on their way already.
   while (things.length > 0) {
-    await keepOn(page(), things.splice(0, 1 + below(6)), photo);
+    await keepOn(page(), things.splice(0, 1 + below(3)).flat(), photo);
     if (isLikely(0.3)) await changePrice();
     await wait();
     if (isLikely(0.2)) await changePerson();
