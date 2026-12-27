@@ -1,3 +1,4 @@
+import { safeMessage } from '@app/domain';
 import {
   type DestinationStream,
   type Logger,
@@ -6,7 +7,7 @@ import {
   stdTimeFunctions,
 } from 'pino';
 
-import { errorChain, errorFacts, safeMessage } from './safe-error.ts';
+import { errorChain, errorFacts } from './safe-error.ts';
 
 export type { Logger } from 'pino';
 

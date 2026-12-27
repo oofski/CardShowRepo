@@ -195,6 +195,7 @@ export {
   type ReportReason,
   type ReportSubject,
 } from './reports.ts';
+export { isIdentifier, REMOVED_MESSAGE, safeMessage, safeType } from './safe-message.ts';
 export {
   DEAL_STATES,
   type DealState,

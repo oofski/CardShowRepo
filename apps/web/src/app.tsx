@@ -5,6 +5,8 @@ import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
 
 import { ApiError, createCall } from './api/call.ts';
 import { createAuth } from './auth/session.ts';
+import { Start } from './offline/start.tsx';
+import { report, startReports } from './report.ts';
 import { type Services, ServicesContext } from './services.ts';
 import type { AppSettings } from './server/settings.ts';
 import { Link } from './ui/router.tsx';
@@ -21,7 +23,7 @@ const loaded = new Map<string, Screen>();
 
 function createServices(settings: AppSettings): Services {
   const auth = createAuth({ url: settings.authUrl, key: settings.authKey });
-  const call = createCall({ apiUrl: settings.apiUrl, token: auth.token });
+  const call = createCall({ apiUrl: settings.apiUrl, token: (refused) => auth.token(refused) });
   const queries = new QueryClient({
     defaultOptions: {
       queries: {
@@ -52,19 +54,21 @@ export function App({
   /** The one that is on the page: the last stays until the next has arrived. No Suspense, because React waits 300 ms after a fallback. */
   const [shown, setShown] = useState<{ path: string; Screen: Screen | undefined }>();
   useEffect(() => {
+    startReports({ settings, screen: () => find(location.pathname)?.path.source ?? '' });
+    // oxlint-disable-next-line react/set-state-in-effect -- the skeleton of the shell
     setServices(createServices(settings));
-    if (process.env.NODE_ENV === 'production')
-      navigator.serviceWorker?.register('/sw.js').catch(() => {});
   }, [settings]);
   useEffect(() => {
     let isOver = false;
     const known = loaded.get(path);
+    // oxlint-disable-next-line react/set-state-in-effect -- the skeleton of the shell
     if (known) return setShown({ path, Screen: known });
     void find(path)
       ?.load()
       .then(({ default: Screen }) => {
         if (!isOver) setShown({ path, Screen });
-      });
+      })
+      .catch(report);
     if (!find(path)) setShown({ path, Screen: undefined });
     return () => {
       isOver = true;
@@ -88,6 +92,7 @@ export function App({
           </ServicesContext>
         )}
       </main>
+      <Start canReload={() => document.activeElement?.tagName !== 'INPUT'} />
       <nav aria-label="Main">
         <Link href="/">Cards</Link>
         <Link href="/inventory">Inventory</Link>

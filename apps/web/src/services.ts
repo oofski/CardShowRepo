@@ -17,5 +17,9 @@ export function useServices(): Services {
 }
 export function useSession(): Session | undefined {
   const { auth } = useServices();
-  return useSyncExternalStore(auth.subscribe, auth.read, () => undefined);
+  return useSyncExternalStore(
+    (listener) => auth.subscribe(listener),
+    () => auth.read(),
+    () => undefined,
+  );
 }
