@@ -1,8 +1,10 @@
+'use client';
 import type { ReactNode } from 'react';
 
 import { now } from '../../api/clock.ts';
 import type { SaleDetail } from '../../api/schema.ts';
 import { Note } from '../../parts/Note.tsx';
+import { useSettings } from '../../person.tsx';
 import { carrierName, receivedText } from '../../text/states.ts';
 import { dayText } from '../../text/times.ts';
 import { AddressLines } from './AddressForm.tsx';
@@ -30,9 +32,20 @@ export function SaleParcels({ sale, children }: { sale: SaleDetail; children?: R
         </div>
       )}
       {shipment !== null && <OneParcel title="The parcel" parcel={shipment} />}
+      {isBuyer && shipment !== null && sale.state === 'shipped' && (
+        <Missing shippedAt={shipment.shippedAt} />
+      )}
       {children}
     </section>
   );
+}
+
+/** From when a buyer can say that it never came. The API refuses it before. */
+function Missing({ shippedAt }: { shippedAt: string }) {
+  const minutes = useSettings()?.times.notReceivedAfterMinutes;
+  const from = minutes === undefined ? 0 : Date.parse(shippedAt) + minutes * 60_000;
+  if (from <= now()) return null;
+  return <p className="muted">Does it not come? You can say so from {dayText(from, now())} on.</p>;
 }
 
 function OneParcel({ title, parcel }: { title: string; parcel: Parcel }) {

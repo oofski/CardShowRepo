@@ -18,17 +18,20 @@ interface AnswerSheetProps {
   disputeId: string;
   answer: DisputeAnswer | undefined;
   chargedCents: number;
+  /** The buyer has it, whatever is wrong with it. */
+  hasCard: boolean;
   onClose: () => void;
 }
 
 /** What each answer means. It is said before, because none of them can be taken back. */
 const ANSWERS: Record<
   DisputeAnswer,
-  { title: string; text: (amount: string) => string; button: string }
+  { title: string; text: (amount: string, hasCard: boolean) => string; button: string }
 > = {
   refund: {
     title: 'Give the money back',
-    text: (amount) => `The buyer gets ${amount} back, and keeps the card.`,
+    text: (amount, hasCard) =>
+      `The buyer gets ${amount} back${hasCard ? ', and keeps the card' : ''}.`,
     button: 'Give the money back',
   },
   return: {
@@ -61,10 +64,11 @@ function AnswerForm({
   disputeId,
   answer,
   chargedCents,
+  hasCard,
   onDone,
 }: { answer: DisputeAnswer; onDone: () => void } & Pick<
   AnswerSheetProps,
-  'disputeId' | 'chargedCents'
+  'disputeId' | 'chargedCents' | 'hasCard'
 >) {
   const [note, setNote] = useState('');
   const { text, button } = ANSWERS[answer];
@@ -84,7 +88,7 @@ function AnswerForm({
   }
   return (
     <Form onSend={send} error={reply.error}>
-      <p>{text(money(chargedCents))}</p>
+      <p>{text(money(chargedCents), hasCard)}</p>
       <Field
         label={isContest ? 'Why not?' : 'A word to the buyer (you can leave it empty)'}
         isLong

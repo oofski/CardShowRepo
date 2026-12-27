@@ -1,0 +1,141 @@
+'use client';
+import type { Offer } from '../../api/schema.ts';
+import { useSend } from '../../api/use-send.ts';
+import { ask } from '../../parts/ask.tsx';
+import { Button } from '../../parts/Button.tsx';
+import { usePayments } from '../../person.tsx';
+import { money } from '../../text/money.ts';
+import { totalOf } from '../../text/states.ts';
+
+/** Everything that is sent with one tap. */
+export function useAnswers() {
+  const refresh = ['GET /v1/offers/{offerId}', 'GET /v1/deals'] as const;
+  return {
+    accept: useSend('POST /v1/offers/{offerId}/accept', { refresh }),
+    decline: useSend('POST /v1/offers/{offerId}/decline', { refresh }),
+    withdraw: useSend('POST /v1/offers/{offerId}/withdraw', { refresh }),
+    letGo: useSend('POST /v1/reservations/{reservationId}/cancel', { refresh }),
+  };
+}
+
+export type OfferSheetName = 'counter' | 'buy' | 'sold';
+
+interface OfferBarProps {
+  offer: Offer;
+  by: ReturnType<typeof useAnswers>;
+  onOpen: (sheet: OfferSheetName) => void;
+}
+
+/** Whether there is anything to do. Only a seller has nothing left once an offer came to nothing. */
+export const hasAnswers = ({ status, hold, sale, you, itemId }: Offer): boolean =>
+  status === 'open' ||
+  hold?.isActive === true ||
+  sale !== null ||
+  (you === 'buyer' && itemId !== null);
+
+/** What somebody can do with an offer now. The API says whose turn it is. */
+export function OfferBar({ offer, by, onOpen }: OfferBarProps) {
+  const { status, isYourTurn, hold, sale, you, itemId, channel } = offer;
+  const isBuyer = you === 'buyer';
+  let content;
+  if (status === 'open') {
+    content = isYourTurn ? (
+      <Answers offer={offer} by={by} onOpen={onOpen} />
+    ) : (
+      <TakeBack offer={offer} by={by} />
+    );
+  } else if (hold?.isActive && channel === 'booth') {
+    content = <Held offer={offer} by={by} onOpen={onOpen} />;
+  } else if (sale !== null) {
+    content = (
+      <Button kind="main" href={`/deals/sales/${sale.id}`}>
+        {isBuyer ? 'See the purchase' : 'See the sale'}
+      </Button>
+    );
+  } else {
+    content = (
+      <Button kind="main" href={`/items/${itemId}`}>
+        Look at the card
+      </Button>
+    );
+  }
+  return <div className="answers">{content}</div>;
+}
+
+function Answers({ offer, by: { accept, decline }, onOpen }: OfferBarProps) {
+  const { id, you, channel, amountCents } = offer;
+  const path = { offerId: id };
+  const payments = usePayments();
+  /** Saying yes charges the card of this person, so a sheet says that first. */
+  const isPurchase = you === 'buyer' && channel === 'online';
+  const isSending = accept.isSending || decline.isSending;
+  return (
+    <>
+      {(channel === 'booth' || payments) && (
+        <>
+          <Button
+            kind="main"
+            isBusy={accept.isSending}
+            isDisabled={decline.isSending}
+            onTap={() => (isPurchase ? onOpen('buy') : accept.send({ path }))}
+            needsConnection
+          >
+            {isPurchase ? `Buy it for ${money(totalOf(offer))}` : `Accept ${money(amountCents)}`}
+          </Button>
+          <Button kind="second" isDisabled={isSending} onTap={() => onOpen('counter')}>
+            Other price
+          </Button>
+        </>
+      )}
+      <Button
+        kind="second"
+        isBusy={decline.isSending}
+        isDisabled={accept.isSending}
+        onTap={() => decline.send({ path })}
+        needsConnection
+      >
+        No thanks
+      </Button>
+    </>
+  );
+}
+
+function TakeBack({ offer: { id }, by: { withdraw } }: Pick<OfferBarProps, 'offer' | 'by'>) {
+  return (
+    <Button
+      kind="second"
+      isBusy={withdraw.isSending}
+      onTap={() => withdraw.send({ path: { offerId: id } })}
+      needsConnection
+    >
+      Take it back
+    </Button>
+  );
+}
+
+function Held({ offer: { you, hold, amountCents }, by: { letGo }, onOpen }: OfferBarProps) {
+  const isBuyer = you === 'buyer';
+  async function end() {
+    if (hold === null) return;
+    const isSure = await ask({
+      title: isBuyer ? 'Let it go?' : 'End the hold?',
+      text: `The card is free for everybody at once.${isBuyer ? '' : ' Other offers do not come back.'}`,
+      yes: isBuyer ? 'Let it go' : 'End the hold',
+      no: 'Keep it',
+      careful: true,
+    });
+    if (isSure) await letGo.send({ path: { reservationId: hold.id } });
+  }
+  return (
+    <>
+      {!isBuyer && (
+        <Button kind="main" onTap={() => onOpen('sold')}>
+          Sold for {money(amountCents)}
+        </Button>
+      )}
+      <Button kind="second" isBusy={letGo.isSending} onTap={end} needsConnection>
+        {isBuyer ? 'Let it go' : 'End the hold'}
+      </Button>
+    </>
+  );
+}

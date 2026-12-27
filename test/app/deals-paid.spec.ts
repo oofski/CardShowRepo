@@ -150,7 +150,12 @@ test('buys online, from the first card to the last star', async ({ people, world
   await expect(shop.getByText(/^On its way\. Without a word from the buyer /)).toBeVisible();
 
   await page.getByRole('link', { name: 'See the purchase' }).click(SOON);
-  await expect(page.getByText('On its way. Tell us when it is here.')).toBeVisible(SOON);
+  await expect(
+    page.getByText(
+      /^On its way\. Tell us when it is here\. Without a word it counts as delivered on /,
+    ),
+  ).toBeVisible(SOON);
+  await expect(page.getByText(/^Does it not come\? You can say so from /)).toBeVisible();
   await page.getByLabel('Show my name on this sale').check();
   await button(page, 'It is here').click();
   const question = page.getByRole('dialog', { name: 'Do you have the card in your hands?' });
@@ -401,6 +406,47 @@ inApp('a seller who does not agree, and a buyer who takes it back', async ({ peo
   await expect(page.getByText('Complete.')).toBeVisible();
   await expect(page.getByText('You said that all is well after all.')).toBeVisible();
 });
+
+inApp(
+  'a parcel that never came, and a purchase that nobody wants any more',
+  async ({ people, world }) => {
+    const { seller, card, addCard } = await addShop(people);
+    const buyer = await people.addBuyer();
+    const saleId = await buy(buyer, seller, card);
+    await isNow(buyer, saleId, 'paid');
+    await ship(seller, saleId);
+    await world.query(
+      `update app.shipments set shipped_at = shipped_at - interval '8 days' where sale_id = $1`,
+      [saleId],
+    );
+    const page = await buyer.open(`/deals/sales/${saleId}`);
+    await button(page, 'Report a problem').click();
+    await page.getByLabel('It never came').check();
+    await expect(page.getByLabel('Add a photo')).toBeHidden(); // of what?
+    await page.getByLabel('Tell the seller about it').fill('Nothing in the mail');
+    await button(page, 'Send it to the seller').click();
+    const shop = await seller.open(`/deals/sales/${saleId}`);
+    await expect(button(shop, 'Take the card back')).toBeHidden(); // nobody has it
+    await button(shop, 'Give the money back').click();
+    const answer = shop.getByRole('dialog', { name: 'Give the money back' });
+    await expect(answer.getByText('The buyer gets $385 back.', { exact: true })).toBeVisible();
+    await button(answer, 'Give the money back').click();
+    await expect(shop.getByText('You gave the money back.')).toBeVisible();
+    await expect(page.getByText(/^You got your money back\./).first()).toBeVisible(SOON);
+
+    const other = await people.addBuyer('declined');
+    const unpaid = await buy(other, seller, await addCard());
+    await isNow(other, unpaid, 'failed');
+    const phone = await other.open(`/deals/sales/${unpaid}`);
+    await button(phone, 'Cancel the purchase').click();
+    const question = phone.getByRole('dialog', { name: 'Cancel the purchase?' });
+    await expect(question.locator('.button.main')).toHaveText('Keep it');
+    await button(question, 'Cancel it').click();
+    await expect(phone.getByText(/^You cancelled it\./)).toBeVisible();
+    await expect(phone.getByText('You cancelled it. Nothing was charged.')).toBeVisible(SOON);
+    await expect(button(phone, /^Pay/)).toBeHidden();
+  },
+);
 
 test('a bid with a saved card, that card, and the bid taken back', async ({ people }) => {
   const { card } = await addShop(people);

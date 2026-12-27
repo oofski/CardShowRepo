@@ -37,6 +37,8 @@ const ROUTE = 'GET /v1/sales/{saleId}';
 /** A worker looks at a photo within seconds. */
 const PHOTO_MS = 3_000;
 
+const MOVING = new Set(['processing', 'cancelling', 'refund_pending']);
+
 type Action = SaleDetail['actions'][number];
 /** The one thing to do now stands in the bar of the page, and everything else below what it is about. */
 const MAIN: readonly Action[] = ['pay', 'ship', 'confirm_received', 'rate'];
@@ -44,9 +46,11 @@ const MAIN: readonly Action[] = ['pay', 'ship', 'confirm_received', 'rate'];
 const ELSEWHERE: readonly Action[] = ['add_photo', 'correct_tracking', 'cancel'];
 
 export default function SalePage({ id }: { id: string }) {
-  const asked = useWatched(ROUTE, { path: { saleId: id } }, ({ state, photos }) => {
+  const asked = useWatched(ROUTE, { path: { saleId: id } }, ({ state, paymentState, photos }) => {
     if (photos.some(({ status }) => status === 'processing')) return PHOTO_MS;
-    return ['completed', 'refunded', 'cancelled'].includes(state) ? undefined : WATCH_MS;
+    // The money can still be on its way when the sale itself is over.
+    const isOver = ['completed', 'refunded', 'cancelled'].includes(state);
+    return isOver && !MOVING.has(paymentState) ? undefined : WATCH_MS;
   });
   useSeen(id);
   if (asked.data === undefined) {
@@ -272,6 +276,7 @@ function OneSale({
             sheet === 'refund' || sheet === 'return' || sheet === 'contest' ? sheet : undefined
           }
           chargedCents={sale.chargedCents}
+          hasCard={dispute.reason !== 'not_received'}
           onClose={close}
         />
       )}

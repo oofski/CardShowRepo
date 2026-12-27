@@ -305,7 +305,10 @@ const SALE: Record<Sale['state'], Both<Tell>> = {
         : { text: 'Paid.', next: `Send it${by(until)}.` },
   },
   shipped: {
-    buyer: () => ({ text: 'On its way.', next: 'Tell us when it is here.' }),
+    buyer: (_sale, until) => ({
+      text: 'On its way.',
+      next: `Tell us when it is here.${until ? ` Without a word it counts as delivered on ${until}.` : ''}`,
+    }),
     seller: (_sale, until) => ({
       text: 'On its way.',
       next: until && `Without a word from the buyer it counts as delivered on ${until}.`,
