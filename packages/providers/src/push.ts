@@ -88,19 +88,9 @@ function createSigner(privateKey: string, contact: string) {
   };
 }
 
-/** So many failures in a row, and nobody waits for this service for a while. */
-const MOST_FAILURES = 10;
-const PAUSE_MS = 60_000;
 /** Apple wants the same signature for at least an hour, and no service takes one that is valid for more than a day. */
 const SIGNED_HOURS = 12;
 const USED_MS = 6 * 3_600_000;
-
-interface Service {
-  authorization: string;
-  until: number;
-  failures: number;
-  awayUntil: number;
-}
 
 export interface PushOptions {
   privateKey: string;
@@ -113,24 +103,23 @@ export interface PushOptions {
 
 /**
  * Sends news to phones over the services of their browsers. It costs nothing. Refusals: gone (this phone does not get
- * messages any more), away (the service has failed so often that we ask again later), and http_ with a status.
+ * messages any more), and http_ with a status.
  */
 export function createPush(options: PushOptions): PushNotifier {
   const { privateKey, appUrl, timeoutMs, isAllowed = isPushAddress } = options;
   const signFor = createSigner(privateKey, appUrl);
-  const services = new Map<string, Service>();
+  const signed = new Map<string, { authorization: string; until: number }>();
   const refused = (code: string) => new ProviderRefusedError('push', code);
 
-  function serviceOf(endpoint: string): Service {
+  function authorizationFor(endpoint: string): string {
     const { origin } = new URL(endpoint);
     const now = Date.now();
-    const known = services.get(origin);
-    if (known !== undefined && known.until > now) return known;
-    for (const [name, { until }] of services) if (until <= now) services.delete(name);
+    const known = signed.get(origin);
+    if (known !== undefined && known.until > now) return known.authorization;
+    for (const [name, { until }] of signed) if (until <= now) signed.delete(name);
     const authorization = signFor(origin, SIGNED_HOURS);
-    const service = { authorization, until: now + USED_MS, failures: 0, awayUntil: 0 };
-    services.set(origin, service);
-    return service;
+    signed.set(origin, { authorization, until: now + USED_MS });
+    return authorization;
   }
 
   function encryptFor(to: PushAddress, message: object): Buffer<ArrayBuffer> {
@@ -145,8 +134,6 @@ export function createPush(options: PushOptions): PushNotifier {
     channel: 'push',
     async send({ to, text, path, validMinutes }) {
       if (!isAllowed(to.endpoint)) throw refused('gone');
-      const service = serviceOf(to.endpoint);
-      if (service.awayUntil > Date.now()) throw refused('away');
       // Safari shows a message of this form by itself, also when our service worker is broken. In other browsers the
       // service worker does it. With the same tag and topic the last message replaces the one before.
       const notification = { title: text, navigate: `${appUrl}${path}`, tag: 'news' };
@@ -155,10 +142,10 @@ export function createPush(options: PushOptions): PushNotifier {
       try {
         const answer = await fetch(to.endpoint, {
           method: 'POST',
-          redirect: 'error', // it could lead to a machine of ours
+          redirect: 'manual', // it could lead to a machine of ours, so nobody follows it
           signal: AbortSignal.timeout(timeoutMs),
           headers: {
-            authorization: service.authorization,
+            authorization: authorizationFor(to.endpoint),
             'content-encoding': 'aes128gcm',
             'content-type': 'application/octet-stream',
             ttl: String(validMinutes * 60),
@@ -171,11 +158,8 @@ export function createPush(options: PushOptions): PushNotifier {
         ({ status } = answer);
         if (status === 429 || status >= 500) throw new Error(`HTTP ${status}`);
       } catch (error) {
-        service.failures += 1;
-        if (service.failures >= MOST_FAILURES) service.awayUntil = Date.now() + PAUSE_MS;
         throw new ProviderUnavailableError('push', error);
       }
-      service.failures = 0;
       if (status === 404 || status === 410) throw refused('gone');
       if (status >= 300) throw refused(`http_${status}`);
     },

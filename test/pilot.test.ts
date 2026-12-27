@@ -10,25 +10,31 @@ import { createTestDatabase, sendTestJob, type TestDatabase } from '@app/db/test
 import {
   type FakeAuth,
   type FakeAuthUser,
+  type FakePhone,
+  type FakePushService,
   type FakeStorage,
   startFakeAuth,
+  startFakePushService,
   startFakeStorage,
 } from '@app/providers/testing';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, inject, it, onTestFinished } from 'vitest';
 
 // A whole day at a show without payments: the API and the worker as a host starts them, with the settings of
-// production. Only Supabase is a stand-in. At the end nobody has got an error report.
+// production. Only Supabase and the service that brings news to phones are stand-ins. At the end nobody has got an
+// error report.
 
-/** Production only takes https addresses, so each process is told where these two lead to. */
+/** Production only takes https addresses, so each process is told where these three lead to. */
 const AUTH_URL = 'https://pilot.supabase.example/auth/v1';
 const STORAGE_URL = 'https://pilot.supabase.example/storage/v1';
+const PUSH_URL = 'https://fcm.googleapis.com/';
 
 let database: TestDatabase;
 /** Signs in as app_service, like in production, with a password that only this run knows. */
 const login = { name: `pilot_${randomUUID().slice(0, 8)}`, password: randomUUID() };
 let auth: FakeAuth;
 let storage: FakeStorage;
+let push: FakePushService;
 let sentry: Server;
 /** The type of each error that a process has reported. */
 const reports: string[] = [];
@@ -41,6 +47,7 @@ beforeAll(async () => {
   await database.query(`create role ${login.name} login password '${login.password}'
     in role app_service; alter role ${login.name} set role = app_service`);
   [auth, storage] = [await startFakeAuth(), await startFakeStorage()];
+  push = await startFakePushService();
   sentry = createServer((req, res) => {
     const parts: Buffer[] = [];
     req.on('data', (part: Buffer) => parts.push(part));
@@ -60,7 +67,7 @@ beforeAll(async () => {
   address.password = login.password;
   const redirect = `const { fetch } = globalThis;
     globalThis.fetch = (url, init) => fetch(String(url).replace('${AUTH_URL}', '${auth.url}')
-      .replace('${STORAGE_URL}', '${storage.url}'), init);`;
+      .replace('${STORAGE_URL}', '${storage.url}').replace('${PUSH_URL}', '${push.url}'), init);`;
   env = {
     PATH: process.env['PATH'] ?? '',
     NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(redirect)}`,
@@ -74,6 +81,7 @@ beforeAll(async () => {
     SUPABASE_SECRET_KEY: 'sb_secret_test',
     CLIENT_ADDRESS: 'forwarded:loopback',
     APP_URL: 'https://app.example.com',
+    PUSH_PRIVATE_KEY: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw', // from the example of RFC 8291
     API_PORT: String(portOf(free)),
   };
   free.close();
@@ -84,6 +92,7 @@ afterAll(async () => {
   await database.drop();
   await auth.close();
   await storage.close();
+  await push.close();
   sentry.close();
 });
 
@@ -161,6 +170,9 @@ type News = { notifications: { kind: string }[] };
 const kindsFor = async (who: FakeAuthUser) =>
   (await must<News>(who, 'GET', '/notifications')).notifications.map(({ kind }) => kind);
 
+const titlesOn = ({ messages }: FakePhone) =>
+  messages.map((message) => (message as { notification: { title: string } }).notification.title);
+
 const TROUT = {
   sport: 'baseball',
   brand: 'Topps',
@@ -197,8 +209,10 @@ it('sellers, buyers and an admin get through a whole day at a show', async () =>
   await expect.poll(worker.output, { timeout: 20_000 }).toContain('worker ready');
   expect((await fetch(`${url}/ready`)).status).toBe(200);
   expect((await fetch(`${url}/documentation`)).status).toBe(404);
-  const settings = await must<{ onlinePayments: boolean }>(undefined, 'GET', '/settings');
-  expect(settings.onlinePayments).toBe(false);
+  expect(await must(undefined, 'GET', '/settings')).toMatchObject({
+    onlinePayments: false,
+    pushKey: expect.stringMatching(/^[\w-]{87}$/) as string,
+  });
 
   // Before the doors open
   const admin = await signUp('morgan');
@@ -223,6 +237,13 @@ it('sellers, buyers and an admin get through a whole day at a show', async () =>
     await signUp('the_rival'),
   ];
   await must(seller, 'POST', '/seller');
+  const phone = push.addPhone();
+  const { p256dh, auth: secret } = phone;
+  const endpoint = phone.endpoint.replace(push.url, PUSH_URL);
+  await must(seller, 'POST', '/me/devices', { endpoint, p256dh, auth: secret });
+  await expect
+    .poll(() => titlesOn(phone), { timeout: 20_000 })
+    .toEqual(['This phone gets your news now']);
   const table = { dates, tableNumber: '214' };
   const { id: boothId } = await must<Id>(seller, 'POST', `/shows/${showId}/booths`, table);
   await must(buyer, 'POST', '/wants', { card: TROUT, maxPriceCents: 60_000 });
@@ -390,6 +411,7 @@ it('sellers, buyers and an admin get through a whole day at a show', async () =>
   expect(done.map(({ name }) => name)).toEqual(expect.arrayContaining(EACH_DAY));
   const news = ['message_received', 'offer_countered', 'seller_listed', 'want_offered'];
   expect((await kindsFor(buyer)).toSorted()).toEqual(news);
+  expect(titlesOn(phone).length).toBeGreaterThan(1); // the news of the day, in one message or two
   const status = await fetch(`${url}/status`);
   expect(await status.json()).toEqual({ database: 'ok', worker: 'ok', jobs: 'ok' });
 

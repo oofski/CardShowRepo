@@ -6,8 +6,11 @@ import type { AddressInfo } from 'node:net';
 import type { PushAddress } from '../push.ts';
 
 export interface FakePhone extends PushAddress {
-  /** What the service answers next. redirect = to another address of the same server. silent = it never answers. */
-  answers: (number | 'redirect' | 'silent')[];
+  /**
+   * What the service answers next. redirect = to another address of the same server. silent = it never answers.
+   * endless = it takes the message, and its answer has no end.
+   */
+  answers: (number | 'redirect' | 'silent' | 'endless')[];
   /** What it could read, the first one first. */
   messages: unknown[];
   /** Of each request, also of those that were refused. */
@@ -18,6 +21,8 @@ export interface FakePushService {
   /** Its phones have an address that begins with this. */
   url: string;
   addPhone: (answers?: FakePhone['answers']) => FakePhone;
+  /** So many requests from now on get a 503, whoever they are for. */
+  failures: number;
   /** Requests to an address that no phone has. */
   strays: string[];
   close: () => Promise<void>;
@@ -37,11 +42,17 @@ export async function startFakePushService(): Promise<FakePushService> {
         return void res.writeHead(404).end();
       }
       phone.headers.push(req.headers);
+      if (service.failures > 0) {
+        service.failures -= 1;
+        return void res.writeHead(503).end();
+      }
       const answer = phone.answers.shift() ?? 201;
       if (answer === 'silent') return;
       if (answer === 'redirect') return void res.writeHead(307, { location: '/inside' }).end();
-      if (answer < 300) phone.messages.push(JSON.parse(phone.read(Buffer.concat(parts))));
-      res.writeHead(answer).end(answer < 300 ? '' : 'for nobody to read');
+      const isTaken = answer === 'endless' || answer < 300;
+      if (isTaken) phone.messages.push(JSON.parse(phone.read(Buffer.concat(parts))));
+      if (answer === 'endless') return void res.writeHead(201).write('and so on');
+      res.writeHead(answer).end(isTaken ? '' : 'for nobody to read');
     });
   });
   server.listen(0, '127.0.0.1');
@@ -66,6 +77,7 @@ export async function startFakePushService(): Promise<FakePushService> {
       phones.set(path, phone);
       return phone;
     },
+    failures: 0,
     strays: [],
     close: async () => {
       server.closeAllConnections();

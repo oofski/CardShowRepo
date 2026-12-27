@@ -15,7 +15,7 @@ import {
   type FakePushService,
   startFakePushService,
 } from '@app/providers/testing';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 
 import { cleanNews, sendNews } from '../src/news.ts';
@@ -137,14 +137,21 @@ describe('news.send to phones', () => {
     expect(phones.map(({ messages }) => messages.length)).toEqual(phones.map(() => 1));
   });
 
-  it('sends ten at a time', async () => {
-    const phones = await addCrowd(50);
+  it('sends ten at a time, also to the phones of one person, and the oldest news first', async () => {
+    const phones: FakePhone[] = [];
+    for (let minutes = 1; minutes <= 5; minutes += 1) {
+      const userId = await addPerson();
+      await addNews(userId, { happenedAt: new Date(Date.now() - minutes * 60_000) });
+      for (let count = 0; count < 10; count += 1) phones.push(await addPhone(userId));
+    }
     const { promise: ten, resolve: goOn } = Promise.withResolvers<void>();
     let [open, most] = [0, 0];
+    const order: string[] = [];
     const { channel, send: sendIt } = makePush();
     await send({
       channel,
       async send(message) {
+        order.push(message.to.endpoint);
         open += 1;
         most = Math.max(most, open);
         if (open === 10) goOn();
@@ -153,6 +160,8 @@ describe('news.send to phones', () => {
       },
     });
     expect([most, requestsOf(phones)]).toEqual([10, 50]);
+    const ofOldest = phones.slice(-10).map(({ endpoint }) => endpoint);
+    expect(order.slice(0, 10).toSorted()).toEqual(ofOldest.toSorted());
   });
 
   it('forgets a phone that is gone, and keeps one that came back with new keys meanwhile', async () => {
@@ -178,56 +187,30 @@ describe('news.send to phones', () => {
     expect(reported()).toEqual(['http_403']);
   });
 
-  it('tries once more after an outage, follows no redirect, and says no more than a code', async () => {
+  it('tries once more when there is no clear answer, and says no more than a code', async () => {
     const anna = await addPerson();
     const phones = [
       await addPhone(anna, [503]),
       await addPhone(anna, [500, 500, 500]),
-      await addPhone(anna, ['redirect', 'redirect', 'redirect']),
+      await addPhone(anna, ['redirect', 'redirect']),
     ];
     await addNews(anna);
     await send();
     await send();
-    expect(phones.map(({ headers }) => headers.length)).toEqual([2, 2, 2]);
+    expect(phones.map(({ headers }) => headers.length)).toEqual([2, 2, 1]);
     expect(phones.map(({ messages }) => messages.length)).toEqual([1, 0, 0]);
-    expect(service.strays).toEqual([]);
+    expect(service.strays).toEqual([]); // nobody went where the redirect leads
     expect(await known()).toHaveLength(3);
-    // One for both.
-    expect(reportError.mock.calls).toMatchObject([
-      [{ code: 'unavailable' }, { queue: 'news.send' }],
-    ]);
-    const [error] = reportError.mock.calls[0] ?? [];
-    const report = `${(error as Error).stack} ${JSON.stringify(reportError.mock.calls)}`;
-    for (const secret of [
-      anna,
-      'offer',
-      ...phones.flatMap(({ endpoint, auth }) => [endpoint, auth]),
-    ]) {
-      expect(report).not.toContain(secret);
+    expect(reported().toSorted()).toEqual(['http_307', 'unavailable']);
+    for (const [error, context] of reportError.mock.calls) {
+      expect(context).toEqual({ queue: 'news.send' });
+      const report = `${(error as Error).stack} ${JSON.stringify([error, context])}`;
+      const secrets = phones.flatMap(({ endpoint, auth }) => [endpoint, auth]);
+      for (const secret of [anna, 'offer', ...secrets]) expect(report).not.toContain(secret);
     }
   });
 
-  it('does not wait two hundred times for a service that says nothing', async () => {
-    const other = await startFakePushService();
-    const phones = await addCrowd(200, ['silent', 'silent']);
-    const ben = await addPerson();
-    const phone = await addPhone(ben, [], other);
-    await addNews(ben);
-    let tries = 0;
-    const [hasty, patient] = [makePush({ timeoutMs: 100, before: () => (tries += 1) }), makePush()];
-    await send({
-      channel: 'push',
-      send: (message) => (message.to.endpoint === phone.endpoint ? patient : hasty).send(message),
-    });
-    expect(said(phone)).toEqual(['You have a new offer']);
-    expect(requestsOf(phones)).toBeLessThanOrEqual(20); // ten at a time, and each of these once more
-    expect(tries).toBeLessThanOrEqual(220); // the others are not even tried again
-    expect(reported()).toContain('away');
-    expect(new Set(reported()).size).toBe(reported().length);
-    await other.close();
-  });
-
-  it('stops when its time is over, and what was marked never goes out again', async () => {
+  it('stops when its time is over, and what it did not get to goes out the next time', async () => {
     const phones = await addCrowd(50);
     const controller = new AbortController();
     let count = 0;
@@ -236,11 +219,96 @@ describe('news.send to phones', () => {
       if (count === 10) controller.abort();
     };
     await send(makePush({ before }), controller);
-    const sent = requestsOf(phones);
-    expect(sent).toBeLessThan(20); // those that had begun
+    expect(requestsOf(phones)).toBeLessThan(20); // those that had begun
     await send();
-    expect(requestsOf(phones)).toBe(sent);
-    expect(await inventory.db.$count(notifications)).toBe(50); // the app shows them all
+    expect(phones.map(({ messages }) => messages.length)).toEqual(phones.map(() => 1));
+  });
+});
+
+describe('a service that fails', () => {
+  it('costs nobody their message when it is well again two seconds later', async () => {
+    const phones = await addCrowd(50);
+    service.failures = 10; // all that are sent at once
+    await send();
+    expect(phones.map(({ messages }) => messages.length)).toEqual(phones.map(() => 1));
+    expect(reported()).toEqual([]);
+  });
+
+  it('is left alone until the next run, and whoever was not tried gets their message then', async () => {
+    const other = await startFakePushService();
+    const phones = await addCrowd(100);
+    const ben = await addPerson();
+    const [first, second] = [await addPhone(ben), await addPhone(ben, [], other)];
+    await addNews(ben);
+    const eva = await addPerson();
+    const read = await addPhone(eva);
+    const newsOfEva = await addNews(eva);
+    const news = () => inventory.db.select().from(notifications).orderBy(asc(notifications.id));
+    const atFirst = await news();
+
+    service.failures = Infinity;
+    // Eva reads it in the app before it is her turn.
+    const before = () =>
+      inventory.db
+        .update(notifications)
+        .set({ readAt: new Date(), sendAt: null })
+        .where(eq(notifications.id, newsOfEva));
+    await send(makePush({ before }));
+    expect(reported()).toEqual(['unavailable']); // one for all
+    // Ten at once, and two more while the third of them is still waiting for its second try.
+    const tried = phones.filter(({ headers }) => headers.length > 0);
+    expect(tried.length).toBeLessThanOrEqual(12);
+    expect(requestsOf(phones)).toBe(2 * tried.length);
+    expect(said(second)).toEqual(['You have a new offer']);
+    // It still gets too old at the same time as before, however long the service is away.
+    const due = new Map(atFirst.map(({ id, sendAt }) => [id, sendAt]));
+    const left = (await news()).filter(({ sendAt }) => sendAt !== null);
+    expect(left).toHaveLength(phones.length - tried.length);
+    expect(left.map(({ sendAt }) => sendAt)).toEqual(left.map(({ id }) => due.get(id)));
+
+    service.failures = 0;
+    await send();
+    await send();
+    expect(tried.flatMap(({ messages }) => messages)).toEqual([]); // perhaps it had arrived
+    const others = phones.filter((phone) => !tried.includes(phone));
+    expect(others.map(({ messages }) => messages.length)).toEqual(others.map(() => 1));
+    // Ben has got it on his other phone.
+    expect([first, second, read].map(({ messages }) => messages.length)).toEqual([0, 1, 0]);
+    await other.close();
+  });
+
+  it('is not away because the phones of one person never work', async () => {
+    const anna = await addPerson();
+    const broken: FakePhone[] = [];
+    const answers = Array.from({ length: 100 }, () => 503);
+    for (let count = 0; count < 10; count += 1) broken.push(await addPhone(anna, [...answers]));
+    await addNews(anna); // the oldest, so it is the first
+    const phones = await addCrowd(20);
+    await send();
+    expect(phones.map(({ messages }) => messages.length)).toEqual(phones.map(() => 1));
+    expect(requestsOf(broken)).toBe(20);
+  });
+
+  it('is not away when it answers others in between', async () => {
+    const people: { userId: string; phone: FakePhone }[] = [];
+    for (const answers of [[503, 503], [503, 503], [], [503, 503], []]) {
+      const userId = await addPerson();
+      people.push({ userId, phone: await addPhone(userId, answers) });
+    }
+    // Each has news once the one before gets a message, so it is one run with one after the other.
+    const waiting = people.values();
+    const addNext = async () => {
+      const { value: next } = waiting.next();
+      if (next !== undefined) await addNews(next.userId);
+    };
+    await addNext();
+    const seen = new Set<string>();
+    const before = async ({ endpoint }: PushAddress) => {
+      if (!seen.has(endpoint)) await addNext();
+      seen.add(endpoint);
+    };
+    await send(makePush({ before }));
+    expect(people.map(({ phone }) => phone.messages.length)).toEqual([0, 0, 1, 0, 1]);
   });
 });
 

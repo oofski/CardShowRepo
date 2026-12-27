@@ -184,7 +184,7 @@ describe('sending', () => {
 
   it('tells a phone that is gone from a mistake of ours and from an outage', async () => {
     const push = start();
-    const phone = service.addPhone([404, 410, 400, 403, 413, 429, 500, 503, 'redirect']);
+    const phone = service.addPhone([404, 410, 400, 403, 413, 'redirect', 429, 500, 503]);
     const outcomes: string[] = [];
     for (let count = 0; count < 10; count += 1) outcomes.push(await outcome(push, phone));
     expect(outcomes).toEqual([
@@ -193,7 +193,7 @@ describe('sending', () => {
       'http_400',
       'http_403',
       'http_413',
-      OUTAGE,
+      'http_307',
       OUTAGE,
       OUTAGE,
       OUTAGE,
@@ -216,34 +216,10 @@ describe('sending', () => {
     expect(await outcome(start({ timeoutMs: 50 }), phone)).toBe(OUTAGE);
   });
 
-  it('leaves a service alone for a minute after ten failures in a row', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    const push = start();
-    const failures = Array.from({ length: 9 }, () => 503);
-    // The answer in between counts, also when it is a no.
-    const phone = service.addPhone([...failures, 410, ...failures, 503, 503]);
-    const ask = async (count: number) => {
-      const outcomes: string[] = [];
-      for (let asked = 0; asked < count; asked += 1) outcomes.push(await outcome(push, phone));
-      return outcomes;
-    };
-    expect(new Set(await ask(20))).toEqual(new Set([OUTAGE, 'gone']));
-    expect(await ask(3)).toEqual(['away', 'away', 'away']);
-    vi.advanceTimersByTime(60_000);
-    expect(await ask(2)).toEqual([OUTAGE, 'away']); // one try is enough now
-    vi.advanceTimersByTime(60_000);
-    expect(await ask(2)).toEqual(['sent', 'sent']);
-    expect(phone.headers).toHaveLength(23);
-
-    const other = await startFakePushService();
-    const both = start({ isAllowed: () => true });
-    const down = service.addPhone(Array.from({ length: 10 }, () => 503));
-    for (let count = 0; count < 11; count += 1) await outcome(both, down);
-    expect([await outcome(both, down), await outcome(both, other.addPhone())]).toEqual([
-      'away',
-      'sent',
-    ]);
-    await other.close();
+  it('reads no answer, because one without an end would fill our memory', async () => {
+    const phone = service.addPhone(['endless']);
+    expect(await outcome(start(), phone)).toBe('sent');
+    expect(phone.messages).toHaveLength(1);
   });
 
   it('says nothing private in an error', async () => {
