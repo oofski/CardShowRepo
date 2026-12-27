@@ -432,6 +432,7 @@ test(
     await expect(words).toHaveValue('215');
     await expect(page.getByRole('link', { name: /Lone Star/ })).toBeHidden();
     await page.getByRole('link', { name: 'Cards', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('All cards'); // or they never left
     await page.getByRole('link', { name: 'Booths', exact: true }).click();
     await expect(words).toHaveValue('');
     await page.getByRole('link', { name: /Tables 214-216/ }).click();
