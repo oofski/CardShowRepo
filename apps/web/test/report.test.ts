@@ -6,7 +6,7 @@ const ORIGIN = 'https://app.example.com';
 const SAFARI =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
 
-let sent: { url: string; init: RequestInit }[];
+let sent: { url: string; init: RequestInit & { body: string } }[];
 let ours: typeof reports;
 const report = (error: unknown) => ours.report(error);
 
@@ -15,7 +15,7 @@ beforeEach(async () => {
   vi.stubGlobal('location', { origin: ORIGIN, href: `${ORIGIN}/items/4711?q=secret` });
   vi.stubGlobal('navigator', { userAgent: SAFARI });
   vi.stubGlobal('addEventListener', () => {});
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit & { body: string }) => {
     sent.push({ url, init });
     return new Response();
   });
@@ -36,7 +36,7 @@ function errorWith(name: string, message: string, stack: string, more: object = 
   return Object.assign(new Error(message), { name, stack, ...more });
 }
 const eventOf = () =>
-  JSON.parse((sent[0]?.init.body as string).split('\n')[2] ?? '') as Record<string, unknown> & {
+  JSON.parse(sent[0]?.init.body.split('\n')[2] ?? '') as Record<string, unknown> & {
     exception: { values: { type: string; value: string; stacktrace: { frames: object[] } }[] };
     tags: Record<string, string>;
   };

@@ -1,68 +1,10 @@
-import { cp, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import type { Page } from '@playwright/test';
 
-import { type Front, startFront } from './front.ts';
-import { expect, refuse, test as base } from './person.ts';
-import { BUILT_APP, findPort, startWeb } from './web.ts';
+import { test } from './front.ts';
+import { expect, refuse } from './person.ts';
 
 // How a phone gets the app, keeps it and gets the next version. Each step is one that went wrong in a trial, or that
 // nobody could take back: a phone with a broken app cannot be reached any more.
-
-interface Release {
-  settings?: Record<string, string>;
-  /** More files, by their name in /_next/static/chunks. */
-  files?: Record<string, string>;
-}
-interface Host {
-  front: Front;
-  /** Starts a version next to the one before, and gives its address. Nobody gets it yet. */
-  build: (release: Release) => Promise<string>;
-  /** From now on this version answers. */
-  deploy: (release: Release) => Promise<void>;
-}
-
-const test = base.extend<{ host: Host; front: Front }>({
-  front: async ({ payments }, use) => {
-    const { apiUrl } = (
-      JSON.parse(process.env['APP_SITES'] ?? '{}') as Record<string, { apiUrl: string }>
-    )[payments] ?? { apiUrl: '' };
-    const front = await startFront(apiUrl);
-    await use(front);
-    front.close();
-  },
-  world: async ({ world, front }, use) => use({ ...world, appUrl: front.url }),
-  host: async ({ world, front }, use) => {
-    const undo: (() => Promise<unknown>)[] = [];
-    const build: Host['build'] = async ({ settings = {}, files = {} }) => {
-      const root = await mkdtemp(join(tmpdir(), 'version-'));
-      undo.push(() => rm(root, { recursive: true }));
-      const folder = join(root, 'apps/web');
-      await cp(BUILT_APP, folder, { recursive: true, dereference: true });
-      await symlink(join(BUILT_APP, '../../node_modules'), join(root, 'node_modules'));
-      for (const [name, text] of Object.entries(files)) {
-        await writeFile(join(folder, '.next/static/chunks', name), text);
-      }
-      const web = await startWeb(
-        await findPort(),
-        { API_URL: front.url, AUTH_URL: world.authUrl, STORAGE_URL: world.storageUrl, ...settings },
-        folder,
-      );
-      undo.push(web.stop);
-      return web.url;
-    };
-    await use({
-      front,
-      build,
-      deploy: async (release) => {
-        front.app = await build(release);
-      },
-    });
-    for (const step of undo.toReversed()) await step();
-  },
-});
 
 /** Opens the app and waits until all of it is on the phone. */
 async function install(page: Page): Promise<void> {

@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { test as hosted } from './front.ts';
 import { check, expect, test } from './person.ts';
 
 // The policy of the page is what keeps a script of somebody else away from the sign-in in localStorage.
@@ -106,6 +107,36 @@ test('a screen that breaks says so, in our look and with a way on', async ({ pag
   await page.getByRole('button', { name: 'Load again' }).click();
   await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('This page did not open.');
 });
+
+hosted(
+  'we learn that a screen is broken, and nothing about the person',
+  async ({ host, people, errors }) => {
+    const address = new URL(host.front.url);
+    address.username = 'key';
+    await host.deploy({ settings: { SENTRY_DSN: `${address.href}42` } });
+    const buyer = await people.addPerson({ displayName: 'Jordan Lee' });
+    const page = await buyer.open('/sign-in');
+    const reports: string[] = [];
+    await page.route('**/api/42/envelope/?*', (route) => {
+      reports.push(route.request().postData() ?? '');
+      return route.fulfill({ json: {} });
+    });
+    await page.route('**/v1/listings?*', (route) =>
+      route.fulfill({ json: { listings: ['Marcus Vale $380'], total: null } }),
+    );
+    await page.goto('/cards?q=Marcus+Vale');
+    await expect.poll(() => reports.length).toBe(1);
+    expect(reports[0]).toContain('/_next/static/chunks/');
+    expect(JSON.parse(reports[0]?.split('\n')[2] ?? '')).toMatchObject({
+      exception: { values: [{ type: 'TypeError' }] },
+      contexts: { browser: { name: 'Chrome' } },
+    });
+    for (const part of ['Marcus', 'Vale', '380', 'Jordan', buyer.id, buyer.email, 'q=']) {
+      expect(reports[0]).not.toContain(part);
+    }
+    expect(errors.splice(0).join()).not.toContain('Content Security Policy');
+  },
+);
 
 test('an address that the app does not have is no page of the app', async ({ page, request }) => {
   for (const path of [
