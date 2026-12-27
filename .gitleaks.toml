@@ -12,7 +12,7 @@ keywords = ["sb_secret_"]
 [[rules]]
 id = "supabase-access-token"
 description = "A personal token of Supabase, which can change the whole project"
-regex = '''\bsbp_[a-f0-9]{40}\b'''
+regex = '''\bsbp_(?:oauth_|v0_)?[a-f0-9]{40}\b'''
 keywords = ["sbp_"]
 
 [[rules]]

@@ -17,13 +17,13 @@ enable_manual_linking = false
 minimum_password_length = 10
 
 # A full hall has one address, and the defaults would lock it out. Those for an address hold for 5 minutes. A wrong
-# password counts as a refresh. Texts and mails are for the whole project and an hour.
+# password counts as a refresh. Texts are for the whole project and an hour. So are mails, and a person sets their
+# limit in the dashboard: from this file it is only sent when the mail service is in here too.
 [auth.rate_limit]
 token_refresh = 1800
 sign_in_sign_ups = 200
 token_verifications = 300
 sms_sent = 300
-email_sent = 300
 
 [auth.email]
 enabled = true

@@ -59,11 +59,11 @@ export function isReservedName(name: string): boolean {
   const forms = (['NFD', 'NFKD'] as const).map((form) =>
     name.normalize(form).replaceAll(/\p{M}/gu, ''),
   );
-  return forms.some(
-    (text) =>
-      OUR_WORDS.test(text) ||
-      CHECK_MARK.test(text) ||
-      (/\p{Script=Latin}/u.test(text) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(text)),
+  // Not the signs № and ™, which would become Latin letters.
+  const letters = name.replaceAll(/[\p{S}\p{M}]/gu, '').normalize('NFKD');
+  return (
+    forms.some((text) => OUR_WORDS.test(text) || CHECK_MARK.test(text)) ||
+    (/\p{Script=Latin}/u.test(letters) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(letters))
   );
 }
 

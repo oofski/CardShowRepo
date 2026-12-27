@@ -336,6 +336,7 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    | --- | --- |
    | Signing key: ES256, as the key in use | With the old shared secret (HS256) every sign-in is refused. In a project that still has that secret, "Migrate JWT secret" only adds the new key on standby. "Rotate keys" puts it to use |
    | A mail service of our own (SMTP) | Without it Supabase sends a few mails an hour, and refuses our limit for them |
+   | 300 mails an hour (Authentication, Rate Limits), once the mail service is on | Supabase sets it to 30 then, for all people together. Whoever comes after that cannot sign up by mail or get a new password. The file cannot change it, because the mail service is not in there |
    | A service for text messages, only for numbers in the United States, and with a daily limit there | Each text costs money, and anybody can ask for one |
    | Realtime: off | Anybody with the public key could use its channels |
    | [Audit logs](https://supabase.com/docs/guides/auth/audit-logs): written to the project database | "Find out who changed something" and [An admin account was taken over](#an-admin-account-was-taken-over) need them |
@@ -350,7 +351,7 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    npm run supabase:push -- --remote=<project>
    ```
 
-   Afterwards `npm run supabase:diff` should name nothing but the two services from step 2, as `[remote-only]`. Run it again each month: a setting that somebody has changed by hand shows there.
+   Run `npm run supabase:diff` once more afterwards. No line may say `[update]` now. `[remote-only]` is what the file leaves alone: the two services from step 2, the limit for mails (`auth.rate_limit.email_sent`, which has to be 300), the subjects of our mails, and some settings of the database and the storage. Keep this list. Run it again each month: a line that is not in the list is a setting that somebody has changed by hand.
 4. **Run the migration,** as in step 4 of [Deploy](#deploy). Then give the app its password, in the SQL editor. The same one goes into `DATABASE_URL`:
 
    ```sql
@@ -362,6 +363,8 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
 7. **Try the limit for wrong passwords.** 60 at once: about 30 are answered with 400, and the others with 429. A person who types is never fast enough for that.
 
    ```bash
+   AUTH_URL=https://<project>.supabase.co/auth/v1
+   KEY=<AUTH_PUBLISHABLE_KEY>
    guess() { curl -s -o /dev/null -w '%{http_code}\n' "$AUTH_URL/token?grant_type=password" -H "apikey: $KEY" \
      -H 'content-type: application/json' -d '{"email": "nobody@example.com", "password": "wrong"}'; }
    for i in $(seq 60); do guess & done | sort | uniq -c
@@ -914,15 +917,32 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
 | Key | What it opens | A new one |
 | --- | --- | --- |
 | `SUPABASE_SECRET_KEY` | All files and all accounts | Supabase, Settings, API Keys: add one, and delete the old one at the end |
-| `DATABASE_URL` of the app | All our tables. It cannot change the history, and not read the passwords | `alter role app_service password '<new>'` in the SQL editor. Start both services right after it: they keep their connections, but get no new ones |
-| `MIGRATE_DATABASE_URL`, `DATABASE_URL` of the backup | Everything in the database | Supabase, Database, Settings: reset the password of `postgres`. It goes into `backup.env` |
+| `DATABASE_URL` of the app | All our tables. It cannot change the history, and not read the passwords | The SQL below. Then start both services at once with the new one: until then the app stands still |
+| `MIGRATE_DATABASE_URL`, `DATABASE_URL` of the backup | Everything in the database | Supabase, Database, Settings: reset the password of `postgres`. It goes into `backup.env`. Then end the open connections and look for other logins, as below |
 | `STORAGE_S3_KEY_ID` and `STORAGE_S3_SECRET` | All files | Supabase, Storage, S3: a new key, and delete the old one |
 | The key of the place for the backups | It can delete them. Without `BACKUP_PASSWORD` it cannot read them | At that company |
 | `BACKUP_PASSWORD` | Every backup that somebody has a copy of | Make a new one, run a backup with it into a new folder, look that it can be restored, and delete the old ones |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Payments, or events that look like those of Stripe | Stripe, Developers: roll the key, or the secret of the endpoint |
 | The accounts at Supabase, GitHub and the host, and their tokens (`sbp_...`) | Everything | Change the password, end all sessions, delete the tokens. Look who else is an owner |
-| The key that signs the sign-ins. Only Supabase has it | Anybody can be anybody | Authentication, Signing keys: make a new one, "Rotate keys", and "Revoke" the old one. Everybody signs in again. The API believes the old one for up to ten more minutes, so start it anew |
+| The key that signs the sign-ins. Only Supabase has it | Anybody can be anybody | Authentication, Signing keys: make a new one, "Rotate keys", and "Revoke" the old one. Everybody signs in again. **Then wait 10 minutes and start the API anew,** not earlier: Supabase itself hands out its old list of keys for that long, and the API keeps what it gets for ten more. Until then somebody with the old key still gets in, but not as an admin. If that is happening right now, stop the API for these minutes |
 | `AUTH_PUBLISHABLE_KEY`, `SENTRY_DSN` | Nothing. They are public | |
+
+**A new password for the database throws nobody out.** Postgres only asks for it when a connection begins, so a thief who is connected stays until somebody ends that. The new password has to be saved before, or their program is back at once with the old one:
+
+```sql
+begin;
+alter role app_service password '<new>';
+commit;
+select pg_terminate_backend(pid) from pg_stat_activity where usename = 'app_service' and pid <> pg_backend_pid();
+```
+
+After the password of `postgres` run the last line too, with `postgres` instead of `app_service`. Whoever had that one can also have made a login of their own, and it still works. This shows the newest first:
+
+```sql
+select rolname from pg_roles where rolcanlogin order by oid desc;
+```
+
+Those of Supabase are `authenticator`, `pgbouncer`, `postgres`, `supabase_admin`, `supabase_auth_admin`, `supabase_etl_admin`, `supabase_read_only_user`, `supabase_replication_admin` and `supabase_storage_admin`. Ours is `app_service`. Lock out any other one with `alter role <name> nologin`, and then end its connections in the same way.
 
 Then:
 

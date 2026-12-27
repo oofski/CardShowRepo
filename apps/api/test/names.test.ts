@@ -64,6 +64,7 @@ describe('a display name', () => {
     'Paul ✔',
     'Раul', // the first two letters are Cyrillic
     'Suppοrt', // a Greek o
+    'Р𝐚𝐮𝐥', // a Cyrillic letter before bold ones
   ])('cannot look like us or like a check of ours: %s', async (name) => {
     const { response, saved } = await rename(name);
     expect(codeOf(response)).toBe('400 invalid_request');
@@ -109,6 +110,8 @@ describe('a display name', () => {
     'Card 🃏 King',
     'Joe ❤',
     'Cards @ Table #12 (Dallas)',
+    'Магазин №1', // one sign, and no Latin letters
+    'Αθλητικές Κάρτες™',
   ])('can be that of a person or a shop: %s', async (name) => {
     const { response, saved } = await rename(name);
     expect([codeOf(response), saved]).toEqual(['200', name]);

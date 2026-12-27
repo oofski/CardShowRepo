@@ -33,6 +33,22 @@ afterAll(async () => {
 const WORDS = { reason: 'scam', note: 'You have sold fakes' };
 const suspend = (who: Person, by = admin) =>
   api.call(by, 'PATCH', `/v1/admin/users/${who.handle}`, { status: 'suspended', ...WORDS });
+/** Somebody has reported them, and that ends with a suspension. */
+const suspendByCase = async (about: Person) => {
+  const reporter = await api.addPerson();
+  const [report] = await api.db
+    .insert(reports)
+    .values({
+      reporterId: reporter.id,
+      subject: 'person',
+      subjectId: about.id,
+      reportedUserId: about.id,
+      reason: 'scam',
+    })
+    .returning({ id: reports.id });
+  const body = { reportIds: [report?.id], decision: 'suspend', ...WORDS };
+  return api.call(admin, 'POST', `/v1/admin/reports/${report?.id}/decision`, body);
+};
 /** The job of the hour, and never at the hour of its daily alarm. */
 const watch = () =>
   findReports(
@@ -57,38 +73,40 @@ it('when one admin suspends the other one, there is one alarm at once, without a
 });
 
 it('the same when the admin was reported, and none for anyone else', async () => {
-  const [other, person, reporter] = [
-    await api.addPerson({}, { isAdmin: true }),
-    await api.addPerson(),
-    await api.addPerson(),
-  ];
-  const decide = async (about: Person) => {
-    const [report] = await api.db
-      .insert(reports)
-      .values({
-        reporterId: reporter.id,
-        subject: 'person',
-        subjectId: about.id,
-        reportedUserId: about.id,
-        reason: 'scam',
-      })
-      .returning({ id: reports.id });
-    const body = { reportIds: [report?.id], decision: 'suspend', ...WORDS };
-    return codeOf(await api.call(admin, 'POST', `/v1/admin/reports/${report?.id}/decision`, body));
-  };
-  expect(await decide(person)).toBe('200');
+  const [other, person] = [await api.addPerson({}, { isAdmin: true }), await api.addPerson()];
+  expect(codeOf(await suspendByCase(person))).toBe('200');
   expect(codeOf(await suspend(await api.addPerson()))).toBe('200');
   expect(codes()).toEqual([]);
-  expect(await decide(other)).toBe('200');
-  expect(await decide(other)).toBe('200');
+  expect(codeOf(await suspendByCase(other))).toBe('200');
+  expect(codeOf(await suspendByCase(other))).toBe('200');
   expect(codes()).toEqual(['admin_suspended']);
 });
 
-it('no alarm for a suspension that was refused or not saved', async () => {
+it('no alarm for a suspension that was refused', async () => {
   const other = await api.addPerson({}, { isAdmin: true });
   await api.db.update(users).set({ status: 'suspended' }).where(eq(users.id, admin.id));
   expect(codeOf(await suspend(other))).toBe('403 account_suspended');
   expect(codes()).toEqual([]);
+});
+
+it.each([
+  ['by hand', (who: Person) => suspend(who)],
+  ['with a case', suspendByCase],
+])('no alarm for a suspension that was not saved: %s', async (_, lockOut) => {
+  const other = await api.addPerson({}, { isAdmin: true });
+  // Everything works until the very last moment, when the database says no.
+  await api.database.query(`
+    create function app.say_no() returns trigger language plpgsql as $$ begin raise 'no'; end $$;
+    create constraint trigger say_no after update on app.users
+      deferrable initially deferred for each row execute function app.say_no()`);
+  try {
+    expect((await lockOut(other)).statusCode).toBe(500);
+  } finally {
+    await api.database.query('drop function app.say_no cascade');
+  }
+  expect(codes()).not.toContain('admin_suspended');
+  const [row] = await api.db.select().from(users).where(eq(users.id, other.id));
+  expect(row?.status).toBe('active');
 });
 
 it('the sixth suspension in an hour is one more alarm', async () => {

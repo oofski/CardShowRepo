@@ -289,7 +289,12 @@ export async function createRows(api: TestApi): Promise<Record<string, Row>> {
     },
     'DELETE /v1/items/{itemId}/photos/{photoId} path photoId': await addPhotos({}),
 
-    'GET /v1/cards query after': { foreign: [hiddenCard], own: card, query: 'q=ohtani&limit=1' },
+    'GET /v1/cards query after': {
+      foreign: [hiddenCard],
+      // Equal cards come in the order of their ids, and one has to follow.
+      own: card < otherCard ? card : otherCard,
+      query: 'q=ohtani&limit=1',
+    },
     'GET /v1/cards/{cardId} path cardId': { foreign: [hiddenCard], own: card },
     'GET /v1/cards/{cardId}/market path cardId': { foreign: [hiddenCard], own: card },
     'GET /v1/cards/{cardId}/comps path cardId': { foreign: [hiddenCard], own: card },
