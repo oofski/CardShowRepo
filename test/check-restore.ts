@@ -282,6 +282,11 @@ try {
     runBackup(fresh, ['./restore.sh', first], { BACKUP_PASSWORD: 'guessed' }),
     /no such/,
   );
+  // Of these two only the database is there, or only its numbers.
+  await shell(fresh, `rclone copyto safe:db/${first}.txt safe:db/half.txt`);
+  for (const half of [stays, 'half']) {
+    await rejects(runBackup(fresh, ['./restore.sh', half]), /no such backup/);
+  }
   // It would be the newest one, and the restore would take it.
   await rejects(runBackup(fresh, ['./backup.sh']), /none of our tables/);
   await migrate(fresh);

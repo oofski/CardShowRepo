@@ -18,8 +18,9 @@ restore_database() {
 
   step "getting the database of $at"
   rclone copyto "safe:db/$at.dump" "$work/db.dump" || fail "$none"
-  [ -f "$work/db.dump" ] || fail "$none" # with S3, copying what is not there is no error
-  rclone copyto "safe:db/$at.txt" "$work/counts.txt"
+  rclone copyto "safe:db/$at.txt" "$work/counts.txt" || fail "$none"
+  # With S3, copying what is not there is no error.
+  [ -f "$work/db.dump" ] && [ -f "$work/counts.txt" ] || fail "$none"
   # The tables of auth are there already and belong to Supabase, so only their rows come back. Users first, because the
   # others point to them.
   pg_restore -l "$work/db.dump" > "$work/all"
