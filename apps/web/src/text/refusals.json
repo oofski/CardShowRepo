@@ -1,0 +1,643 @@
+{
+  "codes": {
+    "sign_in_required": {
+      "text": "Please sign in again.",
+      "todo": {
+        "label": "Sign in",
+        "href": "/sign-in"
+      }
+    },
+    "account_required": {
+      "text": "One more step: choose your name.",
+      "todo": {
+        "label": "Go on",
+        "href": "/welcome"
+      }
+    },
+    "account_suspended": {
+      "text": "Your account is locked. Here is why, and you can answer.",
+      "todo": {
+        "label": "Read why",
+        "href": "/account/notices"
+      }
+    },
+    "verification_required": {
+      "text": "Confirm your email and your phone number first. This keeps out fake offers."
+    },
+    "second_factor_required": {
+      "text": "Type the code from your authenticator app."
+    },
+    "forbidden": {
+      "text": "You cannot do this with your account."
+    },
+    "seller_required": {
+      "text": "Which shop is this for?"
+    },
+    "invalid_request": {
+      "text": "Please check what you typed."
+    },
+    "bad_search": {
+      "text": "We cannot search for that. Change it, or start again.",
+      "todo": {
+        "label": "Start again",
+        "href": ""
+      }
+    },
+    "offline": {
+      "text": "No connection. Try again when you are back online."
+    },
+    "not_sure": {
+      "text": "We do not know whether that arrived. Look at the list before you try again."
+    },
+    "not_found": {
+      "text": "This is not here any more."
+    },
+    "too_many_requests": {
+      "text": "That was a lot in a short time. You can go on at {time}.",
+      "plain": "That was a lot in a short time. Wait a moment and try again."
+    },
+    "unavailable": {
+      "text": "It still does not work. Try again."
+    },
+    "internal_error": {
+      "text": "Something went wrong on our side. Nothing was lost. Number for our support: {requestId}",
+      "plain": "Something went wrong on our side. Nothing was lost."
+    },
+    "update_required": {
+      "text": "There is a new version of the app."
+    },
+    "payments_off": {
+      "text": "Nobody can pay online at the moment. You can still meet at the table."
+    },
+    "account_exists": {
+      "text": "You have an account already."
+    },
+    "handle_taken": {
+      "text": "Somebody has this name, or one that looks the same. Try another one."
+    },
+    "seller_exists": {
+      "text": "You have a shop already."
+    },
+    "already_member": {
+      "text": "You are on this team already."
+    },
+    "POST /v1/invites/{inviteId}/accept plan_required": {
+      "text": "This shop cannot add people at the moment. Ask its owner."
+    },
+    "POST /v1/seller/invites plan_required": {
+      "text": "Adding people to your team is part of a larger plan.",
+      "todo": {
+        "label": "See the plan",
+        "href": "/seller/plan"
+      }
+    },
+    "plan_required": {
+      "text": "This report is part of a larger plan. Nothing is lost: your sales and costs are all kept.",
+      "todo": {
+        "label": "See the plan",
+        "href": "/seller/plan"
+      }
+    },
+    "plan_limit": {
+      "text": "Your plan shows {limit} cards at the same time. Take one down, or sell one.",
+      "plain": "Your plan has no room for one more card. Take one down, or sell one.",
+      "todo": {
+        "label": "See the plan",
+        "href": "/seller/plan"
+      }
+    },
+    "payouts_blocked": {
+      "text": "We cannot pay you at the moment. Please write to us."
+    },
+    "payouts_required": {
+      "text": "To sell online, finish the ID and payout check first.",
+      "todo": {
+        "label": "Go on with the check",
+        "href": "/seller/payouts"
+      }
+    },
+    "owner_only": {
+      "text": "Only the owner can see and set what a card cost."
+    },
+    "POST /v1/items/import owner_only": {
+      "text": "This list says what your cards cost, and only the owner can add that. Delete the column with the cost and send the list again."
+    },
+    "catalog_conflict": {
+      "text": "This number belongs to another card: {known}. Is it that one?",
+      "plain": "This number belongs to another card. Is it that one?"
+    },
+    "version_conflict": {
+      "text": "Somebody on your team changed this at the same moment. Here is how it is now. Look at it and save again."
+    },
+    "PATCH /v1/shows/{showId} version_conflict": {
+      "text": "Somebody changed this show at the same moment. Look at it and save again."
+    },
+    "POST /v1/items/{itemId}/photos/{photoId}/confirm version_conflict": {
+      "text": "The number of this slab was just changed. Compare it again."
+    },
+    "not_available": {
+      "text": "This card is on hold or sold, so it cannot be changed now."
+    },
+    "removed": {
+      "text": "We have taken this card down. Here is why, and what you can do."
+    },
+    "not_identified": {
+      "text": "First say which card this is, and its grade."
+    },
+    "PATCH /v1/items/{itemId} photo_required": {
+      "text": "To sell online, add a photo of the front."
+    },
+    "DELETE /v1/items/{itemId}/photos/{photoId} photo_required": {
+      "text": "This card is sold online, so it needs a photo of the front. Take a new one, which replaces it."
+    },
+    "PATCH /v1/items/{itemId} payments_off": {
+      "text": "Nobody can buy online at the moment. Show it for the table only?"
+    },
+    "has_offers": {
+      "text": "Somebody has made an offer for this card, so it cannot be deleted. Take it down instead."
+    },
+    "too_many_photos": {
+      "text": "This card has as many photos as it can have. Delete one first."
+    },
+    "POST /v1/sales/{saleId}/evidence too_many_photos": {
+      "text": "You have added as many photos as you can."
+    },
+    "too_many_uploads": {
+      "text": "Many of your photos are still on their way. We go on by ourselves."
+    },
+    "photo_busy": {
+      "text": "The last change is still being made. One moment."
+    },
+    "not_a_slab": {
+      "text": "Only the front and back of a slab have corners to set."
+    },
+    "cert_differs": {
+      "text": "The photo shows another number than this card. One of the two is wrong."
+    },
+    "not_uploaded": {
+      "text": "The photo did not arrive."
+    },
+    "grader_required": {
+      "text": "Who graded this slab?"
+    },
+    "grader_differs": {
+      "text": "This code is from another grader."
+    },
+    "not_a_cert": {
+      "text": "This is not the number of a slab. Scan the code on the label, or type the number."
+    },
+    "not_a_upc": {
+      "text": "This is not the barcode of a box. Scan it again, or type the digits."
+    },
+    "invalid_file": {
+      "text": "We cannot read this file."
+    },
+    "invalid_rows": {
+      "text": "{count} cells need a correction. Nothing was added yet.",
+      "plain": "Some cells need a correction. Nothing was added yet."
+    },
+    "already_imported": {
+      "text": "You have added this list before. Add everything a second time?"
+    },
+    "own_item": {
+      "text": "This card is from your own shop."
+    },
+    "contact_closed": {
+      "text": "You cannot write or make offers here."
+    },
+    "coming_soon": {
+      "text": "This card is not for sale yet. Follow it, and we tell you when it is."
+    },
+    "on_hold": {
+      "text": "Somebody has this card on hold right now."
+    },
+    "POST /v1/offers/{offerId}/accept on_hold": {
+      "text": "This card is on hold for another buyer already."
+    },
+    "show_not_on": {
+      "text": "Offers for the table are possible while the show is open."
+    },
+    "not_sold_online": {
+      "text": "This card is not sold online. Meet the seller at the show."
+    },
+    "POST /v1/bids/{bidId}/accept not_sold_online": {
+      "text": "To take a bid, this card has to be for sale online first."
+    },
+    "above_price": {
+      "text": "The price is {price}. An offer cannot be higher.",
+      "plain": "An offer cannot be higher than the price."
+    },
+    "POST /v1/bids/{bidId}/accept above_price": {
+      "text": "Your price is lower than this bid. Raise it first, so nobody buys it for less."
+    },
+    "offer_open": {
+      "text": "You have an open offer for this card already."
+    },
+    "too_many_offers": {
+      "text": "You have too many open offers. Take one back first.",
+      "todo": {
+        "label": "My offers",
+        "href": "/deals?tab=pending"
+      }
+    },
+    "offer_closed": {
+      "text": "This offer is over. Here is what happened."
+    },
+    "not_your_turn": {
+      "text": "It is the other side's turn."
+    },
+    "hold_over": {
+      "text": "This hold is over already."
+    },
+    "address_required": {
+      "text": "Where should the card go? Add your address first."
+    },
+    "POST /v1/disputes/{disputeId}/answer address_required": {
+      "text": "To get the card back, the owner of the shop has to add an address."
+    },
+    "POST /v1/admin/disputes/{disputeId}/decision address_required": {
+      "text": "The seller has no address for a return. Decide something else, or ask them to add one."
+    },
+    "buyer_not_ready": {
+      "text": "The buyer cannot take it online at the moment. Write to them."
+    },
+    "too_small": {
+      "text": "This is less than a card payment can be."
+    },
+    "too_large": {
+      "text": "This is more than a card payment can be."
+    },
+    "already_sold": {
+      "text": "This card is sold already."
+    },
+    "sold_online": {
+      "text": "Careful: somebody has already paid for this card online. Is it really this one? If you go on, they get all their money back."
+    },
+    "no_such_offer": {
+      "text": "The hold for this buyer was over. The sale is saved without the name."
+    },
+    "no_such_show": {
+      "text": "We do not find this show any more. Saved without it."
+    },
+    "bid_open": {
+      "text": "You have an open bid for this. Change it instead?"
+    },
+    "bid_closed": {
+      "text": "This bid is over."
+    },
+    "mixed_names": {
+      "text": "Your open bids are either all with your name or all without it.",
+      "todo": {
+        "label": "My bids",
+        "href": "/deals?tab=pending"
+      }
+    },
+    "listed_for_less": {
+      "text": "Somebody sells this for the same or less."
+    },
+    "POST /v1/bids own_item": {
+      "text": "You sell one of these yourself, so you cannot bid on it."
+    },
+    "no_barcode": {
+      "text": "Nobody can bid on a box without a barcode."
+    },
+    "pay_first": {
+      "text": "One of your purchases is not paid yet. Pay it first."
+    },
+    "bids_paused": {
+      "text": "You have not paid for some of your purchases, so you cannot bid for a while."
+    },
+    "too_many_bids": {
+      "text": "You have too many open bids. Take one back first.",
+      "todo": {
+        "label": "My bids",
+        "href": "/deals?tab=pending"
+      }
+    },
+    "bids_too_high": {
+      "text": "Your open bids together would be too high. Take one back first.",
+      "todo": {
+        "label": "My bids",
+        "href": "/deals?tab=pending"
+      }
+    },
+    "other_card": {
+      "text": "This bid is for another card or grade."
+    },
+    "accepting_paused": {
+      "text": "You ended sales from bids lately, so you cannot take bids for a while. Offers still work."
+    },
+    "own_bid": {
+      "text": "This is your own bid."
+    },
+    "bidder_not_ready": {
+      "text": "This bid cannot be taken at the moment. Try another one."
+    },
+    "sale_over": {
+      "text": "This sale is over."
+    },
+    "too_late": {
+      "text": "It is too late for that."
+    },
+    "POST /v1/sales/{saleId}/cancel too_late": {
+      "text": "It is paid or on its way, so it cannot be cancelled any more."
+    },
+    "POST /v1/sales/{saleId}/dispute too_late": {
+      "text": "The time to report a problem is over."
+    },
+    "POST /v1/sales/{saleId}/rating too_late": {
+      "text": "The time to rate is over."
+    },
+    "signature_required": {
+      "text": "A card of this price needs a signature at the door. Order it with the parcel."
+    },
+    "payment_disputed": {
+      "text": "Do not send the card. The bank of the buyer is asking for the money back."
+    },
+    "not_shipped": {
+      "text": "Nothing is on its way yet."
+    },
+    "dispute_open": {
+      "text": "There is an open problem with this sale already."
+    },
+    "POST /v1/sales/{saleId}/dispute photo_required": {
+      "text": "Add a photo that shows the problem first."
+    },
+    "too_early": {
+      "text": "The parcel can still be on its way. You can report this from {date} on.",
+      "plain": "The parcel can still be on its way. You can report this later."
+    },
+    "already_received": {
+      "text": "You have said that the card is there. Is something wrong with it?"
+    },
+    "dispute_closed": {
+      "text": "This is settled already."
+    },
+    "not_returnable": {
+      "text": "This card cannot be sent back. Choose one of the other two."
+    },
+    "not_yours": {
+      "text": "We are checking this sale."
+    },
+    "return_sent": {
+      "text": "The card is on its way back, so it goes on."
+    },
+    "not_online": {
+      "text": "This is only for cards that were sold online."
+    },
+    "not_completed": {
+      "text": "You can rate once the sale is complete."
+    },
+    "already_rated": {
+      "text": "This sale is rated already."
+    },
+    "in_use": {
+      "text": "An open offer, a bid or an unpaid purchase needs this payment card. End that first.",
+      "todo": {
+        "label": "My deals",
+        "href": "/deals"
+      }
+    },
+    "already_subscribed": {
+      "text": "You have a plan already. You can change it."
+    },
+    "plan_granted": {
+      "text": "You have this plan from us, and there is nothing to pay."
+    },
+    "other_plan": {
+      "text": "Another plan was chosen at the same moment. Choose again."
+    },
+    "no_subscription": {
+      "text": "You have no paid plan."
+    },
+    "table_taken": {
+      "text": "The show gave this table to another seller. Look at your number again."
+    },
+    "show_moved": {
+      "text": "The show has new days: {days}. Will you be there?",
+      "plain": "The show has new days. Will you be there?"
+    },
+    "not_accepted": {
+      "text": "The show has invited you already. Say yes to that first."
+    },
+    "PATCH /v1/shows/{showId}/booths/{boothId} not_accepted": {
+      "text": "The seller has to say yes first."
+    },
+    "POST /v1/shows/{showId}/invitations not_accepted": {
+      "text": "This seller is invited already."
+    },
+    "already_there": {
+      "text": "You are at this show already."
+    },
+    "POST /v1/shows/{showId}/invitations already_there": {
+      "text": "This seller is at the show already."
+    },
+    "refused": {
+      "text": "The show has not accepted you. Please ask the show."
+    },
+    "show_cancelled": {
+      "text": "This show is cancelled."
+    },
+    "show_over": {
+      "text": "This show is over."
+    },
+    "admin_only": {
+      "text": "Only we can change who runs a show."
+    },
+    "other_player": {
+      "text": "Under this number there is {known}. Is it that one?",
+      "plain": "Under this number there is another player. Is it that card?"
+    },
+    "too_many_wants": {
+      "text": "Your want list is full. Take a card away first.",
+      "todo": {
+        "label": "My want list",
+        "href": "/watching?tab=wants"
+      }
+    },
+    "too_many_follows": {
+      "text": "You follow too many things. Take one away first.",
+      "todo": {
+        "label": "What I follow",
+        "href": "/watching"
+      }
+    },
+    "own_content": {
+      "text": "You cannot report yourself or your own shop."
+    },
+    "too_many_reports": {
+      "text": "Thank you. We look at your other reports first."
+    },
+    "already_answered": {
+      "text": "You have answered this already."
+    },
+    "notice_over": {
+      "text": "We have taken this back. You do not have to do anything."
+    },
+    "own_account": {
+      "text": "Another admin has to do this for your account."
+    },
+    "own_case": {
+      "text": "You are part of this case. Another admin has to look at it."
+    },
+    "own_deal": {
+      "text": "You are part of this deal. Another admin has to look at it."
+    },
+    "level_too_low": {
+      "text": "This person has not finished the ID and payout check."
+    },
+    "already_decided": {
+      "text": "Another admin was first. Here is the decision."
+    },
+    "not_removable": {
+      "text": "There is nothing to take down. Choose a warning or a lock."
+    },
+    "not_a_message": {
+      "text": "Only a report about a message has a conversation."
+    },
+    "not_answered": {
+      "text": "The person has not answered yet."
+    },
+    "not_removed": {
+      "text": "This card is not taken down."
+    },
+    "same_card": {
+      "text": "There is a card with this name already. Join the two?"
+    },
+    "busy": {
+      "text": "People are adding this card right now. Try again in a moment."
+    }
+  },
+  "waiting": {
+    "too_many_requests": {
+      "text": "Too many at once. We go on by ourselves in {seconds} s.",
+      "plain": "Too many at once. We go on by ourselves."
+    },
+    "offline": {
+      "text": "No connection. We try again in {seconds} s.",
+      "plain": "No connection. We try again."
+    },
+    "unavailable": {
+      "text": "The app is very busy. We try again in {seconds} s.",
+      "plain": "The app is very busy. We try again."
+    }
+  },
+  "fields": {
+    "_unknown": "Please check this.",
+    "required": "Please fill this in.",
+    "invalid_type": "Please fill this in.",
+    "field_too_small": "This is too short.",
+    "field_too_big": "This is too long.",
+    "price_too_big": "This is more than $10,000,000.",
+    "invalid_format": "Please check how this is written.",
+    "/handle invalid_format": "3 to 20 small letters, numbers and _",
+    "/email invalid_format": "This is not an email address.",
+    "/postalCode invalid_format": "A ZIP code has 5 numbers, such as 75201.",
+    "/region invalid_format": "Choose a state.",
+    "invalid_value": "Choose one of these.",
+    "/confirmedAge invalid_value": {
+      "text": "You have to be {age} or older to use the app.",
+      "plain": "Please say that you are old enough."
+    },
+    "reserved_name": "This name looks like one of ours. Choose another one, without words such as support, official or verified.",
+    "not_a_year": "Write the year as 2024 or 2024-25.",
+    "not_a_grade": {
+      "text": "{grader} has no such grade. Choose one from the list.",
+      "plain": "This grader has no such grade. Choose one from the list."
+    },
+    "not_a_serial": "Write it as 12/99, or /99.",
+    "not_a_maker_code": "The code on the back is CMP and 6 numbers.",
+    "only_for_cards": "A sealed box has no grade and no serial number.",
+    "more_than_one_product": "Choose a card or a box, not both.",
+    "not_found": "We do not find this any more. Choose again.",
+    "other_product": {
+      "text": "This barcode belongs to {known}.",
+      "plain": "This barcode belongs to another box."
+    },
+    "not_a_table": "Write the number on your table, such as 214 or A12.",
+    "too_many_tables": "That is too many tables. Write 214-216 for tables next to each other.",
+    "not_a_time_zone": "Choose the time zone of the city.",
+    "no_such_date": "There is no such day.",
+    "no_such_time": "The clock changes that night, and this time does not exist or comes twice. Choose another one.",
+    "before_opening": "The show closes before it opens.",
+    "overlaps": "Two of these days overlap.",
+    "in_the_past": "The show would be over already.",
+    "not_a_number": {
+      "text": "This is not a tracking number of {carrier}. Look at the receipt again.",
+      "plain": "This is not a tracking number. Look at the receipt again."
+    },
+    "unknown": "We do not find this payment card any more. Choose another one.",
+    "not_at_a_booth": "At the table you pay the seller directly.",
+    "not_for_the_seller": "Only the buyer chooses a payment card.",
+    "only_when_the_buyer_pays": "Only when you pay for shipping.",
+    "not_for_a_box": "A box has no grade.",
+    "not_with_a_grade": "Choose a grade, or cards without a slab.",
+    "only_for_a_slab": "Only a slab has a grader.",
+    "too_old": "This is too long ago.",
+    "before_from": "The last day is before the first one.",
+    "not_a_cursor": "The list has changed.",
+    "not_about_this": "A report belongs to another case. Load it again.",
+    "unknown_service": "This browser cannot get news from us.",
+    "amount_too_small": "This is not enough."
+  },
+  "file": {
+    "excel_file": "This is an Excel file. In Excel choose 'Save as' and then 'CSV UTF-8'.",
+    "not_text": "This is not a list. Save your sheet as CSV first.",
+    "empty": "The file is empty.",
+    "no_header": "The first line has to name the columns, such as Player, Year, Set and Price.",
+    "duplicate_column": "The column {column} is there twice. Delete one.",
+    "other_currency": "Prices have to be in US dollars.",
+    "wrong_quote": "There is a quote mark too many in row {row}.",
+    "too_many_cells": "Row {row} has more cells than there are columns.",
+    "too_many_columns": "There are too many columns. Delete those without a name.",
+    "too_many_rows": "There are too many rows. Split the list and send it in parts.",
+    "too_many_items": "Together there are too many cards. Split the list and send it in parts."
+  },
+  "cells": {
+    "required": "This cell is empty.",
+    "not_an_amount": "This is not a price. Write 45 or 45.50.",
+    "not_a_grade": "This grader has no such grade.",
+    "not_a_cert": "This is not a number of this grader.",
+    "not_a_serial": "Write it as 12/99.",
+    "not_a_year": "Write 2024 or 2024-25.",
+    "not_a_upc": "This is not a barcode.",
+    "not_a_maker_code": "The code is CMP and 6 numbers.",
+    "looks_like_a_serial": "This looks like 12/99, which belongs into the column Serial.",
+    "formula_error": "Excel shows an error here.",
+    "one_copy_only": "A slab or a card with a serial number exists once. Write 1.",
+    "more_than_print_run": "There are fewer of these than you wrote.",
+    "needs_a_name": "Write the name of the parallel, not yes.",
+    "only_for_cards": "A sealed box does not have this.",
+    "contradicts_flags": "Another column says the opposite.",
+    "contradicts_row": "Another row says something else about the same card: {known}.",
+    "unknown_grader": "We know PSA, BGS, SGC, CGC and TAG.",
+    "other_player": "The catalog has {known} under this number.",
+    "other_product": "The catalog has {known} under this barcode.",
+    "not_found": "There is no card with this id.",
+    "field_too_big": "This is too long.",
+    "invalid_value": "We do not know this word."
+  },
+  "warnings": {
+    "looks_like_a_date": "Excel may have turned a card number into a date. We read: {known}",
+    "zero_restored": "We added a zero that Excel had taken away: {known}",
+    "maybe_graded": "This looks like a slab, but there is no grader.",
+    "maybe_autograph": "This sounds like an autograph. We did not mark it as one.",
+    "maybe_rookie": "This sounds like a rookie card. We did not mark it as one.",
+    "known_by_another_name": "We know this card as {known}.",
+    "id_of_another_card": "The id belongs to {known}.",
+    "id_of_another_box": "The id belongs to {known}."
+  },
+  "photo": {
+    "missing": "The photo did not arrive. Send it again.",
+    "failed": "The photo did not work. Take it again.",
+    "too_large": "The photo is too large. Take it again with the app.",
+    "heic": "Your phone saved this photo in a format that we cannot read. Take it with the camera in the app.",
+    "unsupported_type": "This is not a photo. Use a JPEG, PNG or WebP picture.",
+    "too_many_pixels": "The photo is too large. Take it again with the app.",
+    "too_small": "The photo is too small to see the card.",
+    "bad_shape": "The photo is much too narrow.",
+    "animated": "Moving pictures do not work here.",
+    "too_grainy": "The photo is too grainy. Take it with more light.",
+    "damaged": "The file is broken. Take the photo again."
+  }
+}

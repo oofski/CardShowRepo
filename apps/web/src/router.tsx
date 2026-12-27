@@ -1,0 +1,120 @@
+'use client';
+import {
+  type ComponentProps,
+  createContext,
+  type MouseEvent,
+  use,
+  useMemo,
+  useSyncExternalStore,
+} from 'react';
+
+/**
+ * The addresses of the app. We never ask the web server for a page, so every screen also opens without a connection.
+ * Next follows along: it watches history.pushState() and keeps what it needs in the same state.
+ */
+interface Entry {
+  /** The place in the history of this tab. 0 = the page that was opened from outside. */
+  place: number;
+}
+
+/** How the present page came about. */
+let move: 'go' | 'replace' | 'back' = 'go';
+/** How far down each page was, by its place. */
+const positions = new Map<number, number>();
+const listeners = new Set<() => void>();
+
+const place = (): number => (history.state as Partial<Entry> | null)?.place ?? 0;
+
+function tell(how: typeof move): void {
+  move = how;
+  for (const listener of listeners) listener();
+}
+
+/** Opens a screen as a step that the back button undoes. The one that is open, such as its own tab, goes to its top. */
+export function go(href: string): void {
+  if (href === location.pathname + location.search) {
+    scrollTo(0, 0);
+    return;
+  }
+  const entry: Entry = { place: place() + 1 };
+  positions.set(place(), scrollY);
+  positions.delete(entry.place);
+  history.pushState(entry, '', href);
+  tell('go');
+}
+
+/** The same without a step, for a filter or an address that has a new id. */
+export function replace(href: string): void {
+  const entry: Entry = { place: place() };
+  history.replaceState(entry, '', href);
+  tell('replace');
+}
+
+/** To the page before, or to this one when somebody came in from outside. */
+export function back(fallback: string): void {
+  if (place() > 0) history.back();
+  else replace(fallback);
+}
+
+/** Whether this page was here before and comes back. Then it looks as it did, see useList(). */
+export const cameBack = (): boolean => move === 'back';
+
+/** To where the page was when somebody left it, and to the top of a new one. A filter leaves it where it is. */
+export function restorePosition(isNewPage: boolean): void {
+  if (move === 'back') scrollTo(0, positions.get(place()) ?? 0);
+  else if (move === 'go' || isNewPage) scrollTo(0, 0);
+}
+
+/** The browser has moved in the history. */
+const onPopState = () => tell('back');
+
+function subscribe(listener: () => void): () => void {
+  if (listeners.size === 0) {
+    history.scrollRestoration = 'manual';
+    addEventListener('popstate', onPopState);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) removeEventListener('popstate', onPopState);
+  };
+}
+
+export interface Address {
+  path: string;
+  query: URLSearchParams;
+}
+
+/** What stands in the address bar. The web server does not know it, because it sends the same page for every address. */
+export function useAddressBar(): Address {
+  const href = useSyncExternalStore(
+    subscribe,
+    () => location.pathname + location.search,
+    () => '',
+  );
+  return useMemo(() => {
+    const [path = '', query] = href.split('?', 2);
+    return { path, query: new URLSearchParams(query) };
+  }, [href]);
+}
+
+export const AddressContext = createContext<Address>({ path: '', query: new URLSearchParams() });
+
+/** The address of the screen that is on the page. It is still there for a moment while the next one is loaded. */
+export const useAddress = (): Address => use(AddressContext);
+
+/** A real link, which also opens in a new tab. Only for addresses of the app. */
+export function Link({ href, onClick, children, ...rest }: ComponentProps<'a'> & { href: string }) {
+  const open = (event: MouseEvent<HTMLAnchorElement>) => {
+    onClick?.(event);
+    const isPlain = event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey);
+    if (event.defaultPrevented || !isPlain) return;
+    event.preventDefault();
+    go(href);
+  };
+  return (
+    <a href={href} onClick={open} {...rest}>
+      {children}
+    </a>
+  );
+}

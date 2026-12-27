@@ -1,114 +1,377 @@
 'use client';
-import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { usePathname } from 'next/navigation';
-import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
+import { type Query, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
-import { ApiError, createCall } from './api/call.ts';
+import { createCall } from './api/call.ts';
+import { useNeed } from './api/needs.ts';
+import { createQueries } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
-import { loadNewVersion, Start } from './offline/start.tsx';
-import { report, startReports } from './report.ts';
-import { type Services, ServicesContext } from './services.ts';
+import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
+import { tidy, watchPerson } from './leave.ts';
+import { keepReader, loadAgain, Start } from './offline/start.tsx';
+import { Questions } from './parts/ask.tsx';
+import { Button } from './parts/Button.tsx';
+import { Empty } from './parts/Empty.tsx';
+import { CurrentTab, Frame, useNewsCount } from './parts/Frame.tsx';
+import { Loading } from './parts/Loaded.tsx';
+import { Refused } from './parts/Refused.tsx';
+import { Toasts } from './parts/toast.tsx';
+import { admit, useSettings, useShop, useWho, WhoIsHere } from './person.tsx';
+import { startReports } from './report.ts';
+import {
+  type Address,
+  AddressContext,
+  replace,
+  restorePosition,
+  useAddressBar,
+} from './router.tsx';
+import { run } from './run.ts';
+import { findScreen, type Screen, type ScreenEntry, SCREENS } from './screens.ts';
+import { CodeSheet } from './screens/people/CodeSheet.tsx';
+import { ConfirmSheet } from './screens/people/ConfirmSheet.tsx';
 import type { AppSettings } from './server/settings.ts';
-import { Link } from './ui/router.tsx';
+import { type Services, ServicesContext, useServices } from './services.tsx';
 
-type Screen = ComponentType<{ id: string }>;
-const SCREENS: { path: RegExp; load: () => Promise<{ default: Screen }> }[] = [
-  { path: /^\/(?:cards)?$/, load: () => import('./screens/all-cards.tsx') },
-  { path: /^\/sign-in$/, load: () => import('./screens/sign-in.tsx') },
-  { path: /^\/listings\/([\w-]+)$/, load: () => import('./screens/listing.tsx') },
-  { path: /^\/inventory$/, load: () => import('./screens/inventory.tsx') },
-];
-const find = (path: string) => SCREENS.find((screen) => screen.path.test(path));
-const loaded = new Map<string, Screen>();
-
-function createServices(settings: AppSettings): Services {
-  const auth = createAuth({ url: settings.authUrl, key: settings.authKey });
-  const call = createCall({ apiUrl: settings.apiUrl, token: (refused) => auth.token(refused) });
-  const queries = new QueryClient({
-    queryCache: new QueryCache({
-      onError: (error) => {
-        if (error instanceof ApiError && error.status === 426) loadNewVersion().catch(report);
-      },
-    }),
-    defaultOptions: {
-      queries: {
-        staleTime: 15_000,
-        retry: (count, error) =>
-          !(error instanceof ApiError && error.status === 426) &&
-          count < 3 &&
-          error instanceof ApiError &&
-          (error.status === 0 || error.status >= 429) &&
-          (error.waitMs ?? 0) <= 60_000,
-        retryDelay: (count, error) =>
-          (error instanceof ApiError ? error.waitMs : undefined) ??
-          1_000 * 2 ** count * (0.5 + Math.random()),
-      },
-    },
-  });
-  return { auth, call, queries };
+interface AppProps {
+  settings: AppSettings;
+  /** What the web server has drawn, until the app is ready. */
+  first?: ReactNode;
 }
 
-export function App({
-  settings,
-  first = <p>Loading</p>,
-}: {
-  settings: AppSettings;
-  first?: ReactNode;
-}) {
-  const path = usePathname();
-  const [services, setServices] = useState<Services>();
-  /** The one that is on the page: the last stays until the next has arrived. No Suspense, because React waits 300 ms after a fallback. */
-  const [shown, setShown] = useState<{ path: string; Screen: Screen | undefined }>();
+/** The whole app, on one page. The server knows neither the address nor the person, so it only draws an empty frame. */
+export function App({ settings, first = <EmptyPage name={settings.appName} /> }: AppProps) {
+  const [services] = useState(() => createServices(settings));
+  const [isTidy, setTidy] = useState(false);
+  const shown = useShown();
+  const { auth } = services;
+  const userId = useSyncExternalStore(
+    auth.subscribe,
+    () => auth.read()?.userId,
+    () => undefined,
+  );
+
   useEffect(() => {
-    startReports({ settings, screen: () => find(location.pathname)?.path.source ?? '' });
-    // oxlint-disable-next-line react/set-state-in-effect -- the skeleton of the shell
-    setServices(createServices(settings));
-  }, [settings]);
+    startReports({ settings, screen: () => findScreen(location.pathname)?.screen.path ?? '' });
+    // Nothing of the person before may be on the page, not even for a moment.
+    run(async () => {
+      await tidy(auth.read()?.userId);
+      openLostSignIn(auth.read() !== undefined);
+      setTidy(true);
+    });
+    return watchPerson(auth);
+  }, [settings, auth]);
+
+  if (shown === undefined || !isTidy) return first;
+  return (
+    <ServicesContext value={services}>
+      <Person key={userId ?? 'nobody'}>
+        <Page {...shown} />
+      </Person>
+      <Questions />
+      <Toasts />
+      <Start canReload={nothingIsLost} />
+    </ServicesContext>
+  );
+}
+
+function createServices(app: AppSettings): Services {
+  const auth = createAuth({ url: app.authUrl, key: app.authKey });
+  return { app, auth, call: createCall({ apiUrl: app.apiUrl, token: auth.token }) };
+}
+
+function EmptyPage({ name }: { name: string }) {
+  return (
+    <div className="frame">
+      <header className="top">
+        <div className="top-row">
+          <p className="title">{name}</p>
+        </div>
+      </header>
+    </div>
+  );
+}
+
+/** The phone has closed the app while somebody looked for the code in their mail. They go on where they were. */
+function openLostSignIn(isSignedIn: boolean): void {
+  const step = readSignIn();
+  const isStart = location.search === '' && ['/', '/cards'].includes(location.pathname);
+  if (step?.to !== undefined && isStart && !isSignedIn) replace(stepFor('/sign-in', step.next));
+}
+
+/** Whether the page can load again by itself. */
+const nothingIsLost = (): boolean =>
+  document.querySelector('dialog[open], video, [aria-busy="true"]') === null &&
+  [...document.querySelectorAll('textarea, input:not([type="search"])')].every(
+    // Both have a value.
+    (field) => (field as HTMLInputElement).value === '',
+  );
+
+interface Shown {
+  address: Address;
+  id: string;
+  /** Missing for an address that we do not have. */
+  screen: ScreenEntry | undefined;
+  Content: Screen | undefined;
+}
+
+const loaded = new Map<string, Screen>();
+
+async function load({ path, load: loadFile }: ScreenEntry): Promise<Screen> {
+  try {
+    const { default: screen } = await loadFile();
+    loaded.set(path, screen);
+    sessionStorage.removeItem(TRIED);
+    return screen;
+  } catch {
+    // Its file has gone with an older version, or there is no connection.
+    const signal = AbortSignal.timeout(4_000);
+    const isThere = await fetch('/health', { cache: 'no-store', signal }).then(
+      ({ ok }) => ok,
+      () => false,
+    );
+    if (isThere && sessionStorage.getItem(TRIED) === null) {
+      sessionStorage.setItem(TRIED, 'yes');
+      location.reload();
+    }
+    return NotLoaded; // only now. The next tap tries again
+  }
+}
+const TRIED = 'loaded-again-for-a-file';
+
+function NotLoaded() {
+  return (
+    <Frame title="This page did not load." back="/cards">
+      <Button kind="main" onTap={loadAgain}>
+        Load again
+      </Button>
+    </Frame>
+  );
+}
+
+/**
+ * The screen that is on the page. The one before stays until the next has arrived. This is not left to Suspense, because
+ * React then waits for 300 ms.
+ */
+function useShown(): Shown | undefined {
+  const address = useAddressBar();
+  const [shown, setShown] = useState<Shown>();
+  const { screen, id = '' } = findScreen(address.path) ?? {};
+  const isHere = address.path !== '' && (screen === undefined || loaded.has(screen.path));
+  if (isHere && shown?.address !== address) {
+    setShown({ address, id, screen, Content: screen && loaded.get(screen.path) });
+  }
+
   useEffect(() => {
+    if (screen === undefined || isHere) return;
     let isOver = false;
-    const known = loaded.get(path);
-    // oxlint-disable-next-line react/set-state-in-effect -- the skeleton of the shell
-    if (known) return setShown({ path, Screen: known });
-    find(path)
-      ?.load()
-      .then(({ default: Screen }) => {
-        if (!isOver) setShown({ path, Screen });
-      })
-      .catch(report);
-    if (!find(path)) setShown({ path, Screen: undefined });
+    run(async () => {
+      const Content = await load(screen);
+      if (!isOver) setShown({ address, id, screen, Content });
+    });
     return () => {
       isOver = true;
     };
-  }, [path]);
-  const id = shown === undefined ? '' : (find(shown.path)?.path.exec(shown.path)?.[1] ?? '');
+  }, [address, id, screen, isHere]);
+
+  const isReady = shown !== undefined;
+  useEffect(() => {
+    if (!isReady) return;
+    // The page that somebody looks at comes first.
+    const loadOthers = () => run(loadAll);
+    const timer = setTimeout(loadOthers, 3_000);
+    addEventListener('online', loadOthers);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener('online', loadOthers);
+    };
+  }, [isReady]);
+  return shown;
+}
+
+/** So that each screen opens at once, and without a connection when there is no service worker. */
+async function loadAll(): Promise<void> {
+  for (const { path, load: loadFile } of SCREENS) {
+    if (loaded.has(path)) continue;
+    const file = await loadFile().catch(() => undefined);
+    if (file === undefined) return; // no connection. It goes on when there is one
+    loaded.set(path, file.default);
+  }
+}
+
+/** Everything that is known about one person. With somebody else it begins anew. */
+function Person({ children }: { children: ReactNode }) {
+  const [queries] = useState(createQueries);
+  return (
+    <QueryClientProvider client={queries}>
+      <WhoIsHere>
+        {children}
+        <Needs />
+        <InBackground />
+      </WhoIsHere>
+    </QueryClientProvider>
+  );
+}
+
+function Page({ address, id, screen, Content }: Shown) {
+  const { path, query } = address;
+  const { app } = useServices();
+  const who = useWho();
+  const admission = screen === undefined ? 'not_here' : admit(screen.who, who);
+  const search = query.toString(); // `size` came to iPhones only with 17.0
+  const here = search === '' ? path : `${path}?${search}`;
+  const next = safePath(query.get('next'));
+  const elsewhere = {
+    in: undefined,
+    wait: undefined,
+    unknown: undefined,
+    not_here: undefined,
+    sign_in: stepFor('/sign-in', here),
+    welcome: stepFor('/welcome', path === '/sign-in' ? next : here),
+    next,
+    notices: '/account/notices',
+    sell: '/sell',
+  }[admission];
+  useEffect(() => {
+    // They may be on their way to another page already.
+    if (elsewhere !== undefined && location.pathname === path) replace(elsewhere);
+  }, [elsewhere, path]);
+
+  const title = admission === 'not_here' ? 'This is not here.' : (screen?.title ?? '');
+  useTitle(`${title} · ${app.appName}`);
+  const isIn = admission === 'in' && elsewhere === undefined;
+  useArrival(path, here, isIn);
+
+  let content: ReactNode;
+  if (admission === 'not_here') {
+    content = (
+      <Frame title={title} back="/cards">
+        <Empty text="The address is wrong, or it is only for others.">
+          <Button href="/cards">All cards</Button>
+        </Empty>
+      </Frame>
+    );
+  } else if (!isIn || Content === undefined) {
+    content = (
+      <Frame title={title} back="/cards">
+        {who.state === 'unknown' ? (
+          <Refused by={who.asked} />
+        ) : (
+          <Loading {...(who.state === 'loading' && { onAgain: who.reload })} />
+        )}
+      </Frame>
+    );
+  } else {
+    content = <Content key={path} id={id} />;
+  }
+  return (
+    <AddressContext value={address}>
+      <CurrentTab value={screen?.tab}>{content}</CurrentTab>
+    </AddressContext>
+  );
+}
+
+function useTitle(title: string): void {
+  useEffect(() => {
+    const write = () => {
+      if (document.title !== title) document.title = title;
+    };
+    write();
+    // Next can be ready later than we are, and then writes the title of the web server once more.
+    const observer = new MutationObserver(write);
+    observer.observe(document.head, { childList: true, characterData: true, subtree: true });
+    return () => observer.disconnect();
+  }, [title]);
+}
+
+/** The page that somebody was on before. Not a part of the page, because all of that begins anew with another person. */
+let lastPath: string | undefined;
+
+/** What a browser does when it opens a page: the place on the page, and where a screen reader begins. */
+function useArrival(path: string, here: string, isIn: boolean): void {
+  useLayoutEffect(() => {
+    const isFirst = lastPath === undefined;
+    const isNewPage = lastPath !== path;
+    lastPath = path;
+    if (isFirst) return;
+    restorePosition(isNewPage);
+    if (isNewPage) document.querySelector('h1')?.focus({ preventScroll: true });
+  }, [path, here]);
+
+  const hasWaited = useRef(false);
+  useLayoutEffect(() => {
+    // The heading of the empty page had the focus, and has gone with it.
+    const isLost = hasWaited.current && document.activeElement === document.body;
+    if (isIn && isLost) document.querySelector('h1')?.focus({ preventScroll: true });
+    hasWaited.current = !isIn;
+  }, [isIn]);
+}
+
+/** The sheet for what the API wants from a person before it goes on. */
+function Needs() {
+  const open = useNeed();
+  const sheet = (need: 'code' | 'confirm') => ({
+    isOpen: open?.need === need,
+    onClose: () => open?.end(false),
+    onDone: () => open?.end(true),
+  });
   return (
     <>
-      <main>
-        {services === undefined || shown === undefined ? (
-          first
-        ) : (
-          <ServicesContext value={services}>
-            <QueryClientProvider client={services.queries}>
-              {shown.Screen === undefined ? (
-                <h1>Not found</h1>
-              ) : (
-                <shown.Screen key={shown.path} id={id} />
-              )}
-            </QueryClientProvider>
-          </ServicesContext>
-        )}
-      </main>
-      <Start
-        canReload={() =>
-          [...document.querySelectorAll('input')].every((field) => field.value === '')
-        }
-      />
-      <nav aria-label="Main">
-        <Link href="/">Cards</Link>
-        <Link href="/shows">Booths</Link>
-        <Link href="/inventory">Inventory</Link>
-        <Link href="/sign-in">Me</Link>
-      </nav>
+      <CodeSheet {...sheet('code')} />
+      <ConfirmSheet {...sheet('confirm')} />
     </>
   );
+}
+
+/** What can be different when there is news. */
+const NEWS_ABOUT = new Set<unknown>([
+  'GET /v1/deals',
+  'GET /v1/offers/{offerId}',
+  'GET /v1/sales',
+  'GET /v1/sales/{saleId}',
+  'GET /v1/bids',
+  'GET /v1/seller/bids',
+  'GET /v1/threads',
+  'GET /v1/threads/{threadId}/messages',
+  'GET /v1/notifications',
+  'GET /v1/follows/ids',
+]);
+
+/** What goes on whatever screen is open. */
+function InBackground() {
+  const { call } = useServices();
+  const queries = useQueryClient();
+  const isIn = useWho().state === 'account';
+  const hasShop = useShop() !== undefined;
+  const unread = useNewsCount()?.unread;
+  const known = useRef(unread);
+  useSettings(); // so that the first screen that needs them has them
+
+  useEffect(() => {
+    if (known.current !== undefined && known.current !== unread) {
+      const predicate = ({ queryKey }: Query) => NEWS_ABOUT.has(queryKey[0]);
+      run(() => queries.invalidateQueries({ predicate }));
+    }
+    known.current = unread;
+  }, [unread, queries]);
+
+  useEffect(() => {
+    if (hasShop) keepReader();
+  }, [hasShop]);
+
+  useEffect(() => {
+    const wish = isIn ? takeWish('follow') : undefined;
+    if (wish === undefined) return;
+    const { what: _what, ...body } = wish;
+    call('POST /v1/follows', { body })
+      .then(() => queries.invalidateQueries({ queryKey: ['GET /v1/follows/ids'] }))
+      .catch(() => {}); // the heart stays empty, and the person sees it
+  }, [isIn, call, queries]);
+  return null;
 }

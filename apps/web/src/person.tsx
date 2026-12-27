@@ -1,0 +1,134 @@
+'use client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createContext, type ReactNode, use, useSyncExternalStore } from 'react';
+
+import { type Answer, ApiError, type Route } from './api/call.ts';
+import { askAgain } from './api/queries.ts';
+import { useAnswer } from './api/use-answer.ts';
+import { readOwn, useOwn, writeOwn } from './kept.ts';
+import { run } from './run.ts';
+import type { Audience } from './screens.ts';
+import { useServices } from './services.tsx';
+
+export type Me = Answer<'GET /v1/me'>;
+export type Settings = Answer<'GET /v1/settings'>;
+export type Shop = Me['sellers'][number];
+
+/** Who is in front of the phone, as far as we know. */
+export type Who =
+  | { state: 'nobody' }
+  | { state: 'loading'; reload: () => void }
+  /** Signed in, and the API has not answered yet on this phone. */
+  | { state: 'unknown'; asked: { route: Route; error: ApiError; reload: () => void } }
+  | { state: 'no_account' }
+  | { state: 'suspended' }
+  | { state: 'account'; me: Me };
+
+const WhoContext = createContext<Who>({ state: 'nobody' });
+export const useWho = (): Who => use(WhoContext);
+
+/** Two refusals say something about the person, so they are answers here. A form that is open stays while we ask again. */
+type Known = Exclude<Who, { state: 'nobody' | 'loading' | 'unknown' }>;
+
+const KEY = ['GET /v1/me', 'who'];
+
+/** Asks once for the whole app. When something about the person has changed, load 'GET /v1/me' again. */
+export function WhoIsHere({ children }: { children: ReactNode }) {
+  const { auth, call } = useServices();
+  const queries = useQueryClient();
+  const isSignedIn = useSyncExternalStore(
+    auth.subscribe,
+    () => auth.read() !== undefined,
+    () => false,
+  );
+  const { data, error } = useQuery<Known, ApiError>({
+    queryKey: KEY,
+    enabled: isSignedIn,
+    initialData: () => {
+      const me = readOwn<Me>('me');
+      return me && { state: 'account', me };
+    },
+    initialDataUpdatedAt: 0,
+    queryFn: async ({ signal }) => {
+      try {
+        const me = await call('GET /v1/me', {}, { signal });
+        // For the next start without a connection, and without what nobody else should read there.
+        writeOwn('me', { ...me, email: null, phone: null });
+        return { state: 'account', me };
+      } catch (reason) {
+        const code = reason instanceof ApiError ? reason.code : undefined;
+        if (code !== 'account_required' && code !== 'account_suspended') throw reason;
+        writeOwn('me', undefined);
+        return { state: code === 'account_required' ? 'no_account' : 'suspended' };
+      }
+    },
+  });
+  let who: Who = { state: 'nobody' };
+  if (isSignedIn) {
+    const reload = () => run(() => askAgain(queries, KEY));
+    who =
+      data ??
+      (error === null
+        ? { state: 'loading', reload }
+        : { state: 'unknown', asked: { route: 'GET /v1/me', error, reload } });
+  }
+  return <WhoContext value={who}>{children}</WhoContext>;
+}
+
+/** Without a connection it is what the API said last, and then without the email address and the phone number. */
+export function useMe(): Me | undefined {
+  const who = useWho();
+  return who.state === 'account' ? who.me : undefined;
+}
+
+/** The shop that this person works for, or the one that they have chosen of several. Always send its sellerId. */
+export function useShop(): Shop | undefined {
+  const me = useMe();
+  const [chosen] = useOwn<string | undefined>('shop', undefined);
+  return me?.sellers.find(({ sellerId }) => sellerId === chosen) ?? me?.sellers[0];
+}
+
+export const chooseShop = (sellerId: string): void => writeOwn('shop', sellerId);
+
+/** Undefined until the API has answered once on this phone. */
+export function useSettings(): Settings | undefined {
+  return useAnswer('GET /v1/settings', {}).data;
+}
+
+/** Whether somebody can pay online. Say nothing about shipping, bids, payment cards and plan prices otherwise. */
+export function usePayments(): boolean {
+  return useSettings()?.onlinePayments ?? false;
+}
+
+/** What happens when this person opens a screen for these people. */
+export type Admission =
+  | 'in'
+  | 'wait'
+  /** Nobody can say it without a connection. */
+  | 'unknown'
+  | 'sign_in'
+  | 'welcome'
+  /** This step of the sign-in is done. On to what they wanted to do. */
+  | 'next'
+  | 'notices'
+  | 'sell'
+  /** "This is not here." We do not say that there is something for others. */
+  | 'not_here';
+
+export function admit(audience: Audience, who: Who): Admission {
+  // Whoever is locked out reads why, and can answer. They sign out to look around like everybody else.
+  if (who.state === 'suspended') return audience === 'suspended' ? 'in' : 'notices';
+  if (audience === 'anyone') return 'in';
+  if (who.state === 'nobody') return audience === 'stranger' ? 'in' : 'sign_in';
+  if (who.state === 'loading') return 'wait';
+  if (who.state === 'unknown') return audience === 'stranger' ? 'next' : 'unknown';
+  if (who.state === 'no_account') return audience === 'person' ? 'in' : 'welcome';
+  if (audience === 'stranger' || audience === 'person') return 'next';
+  const { isAdmin, sellers } = who.me;
+  if (audience === 'admin') return isAdmin ? 'in' : 'not_here';
+  if (audience === 'shop' || audience === 'owner') {
+    if (sellers.length === 0) return 'sell';
+    if (audience === 'owner' && !sellers.some(({ role }) => role === 'owner')) return 'not_here';
+  }
+  return 'in';
+}
