@@ -42,7 +42,8 @@ export function Sheet({ title, isOpen, onClose, bar, children }: SheetProps) {
         event.preventDefault(); // isOpen closes it
         onClose();
       }}
-      onClose={() => {
+      onClose={(event) => {
+        if (event.target !== event.currentTarget) return; // a sheet that was opened from this one
         if (isOpen) onClose(); // a browser does not have to ask before it closes one
       }}
       // Whoever marks text with a mouse can let go beside the sheet. That is no tap beside it.
