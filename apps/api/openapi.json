@@ -9343,8 +9343,10 @@
                       "type": "string",
                       "enum": [
                         "ok",
+                        "read_only",
                         "down"
-                      ]
+                      ],
+                      "description": "read_only = its disk is nearly full. People can look, and nobody can save anything"
                     },
                     "worker": {
                       "type": "string",
@@ -9384,8 +9386,10 @@
                       "type": "string",
                       "enum": [
                         "ok",
+                        "read_only",
                         "down"
-                      ]
+                      ],
+                      "description": "read_only = its disk is nearly full. People can look, and nobody can save anything"
                     },
                     "worker": {
                       "type": "string",

@@ -211,6 +211,16 @@ describe('isDatabaseBusy', () => {
     expect(isDatabaseBusy(await failureOf(pool.query('select pg_sleep(2)')))).toBe(true);
   });
 
+  it('knows a database that is full, which Supabase makes read-only', async () => {
+    const work = withTransaction(pool, async (tx) => {
+      await tx.execute(sql`set transaction read only`);
+      await tx.execute(add('a'));
+    });
+    const error = await failureOf(work);
+    expect(error).toMatchObject({ cause: { code: '25006' } });
+    expect(isDatabaseBusy(error)).toBe(true);
+  });
+
   it('knows a transaction that was idle for too long', async () => {
     const work = withTransaction(pool, async (tx) => {
       await tx.execute(sql`set local idle_in_transaction_session_timeout = 50`);

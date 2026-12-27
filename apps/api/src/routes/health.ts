@@ -9,7 +9,9 @@ interface HealthOptions {
 }
 
 const statusSchema = z.object({
-  database: z.enum(['ok', 'down']),
+  database: z
+    .enum(['ok', 'read_only', 'down'])
+    .describe('read_only = its disk is nearly full. People can look, and nobody can save anything'),
   worker: z.enum(['ok', 'late']).describe('late = it has done nothing for five minutes'),
   jobs: z.enum(['ok', 'late']).describe('late = one is due for more than ten minutes'),
 });
@@ -21,6 +23,7 @@ const KEEP_STATUS_MS = 15_000;
 // pg supports query_timeout per query, but @types/pg does not list it.
 const STATUS_QUERY: QueryConfig & { query_timeout: number } = {
   text: `select
+      current_setting('transaction_read_only') = 'on' as "isReadOnly",
       exists (
         select from pgboss.job where name = 'system.heartbeat'
           and completed_on > now() - interval '5 minutes'
@@ -53,9 +56,13 @@ export const healthRoutes: FastifyPluginAsyncZod<HealthOptions> = async (app, op
 
   async function readStatus(): Promise<Status> {
     try {
-      const { rows } = await pool.query<{ isWorking: boolean; isBehind: boolean }>(STATUS_QUERY);
+      const client = await pool.connect();
+      const { rows } = await client
+        .query<Record<'isReadOnly' | 'isWorking' | 'isBehind', boolean>>(STATUS_QUERY)
+        // Next time another one: an open connection can keep the right to write that new ones do not get.
+        .finally(() => client.release(true));
       return {
-        database: 'ok',
+        database: rows[0]?.isReadOnly === true ? 'read_only' : 'ok',
         worker: rows[0]?.isWorking === true ? 'ok' : 'late',
         jobs: rows[0]?.isBehind === false ? 'ok' : 'late',
       };

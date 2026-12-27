@@ -122,8 +122,11 @@ export function createReadinessCheck(pool: Pool, timeoutMs = 2_000): () => Promi
 
 /** 08: connection. 53: out of connections, memory or disk. 57P: shutting down, or starting. */
 const BUSY_CLASSES = /^(?:08|53|57P)/;
-/** Waited too long for a lock or a statement, collided with another transaction, or was idle in one for too long. */
-const BUSY_CODES = new Set(['55P03', '57014', '40P01', '40001', '25P03']);
+/**
+ * Waited too long for a lock or a statement, collided with another transaction, or was idle in one for too long. And
+ * 25006: Supabase makes a database read-only while its disk is nearly full.
+ */
+const BUSY_CODES = new Set(['55P03', '57014', '40P01', '40001', '25P03', '25006']);
 const NETWORK_CODES = new Set([
   'ECONNREFUSED',
   'ECONNRESET',
