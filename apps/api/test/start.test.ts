@@ -195,6 +195,21 @@ describe('the start', () => {
     expect(reported()).toEqual(['ClientAddressWrong: CLIENT_ADDRESS does not fit this host']);
   });
 
+  it('gives out the public key for news on phones, and never the secret one', async () => {
+    // Both are from the example of RFC 8291.
+    const pushPrivateKey = 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw';
+    const pushKey =
+      'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8';
+    const { url, lines } = await start({ pushPrivateKey }, database.config);
+    const text = await (await fetch(`${url}/v1/settings`)).text();
+    expect(JSON.parse(text)).toMatchObject({ pushKey });
+    expect(text + lines.join()).not.toContain(pushPrivateKey);
+    const without = await start({}, database.config);
+    expect(await (await fetch(`${without.url}/v1/settings`)).json()).toMatchObject({
+      pushKey: null,
+    });
+  });
+
   it('limits how often somebody asks', async () => {
     const { url } = await start({}, database.config);
     const authorization = `Bearer ${await auth.tokenFor(await addAccount())}`;

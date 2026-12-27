@@ -151,7 +151,8 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         description:
           'Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its ' +
           'certificate number can be saved before its card is known. The item is private until it is published. An app that was ' +
-          'offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is ' +
+          'offline can send a clientId of its own: the same one again adds nothing and answers 200. The item has ' +
+          'an id of its own, which is not the clientId. Take it from the answer. A 409 is ' +
           'catalog_conflict: the catalog has another player or box under this number, and details have its id. ' +
           `Ask the person whether it is that one, and send the id, or else a variation. ${OWNER_ONLY}`,
         tags,

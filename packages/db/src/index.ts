@@ -61,6 +61,7 @@ export {
   offers,
   publicBooths,
   publicSales,
+  pushDevices,
   ratings,
   reports,
   reservations,

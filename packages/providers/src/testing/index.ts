@@ -10,4 +10,5 @@ export {
   type FakeTrouble,
   type SignedEvent,
 } from './payments.ts';
+export { type FakePhone, type FakePushService, startFakePushService } from './push.ts';
 export { type FakeStorage, startFakeStorage } from './storage.ts';

@@ -36,7 +36,7 @@ export interface WorkerDependencies {
   graders: readonly GraderProvider[];
   storage: PhotoStorage;
   payments: PaymentProvider;
-  /** What reaches people while the app is closed. Empty until the founder has chosen a service (Q41). */
+  /** What reaches people while the app is closed. Without any the news stays in the app. */
   notifiers: readonly Notifier[];
 }
 

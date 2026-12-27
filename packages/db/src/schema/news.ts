@@ -52,6 +52,23 @@ export const notifications = appSchema.table(
   ],
 );
 
+/** A phone that gets news while the app is closed. Its address is a secret: whoever has it can write to the phone. */
+export const pushDevices = appSchema.table(
+  'push_devices',
+  {
+    ...standardColumns(),
+    /** Whoever has signed in on it last. updatedAt is when the app on it was last open. */
+    userId: user(),
+    endpoint: text().notNull().unique(),
+    p256dh: text().notNull(),
+    auth: text().notNull(),
+  },
+  (table) => [
+    index('push_devices_user_index').on(table.userId),
+    check('push_devices_endpoint_check', sql`length(${table.endpoint}) <= 1000`),
+  ],
+);
+
 /** A card that someone looks for, and with a price their price alert. Nobody else ever sees one. */
 export const wantItems = appSchema.table(
   'want_items',

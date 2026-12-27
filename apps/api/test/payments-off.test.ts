@@ -402,7 +402,21 @@ describe('GET /v1/settings', () => {
     api.payments.canAsk = false;
     expect([forAdmin, await read()]).toEqual([on, off]);
     const { minimumAge, plans } = businessConfig;
-    const same = { minimumAge, plans: PLANS.map((plan) => ({ plan, ...plans[plan] })) };
+    const same = {
+      minimumAge,
+      plans: PLANS.map((plan) => ({ plan, ...plans[plan] })),
+      times: {
+        boothOfferMinutes: 30,
+        boothHoldMinutes: 30,
+        onlineOfferMinutes: 48 * 60,
+        bidMinutes: 48 * 60,
+        inspectionMinutes: 48 * 60,
+        notReceivedAfterMinutes: 7 * 24 * 60,
+        disputeAnswerMinutes: 72 * 60,
+        ratingMinutes: 14 * 24 * 60,
+      },
+      pushKey: null, // there is no key here
+    };
     expect([JSON.parse(on), JSON.parse(off)]).toEqual([
       { onlinePayments: true, ...same },
       { onlinePayments: false, ...same },

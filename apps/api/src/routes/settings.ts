@@ -31,14 +31,38 @@ const settingsSchema = z
         }),
       )
       .describe('The smallest first. They count too while nobody can buy one: then we give them'),
+    times: z
+      .object({
+        boothOfferMinutes: z.int().describe('An offer at the table'),
+        boothHoldMinutes: z.int().describe('To buy at the table what was accepted'),
+        onlineOfferMinutes: z.int(),
+        bidMinutes: z.int(),
+        inspectionMinutes: z.int().describe('To report a problem, from the delivery'),
+        notReceivedAfterMinutes: z
+          .int()
+          .describe('From when it was sent. Only then a buyer can say that it never came'),
+        disputeAnswerMinutes: z.int().describe('For the seller to answer a problem'),
+        ratingMinutes: z.int().describe('To rate the other side'),
+      })
+      .describe(
+        'How long something lasts, for a sentence before there is one. What has begun has its own end',
+      ),
+    pushKey: z
+      .string()
+      .nullable()
+      .describe(
+        'applicationServerKey for PushManager.subscribe(), see POST /me/devices. null = do not offer news while ' +
+          'the app is closed',
+      ),
   })
   .meta({ id: 'Settings' });
 
 /** What the app has to know before it shows anything. The same for everyone. */
 export const settingsRoutes: FastifyPluginAsyncZod<{
   payments: Pick<PaymentProvider, 'isOn'>;
-}> = async (app, { payments }) => {
-  const { minimumAge, plans } = businessConfig;
+  pushKey: string | undefined;
+}> = async (app, { payments, pushKey = null }) => {
+  const { minimumAge, plans, windows } = businessConfig;
 
   app.get(
     '/settings',
@@ -57,6 +81,8 @@ export const settingsRoutes: FastifyPluginAsyncZod<{
       onlinePayments: payments.isOn,
       minimumAge,
       plans: PLANS.map((plan) => ({ plan, ...plans[plan] })),
+      times: windows, // the answer has only what the schema names
+      pushKey,
     }),
   );
 };

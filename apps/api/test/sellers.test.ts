@@ -38,7 +38,33 @@ const auditOf = (sellerId: string) =>
     .where(eq(auditLog.entityId, sellerId))
     .orderBy(auditLog.createdAt);
 
+/** What everybody sees of the owner. */
+const publicly = ({ handle }: Person, displayName = 'Test Person') => ({ handle, displayName });
+
 describe('a seller account', () => {
+  it('has the name of its owner, wherever somebody sees whom they work for', async () => {
+    const [owner, other] = [await addTeam(), await addTeam()];
+    const opened = await api.call(await api.addPerson(), 'POST', '/v1/seller');
+    expect(opened.json()).toMatchObject({ role: 'owner', seller: { displayName: 'Test Person' } });
+    const person = await api.addPerson();
+    await api.addStaff(owner.sellerId, person);
+    await api.addStaff(other.sellerId, person);
+    const sellersOf = async (who: Person, change?: object) => {
+      const answer = await api.call(who, change ? 'PATCH' : 'GET', '/v1/me', { ...change });
+      return answer.json<{ sellers: { seller: unknown }[] }>().sellers.map((one) => one.seller);
+    };
+    expect(await sellersOf(person)).toEqual([publicly(owner.owner), publicly(other.owner)]);
+    // At once, also in the answer to the change itself.
+    const renamed = publicly(owner.owner, 'Lone Star Cards');
+    expect(await sellersOf(owner.owner, { displayName: 'Lone Star Cards' })).toEqual([renamed]);
+    expect(await sellersOf(person)).toEqual([renamed, publicly(other.owner)]);
+    // Their own name is not that of the shops where they work.
+    expect(await sellersOf(person, { displayName: 'Pat' })).toEqual([
+      renamed,
+      publicly(other.owner),
+    ]);
+  });
+
   it('starts on the free plan, one per person, also at the same moment', async () => {
     const person = await api.addPerson();
     const responses = await Promise.all(
@@ -64,7 +90,13 @@ describe('staff', () => {
     const received = await api.call(person, 'GET', '/v1/invites');
     expect(received.json()).toMatchObject({ invites: [{ id, sellerHandle: owner.handle }] });
     const joined = await accept(person, id);
-    expect(joined.json()).toEqual({ sellerId, role: 'staff', plan: 'team', payoutsEnabled: false });
+    expect(joined.json()).toEqual({
+      sellerId,
+      role: 'staff',
+      plan: 'team',
+      payoutsEnabled: false,
+      seller: publicly(owner),
+    });
 
     const members = await api.call(owner, 'GET', '/v1/seller/members');
     expect(members.json<{ members: { role: string }[] }>().members.map((m) => m.role)).toEqual([

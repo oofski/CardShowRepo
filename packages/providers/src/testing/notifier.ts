@@ -1,18 +1,18 @@
 import { ProviderRefusedError, ProviderUnavailableError } from '../errors.ts';
-import type { Notifier } from '../notifier.ts';
+import type { TextNotifier } from '../notifier.ts';
 
-type Message = Parameters<Notifier['send']>[0];
+type Message = Parameters<TextNotifier['send']>[0];
 
 export interface FakeNotifier {
-  notifier: Notifier;
+  notifier: TextNotifier;
   /** What was sent, the first one first. */
   sent: Message[];
   /** refused: a clear no, such as an address that does not work any more. down: no clear answer. */
   mode: 'ok' | 'refused' | 'down';
 }
 
-/** Stands in for a service that reaches people while the app is closed. It keeps what it was given. */
-export function createFakeNotifier(channel: Notifier['channel']): FakeNotifier {
+/** Stands in for a service for emails or text messages. It keeps what it was given. */
+export function createFakeNotifier(channel: TextNotifier['channel']): FakeNotifier {
   const fake: FakeNotifier = {
     sent: [],
     mode: 'ok',
