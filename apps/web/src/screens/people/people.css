@@ -57,6 +57,7 @@
   row-gap: 0;
 }
 .facts.contacts dd {
+  margin-left: 0;
   text-align: left;
 }
 .wide,
