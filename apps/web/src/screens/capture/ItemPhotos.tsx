@@ -1,10 +1,8 @@
 'use client';
-import type { Corners } from '@app/domain';
 import { useEffect, useEffectEvent, useState } from 'react';
 
 import type { Answer } from '../../api/call.ts';
 import { useSend } from '../../api/use-send.ts';
-import { type Size, startCorners, toSend } from '../../capture/corners.ts';
 import { useWaiting } from '../../offline/waiting.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
@@ -14,7 +12,7 @@ import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { cardName } from '../../text/card-name.ts';
 import './capture.css';
-import { CornerEditor } from './CornerEditor.tsx';
+import { usePhotoParts } from './later-parts.ts';
 import { notesOf, type Photo, SIDE_NAMES, type Way } from './photo-text.ts';
 import type { Photographed } from './PhotoSheet.tsx';
 import { TakePhotos } from './TakePhotos.tsx';
@@ -44,6 +42,7 @@ export function ItemPhotos({ item, isLocked, onReload, onNumber }: ItemPhotosPro
   const { id, sellerId, slab, sealedProduct } = item;
   const name = cardName(item);
   const waiting = useWaiting();
+  const parts = usePhotoParts();
   const confirm = useSend('POST /v1/items/{itemId}/photos/{photoId}/confirm', REFRESH);
   const remove = useSend('DELETE /v1/items/{itemId}/photos/{photoId}', REFRESH);
   const [sides, setSides] = useState<readonly Side[]>();
@@ -152,71 +151,10 @@ export function ItemPhotos({ item, isLocked, onReload, onNumber }: ItemPhotosPro
         isOpen={cornersOf !== undefined}
         onClose={() => setCornersOf(undefined)}
       >
-        {cornersOf && (
-          <SetCorners itemId={id} photo={cornersOf} onDone={() => setCornersOf(undefined)} />
+        {cornersOf && parts && (
+          <parts.SetCorners itemId={id} photo={cornersOf} onDone={() => setCornersOf(undefined)} />
         )}
       </Sheet>
     </section>
-  );
-}
-
-const PHOTO_ROUTE = 'PATCH /v1/items/{itemId}/photos/{photoId}';
-/** As long as the worker makes a picture, and how often that is worth a try. */
-const BUSY = { waitMs: 3_000, times: 5 };
-
-/** The corners of a photo that the API has already. */
-function SetCorners({
-  itemId,
-  photo,
-  onDone,
-}: {
-  itemId: string;
-  photo: Photo;
-  onDone: () => void;
-}) {
-  const change = useSend(PHOTO_ROUTE, REFRESH);
-  const [size, setSize] = useState<Size>();
-  const [isWaiting, setWaiting] = useState(false);
-  const original = photo.links?.original;
-  async function save(corners: Corners): Promise<void> {
-    const path = { itemId, photoId: photo.id };
-    setWaiting(true);
-    for (let tries = 0; tries < BUSY.times; tries += 1) {
-      const { answer, error } = await change.send({ path, body: { corners: toSend(corners) } });
-      if (answer !== undefined) {
-        onDone();
-        return;
-      }
-      if (error.code !== 'photo_busy') break;
-      await new Promise((resolve) => setTimeout(resolve, BUSY.waitMs));
-    }
-    setWaiting(false);
-  }
-  if (!original)
-    return <Note kind="bad" text="This photo is not here at the moment. Take it again." />;
-  if (size === undefined) {
-    return (
-      <img
-        className="look"
-        src={original}
-        alt="As you took it"
-        onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
-          setSize({ width, height })
-        }
-      />
-    );
-  }
-  const found = photo.corners ?? photo.checks?.foundCorners ?? undefined;
-  return (
-    <>
-      <CornerEditor
-        photo={original}
-        size={size}
-        first={startCorners(found, size)}
-        isBusy={isWaiting}
-        onFits={save}
-      />
-      {!isWaiting && <Refused by={change} />}
-    </>
   );
 }

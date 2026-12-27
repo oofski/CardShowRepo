@@ -23,7 +23,6 @@ import { replace } from '../../router.tsx';
 import { money } from '../../text/money.ts';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { linesOf } from '../stock/stock.ts';
-import { SoldSheet } from '../stock/SoldSheet.tsx';
 import './capture.css';
 import { CostField } from './CostField.tsx';
 import { isFree } from './free.ts';
@@ -40,6 +39,7 @@ import {
 import { ItemMenu } from './ItemMenu.tsx';
 import { ItemNotes } from './ItemNotes.tsx';
 import { ItemPhotos } from './ItemPhotos.tsx';
+import { useStockParts } from './later-parts.ts';
 import { ShowRefused } from './ShowRefused.tsx';
 import { SlabFields } from './SlabFields.tsx';
 import { useWhich } from './use-which.ts';
@@ -76,6 +76,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const { id: itemId, sellerId } = item;
   const path = { itemId };
   const queries = useQueryClient();
+  const stockParts = useStockParts();
   const change = useSend(CHANGE, REFRESH);
   const show = useSend(CHANGE, REFRESH);
   const look = useSend(ITEM);
@@ -301,8 +302,8 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         )}
         {isJustSaved && <AskForNews after="item" />}
       </div>
-      {isSelling && (
-        <SoldSheet
+      {isSelling && stockParts && (
+        <stockParts.SoldSheet
           sold={{
             item: { itemId },
             sellerId,

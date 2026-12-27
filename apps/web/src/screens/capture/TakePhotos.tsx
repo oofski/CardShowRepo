@@ -4,7 +4,8 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { useCamera } from '../../capture/camera.ts';
 import { createReader } from '../../capture/reader.ts';
 import type { PhotoEntry } from '../../offline/entries.ts';
-import { type Photographed, PhotoSheet } from './PhotoSheet.tsx';
+import { usePhotoParts } from './later-parts.ts';
+import type { Photographed } from './PhotoSheet.tsx';
 
 interface TakePhotosProps {
   of: Photographed;
@@ -21,5 +22,6 @@ export function TakePhotos(props: TakePhotosProps) {
     start();
     return () => reader.end();
   }, [reader]);
-  return <PhotoSheet {...props} camera={camera} reader={reader} />;
+  const parts = usePhotoParts();
+  return parts && <parts.PhotoSheet {...props} camera={camera} reader={reader} />;
 }

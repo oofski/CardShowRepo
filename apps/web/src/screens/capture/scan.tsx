@@ -25,14 +25,14 @@ import { Link, replace, useAddress } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { cardName } from '../../text/card-name.ts';
 import { type Line, linesOf } from '../stock/stock.ts';
-import { SoldSheet } from '../stock/SoldSheet.tsx';
 import { Amounts } from './Amounts.tsx';
 import { BoxPart } from './BoxPart.tsx';
 import './capture.css';
 import { isFree } from './free.ts';
 import { Looking } from './Looking.tsx';
 import { amountsOf, type Draft, EMPTY_DRAFT, lineOfSlab } from './new-item.ts';
-import { type Photographed, PhotoSheet } from './PhotoSheet.tsx';
+import { usePhotoParts, useStockParts } from './later-parts.ts';
+import type { Photographed } from './PhotoSheet.tsx';
 import { Grade, HaveIt } from './SlabPart.tsx';
 import { Graders, TypeNumber } from './TypeNumber.tsx';
 import { type Box, useBox } from './use-box.ts';
@@ -64,6 +64,8 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
   const [reader] = useState(createReader);
   const [acceptor] = useState(createAcceptor);
   const video = useRef<HTMLVideoElement>(null);
+  const photoParts = usePhotoParts();
+  const stockParts = useStockParts();
   const copy = useCopy();
   const waiting = useWaiting();
   const isOffline = useIsOffline();
@@ -340,8 +342,8 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
       <Sheet title="Type the number" isOpen={isTyping} onClose={() => setTyping(false)}>
         <TypeNumber what={what} grader={grader} onGrader={setGrader} onDone={show} />
       </Sheet>
-      {photosOf && (
-        <PhotoSheet
+      {photosOf && photoParts && (
+        <photoParts.PhotoSheet
           of={photosOf}
           sides={['front', 'back']}
           camera={camera}
@@ -349,8 +351,8 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
           onClose={() => setPhotosOf(undefined)}
         />
       )}
-      {selling && (
-        <SoldSheet
+      {selling && stockParts && (
+        <stockParts.SoldSheet
           sold={{ ...selling, item: selling.ref }}
           isOpen
           onClose={() => {

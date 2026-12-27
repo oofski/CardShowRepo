@@ -11,16 +11,15 @@ import { askingPrice, Price } from '../../parts/Price.tsx';
 import { replace } from '../../router.tsx';
 import { money } from '../../text/money.ts';
 import { nameOf } from '../stock/stock.ts';
-import { Change, Delete } from '../stock/Question.tsx';
-import { SoldSheet } from '../stock/SoldSheet.tsx';
-import { Trouble } from '../stock/Trouble.tsx';
 import './capture.css';
+import { useStockParts } from './later-parts.ts';
 import { TakePhotos } from './TakePhotos.tsx';
 
 /** A card that only this phone knows. As soon as it is sent, its real page takes the place of this one. */
 export function UnsentCard({ entry, sale }: { entry: AddEntry; sale: SaleEntry | undefined }) {
   const { id, title, sellerId, body, state, isUnclear } = entry;
   const waiting = useWaiting();
+  const parts = useStockParts();
   const [isTaking, setTaking] = useState(false);
   const [isSelling, setSelling] = useState(false);
   const photos = waiting.filter(
@@ -63,13 +62,13 @@ export function UnsentCard({ entry, sale }: { entry: AddEntry; sale: SaleEntry |
             <Price price={askingPrice(body.priceCents ?? null)} />
           </CardRow>
         </ul>
-        {state === 'waiting' && !isUnclear && (
+        {state === 'waiting' && !isUnclear && parts && (
           <div className="two">
-            <Change entry={entry} label="Change it" />
-            <Delete entry={entry} onDone={() => replace('/inventory')} />
+            <parts.Change entry={entry} label="Change it" />
+            <parts.Delete entry={entry} onDone={() => replace('/inventory')} />
           </div>
         )}
-        <Trouble entry={entry} />
+        {parts && <parts.Trouble entry={entry} />}
       </div>
       {isTaking && (
         <TakePhotos
@@ -84,8 +83,8 @@ export function UnsentCard({ entry, sale }: { entry: AddEntry; sale: SaleEntry |
           onClose={() => setTaking(false)}
         />
       )}
-      {isSelling && (
-        <SoldSheet
+      {isSelling && parts && (
+        <parts.SoldSheet
           sold={{
             item: { addId: id },
             sellerId,

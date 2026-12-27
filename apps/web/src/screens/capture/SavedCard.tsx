@@ -10,7 +10,7 @@ import { CardRow } from '../../parts/CardRow.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { nameOf } from '../stock/stock.ts';
-import { Trouble } from '../stock/Trouble.tsx';
+import { useStockParts } from './later-parts.ts';
 import { ShowRefused } from './ShowRefused.tsx';
 import { TakePhotos } from './TakePhotos.tsx';
 
@@ -26,6 +26,7 @@ interface SavedCardProps {
 /** What became of a card that was just typed in, and what somebody wants to do next with it. */
 export function SavedCard({ entryId, isAsked, show, isOwner, onAlone }: SavedCardProps) {
   const waiting = useWaiting();
+  const parts = useStockParts();
   const { items } = useCopy();
   const [isTaking, setTaking] = useState(false);
   const entry = waiting.find((one): one is AddEntry => one.kind === 'add' && one.id === entryId);
@@ -56,7 +57,7 @@ export function SavedCard({ entryId, isAsked, show, isOwner, onAlone }: SavedCar
           }
         />
       )}
-      <Trouble entry={entry} />
+      {parts && <parts.Trouble entry={entry} />}
       <ShowRefused by={show} isOwner={isOwner} onAlone={onAlone} />
       <ul className="rows">
         <CardRow
