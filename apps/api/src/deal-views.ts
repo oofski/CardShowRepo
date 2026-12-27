@@ -32,7 +32,8 @@ import { z } from 'zod';
 
 import type { LoadedAccount } from './accounts.ts';
 import { buyers, isClosed, owners } from './contacts.ts';
-import { centsSchema, publicSellerSchema } from './fields.ts';
+import { centsSchema, idSchema, publicSellerSchema } from './fields.ts';
+import { LINK_TIME } from './photo-links.ts';
 import { loadPublicPhotos } from './photos.ts';
 import { loadRatings, ratingSummarySchema } from './ratings.ts';
 
@@ -46,22 +47,21 @@ export const personSchema = publicSellerSchema.describe('The other side: the sel
 /** What both sides of an offer see. Nothing here says who works for the seller, or that others made offers. */
 export const offerSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     you: z.enum(DEAL_SIDES).describe('Which side you are on'),
     other: personSchema.extend({
       rating: ratingSummarySchema
         .nullable()
         .describe('How others have rated them, as a seller or as a buyer. null = nobody has yet'),
     }),
-    itemId: z
-      .uuid()
+    itemId: idSchema
       .nullable()
       .describe(
         'null for the buyer when the item is not public any more or the two cannot write to each other, ' +
           'unless they hold or bought it',
       ),
     title: z.string().describe('What the item was when the offer was made'),
-    photo: z.string().nullable().describe('The front, small. The link works for an hour'),
+    photo: z.string().nullable().describe(`The front, small. ${LINK_TIME}`),
     channel: z.enum(OFFER_CHANNELS).describe('booth: you meet and pay there. online: it is sent'),
     amountCents: centsSchema.describe('For the item, without shipping'),
     currency: z.literal('USD'),
@@ -82,14 +82,13 @@ export const offerSchema = z
       .describe(
         'You can accept, counter or decline it. When it is false and the offer is open, you can withdraw it',
       ),
-    parentOfferId: z.uuid().nullable().describe('The offer that this one answers'),
-    bidId: z
-      .uuid()
+    parentOfferId: idSchema.nullable().describe('The offer that this one answers'),
+    bidId: idSchema
       .nullable()
       .describe('The bid that a seller accepted. Such an offer is accepted from the beginning'),
     hold: z
       .object({
-        id: z.uuid(),
+        id: idSchema,
         isActive: z.boolean(),
         expiresAt: z.date().nullable().describe('null = until it is paid'),
         endedBecause: z.enum(RELEASE_REASONS).nullable(),
@@ -98,7 +97,7 @@ export const offerSchema = z
       .describe('Only of an accepted offer. The item is held for the buyer while it is active'),
     sale: z
       .object({
-        id: z.uuid(),
+        id: idSchema,
         state: z
           .enum(DEAL_STATES)
           .describe('reserved: not paid yet. cancelled: it ended before anyone had paid'),
@@ -138,7 +137,7 @@ export const offerSchema = z
       .describe(
         'Who of the seller made this offer or answered it. A block does not change it. Always null for the buyer',
       ),
-    threadId: z.uuid().nullable().describe('The conversation about it'),
+    threadId: idSchema.nullable().describe('The conversation about it'),
     createdAt: z.date(),
   })
   .meta({ id: 'Offer' });

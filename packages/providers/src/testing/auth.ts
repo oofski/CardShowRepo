@@ -18,12 +18,16 @@ export interface FakeAuthUser {
 
 export interface FakeAuth {
   url: string;
-  /** What the server does with a request. */
-  mode: 'ok' | 'down' | 'error' | 'html';
+  /** What the server does with a request. silent = it never answers. wrong key = it does not know our key. */
+  mode: 'ok' | 'down' | 'silent' | 'error' | 'html' | 'wrong key';
   /** Requests by path. */
   requests: Record<string, number>;
   keys: JWK[];
-  settings: { mailer_autoconfirm: boolean; phone_autoconfirm: boolean };
+  settings: {
+    mailer_autoconfirm: boolean;
+    phone_autoconfirm: boolean;
+    external: { anonymous_users: boolean };
+  };
   /** A user with everything confirmed, unless it says otherwise. Change the object to change the user. */
   addUser: (values?: Partial<FakeAuthUser>) => FakeAuthUser;
   /** From here on the provider refuses this user, while their tokens stay valid. */
@@ -47,9 +51,11 @@ export async function startFakeAuth(): Promise<FakeAuth> {
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     };
     if (auth.mode === 'down') return void req.socket.destroy();
+    if (auth.mode === 'silent') return;
     if (auth.mode === 'error') return answer(500, { msg: 'broken' });
     if (auth.mode === 'html') return void res.writeHead(200).end('<html>');
     if (path === '/.well-known/jwks.json') return answer(200, { keys: auth.keys });
+    if (auth.mode === 'wrong key') return answer(401, { message: 'Invalid API key' });
     if (path === '/settings') return answer(200, auth.settings);
     if (path !== '/user') return answer(404, {});
     const payload = req.headers.authorization?.split('.')[1] ?? '';
@@ -74,7 +80,11 @@ export async function startFakeAuth(): Promise<FakeAuth> {
     mode: 'ok',
     requests: {},
     keys: [{ ...(await exportJWK(publicKey)), kid: 'key-1', alg: 'ES256', use: 'sig' }],
-    settings: { mailer_autoconfirm: false, phone_autoconfirm: false },
+    settings: {
+      mailer_autoconfirm: false,
+      phone_autoconfirm: false,
+      external: { anonymous_users: false },
+    },
     addUser: (values) => {
       count += 1;
       const user: FakeAuthUser = {
@@ -101,6 +111,10 @@ export async function startFakeAuth(): Promise<FakeAuth> {
         phone: user.phone?.slice(1) ?? '',
         is_anonymous: false,
         aal: user.hasSecondFactor ? 'aal2' : 'aal1',
+        amr: [
+          { method: 'password', timestamp: now },
+          ...(user.hasSecondFactor ? [{ method: 'totp', timestamp: now }] : []),
+        ],
         user_metadata: { email_verified: true, phone_verified: true, role: 'admin' },
         iat: now,
         exp: now + 3_600,

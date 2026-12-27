@@ -34,7 +34,7 @@ beforeAll(async () => {
   worker = await startQuickWorker(api);
   tools = marketTools(api, worker);
   market = await fillMarket(api, clock, worker, tools);
-}, 60_000);
+});
 afterAll(async () => {
   await worker.stop();
   await api.close();
@@ -70,6 +70,7 @@ const PUBLIC: Record<string, (all: Market) => Promise<string[]> | string[]> = {
     list(`select '/listings/' || id from app.items order by id`),
   'GET /v1/sellers/{handle}/ratings': async () =>
     list(`select '/sellers/' || handle || '/ratings' from app.users order by id`),
+  'GET /v1/settings': () => ['/settings'],
   'GET /v1/shows': () => ['/shows'],
   'GET /v1/shows/{showId}': ({ showId }) => [`/shows/${showId}`],
   'GET /v1/shows/{showId}/booths': ({ showId }) => [`/shows/${showId}/booths`],
@@ -526,6 +527,16 @@ describe('what a route for bids refuses', () => {
     await expectError('bid_closed', accept(eight, last));
     const again = await mustBid(await addBuyer(), bidFor('8'));
     await expectError('on_hold', accept(again, first));
+  });
+
+  it('while payments are off', async () => {
+    const itemId = await copyOf('4');
+    const bidId = await tools.mustBid(secret, bidFor('4'));
+    api.payments.isOn = false;
+    await expectError('payments_off', tools.bid(secret, bidFor('3')));
+    await expectError('payments_off', accept(bidId, itemId));
+    api.payments.isOn = true;
+    await tools.must(secret, 'POST', `/bids/${bidId}/withdraw`);
   });
 
   it('when a seller reads names and does not sell', async () => {

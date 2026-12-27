@@ -412,6 +412,48 @@ describe('a card next to one of a list that had the wrong number', () => {
     expect(await keyOf()).toBe(key);
     expect((await typeCard(seller, card, false)).cardId).toBe(cardId);
   });
+
+  it.each(['corrected', 'joined'])(
+    'has to be joined when only the player of the list was wrong and was %s',
+    async (how) => {
+      const seller = await addSeller();
+      const card = nextCard();
+      const { cardId } = await typeCard(seller, card);
+      const csv = `Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2001,${card.setName},1,Annika Sorenstam`;
+      await api.call(admin, 'POST', '/v1/admin/cards/import?source=List', csv);
+      const isListed = eq(cards.identityKey, cardIdentityKey(card));
+      const [listed] = await api.db.select().from(cards).where(isListed);
+      const listedId = listed?.id ?? '';
+      expect(codeOf(await correct(cardId, card))).toBe('200'); // the two have different players
+      const sameId = how === 'corrected' ? listedId : (await typeCard(seller, nextCard())).cardId;
+      const fixed = await (how === 'corrected' ? correct(listedId, card) : join(listedId, sameId));
+      expect(codeOf(fixed)).toBe('200');
+
+      const same = await correct(cardId, { ...card, player: 'WOODS, TIGER' });
+      expect([codeOf(same), namedIn(same)]).toEqual(['409 same_card', sameId]);
+      expect(codeOf(await join(cardId, sameId))).toBe('200');
+      expect((await typeCard(seller, card, false)).cardId).toBe(sameId);
+    },
+  );
+
+  it('gets the number also when another seller has it for a card that only they see', async () => {
+    const [seller, other] = [await addSeller(), await addSeller()];
+    const card = nextCard();
+    const { cardId } = await typeCard(seller, card);
+    const csv = `Sport,Brand,Year,Set,Card #,Player\nGolf,Upper Deck,2001,${card.setName},1,Annika Sorenstam`;
+    await api.call(admin, 'POST', '/v1/admin/cards/import?source=List', csv);
+    const key = cardIdentityKey(card);
+    const [listed] = await api.db.select().from(cards).where(eq(cards.identityKey, key));
+    const right = nextCard({ player: 'Annika Sorenstam' });
+    expect(codeOf(await correct(listed?.id ?? '', right))).toBe('200');
+    const hidden = { ...card, player: 'Phil Mickelson', sellerId: other.sellerId };
+    const hiddenId = await api.addCard({ ...hidden, source: 'seller', identityKey: key });
+    const answer = await correct(cardId, card);
+    expect(codeOf(answer)).toBe('200');
+    expect(answer.body).not.toContain(hiddenId); // nobody learns of it, also no admin
+    const [row] = await api.db.select().from(cards).where(eq(cards.id, cardId));
+    expect(row?.identityKey).toBe(key);
+  });
 });
 
 describe('joining two cards', () => {
@@ -771,6 +813,42 @@ describe('joining two cards', () => {
     }
   });
 
+  it.each([
+    ['before', false],
+    ['before', true],
+    ['between', false],
+    ['between', true],
+  ])(
+    'the wrong way round can be taken back, and the right way too: a third card stays (joined %s, %s)',
+    async (when, isFree) => {
+      const seller = await addSeller();
+      const old = nextCard();
+      const [x, a, b] = [
+        await typeCard(seller, old),
+        await typeCard(seller, nextCard()),
+        await typeCard(seller, nextCard()),
+      ];
+      const joinThird = async () => {
+        expect(codeOf(await join(x.cardId, a.cardId, isFree))).toBe('200');
+      };
+      if (when === 'before') await joinThird();
+      expect(codeOf(await join(a.cardId, b.cardId))).toBe('200');
+      await takeBack(a.cardId);
+      if (when === 'between') await joinThird();
+      expect(codeOf(await join(b.cardId, a.cardId))).toBe('200');
+      await takeBack(b.cardId);
+
+      const cardIds = [a.cardId, a.cardId, b.cardId];
+      const all = [x, a, b];
+      expect(await Promise.all(all.map(({ cardId }) => publicCard(cardId)))).toEqual(cardIds);
+      expect(await Promise.all(all.map(({ itemId }) => cardOf(itemId)))).toEqual(cardIds);
+      const typed = await typeCard(await addSeller(), old, false);
+      expect(typed.cardId).not.toBe(b.cardId);
+      expect(typed.cardId === a.cardId).toBe(!isFree);
+      expect(await findWrongListings(api.database)).toEqual([]);
+    },
+  );
+
   it('gets its name back also when that leads to a third card by then', async () => {
     const seller = await addSeller();
     const old = nextCard({ parallel: 'Gold' });
@@ -823,7 +901,7 @@ describe('joining two cards', () => {
   it('starts again when an item is added while it waits, and says so when that goes on', async () => {
     const seller = await addSeller();
     const isWaiting = sql`datname = current_database() and wait_event_type = 'Lock'`;
-    const look = () => api.db.execute(sql`select from pg_stat_activity where ${isWaiting}`);
+    const look = () => api.asOwner.execute(sql`select from pg_stat_activity where ${isWaiting}`);
     const waitFor = (waiting: number) =>
       expect.poll(async () => (await look()).rows.length, { interval: 5 }).toBe(waiting);
     /** Everyone who changes the catalog waits for this one, in the order in which they came. */
@@ -1019,4 +1097,4 @@ it('joins 100 times while others add, publish, bid, accept and correct, without 
   }
   expect(await findWrongListings(api.database)).toEqual([]);
   expect(api.reportError).not.toHaveBeenCalled();
-}, 60_000);
+});

@@ -2,6 +2,7 @@ import { createDatabase, hasNoJob, moneyMoves, type QueueWorker, withTransaction
 import { stepSale } from '@app/payments';
 import { and, inArray, sql } from 'drizzle-orm';
 
+import { asFarAsPossible } from './without-key.ts';
 import type { MoneyJobDependencies } from './worker.ts';
 
 /** payments.step and payments.check. */
@@ -10,7 +11,11 @@ export async function registerPaymentJobs(
   deps: MoneyJobDependencies,
 ): Promise<void> {
   // It mostly waits for the payment provider, so several can wait at the same time.
-  await worker.handle('payments.step', ({ saleId }) => stepSale(deps, saleId), 5);
+  await worker.handle(
+    'payments.step',
+    ({ saleId }) => asFarAsPossible(deps, stepSale(deps, saleId)),
+    5,
+  );
   await worker.handle('payments.check', () => checkPayments(deps));
   await worker.schedule('payments.check', '*/10 * * * *');
 }

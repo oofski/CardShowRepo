@@ -1,8 +1,16 @@
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
-import { createJobSender, createPool, type JobSender, withTransaction } from '../src/index.ts';
+import {
+  createJobSender,
+  createPool,
+  type JobSender,
+  startQueueWorker,
+  withTransaction,
+} from '../src/index.ts';
 import { createTestDatabase, type TestDatabase } from '../src/testing.ts';
+
+const IGNORE = { onQueueError: () => {}, onQueueWarning: () => {}, onJobError: () => {} };
 
 let database: TestDatabase;
 let pool: Pool;
@@ -32,6 +40,48 @@ it('sends a job with the data of a transaction, or not at all', async () => {
     expect(await sent()).toEqual([]); // nobody can start it before the data is there
   });
   expect(await sent()).toEqual([{ data: { photoId: 'b' } }]);
+});
+
+it('gives out the job with the highest priority first, and the oldest of two that are equal', async () => {
+  const order = [
+    ['first', undefined],
+    ['late', -3],
+    ['urgent', 5],
+    ['second', 0],
+  ] as const;
+  for (const [data, priority] of order) {
+    const options = priority === undefined ? {} : { priority };
+    await withTransaction(pool, (tx) =>
+      jobs.send(tx, 'sellers.sync', { sellerId: data, what: 'plan' }, options),
+    );
+  }
+  const done: string[] = [];
+  const worker = await startQueueWorker(database.config, IGNORE);
+  await worker.handle('sellers.sync', async ({ sellerId }) => void done.push(sellerId));
+  await expect.poll(() => done, { timeout: 8_000 }).toEqual(['urgent', 'first', 'second', 'late']);
+  await worker.stop(1_000);
+});
+
+it('never takes more than three connections to run jobs', async () => {
+  const worker = await startQueueWorker({ ...database.config, poolMax: 20 }, IGNORE);
+  const queues = ['users.level', 'photos.remove', 'listings.changed', 'provider.event'] as const;
+  let done = 0;
+  for (const queue of queues) await worker.handle(queue, async () => void (done += 1), 5);
+  const count = async () => {
+    const [row] = await database.query(
+      `select count(*)::int as n from pg_stat_activity
+       where application_name like 'pgboss%' and datname = current_database()`,
+    );
+    return Number(row?.['n']);
+  };
+  await withTransaction(pool, async (tx) => {
+    for (let i = 0; i < 40; i += 1) await jobs.send(tx, 'users.level', { userId: String(i) });
+  });
+  let most = 0;
+  while (done < 40) most = Math.max(most, await count());
+  expect(most).toBeGreaterThan(1); // it looks at the right ones
+  expect(most).toBeLessThanOrEqual(3 + 1); // and the one that sends
+  await worker.stop(1_000);
 });
 
 it('tries to connect again after the queue was not there', async () => {

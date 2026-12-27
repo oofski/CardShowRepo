@@ -12,14 +12,14 @@ import {
   checkSide,
   type Corners,
   PHOTO_KINDS,
-  photoKeys,
   type PhotoKind,
   type StudioSettings,
 } from '@app/domain';
-import { type PhotoStorage, ProviderUnavailableError } from '@app/providers';
-import { and, asc, eq, gt, inArray, ne } from 'drizzle-orm';
+import type { PhotoStorage, ProviderUnavailableError } from '@app/providers';
+import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 
 import { HttpError } from './errors.ts';
+import { makeLinks, type PhotoLinks } from './photo-links.ts';
 
 type Reader = Pick<Database, 'select'>;
 export type PhotoRow = typeof itemPhotos.$inferSelect;
@@ -36,12 +36,44 @@ async function lockFreeItem(tx: Transaction, itemId: string) {
   return item;
 }
 
+/**
+ * The photos of a seller that are not uploaded or not made yet. The next one of the same seller waits until this
+ * transaction is over, so that many phones at once do not pass the limit. It has a lock of its own, because an import
+ * holds the seller for seconds. Take it last: whoever has it waits for nobody else.
+ */
+async function countUnderWay(tx: Transaction, sellerId: string) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`photos of ${sellerId}`}, 0))`,
+  );
+  const [count] = await tx
+    .select({
+      all: sql<number>`count(*)::int`,
+      processing: sql<number>`(count(*) filter (where ${itemPhotos.status} = 'processing'))::int`,
+    })
+    .from(itemPhotos)
+    .innerJoin(items, eq(items.id, itemPhotos.itemId))
+    .where(
+      // The states are spelled out, as in the index of these few photos.
+      and(eq(items.sellerId, sellerId), sql`${itemPhotos.status} in ('waiting', 'processing')`),
+    );
+  return count ?? { all: 0, processing: 0 };
+}
+
+function refuseTooMany({ all }: { all: number }): void {
+  if (all < businessConfig.photos.openPerSeller) return;
+  throw new HttpError(
+    409,
+    'too_many_uploads',
+    'Too many of your photos are on their way. Finish or delete some, or wait until some are ready',
+  );
+}
+
 /** Makes room for a photo. It shows once it is uploaded and a worker has checked it. */
 export async function addPhoto(
   tx: Transaction,
   { id, itemId, kind }: { id: string; itemId: string; kind: PhotoKind },
 ): Promise<PhotoRow> {
-  await lockFreeItem(tx, itemId);
+  const { sellerId } = await lockFreeItem(tx, itemId);
   const count = await tx.$count(
     itemPhotos,
     and(eq(itemPhotos.itemId, itemId), ne(itemPhotos.status, 'rejected')),
@@ -49,6 +81,7 @@ export async function addPhoto(
   if (count >= businessConfig.photos.perItem) {
     throw new HttpError(409, 'too_many_photos', 'This item has as many photos as it can have');
   }
+  refuseTooMany(await countUnderWay(tx, sellerId));
   const [photo] = await tx.insert(itemPhotos).values({ id, itemId, kind }).returning();
   if (photo === undefined) throw new Error('The photo was not saved');
   return photo;
@@ -68,7 +101,10 @@ async function findPhoto(tx: Transaction, itemId: string, photoId: string): Prom
   return photo;
 }
 
-/** The app has finished the upload. A phone with a bad connection can say it more than once. */
+/**
+ * The app has finished the upload. A phone with a bad connection can say it more than once. Whoever has a place can
+ * always say it, however many photos are under way.
+ */
 export async function finishUpload(
   tx: Transaction,
   jobs: JobSender,
@@ -76,9 +112,10 @@ export async function finishUpload(
   photoId: string,
   change: PictureChange,
 ): Promise<void> {
-  await lockFreeItem(tx, itemId);
+  const { sellerId } = await lockFreeItem(tx, itemId);
   const photo = await findPhoto(tx, itemId, photoId);
-  if (photo.status === 'waiting') await startProcessing(tx, jobs, photo, change);
+  if (photo.status !== 'waiting') return;
+  await startProcessing(tx, jobs, photo, change, await countUnderWay(tx, sellerId));
 }
 
 /** Makes the studio picture of a slab again, with other corners or settings. */
@@ -89,7 +126,7 @@ export async function changePicture(
   photoId: string,
   change: PictureChange,
 ): Promise<void> {
-  const { grader } = await lockFreeItem(tx, itemId);
+  const { grader, sellerId } = await lockFreeItem(tx, itemId);
   const photo = await findPhoto(tx, itemId, photoId);
   if (photo.status === 'processing') {
     throw new HttpError(409, 'photo_busy', 'The last change is still being made. Try again soon');
@@ -101,7 +138,9 @@ export async function changePicture(
       'Only the front and back of a slab have a studio picture',
     );
   }
-  await startProcessing(tx, jobs, photo, change);
+  const underWay = await countUnderWay(tx, sellerId);
+  refuseTooMany(underWay);
+  await startProcessing(tx, jobs, photo, change, underWay);
 }
 
 /**
@@ -148,6 +187,7 @@ async function startProcessing(
   jobs: JobSender,
   photo: PhotoRow,
   { corners, settings }: PictureChange,
+  { processing }: { processing: number },
 ): Promise<void> {
   await tx
     .update(itemPhotos)
@@ -161,7 +201,9 @@ async function startProcessing(
       ...(settings === undefined ? {} : { settings }),
     })
     .where(eq(itemPhotos.id, photo.id));
-  await jobs.send(tx, 'photos.process', { photoId: photo.id });
+  // The first ten photos of everybody come before the eleventh of anybody.
+  const priority = -Math.floor(processing / 10);
+  await jobs.send(tx, 'photos.process', { photoId: photo.id }, { priority });
 }
 
 /** Deletes a photo and its files. An item that is sold online keeps its front. */
@@ -225,7 +267,7 @@ function checkCert(
 }
 
 export interface PhotoView extends PhotoRow {
-  links: { large: string; thumbnail: string; original: string | null } | null;
+  links: PhotoLinks | null;
   certCheck: CertCheck | null;
 }
 
@@ -281,8 +323,16 @@ export async function loadPublicPhotos(
   const rows = await db
     .select({ id, itemId, kind, rendering })
     .from(itemPhotos)
-    .where(and(inArray(itemId, [...itemIds]), inArray(kind, [...kinds]), gt(rendering, 0)))
-    .orderBy(asc(itemPhotos.createdAt), asc(id));
+    .where(
+      and(
+        sql`${itemId} = any(${sql.param([...itemIds])}::uuid[])`,
+        sql`${kind} = any(${sql.param([...kinds])}::text[])`,
+        gt(rendering, 0),
+      ),
+    )
+    .orderBy(asc(itemPhotos.createdAt), asc(id))
+    .prepare('public_photos') // see readListings()
+    .execute();
   // Without its type nobody asks for the original. It shows what is around the slab, such as a home.
   const photos = rows.map((row) => ({ ...row, originalType: null }));
   const links = await makeLinks(storage, photos, onUnavailable);
@@ -293,37 +343,4 @@ export async function loadPublicPhotos(
       return [{ itemId: photo.itemId, kind: photo.kind, large, thumbnail }];
     })
     .sort((a, b) => PHOTO_KINDS.indexOf(a.kind) - PHOTO_KINDS.indexOf(b.kind));
-}
-
-export async function makeLinks(
-  storage: PhotoStorage,
-  photos: readonly Pick<PhotoRow, 'id' | 'rendering' | 'originalType'>[],
-  onUnavailable: (error: ProviderUnavailableError) => void,
-): Promise<Map<string, NonNullable<PhotoView['links']>>> {
-  const shown = photos
-    .filter((photo) => photo.rendering > 0)
-    .map((photo) => ({ photo, keys: photoKeys(photo.id, photo.rendering) }));
-  const result = new Map<string, NonNullable<PhotoView['links']>>();
-  if (shown.length === 0) return result;
-  let links: Map<string, string>;
-  try {
-    links = await storage.createViewLinks(
-      shown.flatMap(({ photo, keys }) => [
-        keys.large,
-        keys.thumbnail,
-        ...(photo.originalType === null ? [] : [keys.original]),
-      ]),
-      businessConfig.photos.viewLinkMinutes * 60,
-    );
-  } catch (error) {
-    if (!(error instanceof ProviderUnavailableError)) throw error;
-    onUnavailable(error);
-    return result;
-  }
-  for (const { photo, keys } of shown) {
-    const [large, thumbnail] = [links.get(keys.large), links.get(keys.thumbnail)];
-    if (large === undefined || thumbnail === undefined) continue;
-    result.set(photo.id, { large, thumbnail, original: links.get(keys.original) ?? null });
-  }
-  return result;
 }

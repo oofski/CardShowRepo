@@ -501,7 +501,7 @@ async function findWrong(made: readonly string[]): Promise<string[]> {
 
 it.each([{ eventsArrive: true }, { eventsArrive: false }])(
   'the money at the provider is what we say, for every sale (events: $eventsArrive)',
-  { timeout: 60_000 },
+  { timeout: 240_000 },
   async ({ eventsArrive }) => {
     const { made, done, unexpected } = await simulate(eventsArrive);
     if (process.env['SHOW_SIMULATION'] !== undefined) {

@@ -1,4 +1,4 @@
-import { businessConfig, loadConfig, refuseProduction } from '@app/config';
+import { businessConfig, loadConfig } from '@app/config';
 import {
   createLogger,
   exitOnFatalError,
@@ -8,10 +8,10 @@ import {
 } from '@app/observability';
 import { createStripePayments, createSupabaseStorage } from '@app/providers';
 
+import { checkLock } from './photos/lock.ts';
 import { startWorker } from './worker.ts';
 
 const config = loadConfig(process.env);
-refuseProduction(config);
 const logger = createLogger({
   service: 'worker',
   level: config.logLevel,
@@ -25,6 +25,7 @@ initErrorReporting({
 });
 exitOnFatalError(logger);
 
+await checkLock({ logger, reportError }); // before the first photo
 const worker = await startWorker({
   database: config.database,
   logger,
@@ -37,6 +38,7 @@ const worker = await startWorker({
   notifiers: [], // none has been chosen yet (question Q41)
   payments: createStripePayments({
     ...config.stripe,
+    isOn: config.payments.isOn,
     appUrl: config.appUrl,
     plans: businessConfig.plans,
     timeoutMs: 20_000,

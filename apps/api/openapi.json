@@ -3,7 +3,7 @@
   "info": {
     "title": "Card Show Marketplace API",
     "version": "1.0.0",
-    "description": "Every refusal has the body Error. The code is for the app, the message can be shown to the person, and requestId is for our support. The description of a route names its own codes. These can come from every route that needs a sign-in:\n\n- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send the request again. When that is refused too, the person has to sign in again.\n- 403 account_required: they are signed in and have no account yet. Send POST /me.\n- 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.\n- 403 verification_required: they are not on the level that the description of the route names. See verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST /seller/onboarding. 3 comes from us.\n- 403 second_factor_required: an admin has signed in without a second factor. Ask for the code, and send the request again with the new access token.\n- 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.\n- 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.\n- 400 invalid_request: details have the path of each wrong field, and what is wrong with it.\n- 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.\n- 503 unavailable: a service behind us does not answer. Wait for the seconds in the header retry-after, and try again.\n- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId."
+    "description": "Every refusal has the body Error. The code is for the app, the message can be shown to the person, and requestId is for our support. The description of a route names its own codes. These can come from every route, and those with 401 and 403 only where a sign-in is needed:\n\n- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send the request again. When that is refused too, the person has to sign in again.\n- 403 account_required: they are signed in and have no account yet. Send POST /me.\n- 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.\n- 403 verification_required: they are not on the level that the description of the route names. See verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST /seller/onboarding. 3 comes from us.\n- 403 second_factor_required: an admin has not typed the code of their second factor in the last 12 hours, also when the access token still says aal2. Ask for the code, and send the request again with the new access token.\n- 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.\n- 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.\n- 400 invalid_request: details have the path of each wrong field, and what is wrong with it. With 413 the body is too large, and with 415 it has the wrong content type.\n- 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.\n- 429 too_many_requests: that was too often, from this person or, without a sign-in, from everyone in the same network. Nothing was done. The header retry-after has the seconds until the next one, and the message says it in words. Up to a minute, wait, and then send what is left one after the other. It can also be more than an hour, such as after many reports in a day: then show the message and let the person send it again later. Never wait that long without a word. Whoever signs in has a limit of their own.\n- 503 unavailable: a service behind us does not answer, or too many people ask at the same moment. Wait for the seconds in the header retry-after, and try again.\n- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.\n\nA route that names 409 payments_off needs somebody who pays online, and nobody can at the moment. Load GET /settings again: its onlinePayments says what to hide.\n\nAn answer without this body, such as 408 or 431, or one from a server in front of us, means the same as 503. The status 426 with update_required is kept for later: this version of the app is too old, so load it again."
   },
   "components": {
     "securitySchemes": {
@@ -2442,7 +2442,7 @@
                 ]
               },
               "photo": {
-                "description": "The front, small. The link works for an hour",
+                "description": "The front, small. The link works for at least 30 minutes",
                 "type": [
                   "string",
                   "null"
@@ -3452,7 +3452,7 @@
                 "type": "null"
               }
             ],
-            "description": "Valid for 60 minutes. null = nothing to show"
+            "description": "The link works for at least 30 minutes. null = nothing to show"
           },
           "createdAt": {
             "type": "string",
@@ -5544,7 +5544,7 @@
           },
           "hasSecondFactor": {
             "type": "boolean",
-            "description": "Whether this sign-in was confirmed with a second factor. An admin without one has no more rights than everyone else, and gets 403 second_factor_required: ask for the code"
+            "description": "Whether they have typed the code of a second factor in the last 12 hours. A refresh of the access token does not count. An admin without one has no more rights than everyone else, and gets 403 second_factor_required: ask for the code"
           },
           "sellers": {
             "type": "array",
@@ -6002,7 +6002,7 @@
             "description": "What the item was when the offer was made"
           },
           "photo": {
-            "description": "The front, small. The link works for an hour",
+            "description": "The front, small. The link works for at least 30 minutes",
             "type": [
               "string",
               "null"
@@ -6405,7 +6405,7 @@
             "description": "What the item was when the offer was made"
           },
           "photo": {
-            "description": "The front, small. The link works for an hour",
+            "description": "The front, small. The link works for at least 30 minutes",
             "type": [
               "string",
               "null"
@@ -6913,7 +6913,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "The photo of a slab as it was uploaded. Everything around the slab is on it"
+                    "description": "The photo of a slab as it was uploaded. Everything around the slab is on it. null = there is none, or it cannot be shown at the moment"
                   }
                 },
                 "required": [
@@ -6927,7 +6927,7 @@
                 "type": "null"
               }
             ],
-            "description": "Valid for 60 minutes. null = nothing to show"
+            "description": "The link works for at least 30 minutes. null = nothing to show"
           },
           "corners": {
             "anyOf": [
@@ -7633,7 +7633,7 @@
                 ]
               },
               "photo": {
-                "description": "The front, small. The link works for an hour",
+                "description": "The front, small. The link works for at least 30 minutes",
                 "type": [
                   "string",
                   "null"
@@ -7747,7 +7747,7 @@
                 ]
               },
               "photo": {
-                "description": "The front, small. The link works for an hour. null for the buyer once it is refunded or cancelled",
+                "description": "The front, small. The link works for at least 30 minutes. null for the buyer once it is refunded or cancelled",
                 "type": [
                   "string",
                   "null"
@@ -8513,6 +8513,96 @@
         ],
         "additionalProperties": false
       },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "onlinePayments": {
+            "type": "boolean",
+            "description": "false: nobody can pay online at the moment, and whatever begins with it is refused with 409 payments_off. Hide saving a card, the address, bidding and accepting bids, online offers, \"ships\" of items and listings, the ID and payout check, and buying a plan. Sellers and buyers meet at the table: offers there, holds, sold cards, messages, want lists, search and photos work as always. What had begun before goes on, so still show purchases, online sales, online offers, bids, saved cards and a paid plan where there are any"
+          },
+          "minimumAge": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Ask whether they are that old, and send it as confirmedAge in POST /me"
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "plan": {
+                  "type": "string",
+                  "enum": [
+                    "free",
+                    "seller",
+                    "team",
+                    "corporate"
+                  ]
+                },
+                "monthlyPriceCents": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null = agreed with each seller"
+                },
+                "publishedItemLimit": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null = no limit"
+                },
+                "appFeeBps": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Of the price of an item that is sold online. 400 = 4%"
+                },
+                "staffLogins": {
+                  "type": "boolean"
+                },
+                "profitReport": {
+                  "type": "boolean"
+                },
+                "profitByShow": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "plan",
+                "monthlyPriceCents",
+                "publishedItemLimit",
+                "appFeeBps",
+                "staffLogins",
+                "profitReport",
+                "profitByShow"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The smallest first. They count too while nobody can buy one: then we give them"
+          }
+        },
+        "required": [
+          "onlinePayments",
+          "minimumAge",
+          "plans"
+        ],
+        "additionalProperties": false
+      },
       "Shipment": {
         "type": "object",
         "properties": {
@@ -9177,7 +9267,7 @@
         "tags": [
           "Operations"
         ],
-        "description": "Checks the database. While this returns 503, send traffic elsewhere.",
+        "description": "Checks the database, and that it has all migrations of this version. While this returns 503, send traffic elsewhere.",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9217,7 +9307,8 @@
                     "reason": {
                       "type": "string",
                       "enum": [
-                        "database"
+                        "database",
+                        "migration"
                       ]
                     }
                   },
@@ -9233,13 +9324,172 @@
         }
       }
     },
+    "/status": {
+      "get": {
+        "summary": "Does everything work, also in the background?",
+        "tags": [
+          "Operations"
+        ],
+        "description": "For the one monitor that wakes a person. 503 when something is not ok. The API goes on without the worker, so this is no reason to restart the API or to send traffic elsewhere.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "database": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "read_only",
+                        "down"
+                      ],
+                      "description": "read_only = its disk is nearly full. People can look, and nobody can save anything"
+                    },
+                    "worker": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "late"
+                      ],
+                      "description": "late = it has done nothing for five minutes"
+                    },
+                    "jobs": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "late"
+                      ],
+                      "description": "late = one is due for more than ten minutes"
+                    }
+                  },
+                  "required": [
+                    "database",
+                    "worker",
+                    "jobs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "database": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "read_only",
+                        "down"
+                      ],
+                      "description": "read_only = its disk is nearly full. People can look, and nobody can save anything"
+                    },
+                    "worker": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "late"
+                      ],
+                      "description": "late = it has done nothing for five minutes"
+                    },
+                    "jobs": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "late"
+                      ],
+                      "description": "late = one is due for more than ten minutes"
+                    }
+                  },
+                  "required": [
+                    "database",
+                    "worker",
+                    "jobs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/settings": {
+      "get": {
+        "summary": "Show what is switched on, and the plans",
+        "tags": [
+          "Settings"
+        ],
+        "description": "Load it at the start, and again after a 409 payments_off. Keep the last answer for when the phone is offline.",
+        "x-who": "anyone",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me": {
       "post": {
         "summary": "Create the account",
         "tags": [
           "Account"
         ],
-        "description": "After signing up with Supabase Auth. Nothing else works before this. The person confirms that they are 18 or older. The handle cannot be changed later. A 409 is handle_taken (ask for another one) or account_exists (load GET /me, and go on).",
+        "description": "After signing up with Supabase Auth. Nothing else works before this. The person confirms that they are 18 or older. The handle cannot be changed later. A 409 is handle_taken (somebody has it, or one that looks the same: ask for another one) or account_exists (load GET /me, and go on). The issue reserved_name in details means that a name looks like one of ours, such as \"Card Support\", has a check mark, or mixes Latin with Greek or Cyrillic letters. Ask for another one.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9249,13 +9499,28 @@
                 "properties": {
                   "handle": {
                     "type": "string",
-                    "pattern": "^[a-z0-9_]{3,20}$"
+                    "allOf": [
+                      {
+                        "pattern": "^[a-z0-9_]{3,20}$"
+                      },
+                      {
+                        "pattern": "[a-z0-9]{2}"
+                      }
+                    ],
+                    "description": "With two letters or digits next to each other"
                   },
                   "displayName": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 50,
-                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      {
+                        "pattern": "[\\p{L}\\p{N}]"
+                      }
+                    ]
                   },
                   "confirmedAge": {
                     "type": "number",
@@ -9279,6 +9544,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "signed_in",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -9330,6 +9596,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -9363,6 +9659,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9395,6 +9692,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -9431,7 +9738,7 @@
         "tags": [
           "Account"
         ],
-        "description": "Email address and phone number are changed with Supabase Auth.",
+        "description": "Email address and phone number are changed with Supabase Auth. The issue reserved_name in details means that a name looks like one of ours, such as \"Card Support\", has a check mark, or mixes Latin with Greek or Cyrillic letters. Ask for another one.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9443,7 +9750,14 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 50,
-                    "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      {
+                        "pattern": "[\\p{L}\\p{N}]"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -9459,6 +9773,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9491,6 +9806,36 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -9535,6 +9880,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -9586,6 +9932,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -9615,12 +9991,13 @@
         "tags": [
           "Seller"
         ],
-        "description": "Gives a page of the payment provider to send the seller to. Once the check is done, it is the one with their payouts. The link works once and for minutes, so ask for a new one with each tap. When they are back, call POST /seller/refresh. A 409 is payouts_blocked: only our support can help. The person needs verificationLevel 1 or more.",
+        "description": "Gives a page of the payment provider to send the seller to. Once the check is done, it is the one with their payouts. The link works once and for minutes, so ask for a new one with each tap. When they are back, call POST /seller/refresh. A 409 is payouts_blocked (only our support can help) or payments_off (nobody can begin the check at the moment, and whoever has begun can go on). The person needs verificationLevel 1 or more.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9682,6 +10059,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -9715,6 +10122,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9756,6 +10164,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -9785,12 +10203,13 @@
         "tags": [
           "Seller"
         ],
-        "description": "For the pages where a seller comes back from the check, from buying a plan and from its portal. Then nobody has to wait until the provider tells us.",
+        "description": "For the pages where a seller comes back from the check, from buying a plan and from its portal. Then nobody has to wait until the provider tells us. A 409 is payments_off.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9845,6 +10264,46 @@
               }
             }
           },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -9880,6 +10339,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9924,6 +10384,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -9980,6 +10450,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -10024,6 +10495,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -10059,6 +10540,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10103,6 +10585,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -10166,6 +10658,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -10198,6 +10691,36 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -10254,6 +10777,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -10298,6 +10822,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -10333,6 +10867,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10377,6 +10912,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -10433,6 +10978,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10485,6 +11031,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -10641,6 +11217,7 @@
             "required": false
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10674,7 +11251,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -10706,6 +11303,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10737,7 +11335,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -11013,6 +11631,7 @@
             "required": false
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11097,7 +11716,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -11128,6 +11767,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11159,7 +11799,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -11178,7 +11838,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its certificate number can be saved before its card is known. The item is private until it is published. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is catalog_conflict: the catalog has another player or box under this number, and details have its id. Ask the person whether it is that one, and send the id, or else a variation. The person needs verificationLevel 1 or more.",
+        "description": "Name what it is with one of cardId, card, sealedProductId and sealedProduct. A slab with its certificate number can be saved before its card is known. The item is private until it is published. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is catalog_conflict: the catalog has another player or box under this number, and details have its id. Ask the person whether it is that one, and send the id, or else a variation. A 403 is also owner_only: whoever works there cannot send costCents. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11461,6 +12121,7 @@
                     ]
                   },
                   "ships": {
+                    "description": "A new item ships when this is left out, unless payments are off (GET /settings)",
                     "type": "boolean"
                   }
                 },
@@ -11474,6 +12135,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11536,6 +12198,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -11639,6 +12331,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11709,6 +12402,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -11756,6 +12459,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11807,6 +12511,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -11834,7 +12548,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". The person needs verificationLevel 1 or more.",
+        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, payments_off (nobody can pay online at the moment: send ships=false with it), photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". A 403 is also owner_only: whoever works there cannot send costCents. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12111,6 +12825,7 @@
                     ]
                   },
                   "ships": {
+                    "description": "A new item ships when this is left out, unless payments are off (GET /settings)",
                     "type": "boolean"
                   },
                   "visibility": {
@@ -12149,6 +12864,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -12210,6 +12926,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -12255,6 +13001,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -12309,6 +13056,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -12338,7 +13095,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Each item is decided on its own, in the order that you send. When the plan is full, the rest is refused with plan_limit. removed: we have taken it down, so show its \"removal\", or that of removedItemId when it is there. The person needs verificationLevel 1 or more.",
+        "description": "Each item is decided on its own, in the order that you send. When the plan is full, the rest is refused with plan_limit. payments_off: it ships, and nobody can pay online at the moment. Offer to publish it for the table alone, with ships=false in PATCH /items/{itemId}. removed: we have taken it down, so show its \"removal\", or that of removedItemId when it is there. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12387,6 +13144,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -12420,6 +13178,7 @@
                               "not_available",
                               "removed",
                               "not_identified",
+                              "payments_off",
                               "photo_required",
                               "payouts_required",
                               "plan_limit",
@@ -12490,6 +13249,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -12519,7 +13308,7 @@
         "tags": [
           "Photos"
         ],
-        "description": "Answers with a link. Make the picture smaller on the phone first (2400 pixels on its long side), send it with PUT and the content type, and then call \"uploaded\". A new front or back replaces the old one once it is ready. A 409 is too_many_photos (delete one first) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
+        "description": "Answers with a link. Make the picture smaller on the phone first (2400 pixels on its long side), send it with PUT and the content type, and then call \"uploaded\". A new front or back replaces the old one once it is ready. Requests that add or change photos are limited to 120 a minute for each person. The front and back of a slab take four, so about 30 slabs go through in a minute. With more, wait after a 429 and go on: nothing is lost. A 409 is too_many_photos (delete one of this item first), too_many_uploads (200 photos of this seller are not uploaded or not ready yet: use the links that are left, delete photos whose upload has failed, or wait a minute) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12576,6 +13365,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -12669,6 +13459,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -12858,6 +13678,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -12919,6 +13740,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -12948,7 +13799,7 @@
         "tags": [
           "Photos"
         ],
-        "description": "The present picture shows until the new one is ready, after a few seconds. corners null: find them. A 409 is photo_busy (the last change is still being made: try again after a few seconds), not_a_slab (only the front and back of a slab have a studio picture) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
+        "description": "The present picture shows until the new one is ready, after a few seconds. corners null: find them. A 409 is photo_busy (the last change is still being made: try again after a few seconds), not_a_slab (only the front and back of a slab have a studio picture), too_many_uploads (200 photos of this seller are not uploaded or not ready yet: use the links that are left, delete photos whose upload has failed, or wait a minute) or not_available (the item is reserved or sold, so its photos stay). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13106,6 +13957,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -13158,6 +14010,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -13222,6 +14104,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -13267,6 +14150,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -13354,6 +14247,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -13415,6 +14309,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -13444,7 +14368,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Send a CSV file, or cells that were copied from a spreadsheet. The header names the columns, in any order: Card ID, Sealed Product ID, Sport, Brand, Year, Set, Insert, Card Number, Player, Variation, Parallel, Maker Code, Autograph, Rookie, Flags, Serial, Print Run, Grader, Grade, Cert Number, Condition, UPC, Product, Box Type, Price, Cost, Quantity, Ships. Names that other programs use work too. All rows are imported or none. Everything is private at first. 400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file). 400 invalid_rows: nothing was imported. Show details, where the path has the row and the column and known has what we have instead, and let the person correct the file. 403 owner_only: the list says what the items have cost, and only the owner can do that. Leave out the column cost. 409 already_imported: ask whether they want all of it twice, and then send it again with repeat=true. The person needs verificationLevel 1 or more.",
+        "description": "Send a CSV file, or cells that were copied from a spreadsheet. The header names the columns, in any order: Card ID, Sealed Product ID, Sport, Brand, Year, Set, Insert, Card Number, Player, Variation, Parallel, Maker Code, Autograph, Rookie, Flags, Serial, Print Run, Grader, Grade, Cert Number, Condition, UPC, Product, Box Type, Price, Cost, Quantity, Ships. Names that other programs use work too. All rows are imported or none. Everything is private at first, and ships when the row does not say. While payments are off (onlinePayments is false in GET /settings) such a row does not ship, and one whose column Ships says yes cannot get the visibility live: POST /items/bulk refuses that with payments_off, but not teaser and next_show. So let the person write no into that column before, or change each of these items with ships=false in PATCH /items/{itemId}. 400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file. too_many_rows, more than 5000, or more than 20000 lines with the empty ones: delete the empty lines, or import it in parts. too_many_columns, more than 300: delete the columns without a name). 400 invalid_rows: nothing was imported. Show details, where the path has the row and the column and known has what we have instead, and let the person correct the file. 403 owner_only: the list says what the items have cost, and only the owner can do that. Leave out the column cost. 409 already_imported: ask whether they want all of it twice, and then send it again with repeat=true. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13518,6 +14442,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -13669,6 +14594,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -13698,7 +14633,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "Only a list that we have the right to use. The columns are those of an item. 400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file). 400 invalid_rows: nothing was imported. Show details, where the path has the row and the column and known has what we have instead, and let the person correct the file.",
+        "description": "Only a list that we have the right to use. The columns are those of an item. 400 invalid_file: we cannot read it, and details say why (excel_file: ask for a CSV file. too_many_rows, more than 5000, or more than 20000 lines with the empty ones: delete the empty lines, or import it in parts. too_many_columns, more than 300: delete the columns without a name). 400 invalid_rows: nothing was imported. Show details, where the path has the row and the column and known has what we have instead, and let the person correct the file.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13765,6 +14700,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -13960,6 +14896,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -14032,6 +14978,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14189,6 +15136,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -14256,6 +15233,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14328,6 +15306,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -14380,6 +15388,7 @@
             "required": false
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14420,7 +15429,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -14551,6 +15580,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -14602,6 +15632,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -14644,6 +15704,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14675,7 +15736,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -14824,6 +15905,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14885,6 +15967,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -14927,6 +16039,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -14970,7 +16083,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -15051,6 +16184,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -15112,6 +16246,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -15153,6 +16317,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15184,7 +16349,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -15249,6 +16434,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15310,6 +16496,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -15355,6 +16571,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -15400,6 +16617,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -15468,6 +16695,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15529,6 +16757,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -15612,6 +16850,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15673,6 +16912,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -15720,6 +16989,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -15778,6 +17048,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -15868,6 +17148,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -15920,6 +17201,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -16020,6 +17331,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16081,6 +17393,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -16110,7 +17452,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "booth: only while the item is at a show that is on. online: only for an item that ships. It holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is required, unknown (list the cards again) or not_at_a_booth. A 409 is one of address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and too_many_offers. The person needs verificationLevel 1 or more.",
+        "description": "booth: only while the item is at a show that is on. online: only for an item that ships. It holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is required, unknown (list the cards again) or not_at_a_booth. A 409 is one of payments_off (only online), address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and too_many_offers. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -16183,6 +17525,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16254,6 +17597,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -16300,6 +17673,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16351,6 +17725,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -16380,7 +17764,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "The item is held for the buyer, and all other offers for it expire. Online this buys the item: the card of the buyer is charged now, so tell a buyer before you send it. Then follow \"sale\". Sending it again changes nothing. A 400 for /paymentMethodId is required (the card of the last offer is gone), unknown, not_at_a_booth or not_for_the_seller. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, address_required (you are the buyer: PUT /me/address first), buyer_not_ready (you are the seller: write to the buyer), too_small and too_large (a card cannot pay this: counter it). The person needs verificationLevel 1 or more.",
+        "description": "The item is held for the buyer, and all other offers for it expire. Online this buys the item: the card of the buyer is charged now, so tell a buyer before you send it. Then follow \"sale\". Sending it again changes nothing. A 400 for /paymentMethodId is required (the card of the last offer is gone), unknown, not_at_a_booth or not_for_the_seller. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, payments_off (online: it can still be declined or withdrawn, and ends by itself), address_required (you are the buyer: PUT /me/address first), buyer_not_ready (you are the seller: write to the buyer), too_small and too_large (a card cannot pay this: counter it). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": false,
           "content": {
@@ -16423,6 +17807,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16484,6 +17869,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -16513,7 +17928,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "Closes it for good and makes a new one, with a full new time, that the other side answers. Send all terms: nothing is taken over, also not who pays for shipping. A 400 for /paymentMethodId is the same as when you accept. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, above_price, too_small and too_large. The person needs verificationLevel 1 or more.",
+        "description": "Closes it for good and makes a new one, with a full new time, that the other side answers. Send all terms: nothing is taken over, also not who pays for shipping. A 400 for /paymentMethodId is the same as when you accept. A 409 is one of offer_closed (load it again), not_your_turn, on_hold, own_item, contact_closed, not_sold_online, payments_off (online: it can still be declined or withdrawn, and ends by itself), above_price, too_small and too_large. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -16578,6 +17993,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16649,6 +18065,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -16696,6 +18142,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16748,6 +18195,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -16804,6 +18281,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16856,6 +18334,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -16912,6 +18420,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -16964,6 +18473,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -17067,6 +18606,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17158,6 +18698,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -17187,7 +18737,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "A promise to buy one copy for this amount, for 48 hours. When a seller accepts it, the card is charged at once and nobody asks again, so say all of this before you send it: the seller chooses the copy, also one with a low serial number or a weak autograph. That seller learns the name when they accept, and the address after the payment. Everyone else sees the bid from shownFrom on, and the name only when isAnonymous is false. To change an open bid, send all of it with replacesBidId. Other terms make a new bid. The same terms give the old one its full time and this payment method, and answer 200. The same clientId again changes nothing and answers 200. A 400 is /paymentMethodId unknown (list the cards again), /slab required (with a card), /slab not_for_a_box or /slab/grade not_a_grade. A 404 means that not everyone can find the card or box, for example because nobody shows a copy any more: an open bid for it can then only be withdrawn. Or replacesBidId is no bid of yours for the same thing. A 409 is one of bid_open (send the change with its id), bid_closed (the bid to replace is over, perhaps because a seller has accepted it: load it again), mixed_names (your open bids are all with your name or all without it: withdraw the others first. The last one can also be changed with replacesBidId), listed_for_less (someone sells it for this or less: show the listing in details, /itemId), own_item (a seller that you belong to has published one), no_barcode, address_required (PUT /me/address first), too_small and too_large (a card cannot pay this), pay_first (a purchase of yours waits for another card: GET /deals), bids_paused (2 purchases of yours within 30 days were not paid: you can bid again when the older ones are 30 days old), too_many_bids and bids_too_high (withdraw one first). The person needs verificationLevel 1 or more.",
+        "description": "A promise to buy one copy for this amount, for 48 hours. When a seller accepts it, the card is charged at once and nobody asks again, so say all of this before you send it: the seller chooses the copy, also one with a low serial number or a weak autograph. That seller learns the name when they accept, and the address after the payment. Everyone else sees the bid from shownFrom on, and the name only when isAnonymous is false. To change an open bid, send all of it with replacesBidId. Other terms make a new bid. The same terms give the old one its full time and this payment method, and answer 200. The same clientId again changes nothing and answers 200. A 400 is /paymentMethodId unknown (list the cards again), /slab required (with a card), /slab not_for_a_box or /slab/grade not_a_grade. A 404 means that not everyone can find the card or box, for example because nobody shows a copy any more: an open bid for it can then only be withdrawn. Or replacesBidId is no bid of yours for the same thing. A 409 is one of bid_open (send the change with its id), bid_closed (the bid to replace is over, perhaps because a seller has accepted it: load it again), mixed_names (your open bids are all with your name or all without it: withdraw the others first. The last one can also be changed with replacesBidId), listed_for_less (someone sells it for this or less: show the listing in details, /itemId), own_item (a seller that you belong to has published one), no_barcode, address_required (PUT /me/address first), too_small and too_large (a card cannot pay this), pay_first (a purchase of yours waits for another card: GET /deals), bids_paused (2 purchases of yours within 30 days were not paid: you can bid again when the older ones are 30 days old), too_many_bids and bids_too_high (withdraw one first). The person needs verificationLevel 1 or more. 409 payments_off: paying online is switched off at the moment.",
         "requestBody": {
           "required": true,
           "content": {
@@ -17273,6 +18823,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17335,6 +18886,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -17411,6 +18992,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17471,6 +19053,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -17518,6 +19110,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17579,6 +19172,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -17608,7 +19231,7 @@
         "tags": [
           "Bids"
         ],
-        "description": "The card of the bidder is charged at once, and the item is held for them until it is paid: follow \"sale\" in the answer. You pay for shipping. Sending it again changes nothing. A block of yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it to someone else at the table. After 2 of them within 30 days no bid can be accepted until the older ones are 30 days old, so say this first. A sale whose payment has failed does not count, whoever ends it, and ends by itself when the bidder does not pay in time (payBy). When the bidder pays at the table after all, send the id of this offer as offerId to POST /items/{id}/mark-sold: the first 5 of these within 30 days do not count. A 409 is one of other_card (the item is another card or grade), removed (we have taken it down, and it cannot be sold: show its \"removal\", from GET /items/{id}), on_hold (someone has it on hold: take another one, or wait), not_sold_online (publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is refused with removed, we have taken down another item of this seller with the same certificate, and this one cannot be sold either: show what that answer says), above_price (it costs less than the bid: raise its price first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why, and it can also be over already. Try another bid, or load the list again later: the bids change for everyone every 60 minutes, counted from midnight UTC) and bid_closed (it is over: load the bids again). The person needs verificationLevel 1 or more.",
+        "description": "The card of the bidder is charged at once, and the item is held for them until it is paid: follow \"sale\" in the answer. You pay for shipping. Sending it again changes nothing. A block of yours does not stop a bid: you see who it is afterwards, and can cancel the sale. But accepting shows the name, so a sale counts when the seller cancels it, does not send the card, or sells it to someone else at the table. After 2 of them within 30 days no bid can be accepted until the older ones are 30 days old, so say this first. A sale whose payment has failed does not count, whoever ends it, and ends by itself when the bidder does not pay in time (payBy). When the bidder pays at the table after all, send the id of this offer as offerId to POST /items/{id}/mark-sold: the first 5 of these within 30 days do not count. A 409 is one of other_card (the item is another card or grade), removed (we have taken it down, and it cannot be sold: show its \"removal\", from GET /items/{id}), on_hold (someone has it on hold: take another one, or wait), not_sold_online (publish it as live, with shipping. When it is that already, the ID and payout check of the seller is missing: GET /seller/onboarding says what it needs, and only the owner can do it. When publishing it is refused with removed, we have taken down another item of this seller with the same certificate, and this one cannot be sold either: show what that answer says), above_price (it costs less than the bid: raise its price first), accepting_paused (too many sales from bids have come to nothing, as above. Offers still work), own_bid (you can only withdraw it), bidder_not_ready (we do not say why, and it can also be over already. Try another bid, or load the list again later: the bids change for everyone every 60 minutes, counted from midnight UTC) and bid_closed (it is over: load the bids again). The person needs verificationLevel 1 or more. 409 payments_off: paying online is switched off at the moment.",
         "requestBody": {
           "required": true,
           "content": {
@@ -17647,6 +19270,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17699,6 +19323,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -17787,6 +19441,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17864,6 +19519,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -17906,6 +19571,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -17937,7 +19603,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -17969,6 +19655,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18000,7 +19687,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -18092,6 +19799,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18123,7 +19831,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -18167,6 +19895,7 @@
             "required": false
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18188,7 +19917,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -18285,6 +20034,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_member, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18356,6 +20106,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -18385,7 +20165,7 @@
         "tags": [
           "Sales"
         ],
-        "description": "Only for the buyer. It asks the payment provider how the payment stands. When paymentState is failed, the app gives the secret to the payment provider, where the buyer takes another card or answers their bank. Then call this again: it says whether that has worked. It is one payment, so nobody can pay twice. While clientSecret is null there is nothing to do: wait while it is processing. Never store or log the secret. A 409 is sale_over: it was cancelled or the time was up, and nothing is charged or all of it goes back.",
+        "description": "Only for the buyer. It asks the payment provider how the payment stands. When paymentState is failed, the app gives the secret to the payment provider, where the buyer takes another card or answers their bank. Then call this again: it says whether that has worked. It is one payment, so nobody can pay twice. While clientSecret is null there is nothing to do: wait while it is processing. Never store or log the secret. A 409 is sale_over (it was cancelled or the time was up, and nothing is charged or all of it goes back) or payments_off (they can only cancel it, or wait).",
         "parameters": [
           {
             "schema": {
@@ -18403,6 +20183,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18480,6 +20261,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -18527,6 +20338,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18579,6 +20391,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -18691,6 +20533,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18761,6 +20604,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -18807,6 +20660,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18849,6 +20703,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -18922,6 +20786,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -18974,6 +20839,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -19064,6 +20959,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19126,6 +21022,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -19182,6 +21108,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19243,6 +21170,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -19272,12 +21229,13 @@
         "tags": [
           "Account"
         ],
-        "description": "The app sends the card to the payment provider itself, with this secret, and we never see it. Never store or log the secret. After that the card is in the list. The person needs verificationLevel 1 or more.",
+        "description": "The app sends the card to the payment provider itself, with this secret, and we never see it. Never store or log the secret. After that the card is in the list. The person needs verificationLevel 1 or more. 409 payments_off: paying online is switched off at the moment.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -19328,6 +21286,46 @@
               }
             }
           },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -19355,11 +21353,13 @@
         "tags": [
           "Account"
         ],
+        "description": "A 409 is payments_off: there are some, and nobody can look at them at the moment.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19413,6 +21413,26 @@
               }
             }
           },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -19442,7 +21462,7 @@
         "tags": [
           "Account"
         ],
-        "description": "A 409 is in_use: an open offer, an open bid or an unpaid purchase would be charged to it. Withdraw the offer or the bid, or cancel or pay the purchase first.",
+        "description": "A 409 is in_use (an open offer, an open bid or an unpaid purchase would be charged to it: withdraw the offer or the bid, or cancel or pay the purchase first) or payments_off.",
         "parameters": [
           {
             "schema": {
@@ -19459,6 +21479,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -19513,6 +21534,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -19547,6 +21578,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19589,6 +21621,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -19686,6 +21728,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -19718,6 +21761,36 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -19804,6 +21877,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -19906,6 +21980,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -19963,6 +22067,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20015,6 +22120,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20110,6 +22245,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20172,6 +22308,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20265,6 +22431,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20317,6 +22484,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20373,6 +22570,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20425,6 +22623,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20515,6 +22743,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20586,6 +22815,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -20648,6 +22907,7 @@
             "required": true
           }
         ],
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20742,7 +23002,27 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20766,6 +23046,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20807,6 +23088,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -20834,7 +23125,7 @@
         "tags": [
           "Plans"
         ],
-        "description": "Gives a page of the payment provider to send the seller to, or the same one again (200) while it is open. When they are back, call POST /seller/refresh. A 409 is already_subscribed (show the plan, it is changed on the page of POST /subscriptions/portal), plan_granted (they have one from us, so do not offer any) or other_plan (they chose another one at the same moment, for example on another phone: let them choose again). The person needs verificationLevel 1 or more.",
+        "description": "Gives a page of the payment provider to send the seller to, or the same one again (200) while it is open. When they are back, call POST /seller/refresh. A 409 is already_subscribed (show the plan, it is changed on the page of POST /subscriptions/portal), plan_granted (they have one from us, so do not offer any) or other_plan (they chose another one at the same moment, for example on another phone: let them choose again). The person needs verificationLevel 1 or more. 409 payments_off: paying online is switched off at the moment.",
         "requestBody": {
           "required": true,
           "content": {
@@ -20863,6 +23154,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -20956,6 +23248,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -20985,12 +23307,13 @@
         "tags": [
           "Plans"
         ],
-        "description": "A page of the payment provider, also with the invoices. When the seller is back, call POST /seller/refresh. A 409 is no_subscription: they never had a plan to pay for, so offer them one.",
+        "description": "A page of the payment provider, also with the invoices. When the seller is back, call POST /seller/refresh. A 409 is no_subscription (they never had a plan to pay for, so offer them one) or payments_off.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -21053,6 +23376,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -21082,12 +23435,13 @@
         "tags": [
           "Plans"
         ],
-        "description": "It runs to the end of the month that is paid, or ends now when the last renewal could not be paid. A page to buy one that is still open is closed. Items and staff stay. A 409 is no_subscription: there was never one, so show the plan again.",
+        "description": "It runs to the end of the month that is paid, or ends now when the last renewal could not be paid. A page to buy one that is still open is closed. Items and staff stay. A 409 is no_subscription (there was never one, so show the plan again) or payments_off.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -21130,6 +23484,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -21230,6 +23614,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -21437,6 +23822,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -21494,6 +23889,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -21859,6 +24255,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -21970,6 +24376,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -22160,6 +24567,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -22227,6 +24644,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -22278,6 +24696,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -22381,6 +24809,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -22433,6 +24862,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -22489,6 +24948,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "seller_owner, level 1",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -22533,6 +24993,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -22562,7 +25032,7 @@
         "tags": [
           "Messages"
         ],
-        "description": "Only the buyer can begin a conversation, about an item that is public now. There is one for each buyer and item, so a second message lands in the first one. A 409 is own_item (they belong to this seller, so show no button for it) or contact_closed: the two cannot write to each other any more. When the item is not public any more, a message that is sent again gets 404 too, although the first one may have arrived. So before you say that it was not sent, look for it in the list of conversations, and not by itemId: for a buyer that finds only public items. The person needs verificationLevel 1 or more.",
+        "description": "Only the buyer can begin a conversation, about an item that is public now. There is one for each buyer and item, so a second message lands in the first one. But every call counts as a new conversation, also the same message again, and one person has 20 an hour and 60 a day. So send every further message with POST /threads/{threadId}/messages, which takes 30 a minute and 1000 a day. A 409 is own_item (they belong to this seller, so show no button for it) or contact_closed: the two cannot write to each other any more. When the item is not public any more, a message that is sent again gets 404 too, although the first one may have arrived. So before you say that it was not sent, look for it in the list of conversations, and not by itemId: for a buyer that finds only public items. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -22609,6 +25079,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -22697,6 +25168,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -22795,6 +25296,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -22856,6 +25358,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -22943,6 +25455,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -23006,6 +25519,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -23095,6 +25618,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account, level 1",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -23166,6 +25690,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -23222,6 +25776,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "There was one already",
@@ -23283,6 +25838,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -23316,6 +25901,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -23360,6 +25946,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -23416,6 +26012,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -23451,6 +26048,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -23557,6 +26164,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "You have an open one about the same thing",
@@ -23619,6 +26227,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -23696,6 +26334,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -23756,6 +26395,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -23791,6 +26440,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -23840,6 +26490,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -23958,6 +26618,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -23983,6 +26644,36 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -24049,6 +26740,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -24114,6 +26806,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -24297,6 +26999,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "It was on your list. It has the price and the player of this request now",
@@ -24359,6 +27062,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -24444,6 +27177,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -24486,6 +27220,36 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -24539,6 +27303,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -24574,6 +27339,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -24663,6 +27438,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -24758,6 +27534,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -24828,6 +27614,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -24946,6 +27733,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -25006,6 +27803,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "You follow it already",
@@ -25077,6 +27875,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -25112,6 +27940,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25156,6 +27985,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -25211,6 +28050,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -25246,6 +28086,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -25312,6 +28162,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25363,6 +28214,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -25447,6 +28308,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "account",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25508,6 +28370,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -25543,6 +28435,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25686,12 +28579,17 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
                       "description": "Cards that a seller typed in and nobody has checked. Not in total, because it is never urgent"
+                    },
+                    "yourNetwork": {
+                      "type": "string",
+                      "description": "The address that this request came from, or the first half of it with IPv6. To see that we count people by their own address and not by that of a machine in front of us"
                     }
                   },
                   "required": [
                     "waiting",
                     "total",
-                    "typedCards"
+                    "typedCards",
+                    "yourNetwork"
                   ],
                   "additionalProperties": false
                 }
@@ -25719,6 +28617,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -25773,6 +28681,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25815,6 +28724,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -25919,6 +28838,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -25971,6 +28891,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -26038,6 +28988,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26098,6 +29049,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -26145,6 +29106,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26197,6 +29159,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -26274,6 +29246,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26380,6 +29353,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -26532,6 +29515,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26584,6 +29568,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -26663,6 +29677,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26714,6 +29729,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -26807,6 +29832,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26868,6 +29894,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -26915,6 +29971,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -26967,6 +30024,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27067,6 +30134,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27129,6 +30197,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27212,6 +30310,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27264,6 +30363,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27364,6 +30493,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27426,6 +30556,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27513,6 +30673,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27573,6 +30734,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -27619,6 +30790,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27661,6 +30833,16 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27829,6 +31011,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -27881,6 +31064,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -27963,6 +31176,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28015,6 +31229,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -28082,6 +31326,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28142,6 +31387,16 @@
               }
             }
           },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -28189,6 +31444,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28241,6 +31497,16 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -28335,6 +31601,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28387,6 +31654,36 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -28466,6 +31763,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28517,6 +31815,16 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -28604,6 +31912,7 @@
             "bearerAuth": []
           }
         ],
+        "x-who": "admin",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28711,6 +32020,36 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Default Response",
             "content": {
@@ -28740,7 +32079,8 @@
         "tags": [
           "Webhooks"
         ],
-        "description": "Only for Stripe, which signs what it sends in the header stripe-signature. Anything else gets a 400 with invalid_signature.",
+        "description": "Only for Stripe, which signs what it sends in the header stripe-signature. Anything else gets a 400 with invalid_signature. A 409 is payments_off: we have no key, and nobody expects an event.",
+        "x-who": "anyone",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -28774,7 +32114,27 @@
               }
             }
           },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
             "description": "Default Response",
             "content": {
               "application/json": {

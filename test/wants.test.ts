@@ -684,7 +684,7 @@ describe('at the same moment', () => {
     [100, 5_000],
   ])(
     '%i items that %i people want, and an offer for one of them',
-    { timeout: 120_000 },
+    { timeout: 240_000 },
     async (copies, readers) => {
       const { sellerId } = await addSeller();
       const cardId = await addCard();

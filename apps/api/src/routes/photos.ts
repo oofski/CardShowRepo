@@ -19,7 +19,10 @@ import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
 import { errorBodySchema, type ReportError } from '../errors.ts';
+import { idSchema } from '../fields.ts';
 import { membershipForItem } from '../items.ts';
+import { inWords } from '../openapi.ts';
+import { LINK_TIME } from '../photo-links.ts';
 import {
   addPhoto,
   CERT_CHECKS,
@@ -49,7 +52,7 @@ const settings = z.strictObject({
 
 export const photoSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     kind: z.enum(PHOTO_KINDS),
     status: z
       .enum(PHOTO_STATES)
@@ -64,12 +67,13 @@ export const photoSchema = z
         original: z
           .url()
           .nullable()
-          .describe('The photo of a slab as it was uploaded. Everything around the slab is on it'),
+          .describe(
+            'The photo of a slab as it was uploaded. Everything around the slab is on it. null = there is ' +
+              'none, or it cannot be shown at the moment',
+          ),
       })
       .nullable()
-      .describe(
-        `Valid for ${businessConfig.photos.viewLinkMinutes} minutes. null = nothing to show`,
-      ),
+      .describe(`${LINK_TIME}. null = nothing to show`),
     corners: storedCorners.nullable().describe('As a person has set them. null = we look for them'),
     settings: settings.nullable(),
     checks: z
@@ -105,10 +109,14 @@ export const photoSchema = z
   .meta({ id: 'Photo' });
 
 const NOT_AVAILABLE = 'not_available (the item is reserved or sold, so its photos stay)';
+const TOO_MANY =
+  `too_many_uploads (${businessConfig.photos.openPerSeller} photos of this seller are not uploaded or not ready ` +
+  'yet: use the links that are left, delete photos whose upload has failed, or wait a minute)';
 const tags = ['Photos'];
+const { photos: limits } = businessConfig.limits.routes;
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
-const ofItem = z.object({ itemId: z.uuid() });
-const ofPhoto = z.object({ itemId: z.uuid(), photoId: z.uuid() });
+const ofItem = z.object({ itemId: idSchema });
+const ofPhoto = z.object({ itemId: idSchema, photoId: idSchema });
 
 export interface PhotoRouteOptions {
   pool: Pool;
@@ -134,14 +142,17 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/items/:itemId/photos',
     {
-      config: member,
+      config: { ...member, limit: 'photos' },
       schema: {
         summary: 'Add a photo',
         description:
           'Answers with a link. Make the picture smaller on the phone first (2400 pixels on its long ' +
           'side), send it with PUT and the content type, and then call "uploaded". A new front or ' +
-          'back replaces the old one once it is ready. A 409 is too_many_photos (delete one first) or ' +
-          `${NOT_AVAILABLE}.`,
+          'back replaces the old one once it is ready. Requests that add or change photos are limited to ' +
+          `${inWords(limits)} for each person. The front and back of a slab take four, so about ` +
+          `${Math.floor((limits[0]?.max ?? 0) / 4)} slabs go through in a minute. With more, wait after a 429 ` +
+          'and go on: nothing is lost. A 409 is too_many_photos (delete one of this item ' +
+          `first), ${TOO_MANY} or ${NOT_AVAILABLE}.`,
         tags,
         params: ofItem,
         body: z.strictObject({
@@ -181,7 +192,7 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.post(
     '/items/:itemId/photos/:photoId/uploaded',
     {
-      config: member,
+      config: { ...member, limit: 'photos' },
       schema: {
         summary: 'Say that a photo is uploaded',
         description:
@@ -210,13 +221,13 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
   app.patch(
     '/items/:itemId/photos/:photoId',
     {
-      config: member,
+      config: { ...member, limit: 'photos' },
       schema: {
         summary: 'Set the corners of a slab, or change its studio picture',
         description:
           'The present picture shows until the new one is ready, after a few seconds. corners null: find them. A ' +
           '409 is photo_busy (the last change is still being made: try again after a few seconds), not_a_slab ' +
-          `(only the front and back of a slab have a studio picture) or ${NOT_AVAILABLE}.`,
+          `(only the front and back of a slab have a studio picture), ${TOO_MANY} or ${NOT_AVAILABLE}.`,
         tags,
         params: ofPhoto,
         body: z

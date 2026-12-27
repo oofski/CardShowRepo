@@ -18,10 +18,6 @@ export const adminSellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async
 ) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/admin/sellers',
     {
@@ -49,7 +45,7 @@ export const adminSellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async
   app.patch(
     '/admin/sellers/:handle',
     {
-      config: { access: { who: 'admin' } },
+      config: { access: { who: 'admin' }, limit: 'adminActions' },
       schema: {
         summary: 'Give a seller a plan without a payment, or take it back',
         description:

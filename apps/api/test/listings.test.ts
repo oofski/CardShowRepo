@@ -942,6 +942,6 @@ describe('a listing', () => {
       { id: itemId, photo: null },
     ]);
     expect(await show(itemId)).toMatchObject({ id: itemId, photo: null, photos: [] });
-    expect(api.reportError).toHaveBeenCalledTimes(2);
+    expect(api.reportError).toHaveBeenCalledOnce(); // an outage is one problem
   });
 });

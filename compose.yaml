@@ -3,6 +3,8 @@ name: card-show-marketplace
 services:
   postgres:
     image: postgres:17.12
+    # Every test file has a database and connections of its own. The default of 100 is too few for them.
+    command: postgres -c max_connections=300
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -57,6 +59,9 @@ services:
       GOTRUE_SMTP_ADMIN_EMAIL: auth@example.com
       GOTRUE_SMTP_MAX_FREQUENCY: 1s
       GOTRUE_RATE_LIMIT_EMAIL_SENT: 10000
+      # The hosted service counts by address too. Here only `npm run auth:check` sends this header, and without
+      # it nothing is counted.
+      GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For
       # No text messages are sent. These numbers are reserved for fiction, and their code is 123456.
       # Leave the last one free: `npm run auth:check` signs up with it.
       GOTRUE_EXTERNAL_PHONE_ENABLED: 'true'
@@ -100,6 +105,11 @@ services:
       STORAGE_FILE_BACKEND_PATH: /var/lib/storage
       UPLOAD_FILE_SIZE_LIMIT: 52428800 # the bucket has a lower one of its own
       UPLOAD_SIGNED_URL_EXPIRATION_TIME: 7200 # the hosted service uses 2 hours
+      # The other door, for the backup (backup/). SERVICE_KEY is the SUPABASE_SECRET_KEY of a developer's machine.
+      S3_PROTOCOL_ACCESS_KEY_ID: local-development-only
+      S3_PROTOCOL_ACCESS_KEY_SECRET: local-development-only
+      SERVICE_KEY: >-
+        eyJhbGciOiJFUzI1NiIsImtpZCI6ImxvY2FsLWRldmVsb3BtZW50LW9ubHkifQ.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoibG9jYWwtZGV2ZWxvcG1lbnQtb25seSIsImlhdCI6MTc5ODIxNDkyNywiZXhwIjo0MTAyNDQ0ODAwfQ.rMv1nH6ZsTKaCQSFYIsqM5jlvFMaYMpt6b6RHqDA4awNKVbF5AmRCHcBaWBaFdRy-mWFSN-ggP60eFdRgTCEwA
     ports:
       - '127.0.0.1:${STORAGE_PORT:-54332}:5000'
     volumes:

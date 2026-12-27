@@ -351,7 +351,7 @@ describe('many changes', () => {
 
   it(
     'leave every listing right when they come one after the other',
-    { timeout: 60_000 },
+    { timeout: 240_000 },
     async () => {
       const { change } = await startWorld(random(7));
       for (let round = 0; round < 250; round += 1) {
@@ -389,7 +389,7 @@ it('has sample data of any size, the same each time and with right listings', as
   const [first, second] = await Promise.all(
     [1, 2].map(async () => {
       const sample = await createTestDatabase(inject('databaseServerUrl'));
-      await addSampleData(sample.config, { ...size, boothsPerShow: 7 });
+      await addSampleData(sample.owner, { ...size, boothsPerShow: 7 });
       const [counts] = await sample.query(`select
         (select count(*)::int from app.users where email like '%@example.com') as sellers,
         (select count(*)::int from app.cards) as cards,

@@ -8,11 +8,12 @@ import { z } from 'zod';
 import { accountOf, type SignedIn, signedInOf } from '../access.ts';
 import { createAccount, type LoadedAccount, renameUser, saveContacts } from '../accounts.ts';
 import { errorBodySchema } from '../errors.ts';
-import { newHandleSchema, lineSchema } from '../fields.ts';
+import { idSchema, isReservedName, newHandleSchema, newNameSchema } from '../fields.ts';
+import { refuse } from '../products.ts';
 
 export const membershipSchema = z
   .object({
-    sellerId: z.uuid(),
+    sellerId: idSchema,
     role: z.enum(['owner', 'staff']),
     plan: z.enum(['free', 'seller', 'team', 'corporate']),
     payoutsEnabled: z.boolean(),
@@ -21,7 +22,7 @@ export const membershipSchema = z
 
 const meSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     handle: z.string(),
     displayName: z.string(),
     email: z.string().nullable().describe('Only when confirmed'),
@@ -35,16 +36,25 @@ const meSchema = z
     hasSecondFactor: z
       .boolean()
       .describe(
-        'Whether this sign-in was confirmed with a second factor. An admin without one has no more rights ' +
-          'than everyone else, and gets 403 second_factor_required: ask for the code',
+        'Whether they have typed the code of a second factor in the last ' +
+          `${businessConfig.moderation.secondFactorHours} hours. A refresh of the access token does not count. An ` +
+          'admin without one has no more rights than everyone else, and gets 403 second_factor_required: ask for ' +
+          'the code',
       ),
     sellers: z.array(membershipSchema).describe('The seller accounts they own or work for'),
     createdAt: z.date(),
   })
   .meta({ id: 'Me' });
 
-const displayName = lineSchema(50);
+const RESERVED =
+  'The issue reserved_name in details means that a name looks like one of ours, such as "Card Support", has a ' +
+  'check mark, or mixes Latin with Greek or Cyrillic letters. Ask for another one.';
 const tags = ['Account'];
+
+function refuseReserved(names: Record<string, string>): void {
+  const reserved = Object.entries(names).filter(([, name]) => isReservedName(name));
+  refuse(reserved.map(([field]) => ({ path: `/${field}`, issue: 'reserved_name' })));
+}
 
 function toMe(
   user: LoadedAccount['user'],
@@ -63,17 +73,18 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
   app.post(
     '/me',
     {
-      config: { access: { who: 'signed_in' } },
+      config: { access: { who: 'signed_in' }, limit: 'handles' },
       schema: {
         summary: 'Create the account',
         description:
           'After signing up with Supabase Auth. Nothing else works before this. The person confirms ' +
           `that they are ${businessConfig.minimumAge} or older. The handle cannot be changed later. A 409 is ` +
-          'handle_taken (ask for another one) or account_exists (load GET /me, and go on).',
+          'handle_taken (somebody has it, or one that looks the same: ask for another one) or account_exists ' +
+          `(load GET /me, and go on). ${RESERVED}`,
         tags,
         body: z.object({
-          handle: newHandleSchema,
-          displayName,
+          handle: newHandleSchema.describe('With two letters or digits next to each other'),
+          displayName: newNameSchema,
           confirmedAge: z
             .literal(businessConfig.minimumAge)
             .describe('The minimum age that the person has confirmed to have reached'),
@@ -83,13 +94,14 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
     },
     async (req, reply) => {
       const { token, claims } = signedInOf(req);
-      const { handle, displayName: name, confirmedAge } = req.body;
+      const { handle, displayName, confirmedAge } = req.body;
+      refuseReserved({ handle, displayName });
       const contacts = await auth.fetchConfirmedContacts(token);
       const user = await withTransaction(pool, (tx) =>
         createAccount(tx, {
           userId: claims.userId,
           handle,
-          displayName: name,
+          displayName,
           ageConfirmed: confirmedAge,
           contacts,
         }),
@@ -128,14 +140,15 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
       config: { access: { who: 'account' } },
       schema: {
         summary: 'Change the display name',
-        description: 'Email address and phone number are changed with Supabase Auth.',
+        description: `Email address and phone number are changed with Supabase Auth. ${RESERVED}`,
         tags,
-        body: z.strictObject({ displayName }),
+        body: z.strictObject({ displayName: newNameSchema }),
         response: { 200: meSchema },
       },
     },
     async (req) => {
       const { id, memberships } = accountOf(req);
+      refuseReserved(req.body);
       const user = await renameUser(db, id, req.body.displayName);
       return toMe(user, memberships, signedInOf(req).claims);
     },

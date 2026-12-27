@@ -40,6 +40,9 @@ export const PHOTO_TYPES = ['image/jpeg', 'image/webp', 'image/png'] as const;
 /** The most paths that the server signs in one request, and what it advises for deleting. */
 const PER_REQUEST = 1_000;
 
+/** Someone waits for a page meanwhile, and it works without pictures too. */
+const VIEW_LINKS_MS = 2_000;
+
 /** Nearly every failure is a status 400. Only the code tells them apart. */
 const failureSchema = z.object({ code: z.string() });
 const uploadLinkSchema = z.object({ url: z.string().startsWith('/object/upload/sign/') });
@@ -67,6 +70,7 @@ export function createSupabaseStorage(options: SupabaseStorageOptions): PhotoSto
     path: string,
     body?: { json: unknown } | { file: Uint8Array<ArrayBuffer>; headers: Record<string, string> },
     expected?: string,
+    signal?: AbortSignal,
   ): Promise<Response | string> {
     const isFile = body !== undefined && 'file' in body;
     try {
@@ -78,7 +82,7 @@ export function createSupabaseStorage(options: SupabaseStorageOptions): PhotoSto
         },
         body: isFile ? body.file : body ? JSON.stringify(body.json) : null,
         redirect: 'error',
-        signal: AbortSignal.timeout(isFile || method === 'GET' ? 30_000 : 10_000),
+        signal: signal ?? AbortSignal.timeout(isFile || method === 'GET' ? 30_000 : 10_000),
       });
       if (response.ok) return response;
       const { code } = failureSchema.parse(await response.json());
@@ -94,8 +98,10 @@ export function createSupabaseStorage(options: SupabaseStorageOptions): PhotoSto
     method: string,
     path: string,
     json?: unknown,
+    signal?: AbortSignal,
   ): Promise<T> {
-    return read(schema, await send(method, path, json === undefined ? undefined : { json }));
+    const body = json === undefined ? undefined : { json };
+    return read(schema, await send(method, path, body, undefined, signal));
   }
 
   async function read<T>(schema: z.ZodType<T>, response: Response | string): Promise<T> {
@@ -177,13 +183,16 @@ export function createSupabaseStorage(options: SupabaseStorageOptions): PhotoSto
     },
 
     async createViewLinks(keys, seconds) {
+      const signal = AbortSignal.timeout(VIEW_LINKS_MS); // one for all parts
+      const answers = await Promise.all(
+        inParts(keys).map((paths) => {
+          const json = { expiresIn: seconds, paths };
+          return ask(viewLinksSchema, 'POST', `/object/sign/${bucket}`, json, signal);
+        }),
+      );
       const links = new Map<string, string>();
-      for (const paths of inParts(keys)) {
-        const json = { expiresIn: seconds, paths };
-        const answer = await ask(viewLinksSchema, 'POST', `/object/sign/${bucket}`, json);
-        for (const { path, signedURL } of answer) {
-          if (signedURL !== null) links.set(path, url + signedURL);
-        }
+      for (const { path, signedURL } of answers.flat()) {
+        if (signedURL !== null) links.set(path, url + signedURL);
       }
       return links;
     },

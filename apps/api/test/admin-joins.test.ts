@@ -16,7 +16,7 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { againIfJoined } from '../src/catalog.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { LOCAL, type Person, startTestApi, type TestApi } from './test-api.ts';
 import { codeOf, times } from './test-deals.ts';
 
 // What others ask for at the moment when an admin joins a card to another one, or when a card gets another name or
@@ -26,7 +26,14 @@ let api: TestApi;
 let admin: Person;
 let pool: Pool;
 beforeAll(async () => {
-  api = await startTestApi(inject('databaseServerUrl'), { connections: 20 });
+  api = await startTestApi(inject('databaseServerUrl'), {
+    connections: 20,
+    // As with several processes: one of them runs only one import at a time.
+    limits: {
+      ...LOCAL.limits,
+      importsAtOnce: { ...LOCAL.limits.importsAtOnce, places: 4, placesEach: 4 },
+    },
+  });
   admin = await api.addPerson({}, { isAdmin: true });
   pool = createPool(api.database.config, { applicationName: 'other', onConnectionError: () => {} });
 });
@@ -94,7 +101,8 @@ const waitFor = (waiting: number) =>
   expect
     .poll(
       async () =>
-        (await api.db.execute(sql`select from pg_stat_activity where ${isWaiting}`)).rows.length,
+        (await api.asOwner.execute(sql`select from pg_stat_activity where ${isWaiting}`)).rows
+          .length,
       { interval: 5, timeout: 5_000 },
     )
     .toBe(waiting);
@@ -267,7 +275,7 @@ describe('joins next to people who begin to look for the cards', () => {
       expect(new Set(wants.map(({ userId }) => userId)).size).toBe(3);
     }
     expect(api.reportError).not.toHaveBeenCalled();
-  }, 60_000);
+  });
 
   it('leave every want where it is in 50 rounds when there are two cards', async () => {
     const people = await times(3, () => api.addPerson());
@@ -297,7 +305,7 @@ describe('joins next to people who begin to look for the cards', () => {
     }
     expect(seen).toEqual(new Set(['old', 'right']));
     expect(api.reportError).not.toHaveBeenCalled();
-  }, 60_000);
+  });
 
   it('leave none either when the other card goes to a third one just then', async () => {
     const people = await times(4, () => api.addPerson());
@@ -321,7 +329,7 @@ describe('joins next to people who begin to look for the cards', () => {
       .where(inArray(wantItems.userId, mine));
     expect(left).toEqual([]);
     expect(api.reportError).not.toHaveBeenCalled();
-  }, 60_000);
+  });
 });
 
 it('an item gets the old name of a card that an admin corrects twice, and none of the three fails', async () => {
@@ -478,7 +486,7 @@ describe.each(Object.entries(CHANGES))('when %s', (_name, changeOf) => {
   it('no want is for a card that is not there in 60 rounds, and nothing fails', async () => {
     for (let round = 0; round < 60; round += 4) await times(4, compete);
     expect(api.reportError).not.toHaveBeenCalled();
-  }, 60_000);
+  });
 });
 
 describe('when a card next to the one of a list becomes the gold one, and there is a base card too', () => {

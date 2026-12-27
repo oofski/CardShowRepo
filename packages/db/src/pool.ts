@@ -1,6 +1,7 @@
 import type { DatabaseConfig } from '@app/config';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { Pool, type QueryConfig } from 'pg';
+import { DatabaseError, Pool, type QueryConfig, type QueryResult, type QueryResultRow } from 'pg';
 
 import * as schema from './schema/index.ts';
 
@@ -18,6 +19,11 @@ export interface PoolOptions {
 
 const STATEMENT_TIMEOUT_MS = 15_000;
 const IDLE_IN_TRANSACTION_TIMEOUT_MS = 30_000;
+/**
+ * Shorter than the wait for a free connection. Otherwise ten people who want the same item hold every connection
+ * until all the others have given up.
+ */
+const LOCK_TIMEOUT_MS = 4_000;
 
 export function createPool(database: DatabaseConfig, options: PoolOptions): Pool {
   const pool = new Pool({
@@ -33,15 +39,18 @@ export function createPool(database: DatabaseConfig, options: PoolOptions): Pool
     // The client-side limit, for when the server is gone. Longer than statement_timeout, so that a
     // live server cancels the query first.
     query_timeout: STATEMENT_TIMEOUT_MS + 5_000,
-    // No JIT, because it compiles for longer than our queries run: up to five times slower in a search.
+    // No JIT, because it compiles for longer than our queries run: up to five times slower in a search. No parallel
+    // workers either: they would take the processors from everyone else for a query that is short anyway.
     // With a query and not as startup parameters: Supabase's pooler drops those without an error.
     // oxlint-disable-next-line typescript/no-misused-promises -- pg awaits this, @types/pg says void
     onConnect: async (client) => {
       await client.query(
         `select set_config('statement_timeout', $1, false),
                 set_config('idle_in_transaction_session_timeout', $2, false),
+                set_config('lock_timeout', $3, false),
+                set_config('max_parallel_workers_per_gather', '0', false),
                 set_config('jit', 'off', false)`,
-        [String(STATEMENT_TIMEOUT_MS), String(IDLE_IN_TRANSACTION_TIMEOUT_MS)],
+        [STATEMENT_TIMEOUT_MS, IDLE_IN_TRANSACTION_TIMEOUT_MS, LOCK_TIMEOUT_MS].map(String),
       );
     },
   });
@@ -82,8 +91,30 @@ export async function withTransaction<T>(
   }
 }
 
+/** A pool, or what stands for one. */
+export interface Queryable {
+  query: <Row extends QueryResultRow>(query: QueryConfig) => Promise<QueryResult<Row>>;
+}
+
+/**
+ * Asks over `own`. When the server has no connection left for it, over those of `shared`: they still work, so the
+ * database is not away.
+ */
+export function withReserve(own: Pool, shared: Pool): Queryable {
+  return {
+    query: async (query) => {
+      try {
+        return await own.query(query);
+      } catch (error) {
+        if (!hasNoConnectionLeft(error)) throw error;
+        return shared.query(query);
+      }
+    },
+  };
+}
+
 /** The check never throws and never takes longer than timeoutMs. It uses one connection at most. */
-export function createReadinessCheck(pool: Pool, timeoutMs = 2_000): () => Promise<boolean> {
+export function createReadinessCheck(pool: Queryable, timeoutMs = 2_000): () => Promise<boolean> {
   // pg supports query_timeout per query, but @types/pg does not list it.
   const probe: QueryConfig & { query_timeout: number } = {
     text: 'select 1',
@@ -109,4 +140,41 @@ export function createReadinessCheck(pool: Pool, timeoutMs = 2_000): () => Promi
       clearTimeout(timer);
     }
   };
+}
+
+/** 08: connection. 53: out of connections, memory or disk. 57P: shutting down, or starting. */
+const BUSY_CLASSES = /^(?:08|53|57P)/;
+/**
+ * Waited too long for a lock or a statement, collided with another transaction, or was idle in one for too long. And
+ * 25006: Supabase makes a database read-only while its disk is nearly full.
+ */
+const BUSY_CODES = new Set(['55P03', '57014', '40P01', '40001', '25P03', '25006']);
+const NETWORK_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EPIPE',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+]);
+/** The pooler of Supabase says it with the code of a fault inside Postgres (XX000). */
+const POOLER_IS_FULL = /^\(EMAXCONNSESSION\)/;
+const hasNoConnectionLeft = (error: unknown): boolean =>
+  error instanceof DatabaseError && (error.code === '53300' || POOLER_IS_FULL.test(error.message));
+/** What pg and pg-pool say without a code. A test makes each of them, so an update that says it differently fails. */
+const BUSY_MESSAGES =
+  /^(?:Connection terminated|timeout exceeded when trying to connect|Query read timeout|Client has encountered a connection error)/;
+
+/** Whether the same request can work in a moment: the database is away or too busy, or somebody holds the row. */
+export function isDatabaseBusy(error: unknown): boolean {
+  if (error instanceof DrizzleQueryError) return isDatabaseBusy(error.cause);
+  if (error instanceof DatabaseError) {
+    const { code = '', message } = error;
+    return BUSY_CLASSES.test(code) || BUSY_CODES.has(code) || POOLER_IS_FULL.test(message);
+  }
+  if (!(error instanceof Error)) return false;
+  const code: unknown = Reflect.get(error, 'code');
+  return (typeof code === 'string' && NETWORK_CODES.has(code)) || BUSY_MESSAGES.test(error.message);
 }

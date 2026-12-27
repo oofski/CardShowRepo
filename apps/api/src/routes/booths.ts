@@ -22,11 +22,10 @@ import {
   TABLE_LENGTH,
 } from '../booths.ts';
 import { errorBodySchema } from '../errors.ts';
-import { handleSchema, lineSchema, publicSellerSchema, showSchema } from '../fields.ts';
+import { handleSchema, idSchema, lineSchema, publicSellerSchema, showSchema } from '../fields.ts';
 import { loadManagedShow } from '../shows.ts';
 import { managedShowSchema } from './shows.ts';
 
-const id = z.uuid();
 const tableNumber = z
   .string()
   .nullable()
@@ -43,7 +42,7 @@ const status = z
 
 const publicBoothSchema = z
   .object({
-    id,
+    id: idSchema,
     tableNumber,
     isConfirmed: z.boolean().describe('false = the show has not confirmed it'),
     seller: publicSellerSchema,
@@ -51,11 +50,11 @@ const publicBoothSchema = z
   })
   .meta({ id: 'Booth' });
 const sellerBoothSchema = z
-  .object({ id, status, tableNumber, show: showSchema })
+  .object({ id: idSchema, status, tableNumber, show: showSchema })
   .meta({ id: 'SellerBooth' });
 const rosterBoothSchema = z
   .object({
-    id,
+    id: idSchema,
     status,
     tableNumber,
     seller: publicSellerSchema,
@@ -72,14 +71,14 @@ const dates = z
       'answer is show_moved, and the seller has to look again',
   );
 
-const showParams = z.object({ showId: id });
-const boothParams = z.object({ boothId: id });
+const showParams = z.object({ showId: idSchema });
+const boothParams = z.object({ boothId: idSchema });
 const tags = ['Booths'];
 const anyone = { access: { who: 'anyone' } } as const;
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
 /** Admins and the organizer of the show. The code behind the route checks which show. */
 const theShow = { access: { who: 'account' } } as const;
-const publicErrors = { 400: errorBodySchema, 404: errorBodySchema, 500: errorBodySchema };
+const publicErrors = { 404: errorBodySchema };
 const refusals = { 404: errorBodySchema, 409: errorBodySchema };
 const OVER = 'show_cancelled or show_over (nothing about it can change any more)';
 const REFUSED =
@@ -87,11 +86,6 @@ const REFUSED =
 
 export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
-
-  // A copy must not announce a show that is over, or a seller who has left.
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.get(
     '/shows/:showId/booths',
@@ -137,7 +131,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
           'Shows that are not over, with open invitations and booths that a show has refused.',
         tags,
         querystring: z.strictObject({
-          sellerId: id.optional(),
+          sellerId: idSchema.optional(),
           isOver: z
             .literal('true')
             .optional()
@@ -174,7 +168,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
         tags,
         params: showParams,
         body: z.strictObject({
-          sellerId: id.optional(),
+          sellerId: idSchema.optional(),
           dates,
           tableNumber: tableInput.optional(),
         }),
@@ -323,7 +317,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
           'has to accept the invitation first), refused (invite the seller again instead), ' +
           `${OVER}.`,
         tags,
-        params: z.object({ showId: id, boothId: id }),
+        params: z.object({ showId: idSchema, boothId: idSchema }),
         body: z
           .strictObject({
             decision: z.enum(['confirm', 'refuse']).optional(),

@@ -7,6 +7,12 @@ import { gunzipSync } from 'node:zlib';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+interface SentEvent {
+  timestamp: number;
+  fingerprint?: string[];
+  exception: { values: { type: string }[] };
+}
+
 const fixture = fileURLToPath(new URL('./process-fixture.ts', import.meta.url));
 
 let sentry: Server;
@@ -82,6 +88,27 @@ describe('a process that is told to stop', () => {
     expect(report).toContain('"release":"abc123"');
     expect(report).toContain('"code":"23505"');
     expect(report).toContain('process-fixture.ts');
+  });
+
+  it('makes a new problem of each alarm on each day, and leaves other errors to Sentry', async () => {
+    // Somewhere on earth it is always another day than in UTC.
+    const TZ = new Date().getUTCHours() < 12 ? 'Etc/GMT+12' : 'Etc/GMT-14';
+    await run('alarms', { FIXTURE_DSN: dsn, TZ });
+    // An envelope: a line about the whole, one about the event, and the event.
+    const events = reports.map((report) => JSON.parse(report.split('\n')[2] ?? '') as SentEvent);
+    const sent = events.map((event) => [event.exception.values[0]?.type, event.fingerprint]);
+    const day = new Date((events[0]?.timestamp ?? 0) * 1_000).toISOString().slice(0, 10);
+    expect(sent).toHaveLength(7);
+    expect(Object.fromEntries(sent)).toEqual({
+      MoneyAlarm: ['MoneyAlarm', 'refunds.2', day],
+      AdminAlarm: ['AdminAlarm', 'reports.4', day],
+      BankCaseAlarm: ['BankCaseAlarm', 'unknown_status', day],
+      PlanProblem: ['PlanProblem', 'unknown_price.sub_1', day],
+      PhotoProcessNotLocked: ['PhotoProcessNotLocked', 'no_landlock', day],
+      SaleProblem: ['SaleProblem', '', day], // the code is not a word, so it stays here
+      TypeError: undefined,
+    });
+    expect(reports.join('')).not.toContain('SECRET');
   });
 
   it('exits with 1 when stopping fails', async () => {

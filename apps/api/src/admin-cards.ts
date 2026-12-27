@@ -42,7 +42,7 @@ import {
 } from './catalog.ts';
 import { closeMistakenOffers, describeItems } from './deals.ts';
 import { badField, HttpError, type Problem } from './errors.ts';
-import { cardSchema, publicSellerSchema } from './fields.ts';
+import { cardSchema, idSchema, publicSellerSchema } from './fields.ts';
 import { identityOf, leaveWants, moveWants } from './moving-wants.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 import { refuse } from './products.ts';
@@ -73,7 +73,7 @@ export const adminCardSchema = z
       .array(cardSchema)
       .describe('Of the same sport and year with the same number, or the same player without one'),
     joined: z
-      .array(z.object({ id: z.uuid(), at: z.date() }))
+      .array(z.object({ id: idSchema, at: z.date() }))
       .describe(
         'Cards that were joined to this one. Their ids still find it. So do their names for a new item or want, ' +
           'until an admin says that there is a card with the old name too, but never in a search',
@@ -235,7 +235,7 @@ export async function correctAdminCard(
     const isAside =
       present.identityKey === asideKey &&
       isSamePlayer(present, card) &&
-      (await isKeyTaken(tx, cardId, card.identityKey));
+      (await isKeyTaken(tx, cardId, card));
     const identityKey = isAside ? asideKey : card.identityKey;
     const freedNamesOf = await freeKey(tx, cardId, identityKey);
     if (isOldNameFree) freedNamesOf.push(...(await freeNames(tx, isNameOf(present))));
@@ -318,11 +318,19 @@ async function freeNames(tx: Transaction, which: SQL | undefined): Promise<strin
   return freed.map(({ id }) => id);
 }
 
-/** By another card of the catalog, or by a name that leads to one. */
-async function isKeyTaken(tx: Transaction, cardId: string, identityKey: string): Promise<boolean> {
-  const isKey = and(eq(cards.identityKey, identityKey), isShared, ne(cards.id, cardId));
-  const isJoin = and(eq(cardJoins.identityKey, identityKey), ne(cardJoins.intoCardId, cardId));
-  return (await tx.$count(cards, isKey)) + (await tx.$count(cardJoins, isJoin)) > 0;
+/** By another card of the catalog, or by a name that leads to one. Not by the same card: the two have to be joined. */
+async function isKeyTaken(
+  tx: Transaction,
+  cardId: string,
+  card: Pick<CardRow, 'identityKey' | 'player'>,
+): Promise<boolean> {
+  const leadsTo = sql`${cards.id} in (select into_card_id from app.card_joins where identity_key = ${card.identityKey})`;
+  const isIt = or(eq(cards.identityKey, card.identityKey), leadsTo);
+  const others = await tx
+    .select()
+    .from(cards)
+    .where(and(isIt, isShared, ne(cards.id, cardId)));
+  return others.some((other) => !isSamePlayer(other, card));
 }
 
 /** @returns whether the first card is gone already because it was joined to the other one. */

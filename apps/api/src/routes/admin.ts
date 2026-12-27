@@ -6,28 +6,33 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
-import { findByHandle, moderateUser } from '../accounts.ts';
+import { alarmAboutAdmin, findByHandle, moderateUser } from '../accounts.ts';
 import { loadOverview, overviewSchema } from '../admin-overview.ts';
 import { adminUserSchema, loadAdminUser } from '../admin-sellers.ts';
-import { errorBodySchema } from '../errors.ts';
+import type { NetworkReader } from '../client-address.ts';
+import { errorBodySchema, type ReportError } from '../errors.ts';
 import { handleSchema, textSchema } from '../fields.ts';
 import { refuseOwnCase } from '../moderation.ts';
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
+const adminAction = { ...admin, limit: 'adminActions' } as const;
 const params = z.object({ handle: handleSchema });
 
-export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }> = async (
+interface AdminRouteOptions {
+  pool: Pool;
+  jobs: JobSender;
+  reportError: ReportError;
+  networkFor: NetworkReader;
+}
+
+export const adminRoutes: FastifyPluginAsyncZod<AdminRouteOptions> = async (
   app,
-  { pool, jobs },
+  { pool, jobs, reportError, networkFor },
 ) => {
   const db = createDatabase(pool);
   const show = async (adminId: string, handle: string) =>
     loadAdminUser(db, adminId, await findByHandle(db, handle));
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.get(
     '/admin/overview',
@@ -40,10 +45,19 @@ export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }>
           'admin route answers 403 second_factor_required to an admin who has signed in without a second ' +
           'factor. Ask for the code, and send the request again with the new access token.',
         tags,
-        response: { 200: overviewSchema },
+        response: {
+          200: overviewSchema.extend({
+            yourNetwork: z
+              .string()
+              .describe(
+                'The address that this request came from, or the first half of it with IPv6. To see that we ' +
+                  'count people by their own address and not by that of a machine in front of us',
+              ),
+          }),
+        },
       },
     },
-    () => loadOverview(db),
+    async (req) => ({ ...(await loadOverview(db)), yourNetwork: networkFor(req).name }),
   );
 
   app.get(
@@ -63,7 +77,7 @@ export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }>
   app.patch(
     '/admin/users/:handle',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Suspend a user, or grant the trusted level',
         description:
@@ -109,7 +123,9 @@ export const adminRoutes: FastifyPluginAsyncZod<{ pool: Pool; jobs: JobSender }>
       // Whoever works for a suspended seller must not let them in again.
       const about = { subject: 'person', id: userId, personId: userId };
       if (userId !== actorId) await refuseOwnCase(db, actorId, about);
-      await withTransaction(pool, (tx) => moderateUser(tx, jobs, { userId, actorId, ...req.body }));
+      const change = { userId, actorId, ...req.body };
+      const isAdminOut = await withTransaction(pool, (tx) => moderateUser(tx, jobs, change));
+      if (isAdminOut) alarmAboutAdmin(reportError, req.id);
       return show(actorId, handle);
     },
   );

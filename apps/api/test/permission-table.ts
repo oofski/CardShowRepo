@@ -1,9 +1,11 @@
+import { businessConfig } from '@app/config';
 import { shows } from '@app/db';
-import { eq } from 'drizzle-orm';
-import type { FastifyInstance } from 'fastify';
+import { eq, sql } from 'drizzle-orm';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 
 import type { Person, TestApi } from './test-api.ts';
 
+const { secondFactorHours } = businessConfig.moderation;
 const SELLER_PLAN = { plan: 'team' } as const; // the plan with staff logins
 
 /** People as they exist when a request is made. A role is a relation to the seller in the scene. */
@@ -89,6 +91,25 @@ export const ROLES = {
     api.addPerson({ hasSecondFactor: true }, { isAdmin: true }),
   /** Signed in with a password alone, where admins need more than that. */
   adminWithoutFactor: ({ api }: Scene): Promise<Caller> => api.addPerson({}, { isAdmin: true }),
+  /** The code from their phone was more than 12 hours ago, and each refresh keeps that time. */
+  adminWithOldCode: async ({ api }: Scene): Promise<Caller> => {
+    const person = await api.addPerson({ hasSecondFactor: true }, { isAdmin: true });
+    const timestamp = Math.floor(Date.now() / 1_000) - (secondFactorHours * 60 + 1) * 60;
+    const claims = { ...api.auth.claimsFor(person), amr: [{ method: 'totp', timestamp }] };
+    return { ...person, token: await api.auth.sign(claims) };
+  },
+  /** Their token still looks good, but Supabase has ended the session. */
+  signedOutAdmin: async ({ api }: Scene): Promise<Caller> => {
+    const person = await api.addPerson({ hasSecondFactor: true }, { isAdmin: true });
+    api.auth.removeUser(person);
+    return person;
+  },
+  /** The same for someone without the rights of an admin. The token counts for the rest of its hour. */
+  deletedUser: async ({ api }: Scene): Promise<Caller> => {
+    const person = await api.addPerson();
+    api.auth.removeUser(person);
+    return person;
+  },
   suspendedUser: ({ api }: Scene): Promise<Caller> => api.addPerson({}, SUSPENDED),
   suspendedOwner: async ({ api }: Scene): Promise<Caller> => {
     const person = await api.addPerson({}, SUSPENDED);
@@ -108,6 +129,7 @@ export const everyone = (value: number | string): Expected =>
 
 export const LOCKED_OUT = {
   anonymous: '401 sign_in_required',
+  signedOutAdmin: '401 sign_in_required',
   suspendedUser: '403 account_suspended',
   suspendedOwner: '403 account_suspended',
   suspendedOrganizer: '403 account_suspended',
@@ -127,6 +149,7 @@ export const nobody: Expected = {
   ...everyone('403 forbidden'),
   ...LOCKED_OUT,
   newcomer: '403 account_required',
+  signedOutAdmin: '403 forbidden', // before anybody asks Supabase
 };
 export const owners = (status: number): Expected => ({
   ...nobody,
@@ -145,6 +168,8 @@ export const admins = (status: number): Expected => ({
   ...nobody,
   admin: status,
   adminWithoutFactor: '403 second_factor_required',
+  adminWithOldCode: '403 second_factor_required',
+  signedOutAdmin: '401 sign_in_required',
 });
 /** For what a suspended person can still do: read what we have decided, and answer. */
 export const evenSuspended = (status: number | string): Expected => ({
@@ -179,6 +204,42 @@ export interface Route {
   body?: Record<string, unknown> | string | ((scene: Scene) => Promise<Record<string, unknown>>);
   query?: string;
   params?: (scene: Scene, caller: Caller) => Promise<Record<string, string>>;
+}
+
+/** The request of a row, with everything that it needs. */
+export async function prepare(scene: Scene, operation: string, route: Route, caller: Caller) {
+  const params = (await route.params?.(scene, caller)) ?? {};
+  const [method, path] = operation.split(' ') as [Parameters<TestApi['call']>[1], string];
+  const url = path.replaceAll(/\{(\w+)\}/g, (_, name: string) => params[name] ?? '');
+  const body = typeof route.body === 'function' ? await route.body(scene) : route.body;
+  return { method, url: url + (route.query ?? ''), body };
+}
+
+/** In the words of the table. */
+export function outcomeOf(response: LightMyRequestResponse): number | string {
+  const { statusCode } = response;
+  if (statusCode < 400) return statusCode;
+  return `${statusCode} ${response.json<{ error: { code: string } }>().error.code}`;
+}
+
+/** A sum over all rows of all our tables, to see whether a refused request changed any. */
+export async function contentsOf({ db }: TestApi): Promise<unknown> {
+  const tables = await db.execute<{ name: string }>(
+    sql`select table_name as name from information_schema.tables where table_schema = 'app' order by 1`,
+  );
+  const parts = tables.rows.map(
+    ({ name }) =>
+      `(select md5(string_agg(t::text, '|' order by t::text)) from app.${name} t) as ${name}`,
+  );
+  return (await db.execute(sql.raw(`select ${parts.join(', ')}`))).rows;
+}
+
+export async function removeAll({ database }: TestApi): Promise<void> {
+  const tables = await database.query(
+    `select string_agg(format('app.%I', table_name), ', ') as names
+     from information_schema.tables where table_schema = 'app' and table_type = 'BASE TABLE'`,
+  );
+  await database.query(`truncate ${String(tables[0]?.['names'])}`);
 }
 
 /** Reads the tree that Fastify prints. It also has routes that are hidden from the documentation. */

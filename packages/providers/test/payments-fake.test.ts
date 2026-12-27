@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   type CheckoutRequest,
   InvalidSignatureError,
+  PaymentsOffError,
   type PaymentProvider,
   ProviderRefusedError,
   ProviderUnavailableError,
@@ -947,4 +948,24 @@ it('has other references without a seed', async () => {
     return customerRef;
   });
   expect(new Set(await Promise.all(refs)).size).toBe(2);
+});
+
+it('can be switched off, and its key taken away, in the middle of a test', async () => {
+  expect([provider.isOn, provider.canAsk]).toEqual([true, true]);
+  const { paymentRef } = await pay();
+  fake.isOn = false;
+  expect([provider.isOn, provider.canAsk]).toEqual([false, true]);
+  expect((await provider.readPayment(paymentRef)).status).toBe('paid'); // what has begun goes on
+
+  fake.canAsk = false;
+  const { isOn: _isOn, canAsk, ...functions } = provider;
+  expect(canAsk).toBe(false);
+  for (const call of Object.values(functions) as ((nothing: unknown) => unknown)[]) {
+    await expect((async () => call({}))()).rejects.toThrow(PaymentsOffError);
+  }
+  fake.canAsk = true;
+  expect((await provider.readPayment(paymentRef)).status).toBe('paid');
+
+  const off = createFakePayments({ isOn: false, canAsk: false }).provider;
+  expect([off.isOn, off.canAsk]).toEqual([false, false]);
 });

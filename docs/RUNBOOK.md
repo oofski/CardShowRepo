@@ -1,14 +1,123 @@
 # Runbook
 
-M7 adds deploy, rollback and failed payments.
+**Something is wrong right now**
+
+- **The app does not work:** [The site is down at a show](#the-site-is-down-at-a-show) · [What people notice](#what-people-notice) · [The database is full](#the-database-is-full) · [Somebody holds a lock](#somebody-holds-a-lock) · [Someone floods us](#someone-floods-us) · [Find the cause of an error](#find-the-cause-of-an-error)
+- **After a new version, or data is gone:** [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore)
+- **Somebody got in:** [An admin account was taken over](#an-admin-account-was-taken-over) · [A key got out](#a-key-got-out)
+- **Money:** [Failed payments and alarms about money](#failed-payments-and-alarms-about-money) · [Disputes](#disputes) · [Cases at the bank](#cases-at-the-bank) · [Stripe](#stripe)
+- **People and cards:** [Reports](#reports) · [Accounts](#accounts) · [Photos](#photos) · [Bids and news](#bids-and-news) · [Search](#search)
+
+**Planned work**
+
+- **A new version:** [Deploy](#deploy) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
+- **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off)
+- **On your own computer:** [Made-up data locally](#made-up-data-locally) · [Start over locally](#start-over-locally)
+- **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Restore drill](#restore-drill) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Measures of the pilot](#measures-of-the-pilot)
+
+There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
+
+## The site is down at a show
+
+**Switch off the Wi-Fi of your phone and open `https://<the API>/status`.** Then find what you see in this table.
+
+| You see | What it is | What to do |
+| --- | --- | --- |
+| Three times `ok`, and the app works on your phone too | The Wi-Fi of the hall | Tell people to use mobile data. There is nothing to repair |
+| No answer at all | The host, or the API | Restart the API there. If it does not come back, look at the status page of the host |
+| `"database":"read_only"` | Its disk is nearly full. People can look, but nobody can save anything or sign in | [The database is full](#the-database-is-full) |
+| `"database":"down"` | Supabase, or the way to it | Look at [status.supabase.com](https://status.supabase.com). A restart does not help. All green there? Then open `/ready`. If it says `migration`, our tables are not there or the app has no rights to them: [Deploy](#deploy), step 4. If not, look in the log of the API for the last line `the database does not answer`, and for the `code` in it. `28P01`: somebody has changed the password of the app, so put the right one into [`DATABASE_URL`](#settings). `53100`: [The database is full](#the-database-is-full). `53300` or `XX000`: this API gets no connection, see [Connections](#connections) |
+| `"worker":"late"` | The worker is gone | Restart the worker. If it ends again at once, look for a `code` in the last line of its log. `migration_missing`: somebody put a version out without its migration, and `/ready` of the new API says `migration` too. Go to [Deploy](#deploy), step 4. `25006` or `53100`: [The database is full](#the-database-is-full). Selling goes on without it. Photos and news wait, and nothing is lost |
+| `"jobs":"late"`, and the worker is `ok` | It has more to do than it can, mostly photos | Wait. A restart does not make it faster. If it gets worse, search its log for `job failed` |
+| All `ok`, but nobody can sign in, and admins get "try again" | Supabase Auth is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Who is signed in goes on for up to an hour. **Do not restart the API:** a new one does not know the keys for the sign-ins, and then they cannot go on either |
+| All `ok`, but new pictures are missing, and nobody can add a photo | Supabase Storage is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Everything else works |
+| All `ok`, but people get "try again" when they save something | Somebody holds a lock in the database | [Somebody holds a lock](#somebody-holds-a-lock) |
+| All `ok`, but people get "too many requests", or "try again" when they look | Too many ask at once | [Someone floods us](#someone-floods-us) |
+
+**Did it begin right after a new version?** Then do not look for the reason now: [Roll back](#roll-back).
+
+**What to tell the sellers meanwhile:** go on selling. Write down card, price and time, and mark the cards as sold later: the app takes the real time (`soldAt`). Offers and held cards end by the clock, also while everything is down.
+
+**Who is called:** ______ (phone ______). **Who else can deploy:** ______. An alarm that reaches nobody is none, so fill this in before the first show.
 
 ## Is it working?
 
+**Open `/status`.** One monitor asks it once a minute and wakes a person. Sentry's free plan has one, and it is not set up yet.
+
 | Check | Meaning |
 | --- | --- |
-| `GET /health` returns 200 | The API process runs. Restart it when this fails |
-| `GET /ready` returns 200 | The API reaches the database. On 503 send traffic elsewhere, but do not restart: a restart does not fix a database |
-| `heartbeat` in the worker log, every 5 minutes | The worker takes jobs and schedules fire |
+| `GET /status` returns 200 | The database, the worker and its jobs are well. On 503 it names what is not: see the table above. `worker` is late after five minutes without a sign of life, `jobs` when one is due for more than ten. An answer is kept for 15 seconds, so look twice after a repair. A new worker needs up to a minute. It does not ask Supabase Auth, Storage or Stripe |
+| `GET /ready` returns 200 | The API can take requests: it reaches the database, and the migration of its version has run. The host asks this every 10 seconds. On 503 it sends traffic elsewhere, but does not restart: a restart fixes neither a database nor a migration. It says nothing about the worker, because a dead worker must not take the API away. It is also `ready` while the database is read-only, because people can still look |
+| `GET /health` returns 200 | The process runs. Only when this fails should the host restart the API |
+
+The worker has no address of its own. It ends when it cannot go on, so the host only has to start it again.
+
+## What people notice
+
+| What happens | What people see | What is lost |
+| --- | --- | --- |
+| Postgres restarts | "Try again" for a few seconds. The app sends the same request again | Nothing, also when it crashes |
+| A worker dies | A payment stays "processing" for up to 3 minutes, and other work of that worker for up to 15. The rest goes on as soon as another worker runs | Nothing. A card is charged once |
+| An API stops while another one runs | Nothing | Nothing |
+| The photo storage is slow | Every page with a picture that needs a new link takes up to 2 seconds longer. We use a link for half an hour | Nothing |
+| The photo storage is away, or needs more than 2 seconds | New pictures are missing at once, and all others within half an hour. Every few seconds one page takes 2 seconds longer. No new photos | Nothing |
+| Supabase Auth is away | Nobody can sign in, sign up or get a new password, and admins can do nothing. Who is signed in goes on until their sign-in has to be renewed, an hour at most. After a restart of the API nobody who is signed in can go on | Nothing |
+| The database is read-only | Everybody can look. Whoever saves something gets "try again", and nobody can sign in | Nothing. The app sends it again |
+| Somebody holds a lock in the database | Whoever needs the same rows gets "try again" after some seconds. The rest goes on | Nothing |
+| Stripe is slow or away | No new cards, bids or online offers. What was accepted is charged later | Nothing |
+| More people than we can serve | Whoever looks gets "try again". Sales, offers and messages go first and take some seconds | Nothing |
+
+`test/restart.test.ts` and `npm run load:quick` try the first three on each pull request.
+
+## The database is full
+
+**At 95% of its disk Supabase makes the database read-only.** People can look, but nobody can save anything or sign in. `/status` says `"database":"read_only"`, and the logs have the code `25006`. It ends by itself below 95%. When the disk is really full Postgres can stop: `/status` says `down`, and the logs have `53100`.
+
+1. **See how much it is:** Supabase, Database, Settings. What takes the space, in the SQL editor:
+
+   ```sql
+   select (select pg_size_pretty(sum(pg_database_size(datname))) from pg_database) as data,
+     (select pg_size_pretty(sum(size)) from pg_ls_waldir()) as log_of_changes;
+   ```
+
+   Much `log_of_changes` comes from a lot of writing in a short time, such as an import. It gets less by itself within some minutes.
+2. **Get a larger disk.** This costs money and deletes nothing.
+   - **Free plan:** the disk has 2 GB and never grows. Take the Pro plan (Organization, Billing), which has 8 GB.
+   - **Pro plan:** the disk grows by itself, but not above 8 GB while the Spend Cap is on. Switch that off (Organization, Billing, Cost control). When it still does not grow, make it larger by hand (Database, Settings). After that it can refuse another change for four hours, so take enough.
+3. **Look at `/status` until it says `ok`.** There is nothing to restart. A worker that has ended comes back by itself within a minute or two, and what waited is done then. Still `read_only` after ten minutes, although there is space? A connection from that time can keep it for half an hour. Restart the API and the worker.
+4. **It says `down`, and the disk is full:** first step 2. Then restart the project (Settings, General), and wait about ten minutes.
+
+**Do not delete rows to get space.** The disk gets nothing back from that at first, and what is in `app` are the sales, the money and the history. If something has to be corrected by hand meanwhile, begin with `begin read write;` in place of `begin;`.
+
+**Look at the size once a month, and before a large show.** 320,000 items and 21,000 people take about 0.6 GB, without the photos: those are not in the database. The Free plan also has a limit of 500 MB as the average of a month. Above that Supabase can close the project, and that has nothing to do with the disk.
+
+The steps at Supabase are from its page [Database size](https://supabase.com/docs/guides/platform/database-size), December 2026, and not tried. The rest is tried on our own Postgres.
+
+## Somebody holds a lock
+
+**Some people get "try again" each time they save something, others can go on, and `/status` says `ok`.** The log of the API has lines `request failed` with the code `55P03`. Mostly somebody has changed something by hand in the database and has not finished it: a `begin` without a `commit`. Our own requests give up after four seconds, so they are never the reason for long.
+
+1. **Who is it?** In the SQL editor. One line for each connection that others wait for now, or that has changed something and has not finished it for 30 seconds:
+
+   ```sql
+   select pid, usename, application_name, state, now() - xact_start as since, left(query, 60) as query
+   from pg_stat_activity
+   where cardinality(pg_blocking_pids(pid)) = 0 and (
+     pid in (select unnest(pg_blocking_pids(w.pid)) from pg_stat_activity w)
+     or (backend_xid is not null and xact_start < now() - interval '30 seconds')
+   )
+   order by since desc;
+   ```
+
+   `idle in transaction` = it has begun something, and now it does nothing. No line, or only some that are a few seconds old: look again after half a minute. If there is still no old one, it is not a lock.
+2. **Is it you, or somebody whom you can ask?** Finish it in the same window with `commit;`, or with `rollback;` when you are not sure. When it is a migration (`migrate`), wait for its end.
+3. **Otherwise end it.** What it has not finished is undone, and nothing else happens:
+
+   ```sql
+   select pg_terminate_backend(<pid>);
+   ```
+
+   `t` = done. People can save again at once.
 
 ## Find the cause of an error
 
@@ -16,26 +125,607 @@ M7 adds deploy, rollback and failed payments.
 2. Search the logs for that id, or search Sentry for the tag `requestId`. For a job, use `jobId`.
 3. Messages show as `[message removed]` outside development, because they can quote user data. Use the type, the code and the stack trace.
 
+| In the log | What it is |
+| --- | --- |
+| `ProviderUnavailableError` | Somebody else does not answer. The first line of the `stack` says who: `auth.ts` or `storage.ts` (Supabase), or `stripe-client.ts` |
+| `55P03` | [Somebody holds a lock](#somebody-holds-a-lock) |
+| `25006`, `53100` | [The database is full](#the-database-is-full) |
+| `28P01` | The password in `DATABASE_URL` is wrong |
+| `53300`, or `XX000` many times | The database, or the pooler in front of it, has no connection left: [Connections](#connections) |
+
+## Someone floods us
+
+**Wait two minutes and look at `/status`. The app defends itself:** each person and each network has limits (`packages/config/src/business.ts`), and searches take turns, so that one caller cannot take all places. Whoever asks too much gets 429, and everybody else goes on. Do not restart the API: that sets all counters back to zero.
+
+1. **See what it is.** Each line `request completed` in the log of the API has the route, the status and, for a refusal, its `code`. Many `too_many_requests` on one route: the limits hold, and there is nothing to do. Many `unavailable`: the database cannot follow, or something else is away: [Find the cause of an error](#find-the-cause-of-an-error).
+2. **Somebody with an account?** Then the lines `too_many_requests` have a `userId`. This shows who had the most in the last ten minutes:
+
+   ```bash
+   version=<the version that runs now>   # docker ps
+   docker logs --since 10m api-$version | grep too_many_requests | grep -o '"userId":"[^"]*"' | sort | uniq -c | sort -rn | head
+   ```
+
+   No line: they are strangers, go to 3. Many people with a few each: honest people, go to 4. One with nearly all of them: find the handle in the SQL editor.
+
+   ```sql
+   select handle, display_name, status from app.users where id = '<userId>';
+   ```
+
+   Then an admin suspends them: "Lock someone out" in [Accounts](#accounts). It works from their next request, but the public pages still answer them, up to the limit. When there is no such row, they have only signed up. Ban them in Supabase (Authentication, Users), which works within an hour. Not tried.
+3. **Strangers from many addresses:** only the host can stop them, before they reach us. Switch on its protection against attacks, or put one in front, such as Cloudflare. Then [The address of the caller](#the-address-of-the-caller) changes too. Not tried. We never write an address into the log, so look for it at the host.
+4. **Honest people are refused:** a hall shares one address, and those who are signed in have a limit of their own. Tell them to sign in or to use mobile data. A limit that is too low is one number in `business.ts`, and a new version.
+5. **Somebody uses up the text messages of the sign-in:** nobody can sign up for the rest of the hour, and who is signed in goes on. Switch on the check against bots in Supabase (Authentication, Attack Protection). Not tried, and the app has to show it (M8).
+
+## Deploy
+
+**A person does this, never on the day of a show, and begins with a backup.** The old version runs until the new one answers, so nobody notices. All commands run in the folder of the repository, on `main`. The [Settings](#settings) are in the files `production.env` and `backup.env` in the folder above it, where git cannot take them along.
+
+1. **Get the new version:**
+
+   ```bash
+   git switch main && git pull --ff-only
+   git rev-parse --short HEAD
+   ```
+
+   This has to be the newest commit of `main` on GitHub, with a green tick. Then read what has changed in `packages/db/migrations` since the last one:
+
+   ```bash
+   grep -l "^-- contract:" packages/db/migrations/*.sql
+   ```
+
+   A new file in this list takes something away that the version before can need. It goes out alone, at least one version after the code that stopped using it, because after it there is no way back.
+2. **Build.** Keep the former version, its image and its containers: it is the way back.
+
+   ```bash
+   former=<the version that runs now>   # docker ps
+   version=$(git rev-parse --short HEAD)
+   docker build --build-arg RELEASE=$version --tag card-show:$version .
+   ```
+
+   When `version` is the same as `former`, the new version is not here yet: step 1.
+3. **Back up,** and wait for the line `backup ...`: see [Backup](#backup).
+4. **Migrate.** The address is the one of the owner of the tables (`postgres`). It never goes into a file of the services. This asks for it, without showing it:
+
+   ```bash
+   read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL
+   ```
+
+   Then:
+
+   ```bash
+   docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show:$version node packages/db/scripts/migrate.ts; echo $?
+   ```
+
+   `0` = done. Anything else: stop here, the old version runs on. See [A migration failed](#a-migration-failed).
+5. **Start the new API** next to the old one, with the first three lines in [Host](#host) and the port that is free. Then ask it:
+
+   ```bash
+   curl http://127.0.0.1:$port/ready
+   ```
+
+   `ready` = let the proxy of the host send the traffic to this port, and stop the old one: `docker stop --timeout=10 api-$former`. `migration` = step 4 is missing. It goes away by itself after the migration.
+6. **Start the new worker** with the last two lines there, and stop the old one: `docker stop --timeout=10 worker-$former`. Two at the same time do no harm: each job is done by one of them.
+7. **Look:** `/status` is 200 within two minutes. Sign in, search, open a photo. No new problem in Sentry. The API and the worker report at their start what is not set up right.
+8. The web app comes after the API (M8). For a way back it is the other way around.
+
+**The very first time** there is nothing to back up, so leave out step 3. After step 4 come two steps that are never needed again: the password of the app and the bucket for the photos (steps 4 and 5 of [Set up the Supabase project](#set-up-the-supabase-project)).
+
+## A migration failed
+
+**Nothing has changed, and the old version runs on. Do not start the new one.** All migrations of a version are one transaction. The last line that it wrote is long. Look for one of these in it:
+
+| In the line | What to do |
+| --- | --- |
+| `55P03` | A table was busy for more than five seconds. A backup or a long query does that. Run step 4 again |
+| `28P01`, `3D000`, `ENOTFOUND`, `ECONNREFUSED`, or no `"code"` at all | The address in `MIGRATE_DATABASE_URL` is wrong, or nobody answers there. Read it in again, as in step 4. When it is right and the host has no IPv6, take the other address in [Connections](#connections) |
+| `42501` | That was the address with `app_service`. Read in the one with `postgres`, the owner of the tables. If it was that one: the last row |
+| `CERT` or `SIGNATURE` | `DATABASE_CA_CERT` in `production.env` is missing, or it is another one: [Settings](#settings) |
+| `pgboss` or `pg-boss` | Our tables are done, and it stopped at the job queues. Run it again, it goes on where it was |
+| `25006`, `53100`, `53300` or `XX000` | The migration is right. `25006` or `53100`: [The database is full](#the-database-is-full). `53300` or `XX000`: no connection is left, see [Connections](#connections). Then run step 4 again |
+| Anything else | Look at the address once more. When it is right, the migration is wrong: correct it and give it a new number. Never edit one that has run somewhere, and never repair the tables by hand |
+
+It can also stop before it begins, and then the line is short:
+
+- **`MIGRATE_DATABASE_URL: required`:** the variable is empty. Read it in again.
+- **`MIGRATE_DATABASE_URL: Invalid URL`:** the password has a character that an address cannot hold. Write `%23` for `#`, `%2F` for `/`, `%3F` for `?` and `%25` for `%`.
+
+## Roll back
+
+**Start the former version again, first the API and then the worker, and stop the new one.** `docker ps --all` shows both. If there is a web app, it goes back first.
+
+```bash
+former=<the version that was fine>
+version=<the one that is wrong>
+```
+
+**Has a setting changed since the former version ran, or was there a [Restore](#restore)? Then `docker start` is wrong.** A container keeps the settings that it was made with. After a restore it would write into the old project, and `/ready` would still say `ready`. Go to "New containers for the former version" below. Otherwise:
+
+```bash
+docker start api-$former && docker port api-$former
+```
+
+This says where it is, such as `127.0.0.1:3001`. When `curl http://127.0.0.1:3001/ready` says `ready`, let the proxy of the host send the traffic there. Then:
+
+```bash
+docker start worker-$former
+docker stop --timeout=10 api-$version worker-$version
+```
+
+**New containers for the former version,** when a setting has changed or the old ones are gone. `docker images card-show` lists the images.
+
+```bash
+docker rm --force api-$former worker-$former   # "No such container" is fine
+wrong=$version
+version=$former
+```
+
+Now start the API with the first three lines in [Host](#host). When its `/ready` says `ready`, let the proxy send the traffic there, and start the worker with the last two lines. Then:
+
+```bash
+docker stop --timeout=10 api-$wrong worker-$wrong
+```
+
+**The tables stay as they are, also when the migration of the new version already ran.** The former version runs on newer tables, and its `/ready` is 200. Never run a migration backwards.
+
+This does not go back:
+
+- What people have done in the meantime. It stays, and that is right. Money that has moved stays moved.
+- A migration with the line `-- contract:`. The version before it does not work any more. Do not roll back, but correct the new version and deploy again.
+- Data that a wrong version has destroyed. Only a [Restore](#restore) brings it back, and it costs everything since the backup. Correct it by hand when that is possible.
+
+Before a version with a large migration, a person can try the former tests on the new tables. In a second clone:
+
+```bash
+git checkout <the version that runs now> && npm ci
+cp -r <this folder>/packages/db/migrations/. packages/db/migrations/
+npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api/test/sales.test.ts
+```
+
+## Backup
+
+**Run this each day, and each hour on the day of a show:**
+
+```bash
+docker build --tag card-show-backup backup   # once for each version
+docker run --rm --env-file ../backup.env card-show-backup
+```
+
+It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 44 tables`. Any other end is an error, and the exit code is not 0. It does not disturb anybody. The host starts it by a schedule, for example at 09:47 UTC, before the shows open in the United States.
+
+| In it | Not in it |
+| --- | --- |
+| All our tables, the history and the jobs that wait | The settings of Supabase, all keys, and what is at Stripe and Sentry |
+| The sign-ins, with passwords and second factors | Who is signed in at the moment: after a restore everybody signs in again |
+| All photos. One that somebody has deleted stays for as long as the databases that name it | Uploads that the worker had not looked at yet |
+
+- **Where it is:** in `BACKUP_TO`, at another company than Supabase, because with the project its own backups go too. Supabase makes none on the free plan, and never one of the photos.
+- **It is encrypted** before it leaves the machine, names too. **Without `BACKUP_PASSWORD` nobody can read it, and we cannot help.** It lies at ______ and at ______, neither of them the host or Supabase.
+- **It is kept for `KEEP_DAYS`** (30), from 1 to 9999. There is no "for ever". What people have deleted stays in there for that long, and a day more.
+- **Which ones are there:**
+
+  ```bash
+  docker run --rm --env-file ../backup.env card-show-backup bash -c '. ./settings.sh; rclone lsf safe:db'
+  ```
+
+  One that stopped at the photos is in this list too. Its database is whole, so a restore takes it like any other, and says how many photos have not come along.
+
+- **How to notice that it does not run:** a cron monitor in Sentry gives an address. Put it into `BACKUP_PING_URL`, and Sentry writes when a day passes without a backup. Not tried with Sentry.
+- **Every 3 months** a person tries whether it can be brought back: [Restore drill](#restore-drill). CI does the same with made-up data for each change (`npm run restore:check`).
+
+**The first backup in a new place** also says `BACKUP_TO is for ... from now on. Before: nobody`. With `Before: a project that it did not name` there are backups already, and it cannot know whose. Look once more whether `backup.env` is that of the right project. `BACKUP_TO holds something that BACKUP_PASSWORD cannot open` means that there are backups with another password, or files of somebody else. Then nothing was saved: take the right password, or a new folder.
+
+**Another project:** the backup stops with `BACKUP_TO is for ..., and these settings are of ...`. Nothing was saved, moved or deleted. One place only takes the backups of one project, because those of another one would push the real ones out within a month. Each project shows with the address of its storage and the time when its bucket was made. Which one is the real one?
+
+- **The first one:** `backup.env` has the settings of another project, such as staging or a drill. Correct them. Staging needs a bucket or a folder of its own.
+- **The second one,** because there was a [Restore](#restore): do step 8 there.
+- **It names two before the comma:** step 8 of a restore broke off, or two projects began here at the same time. Make sure that `backup.env` is that of the real one, and do step 8.
+
+## Restore
+
+**Do this only when the data is gone or destroyed.** To try it, take [Restore drill](#restore-drill) and not this page. When Supabase is only away, wait: everything since the last backup is lost with a restore. **Stop the API, the worker and the schedule of the backup first,** so that nobody writes into the old project any more. Keep the old project until all is well.
+
+Everything goes into a **new, empty** project. `restore.sh` refuses any other one, and a try with a wrong password or one that breaks off in the database changes nothing.
+
+1. **Make a new Supabase project** with steps 1 to 3 of [Set up the Supabase project](#set-up-the-supabase-project). Stop there: no migration, and nobody signs in yet.
+2. **Write the new addresses and keys** into `production.env` and `backup.env`. `BACKUP_TO` and `BACKUP_PASSWORD` stay. Then look whether one was forgotten:
+
+   ```bash
+   grep -c '<the 20 letters of the old project>' ../production.env ../backup.env
+   ```
+
+   Both lines have to end with `:0`.
+3. **Make the bucket for the photos:**
+
+   ```bash
+   version=<the version that ran last>   # docker images card-show
+   docker run --rm --env-file ../production.env card-show:$version node apps/worker/scripts/prepare-storage.ts
+   ```
+
+4. **Bring everything back.** This takes the newest backup:
+
+   ```bash
+   docker run --rm --env-file ../backup.env card-show-backup ./restore.sh
+   ```
+
+   And this another one. "Which ones are there" in [Backup](#backup) lists them:
+
+   ```bash
+   docker run --rm --env-file ../backup.env card-show-backup ./restore.sh 2027-03-01T094700Z-17432
+   ```
+
+   It fills the database, compares all numbers with those of the backup, copies the photos, and lists what does not fit together. `photos that are missing` should be 0, or a few that somebody deleted while the backup ran. **It is finished when it ends with `done`,** and not before:
+
+   - **It broke off, or you did not see the end:** run it again. When it says `This project is not empty`, see below.
+   - **`The numbers are different`:** rows are missing, and there are no photos yet. The lines above it name the tables, with `<` for the backup and `>` for this project. Take the backup before that one, and another new project.
+   - **`Unable to find image`:** build it first, as in [Backup](#backup).
+5. **Migrate,** as in step 4 of [Deploy](#deploy), with the owner of the new project. This is needed even when no migration is new: it gives the app its rights.
+6. **Give the app its password.** This takes it from `DATABASE_URL` in `production.env`, and ends with `done`:
+
+   ```bash
+   docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
+   ```
+
+   Do not do it in the SQL editor. Supabase writes such a command into its log, with the password.
+7. **Remove all old containers,** also the stopped ones of the version before. They still have the old addresses, and would write into the old project while everything looks well:
+
+   ```bash
+   docker ps --all --quiet --filter name=^api- --filter name=^worker- | xargs -r docker rm --force
+   ```
+
+   Start the API, wait for `/ready`, then start the worker, as in [Host](#host). `/status` is 200 within two minutes. Sign in, open a photo.
+8. **Say that this project is the real one now,** with one backup by hand. A photo that is not here then counts as deleted, and after `KEEP_DAYS` it is gone from the backups too. So look once more that step 4 has ended with `done`:
+
+   ```bash
+   docker run --rm --env-file ../backup.env card-show-backup ./backup.sh new-project
+   ```
+
+   Until then each backup is refused, so that nobody takes a drill for the real one. It ends with `backup ...` as always. `new-project` works only this once. Then start the schedule again, as it was before.
+9. **Tell people:** everybody signs in again. What they did after the time of the backup is gone: new accounts, items, offers, messages. Cards that they sold at the table since then look unsold, so they mark them as sold again.
+
+**`This project is not empty`:** look first whether `backup.env` really has the addresses of the new project. Then it depends on what it found:
+
+- **Accounts and tables:** step 4 has filled the database before, but photos can still be missing. This brings those that are not there yet:
+
+  ```bash
+  docker run --rm --env-file ../backup.env card-show-backup ./restore.sh photos
+  ```
+
+  When it ends with `done`, go on with step 5. For another backup make another new project. **`photos that are missing: 0 of 0` means that nothing was ever restored here:** somebody did the whole set-up page. Then do the next two points, one after the other.
+- **Only accounts:** somebody has signed up there. Delete them in the dashboard, under Authentication, Users. Then step 4 again.
+- **Only tables:** the migration ran too early. In the SQL editor of the new project, and then step 4 again:
+
+  ```sql
+  do $$ begin
+    if exists (select from auth.users) then raise exception 'People use this project. Nothing was deleted.'; end if;
+    drop schema if exists app, drizzle, pgboss cascade;
+  end $$;
+  ```
+
+**Paid sales get three more days** before their clock goes on, because a seller may have sent a card that the backup does not know of. Ask these sellers to type in the tracking number again. This lists them:
+
+```sql
+select u.handle, s.id, s.due_at from app.sales s join app.seller_accounts a on a.id = s.seller_id
+join app.users u on u.id = a.owner_user_id where s.state = 'sold' and s.due_at is not null order by s.due_at;
+```
+
+**Once payments run,** do this before step 7. Stripe knows what has happened since the backup, and we do not:
+
+- List the payments at Stripe since then. One whose `sale_id` is not in `app.sales` belongs to a sale that is gone. Give all of it back.
+- `select sale_id from app.money_moves where kind = 'charge' and status in ('waiting', 'sending') and provider_ref is null` lists the charges that were under way. Search each `sale_id` at Stripe before the worker starts. Stripe forgets after 24 hours that it has done one already, and would charge it a second time.
+- Disputes from after the backup are gone, and the seller would be paid. Ask the buyers of the sales that are on their way.
+
+Not tried, because no payment has ever run.
+
+## Restore drill
+
+**Every 3 months a person tries whether the newest backup can be brought back.** People go on using the app meanwhile. Do not stop anything, and do not change `production.env`, `backup.env` or the schedule: the drill has two files of its own. It ends with step 8 on the same day, because the second project holds the data of real people.
+
+1. **Make a second Supabase project** and call it `drill`: step 1 of [Set up the Supabase project](#set-up-the-supabase-project), and from step 2 only the signing key.
+2. **Copy the two files:**
+
+   ```bash
+   cp ../production.env ../drill-production.env
+   cp ../backup.env ../drill-backup.env
+   ```
+
+   Write the addresses and keys of the drill project into the copies. `BACKUP_TO`, `BACKUP_PASSWORD` and the password of `app_service` stay. Then look whether one was forgotten:
+
+   ```bash
+   grep -c '<the 20 letters of production>' ../drill-production.env ../drill-backup.env
+   ```
+
+   Both lines have to end with `:0`.
+3. **Make the bucket for the photos:**
+
+   ```bash
+   version=<the version that runs now>   # docker ps
+   docker run --rm --env-file ../drill-production.env card-show:$version node apps/worker/scripts/prepare-storage.ts
+   ```
+
+4. **Bring the newest backup back,** and write down how long it takes. What it writes is explained in step 4 of [Restore](#restore). The commands there are for `../backup.env`: write `../drill-backup.env` instead.
+
+   ```bash
+   time docker run --rm --env-file ../drill-backup.env card-show-backup ./restore.sh
+   ```
+
+5. **Migrate, and give the app its password.** This asks for the address of `postgres` in the drill project, without showing it:
+
+   ```bash
+   read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL
+   ```
+
+   This ends with `0`:
+
+   ```bash
+   docker run --rm --env-file ../drill-production.env -e MIGRATE_DATABASE_URL card-show:$version node packages/db/scripts/migrate.ts; echo $?
+   ```
+
+   And this with `done`:
+
+   ```bash
+   docker run --rm --env-file ../drill-production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
+   ```
+6. **Start only the API,** with a name and a port of its own. No worker: it would do work of production a second time.
+
+   ```bash
+   docker run --rm --detach --name drill-api --env-file ../drill-production.env --publish 127.0.0.1:3009:3000 card-show:$version
+   ```
+
+   After some seconds this says `ready`:
+
+   ```bash
+   curl http://127.0.0.1:3009/ready
+   ```
+
+   Sentry can get a report that something `is not set up right`: that is the drill project.
+7. **Sign in and open a photo,** with an account that you know. Type its email address, and then its password, which does not show:
+
+   ```bash
+   read -r EMAIL && read -rs PASSWORD
+   ```
+
+   ```bash
+   AUTH_URL=https://<the drill project>.supabase.co/auth/v1
+   KEY=<its AUTH_PUBLISHABLE_KEY>
+   JSON=${PASSWORD//\\/\\\\}; JSON=${JSON//\"/\\\"}   # a password can have a \ or a " in it
+   ANSWER=$(curl -sS "$AUTH_URL/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' \
+     -d "{\"email\": \"$EMAIL\", \"password\": \"$JSON\"}")
+   TOKEN=$(grep -o '"access_token":"[^"]*' <<< "$ANSWER" | cut -d '"' -f 4)
+   [ -n "$TOKEN" ] || echo "$ANSWER"
+   curl -sS http://127.0.0.1:3009/v1/me -H "Authorization: Bearer $TOKEN"; echo
+   curl -sS http://127.0.0.1:3009/v1/listings | grep -oE 'https://[^"]+' | head -n 1
+   ```
+
+   The first answer has your handle. The second one is the address of a photo: open it in the browser. It is empty when no published card has a photo.
+
+   `Invalid login credentials` and then `sign_in_required` instead of your handle: the email address or the password was typed wrong. Do this step again, from the first block.
+8. **Clean up:**
+
+   ```bash
+   docker rm --force drill-api
+   rm ../drill-production.env ../drill-backup.env
+   unset MIGRATE_DATABASE_URL PASSWORD JSON ANSWER TOKEN
+   ```
+
+   Then delete the project at Supabase (Settings, General). Read its name twice before: `drill`. Write down the date, and how long step 4 took.
+
+**The backups of production are safe from this.** `restore.sh` only reads them. When somebody runs a backup with `drill-backup.env` by mistake, it is refused: see "Another project" in [Backup](#backup).
+
 ## Settings
 
-All settings are environment variables, listed in `packages/config/src/env.ts`. A service with a wrong setting stops at once and names the variable. In staging and production:
+**A service with a wrong setting stops at once and names it, never its value.** All settings are environment variables. The rules for them are in `packages/config/src/env.ts`, and for the backup in `backup/`.
 
-- `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `AUTH_URL`, `AUTH_PUBLISHABLE_KEY`, `STORAGE_URL`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` and `APP_URL` are required. `SUPABASE_SECRET_KEY` opens everything in the project, and the two secrets of Stripe move money. They belong in the secret store of the host and nowhere else.
-- Admins need a second factor. `ADMIN_SECOND_FACTOR=off` switches that off in staging, for as long as the app has no page for the code (M8). Production refuses it.
-- The API and the worker do not start with `APP_ENV=production` until a person allows real payments (Q12). Staging works, with test keys.
-- The database connection always uses TLS and checks the certificate. For Supabase, put its certificate in `DATABASE_CA_CERT`.
-- Use Supabase's direct connection, or its session pooler on port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues.
+Two files, both only in the secret store of the host and in a password manager: `production.env` for the API, the worker and the migration, and `backup.env` for the backup. In a file for Docker there are no quotes, and each value is one line.
+
+| Setting | For | What |
+| --- | --- | --- |
+| `APP_ENV` | API, worker, migration | `production` or `staging`. Everything marked * is needed in both |
+| `PAYMENTS` | API, worker, migration | Production has to say `off`, until a person allows real payments (Q12). In staging it is `on` when it is missing |
+| `DATABASE_URL` * | API, worker, migration | `postgres://app_service:<password>@<host>:5432/postgres`, with the limited user. See [Connections](#connections) for the host |
+| `DATABASE_CA_CERT` | All four | The certificate of Supabase (Database, SSL configuration), in one line with `\n` between its lines. The connection always uses TLS and checks it. Without this only certificates that every browser knows count, and Supabase's is none of them |
+| `DATABASE_POOL_MAX` | API, worker | 10. The worker never takes more than 5 |
+| `MIGRATE_DATABASE_URL` * | Only the migration and `app-password.sh` | The same address with the owner of the tables, `postgres`, and its password. **It never goes into `production.env`:** with it the app could change its own history |
+| `SENTRY_DSN` * | API, worker, migration | Where error reports go |
+| `AUTH_URL` * | API, worker, migration | `https://<project>.supabase.co/auth/v1` |
+| `AUTH_PUBLISHABLE_KEY` * | API, worker, migration | `sb_publishable_...`. Not a secret |
+| `STORAGE_URL` * | API, worker, migration | `https://<project>.supabase.co/storage/v1` |
+| `SUPABASE_SECRET_KEY` * | API, worker, migration | `sb_secret_...`. **It opens everything in the project** |
+| `APP_URL` * | API, worker, migration | The web app, and the only page in a browser that may use the API |
+| `CLIENT_ADDRESS` * | API, worker, migration | How we learn who is calling: [The address of the caller](#the-address-of-the-caller) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` | API, worker, migration | Staging with `PAYMENTS=on` needs all three, with test keys. Production refuses the first two. A live key is refused everywhere |
+| `ADMIN_SECOND_FACTOR` | API | `off` is only possible in staging, for as long as the app has no page for the code (M8) |
+| `LOG_LEVEL`, `API_HOST`, `API_PORT` | API, worker | `info`, `0.0.0.0` and 3000 |
+| `RELEASE` | API, worker | In the image already: the commit it was built from |
+| `DATABASE_URL` * | Backup | **Another one than above:** with the owner, `postgres`, who may read the sign-ins |
+| `STORAGE_S3_URL` *, `STORAGE_S3_KEY_ID` *, `STORAGE_S3_SECRET` *, `STORAGE_S3_REGION` | Backup | Supabase, Storage, S3: the address (`https://<project>.storage.supabase.co/storage/v1/s3`), a new key, and the region of the project |
+| `BACKUP_TO` * | Backup | Where to, as [rclone](https://rclone.org/s3/) names it: `elsewhere:<bucket>`, with the lines below. It should speak S3, because other kinds of storage lose the type of the photos. Make the bucket by hand first, and a key that may only use this bucket. **One project for each bucket,** or a folder for each: `elsewhere:<bucket>/staging` |
+| `RCLONE_CONFIG_ELSEWHERE_TYPE=s3`, `..._PROVIDER`, `..._ENDPOINT`, `..._ACCESS_KEY_ID`, `..._SECRET_ACCESS_KEY` | Backup | The account at the other company |
+| `BACKUP_PASSWORD` * | Backup | Make one with `openssl rand -base64 30`, and write it down in two places first |
+| `KEEP_DAYS` | Backup | 30. At least 1 |
+| `BACKUP_PING_URL` | Backup | The monitor that misses a backup |
+
+An empty value counts as missing. After a change start the API and then the worker anew, as in [Host](#host). A restart is not enough, because a container keeps the settings that it was made with. **Then remove the stopped containers of the version before too:** they have the old settings, and a [Roll back](#roll-back) would start them.
+
+```bash
+docker ps --all --quiet --filter status=exited --filter name=^api- --filter name=^worker- | xargs -r docker rm
+```
+
+## The address of the caller
+
+**Choose `CLIENT_ADDRESS` before the first start, and again after each change of the host, a proxy or a CDN.** Strangers are counted by their network. When we see the address of a proxy instead of theirs, all visitors share one limit, and one of them can lock out the rest. When we believe a header that anyone can write, there is no limit at all.
+
+| Between us and the caller | Value |
+| --- | --- |
+| Nothing | `socket` |
+| The proxy of the host, with a private address (10.x, 172.16.x, 192.168.x), which adds to `x-forwarded-for` | `forwarded:uniquelocal`. Add `,linklocal` or an IP range when its address is another one |
+| A host that writes the address into a header of its own and removes what the caller wrote there | `header:<name>`, such as `header:fly-client-ip` for Fly.io |
+| Cloudflare in front of the host | `header:cf-connecting-ip`, **only** when the host takes no request that does not come from Cloudflare |
+
+Then try it:
+
+1. The API reports `ClientAddressWrong` when it sees a private address. Then it counts nobody by network, so correct it soon.
+2. Ask more often than a stranger may, and right after that with an address that you make up:
+
+   ```bash
+   url=https://<the API>/v1/shows
+   curl -sZ --parallel-max 50 -o /dev/null -w '%{http_code}\n' "$url#[1-20000]" | sort | uniq -c
+   curl -sZ --parallel-max 50 -o /dev/null -w '%{http_code}\n' -H 'x-forwarded-for: 203.0.113.7' "$url#[1-2000]" | sort | uniq -c
+   ```
+
+   The first one has to end with thousands of 429. If it has none, the answers come too slowly to reach the limit, so use `--parallel-max 200` in both. The second one has to have many 429 too. **2,000 times 200 and no 429 means that anybody can make up an address.** How many get 200 says nothing: a stranger may ask 100 times more each second.
+3. While the first one runs again, open the app on a phone with mobile data a few times. If it is refused too, everybody shares one address.
+
+Tried here with answers that take 5 to 600 ms, and not on a real host.
+
+## Connections
+
+**Set the pool size of Supabase to 45** (Database, Settings, Connection pooling). Its 15 are too few: then requests wait for seconds and fail.
+
+| | Connections |
+| --- | --- |
+| API | 12: 10 for requests, 1 for sending jobs, 1 for `/ready` and `/status` |
+| Worker | 9: 5 for its work, 3 for the queues, 1 for sending jobs |
+| Both twice, during a deploy | 42 |
+| Migration and backup | 1 and 2 |
+
+Counted while more people came than one API can serve: the API took all 12, and the worker 8.
+
+- **That fits into the sizes Nano and Micro,** which allow 60. The rest is for Supabase itself.
+- **A second API** needs 12 more, 24 during a deploy. Then take the size Small at Supabase, which allows 90, and set the pool to 70.
+- **Too few?** People get "try again", and the log of the API has the code `53300`, or `XX000` from the pooler. An API that gets none at all is not `ready`, and its `/status` says `down`. See who has them, as below.
+- **Address:** the direct connection when the host has IPv6, else the session pooler. Both have port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues, and the services refuse it.
+- **With the pooler the user is `app_service.<project>`,** as for `postgres.<project>`. The API and the worker have run behind the program that Supabase uses for it (Supavisor 2.9.5), but not on a hosted project.
+- **No other pooler,** unless it clears a connection before somebody else gets it (`DISCARD ALL`). That of Supabase does. Without it pages fail with the code `42P05`.
+- **Who has them.** Behind the pooler all of them are called `Supavisor`:
+
+  ```sql
+  select usename, application_name, state, count(*) from pg_stat_activity where usename is not null group by 1, 2, 3 order by 4 desc;
+  ```
+
+## Load
+
+**These numbers are guesses, and nobody has confirmed them.** Everything below follows from them: at the first show 300 visitors and 40 sellers each do something every 15 seconds. That is 23 things a second, or about 50 requests. On a weekend with 20 shows and 6,000 visitors a quarter of them look at the same time: 100 things a second, or about 210 requests.
+
+| To begin with | API | Worker | Supabase |
+| --- | --- | --- | --- |
+| The first show | 1, with 1 processor and 1 GB | 1, with 2 processors and 2 GB | Micro or Small |
+| 20 shows on a weekend | 3 | 2 | A size with 2 processors of its own, or more |
+
+Measured: a request takes about 5 ms of a processor in the API and 6 ms in the database. So one API is at 70% with about 150 requests a second, and the weekend above keeps 1.4 processors of the database busy. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
+
+- **It gets tight** when many lines `request completed` have the code `unavailable`. With a `responseTimeMs` of about 5,000 all connections were taken. With `55P03` in the log [somebody holds a lock](#somebody-holds-a-lock). Look at the processors of the API and of the database.
+- **The API is above 70%:** start another one. Count the [connections](#connections) first. More of them do not help when the database is the one that is full.
+- **The database is above 70%:** take a larger size at Supabase.
+- **The morning of a show:** one worker makes the pictures of 100 slabs in 2 to 4 minutes. When ten sellers begin at once, start a second worker. Nobody waits long for the photos of somebody else: the first ten of each seller come first.
+- **`too_many_uploads`:** 200 photos of this seller are not uploaded or not ready yet. If the seller has not sent that many, their phone has asked for links and lost its connection. They delete those photos, or wait: links that nobody has used go after 3 hours.
+- **Import checklists when no show is on.** An import holds the catalog for some seconds, and whoever publishes a card that they typed in may have to try again.
+
+### Try it
+
+```bash
+npm run load               # 4 minutes. Needs Docker and 4 processors
+npm run load -- weekend    # only one of its steps: pilot, weekend or overload
+npm run load:quick         # 40 seconds, on the Postgres of "npm run dev"
+```
+
+It starts the real API and worker as processes, with stand-ins for Supabase Auth, Storage and Stripe, and plays people on 100,000 listings. It makes a database of its own, takes none of your settings, and refuses a server that is not on this computer. Then it says what was slow, which target was missed, and whether anything is lost, there twice or wrong.
+
+**It adds no photos and no lists.** Most of what sellers do on the morning of a show is that. How long one worker needs for the photos stands above, and was measured without a crowd.
+
+| | People | Processes | Targets |
+| --- | --- | --- | --- |
+| pilot | 23 things a second, from one address | 1 API, 1 worker | 95 of 100 answers in 300 ms, 99 of 100 searches in a second, no error, nobody refused |
+| weekend | 100, from 20 addresses | 2 and 2 | The same in 500 ms |
+| overload | 150, from 50 addresses | 1 and 1 | Only 503, only for whoever looks. No sale, offer or message is refused |
+| quick | 20, from one address, on 10,000 listings | 2 and 2. A worker is killed, and an API stops | Everything is right, and 95 of 100 answers come in 3 seconds. It says nothing about speed |
+
+**Ctrl-C stops it and removes what it has made.** Only after a hard kill its Postgres stays, and the next run would be slower beside it: `docker rm --force --volumes $(docker ps --quiet --filter name=card-show-load)`.
+
+**Run it with nothing else on the computer.** The weekend needs nearly all of 4 processors, so it misses its targets when a test runs next to it. It says so when something else is busy, and then its times mean little. The hosted Supabase has never been tried under load. The last report is in [PROGRESS.md](PROGRESS.md).
+
+## Host
+
+**One image runs as the API, as the worker and as the migration. The host has to offer:** containers that run all the time, not only while somebody asks. 1 GB of memory for the API and 2 GB for the worker. At least 10 seconds between SIGTERM and the end. Restarts by themselves. The region of the database, because a sale asks it up to 29 times. And Landlock, which keeps the photos of strangers away from our keys:
+
+```bash
+docker run --rm card-show:$version setpriv --no-new-privs --landlock-access=fs --landlock-rule=path-beneath:read-file,read-dir,execute:/usr --landlock-rule=path-beneath:read-file:/etc/ld.so.cache /usr/bin/true; echo $?
+```
+
+`0` = it works there. Anything else: photos work too, but a hole in a photo decoder would open the keys of the worker. The worker reports `PhotoProcessNotLocked` at each start. Choose another host, or accept that in writing.
+
+This is how the two services start. Other hosts call these options read-only disk, dropped capabilities, memory and how long logs are kept:
+
+```bash
+port=3001   # 3002 when docker ps shows that the version before has 3001
+options="--detach --restart=unless-stopped --env-file ../production.env --read-only --cap-drop=ALL --security-opt=no-new-privileges --log-opt max-size=100m --log-opt max-file=20 --log-opt compress=true"
+docker run $options --name api-$version --memory=1g --publish 127.0.0.1:$port:3000 card-show:$version
+docker run $options --name worker-$version --memory=2g card-show:$version node apps/worker/src/main.ts
+docker logs --tail 20 worker-$version
+```
+
+- **Two ports,** because the new API starts while the old one still runs. A proxy on the same machine has the certificate for https and sends everybody to one of them. The proxy is not tried, because it belongs to the host. Many hosts do all of this by themselves.
+- **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it and start it again as above, unless it is the one that people are using: see `docker ps`. Then the new version was never fetched ([Deploy](#deploy), step 1). Its log goes with it. Not with `docker rm --force` while it runs: that ends it at once, and whoever is waiting for an answer gets none.
+
+  ```bash
+  docker stop --timeout=10 api-$version; docker rm api-$version
+  ```
+
+- **The log of a container goes back for about 5 million requests.** That is 30 hours of a full show, and weeks without one. When somebody floods us it can be only an hour, so save it first: `docker logs api-<the version that runs now> > api.log`. It takes 0.3 GB of the disk at most. Without the three `--log-opt` it grows until the disk is full. Many hosts keep the logs themselves: look how much and for how long.
+- Stopped containers of the version before wait for a way back. Remove what is older than that.
+- The health check of the API is `/ready`, the one for restarts `/health` ([Is it working?](#is-it-working)). The worker has none.
+- The image runs without root rights, without npm, and with a disk that it cannot write to. Do not put another program in front of `node`, such as `npm start`: it would swallow the SIGTERM.
+- Keep `NODE_OPTIONS=--disable-sigusr1` when you set options of your own. Without it a signal opens the debugger, and with it every key.
+- `docker stop --timeout=10 api-$version` ends a service. It finishes what it is doing, and the exit code is 0. That takes up to 8 seconds, because some phone is always in the middle of a request. After 6 seconds it is cut off and has to ask again.
 
 ## Set up the Supabase project
 
-Not done yet. When it is created, a person sets this in its dashboard:
+Not done yet: there is no project, so nothing on this page was tried on a hosted one. A person does it once for staging and once for production. A [Restore](#restore) and a [Restore drill](#restore-drill) begin with the first steps of it.
 
-- Signing key: ES256, as the key in use. With the old shared secret (HS256) every sign-in is refused. In a project that still has that secret, "Migrate JWT secret" only adds the new key on standby. "Rotate keys" puts it to use.
-- "Confirm email" and phone confirmation: on. Otherwise verification level 1 proves nothing.
-- Anonymous sign-ins and the OAuth server: off. The Data API: off (decision D3).
-- [Audit logs](https://supabase.com/docs/guides/auth/audit-logs): written to the project database. "Find out who changed something" below needs them.
+1. **Make the project** in the region of the host. Switch on two-step sign-in for the accounts at Supabase and at GitHub, and add a second owner: whoever has one of them has everything.
+2. **By hand in the dashboard,** because no file can do it:
 
-The API checks the first two at every start. It logs `Supabase Auth is not set up right` and reports it. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once after a change here, and check that `GET /v1/me` does not answer 401.
+   | What | Why |
+   | --- | --- |
+   | Signing key: ES256, as the key in use | With the old shared secret (HS256) every sign-in is refused. In a project that still has that secret, "Migrate JWT secret" only adds the new key on standby. "Rotate keys" puts it to use |
+   | A mail service of our own (SMTP) | Without it Supabase sends a few mails an hour, and refuses our limit for them |
+   | 300 mails an hour (Authentication, Rate Limits), once the mail service is on | Supabase sets it to 30 then, for all people together. Whoever comes after that cannot sign up by mail or get a new password. The file cannot change it, because the mail service is not in there |
+   | A service for text messages, only for numbers in the United States, and with a daily limit there | Each text costs money, and anybody can ask for one |
+   | Realtime: off | Anybody with the public key could use its channels |
+   | [Audit logs](https://supabase.com/docs/guides/auth/audit-logs): written to the project database | "Find out who changed something" and [An admin account was taken over](#an-admin-account-was-taken-over) need them |
+   | The size of the pool: 45 | [Connections](#connections) |
+
+3. **All other settings are in `supabase/config.toml`:** the limits for sign-ins, the length of a password, the second factor, no anonymous users, no Data API (decision D3), and mails about each change of an account. `<project>` are the 20 letters in the address of the dashboard. The first command only shows what differs. The second one shows it again and asks before it changes anything.
+
+   ```bash
+   export APP_URL=https://<the web app>   # or it takes the one of your own machine from .env
+   npx --yes supabase@3.8.0 login
+   npm run supabase:diff -- --remote=<project>
+   npm run supabase:push -- --remote=<project>
+   ```
+
+   Run `npm run supabase:diff` once more afterwards. No line may say `[update]` now. `[remote-only]` is what the file leaves alone: the two services from step 2, the limit for mails (`auth.rate_limit.email_sent`, which has to be 300), the subjects of our mails, and some settings of the database and the storage. Keep this list. Run it again each month: a line that is not in the list is a setting that somebody has changed by hand.
+4. **Run the migration,** as in step 4 of [Deploy](#deploy). Then give the app its password. Make one with `openssl rand -hex 24`, and write it into `DATABASE_URL` in `production.env`. This takes it from there, and ends with `done`:
+
+   ```bash
+   docker build --tag card-show-backup backup
+   docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
+   ```
+
+   Do not do it in the SQL editor. Supabase writes such a command into its log, with the password.
+
+5. **Make the bucket for the photos,** as in step 3 of [Restore](#restore).
+6. **Start the API and look at its log.** When it says that something `is not set up right`, the same line names the problem, and it is reported too. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once, and check that `GET /v1/me` does not answer 401. Do that after each change here.
+7. **Try the limit for wrong passwords.** 60 at once: about 30 are answered with 400, and the others with 429. A person who types is never fast enough for that.
+
+   ```bash
+   AUTH_URL=https://<project>.supabase.co/auth/v1
+   KEY=<AUTH_PUBLISHABLE_KEY>
+   guess() { curl -s -o /dev/null -w '%{http_code}\n' "$AUTH_URL/token?grant_type=password" -H "apikey: $KEY" \
+     -H 'content-type: application/json' -d '{"email": "nobody@example.com", "password": "wrong"}'; }
+   for i in $(seq 60); do guess & done | sort | uniq -c
+   ```
+
+**At a show many people have one address.** Our limits allow each address 1,800 new tokens in five minutes, and wrong passwords count as such, so somebody can still try six a second. What stops that is a long password, and for admins the second factor. A check against bots (Authentication, Attack Protection) would stop more. The app has to show it first (M8).
 
 ## Stripe
 
@@ -100,14 +790,69 @@ The API looks at Stripe at every start, and logs and reports what is not set up 
   | Later | You, in the Stripe Dashboard. The app follows by itself, and takes the share of the seller back |
 
   In the Dashboard give back **all of it, never a part**. The app has no refund of a part, and a person then has to sort out what the seller gets (see `partly_refunded` below). When a refund by hand fails, do nothing: the app sends its own. Only the alarm `refund_failed` needs you.
-- **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone. More in "Cases at the bank" below. What comes as an alarm is in "Alarms about money".
+- **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone. More in "Cases at the bank" below. What comes as an alarm is in [Failed payments and alarms about money](#failed-payments-and-alarms-about-money).
 - **Give a plan back:** in the Dashboard, refund the payment and cancel the subscription at once. A refund alone does not end the plan.
 
-## Alarms about money
+## Payments on and off
 
-The app settles nearly everything by itself: it looks at Stripe again and repeats what got no answer. What only a person can settle comes as an error report. Messages of errors never leave the app, so the report only has a code.
+`PAYMENTS` decides whether anything new can be paid online. The app asks `GET /v1/settings` and hides what is not possible.
 
-**One sale.** Each comes once for each sale. The same word stands next to it:
+| `PAYMENTS` | Key of Stripe | What happens |
+| --- | --- | --- |
+| `on` | Needed | Everything works |
+| `off` | Still there (only staging) | Nothing new begins: no card, bid, online offer, payout check or plan, and nothing that ships goes live. **What had begun runs to its end:** charges, refunds, payouts, disputes, plans that are cancelled |
+| `off` | None (production) | The same, and the worker asks Stripe nothing. Offers at the table, holds, booth sales, messages, want lists, search and photos work as always |
+
+Whoever tries it all the same gets a 409 with the code `payments_off`, and nobody gets an error report for it.
+
+**Always change `PAYMENTS` and the key for the API and the worker together.** A worker without the key charges nobody for what the API sells. Only its log (`no key for the payment provider`) and the next `MoneyAlarm` say so.
+
+**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one with `PATCH /v1/admin/sellers/{handle}` and `{"grantedPlan": "seller"}`.
+
+**Switch them off again:** set `PAYMENTS=off` and **keep the key**. Open bids and online offers end by themselves within two days. The key may only go when this gives 0 everywhere:
+
+```sql
+select
+  (select count(*) from app.sales
+    where payment_state not in ('none', 'cancelled', 'paid_out', 'refunded')) as sales,
+  (select count(*) from app.money_moves where status in ('waiting', 'sending')) as money,
+  (select count(*) from app.subscriptions where state <> 'ended') as plans,
+  (select count(*) from app.chargebacks where status = 'open') as bank_cases;
+```
+
+A bank can still take money back months after a sale. Without the key we only learn of it from Stripe's emails.
+
+**The key went too early?** Put it back, and leave `PAYMENTS=off`. The worker finds by itself what waits: money within minutes, sellers and plans within a day. Before it pays a seller it asks Stripe whether the buyer has gone to their bank meanwhile. For all other sales it only looks a week back. So when the key was away for longer, look through the disputes and refunds of that time in the Stripe Dashboard, and send their events again there. Until there is a key, the daily `MoneyAlarm` counts all the money that waits. When the key cannot come back:
+
+| What waits | Who ends it |
+| --- | --- |
+| A purchase that nobody has paid (`reserved`) | The buyer or the seller cancels it in the app, and the item is free at once. Nothing else ends it. Look in the Stripe Dashboard whether the card was charged all the same, and give that back there |
+| A paid card that was not sent | The seller sends or cancels it in the app. After that the money waits, see the next two lines |
+| A refund | You, in the Stripe Dashboard. The sale stays as it is in the app, so note in the ticket that it is settled |
+| A payout | You, with the command under "Pay a seller by hand" [below](#failed-payments-and-alarms-about-money), and **never in the Dashboard**: a transfer from there does not say which sale it is for, so the app would pay the seller again once there is a key. The amount is in `app.money_moves` (`kind` is `transfer`). First look in the Dashboard whether the buyer has gone to their bank. Here too, note in the ticket that it is settled |
+| A plan | You, in the Stripe Dashboard: cancel the subscription, or Stripe goes on charging. The seller keeps the plan in the app until there is a key again |
+
+## Failed payments and alarms about money
+
+**A card was declined: nobody of us has to do anything, and no alarm comes.** It happens when a seller accepts an online offer or a bid, because only then the card is charged.
+
+- The buyer reads "A purchase needs you", and has **24 hours** to pay in the app, with another card or after a question of their bank. Nobody else can buy the item meanwhile. The seller is told nothing, but sees that the payment has failed.
+- When the buyer does not pay, the sale is cancelled and the item is for sale again, at once and by itself. Both are told.
+- The seller can cancel earlier, and also sell the card at the table. That does not count against them.
+- Whoever has two purchases in 30 days that ended unpaid cannot bid for a while: [Bids and news](#bids-and-news).
+
+**Somebody asks about it?** In the SQL editor. `declined`: another card can help. `confirm`: the bank wants to ask the buyer. Only their bank knows why it said no.
+
+```sql
+select id, state, payment_state, payment_problem, due_at, ended_because
+from app.sales where item_id = '<item id>' order by created_at desc;
+```
+
+**The payment for a plan failed:** Stripe tries it again for some days, and the seller keeps the plan for up to 14 days. Then the app ends it. The seller can put in another card on the page of Stripe, which they open in the app.
+
+**Everything else that goes wrong with money is an alarm.** The app settles nearly everything by itself: it looks at Stripe again and repeats what got no answer. What only a person can settle comes as an error report. Messages of errors never leave the app, so the report only has a code.
+
+**One sale,** with the type `SaleProblem`. Each code comes once for each sale. The same word stands next to it:
 
 ```sql
 select s.id, s.state, s.payment_state, m.kind, m.problem, m.provider_ref, m.amount_cents, m.updated_at
@@ -139,7 +884,7 @@ where m.problem is not null order by m.updated_at desc;
 stripe transfers create --amount=<cents> --currency=usd --destination=<acct_... of the seller> --transfer-group=<sale id>
 ```
 
-**All together,** once a day at 14:23 UTC, with the type `MoneyAlarm`. The code counts, for example `refunds.2-disputes.1`. When the worker is down at that time, there is none that day.
+**All together,** once a day at 14:23 UTC, with the type `MoneyAlarm`. The code counts, for example `refunds.2-disputes.1`. When the worker is down at that time, there is none that day. While there is no key of Stripe, the first two rows count everything that waits, not only what is late.
 
 | Word | What waits |
 | --- | --- |
@@ -170,7 +915,7 @@ select 'seller.account_taken_away', 'seller_account', id from changed;
 
 ## Disputes
 
-A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided. Until the app has pages for it (M8), an admin uses three calls:
+A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided: `disputes` in [`MoneyAlarm`](#failed-payments-and-alarms-about-money). Until the app has pages for it (M8), an admin uses three calls:
 
 1. `GET /v1/admin/disputes`: what waits, the oldest first.
 2. `GET /v1/admin/disputes/<id>`: the notes and photos of both, the parcels, and any case at the bank. It is written down who opened one. Notes, photos and tracking numbers are private: never copy them into a ticket, a chat or a log.
@@ -186,7 +931,7 @@ A buyer reports a card, and the seller has 3 days to answer. When the two do not
 - **What came back is wrong** (`answer` is `contest` after a return): `refund` or `complete`. A second return is not possible.
 - **The reason is `check`:** the 48 hours are over, and one of the two is suspended or we have taken the item down. See `status` of `buyer` and `seller`, and `itemRemovedAt` of the sale. `GET /v1/admin/items/<itemId>` then says why. The buyer has not complained, perhaps because they do not know. Decide who should have the money. Both sides only read that we look at it, so do not write more in the note.
 - **`address_required`:** the seller has no address for a return. Ask them to add one, or choose another decision.
-- **`own_deal`:** another admin has to do it. That is why there are two ("Accounts" below).
+- **`own_deal`:** another admin has to do it. That is why there are two: [Accounts](#accounts).
 
 ## Cases at the bank
 
@@ -202,7 +947,7 @@ A buyer can ask their bank for the money, up to about 120 days after they paid. 
   ```
 
 - **What to send:** the tracking number (`app.shipments`) and what the two wrote to each other. For a small sale an answer costs more than it brings.
-- `is_refundable` is true: the bank only asks. When the buyer is right, give them all the money back, see "Every day" above. That ends the case too.
+- `is_refundable` is true: the bank only asks. When the buyer is right, give them all the money back: [Every day](#every-day). That ends the case too.
 - **Lost:** the sale becomes `refunded` by itself, and the app tries to take the money back from the seller.
 
 The error reports with the type `BankCaseAlarm` need a person. Their code says what it is:
@@ -357,7 +1102,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 People report items, messages, persons and ratings, and our own check adds two kinds of cases. Nothing happens by itself: an admin decides. Until the app has pages for it (M8), an admin uses the calls below. Notes, messages and answers are private: never copy them into a ticket, a chat or a log.
 
-An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. `GET /v1/admin/overview` says it at any time, with the disputes and the sellers who need us.
+An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. `GET /v1/admin/overview` says it at any time, with the disputes and the sellers who need us. Other codes of `AdminAlarm` come at once or within an hour, and are about admins themselves: [An admin account was taken over](#an-admin-account-was-taken-over).
 
 1. `GET /v1/admin/reports`: one line for each reported thing, the oldest first. `isYours` means that another admin has to do it.
 2. `GET /v1/admin/reports/<reportId>`: what each person wrote and saw, how often they were right before (`decided` and `upheld`), and the thing as it is now. The open reports come first, 1,000 at most. It is written down who looked. An item that its seller has made private says nothing any more: what people saw is in `listing`.
@@ -451,14 +1196,18 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 - **Make someone an admin.** There is no other way on purpose. **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
 
   1. They sign up like everyone else.
-  2. They add a second factor. This comes first: until there is one, whoever knows the password could add their own. The app has no page for it before M8. Until then these are three requests to Supabase Auth. `$AUTH_URL` is that of the environment, `$KEY` its `AUTH_PUBLISHABLE_KEY`, and `$TOKEN` the access token of a sign-in.
+  2. They add a second factor. This comes first: until there is one, whoever knows the password could add their own. The app has no page for it before M8. Until then these are three requests to Supabase Auth. `$AUTH_URL` is that of the environment, `$KEY` its `AUTH_PUBLISHABLE_KEY`, and `$TOKEN` the access token of a sign-in, as in step 7 of [Restore drill](#restore-drill).
 
      ```bash
      ask() { curl -sS "$AUTH_URL$1" -H "apikey: $KEY" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$2"; }
-     ask /factors '{"factor_type": "totp", "friendly_name": "phone"}'
+     ask /factors '{"factor_type": "totp", "friendly_name": "phone"}' | grep -oE '"(id|secret|error_code|message)":"[^"]*"'
      ```
 
-     The answer has the `id` of the factor, and a secret under `totp`. They type the secret into an app for such codes, such as Google Authenticator. Nobody else may see it. Then, with a code that the app shows:
+     It prints the `id` of the factor and its `secret`, and leaves out a picture of 400,000 characters. They type the secret into an app for such codes, such as Google Authenticator. Nobody else may see it.
+
+     **`mfa_factor_name_conflict`:** an earlier try was broken off, and nobody can see its secret again. Take another name, such as `"friendly_name": "phone 2"`.
+
+     Then, with a code that the app shows:
 
      ```bash
      ask /factors/<factor id>/challenge '{}'
@@ -499,7 +1248,186 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   where l.entity_id = '<id of the person, item, offer, sale, card or report>' order by l.created_at;
   ```
 
-- **Many 503 answers with the code `unavailable`:** Supabase Auth does not answer. People who are signed in can go on for about 10 minutes.
+- **Nobody can sign in, and admins get "try again":** Supabase Auth is away. See the table in [The site is down at a show](#the-site-is-down-at-a-show).
+
+## Change the API
+
+**From version 1.0.0 on the API only grows.** People have an app on their phones that was built with an older version of it. `apps/api/contract.json` is the frozen copy that such an app relies on, and CI (`npm run openapi:check`) compares each change with it.
+
+- **Always possible:** new routes, new fields in an answer, new input that can be left out, wider limits, input that can also be null, new codes for a refusal.
+- **A break:** something is gone or renamed, input that was not needed before, a narrower limit, a new value in a fixed list of an answer, another default, a route for fewer people, a code of a refusal that is not in the text any more.
+
+When the check names a break, do not change the old way. Add a new one next to it, as a new field or a new route.
+
+What was added after the last freeze can still change. So freeze again when an app that uses it goes out:
+
+1. Raise the version in `apps/api/src/app.ts`: 1.1.0 after 1.0.0.
+2. Freeze it. This refuses a break:
+
+   ```bash
+   npm run openapi:freeze
+   ```
+
+3. Commit `openapi.json` and `contract.json`.
+
+**A break needs a person** who knows that no installed app needs the old way. Raise the first number of the version, 2.0.0 after 1.4.0, and then:
+
+```bash
+npm run openapi:freeze -- --accept-breaks
+```
+
+**Never change `contract.json` by hand.** CI compares it with the one on `main`. When the two differ, the version has to be higher, and for a break its first number. It is never higher than the one in `app.ts`.
+
+## An admin account was taken over
+
+**Take the rights away first, and ask later.** The report `AdminAlarm` has one of these codes. It never says who it was.
+
+| Code | What happened |
+| --- | --- |
+| `admin_suspended` | An admin has suspended another admin |
+| `suspensions.<number>` | One admin has suspended more than 5 people in an hour |
+| `adminActions.<number>` | One admin did more than 60 things in an hour. Looking does not count |
+
+All commands are for the SQL editor of Supabase. They also work when no admin is left.
+
+1. **Who was it, and what did they do?**
+
+   ```sql
+   select l.created_at, l.actor_id, actor.handle as admin, l.action, l.entity_id, person.handle as about, l.after
+   from app.audit_log l
+   join app.users actor on actor.id = l.actor_id
+   left join app.users person on person.id = l.entity_id
+   where l.created_at > now() - interval '1 day' and (actor.is_admin or actor.id in (
+       select entity_id from app.audit_log where action = 'user.admin_revoked'))
+     and (l.entity in ('user', 'notice', 'report', 'rating', 'card', 'dispute', 'show', 'thread')
+       or l.action in ('item.removed', 'item.put_back', 'seller.plan_granted'))
+   order by l.created_at desc;
+   ```
+
+   **Call that admin, by voice.** A message in the app or a mail can come from the thief. If it was them and they had a reason, stop here.
+2. **Lock the account out.** This works with its next request, and ends every sign-in. The second factor goes too, because it can be that of the thief.
+
+   ```sql
+   begin;
+   with changed as (
+     update app.users set is_admin = false, status = 'suspended', updated_at = now() where id = '<admin id>' returning id
+   )
+   insert into app.audit_log (action, entity, entity_id, after)
+   select 'user.admin_revoked', 'user', id, '{"isAdmin": false, "status": "suspended"}' from changed;
+   delete from auth.sessions where user_id = '<admin id>';
+   delete from auth.mfa_factors where user_id = '<admin id>';
+   commit;
+   ```
+
+3. **Let the other admin in again,** when the thief has suspended them:
+
+   ```sql
+   with changed as (
+     update app.users set status = 'active', updated_at = now()
+     where id = '<other admin id>' and status = 'suspended' returning id
+   ), taken_back as (
+     update app.notices n set status = 'withdrawn', decided_by = n.user_id, decided_at = now(), updated_at = now()
+     from changed
+     where n.user_id = changed.id and n.kind = 'suspended' and n.status <> 'withdrawn'
+   )
+   insert into app.audit_log (action, entity, entity_id, before, after)
+   select 'user.status_changed', 'user', id, '{"status": "suspended"}', '{"status": "active"}' from changed;
+   ```
+
+4. **Undo the rest,** with that admin and the list from step 1:
+
+   | In the list | What to do |
+   | --- | --- |
+   | `user.status_changed` | `PATCH /v1/admin/users/<handle>` with `{"status": "active", "note": "..."}`. Their open bids do not come back |
+   | `item.removed` | `DELETE /v1/admin/items/<id>/removal` with a note. The seller publishes it again |
+   | `rating.removed`, `notice.sent` | [Reports](#reports): withdraw the notice |
+   | `dispute.changed` | [Disputes](#disputes). Money that was given back does not return. A sale that waits for its payout can still be stopped |
+   | `card.corrected`, `card.joined` | [Correct the catalog](#correct-the-catalog) |
+   | `seller.plan_granted`, `user.trust_changed` | The same route again, the other way round |
+   | `report.read`, `thread.read`, `dispute.read` | They have read private messages and notes. Ask the lawyer whether these people have to be told |
+
+5. **Give the account back** once you know how it was lost. Compare the email address and the phone number in Authentication, Users with those that you know, and correct them there: a thief who had the session can have added a number of their own. They reset the password from a device of theirs. Lift the suspension with step 3, and then begin with step 2 of "Make someone an admin" in [Accounts](#accounts).
+
+**The history cannot be erased with the keys of the app.** Whoever has the account at Supabase or the password of `postgres` can do it. Then go on with [A key got out](#a-key-got-out).
+
+**The account of somebody who is no admin:** an admin suspends them, a person deletes their rows in `auth.sessions` as above, and the rest is step 5.
+
+## A key got out
+
+**Make a new one, start the API and the worker with it, and only then delete the old one.** Otherwise the app stands still in between. A key that was in a commit, a chat or a log counts as stolen, also when it was there for a minute. Deleting the commit does not help: the repository is public, and others read along. Do not tell the job `secrets` to ignore it before it is dead.
+
+| Key | What it opens | A new one |
+| --- | --- | --- |
+| `SUPABASE_SECRET_KEY` | All files and all accounts | Supabase, Settings, API Keys: add one, and delete the old one at the end |
+| `DATABASE_URL` of the app | All our tables. It cannot change the history, and not read the passwords | "A new password for the app" below. Then start both services at once: until then the app stands still |
+| `MIGRATE_DATABASE_URL`, `DATABASE_URL` of the backup | Everything in the database | Supabase, Database, Settings: reset the password of `postgres`. It goes into `backup.env`. Then end the open connections and look for other logins, as below |
+| `STORAGE_S3_KEY_ID` and `STORAGE_S3_SECRET` | All files | Supabase, Storage, S3: a new key, and delete the old one |
+| The key of the place for the backups | It can delete them. Without `BACKUP_PASSWORD` it cannot read them | At that company |
+| `BACKUP_PASSWORD` | Every backup that somebody has a copy of | Make a new one, run a backup with it into a new folder, look that it can be restored, and delete the old ones |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Payments, or events that look like those of Stripe | Stripe, Developers: roll the key, or the secret of the endpoint |
+| The accounts at Supabase, GitHub and the host, and their tokens (`sbp_...`) | Everything | Change the password, end all sessions, delete the tokens. Look who else is an owner |
+| The key that signs the sign-ins. Only Supabase has it | Anybody can be anybody | Authentication, Signing keys: make a new one, "Rotate keys", and "Revoke" the old one. Everybody signs in again. **Then wait 10 minutes and start the API anew,** not earlier: Supabase itself hands out its old list of keys for that long, and the API keeps what it gets for ten more. Until then somebody with the old key still gets in, but not as an admin. If that is happening right now, stop the API for these minutes |
+| `AUTH_PUBLISHABLE_KEY`, `SENTRY_DSN` | Nothing. They are public | |
+
+**A new password for the app.** Make one with `openssl rand -hex 24` and write it into `DATABASE_URL` in `production.env`. This asks for the address of `postgres`, without showing it:
+
+```bash
+read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL
+```
+
+And this ends with `done`:
+
+```bash
+docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
+```
+
+Do not do it in the SQL editor. Supabase writes such a command into its log, with the password. The command also ends all connections of the app. Postgres only asks for a password when a connection begins, so a thief who is connected would stay. Now remove the two that run with the old password, and start both again as in [Host](#host):
+
+```bash
+version=<the version that runs>   # docker ps
+docker rm --force api-$version worker-$version
+```
+
+**After a new password for `postgres`** run this in the SQL editor, for the same reason. The new one has to be saved before, or their program is back at once with the old one:
+
+```sql
+select pg_terminate_backend(pid) from pg_stat_activity where usename = 'postgres' and pid <> pg_backend_pid();
+```
+
+Whoever had that one can also have made a login of their own, and it still works. This shows the newest first:
+
+```sql
+select rolname from pg_roles where rolcanlogin order by oid desc;
+```
+
+Those of Supabase are `authenticator`, `pgbouncer`, `postgres`, `supabase_admin`, `supabase_auth_admin`, `supabase_etl_admin`, `supabase_read_only_user`, `supabase_replication_admin` and `supabase_storage_admin`. Ours is `app_service`. Lock out any other one with `alter role <name> nologin`, and then end its connections in the same way.
+
+**The stopped containers of the version before still have the old key.** Once the new ones run, remove them, or a [Roll back](#roll-back) starts them:
+
+```bash
+docker ps --all --quiet --filter status=exited --filter name=^api- --filter name=^worker- | xargs -r docker rm
+```
+
+Then:
+
+1. **What was done with it?** The logs of Supabase (Logs, API and Postgres) show requests from addresses that are not the host. "An admin account was taken over" has the query for our own history.
+2. **Personal data can be out,** when it opened the database, the files or a backup. Write down when it began and ended, and call the lawyer the same day: most states have a time limit for telling people.
+3. **How did it get out?** Correct that before the new key goes the same way.
+
+Not tried on a hosted project.
+
+## Updates
+
+**Merge what Dependabot opens once CI is green.** It looks for new packages each Monday and for new actions and images each month, and waits a week before it takes one, because most hijacked versions are found by then. It only works from `main`.
+
+- **A security update comes at once.** Take it the same day when it is for `sharp` (it opens the photos of strangers), `fastify`, `pg`, `zod` or `stripe`, and then [Deploy](#deploy).
+- **A new major version** (the first number) is a pull request of its own. Read what has changed first.
+- **The job `packages` is red, and nobody has changed anything:** somebody has found a hole in a package that we use. `npm audit` names it. When there is no update yet, look whether we use that part at all. Then either set a version by hand under `overrides` in `package.json`, or write down in `docs/DECISIONS.md` why it does not touch us and wait. Never run `npm audit fix --force`: it also takes major versions.
+- **The job `secrets` is red:** it names the file, the line and the commit. [A key got out](#a-key-got-out). When it is no secret, add a narrow exception to `.gitleaks.toml`.
+- **Node** stands in four places: `.node-version`, `engines` in `package.json`, and both `FROM` lines of the `Dockerfile`. Dependabot only sees the last two. Change all of them together.
+- **Postgres at Supabase** gets a new first number, such as 18 after 17, when somebody presses "Upgrade project" there, or with a new project. The backup needs at least the same one. Else it stops with `aborting because of server version mismatch`, and nothing is saved. Then put the new version and its digest into the line `FROM postgres:` of `backup/Dockerfile` (`docker pull postgres:18` shows the digest), build the image as in [Backup](#backup), and run it. This can be done before the upgrade: 18 also saves and restores a 17.
+- **Nobody watches these,** so look twice a year: gitleaks in `.github/workflows/security.yml` (the checksum is in the file `gitleaks_<version>_checksums.txt` of its release) and the command line of Supabase in `package.json`.
+- **GitHub stops the daily check after 60 days without a change in the repository.** Switch it on again under Actions.
 
 ## Change the database
 
@@ -508,7 +1436,9 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 3. Commit the migration with the schema change. CI fails when one is missing.
 4. If another branch added a migration first, merge that branch. Then delete the folder `packages/db/migrations`, run `git checkout <that branch> -- packages/db/migrations`, and generate yours again. Do not edit `meta/_journal.json`. If you had already run your old migration locally, start over locally (below).
 
-Run `npm run db:migrate` before starting the new version. On production a person does this (AGENTS.md section 2).
+5. The version before has to work on the new tables too: it runs next to the new one during a deploy, and again after a [roll back](#roll-back). So first add, and take away one version later. CI refuses SQL that drops, renames, changes a type or adds a rule, unless the first line of the migration says why the version before does not need it: `-- contract: <why>`.
+
+Run `npm run db:migrate` before starting the new version. On production a person does this: [Deploy](#deploy).
 
 ## Stop
 

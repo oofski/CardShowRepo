@@ -48,7 +48,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await waitForRoomInTheHour();
   [shop, anna, cardId] = [await tools.addShop(), await tools.addBidder(), await api.addCard()];
-}, 30_000);
+});
 afterEach(() => {
   api.payments.isDown = false;
   api.payments.areRefundsPending = false;

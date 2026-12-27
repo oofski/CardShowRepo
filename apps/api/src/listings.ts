@@ -11,7 +11,7 @@ import {
   users,
 } from '@app/db';
 import type { Visibility } from '@app/domain';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { ViewDependencies } from './deal-views.ts';
@@ -35,9 +35,11 @@ export const isForNextShow = sql`${listing.words} @@ '''=next_show'''`;
 /**
  * What is at a public booth: everything that its seller has published, but what is kept for the next show
  * only at the next show. Every list and every count of the items of a booth uses this.
+ *
+ * Postgres asks an "or" from left to right, and which show is the next one takes a query of its own.
  */
 export const isAtBooth = sql`${publicBooths.sellerId} = ${listing.sellerId}
-  and (${publicBooths.isNext} or not ${isForNextShow})`;
+  and (not ${isForNextShow} or ${publicBooths.isNext})`;
 
 /**
  * What everyone may see of these items, in the same order. It reads the real tables and not what the search
@@ -145,12 +147,17 @@ async function readListings(db: Reader, itemIds: readonly string[]) {
     .leftJoin(shows, eq(shows.id, publicBooths.showId))
     .where(
       and(
-        inArray(items.id, [...itemIds]),
+        // One parameter for all of them, so that the text is always the same.
+        sql`${items.id} = any(${sql.param([...itemIds])}::uuid[])`,
         sql`app.is_listed(${items.visibility}, ${items.saleState})`,
         eq(users.status, 'active'),
       ),
     )
-    .orderBy(asc(shows.startsAt), asc(shows.id));
+    .orderBy(asc(shows.startsAt), asc(shows.id))
+    // The most frequent query of all, and planning it takes as long as running it. With a name each connection plans
+    // it once.
+    .prepare('listings')
+    .execute();
   return itemIds.flatMap((itemId) => {
     const found = rows.filter((row) => row.id === itemId); // one for each booth
     if (found[0] === undefined) return [];

@@ -17,7 +17,7 @@ import { ProviderRefusedError } from '@app/providers';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
 
 import { findByHandle } from './accounts.ts';
-import { HttpError } from './errors.ts';
+import { HttpError, paymentsOff } from './errors.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -76,6 +76,7 @@ export async function startOnboarding(
   if (need === 'support') throw payoutsBlocked();
   let accountRef = seller.providerAccountId;
   if (accountRef === null) {
+    if (!payments.isOn) throw paymentsOff(); // whoever has one can still see what they were paid
     if (email === null) throw new Error('This needs a confirmed email address');
     const { providerVersion: version } = seller;
     const created = await payments.createSellerAccount({ sellerId, email, handle, version });

@@ -9,7 +9,7 @@ import { accountOf, membershipOf } from '../access.ts';
 import { BIDS_FROM_LEVEL, checkBidCard, placeBid, withdrawBid } from '../bids.ts';
 import { loadOffers, offerSchema } from '../deal-views.ts';
 import { errorBodySchema } from '../errors.ts';
-import { centsSchema, paymentMethodIdSchema, publicSellerSchema } from '../fields.ts';
+import { centsSchema, idSchema, paymentMethodIdSchema, publicSellerSchema } from '../fields.ts';
 import { noSuch } from '../offers.ts';
 import { listBids, loadBid } from '../own-bids.ts';
 import { ITEM_REFUSALS, listBidsForSeller } from '../seller-bids.ts';
@@ -31,11 +31,10 @@ const REMOVED =
 const NO_PAGE =
   'Its page can be 404, when nobody shows a copy any more. Then show the title without a link';
 
-const id = z.uuid().toLowerCase();
 const what = {
-  id: z.uuid(),
-  cardId: z.uuid().nullable().describe(NO_PAGE),
-  sealedProductId: z.uuid().nullable().describe(`One of the two. ${NO_PAGE}`),
+  id: idSchema,
+  cardId: idSchema.nullable().describe(NO_PAGE),
+  sealedProductId: idSchema.nullable().describe(`One of the two. ${NO_PAGE}`),
   slab: z
     .object({ grader: z.enum(GRADERS), grade: z.string() })
     .nullable()
@@ -65,8 +64,7 @@ const bidSchema = z
       .date()
       .nullable()
       .describe('When others see it. null = they see it already, or it is over'),
-    offerId: z
-      .uuid()
+    offerId: idSchema
       .nullable()
       .describe(
         'Only of an accepted one: the purchase is in GET /offers/{id}, also when it failed',
@@ -86,7 +84,7 @@ const sellerBidSchema = z
     items: z
       .array(
         z.object({
-          id: z.uuid(),
+          id: idSchema,
           serial: z.string().nullable(),
           certNumber: z.string().nullable(),
           visibility: z.enum(VISIBILITIES),
@@ -107,7 +105,7 @@ const sellerBidSchema = z
 
 const refusals = { 404: errorBodySchema, 409: errorBodySchema };
 const tags = ['Bids'];
-const params = z.object({ bidId: id });
+const params = z.object({ bidId: idSchema });
 const page = {
   after: z.string().max(100).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
@@ -121,14 +119,14 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
 ) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/bids',
     {
-      config: { access: { who: 'account', minLevel: BIDS_FROM_LEVEL } },
+      config: {
+        access: { who: 'account', minLevel: BIDS_FROM_LEVEL },
+        limit: 'bids',
+        needsPayments: true,
+      },
       schema: {
         summary: 'Bid on a card or a box',
         description:
@@ -154,10 +152,10 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           `the older ones are ${unpaidDays} days old), too_many_bids and bids_too_high (withdraw one first).`,
         tags,
         body: z.strictObject({
-          clientId: z.uuid().optional().describe('An id that the app makes'),
-          replacesBidId: id.optional().describe('Your open bid for the same thing'),
-          cardId: id.optional().describe('This or sealedProductId'),
-          sealedProductId: id.optional(),
+          clientId: idSchema.optional().describe('An id that the app makes'),
+          replacesBidId: idSchema.optional().describe('Your open bid for the same thing'),
+          cardId: idSchema.optional().describe('This or sealedProductId'),
+          sealedProductId: idSchema.optional(),
           slab: z
             .strictObject({ grader: z.enum(GRADERS), grade: z.string().max(40) })
             .optional()
@@ -218,7 +216,11 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app.post(
     '/bids/:bidId/accept',
     {
-      config: { access: { who: 'seller_member', minLevel: 1 } },
+      config: {
+        access: { who: 'seller_member', minLevel: 1 },
+        limit: 'bidAnswers', // so that nobody can measure anything with many tries
+        needsPayments: true,
+      },
       schema: {
         summary: 'Sell an item to a bidder',
         description:
@@ -240,7 +242,7 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           '(it is over: load the bids again).',
         tags,
         params,
-        body: z.strictObject({ itemId: id }),
+        body: z.strictObject({ itemId: idSchema }),
         response: { 200: offerSchema, ...refusals },
       },
     },
@@ -269,8 +271,10 @@ export const bidRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'next page, send "next" as "after".',
         tags,
         querystring: z.strictObject({
-          sellerId: id.optional().describe('Required for someone who belongs to several sellers'),
-          itemId: id.optional().describe('Only the bids for this item of yours'),
+          sellerId: idSchema
+            .optional()
+            .describe('Required for someone who belongs to several sellers'),
+          itemId: idSchema.optional().describe('Only the bids for this item of yours'),
           ...page,
         }),
         response: {

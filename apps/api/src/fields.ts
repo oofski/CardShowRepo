@@ -5,13 +5,23 @@ import { z } from 'zod';
 // them, and others make a name look like someone else's.
 const PLAIN = /^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]*$/u;
 
-/** One line of text that a person typed. */
-export const lineSchema = (maxLength: number) =>
-  z.string().trim().min(1).max(maxLength).regex(PLAIN);
+/** Capitals are the same id. The database and our own comparisons must see one spelling. */
+export const idSchema = z.uuid().toLowerCase();
+
+// Soft hyphens in copied lists, joiners, and the Hangul filler, which is a letter. DI is what a font does not draw.
+const INVISIBLE = /[\p{DI}\p{Cf}\u2800]/gu;
+const anyLineSchema = z
+  .string()
+  .trim()
+  .regex(PLAIN)
+  .overwrite((text) => text.replaceAll(INVISIBLE, '').trim());
+
+/** One line of text that a person typed. What nobody sees is left out of it. */
+export const lineSchema = (maxLength: number) => anyLineSchema.min(1).max(maxLength);
 
 // The same with line breaks and tabs.
 const TEXT = /^(?:[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]|[\n\t])*$/u;
-// Neither blank nor invisible. DI is what a font does not draw, such as the Hangul filler, which is a letter.
+// Neither blank nor invisible.
 const VISIBLE = /[^\p{DI}\p{Cc}\p{Cf}\p{Z}\u2800]/u;
 
 /** What a person wrote, on one line or several. It is plain text: whoever shows it must not read it as HTML. */
@@ -26,20 +36,39 @@ export const textSchema = (maxLength: number) =>
 /** Stored and compared in lower case, as Supabase Auth does. */
 export const emailSchema = z.email().max(254).toLowerCase();
 
-const RESERVED = new Set(['admin', 'administrator', 'moderator', 'official', 'staff', 'support']);
-
 /** The handle of an existing account. The database checks the same pattern. */
 export const handleSchema = z.string().regex(/^[a-z0-9_]{3,20}$/);
 
-/** A public name that is easy to type and hard to confuse. */
-export const newHandleSchema = handleSchema.refine(
-  (handle) => !RESERVED.has(handle),
-  'This handle is reserved',
-);
+/** A public name that is easy to type and hard to confuse. See isReservedName() too. */
+export const newHandleSchema = handleSchema.regex(/[a-z0-9]{2}/);
+
+/** What somebody wants to be called from now on. See isReservedName() too. */
+export const newNameSchema = lineSchema(50).regex(/[\p{L}\p{N}]/u);
+
+// Only as a word: the Supporters Club and Staffordshire Cards are no part of us.
+const OUR_WORDS =
+  /(?<!\p{Script=Latin})(?:admin|administrator|moderator|official|staff|support|help\P{Script=Latin}*desk|verified|stripe|paypal)(?!\p{Script=Latin})/iu;
+const CHECK_MARK = /[\u2611\u2705\u2713\u2714\u{1f5f8}\u{1f5f9}]/u;
+
+/**
+ * Whether a new name or handle looks as if it was ours or checked by us, or mixes letters that look the same, so that
+ * it can pass for the name of someone else. Not a rule of the schema, because people have to know why.
+ */
+export function isReservedName(name: string): boolean {
+  // The second form turns bold and wide letters into normal ones, and a trade mark sign behind a word into two more.
+  const forms = (['NFD', 'NFKD'] as const).map((form) =>
+    name.normalize(form).replaceAll(/\p{M}/gu, ''),
+  );
+  // Not the signs № and ™, which would become Latin letters.
+  const letters = name.replaceAll(/[\p{S}\p{M}]/gu, '').normalize('NFKD');
+  return (
+    forms.some((text) => OUR_WORDS.test(text) || CHECK_MARK.test(text)) ||
+    (/\p{Script=Latin}/u.test(letters) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(letters))
+  );
+}
 
 /** One line of text that may be empty. */
-export const optionalLineSchema = (maxLength: number) =>
-  z.string().trim().max(maxLength).regex(PLAIN).optional();
+export const optionalLineSchema = (maxLength: number) => anyLineSchema.max(maxLength).optional();
 
 /** Whole cents, up to ten million dollars. */
 export const centsSchema = z.int().min(0).max(1_000_000_000);
@@ -84,7 +113,7 @@ export const slabInputSchema = z.strictObject({
 
 export const cardSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     sport: z.enum(SPORTS),
     brand: z.string(),
     year: z.string(),
@@ -103,7 +132,7 @@ export const cardSchema = z
 
 export const sealedProductSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     upc: z.string().nullable().describe('14 digits'),
     sport: z.enum(SPORTS),
     brand: z.string(),
@@ -122,7 +151,7 @@ export const showDaySchema = z.strictObject({
 
 export const showSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     name: z.string(),
     venue: z.string(),
     city: z.string(),

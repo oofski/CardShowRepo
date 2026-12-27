@@ -49,10 +49,6 @@ const linkSchema = z.object({ url: z.url().describe('Opens private data. Never k
 export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app, deps) => {
   const db = createDatabase(deps.pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.get(
     '/subscriptions',
     {
@@ -65,7 +61,11 @@ export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
   app.post(
     '/subscriptions',
     {
-      config: { access: { who: 'seller_owner', minLevel: 1 } },
+      config: {
+        access: { who: 'seller_owner', minLevel: 1 },
+        limit: 'payments',
+        needsPayments: true,
+      },
       schema: {
         summary: 'Buy a plan',
         description:
@@ -93,12 +93,13 @@ export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
   app.post(
     '/subscriptions/portal',
     {
-      config: owner,
+      config: { ...owner, limit: 'payments' },
       schema: {
         summary: 'Open the page to change the plan or the card',
         description:
           'A page of the payment provider, also with the invoices. When the seller is back, call POST ' +
-          '/seller/refresh. A 409 is no_subscription: they never had a plan to pay for, so offer them one.',
+          '/seller/refresh. A 409 is no_subscription (they never had a plan to pay for, so offer them one) or ' +
+          'payments_off.',
         tags,
         response: { 200: linkSchema, 409: errorBodySchema },
       },
@@ -109,13 +110,13 @@ export const subscriptionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asyn
   app.post(
     '/subscriptions/cancel',
     {
-      config: owner,
+      config: { ...owner, limit: 'payments' },
       schema: {
         summary: 'Cancel the plan',
         description:
           'It runs to the end of the month that is paid, or ends now when the last renewal could not be ' +
           'paid. A page to buy one that is still open is closed. Items and staff stay. A 409 is ' +
-          'no_subscription: there was never one, so show the plan again.',
+          'no_subscription (there was never one, so show the plan again) or payments_off.',
         tags,
         response: { 200: planSchema, 409: errorBodySchema },
       },

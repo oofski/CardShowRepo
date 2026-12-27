@@ -13,6 +13,7 @@ import { z } from 'zod';
 
 import { type Actor, conflict, type Deal, type Locked } from './aftercare.ts';
 import { HttpError } from './errors.ts';
+import { idSchema } from './fields.ts';
 
 type Reader = Pick<Database, 'select'>;
 
@@ -29,7 +30,7 @@ const starsSchema = z.object({ stars: z.int(), comment: z.string().nullable() })
 export const saleRatingsSchema = z.object({
   yours: starsSchema.nullable(),
   theirs: starsSchema
-    .extend({ id: z.uuid().describe('To report it') })
+    .extend({ id: idSchema.describe('To report it') })
     .nullable()
     .describe('null until both have rated, or the time is over'),
   hasOtherRated: z.boolean(),
@@ -177,9 +178,11 @@ export async function listRatings(
         isVisible,
         after === undefined
           ? undefined
-          : // Only a place in this list. With one of another seller the answer would tell which is older.
+          : // Only a place in this list. With one of another seller the answer would tell which is older, and with
+            // one that is not shown yet that it is there. One that was just taken down keeps its place.
             sql`(${visibleAt}, ${id}) < (select last.visible_at, last.id from app.ratings last
-              where last.id = ${after} and last.ratee_id = ${seller.userId} and last.side = 'buyer')`,
+              where last.id = ${after} and last.ratee_id = ${seller.userId} and last.side = 'buyer'
+                and last.visible_at <= now())`,
       ),
     )
     .orderBy(desc(visibleAt), desc(id))

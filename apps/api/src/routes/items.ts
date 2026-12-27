@@ -12,6 +12,7 @@ import {
   cardInputSchema,
   cardSchema,
   centsSchema,
+  idSchema,
   sealedProductInputSchema,
   sealedProductSchema,
   slabInputSchema,
@@ -29,7 +30,8 @@ import {
   setVisibility,
   withPhotos,
 } from '../items.ts';
-import { type PhotoRouteOptions, photoSchema } from './photos.ts';
+import type { MoneyRouteOptions } from './money-options.ts';
+import { photoSchema } from './photos.ts';
 
 const visibility = z
   .enum(VISIBILITIES)
@@ -44,8 +46,8 @@ export const certCheckSchema = z
 
 const itemSchema = z
   .object({
-    id: z.uuid(),
-    sellerId: z.uuid(),
+    id: idSchema,
+    sellerId: idSchema,
     card: cardSchema.nullable(),
     sealedProduct: sealedProductSchema.nullable(),
     slab: z
@@ -75,7 +77,7 @@ const itemSchema = z
       ),
     removal: z
       .object({
-        noticeId: z.uuid(),
+        noticeId: idSchema,
         reason: z.enum(REPORT_REASONS),
         note: z.string().describe('From us, as plain text'),
         at: z.date(),
@@ -93,19 +95,17 @@ const itemSchema = z
   })
   .meta({ id: 'Item' });
 
-const sellerId = z
-  .uuid()
+const sellerId = idSchema
   .optional()
   .describe('Required for someone who belongs to several sellers');
 const product = {
-  cardId: z
-    .uuid()
+  cardId: idSchema
     .optional()
     .describe(
       'When this card was joined to another one, the item gets the other one: see card.id in the answer',
     ),
   card: cardInputSchema.optional(),
-  sealedProductId: z.uuid().optional(),
+  sealedProductId: idSchema.optional(),
   sealedProduct: sealedProductInputSchema.optional(),
   slab: slabInputSchema.nullable().optional(),
   serial: z.string().max(20).nullable().optional().describe('12/99, or /99'),
@@ -118,15 +118,19 @@ const terms = {
     .describe(
       'Only the owner can set and see it. From the staff it is refused with 403 owner_only',
     ),
-  ships: z.boolean().optional(),
+  ships: z
+    .boolean()
+    .optional()
+    .describe('A new item ships when this is left out, unless payments are off (GET /settings)'),
 };
-const params = z.object({ itemId: z.uuid() });
+const params = z.object({ itemId: idSchema });
 const tags = ['Inventory'];
+const OWNER_ONLY = 'A 403 is also owner_only: whoever works there cannot send costCents.';
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
 
-export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
+export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
-  { pool, storage, jobs, reportError },
+  { pool, storage, jobs, payments, reportError },
 ) => {
   const db = createDatabase(pool);
 
@@ -149,9 +153,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'certificate number can be saved before its card is known. The item is private until it is published. An app that was ' +
           'offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is ' +
           'catalog_conflict: the catalog has another player or box under this number, and details have its id. ' +
-          'Ask the person whether it is that one, and send the id, or else a variation.',
+          `Ask the person whether it is that one, and send the id, or else a variation. ${OWNER_ONLY}`,
         tags,
-        body: z.strictObject({ clientId: z.uuid().optional(), sellerId, ...product, ...terms }),
+        body: z.strictObject({ clientId: idSchema.optional(), sellerId, ...product, ...terms }),
         response: {
           200: itemSchema,
           201: itemSchema,
@@ -165,7 +169,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       const { sellerId: id, role } = membershipOf(req, wanted);
       refuseCostFromStaff(role, input.costCents);
       const author = { sellerId: id, userId: accountOf(req).id };
-      const { itemId, isNew } = await withTransaction(pool, (tx) => addItem(tx, author, input));
+      // While nobody can pay online, an item that ships could not be published.
+      const item = { ...input, ships: input.ships ?? payments.isOn };
+      const { itemId, isNew } = await withTransaction(pool, (tx) => addItem(tx, author, item));
       return reply.code(isNew ? 201 : 200).send(await show(req, itemId, role));
     },
   );
@@ -231,9 +237,10 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
           'is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 ' +
           'is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the ' +
           'catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its ' +
-          'visibility: not_identified, photo_required, payouts_required. removed: we have taken it down, so show ' +
-          'its "removal". With details, /itemId is another item of this seller with the same certificate that we ' +
-          'have taken down: load that one, and show its "removal".',
+          'visibility: not_identified, payments_off (nobody can pay online at the moment: send ships=false with it), ' +
+          'photo_required, payouts_required. removed: we have taken it down, so show its "removal". With details, ' +
+          '/itemId is another item of this seller with the same certificate that we have taken down: load that one, ' +
+          `and show its "removal". ${OWNER_ONLY}`,
         tags,
         params,
         body: z.strictObject({
@@ -250,7 +257,9 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       const { sellerId: id, role } = await membershipForItem(db, req, itemId);
       refuseCostFromStaff(role, req.body.costCents);
       const author = { sellerId: id, userId: accountOf(req).id };
-      await withTransaction(pool, (tx) => changeItem(tx, jobs, author, itemId, req.body));
+      await withTransaction(pool, (tx) =>
+        changeItem(tx, { jobs, payments }, author, itemId, req.body),
+      );
       return show(req, itemId, role);
     },
   );
@@ -287,32 +296,33 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         summary: 'Publish or take down many items',
         description:
           'Each item is decided on its own, in the order that you send. When the plan is full, the ' +
-          'rest is refused with plan_limit. removed: we have taken it down, so show its "removal", or that of ' +
-          'removedItemId when it is there.',
+          'rest is refused with plan_limit. payments_off: it ships, and nobody can pay online at the moment. ' +
+          'Offer to publish it for the table alone, with ships=false in PATCH /items/{itemId}. removed: we have ' +
+          'taken it down, so show its "removal", or that of removedItemId when it is there.',
         tags,
         body: z.strictObject({
           sellerId,
-          itemIds: z.array(z.uuid()).min(1).max(businessConfig.inventory.bulkItems),
+          itemIds: z.array(idSchema).min(1).max(businessConfig.inventory.bulkItems),
           visibility,
         }),
         response: {
           200: z.object({
-            done: z.array(z.uuid()),
+            done: z.array(idSchema),
             refused: z.array(
               z.object({
-                itemId: z.uuid(),
+                itemId: idSchema,
                 reason: z.enum([
                   'not_found',
                   'not_available',
                   'removed',
                   'not_identified',
+                  'payments_off',
                   'photo_required',
                   'payouts_required',
                   'plan_limit',
                   'catalog_conflict',
                 ]),
-                removedItemId: z
-                  .uuid()
+                removedItemId: idSchema
                   .optional()
                   .describe(
                     'Only with removed: another item of this seller with the same certificate, which we have ' +
@@ -331,9 +341,8 @@ export const itemRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         sellerId: membershipOf(req, req.body.sellerId).sellerId,
         userId: accountOf(req).id,
       };
-      const unique = [...new Set(itemIds.map((id) => id.toLowerCase()))];
       return withTransaction(pool, (tx) =>
-        setVisibility(tx, jobs, author, unique, req.body.visibility),
+        setVisibility(tx, { jobs, payments }, author, [...new Set(itemIds)], req.body.visibility),
       );
     },
   );

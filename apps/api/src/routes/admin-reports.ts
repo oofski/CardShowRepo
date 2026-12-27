@@ -5,6 +5,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
+import { alarmAboutAdmin } from '../accounts.ts';
 import {
   adminNoticeSchema,
   listAnswers,
@@ -24,16 +25,17 @@ import {
   writeDownCase,
 } from '../admin-reports.ts';
 import { errorBodySchema } from '../errors.ts';
-import { publicSellerSchema } from '../fields.ts';
+import { idSchema, publicSellerSchema } from '../fields.ts';
 import { decideNotice, outcomeNoteSchema, wordsSchema } from '../moderation.ts';
 import { MAX_NUMBER } from './messages.ts';
 import type { PhotoRouteOptions } from './photos.ts';
 
 const tags = ['Admin'];
 const admin = { access: { who: 'admin' } } as const;
-const params = z.object({ reportId: z.uuid().toLowerCase() });
+const adminAction = { ...admin, limit: 'adminActions' } as const;
+const params = z.object({ reportId: idSchema });
 const page = z.strictObject({
-  after: z.uuid().optional(),
+  after: idSchema.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 const OWN_CASE =
@@ -50,10 +52,6 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
     db,
     storage,
     onUnavailable: (error: unknown) => reportError(error, { requestId: req.id }),
-  });
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
   });
 
   app.get(
@@ -141,7 +139,7 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
   );
 
   const reportIds = z
-    .array(z.uuid().toLowerCase())
+    .array(idSchema)
     .min(1)
     .max(MOST_REPORTS)
     .describe(
@@ -150,7 +148,7 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
   app.post(
     '/admin/reports/:reportId/decision',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Decide a case',
         description:
@@ -177,10 +175,12 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
     async (req) => {
       const { id: adminId } = accountOf(req);
       const report = await findCase(db, adminId, req.params.reportId);
-      await withTransaction(pool, async (tx) => {
-        await decideCase(tx, jobs, adminId, report, req.body);
+      const isAdminOut = await withTransaction(pool, async (tx) => {
+        const isOut = await decideCase(tx, jobs, adminId, report, req.body);
         await writeDownCase(tx, adminId, report.id); // the answer shows the whole case
+        return isOut;
       });
+      if (isAdminOut) alarmAboutAdmin(reportError, req.id);
       return loadCase(viewsFor(req), report);
     },
   );
@@ -207,7 +207,7 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
   app.post(
     '/admin/notices/:noticeId/decision',
     {
-      config: admin,
+      config: adminAction,
       schema: {
         summary: 'Decide about an answer',
         description:
@@ -217,7 +217,7 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
           'not_answered (only for keep), already_decided (load the list again), or own_case: you are a part of ' +
           'this case, see isYours.',
         tags,
-        params: z.object({ noticeId: z.uuid().toLowerCase() }),
+        params: z.object({ noticeId: idSchema }),
         body: z.strictObject({
           decision: z.enum(['keep', 'withdraw']),
           note: outcomeNoteSchema,

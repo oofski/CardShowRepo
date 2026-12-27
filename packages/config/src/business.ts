@@ -10,6 +10,22 @@ import { z } from 'zod';
 const cents = z.int().nonnegative();
 const basisPoints = z.int().min(0).max(10_000);
 const minutes = z.int().positive();
+/** So many at once, and then as many again in this time, spread evenly. All limits of a list hold. */
+const limit = z.strictObject({ max: z.int().positive(), seconds: z.int().positive() });
+const limits = z.array(limit).min(1);
+/** How much of one kind of work runs at the same time, and how much of it for one caller. */
+const gate = z
+  .strictObject({
+    places: z.int().positive(),
+    placesEach: z.int().positive(),
+    waitingEach: z.int().nonnegative(),
+    /** How long somebody waits for their turn before they are refused. */
+    seconds: z.int().positive(),
+  })
+  .refine((size) => size.placesEach <= size.places, { message: 'More places than there are' });
+
+export type Limit = z.infer<typeof limit>;
+export type GateSize = z.infer<typeof gate>;
 
 const planSchema = z.strictObject({
   /** null = price agreed per customer. */
@@ -26,7 +42,44 @@ const planSchema = z.strictObject({
   profitByShow: z.boolean(),
 });
 
+/** Next to the limit of the person, for the routes that name one of them. */
+const limitedRoutes = z.strictObject({
+  searches: limits,
+  scans: limits,
+  imports: limits,
+  photos: limits,
+  offers: limits,
+  bids: limits,
+  bidAnswers: limits,
+  messages: limits,
+  conversations: limits,
+  reports: limits,
+  /** To choose a handle tells who has one already. */
+  handles: limits,
+  /** Each asks Stripe. */
+  payments: limits,
+  savedCards: limits,
+  newCards: limits,
+  adminActions: limits,
+});
+
+export type LimitedRoute = keyof z.infer<typeof limitedRoutes>;
+
 export const businessConfigSchema = z.strictObject({
+  /**
+   * How often somebody may ask. The process counts it in its memory, so with two of them it can be twice as much.
+   * What has to hold exactly, such as the open offers of a buyer, is a rule of its own and counted in the database.
+   */
+  limits: z.strictObject({
+    /** Everything that one signed-in person asks. */
+    person: limits,
+    /** Everything without a sign-in from one address. A whole hall can be behind one. */
+    address: limits,
+    routes: limitedRoutes,
+    /** A search takes long, so a few people with many searches would keep everyone else waiting. */
+    searchesAtOnce: gate,
+    importsAtOnce: gate,
+  }),
   currency: z.literal('USD'),
   /** Everyone confirms at sign-up that they are at least this old. */
   minimumAge: z.int().positive(),
@@ -113,6 +166,11 @@ export const businessConfigSchema = z.strictObject({
     openReportsPerPerson: z.int().positive(),
     noteLength: z.int().positive(),
     answerLength: z.int().positive(),
+    /** How long the second factor of an admin counts after they typed it. */
+    secondFactorHours: z.int().positive(),
+    /** More in an hour raises an alarm: perhaps somebody else has the account. */
+    adminActionsPerHour: z.int().positive(),
+    suspensionsPerHour: z.int().positive(),
   }),
   bids: z.strictObject({
     /** How many open bids one person can have, and how much they promise with all of them together. */
@@ -174,6 +232,8 @@ export const businessConfigSchema = z.strictObject({
     uploadBytes: z.int().positive(),
     /** For one item, with its front and back. */
     perItem: z.int().positive(),
+    /** Of one seller, not uploaded yet or not processed yet. Uploads stay unlimited (LIST-1), only not all at once. */
+    openPerSeller: z.int().positive(),
     viewLinkMinutes: minutes,
     /** How long a seller can see why a photo was rejected. */
     showRejectedMinutes: minutes,
@@ -183,6 +243,8 @@ export const businessConfigSchema = z.strictObject({
     bulkItems: z.int().positive(),
     importRows: z.int().positive(),
     importBytes: z.int().positive(),
+    /** Each row takes a step for each column. */
+    importColumns: z.int().positive(),
   }),
   shows: z.strictObject({
     /** More is probably a mistake: a show that comes every month is a show of its own each time. */
@@ -201,9 +263,46 @@ export const businessConfigSchema = z.strictObject({
 export type BusinessConfig = z.infer<typeof businessConfigSchema>;
 export type PlanId = keyof BusinessConfig['plans'];
 
+/** In minutes. */
 const HOUR = 60;
+/** In seconds. */
+const EACH_MINUTE = 60;
+const EACH_HOUR = 60 * EACH_MINUTE;
+const EACH_DAY = 24 * EACH_HOUR;
 
 export const businessConfig: BusinessConfig = businessConfigSchema.parse({
+  limits: {
+    person: [{ max: 600, seconds: EACH_MINUTE }],
+    address: [{ max: 6_000, seconds: EACH_MINUTE }],
+    routes: {
+      searches: [{ max: 120, seconds: EACH_MINUTE }],
+      scans: [{ max: 60, seconds: EACH_MINUTE }],
+      imports: [{ max: 10, seconds: 10 * EACH_MINUTE }],
+      photos: [{ max: 120, seconds: EACH_MINUTE }],
+      offers: [{ max: 60, seconds: EACH_HOUR }],
+      bids: [{ max: 60, seconds: EACH_HOUR }],
+      bidAnswers: [{ max: 30, seconds: EACH_HOUR }],
+      messages: [
+        { max: 30, seconds: EACH_MINUTE },
+        { max: 1_000, seconds: EACH_DAY },
+      ],
+      conversations: [
+        { max: 20, seconds: EACH_HOUR },
+        { max: 60, seconds: EACH_DAY },
+      ],
+      reports: [{ max: 20, seconds: EACH_DAY }],
+      handles: [{ max: 10, seconds: 10 * EACH_MINUTE }],
+      payments: [
+        { max: 6, seconds: EACH_MINUTE },
+        { max: 60, seconds: EACH_HOUR },
+      ],
+      savedCards: [{ max: 30, seconds: EACH_MINUTE }],
+      newCards: [{ max: 10, seconds: EACH_HOUR }],
+      adminActions: [{ max: 120, seconds: EACH_HOUR }],
+    },
+    searchesAtOnce: { places: 4, placesEach: 2, waitingEach: 20, seconds: 3 },
+    importsAtOnce: { places: 1, placesEach: 1, waitingEach: 2, seconds: 20 },
+  },
   currency: 'USD',
   minimumAge: 18, // decision D8
   trustedLevel: { completedSales: null }, // not decided yet, see D9
@@ -277,7 +376,14 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     againAfterMinutes: 15,
     alertsAgainAfterMinutes: 24 * HOUR,
   },
-  moderation: { openReportsPerPerson: 20, noteLength: 1_000, answerLength: 1_000 },
+  moderation: {
+    openReportsPerPerson: 20,
+    noteLength: 1_000,
+    answerLength: 1_000,
+    secondFactorHours: 12, // one day at a show
+    adminActionsPerHour: 60,
+    suspensionsPerHour: 5,
+  },
   bids: {
     openPerBuyer: 25,
     openCentsPerBuyer: 1_000_000,
@@ -301,11 +407,17 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   photos: {
     uploadBytes: 1_800_000,
     perItem: 10,
+    openPerSeller: 200, // front and back of 100 slabs (LIST-4)
     viewLinkMinutes: HOUR,
     showRejectedMinutes: 7 * 24 * HOUR,
   },
   // Uploads are unlimited (LIST-1). These only keep one request short; a seller can send many.
-  inventory: { bulkItems: 500, importRows: 5_000, importBytes: 2 * 1024 * 1024 },
+  inventory: {
+    bulkItems: 500,
+    importRows: 5_000,
+    importBytes: 2 * 1024 * 1024,
+    importColumns: 300,
+  },
   shows: { maxDays: 14 },
   search: { countUpTo: 1_000, walk: 2_000, knownWordsMinutes: 10 },
 });

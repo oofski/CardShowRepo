@@ -17,27 +17,20 @@ export const webhookRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app.removeAllContentTypeParsers(); // only in here
   app.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/webhooks/stripe',
     {
-      config: { access: { who: 'anyone' } },
+      config: { access: { who: 'anyone' }, limit: 'none' },
       bodyLimit: MOST_BYTES,
       schema: {
         summary: 'Take an event of the payment provider',
         description:
           'Only for Stripe, which signs what it sends in the header stripe-signature. Anything else gets a 400 ' +
-          'with invalid_signature.',
+          'with invalid_signature. A 409 is payments_off: we have no key, and nobody expects an event.',
         tags: ['Webhooks'],
         response: {
           200: z.object({ received: z.literal(true) }),
-          400: errorBodySchema,
-          413: errorBodySchema,
-          500: errorBodySchema,
-          503: errorBodySchema,
+          409: errorBodySchema,
         },
       },
     },

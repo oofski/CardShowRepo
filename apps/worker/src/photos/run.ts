@@ -1,9 +1,10 @@
-import { fork } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import type { FoundNumber } from '@app/domain';
 
 import { BadPhotoError, type PhotoProblem } from './decode.ts';
+import { photoCommand } from './lock.ts';
 import type { PictureRequest, Pictures, Result } from './pictures.ts';
 
 export type Answer = Result | { problem: PhotoProblem } | { failure: string } | 'done';
@@ -20,8 +21,7 @@ const NUMBERS_MS = 5_000;
  * Makes the pictures in a process of its own. A crash in the decoder or a file that takes forever then
  * ends that process, and not the other jobs.
  *
- * This does not lock an attacker in. We pass no keys on, but the process runs as the same user, who can
- * read them from the worker. See question Q16 in docs/DECISIONS.md.
+ * We pass no keys on, and lock.ts keeps it from reading them from the worker.
  */
 export async function runPictures(
   request: PictureRequest,
@@ -31,9 +31,8 @@ export async function runPictures(
     pictures: Pictures;
     numbers: FoundNumber[];
   }>();
-  const running = fork(child, [], {
+  const running = spawn(...photoCommand(child), {
     env: {},
-    execArgv: [], // not --env-file or --watch
     serialization: 'advanced', // sends bytes as bytes
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     timeout: timeoutMs,

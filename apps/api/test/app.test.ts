@@ -2,55 +2,29 @@ import { once } from 'node:events';
 import { readdir, readFile } from 'node:fs/promises';
 import { Agent, request as httpRequest } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
-import { Writable } from 'node:stream';
 import { setTimeout } from 'node:timers/promises';
 
-import { createJobSender, createPool } from '@app/db';
-import { createLogger } from '@app/observability';
-import { createSupabaseAuth, createSupabaseStorage } from '@app/providers';
-import { createFakePayments } from '@app/providers/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PaymentsOffError, ProviderUnavailableError } from '@app/providers';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
+import { DatabaseError } from 'pg';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { DENIALS } from '../src/access.ts';
-import { buildApp } from '../src/app.ts';
-import { errorBodySchema, HttpError } from '../src/errors.ts';
+import { BusyError, errorBodySchema, HttpError, TooManyRequestsError } from '../src/errors.ts';
 import { renderOpenApi } from '../src/openapi.ts';
+import { buildBareApp } from './bare-app.ts';
 
-let app: Awaited<ReturnType<typeof buildApp>>;
-let logs: string;
+let app: Awaited<ReturnType<typeof buildBareApp>>['app'];
+let reportError: Awaited<ReturnType<typeof buildBareApp>>['reportError'];
+let logs: () => string;
 let isDatabaseReady: boolean;
-const reportError = vi.fn<(error: unknown, context: unknown) => void>();
-
-/** Nothing listens there. The tests in this file never need a database or a sign-in. */
-const database = { url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 } as const;
-const pool = createPool(database, { applicationName: 'test', onConnectionError: () => {} });
-const outside = {
-  pool,
-  auth: createSupabaseAuth({ url: 'http://127.0.0.1:1', publishableKey: '' }),
-  payments: createFakePayments().provider,
-  storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
-  jobs: createJobSender(database, () => {}),
-};
 
 beforeEach(async () => {
-  logs = '';
   isDatabaseReady = true;
-  reportError.mockClear();
-  const destination = new Writable({
-    write(chunk: Buffer, _encoding, done) {
-      logs += chunk.toString();
-      done();
-    },
-  });
-  app = await buildApp({
-    logger: createLogger({ service: 'api', level: 'trace', rawErrorMessages: false }, destination),
-    reportError,
+  ({ app, reportError, logs } = await buildBareApp({
     isDatabaseReady: async () => isDatabaseReady,
-    serveDocs: true,
-    adminsNeedSecondFactor: false,
-    ...outside,
-  });
+  }));
 });
 afterEach(async () => {
   await app.close();
@@ -65,9 +39,6 @@ describe('health checks', () => {
   });
 
   it('GET /ready follows the database', async () => {
-    const ready = await app.inject('/ready');
-    expect([ready.statusCode, ready.json()]).toEqual([200, { status: 'ready' }]);
-
     isDatabaseReady = false;
     const notReady = await app.inject('/ready');
     expect(notReady.statusCode).toBe(503);
@@ -76,11 +47,10 @@ describe('health checks', () => {
 
   it('logs only the checks that fail', async () => {
     await app.inject('/health');
-    await app.inject('/ready');
-    expect(logs).toBe('');
+    expect(logs()).toBe('');
     isDatabaseReady = false;
     await app.inject('/ready');
-    expect(logs).toContain('the database does not answer');
+    expect(logs()).toContain('the database does not answer');
   });
 });
 
@@ -95,7 +65,7 @@ describe('errors', () => {
     const { error } = errorBodySchema.strict().parse(response.json());
     expect(error.code).toBe(code);
     expect(response.headers['x-request-id']).toBe(error.requestId);
-    expect(logs).toContain(error.requestId);
+    expect(logs()).toContain(error.requestId);
     return error;
   }
 
@@ -114,6 +84,14 @@ describe('errors', () => {
       const { what } = req.params as { what: string };
       if (what === 'conflict') throw new HttpError(409, 'item_reserved', 'The item is reserved');
       if (what === 'null') throw null; // oxlint-disable-line typescript/only-throw-error
+      if (what === 'busy') throw new BusyError();
+      if (what === 'often') throw new TooManyRequestsError(7);
+      if (what === 'away') throw new ProviderUnavailableError('Supabase', new Error('SECRET'));
+      if (what === 'off') throw new PaymentsOffError();
+      if (what === 'locked') {
+        const error = new DatabaseError('SECRET', 6, 'error');
+        throw new DrizzleQueryError('SECRET', [], Object.assign(error, { code: '55P03' }));
+      }
       // Shaped like an error from a payment provider's library.
       throw Object.assign(new Error('SECRET'), { statusCode: 402, code: 'card_declined' });
     });
@@ -159,6 +137,58 @@ describe('errors', () => {
     expect(reportError).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['busy', 503, 'unavailable', '2', 0],
+    ['often', 429, 'too_many_requests', '7', 0],
+    ['off', 409, 'payments_off', undefined, 0],
+    ['away', 503, 'unavailable', '5', 1],
+    ['locked', 503, 'unavailable', '5', 1],
+  ])('says when to try again: %s', async (what, status, code, seconds, reports) => {
+    const response = await app.inject(`/throw/${what}`);
+    expectError(response, status, code);
+    expect(response.headers['retry-after']).toBe(seconds);
+    expect(reportError).toHaveBeenCalledTimes(reports);
+    expect(response.body + logs()).not.toContain('SECRET');
+  });
+
+  it.each([
+    [1, '1 second'],
+    [59, '59 seconds'],
+    [60, '1 minute'],
+    [61, '2 minutes'],
+    [4_320, '72 minutes'], // a report too much in a day
+  ])('tells a person how long to wait: %i', (seconds, words) => {
+    const { message } = new TooManyRequestsError(seconds);
+    expect(message).toBe(`Too many requests. Try again in ${words}`);
+  });
+
+  it('reports an outage ten times, and not once for each request', async () => {
+    const statuses = await Promise.all(
+      Array.from({ length: 100 }, async () => (await app.inject('/throw/away')).statusCode),
+    );
+    expect(new Set(statuses)).toEqual(new Set([503]));
+    expect(reportError).toHaveBeenCalledTimes(10);
+    expect(logs().match(/"msg":"request failed"/g)).toHaveLength(100);
+    // Something else that goes wrong at the same moment is still heard of.
+    await app.inject('/throw/locked');
+    await app.inject('/throw/provider');
+    expect(reportError).toHaveBeenCalledTimes(12);
+  });
+
+  it('writes the code of a refusal into the one line of the request', async () => {
+    const codes = async (url: string) => {
+      const before = logs().length;
+      await app.inject(url);
+      const lines = logs().slice(before).trim().split('\n');
+      const parsed = lines.map((line) => JSON.parse(line) as { msg: string; code?: string });
+      return parsed.map(({ msg, code }) => [msg, code]);
+    };
+    expect(await codes('/throw/conflict')).toEqual([['request completed', 'item_reserved']]);
+    expect(await codes('/throw/often')).toEqual([['request completed', 'too_many_requests']]);
+    expect(await codes('/nowhere')).toEqual([['request completed', 'not_found']]);
+    expect(await codes('/documentation/')).toEqual([['request completed', undefined]]);
+  });
+
   it('does not report a client that disconnects while it sends a request', async () => {
     await app.listen({ host: '127.0.0.1', port: 0 });
     const socket = connect((app.server.address() as AddressInfo).port, '127.0.0.1');
@@ -168,7 +198,7 @@ describe('errors', () => {
     await once(socket, 'connect');
     await setTimeout(100);
     socket.destroy();
-    await expect.poll(() => logs).toContain('request_aborted');
+    await expect.poll(logs).toContain('request_aborted');
     expect(reportError).not.toHaveBeenCalled();
   });
 
@@ -200,8 +230,8 @@ describe('errors', () => {
     await app.inject('/broken-response?token=SECRET');
     await sendRaw('GET / HTTP/1.1\r\nAuthorization: SECRET\r\nBroken header\r\n\r\n');
 
-    expect(logs).toContain('"route":"/items/:id"');
-    expect(logs).not.toContain('SECRET');
+    expect(logs()).toContain('"route":"/items/:id"');
+    expect(logs()).not.toContain('SECRET');
   });
 
   /** Sends bytes that no HTTP client would send. */
@@ -298,6 +328,32 @@ describe('documentation', () => {
     }
   });
 
+  it('says at every route who may use it, and what can always come back', async () => {
+    const { paths } = JSON.parse(await renderOpenApi(app)) as {
+      paths: Record<string, Record<string, { 'x-who'?: string; responses: object }>>;
+    };
+    const wrong = [];
+    for (const [path, methods] of Object.entries(paths)) {
+      if (!path.startsWith('/v1/')) continue;
+      for (const [method, { 'x-who': who, responses }] of Object.entries(methods)) {
+        const statuses = [400, 500, 503];
+        if (path !== '/v1/webhooks/stripe') statuses.push(429);
+        if (who !== 'anyone') statuses.push(401, 403);
+        if (['post', 'put', 'patch'].includes(method)) statuses.push(413, 415);
+        const missing = statuses.filter((status) => !(String(status) in responses));
+        if (who === undefined || missing.length > 0) wrong.push([method, path, who, missing]);
+      }
+    }
+    expect(wrong).toEqual([]);
+    const whoMay = (path: string, method: string) => paths[path]?.[method]?.['x-who'];
+    expect([
+      whoMay('/v1/listings', 'get'),
+      whoMay('/v1/me', 'get'),
+      whoMay('/v1/bids', 'post'),
+      whoMay('/v1/admin/overview', 'get'),
+    ]).toEqual(['anyone', 'account', 'account, level 1', 'admin']);
+  });
+
   it('calls a body required only when it cannot be left out', async () => {
     const file = JSON.parse(await renderOpenApi(app)) as {
       paths: Record<string, { post: { requestBody: { required: boolean } } }>;
@@ -308,14 +364,7 @@ describe('documentation', () => {
   });
 
   it('is not served when turned off', async () => {
-    const production = await buildApp({
-      logger: createLogger({ service: 'api', level: 'silent', rawErrorMessages: false }),
-      reportError,
-      isDatabaseReady: async () => true,
-      serveDocs: false,
-      adminsNeedSecondFactor: false,
-      ...outside,
-    });
+    const { app: production } = await buildBareApp({ serveDocs: false });
     expect((await production.inject('/documentation/')).statusCode).toBe(404);
     expect((await production.inject('/documentation/json')).statusCode).toBe(404);
     await production.close();

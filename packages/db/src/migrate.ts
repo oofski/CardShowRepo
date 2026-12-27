@@ -1,10 +1,14 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { DatabaseConfig } from '@app/config';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { Client } from 'pg';
+import { Client, DatabaseError } from 'pg';
 
+import { applyGrants } from './grants.ts';
+import type { Queryable } from './pool.ts';
 import { migrateQueues } from './queue.ts';
 
 const migrationsFolder = fileURLToPath(new URL('../migrations', import.meta.url));
@@ -37,8 +41,35 @@ export async function runMigrations(database: Pick<DatabaseConfig, 'url' | 'tls'
     await client.query(`set lock_timeout = '5s'`);
     await migrate(drizzle(client), { migrationsFolder });
     await migrateQueues(client);
+    await applyGrants(client);
     if (connectionError !== undefined) throw connectionError;
   } finally {
     await client.end(); // releases the lock
   }
+}
+
+/** No migration has run at all, or none since the tables were restored from a backup without their rights. */
+const NOT_MIGRATED = new Set(['42P01', '42501']);
+
+/**
+ * Whether the database has every migration of this code. It can have newer ones too, after a rollback. Asks until
+ * it is true, and never again. Throws when the database does not answer.
+ */
+export function createSchemaCheck(pool: Queryable): () => Promise<boolean> {
+  let isThere = false;
+  return async () => {
+    if (isThere) return true;
+    const file = await readFile(join(migrationsFolder, 'meta/_journal.json'), 'utf8');
+    const { entries } = JSON.parse(file) as { entries: { when: number }[] };
+    try {
+      const { rows } = await pool.query({
+        text: 'select from drizzle.__drizzle_migrations where created_at >= $1 limit 1',
+        values: [entries.at(-1)?.when],
+      });
+      isThere = rows.length > 0;
+    } catch (error) {
+      if (!(error instanceof DatabaseError && NOT_MIGRATED.has(error.code ?? ''))) throw error;
+    }
+    return isThere;
+  };
 }

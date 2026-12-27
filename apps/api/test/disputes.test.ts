@@ -405,7 +405,7 @@ describe('a dispute that the buyer takes back', () => {
     const { answered } = await api.db.transaction(async (tx) => {
       await takeDown(deal, tx);
       const waits = withdraw(deal);
-      const look = () => api.db.execute(sql`select from pg_stat_activity where ${isWaiting}`);
+      const look = () => api.asOwner.execute(sql`select from pg_stat_activity where ${isWaiting}`);
       await expect.poll(async () => (await look()).rows.length, { interval: 5 }).toBe(1);
       return { answered: waits };
     });
@@ -546,4 +546,4 @@ it('names an action exactly when its route takes it', async () => {
   }
   expect(wrong).toEqual([]);
   expect(taken).toBeGreaterThan(40);
-}, 60_000);
+});

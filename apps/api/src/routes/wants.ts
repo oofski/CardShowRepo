@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
-import { cardInputSchema, centsSchema, optionalLineSchema } from '../fields.ts';
+import { cardInputSchema, centsSchema, idSchema, optionalLineSchema } from '../fields.ts';
 import {
   addWant,
   changeWant,
@@ -22,7 +22,7 @@ import type { PhotoRouteOptions } from './photos.ts';
 
 const wantSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     title: z.string(),
     card: z.object({
       sport: z.enum(SPORTS),
@@ -35,8 +35,7 @@ const wantSchema = z
       parallel: z.string(),
       player: z.string(),
     }),
-    cardId: z
-      .uuid()
+    cardId: idSchema
       .nullable()
       .describe(
         'null = this card is not in the catalog with this player. It is found as soon as someone lists it. When a ' +
@@ -58,7 +57,7 @@ const wantSchema = z
   .meta({ id: 'Want' });
 
 const maxPriceCents = centsSchema.min(1).nullable();
-const params = z.object({ wantId: z.uuid() });
+const params = z.object({ wantId: idSchema });
 const tags = ['Want list'];
 const account = { access: { who: 'account' } } as const;
 const PRIVATE =
@@ -70,10 +69,6 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
   { pool, storage, reportError },
 ) => {
   const db = createDatabase(pool);
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   /** What fits already is in the answer, and is no news later. After the want is saved: see addWant(). */
   const answerWith = async (userId: string, wantId: string) => {
@@ -127,7 +122,7 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
         tags,
         body: z
           .strictObject({
-            cardId: z.uuid().optional(),
+            cardId: idSchema.optional(),
             card: cardInputSchema
               .omit({ makerCode: true, isAutograph: true, isRookie: true })
               .optional(),
@@ -216,8 +211,8 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
         tags,
         querystring: z
           .strictObject({
-            wantId: z.uuid().optional().describe('Only for this one'),
-            showId: z.uuid().optional(),
+            wantId: idSchema.optional().describe('Only for this one'),
+            showId: idSchema.optional(),
             after: z.string().max(200).optional().describe('Not with showId'),
             limit: z.coerce.number().int().min(1).max(100).default(48).describe('Not with showId'),
           })
@@ -226,7 +221,7 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
           200: z.object({
             matches: z.array(
               z.object({
-                wantIds: z.array(z.uuid()).describe('Which of your wants it fits'),
+                wantIds: z.array(idSchema).describe('Which of your wants it fits'),
                 since: z
                   .date()
                   .describe(

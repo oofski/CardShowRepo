@@ -7,12 +7,13 @@ import { z } from 'zod';
 
 import { accountOf, signedInOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
+import { idSchema } from '../fields.ts';
 import { acceptInvite, listInvitesFor } from '../sellers.ts';
 import { membershipSchema } from './me.ts';
 
 const receivedInviteSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     sellerHandle: z.string(),
     sellerName: z.string(),
     expiresAt: z.date(),
@@ -58,7 +59,7 @@ export const inviteRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvide
           'A 409 is plan_required (the seller has no plan with staff logins any more: the person has to ask ' +
           'them) or already_member (load GET /me).',
         tags,
-        params: z.object({ inviteId: z.uuid() }),
+        params: z.object({ inviteId: idSchema }),
         response: { 200: membershipSchema, 404: errorBodySchema, 409: errorBodySchema },
       },
     },

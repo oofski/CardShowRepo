@@ -3,7 +3,7 @@ import { sendTestJob } from '@app/db/testing';
 import { createLogger } from '@app/observability';
 import type { FakeCard } from '@app/providers/testing';
 import { eq } from 'drizzle-orm';
-import { afterAll, afterEach, beforeAll, expect, inject, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, inject, it } from 'vitest';
 
 // oxlint-disable-next-line no-restricted-imports -- the real worker has to charge and pay
 import { startWorker } from '../../worker/src/worker.ts';
@@ -14,8 +14,6 @@ import type { SaleBody } from './test-deals.ts';
 
 // From a bid to the money of the seller, with the real API, the real worker and the real tables, and through
 // the routes alone. Only Stripe, Supabase and the clock are stand-ins. See test/milestone-5.test.ts.
-
-vi.setConfig({ testTimeout: 40_000 }); // the worker looks for a job every two seconds
 
 let api: TestApi;
 let worker: Awaited<ReturnType<typeof startWorker>>;

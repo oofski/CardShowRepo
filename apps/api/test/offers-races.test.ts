@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import {
   auditLog,
   blocks,
@@ -7,6 +8,7 @@ import {
   items,
   lockItem,
   offers,
+  offerStatus,
   reservations,
   settleDue,
   withTransaction,
@@ -21,7 +23,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { buildApp } from '../src/app.ts';
 import { lockPair } from '../src/contacts.ts';
-import { type Person, startTestApi, type TestApi } from './test-api.ts';
+import { lockOffersOf } from '../src/offers.ts';
+import { LOCAL, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 const CONNECTIONS = 20;
 
@@ -41,6 +44,7 @@ beforeAll(async () => {
   );
   const jobs = createJobSender(config, () => {});
   server = await buildApp({
+    ...LOCAL,
     logger: createLogger({ service: 'api', level: 'silent', rawErrorMessages: false }),
     reportError: api.reportError,
     isDatabaseReady: () => Promise.resolve(true),
@@ -56,7 +60,7 @@ beforeAll(async () => {
   url = await server.listen({ host: '127.0.0.1', port: 0 });
   buyer = await api.addPerson();
   buyers = await Promise.all(Array.from({ length: 50 }, () => api.addPerson()));
-}, 30_000);
+});
 afterAll(async () => {
   await server.close();
   await pool.end();
@@ -126,7 +130,7 @@ async function atOnce<T>(itemId: string, requests: (() => Promise<T>)[]): Promis
 /** Until so many requests wait for a lock. */
 async function waitFor(count: number): Promise<void> {
   const isWaiting = sql`datname = current_database() and wait_event_type = 'Lock'`;
-  const look = () => api.db.execute(sql`select from pg_stat_activity where ${isWaiting}`);
+  const look = () => api.asOwner.execute(sql`select from pg_stat_activity where ${isWaiting}`);
   const options = { interval: 5, timeout: 5_000 };
   await expect.poll(async () => (await look()).rows.length, options).toBeGreaterThanOrEqual(count);
 }
@@ -328,6 +332,46 @@ describe('a new offer', () => {
     );
     expect(tally(same)).toEqual({ 200: 4, 201: 1 });
     expect(new Set(same.map(({ id }) => id)).size).toBe(1);
+  });
+
+  it('is refused above the limit of the buyer, also for 50 items at once', async () => {
+    const { owner, sellerId } = await createScene();
+    const keen = await api.addPerson();
+    const itemIds = await Promise.all(buyers.map(() => addItem(sellerId)));
+    const running: Promise<Answer>[] = [];
+    await api.db.transaction(async (tx) => {
+      // They wait for a block that does not come, and are then all counted at the same moment.
+      await lockPair(tx, owner.id, keen.id, 'exclusive');
+      running.push(...itemIds.map((itemId) => offer(keen, itemId)));
+      await waitFor(CONNECTIONS);
+    });
+    const most = businessConfig.openOffersPerBuyer;
+    const refused = itemIds.length - most;
+    expect(tally(await Promise.all(running))).toEqual({ 201: most, too_many_offers: refused });
+    expect(await api.db.$count(offers, eq(offers.buyerId, keen.id))).toBe(most);
+  });
+
+  it('can take the place of one that ran out while a counteroffer to it waited', async () => {
+    const { owner, sellerId } = await createScene();
+    const keen = await api.addPerson();
+    const most = businessConfig.openOffersPerBuyer;
+    const itemIds = await Promise.all(Array.from({ length: most }, () => addItem(sellerId)));
+    const made = await Promise.all(itemIds.map((id) => api.addOffer(id, { buyerId: keen.id })));
+    const [first = ''] = made;
+    const another = await addItem(sellerId);
+    const running: Promise<Answer>[] = [];
+    await withTransaction(pool, async (tx) => {
+      await lockOffersOf(tx, keen.id);
+      running.push(send(owner, 'POST', `/offers/${first}/counter`, { amountCents: 2_000 }));
+      await waitFor(1);
+      const justNow = sql`clock_timestamp()`;
+      await api.db.update(offers).set({ expiresAt: justNow }).where(eq(offers.id, first));
+      running.push(offer(keen, another));
+      await waitFor(2);
+    });
+    expect(statuses(await Promise.all(running))).toEqual(['offer_closed', 201]);
+    const isOpen = and(eq(offers.buyerId, keen.id), eq(offerStatus, 'open'));
+    expect(await api.db.$count(offers, isOpen)).toBe(most);
   });
 
   it('for two items with one id of the phone is two offers', async () => {

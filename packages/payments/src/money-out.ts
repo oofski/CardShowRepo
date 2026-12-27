@@ -9,6 +9,7 @@ import {
 import { type Payment, ProviderRefusedError, type Refund, type Transfer } from '@app/providers';
 import { and, eq, inArray } from 'drizzle-orm';
 
+import { copyChargeback } from './chargebacks.ts';
 import type { PaymentDependencies } from './dependencies.ts';
 import { isRow, lockThis, type MoneyRow, type ReadSale, tellOnce } from './rows.ts';
 
@@ -49,7 +50,7 @@ export async function giveBack(
 export async function payOut(
   deps: PaymentDependencies,
   { sale, moves }: ReadSale,
-  { chargeRef, refundedCents }: Payment,
+  { ref: paymentRef, chargeRef, refundedCents }: Payment,
 ): Promise<void> {
   const { payments } = deps;
   // One whose answer was lost, or that a person has made. Then it does not matter what is in the way now.
@@ -65,11 +66,28 @@ export async function payOut(
     .where(eq(sellerAccounts.id, sale.sellerId));
   const accountRef = seller?.isEnabled === true ? seller.ref : null;
   if (accountRef === null) return;
+  await findCases(deps, sale, paymentRef);
   const row = await begin(deps, sale.id, 'transfer');
   if (row === undefined) return;
   const request = { saleId: sale.id, accountRef, chargeRef, amountCents: row.amountCents };
   const transfer = await ask(deps, row, (key) => payments.transfer({ key, ...request }));
   if (transfer !== undefined) await noteTransfer(deps, row, transfer);
+}
+
+/**
+ * Cases at the bank that we have not heard of: a webhook can get lost, and none comes in while there is no key. What
+ * a seller has been paid is hard to get back.
+ */
+async function findCases(
+  deps: PaymentDependencies,
+  { id, createdAt }: ReadSale['sale'],
+  paymentRef: string,
+): Promise<void> {
+  const isOpenCase = and(eq(chargebacks.saleId, id), eq(chargebacks.status, 'open'));
+  if ((await createDatabase(deps.pool).$count(chargebacks, isOpenCase)) > 0) return; // it stops the payout already
+  for (const one of await deps.payments.listChargebacks(createdAt)) {
+    if (one.paymentRef === paymentRef) await copyChargeback(deps, one.ref);
+  }
 }
 
 /**

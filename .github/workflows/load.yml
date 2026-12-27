@@ -1,0 +1,31 @@
+name: Load
+
+# Many people at once on two APIs and two workers. In the middle a worker is killed and an API stops. It looks whether
+# everything is right afterwards, and not how fast it was: that is `npm run load`, on a computer that does nothing else.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: docker compose up --detach --wait --quiet-pull postgres
+      - run: npm run load:quick

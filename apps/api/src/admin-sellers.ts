@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 import type { LoadedAccount } from './accounts.ts';
 import { adminNoticeSchema, listNoticesOf } from './admin-notices.ts';
-import { centsSchema } from './fields.ts';
+import { centsSchema, idSchema } from './fields.ts';
 import { isOwnCase } from './moderation.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 import { loadRatings, ratingSummarySchema } from './ratings.ts';
@@ -48,7 +48,7 @@ const NOTICES = 50;
 const SALES = 100;
 export const adminUserSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     ...personSchema,
     trusted: z.boolean().describe('The decision of an admin. It counts from level 2'),
     createdAt: z.date(),
@@ -64,7 +64,7 @@ export const adminUserSchema = z
     sales: z
       .array(
         z.object({
-          id: z.uuid(),
+          id: idSchema,
           side: z.enum(DEAL_SIDES),
           title: z.string(),
           state: z.enum(DEAL_STATES),

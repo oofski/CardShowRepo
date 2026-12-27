@@ -1,5 +1,4 @@
-import { businessConfig, loadConfig, refuseProduction } from '@app/config';
-import { createPool, createReadinessCheck, createJobSender } from '@app/db';
+import { businessConfig, loadConfig } from '@app/config';
 import {
   createLogger,
   exitOnFatalError,
@@ -7,12 +6,11 @@ import {
   initErrorReporting,
   reportError,
 } from '@app/observability';
-import { createStripePayments, createSupabaseAuth, createSupabaseStorage } from '@app/providers';
+import { createStripePayments } from '@app/providers';
 
-import { buildApp } from './app.ts';
+import { startApi } from './start.ts';
 
 const config = loadConfig(process.env);
-refuseProduction(config);
 const logger = createLogger({
   service: 'api',
   level: config.logLevel,
@@ -26,61 +24,14 @@ initErrorReporting({
 });
 exitOnFatalError(logger);
 
-const pool = createPool(config.database, {
-  applicationName: 'api',
-  onConnectionError: (code) => logger.warn({ code }, 'database connection lost'),
-});
-const auth = createSupabaseAuth(config.auth);
-const storage = createSupabaseStorage({
-  ...config.storage,
-  maxBytes: businessConfig.photos.uploadBytes,
-});
 const payments = createStripePayments({
   ...config.stripe,
+  isOn: config.payments.isOn,
   appUrl: config.appUrl,
   plans: businessConfig.plans,
   timeoutMs: 8_000,
   retries: 1,
 });
-const jobs = createJobSender(config.database, (code) => logger.error({ code }, 'queue error'));
-const app = await buildApp({
-  logger,
-  reportError,
-  isDatabaseReady: createReadinessCheck(pool),
-  serveDocs: config.appEnv !== 'production',
-  pool,
-  auth,
-  payments,
-  storage,
-  jobs,
-  adminsNeedSecondFactor: config.adminsNeedSecondFactor,
-});
-
-await app.listen({ host: config.api.host, port: config.api.port });
-exitOnSignal({
-  logger,
-  deadlineMs: 8_000,
-  stop: async () => {
-    await app.close(); // finishes the requests in progress
-    await jobs.stop();
-    await pool.end();
-  },
-});
+const { stop } = await startApi(config, { logger, reportError, payments });
+exitOnSignal({ logger, deadlineMs: 8_000, stop });
 logger.info('api ready'); // scripts/dev.mjs waits for this line
-
-// Wrong settings there look like our users' mistakes, so look for them. Not a reason to stop.
-const providers = {
-  'Supabase Auth': auth,
-  'Supabase Storage': storage,
-  ...(config.stripe.secretKey !== undefined && { Stripe: payments }),
-};
-for (const [name, provider] of Object.entries(providers)) {
-  try {
-    for (const problem of await provider.findProblems()) {
-      logger.error({ problem }, `${name} is not set up right`);
-      reportError(new Error(`${name}: ${problem}`));
-    }
-  } catch (error) {
-    logger.warn({ err: error }, `could not check the settings of ${name}`);
-  }
-}

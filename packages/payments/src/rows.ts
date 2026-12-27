@@ -62,5 +62,6 @@ export async function tellOnce(
     .where(and(isRow(saleId, kind), isNew))
     .returning({ id: moneyMoves.id });
   if (told.length === 0) return;
-  reportError(Object.assign(new Error('Someone has to look at this sale'), { code: problem }), {});
+  const words = { name: 'SaleProblem', code: problem };
+  reportError(Object.assign(new Error('Someone has to look at this sale'), words), {});
 }

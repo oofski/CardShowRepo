@@ -8,6 +8,7 @@ import { accountOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
 import {
   handleSchema,
+  idSchema,
   lineSchema,
   publicSellerSchema,
   showDaySchema,
@@ -41,18 +42,13 @@ const showInput = z.strictObject({
     .describe('Who can run this show, besides admins. Only an admin can say so'),
 });
 
-const params = z.object({ showId: z.uuid() });
+const params = z.object({ showId: idSchema });
 const tags = ['Shows'];
 const anyone = { access: { who: 'anyone' } } as const;
-const publicErrors = { 400: errorBodySchema, 404: errorBodySchema, 500: errorBodySchema };
+const publicErrors = { 404: errorBodySchema };
 
 export const showRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
-
-  // A copy must not announce a show that is over, or a seller who has left.
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.get(
     '/shows',
@@ -70,8 +66,6 @@ export const showRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
         }),
         response: {
           200: z.object({ shows: z.array(showSchema), next: z.string().nullable() }),
-          400: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },

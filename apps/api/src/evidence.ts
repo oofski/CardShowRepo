@@ -7,14 +7,15 @@ import { z } from 'zod';
 
 import { type Actor, conflict, type Deal, type Locked, saleOver } from './aftercare.ts';
 import { HttpError } from './errors.ts';
-import { makeLinks } from './photos.ts';
+import { idSchema } from './fields.ts';
+import { LINK_TIME, makeLinks } from './photo-links.ts';
 
 type Evidence = typeof disputeEvidence.$inferSelect;
 
 /** A photo for a dispute. Only for the two sides and admins. */
 export const evidenceSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     from: z.enum(DEAL_SIDES),
     status: z
       .enum(PHOTO_STATES)
@@ -23,9 +24,7 @@ export const evidenceSchema = z
     links: z
       .object({ large: z.url(), thumbnail: z.url() })
       .nullable()
-      .describe(
-        `Valid for ${businessConfig.photos.viewLinkMinutes} minutes. null = nothing to show`,
-      ),
+      .describe(`${LINK_TIME}. null = nothing to show`),
     createdAt: z.date(),
   })
   .meta({ id: 'DisputePhoto' });

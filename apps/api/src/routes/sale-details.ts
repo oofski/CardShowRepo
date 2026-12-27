@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import { createDatabase, withTransaction } from '@app/db';
 import { CARRIERS } from '@app/domain';
 import type { FastifyRequest } from 'fastify';
@@ -7,14 +8,16 @@ import { z } from 'zod';
 import { accountOf } from '../access.ts';
 import { lockDeal } from '../aftercare.ts';
 import { errorBodySchema } from '../errors.ts';
+import { idSchema } from '../fields.ts';
 import { findSide, loadSaleDetails, saleDetailSchema, setAnonymous } from '../sale-details.ts';
 import { addShipment, confirmReceipt } from '../shipments.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
 const tags = ['Sales'];
+const INSPECTION_HOURS = businessConfig.windows.inspectionMinutes / 60;
 // Without a level: whoever is in a deal must be able to follow it, also after a new email address.
 const party = { access: { who: 'account' } } as const;
-const params = z.object({ saleId: z.uuid() });
+const params = z.object({ saleId: idSchema });
 
 export const saleDetailRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
@@ -27,10 +30,6 @@ export const saleDetailRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
       accountOf(req),
       saleId,
     );
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.get(
     '/sales/:saleId',
@@ -127,7 +126,7 @@ export const saleDetailRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
       schema: {
         summary: 'Say that the card is there',
         description:
-          'The buyer has the card: their 48 hours to report a problem begin. When we had assumed it before, ' +
+          `The buyer has the card: their ${INSPECTION_HOURS} hours to report a problem begin. When we had assumed it before, ` +
           'they go on, and not_received is not possible any more. Or the seller has the card back: the ' +
           'buyer gets all their money. Ask the person before you send it. A 409 is one of ' +
           'not_shipped (nothing is on its way), dispute_open (most often the buyer has said that it never ' +

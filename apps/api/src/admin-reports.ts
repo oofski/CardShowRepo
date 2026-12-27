@@ -34,7 +34,7 @@ import { conflict } from './aftercare.ts';
 import type { ViewDependencies } from './deal-views.ts';
 import { describeItems } from './deals.ts';
 import { badField, HttpError } from './errors.ts';
-import { publicSellerSchema } from './fields.ts';
+import { idSchema, publicSellerSchema } from './fields.ts';
 import {
   adminPerson,
   adminPersonSchema,
@@ -57,7 +57,7 @@ const reasonSchema = z.enum([...REPORT_REASONS, ...FOUND_REASONS]);
 /** One reported thing in the list, however many people have reported it. */
 export const reportCaseSchema = z
   .object({
-    reportId: z.uuid().describe('The first open report. It opens the case'),
+    reportId: idSchema.describe('The first open report. It opens the case'),
     subject: z.enum(REPORT_SUBJECTS),
     reasons: z.array(reasonSchema).describe('Empty when isYours'),
     people: z.int().describe('How many have an open report about it'),
@@ -166,7 +166,7 @@ export const caseSchema = z
     reports: z
       .array(
         z.object({
-          id: z.uuid(),
+          id: idSchema,
           reason: reasonSchema,
           note: z.string().nullable(),
           listing: z
@@ -367,6 +367,8 @@ export type CaseDecision = { reportIds: string[] } & (
 /**
  * Decides exactly the reports that the admin has seen. One that came in meanwhile stays open, because nobody has
  * read it. The same again by the same admin changes nothing.
+ *
+ * @returns the same as moderateUser().
  */
 export async function decideCase(
   tx: Transaction,
@@ -374,7 +376,7 @@ export async function decideCase(
   adminId: string,
   which: ReportRow,
   decision: CaseDecision,
-): Promise<void> {
+): Promise<boolean> {
   const isNamed = inArray(reports.id, decision.reportIds);
   const rows = await tx
     .select()
@@ -388,10 +390,10 @@ export async function decideCase(
   const result = RESULT[decision.decision];
   if (rows.some(({ closedAt }) => closedAt !== null)) {
     const isRepeated = rows.every((row) => row.decision === result && row.decidedBy === adminId);
-    if (isRepeated) return;
+    if (isRepeated) return false;
     throw alreadyDecided();
   }
-  const noticeId = await act(tx, jobs, adminId, which, decision);
+  const { noticeId, isAdminOut = false } = await act(tx, jobs, adminId, which, decision);
   await tx
     .update(reports)
     .set({ closedAt: sql`now()`, decision: result, decidedBy: adminId, noticeId })
@@ -406,6 +408,7 @@ export async function decideCase(
       after: { decision: result, noticeId },
     })),
   );
+  return isAdminOut;
 }
 
 /** Does what was decided, and gives back what the person was told. When it is done already they hear nothing new. */
@@ -415,22 +418,25 @@ async function act(
   adminId: string,
   { subject, subjectId, reportedUserId: userId }: ReportRow,
   decision: CaseDecision,
-): Promise<string | null> {
-  if (decision.decision === 'none') return null;
+): Promise<{ noticeId: string | null; isAdminOut?: boolean }> {
+  if (decision.decision === 'none') return { noticeId: null };
   const { reason, note } = decision;
+  const words = { reason, note };
   switch (decision.decision) {
     case 'warn':
-      return sendNotice(tx, { adminId, userId, words: { reason, note }, kind: 'warning' });
-    case 'suspend':
-      await moderateUser(tx, jobs, { userId, actorId: adminId, status: 'suspended', reason, note });
-      return findSuspension(tx, userId);
+      return { noticeId: await sendNotice(tx, { adminId, userId, words, kind: 'warning' }) };
+    case 'suspend': {
+      const change = { userId, actorId: adminId, status: 'suspended', ...words } as const;
+      const isAdminOut = await moderateUser(tx, jobs, change);
+      return { noticeId: await findSuspension(tx, userId), isAdminOut };
+    }
     case 'remove': {
       const isThere = subject !== 'item' || (await findListedItem(tx, subjectId)) !== undefined;
       if (!isRemovable(subject) || !isThere) {
         throw conflict('not_removable', 'Only an item that is still there, or a rating');
       }
       const remove = subject === 'item' ? removeItem : removeRating;
-      return (await remove(tx, adminId, subjectId, { reason, note })).noticeId;
+      return remove(tx, adminId, subjectId, words);
     }
   }
 }

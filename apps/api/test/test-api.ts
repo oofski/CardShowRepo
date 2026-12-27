@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { businessConfig } from '@app/config';
+import { type BusinessConfig, businessConfig, type Limit, type LimitedRoute } from '@app/config';
 import {
   addresses,
   bids,
@@ -40,12 +40,15 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
 import { type Mock, vi } from 'vitest';
 
-import { buildApp } from '../src/app.ts';
+import { type AppDependencies, buildApp } from '../src/app.ts';
 import { loadTitle } from '../src/deals.ts';
 import type { ReportError } from '../src/errors.ts';
+import { UndeclaredRefusals } from './undeclared-refusals.ts';
 
 export interface Person extends FakeAuthUser {
   handle: string;
+  /** Instead of the token that they get when they sign in now. */
+  token?: string;
 }
 
 export interface TestApi {
@@ -56,11 +59,14 @@ export interface TestApi {
   photoStorage: PhotoStorage;
   /** Stands in for Stripe. */
   payments: FakePayments;
+  /** With the few rights of the API. */
   db: Database;
+  /** For what only a person at the database may do, such as making somebody an admin. */
+  asOwner: Database;
   database: TestDatabase;
   reportError: Mock<ReportError>;
   call: (
-    who: FakeAuthUser | undefined,
+    who: FakeAuthUser | Person | undefined,
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: string,
     /** An object is sent as JSON, and a text or a Buffer as CSV. */
@@ -118,6 +124,7 @@ export interface TestApi {
   ) => Promise<{ saleId: string; buyerId: string }>;
   /** The dates of a show, as its page shows them. */
   datesOf: (showId: string) => Promise<string[]>;
+  /** Fails when the API has refused something in a way that its document does not name. */
   close: () => Promise<void>;
 }
 
@@ -131,6 +138,27 @@ export const AT_BOOTH = {
   completedAt: new Date(),
 } as const;
 
+const MANY = [{ max: 1_000_000_000, seconds: 60 }];
+const { routes } = businessConfig.limits;
+/** For tests that ask more often than people do. */
+const NO_LIMITS: BusinessConfig['limits'] = {
+  ...businessConfig.limits,
+  person: MANY,
+  address: MANY,
+  routes: Object.fromEntries(Object.keys(routes).map((kind) => [kind, MANY])) as Record<
+    LimitedRoute, // Object.keys() only says string
+    Limit[]
+  >,
+};
+export const APP_ORIGIN = 'https://app.example.com';
+/** What an app in a test has in common with the one on a developer's machine. */
+export const LOCAL = {
+  limits: NO_LIMITS,
+  clientAddress: { from: 'socket' },
+  isLocal: true,
+  appOrigin: APP_ORIGIN,
+} as const;
+
 /** The whole API on a database of its own. Only Supabase and Stripe are stand-ins. */
 export async function startTestApi(
   databaseServerUrl: string,
@@ -138,12 +166,13 @@ export async function startTestApi(
     adminsNeedSecondFactor = false,
     connections = 5,
     logs,
+    ...surroundings
   }: {
     adminsNeedSecondFactor?: boolean;
     connections?: number;
     /** Gets every line that the API logs, as in production. */
     logs?: string[];
-  } = {},
+  } & Partial<Pick<AppDependencies, 'limits' | 'limiter' | 'clientAddress' | 'isLocal'>> = {},
 ): Promise<TestApi> {
   const [auth, storage] = [await startFakeAuth(), await startFakeStorage()];
   const database = await createTestDatabase(databaseServerUrl);
@@ -152,6 +181,11 @@ export async function startTestApi(
     { applicationName: 'test', onConnectionError: () => {} },
   );
   const db = createDatabase(pool);
+  const ownerPool = createPool(
+    { ...database.owner, poolMax: 3 },
+    { applicationName: 'owner', onConnectionError: () => {} },
+  );
+  const asOwner = createDatabase(ownerPool);
   const reportError = vi.fn<ReportError>();
   const payments = createFakePayments();
   const photoStorage = createSupabaseStorage({
@@ -161,10 +195,18 @@ export async function startTestApi(
   });
   await photoStorage.prepare();
   const jobs = createJobSender(database.config, () => {});
+  const refusals = new UndeclaredRefusals();
   const app = await buildApp({
+    ...LOCAL,
+    ...surroundings,
     logger: createLogger(
-      { service: 'api', level: logs === undefined ? 'silent' : 'trace', rawErrorMessages: false },
-      logs && { write: (line) => void logs.push(line) },
+      { service: 'api', level: logs === undefined ? 'info' : 'trace', rawErrorMessages: false },
+      {
+        write: (line) => {
+          logs?.push(line);
+          refusals.read(line);
+        },
+      },
     ),
     reportError,
     isDatabaseReady: () => Promise.resolve(true),
@@ -207,7 +249,7 @@ export async function startTestApi(
     const user = auth.addUser(authValues);
     const handle = account?.handle ?? `u_${randomUUID().slice(0, 13).replace('-', '_')}`;
     const now = new Date();
-    await db.insert(users).values({
+    await (account?.isAdmin ? asOwner : db).insert(users).values({
       id: user.id,
       displayName: 'Test Person',
       email: user.emailConfirmed ? user.email : null,
@@ -351,11 +393,15 @@ export async function startTestApi(
     photoStorage,
     payments,
     db,
+    asOwner,
     database,
     reportError,
     call: async (who, method, url, body) => {
-      const headers: Record<string, string> =
-        who === undefined ? {} : { authorization: `Bearer ${await auth.tokenFor(who)}` };
+      const headers: Record<string, string> = {};
+      if (who !== undefined) {
+        const token = ('token' in who && who.token) || (await auth.tokenFor(who));
+        headers['authorization'] = `Bearer ${token}`;
+      }
       if (typeof body === 'string' || Buffer.isBuffer(body)) headers['content-type'] = 'text/csv';
       const options: InjectOptions = { method, url, headers };
       return app.inject(body === undefined ? options : { ...options, payload: body });
@@ -436,9 +482,11 @@ export async function startTestApi(
       await app.close();
       await jobs.stop();
       await pool.end();
+      await ownerPool.end();
       await database.drop();
       await auth.close();
       await storage.close();
+      await refusals.check(app);
     },
   };
 }

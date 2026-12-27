@@ -152,6 +152,10 @@ export const itemPhotos = appSchema.table(
   },
   (table) => [
     index('item_photos_item_id_index').on(table.itemId),
+    // Few at any moment. For how many a seller has under way.
+    index('item_photos_open_index')
+      .on(table.itemId)
+      .where(sql`${table.status} in ('waiting', 'processing')`),
     uniqueIndex('item_photos_one_per_side')
       .on(table.itemId, table.kind)
       .where(sql`${table.kind} in ('front', 'back') and ${table.rendering} > 0`),

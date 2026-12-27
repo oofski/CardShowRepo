@@ -224,6 +224,20 @@ describe('what everyone reads about a seller', () => {
     expect((await read(other, `?after=${next}`)).json<PublicRatings>().ratings).toEqual([]);
   });
 
+  it('goes on when an admin has just taken down the last one of a page', async () => {
+    const [owner, admin] = [await api.addPerson(), await api.addPerson({}, { isAdmin: true })];
+    const sellerId = await api.addSeller(owner);
+    for (const stars of [1, 2, 3, 4]) {
+      await addVisible(owner, sellerId, stars, new Date(Date.UTC(2026, 2, stars)));
+    }
+    const { next } = (await read(owner, '?limit=2')).json<PublicRatings>();
+    const words = { reason: 'scam', note: 'An insult' };
+    const removed = await api.call(admin, 'POST', `/v1/admin/ratings/${next}/removal`, words);
+    expect(codeOf(removed)).toBe('201');
+    const rest = (await read(owner, `?limit=2&after=${next}`)).json<PublicRatings>();
+    expect(rest.ratings.map(({ stars }) => stars)).toEqual([2, 1]);
+  });
+
   it('is on the page of a listing, and a rating as a buyer is not', async () => {
     const owner = await api.addPerson({}, { displayName: 'Buys and sells' });
     const sellerId = await api.addSeller(owner);

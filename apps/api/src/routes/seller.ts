@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { accountOf, ownSellerIdOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
-import { emailSchema } from '../fields.ts';
+import { emailSchema, idSchema } from '../fields.ts';
 import {
   inviteStaff,
   listMembers,
@@ -24,7 +24,7 @@ import { planSchema } from './subscriptions.ts';
 
 const memberSchema = z
   .object({
-    userId: z.uuid(),
+    userId: idSchema,
     handle: z.string(),
     displayName: z.string(),
     role: z.enum(['owner', 'staff']),
@@ -33,7 +33,7 @@ const memberSchema = z
   .meta({ id: 'SellerMember' });
 
 const inviteSchema = z
-  .object({ id: z.uuid(), email: z.string(), expiresAt: z.date() })
+  .object({ id: idSchema, email: z.string(), expiresAt: z.date() })
   .meta({ id: 'StaffInvite' });
 
 const payoutsSchema = z
@@ -56,10 +56,6 @@ const owner = { access: { who: 'seller_owner', minLevel: 1 } } as const;
 export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app, deps) => {
   const { pool } = deps;
   const db = createDatabase(pool);
-
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
 
   app.post(
     '/seller',
@@ -88,13 +84,14 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
   app.post(
     '/seller/onboarding',
     {
-      config: owner,
+      config: { ...owner, limit: 'payments' },
       schema: {
         summary: 'Start or continue the ID and payout check',
         description:
           'Gives a page of the payment provider to send the seller to. Once the check is done, it is the one ' +
           'with their payouts. The link works once and for minutes, so ask for a new one with each tap. When ' +
-          'they are back, call POST /seller/refresh. A 409 is payouts_blocked: only our support can help.',
+          'they are back, call POST /seller/refresh. A 409 is payouts_blocked (only our support can help) or ' +
+          'payments_off (nobody can begin the check at the moment, and whoever has begun can go on).',
         tags,
         response: { 200: z.object({ url: z.url() }), 409: errorBodySchema },
       },
@@ -119,14 +116,17 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
     '/seller/refresh',
     {
       // Without a level, like the plan: both can have changed on a page of the provider.
-      config: { access: { who: 'seller_owner' } },
+      config: { access: { who: 'seller_owner' }, limit: 'payments' },
       schema: {
         summary: 'Look at the payment provider again',
         description:
           'For the pages where a seller comes back from the check, from buying a plan and from its portal. ' +
-          'Then nobody has to wait until the provider tells us.',
+          'Then nobody has to wait until the provider tells us. A 409 is payments_off.',
         tags,
-        response: { 200: z.object({ subscription: planSchema, payouts: payoutsSchema }) },
+        response: {
+          200: z.object({ subscription: planSchema, payouts: payoutsSchema }),
+          409: errorBodySchema,
+        },
       },
     },
     async (req) => {
@@ -161,7 +161,7 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
         summary: 'Remove someone from the staff',
         description: 'They lose access with their next request.',
         tags,
-        params: z.object({ userId: z.uuid() }),
+        params: z.object({ userId: idSchema }),
         response: { 204: z.null(), 404: errorBodySchema },
       },
     },
@@ -215,7 +215,7 @@ export const sellerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (app
       schema: {
         summary: 'Take back a pending invite',
         tags,
-        params: z.object({ inviteId: z.uuid() }),
+        params: z.object({ inviteId: idSchema }),
         response: { 204: z.null(), 404: errorBodySchema },
       },
     },

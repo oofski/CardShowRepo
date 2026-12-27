@@ -304,7 +304,7 @@ describe('an item that is taken down', () => {
       [buyer, sold],
       [seller, sold], // who has sold it, and never worked there or has left since
     ];
-    await api.db.update(users).set({ isAdmin: true });
+    await api.asOwner.update(users).set({ isAdmin: true });
     // The staff of someone who is suspended have no membership any more, but they are not neutral.
     for (const status of ['active', 'suspended'] as const) {
       await api.db.update(users).set({ status }).where(eq(users.id, owner.id));
@@ -317,7 +317,7 @@ describe('an item that is taken down', () => {
     }
     expect((await rowOf(itemId)).removedAt).toBeNull();
     await api.db.update(users).set({ isAdmin: false });
-    await api.db.update(users).set({ isAdmin: true }).where(eq(users.id, admin.id));
+    await api.asOwner.update(users).set({ isAdmin: true }).where(eq(users.id, admin.id));
   });
 });
 
@@ -443,7 +443,7 @@ it('waits for a seller who is publishing something at this moment', async () => 
   const removed = await api.db.transaction(async (tx) => {
     await lockSeller(tx, sellerId);
     const waits = remove(itemId);
-    const look = () => api.db.execute(sql`select from pg_stat_activity where ${isWaiting}`);
+    const look = () => api.asOwner.execute(sql`select from pg_stat_activity where ${isWaiting}`);
     await expect.poll(async () => (await look()).rows.length, { interval: 5 }).toBe(1);
     return { waits };
   });
@@ -616,7 +616,7 @@ describe('a notice', () => {
   it('is nothing to decide for whoever works with the person, and they do not see what it says', async () => {
     const { owner, staff, noticeId } = await addNotice();
     await answer(owner, noticeId, 'My staff must not decide');
-    await api.db.update(users).set({ isAdmin: true }).where(eq(users.id, staff.id));
+    await api.asOwner.update(users).set({ isAdmin: true }).where(eq(users.id, staff.id));
     const list = await api.call(staff, 'GET', '/v1/admin/notices?limit=100');
     const found = list.json<{ notices: { id: string }[] }>().notices;
     expect(found.find(({ id }) => id === noticeId)).toMatchObject({
@@ -711,7 +711,7 @@ describe('a rating', () => {
     const seller = await api.addPerson(); // who has sold it, and has left since
     await api.db.update(sales).set({ soldBy: seller.id }).where(eq(sales.id, saleId));
     for (const who of [owner, staff, buyer, seller]) {
-      await api.db.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
+      await api.asOwner.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
       expect(codeOf(await takeDown(ratingId, who))).toBe('409 own_case');
     }
   });
@@ -802,7 +802,7 @@ describe('a suspended person', () => {
     await api.call(reporter, 'POST', '/v1/reports', { handle: owner.handle, reason: 'scam' });
     await moderate(owner, SUSPEND);
     for (const who of [staff, reporter]) {
-      await api.db.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
+      await api.asOwner.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
       expect(codeOf(await moderate(owner, { status: 'active' }, who))).toBe('409 own_case');
       expect(codeOf(await moderate(owner, { trusted: true }, who))).toBe('409 own_case');
       expect(codeOf(await moderate(who, { trusted: true }, who))).toBe('409 own_account');

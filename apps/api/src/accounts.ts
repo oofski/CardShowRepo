@@ -16,7 +16,7 @@ import type { Account } from '@app/domain';
 import type { ConfirmedContacts } from '@app/providers';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 
-import { HttpError } from './errors.ts';
+import { HttpError, type ReportError } from './errors.ts';
 import { endNotice, lockNotice, sendNotice, type Words } from './notices.ts';
 
 type Reader = Pick<Database, 'select'>;
@@ -171,19 +171,24 @@ export async function lockForAdmin(
   return user;
 }
 
-/** An admin suspends someone, lets them in again, or decides about level 3. */
+/**
+ * An admin suspends someone, lets them in again, or decides about level 3.
+ *
+ * @returns whether an admin is locked out now. Once that is saved, see alarmAboutAdmin().
+ */
 export async function moderateUser(
   tx: Transaction,
   jobs: JobSender,
   { userId, actorId, status, trusted, reason, note }: Moderation,
-): Promise<void> {
+): Promise<boolean> {
   if (userId === actorId) {
     throw new HttpError(409, 'own_account', 'Another admin has to change your account');
   }
   const user = await lockForAdmin(tx, actorId, userId);
   const change = { actorId, entity: 'user', entityId: userId } as const;
+  const isNew = status !== undefined && status !== user.status;
 
-  if (status !== undefined && status !== user.status) {
+  if (isNew) {
     await tx.update(users).set({ status }).where(eq(users.id, userId));
     await writeAudit(tx, {
       ...change,
@@ -223,6 +228,13 @@ export async function moderateUser(
     });
   }
   await updateVerificationLevel(tx, userId, actorId);
+  return isNew && status === 'suspended' && user.isAdmin;
+}
+
+/** Perhaps somebody else has the account of the one who did it, and there may be no other admin left to see it. */
+export function alarmAboutAdmin(reportError: ReportError, requestId: string): void {
+  const alarm = { name: 'AdminAlarm', code: 'admin_suspended' };
+  reportError(Object.assign(new Error('An admin was suspended'), alarm), { requestId });
 }
 
 /** What a person who is suspended cannot end themselves any more. The caller holds them. */

@@ -17,10 +17,10 @@ import {
 } from '@app/db';
 import { sendTestJob } from '@app/db/testing';
 import { createLogger } from '@app/observability';
-import { createSupabaseStorage } from '@app/providers';
+import { createSupabaseStorage, ProviderRefusedError } from '@app/providers';
 import { createFakePayments } from '@app/providers/testing';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
 
 import { checkPayments } from '../src/payments.ts';
 import { startWorker } from '../src/worker.ts';
@@ -121,6 +121,7 @@ it('finds money that has not moved for ten minutes, once for each sale', async (
     jobs,
     payments: payments.provider,
     reportError: () => {},
+    logger: { warn: () => {} },
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   };
   const [stuck, asked, fresh, done] = [
@@ -184,4 +185,68 @@ it('charges, pays out and gives back in the worker, also what nobody has asked f
   expect(kept.map((cents) => cents.reduce((sum, one) => sum + one, 0))).toEqual([10_000, 0]);
   expect((await payments.provider.findTransfer(first))?.amountCents).toBe(9_600);
   expect(await payments.provider.findTransfer(second)).toBeUndefined();
-}, 40_000);
+});
+
+it('reports each of 100 sales that need a person, and only ten of 100 jobs that fail alike', async () => {
+  const { database, pool } = inventory;
+  const reported: string[] = [];
+  const worker = await startWorker({
+    database: database.config,
+    logger: createLogger({ service: 'worker', level: 'silent', rawErrorMessages: false }),
+    reportError: (error) => {
+      const { name, code } = error as Error & { code?: string };
+      reported.push(`${name} ${code}`);
+    },
+    graders: [],
+    notifiers: [],
+    payments: payments.provider,
+    storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
+  });
+  const refusal = new ProviderRefusedError('Test', 'some_word');
+  vi.spyOn(payments.provider, 'createPayment').mockRejectedValue(refusal);
+  const saleIds: string[] = [];
+  for (let i = 0; i < 100; i += 1) saleIds.push(await addSale());
+  const unknown = Array.from({ length: 100 }, () => randomUUID());
+  await withTransaction(pool, async (tx) => {
+    for (const saleId of [...saleIds, ...unknown]) await jobs.send(tx, 'payments.step', { saleId });
+  });
+
+  const failed = `select count(*)::int as n from pgboss.job
+    where name = 'payments.step' and retry_count + (state = 'retry')::int > 0`;
+  const isDone = async () => [
+    reported.filter((one) => one === 'SaleProblem some_word').length,
+    (await database.query(failed))[0]?.['n'],
+  ];
+  await expect.poll(isDone, { timeout: 30_000, interval: 50 }).toEqual([100, 100]);
+  await worker.stop(5_000);
+  expect(reported.filter((one) => one === 'Error undefined')).toHaveLength(10);
+  expect(reported).toHaveLength(110);
+});
+
+it('is done with a job without a key, and says in the log that something waits', async () => {
+  const { database } = inventory;
+  const lines: string[] = [];
+  const reportError = vi.fn<() => void>();
+  const worker = await startWorker({
+    database: database.config,
+    logger: createLogger(
+      { service: 'worker', level: 'warn', rawErrorMessages: false },
+      { write: (line) => void lines.push(line) },
+    ),
+    reportError,
+    graders: [],
+    notifiers: [],
+    payments: createFakePayments({ isOn: false, canAsk: false }).provider,
+    storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
+  });
+  const saleId = await addSale();
+  await sendTestJob(database, 'payments.step', { saleId });
+  const ofSale = `select state from pgboss.job
+    where name = 'payments.step' and data ->> 'saleId' = '${saleId}'`;
+  const done = [{ state: 'completed' }];
+  await expect.poll(() => database.query(ofSale), { timeout: 12_000 }).toEqual(done);
+  await worker.stop(1_000);
+  expect(await paymentStateOf(saleId)).toBe('processing');
+  expect(lines.join('')).toContain('no key for the payment provider, so something waits');
+  expect(reportError).not.toHaveBeenCalled();
+});

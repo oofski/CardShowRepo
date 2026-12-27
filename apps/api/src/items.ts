@@ -31,7 +31,7 @@ import {
   type Visibility,
   visibilityDenial,
 } from '@app/domain';
-import type { PhotoStorage, ProviderUnavailableError } from '@app/providers';
+import type { PaymentProvider, PhotoStorage, ProviderUnavailableError } from '@app/providers';
 import { and, eq, getTableColumns, inArray, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyRequest } from 'fastify';
@@ -63,6 +63,12 @@ export interface TermsInput {
   ships?: boolean | undefined;
 }
 
+/** What a change of an item needs besides the tables. */
+export interface ItemDependencies {
+  jobs: JobSender;
+  payments: Pick<PaymentProvider, 'isOn'>;
+}
+
 /**
  * Adds one item, always private (LIST-2). A phone that was offline can send the same item again with the
  * same id of its own: then nothing is added, and isNew is false.
@@ -70,7 +76,7 @@ export interface TermsInput {
 export async function addItem(
   tx: Transaction,
   author: Author,
-  input: ProductInput & TermsInput & { clientId?: string | undefined },
+  input: ProductInput & TermsInput & { ships: boolean; clientId?: string | undefined },
 ): Promise<{ itemId: string; isNew: boolean }> {
   const { sellerId } = author;
   const id = input.clientId === undefined ? randomUUID() : idFor(sellerId, input.clientId);
@@ -88,7 +94,7 @@ export async function addItem(
       ...(await resolveProduct(tx, product, author)),
       priceCents: input.priceCents ?? null,
       costCents: input.costCents ?? null,
-      ships: input.ships ?? true,
+      ships: input.ships,
     })
     .onConflictDoNothing({ target: items.id }) // the same request at the same moment
     .returning({ id: items.id });
@@ -159,6 +165,7 @@ const DENIALS: Record<Refusal | 'has_offers', string> = {
     'We have taken this item down, or another one with this certificate. You can answer our message about it',
   not_identified:
     'First say which card this is. A slab also needs its grade and certificate number',
+  payments_off: 'Nothing can be sold online at the moment. Switch off shipping',
   photo_required: 'An item that you ship needs a photo of the front',
   payouts_required: 'To sell online, first finish the ID and payout check',
   catalog_conflict: 'The catalog has something else under this number. Open the item to choose',
@@ -222,7 +229,7 @@ const findOtherRemoved = (item: ItemRow, removedSlabs: ReadonlyMap<string, strin
  */
 export async function setVisibility(
   tx: Transaction,
-  jobs: JobSender,
+  { jobs, payments }: ItemDependencies,
   { sellerId, userId }: Author,
   itemIds: readonly string[],
   visibility: Visibility,
@@ -251,7 +258,7 @@ export async function setVisibility(
       result.done.push(itemId);
       continue;
     }
-    const facts = factsOf(item, seller, fronts.has(itemId), removedSlabs);
+    const facts = factsOf(item, seller, fronts.has(itemId), removedSlabs, payments);
     const denial = visibilityDenial(facts, visibility);
     const isNewlyPublished = item.visibility === 'private';
     if (denial !== undefined) {
@@ -303,6 +310,7 @@ function factsOf(
   seller: Seller,
   hasFrontPhoto: boolean,
   removedSlabs: ReadonlyMap<string, string>,
+  payments: ItemDependencies['payments'],
 ) {
   return {
     saleState: item.saleState,
@@ -311,6 +319,7 @@ function factsOf(
     ships: item.ships,
     hasFrontPhoto,
     sellerLevel: seller.ownerLevel,
+    paymentsOn: payments.isOn,
   };
 }
 
@@ -320,7 +329,7 @@ export type ItemChange = ProductInput &
 /** Changes an item. The version says which state the person has seen. */
 export async function changeItem(
   tx: Transaction,
-  jobs: JobSender,
+  { jobs, payments }: ItemDependencies,
   author: Author,
   itemId: string,
   { version, visibility, ...change }: ItemChange,
@@ -359,11 +368,12 @@ export async function changeItem(
     // Also when only the shipping changes: a listed item must keep what its visibility needs.
     const fronts = await itemsWithFront(tx, [itemId]);
     const removedSlabs = await findRemovedSlabs(tx, sellerId);
-    const facts = factsOf(updated, seller, fronts.has(itemId), removedSlabs);
+    const facts = factsOf(updated, seller, fronts.has(itemId), removedSlabs, payments);
     const denial = listingDenial(facts, updated.visibility);
-    // Payouts can end while an item is live. It is not sold online then, and its price can still change.
+    // Both can come while an item is live. It is not sold online then, and its price can still change.
+    const canCome = denial === 'payouts_required' || denial === 'payments_off';
     const sellsAnew = updated.visibility !== item.visibility || updated.ships !== item.ships;
-    if (denial !== undefined && (denial !== 'payouts_required' || sellsAnew)) {
+    if (denial !== undefined && (!canCome || sellsAnew)) {
       const other = denial === 'removed' ? findOtherRemoved(updated, removedSlabs) : undefined;
       throw denied(denial, other);
     }

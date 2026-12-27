@@ -4,20 +4,25 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
+import { callerOf } from '../access.ts';
 import { findPublicCard, listCards } from '../public-cards.ts';
 import { errorBodySchema, HttpError } from '../errors.ts';
-import { cardSchema, optionalLineSchema } from '../fields.ts';
+import { cardSchema, idSchema, optionalLineSchema } from '../fields.ts';
+import type { Gate } from '../limits.ts';
 
 const tags = ['Catalog'];
 const anyone = { access: { who: 'anyone' } } as const;
 
-export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
+export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool; searches: Gate }> = async (
+  app,
+  { pool, searches },
+) => {
   const db = createDatabase(pool);
 
   app.get(
     '/cards',
     {
-      config: anyone,
+      config: { ...anyone, limit: 'searches' },
       schema: {
         summary: 'Look up cards',
         description:
@@ -43,17 +48,17 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
             .regex(/^CMP\d{6}$/)
             .optional()
             .describe('The code on the back of a Topps card. A hint: many cards share one'),
-          after: z.uuid().optional(),
+          after: idSchema.optional(),
           limit: z.coerce.number().int().min(1).max(100).default(50),
         }),
         response: {
           200: z.object({ cards: z.array(cardSchema) }),
-          400: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },
-    async (req) => ({ cards: await listCards(db, req.query) }),
+    async (req) => ({
+      cards: await searches(callerOf(req), () => listCards(db, req.query), req.signal),
+    }),
   );
 
   app.get(
@@ -67,12 +72,10 @@ export const cardRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { p
           'answer is then not the one that you have sent: use that of the answer from there on, also in other ' +
           'requests.',
         tags,
-        params: z.object({ cardId: z.uuid() }),
+        params: z.object({ cardId: idSchema }),
         response: {
           200: cardSchema,
-          400: errorBodySchema,
           404: errorBodySchema,
-          500: errorBodySchema,
         },
       },
     },

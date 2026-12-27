@@ -13,6 +13,8 @@ const CLOCK = `
     return pg_catalog.now() + (select by from clock.ahead);
   create function clock.clock_timestamp() returns timestamptz volatile
     return pg_catalog.clock_timestamp() + (select by from clock.ahead);
+  grant usage on schema clock to app_service;
+  grant select on clock.ahead to app_service;
   do $$ declare c record; begin
     for c in select table_name, column_name, column_default from information_schema.columns
       where table_schema = 'app' and column_default in ('now()', 'clock_timestamp()')

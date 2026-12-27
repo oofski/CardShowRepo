@@ -1,0 +1,14 @@
+# Only what is listed here gets into the image. So no .env, no .git and no test ever does.
+*
+!package.json
+!package-lock.json
+!.npmrc
+!apps/*/package.json
+!apps/*/src
+!apps/worker/scripts/prepare-storage.ts
+!packages/*/package.json
+!packages/*/src
+packages/*/src/testing*
+!packages/db/migrations
+!packages/db/scripts/migrate.ts
+!packages/providers/scripts/prepare-stripe.ts

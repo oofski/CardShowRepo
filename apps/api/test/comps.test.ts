@@ -325,7 +325,7 @@ it('counts the sales of each grade as a plain count over them does', async () =>
 
 it('links to two other sites for every card, and opens neither', async () => {
   const asked = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Nothing may be loaded'));
-  await addSampleData(api.database.config, {
+  await addSampleData(api.database.owner, {
     sellers: 10,
     cards: 400,
     boxes: 0,

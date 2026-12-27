@@ -44,7 +44,7 @@ export async function checkProvider(
   now: Date,
 ): Promise<void> {
   const db = createDatabase(deps.pool);
-  const parts = [checkChargebacks, checkRefunds, checkSellers];
+  const parts = deps.payments.canAsk ? [checkChargebacks, checkRefunds, checkSellers] : [];
   if (now.getUTCHours() === ALARM_HOUR) parts.push(raiseAlarms);
   for (const part of parts) {
     if (signal.aborted) return;
@@ -152,10 +152,14 @@ const daysAgo = (days: number) => sql`now() - make_interval(days => ${days})`;
 const countOf = (what: SQL) => sql`count(*) filter (where ${what})`.mapWith(Number);
 
 /** What a person has to look at, once a day. Only numbers: the rest is in the database. */
-async function raiseAlarms({ reportError }: MoneyJobDependencies, db: Database): Promise<void> {
+async function raiseAlarms(
+  { payments, reportError }: MoneyJobDependencies,
+  db: Database,
+): Promise<void> {
   const { kind, status, createdAt } = moneyMoves;
+  // Without a key none of it moves by itself, so all of it counts at once.
   const isLate = (days: number) =>
-    sql`${status} in ('waiting', 'sending') and ${createdAt} < ${daysAgo(days)}`;
+    sql`${status} in ('waiting', 'sending') and ${createdAt} < ${daysAgo(payments.canAsk ? days : 0)}`;
   // A buyer whose payment has failed has a day to pay in another way.
   const isTheirTurn = sql`${sales.paymentState} = 'failed' and ${sales.dueAt} > now()`;
   const [money] = await db

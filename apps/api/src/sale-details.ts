@@ -1,3 +1,4 @@
+import { businessConfig } from '@app/config';
 import {
   addresses,
   type Database,
@@ -42,7 +43,8 @@ import {
 } from './disputes.ts';
 import { HttpError } from './errors.ts';
 import { evidenceSchema, loadEvidence, refuseEvidence } from './evidence.ts';
-import { centsSchema, publicSellerSchema } from './fields.ts';
+import { centsSchema, idSchema, publicSellerSchema } from './fields.ts';
+import { LINK_TIME } from './photo-links.ts';
 import { refuseRating, saleRatingsSchema, viewRatings } from './ratings.ts';
 import {
   canCorrect,
@@ -99,19 +101,19 @@ type SaleAction = (typeof ACTIONS)[number];
 /** Everything that the two sides see of a sale. What only one of them may see is null for the other. */
 export const saleDetailSchema = z
   .object({
-    id: z.uuid(),
+    id: idSchema,
     you: z.enum(DEAL_SIDES).describe('Which side you are on'),
     other: publicSellerSchema
       .nullable()
       .describe('null = a buyer who paid at the table and whom the app does not know'),
     item: z.object({
-      id: z.uuid(),
+      id: idSchema,
       title: z.string().nullable().describe('null = a slab whose card nobody has named'),
       photo: z
         .string()
         .nullable()
         .describe(
-          'The front, small. The link works for an hour. null for the buyer once it is refunded or cancelled',
+          `The front, small. ${LINK_TIME}. null for the buyer once it is refunded or cancelled`,
         ),
     }),
     channel: z.enum(OFFER_CHANNELS),
@@ -148,12 +150,12 @@ export const saleDetailSchema = z
     fees: feesSchema.nullable().describe('Only for the owner of the seller account'),
     soldAt: z.date().nullable().describe('Online: when it was paid. null before'),
     completedAt: z.date().nullable(),
-    show: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+    show: z.object({ id: idSchema, name: z.string() }).nullable(),
     soldBy: publicSellerSchema
       .nullable()
       .describe('Who of the seller sold it. Always null for the buyer'),
-    offerId: z.uuid().nullable(),
-    threadId: z.uuid().nullable().describe('The conversation about it'),
+    offerId: idSchema.nullable(),
+    threadId: idSchema.nullable().describe('The conversation about it'),
     actions: z
       .array(z.enum(ACTIONS))
       .describe(
@@ -164,7 +166,8 @@ export const saleDetailSchema = z
     shipTo: parcelAddressSchema
       .nullable()
       .describe(
-        'For the buyer until the sale is over. For the seller from the payment until the 48 hours after ' +
+        'For the buyer until the sale is over. For the seller from the payment until the ' +
+          `${businessConfig.windows.inspectionMinutes / 60} hours after ` +
           'the delivery are over, or there is a dispute',
       ),
     returnTo: parcelAddressSchema

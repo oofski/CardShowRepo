@@ -31,14 +31,14 @@ export const paymentMethodRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asy
 ) => {
   const db = createDatabase(pool);
 
-  app.addHook('onRequest', async (_req, reply) => {
-    reply.header('cache-control', 'no-store');
-  });
-
   app.post(
     '/me/payment-methods',
     {
-      config: { access: { who: 'account', minLevel: 1 } },
+      config: {
+        access: { who: 'account', minLevel: 1 },
+        limit: 'newCards',
+        needsPayments: true,
+      },
       schema: {
         summary: 'Begin to save a card',
         description:
@@ -57,11 +57,16 @@ export const paymentMethodRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asy
   app.get(
     '/me/payment-methods',
     {
-      config: account,
+      config: { ...account, limit: 'savedCards' },
       schema: {
         summary: 'List your saved cards',
+        description:
+          'A 409 is payments_off: there are some, and nobody can look at them at the moment.',
         tags,
-        response: { 200: z.object({ paymentMethods: z.array(paymentMethodSchema) }) },
+        response: {
+          200: z.object({ paymentMethods: z.array(paymentMethodSchema) }),
+          409: errorBodySchema,
+        },
       },
     },
     async (req) => ({ paymentMethods: await listCards(payments, accountOf(req)) }),
@@ -70,12 +75,12 @@ export const paymentMethodRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = asy
   app.delete(
     '/me/payment-methods/:paymentMethodId',
     {
-      config: account,
+      config: { ...account, limit: 'savedCards' },
       schema: {
         summary: 'Remove a saved card',
         description:
-          'A 409 is in_use: an open offer, an open bid or an unpaid purchase would be charged to it. ' +
-          'Withdraw the offer or the bid, or cancel or pay the purchase first.',
+          'A 409 is in_use (an open offer, an open bid or an unpaid purchase would be charged to it: ' +
+          'withdraw the offer or the bid, or cancel or pay the purchase first) or payments_off.',
         tags,
         params: z.object({ paymentMethodId: paymentMethodIdSchema }),
         response: { 204: z.null(), 404: errorBodySchema, 409: errorBodySchema },
