@@ -323,7 +323,7 @@ const HARMLESS: [what: string, change: (now: Parts) => void][] = [
   ],
   [
     'a text without a pattern',
-    ({ body }) => delete there(body('PATCH /me').properties?.['displayName'])['pattern'],
+    ({ body }) => delete there(body('POST /shows').properties?.['name'])['pattern'],
   ],
   [
     'a body that takes a new value',

@@ -201,7 +201,7 @@ it('sellers, buyers and an admin get through a whole day at a show', async () =>
   expect(settings.onlinePayments).toBe(false);
 
   // Before the doors open
-  const admin = await signUp('the_admin');
+  const admin = await signUp('morgan');
   await database.query('update app.users set is_admin = true where id = $1', [admin.id]);
   expect(await refusal(admin, 'GET', '/admin/overview')).toBe('403 second_factor_required');
   admin.hasSecondFactor = true;

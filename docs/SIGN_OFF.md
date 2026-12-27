@@ -10,7 +10,7 @@
 | [ ] | No password or key in the code, not even in old versions | The same page, job "secrets" is green |
 | [ ] | Nobody can see or change what belongs to someone else | Actions, CI, job "checks" is green. In it every address of the API is tried as 21 kinds of people |
 | [ ] | Nobody can flood us | With a test account write to 21 sellers. The 21st is refused, and another account goes on |
-| [ ] | Wrong passwords are slowed down | Type 40 wrong passwords quickly. The app says it was too often. A phone on mobile data can still sign in |
+| [ ] | Wrong passwords are slowed down | Nobody can type fast enough to see it, so there is a command: [RUNBOOK](RUNBOOK.md#set-up-the-supabase-project), step 7. It sends 40 wrong ones, and the last ones are refused with 429. A phone on mobile data can still sign in |
 | [ ] | Only real pictures of the right size get in | Try to upload a PDF as a photo. It is refused |
 | [ ] | The app runs without payments | Open it: no "Ships", no bids, no plans to buy. Offers at the table, holds and "sold" work |
 | [ ] | It carries a show | Read the report of the load test in [PROGRESS.md](PROGRESS.md). It says "all targets met" for 340 people and for 6,000 on a weekend |
@@ -23,7 +23,8 @@
 | --- | --- | --- |
 | [ ] | Merge the pull requests, from 1 upwards | On GitHub. Until then the daily check of packages does not run |
 | [ ] | Protect the main branch | GitHub, Settings, Rules: only through a pull request, with green checks. Also switch on Dependabot, secret scanning, code scanning and two-step sign-in |
-| [ ] | Set up Supabase as in the [RUNBOOK](RUNBOOK.md) | `npm run supabase:diff` then says nothing |
+| [ ] | Set up Supabase as in the [RUNBOOK](RUNBOOK.md#set-up-the-supabase-project) | No line of `npm run supabase:diff` then says `[update]`. Lines with `[remote-only]` are what was set by hand |
+| [ ] | Raise the limit for emails to 300 an hour | At Supabase: Authentication, Rate Limits. Only possible once there is a mail service |
 | [ ] | Two admins with a code on their phone | Both sign in once |
 | [ ] | Put the app on the real host and take it back once | With the [RUNBOOK](RUNBOOK.md), "Deploy" and "Roll back". A person does it |
 | [ ] | The server sees the right address of a phone | As an admin open the overview without Wi-Fi. "yourNetwork" is the number that a page like "what is my IP" shows |

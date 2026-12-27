@@ -1,6 +1,6 @@
 # What only the founder can do
 
-As of 2026-12-26, for M0 to M7. The builder keeps this list up to date. The numbers Q1 to Q88 lead to the full question in [DECISIONS.md](DECISIONS.md).
+As of 2026-12-27, for M0 to M7. The builder keeps this list up to date. The numbers Q1 to Q88 lead to the full question in [DECISIONS.md](DECISIONS.md).
 
 ## 1. To do
 
@@ -22,6 +22,7 @@ As of 2026-12-26, for M0 to M7. The builder keeps this list up to date. The numb
 | When you are ready for payments | [ ] Set up Stripe for tests. The account exists since 2026-12-26. Steps 2 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once) are left, above all Connect, which pays the sellers. Then say so, and a secure form for the test key opens. Never paste a key into a chat | M5 | Nothing |
 | When you are ready for payments | [ ] Answer the five questions in part 2 | M5 | Nothing |
 | Before real money | [ ] Confirm the fees with Stripe (Q9), and allow real payments in writing. Until then the app refuses a live key | M5 | |
+| Whenever you like | [ ] On GitHub, Settings, Security: switch on "Private vulnerability reporting". `SECURITY.md` promises people who report a hole an answer within 3 days and a plan within 14. Say so if that is too short | M7 | Nothing |
 | Whenever you like | [ ] Decide whether the repository stays public. Everyone can read the PRD in it, with your name, and this list | All | |
 | Whenever you like | [ ] Read and merge the pull requests, from 1 upwards. Nothing is merged without you | All | |
 
@@ -112,7 +113,8 @@ Only say something when you want it to be different.
 | Q82 | Are the limits right, above all 20 new conversations an hour and 60 a day? | These, all in one file |
 | Q83 | Is a phone number alone enough to sign in? | Yes |
 | Q84 | How often do admins type their code? | Every 12 hours |
-| Q85 | Which words may nobody have in their name? | admin, moderator, official, staff, support, verified, Stripe, PayPal and similar ones |
+| Q76 | How long is a code by text message valid? In a hall with bad reception a minute can be too short | 60 seconds, as Supabase has it |
+| Q85 | Which words may nobody have in their name? | admin, moderator, official, staff, support, verified, Stripe, PayPal and similar ones. This also refuses somebody whose last name is Staff |
 | Q86 | When payments come, are the items from before sold online too? | No, only when the seller switches shipping on |
 | Q87 | May the app run on a host that cannot lock the photo process in? | Yes, with a warning |
 

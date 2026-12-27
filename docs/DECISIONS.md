@@ -111,7 +111,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q16 | Where do the API and the worker run? It costs money. It also decides how we see the address of a caller, whether the process that decodes photos can be locked in, and how fast a sale is: a write asks the database up to 29 times, so both belong in one region | One image that runs on any host for containers. `CLIENT_ADDRESS` has no default when deployed, so nothing starts before somebody has chosen it |
 | Q74 | Which plan of Supabase for the pilot? Free is paused after 7 quiet days, has no backups, and its 1 GB holds the photos of about 1,150 slabs | Both work. Pro is recommended before the first real seller |
 | Q75 | Where do the backups go, and which two people have their password? It should be another company than Supabase. Without the password nobody can read a backup | The script writes encrypted files to a place that must be named, and does not run without a password |
-| Q76 | Which service sends the codes by text message and email, and how much may they cost a day? The mail that Supabase brings along sends 2 an hour | At most 300 text messages and 300 emails an hour, text messages only to US numbers |
+| Q76 | Which service sends the codes by text message and email, and how much may they cost a day? The mail that Supabase brings along sends 2 an hour | At most 300 text messages and 300 emails an hour, text messages only to US numbers. Supabase takes the number for emails only by hand, after there is a mail service |
 | Q77 | May the sign-up ask for a check against bots, such as Cloudflare Turnstile? Without one a single person can use up our text messages of an hour, and nobody else at the show can sign up. It needs one more account | No. It is a switch at Supabase, and M8 has to show it. Recommended before the first show |
 | Q78 | Who is called when the site is down at a show, and who may put a new version out? | The founder, as the only person |
 | Q79 | How many people come to the first show, and how many shows are on one weekend in the first year? | 300 visitors and 40 sellers at the first one, 20 shows with 6,000 visitors on a weekend. All sizes and the load test follow from these numbers |
@@ -259,7 +259,7 @@ CAT-3 names brand, year, set, number, variation and parallel. 2026 Topps #AK-1 i
 - What no item uses any more is forgotten, so a mistake does not keep a number taken. A large import that meets such cards of the catalog holds up publishing for about a second.
 - A known limit: once a typed card or box was published, anyone who types its number with another player or name can notice that someone still has it, also in a private inventory. Not who. When an admin corrects such a card, whoever looks for it can notice the same.
 - A seller can correct what they typed in, until someone else uses it. After that an admin can correct a card (D34), and a person with access to the database a box.
-- A checklist that an admin imports always gets the number. A card that a seller had typed in with another player stays next to it, because maybe the number was wrong and not the name. When the list had the wrong number, an admin corrects its card and then confirms the typed one, which gets the number back. **Known limit:** until then nobody finds the typed one by its name, and the next person who types it is asked about the other player, or gets a second card once the number is free.
+- A checklist that an admin imports always gets the number. A card that a seller had typed in with another player stays next to it, because maybe the number was wrong and not the name. When the list had the wrong number, an admin corrects its card and then confirms the typed one, which gets the number back. When only the player was wrong, the corrected card and the typed one are the same, so confirming answers `same_card`, and the admin joins the two. **Known limit:** until then nobody finds the typed one by its name, and the next person who types it is asked about the other player, or gets a second card once the number is free.
 
 ### D15. Rules for items (2026-12-25)
 
@@ -510,7 +510,9 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - Searches take turns: only four run at once, and only two for one caller. Without that, a few people with many searches take every connection to the database, and nobody can sell.
 - When too many people wait for the database, reads are refused and writes are not. The answer says when to ask again. The app can send every write again, because of its `clientId`.
 - Wrong passwords and codes are counted by Supabase and not by us, for each address. Their defaults would lock a full hall out, so we set our own (`supabase/config.toml`).
-- **Photos have no limit for a day**, because LIST-1 says that uploads are unlimited. A seller can have 200 under way at once.
+- **Photos have no limit for a day**, because LIST-1 says that uploads are unlimited. A seller can have 200 under way at once. The first ten of everybody are made before the eleventh of anybody.
+- **A link to a photo is the same for half an hour**, so a phone loads each picture once and the storage is asked half as often. Who may see a photo is still looked up each time. When the storage is away, pages come without the new pictures.
+- Three queries that run most often are planned once for each connection. That was the difference between a database that is full on a busy weekend and one that is not.
 - **Known limit:** one person with bad intentions can stop searches for people in the same hall who are not signed in.
 
 ### D36. Without payments (founder, 2026-12-26)
@@ -527,10 +529,10 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - **The API and the worker sign in as `app_service`.** It reads and writes our tables. It cannot change them, read the passwords of Supabase, change or erase the history (`audit_log`), or make anyone an admin. Only the migration has the owner of the tables, and its address never reaches the API or the worker.
 - The process that decodes photos can read neither the keys of the worker nor files outside the program. It can still open connections, but has nothing to sign in with.
 - An admin signs in with a second factor every 12 hours (Q84), and one who signs out has no rights any more at once. When an admin is suspended, or one does a lot in an hour, there is an alarm.
-- Two handles that look the same cannot exist, such as `dallas_cards` and `da11as_cards`. Names cannot pretend to be us (Q85).
+- Two handles that look the same cannot exist, such as `dallas_cards` and `da11as_cards`. Names cannot pretend to be us (Q85): the refusal says `reserved_name`, and a name may not mix Latin letters with ones that look the same. Signs that nobody sees are taken out of every field of one line.
 - Backups hold the database and the photos, are encrypted, and go to another company (Q75). CI brings one back each time and looks whether people can sign in and see their photos.
 - After a restore every running sale gets three more days. The clock would otherwise give the money back for parcels that are on their way, because their numbers were typed in after the backup.
-- **Known limits:** whoever steals the session of a phone can add a number of their own to that account, and the owner only gets an email. Whoever takes over an old phone number has the account (Q83). Everyone can see which table has which cards at what price.
+- **Known limits:** whoever steals the session of a phone can add a number of their own to that account, and the owner only gets an email. Whoever takes over an old phone number has the account (Q83). What an admin did while the worker was down for more than an hour is not counted afterwards. Everyone can see which table has which cards at what price.
 
 ### D38. The contract of the API (2026-12-26)
 

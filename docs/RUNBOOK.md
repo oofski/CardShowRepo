@@ -1,8 +1,8 @@
 # Runbook
 
-**Something is wrong right now:** [The site is down at a show](#the-site-is-down-at-a-show) · [Someone floods us](#someone-floods-us) · [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore) · [An admin account was taken over](#an-admin-account-was-taken-over) · [A key got out](#a-key-got-out)
+**Something is wrong right now:** [The site is down at a show](#the-site-is-down-at-a-show) · [Someone floods us](#someone-floods-us) · [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore) · [An admin account was taken over](#an-admin-account-was-taken-over) · [A key got out](#a-key-got-out) · [What people notice](#what-people-notice)
 
-**Planned work:** [Deploy](#deploy) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off) · [Change the API](#change-the-api) · [Set up the Supabase project](#set-up-the-supabase-project) · [Updates](#updates)
+**Planned work:** [Deploy](#deploy) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off) · [Change the API](#change-the-api) · [Set up the Supabase project](#set-up-the-supabase-project) · [Updates](#updates) · [Load](#load)
 
 There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
 
@@ -784,7 +784,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 People report items, messages, persons and ratings, and our own check adds two kinds of cases. Nothing happens by itself: an admin decides. Until the app has pages for it (M8), an admin uses the calls below. Notes, messages and answers are private: never copy them into a ticket, a chat or a log.
 
-An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. `GET /v1/admin/overview` says it at any time, with the disputes and the sellers who need us.
+An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. `GET /v1/admin/overview` says it at any time, with the disputes and the sellers who need us. Other codes of `AdminAlarm` come at once or within an hour, and are about admins themselves: [An admin account was taken over](#an-admin-account-was-taken-over).
 
 1. `GET /v1/admin/reports`: one line for each reported thing, the oldest first. `isYours` means that another admin has to do it.
 2. `GET /v1/admin/reports/<reportId>`: what each person wrote and saw, how often they were right before (`decided` and `upheld`), and the thing as it is now. The open reports come first, 1,000 at most. It is written down who looked. An item that its seller has made private says nothing any more: what people saw is in `listing`.
@@ -926,7 +926,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   where l.entity_id = '<id of the person, item, offer, sale, card or report>' order by l.created_at;
   ```
 
-- **Many 503 answers with the code `unavailable`:** Supabase Auth does not answer. People who are signed in can go on for about 10 minutes.
+- **Many 503 answers with the code `unavailable`:** Supabase Auth does not answer. People who are signed in can go on until their sign-in has to be renewed, which is an hour at most. Nobody can sign in, sign up or renew meanwhile, and the admins cannot use the second factor.
 
 ## Change the API
 
