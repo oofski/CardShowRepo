@@ -15,6 +15,7 @@ import { createQueries } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
 import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
 import { tidy, watchPerson } from './leave.ts';
+import { useNewsOnPhone } from './offline/push.ts';
 import { keepReader, loadAgain, Start } from './offline/start.tsx';
 import { Questions } from './parts/ask.tsx';
 import { Button } from './parts/Button.tsx';
@@ -352,6 +353,7 @@ function InBackground() {
   const unread = useNewsCount()?.unread;
   const known = useRef(unread);
   useSettings(); // so that the first screen that needs them has them
+  useNewsOnPhone();
 
   useEffect(() => {
     if (known.current !== undefined && known.current !== unread) {

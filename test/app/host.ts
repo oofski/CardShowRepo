@@ -5,6 +5,7 @@
  *
  * servers.ts starts it, once with PAYMENTS=off and once with on. It ends when servers.ts lets go of it, in whatever way.
  */
+import { generateKeyPairSync } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -12,8 +13,13 @@ import type { AddressInfo } from 'node:net';
 import { businessConfig, loadConfig } from '@app/config';
 import { createTestDatabase } from '@app/db/testing';
 import { createLogger, exitOnFatalError } from '@app/observability';
-import { createSupabaseStorage } from '@app/providers';
-import { createFakePayments, type FakeCard } from '@app/providers/testing';
+import { createPush, createSupabaseStorage } from '@app/providers';
+import {
+  createFakePayments,
+  type FakeCard,
+  type FakePhone,
+  startFakePushService,
+} from '@app/providers/testing';
 
 import { startApi } from '../../apps/api/src/start.ts';
 import { startWorker } from '../../apps/worker/src/worker.ts';
@@ -46,6 +52,9 @@ async function start(): Promise<Site> {
   const [apiPort, webPort] = [await findPort(), await findPort()];
   const appUrl = `http://127.0.0.1:${webPort}`;
   const apiUrl = `http://127.0.0.1:${apiPort}`;
+  const { d: privateKey = '' } = generateKeyPairSync('ec', {
+    namedCurve: 'P-256',
+  }).privateKey.export({ format: 'jwk' });
   const config = loadConfig({
     APP_ENV: 'local',
     DATABASE_URL: database.owner.url,
@@ -55,6 +64,7 @@ async function start(): Promise<Site> {
     STORAGE_URL: process.env['STORAGE_URL'],
     // As in production, so that the tests of the admin pages meet the question for the code.
     ADMIN_SECOND_FACTOR: 'required',
+    PUSH_PRIVATE_KEY: privateKey,
   });
   const logger = createLogger({ service: 'app-tests', level: 'error', rawErrorMessages: true });
   exitOnFatalError(logger);
@@ -77,12 +87,23 @@ async function start(): Promise<Site> {
     { logger, reportError, payments: provider },
   );
   undo.push(() => api.stop());
+  // In place of Google and Apple. The API takes only their addresses, so a test writes the phone into the table itself.
+  const push = await startFakePushService();
+  const phones: FakePhone[] = [];
+  undo.push(() => push.close());
   const worker = await startWorker({
     database: database.config,
     logger,
     reportError,
     graders: [],
-    notifiers: [],
+    notifiers: [
+      createPush({
+        privateKey,
+        appUrl,
+        timeoutMs: 5_000,
+        isAllowed: (endpoint) => endpoint.startsWith(push.url),
+      }),
+    ],
     storage: createSupabaseStorage({
       ...config.storage,
       maxBytes: businessConfig.photos.uploadBytes,
@@ -117,6 +138,8 @@ async function start(): Promise<Site> {
   }
   async function obey({ name, args }: { name: string; args: unknown[] }): Promise<unknown> {
     if (name === 'sendForm') return sendForm(args[0] as Form);
+    if (name === 'addPhone') return phones[phones.push(push.addPhone()) - 1];
+    if (name === 'phones') return phones; // with the messages that each one got
     const work: unknown = Reflect.get(payments, name);
     if (typeof work !== 'function') throw new Error(`The stand-in cannot do ${name}`);
     return Reflect.apply(work, payments, args);

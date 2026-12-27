@@ -3,7 +3,7 @@ import { createContext, type ReactNode, use } from 'react';
 
 import { useAnswer } from '../api/use-answer.ts';
 import { useWaiting } from '../offline/waiting.ts';
-import { useMe, useShop } from '../person.tsx';
+import { useMe, useShop, useWho } from '../person.tsx';
 import { back as goBack, Link } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { IconButton, useIsOffline } from './Button.tsx';
@@ -92,7 +92,9 @@ function Tabs() {
   const current = use(CurrentTab);
   const hasShop = useShop() !== undefined;
   const waiting = useDealsCount();
+  const isLocked = useWho().state === 'suspended';
   const tabs = TABS.filter(({ tab }) => tab !== (hasShop ? 'watching' : 'inventory'));
+  if (isLocked) return null; // each of them would lead back to the one page that they have
   return (
     <nav className="tabs" aria-label="Main">
       <ul>

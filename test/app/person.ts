@@ -71,7 +71,7 @@ const word = () =>
   Array.from({ length: 7 }, () => String.fromCodePoint(randomInt(97, 123))).join('');
 
 /** RFC 6238, as every app for codes does it. */
-function codeOf(secret: string): string {
+export function codeOf(secret: string): string {
   const bits = Array.from(secret)
     .map((letter) =>
       'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0'),
@@ -154,7 +154,9 @@ async function borrowNumber(use: (number: string) => Promise<void>): Promise<voi
     await use(`+${number}`);
   } finally {
     await connection.query(
-      `update auth.users set phone = null, phone_confirmed_at = null, phone_change = ''
+      // The code is always the same, so a token that nobody has used would lock out whoever comes next.
+      `update auth.users set phone = null, phone_confirmed_at = null, phone_change = '',
+           confirmation_token = '', phone_change_token = ''
          where $1 in (phone, phone_change)`,
       [number],
     );
@@ -172,7 +174,7 @@ export interface World extends Site {
   /** As the owner of the tables. For what no route does, such as a time that has passed. */
   query: (sql: string, values?: unknown[]) => Promise<Record<string, unknown>[]>;
   /** Does now what the worker does once a minute, such as 'deals.expire' or 'sales.advance'. */
-  runJob: (queue: 'deals.expire' | 'sales.advance') => Promise<unknown>;
+  runJob: (queue: 'deals.expire' | 'sales.advance' | 'news.send') => Promise<unknown>;
   /** What somebody does at Stripe. The API hears of it within a moment. See FakePayments. */
   stripe: <K extends StripeOrder>(
     name: K,

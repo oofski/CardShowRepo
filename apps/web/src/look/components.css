@@ -343,7 +343,7 @@ main {
   .tabs .count {
     position: static;
   }
-  .top {
+  .tabs + .top {
     top: calc(var(--tabbar) + var(--safe-top) + 1px);
     padding-top: 0;
   }
@@ -815,6 +815,7 @@ main .chips.wrap,
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  overflow-wrap: anywhere; /* an email address */
 }
 .person {
   display: flex;
@@ -822,6 +823,10 @@ main .chips.wrap,
   align-items: center;
   justify-content: space-between;
   gap: var(--s2) var(--s3);
+}
+.person > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .person a {
   display: inline-flex;

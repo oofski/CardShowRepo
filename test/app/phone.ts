@@ -26,7 +26,8 @@ export const measure = (page: Page) =>
     const title = document.querySelector<HTMLElement>('.top .title, .top .search');
     const letter = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     return {
-      tooWide: document.documentElement.scrollWidth - innerWidth,
+      // Not innerWidth: a phone zooms out until all is in view, and that grows with it.
+      tooWide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       small: small.map((one) => one.outerHTML.slice(0, 120)),
       isTitleWhole: !title?.textContent || title.offsetWidth >= 6 * letter,
     };

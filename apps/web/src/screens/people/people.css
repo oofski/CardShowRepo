@@ -1,0 +1,68 @@
+/* The @ in front of a short name. It is no part of what somebody types. */
+.handle {
+  position: relative;
+}
+.handle::before {
+  content: '@';
+  position: absolute;
+  z-index: 1;
+  top: calc(1.45em + 6px); /* below the label */
+  left: 12px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  font-size: var(--text-m);
+  color: var(--ink-2);
+}
+.handle input {
+  padding-left: 1.9rem;
+}
+
+/* How something is done, one step after the other */
+.how li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.how-icon {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  flex: none;
+  border-radius: var(--r-field);
+  background: var(--chip);
+}
+
+/* A QR code keeps a white edge, or a phone does not find it. */
+.qr {
+  display: block;
+  width: min(100%, 15rem);
+  margin: 0 auto;
+  padding: var(--s4);
+  border-radius: var(--r-field);
+  background: var(--surface);
+  fill: var(--ink);
+  shape-rendering: crispEdges;
+}
+.key {
+  font-family: ui-monospace, monospace;
+  font-size: var(--text-l);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+/* A long email address gets a line of its own before it breaks. */
+.facts.contacts div {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.facts.contacts dd {
+  text-align: left;
+}
+.wide,
+.wide .button {
+  width: 100%;
+}
+.pre {
+  white-space: pre-wrap;
+}
