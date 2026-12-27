@@ -263,7 +263,11 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
    docker run --rm --env-file ../backup.env card-show-backup ./restore.sh 2027-03-01T094700Z-17432
    ```
 
-   It compares all numbers with those of the backup and stops at a difference. Then it lists what does not fit together. `photos that are missing` should be 0, or a few that somebody deleted while the backup ran. If it breaks off while it copies the photos, the database is there already: `./restore.sh photos` goes on. When it refuses, see "This project is not empty" below. `Unable to find image`: build it first, as in [Backup](#backup).
+   It fills the database, compares all numbers with those of the backup, copies the photos, and lists what does not fit together. `photos that are missing` should be 0, or a few that somebody deleted while the backup ran. **It is finished when it ends with `done`,** and not before:
+
+   - **It broke off, or you did not see the end:** run it again. When it says `This project is not empty`, see below.
+   - **`The numbers are different`:** rows are missing, and there are no photos yet. The lines above it name the tables, with `<` for the backup and `>` for this project. Take the backup before that one, and another new project.
+   - **`Unable to find image`:** build it first, as in [Backup](#backup).
 5. **Migrate,** as in step 4 of [Deploy](#deploy), with the owner of the new project. This is needed even when no migration is new: it gives the app its rights.
 6. **Give the app its password.** This takes it from `DATABASE_URL` in `production.env`, and ends with `done`:
 
@@ -279,7 +283,7 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
    ```
 
    Start the API, wait for `/ready`, then start the worker, as in [Host](#host). `/status` is 200 within two minutes. Sign in, open a photo.
-8. **Say that this project is the real one now,** with one backup by hand:
+8. **Say that this project is the real one now,** with one backup by hand. A photo that is not here then counts as deleted, and after `KEEP_DAYS` it is gone from the backups too. So look once more that step 4 has ended with `done`:
 
    ```bash
    docker run --rm --env-file ../backup.env card-show-backup ./backup.sh new-project
@@ -290,14 +294,20 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
 
 **`This project is not empty`:** look first whether `backup.env` really has the addresses of the new project. Then it depends on what it found:
 
-- **Accounts and tables:** a backup is there already. Go on with step 5. For another backup make another new project.
+- **Accounts and tables:** step 4 has filled the database before, but photos can still be missing. This brings those that are not there yet:
+
+  ```bash
+  docker run --rm --env-file ../backup.env card-show-backup ./restore.sh photos
+  ```
+
+  When it ends with `done`, go on with step 5. For another backup make another new project. **`photos that are missing: 0 of 0` means that nothing was ever restored here:** somebody did the whole set-up page. Then do the next two points, one after the other.
 - **Only accounts:** somebody has signed up there. Delete them in the dashboard, under Authentication, Users. Then step 4 again.
 - **Only tables:** the migration ran too early. In the SQL editor of the new project, and then step 4 again:
 
   ```sql
   do $$ begin
-    if exists (select from app.users) then raise exception 'People use this project. Nothing was deleted.'; end if;
-    drop schema app, drizzle, pgboss cascade;
+    if exists (select from auth.users) then raise exception 'People use this project. Nothing was deleted.'; end if;
+    drop schema if exists app, drizzle, pgboss cascade;
   end $$;
   ```
 
@@ -342,7 +352,7 @@ Not tried, because no payment has ever run.
    docker run --rm --env-file ../drill-production.env card-show:$version node apps/worker/scripts/prepare-storage.ts
    ```
 
-4. **Bring the newest backup back,** and write down how long it takes. What it writes is explained in step 4 of [Restore](#restore).
+4. **Bring the newest backup back,** and write down how long it takes. What it writes is explained in step 4 of [Restore](#restore). The commands there are for `../backup.env`: write `../drill-backup.env` instead.
 
    ```bash
    time docker run --rm --env-file ../drill-backup.env card-show-backup ./restore.sh
@@ -387,19 +397,24 @@ Not tried, because no payment has ever run.
    ```bash
    AUTH_URL=https://<the drill project>.supabase.co/auth/v1
    KEY=<its AUTH_PUBLISHABLE_KEY>
-   TOKEN=$(curl -sS "$AUTH_URL/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' \
-     -d "{\"email\": \"$EMAIL\", \"password\": \"$PASSWORD\"}" | grep -o '"access_token":"[^"]*' | cut -d '"' -f 4)
+   JSON=${PASSWORD//\\/\\\\}; JSON=${JSON//\"/\\\"}   # a password can have a \ or a " in it
+   ANSWER=$(curl -sS "$AUTH_URL/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' \
+     -d "{\"email\": \"$EMAIL\", \"password\": \"$JSON\"}")
+   TOKEN=$(grep -o '"access_token":"[^"]*' <<< "$ANSWER" | cut -d '"' -f 4)
+   [ -n "$TOKEN" ] || echo "$ANSWER"
    curl -sS http://127.0.0.1:3009/v1/me -H "Authorization: Bearer $TOKEN"; echo
    curl -sS http://127.0.0.1:3009/v1/listings | grep -oE 'https://[^"]+' | head -n 1
    ```
 
    The first answer has your handle. The second one is the address of a photo: open it in the browser. It is empty when no published card has a photo.
+
+   `Invalid login credentials` and then `sign_in_required` instead of your handle: the email address or the password was typed wrong. Do this step again, from the first block.
 8. **Clean up:**
 
    ```bash
    docker rm --force drill-api
    rm ../drill-production.env ../drill-backup.env
-   unset MIGRATE_DATABASE_URL PASSWORD TOKEN
+   unset MIGRATE_DATABASE_URL PASSWORD JSON ANSWER TOKEN
    ```
 
    Then delete the project at Supabase (Settings, General). Read its name twice before: `drill`. Write down the date, and how long step 4 took.
