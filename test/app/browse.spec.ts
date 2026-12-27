@@ -108,17 +108,24 @@ test(
   async ({ people, page }) => {
     const seller = await people.addSeller({ displayName: 'Northside Cards', table: '214' });
     const word = `Vale${letters()}`;
-    // $10 to $300. The first five have no slab.
+    // $10 to $300. The first five have no slab. Each waits for the one before: the API does one thing at a time for a
+    // shop, and refuses what has to wait for it for some seconds.
+    const itemIds: string[] = [];
+    for (let index = 0; index < 30; index += 1) {
+      const { id } = await people.addItem(seller, {
+        player: `Marcus ${word}`,
+        priceCents: (index + 1) * 1_000,
+        visibility: 'private',
+        ...(index < 5 && { slab: undefined }),
+      });
+      itemIds.push(id);
+    }
     await Promise.all(
-      Array.from({ length: 30 }, (_, index) =>
-        people.addItem(seller, {
-          player: `Marcus ${word}`,
-          priceCents: (index + 1) * 1_000,
-          hasPhoto: index % 5 !== 0,
-          ...(index < 5 && { slab: undefined }),
-        }),
-      ),
+      itemIds.filter((_, index) => index % 5 !== 0).map((id) => people.addPhoto(id)),
     );
+    await seller.ask('POST /v1/items/bulk', {
+      body: { sellerId: seller.sellerId, itemIds, visibility: 'live' },
+    });
     await page.goto('/cards');
     const asked = requestsOf(page);
     const searches = () => asked.filter((one) => one.startsWith('GET /v1/listings?'));
