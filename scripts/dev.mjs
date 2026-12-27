@@ -213,9 +213,9 @@ async function failWhenStopped({ name, child }) {
 }
 
 async function checkReadyAndStop(services, { apiPort, web }) {
-  const answers = async (url) => {
+  const answers = async (url, ms = 2_000) => {
     try {
-      return (await fetch(url, { signal: AbortSignal.timeout(10_000) })).ok;
+      return (await fetch(url, { signal: AbortSignal.timeout(ms) })).ok;
     } catch {
       return false;
     }
@@ -229,7 +229,10 @@ async function checkReadyAndStop(services, { apiPort, web }) {
     if (Date.now() > deadline) throw new Problem('Smoke: not ready in time.');
     await sleep(200);
   }
-  if (!(await answers(`${web.url}/cards`))) throw new Problem('Smoke: the app shows no page.');
+  // Next builds a page when somebody first opens it.
+  if (!(await answers(`${web.url}/cards`, READY_TIMEOUT_MS))) {
+    throw new Problem('Smoke: the app shows no page.');
+  }
 
   say('smoke: everything is ready, stopping');
   await stopAll();

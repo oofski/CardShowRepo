@@ -554,9 +554,11 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
   },
   // oxlint-disable-next-line eslint/no-empty-pattern -- as above
   phoneNumber: async ({}, use) => borrowNumber(use),
-  people: async ({ world, openPhone }, use) => {
+  people: async ({ browser, world, openPhone }, use) => {
     const people = createPeople(world, openPhone);
     await use(people);
+    // An app that is still open would ask for people who are gone.
+    await Promise.all(browser.contexts().map((context) => context.close()));
     await people.forget();
   },
 });
