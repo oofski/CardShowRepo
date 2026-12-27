@@ -21,6 +21,8 @@ interface WhichCardProps {
   /** As it is typed now, for the name. */
   slab: Badged['slab'];
   isLocked?: boolean;
+  /** The name that somebody else has given it meanwhile. */
+  now?: string | undefined;
   /** Its photos, or a way to them. */
   children?: ReactNode;
 }
@@ -29,7 +31,7 @@ interface WhichCardProps {
  * Which card it is: one of the catalog, the same as one of the last, or typed in. It has a search of its own, so it stands
  * outside of the form. WhichFields belongs into it.
  */
-export function WhichCard({ state, item, slab, isLocked = false, children }: WhichCardProps) {
+export function WhichCard({ state, item, slab, isLocked = false, now, children }: WhichCardProps) {
   const { mode, which, open, choose, reset } = state;
   const { items } = useCopy();
   if (mode === 'card' || mode === 'box') return null;
@@ -44,6 +46,7 @@ export function WhichCard({ state, item, slab, isLocked = false, children }: Whi
         <ul>
           <CardRow item={name} {...(item && { photo })} hasBadges />
         </ul>
+        {now !== undefined && <p className="now">Now: {now}</p>}
         {!isLocked && (
           <div className="two">
             <Button onTap={() => (which ? reset() : open(item?.sealedProduct ? 'box' : 'search'))}>

@@ -104,19 +104,22 @@ function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () 
     const title = typeof name === 'string' ? name : cardName(nameOf(body) ?? name).spoken;
     setBusy(true);
     setNotKept(false);
+    let entryId: string;
     try {
-      const { id: entryId } = await keepItem({ sellerId, title, body });
-      if (typed.visibility !== undefined) setLastSeenBy(typed.visibility);
-      if (typed.ships !== undefined) setLastShips(typed.ships);
-      const isAsked = visibility !== 'private';
-      setSaved({ entryId, isAsked });
-      if (isAsked) await showIt(entryId);
-      setSaved({ entryId, isAsked: false });
+      ({ id: entryId } = await keepItem({ sellerId, title, body }));
     } catch {
       setNotKept(true);
+      return;
     } finally {
       setBusy(false);
     }
+    if (typed.visibility !== undefined) setLastSeenBy(typed.visibility);
+    if (typed.ships !== undefined) setLastShips(typed.ships);
+    const isAsked = visibility !== 'private';
+    setSaved({ entryId, isAsked });
+    if (!isAsked) return;
+    await showIt(entryId);
+    setSaved({ entryId, isAsked: false });
   }
   /** A request of its own. When the API refuses it, the card is saved all the same. */
   async function showIt(entryId: string, isAlone = false): Promise<void> {

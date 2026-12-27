@@ -1,36 +1,26 @@
 'use client';
 import type { Corners, Grader } from '@app/domain';
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { otherText } from '../../api/refusals.ts';
-import { type Code, understand } from '../../capture/accept.ts';
+import { otherSlab } from '../../capture/accept.ts';
 import type { Camera } from '../../capture/camera.ts';
 import { startCorners } from '../../capture/corners.ts';
-import { type Hint, hintFor } from '../../capture/hints.ts';
 import { keepPhoto, type PhotoOf } from '../../capture/keep.ts';
 import type { Reader } from '../../capture/reader.ts';
-import { HINT_EVERY_MS, LONG_SIDE } from '../../capture/settings.ts';
-import {
-  type Area,
-  NoPhoto,
-  shrink,
-  type Shrunk,
-  toJpeg,
-  turnPhoto,
-} from '../../capture/shrink.ts';
-import { areaOf } from '../../capture/view.ts';
+import { NoPhoto, type Shrunk, turnPhoto } from '../../capture/shrink.ts';
 import type { PhotoEntry } from '../../offline/entries.ts';
 import { changeEntry } from '../../offline/waiting.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
+import { report } from '../../report.ts';
 import { run } from '../../run.ts';
 import './capture.css';
 import { CornerEditor } from './CornerEditor.tsx';
 import { WARNINGS } from './photo-text.ts';
-import { PickPhoto } from './PickPhoto.tsx';
-import { Viewfinder } from './Viewfinder.tsx';
+import { Shot } from './Shot.tsx';
 import { useIsHere } from '../deals/here.ts';
 
 type Side = PhotoEntry['side'];
@@ -146,19 +136,25 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
       // Without the reader a person looks at every photo.
       const checked = await reader.ask('check', { picture }).catch(() => undefined);
       if (!isHere.current) return;
-      const other = otherSlab(checked?.codes ?? [], of.slab);
-      const doubts = [
-        ...(other === undefined ? [] : [other]),
-        ...(checked?.warnings ?? []).map((warning) => WARNINGS[warning]),
-      ];
+      const { slab } = of;
+      const other = slab && otherSlab(checked?.codes ?? [], slab);
+      const doubts = (checked?.warnings ?? []).map((warning) => WARNINGS[warning]);
+      if (other) {
+        doubts.unshift(
+          `This photo shows ${other.grader} ${other.certNumber}, and the card is ${slab.grader} ${slab.certNumber}.`,
+        );
+      }
       if (checked?.isSure && doubts.length === 0) await save(photo);
       else {
         const corners = startCorners(checked?.corners, photo);
         present(photo, { corners, doubts, isOther: other !== undefined });
       }
     } catch (error) {
-      if (!(error instanceof NoPhoto)) throw error;
-      setProblem(otherText('photo', error.problem));
+      if (error instanceof NoPhoto) setProblem(otherText('photo', error.problem));
+      else {
+        report(error);
+        setProblem('That did not work. Try it once more.');
+      }
     } finally {
       setBusy(false);
     }
@@ -181,7 +177,7 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
       {problem !== undefined && <Note kind="bad" text={problem} />}
       {taken === undefined ? (
         <Shot
-          of={of}
+          kind={of.kind}
           camera={camera}
           reader={reader}
           hasHints={hasCorners && !isBusy}
@@ -220,136 +216,6 @@ const isMeant = (text: string | undefined): Promise<boolean> =>
     no: 'Take it again',
     careful: true,
   });
-
-/** The photo shows the code of another slab. */
-function otherSlab(codes: readonly Code[], slab: Photographed['slab']): string | undefined {
-  if (!slab?.certNumber) return undefined;
-  const { grader, certNumber } = slab;
-  // Only a link says for certain whose number it is.
-  const found = codes
-    .filter(({ text }) => text.includes('/'))
-    .map((code) => understand(code, 'slab'));
-  const others = found.flatMap((one) => (one?.what === 'slab' && one.grader ? [one] : []));
-  if (others.some((one) => one.certNumber === certNumber && one.grader === grader))
-    return undefined;
-  const [other] = others;
-  return (
-    other &&
-    `This photo shows ${other.grader} ${other.certNumber}, and the card is ${grader} ${certNumber}.`
-  );
-}
-
-/** The share of the width that goes along on each side of the frame. */
-const RIM = 0.08;
-
-/** What comes on the photo: the frame and a little around it, or all that the camera shows. */
-function shownArea(video: HTMLVideoElement | null, frame: HTMLElement | null): Area | undefined {
-  if (video === null || video.videoWidth === 0) return undefined;
-  const view = { width: video.clientWidth, height: video.clientHeight };
-  const rim = view.width * RIM;
-  const part = frame && {
-    x: frame.offsetLeft - rim,
-    y: frame.offsetTop - rim,
-    width: frame.offsetWidth + 2 * rim,
-    height: frame.offsetHeight + 2 * rim,
-  };
-  return areaOf(view, { width: video.videoWidth, height: video.videoHeight }, part ?? undefined);
-}
-
-function Shot({
-  of: { kind },
-  camera,
-  reader,
-  hasHints,
-  isBusy,
-  onTake,
-}: Pick<PhotoSheetProps, 'of' | 'camera' | 'reader'> & {
-  hasHints: boolean;
-  isBusy: boolean;
-  onTake: (make: () => Promise<Shrunk>) => void;
-}) {
-  const video = useRef<HTMLVideoElement>(null);
-  const frame = useRef<HTMLDivElement>(null);
-  const areaNow = useCallback(() => shownArea(video.current, frame.current), []);
-  const hint = useHint(video, areaNow, { camera, reader, isOn: hasHints });
-
-  function shoot(): void {
-    const [{ current }, area] = [video, areaNow()];
-    if (current !== null && area !== undefined) onTake(() => toJpeg(current, area));
-  }
-  const fromFile = (file: File) => onTake(() => shrink(file, LONG_SIDE));
-  return (
-    <>
-      <div className="finder-photo">
-        <Viewfinder camera={camera} video={video}>
-          {kind !== 'box' && (
-            <div ref={frame} className={`target ${kind}${hint?.isGood ? ' fits' : ''}`} />
-          )}
-        </Viewfinder>
-      </div>
-      {camera.state === 'on' && (
-        <>
-          <p role="status" className="hint-line">
-            {isBusy ? 'Looking at the photo.' : (hint?.text ?? FIRST[kind])}
-          </p>
-          <Button kind="main" icon="camera" isBusy={isBusy} onTap={shoot}>
-            Take the photo
-          </Button>
-        </>
-      )}
-      <div className="two">
-        <PickPhoto
-          label="Phone’s camera"
-          isCamera
-          isDisabled={isBusy}
-          onOpen={camera.pause}
-          onCancel={camera.resume}
-          onPick={(file) => {
-            camera.resume();
-            fromFile(file);
-          }}
-        />
-        <PickPhoto label="Your photos" isDisabled={isBusy} onPick={fromFile} />
-      </div>
-    </>
-  );
-}
-const FIRST = {
-  slab: 'Lay the slab on a plain, dark sheet.',
-  card: 'Fit the card into the frame.',
-  box: 'Show all of the box.',
-};
-
-/** What to do for a better photo. It has to be true for two looks, or it would flicker. */
-function useHint(
-  video: RefObject<HTMLVideoElement | null>,
-  areaNow: () => Area | undefined,
-  { camera: { stream }, reader, isOn }: { camera: Camera; reader: Reader; isOn: boolean },
-): Hint | undefined {
-  const [hint, setHint] = useState<Hint>();
-  useEffect(() => {
-    if (stream === undefined || !isOn) return;
-    let isOver = false;
-    let last: string | undefined;
-    const look = async () => {
-      while (!isOver) {
-        await new Promise((resolve) => setTimeout(resolve, HINT_EVERY_MS));
-        const [{ current }, area] = [video, areaNow()];
-        if (isOver || current === null || area === undefined) continue;
-        const { x, y, width, height } = area;
-        const picture = await createImageBitmap(current, x, y, width, height);
-        const next = hintFor(await reader.ask('look', { picture }));
-        if (!isOver && next.text === last) setHint(next);
-        last = next.text;
-      }
-    };
-    look().catch(() => {}); // the photo can be taken without them
-    return () => {
-      isOver = true;
-    };
-  }, [stream, isOn, video, areaNow, reader]);
-  return hint;
-}
 
 /** A person decides about the photo. */
 function Look({

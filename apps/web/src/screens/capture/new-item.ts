@@ -1,8 +1,11 @@
-import type { Grader } from '@app/domain';
+import { type Grader, printedUpc } from '@app/domain';
 
+import type { Scanned } from '../../capture/accept.ts';
+import type { NewItem } from '../../capture/keep.ts';
 import type { AddBody } from '../../offline/entries.ts';
 import { readMoney } from '../../text/money.ts';
 import type { Line } from '../stock/stock.ts';
+import type { Box } from './use-box.ts';
 
 /** What somebody says about a slab or a box after its code was read. Amounts as they are typed. */
 export interface Draft {
@@ -24,6 +27,29 @@ export function amountsOf(
   if (priceCents === undefined || costCents === undefined) return undefined;
   // Nobody but the owner may send a cost, not even an empty one.
   return { priceCents, ...(costCents !== null && { costCents }) };
+}
+
+/** What goes into the queue: one slab, or as many boxes as somebody has said. */
+export function newItems(
+  scanned: Scanned,
+  { grade, count }: Draft,
+  box: Box,
+  rest: AddBody,
+): Omit<NewItem, 'sellerId'>[] {
+  if (scanned.what === 'slab') {
+    const { grader, certNumber } = scanned;
+    if (grader === undefined) return []; // the page has asked for it before
+    const slab = { grader, certNumber, ...(grade !== '' && { grade }) };
+    return [{ title: `${grader} ${certNumber}`, body: { ...rest, slab } }];
+  }
+  const { upc } = scanned;
+  const { body, name = `Box ${printedUpc(upc)}` } = box;
+  // Without a body nobody could say yet which box it is, and the page Waiting asks for it.
+  const one =
+    body === undefined
+      ? { title: name, body: rest, upc }
+      : { title: name, body: { ...rest, ...body } };
+  return Array.from({ length: count }, () => one);
 }
 
 /** The own card with this number, unless it is sold and the API knows that. */

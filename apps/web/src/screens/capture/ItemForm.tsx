@@ -20,6 +20,7 @@ import { toast } from '../../parts/toast.tsx';
 import type { Asked } from '../../api/use-answer.ts';
 import { useMe } from '../../person.tsx';
 import { replace } from '../../router.tsx';
+import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { linesOf } from '../stock/stock.ts';
@@ -86,6 +87,8 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const [start, setStart] = useState<Item>();
   const [typed, setTyped] = useState<Partial<Fields>>({});
   const [news, setNews] = useState<ReadonlySet<keyof Fields>>(new Set());
+  /** Somebody else has given it another name meanwhile. */
+  const [cardNow, setCardNow] = useState<string>();
   const [tries, setTries] = useState(0);
   const [isBusy, setBusy] = useState(false);
   const [isJustSaved, setJustSaved] = useState(false);
@@ -115,18 +118,13 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     setTyped({ ...typed, ...fields });
     setNews(new Set([...news].filter((name) => !(name in fields))));
   }
-  /** Everything on the page is the answer of the API now. */
+  /** The page shows the answer of the API now, and `left` stays typed. */
   async function accept(answer: FullItem, left: Partial<Fields> = {}): Promise<void> {
     queries.setQueryData([ITEM, { path }], answer);
-    const { visibility: seenBy, ships } = left;
-    const isLeft = seenBy !== undefined || ships !== undefined;
-    setStart(isLeft ? shortOf(answer) : undefined);
-    setTyped({
-      ...(seenBy !== undefined && { visibility: seenBy }),
-      ...(ships !== undefined && { ships }),
-    });
+    setStart(Object.keys(left).length > 0 ? shortOf(answer) : undefined);
+    setTyped(left);
     setNews(new Set());
-    which.reset();
+    setCardNow(undefined);
     await putItem(answer);
   }
   /** Somebody else was quicker. What was typed stays, and the person sees both. */
@@ -134,6 +132,9 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     const after = shortOf(latest);
     queries.setQueryData([ITEM, { path }], latest);
     setNews(changedMeanwhile(changed, saved, fieldsOf(after)));
+    const isOther =
+      after.card?.id !== base.card?.id || after.sealedProduct?.id !== base.sealedProduct?.id;
+    if (which.which && isOther) setCardNow(cardName(after).spoken);
     setStart(after);
   }
   async function send(
@@ -151,12 +152,19 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     return undefined;
   }
   /** false: the API has refused it, and the page says why. */
-  async function showIt(from: Pick<Item, 'version'>, wanted: Partial<Fields>): Promise<boolean> {
-    const answer = await send(show, wanted, from.version);
-    if (answer === undefined) return false;
-    await accept(answer);
-    if (wanted.visibility !== undefined) setLastSeenBy(wanted.visibility);
-    return true;
+  async function showIt(
+    { version }: Pick<Item, 'version'>,
+    wanted: Partial<Fields>,
+    left?: Partial<Fields>,
+  ): Promise<boolean> {
+    const answer = await send(show, wanted, version);
+    if (answer !== undefined) await accept(answer, left);
+    return answer !== undefined;
+  }
+  /** What else somebody has typed is not saved with it, and stays. */
+  function takeDown(): Promise<boolean> {
+    const { visibility: _visibility, ...left } = typed;
+    return showIt(base, { visibility: 'private' }, left);
   }
 
   async function save(): Promise<void> {
@@ -174,10 +182,13 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
       if (body !== undefined) {
         const answer = await send(change, body, base.version);
         if (answer === undefined) return;
+        which.reset();
         await accept(answer, showing);
         present = answer;
       }
       if (showing !== undefined && !(await showIt(present, showing))) return;
+      // For the next new card.
+      if (showing?.visibility !== undefined) setLastSeenBy(showing.visibility);
       toast(
         showing?.visibility === undefined
           ? 'Saved.'
@@ -213,11 +224,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     <Frame
       title="My card"
       back="/inventory"
-      icons={
-        !isLocked && (
-          <ItemMenu item={item} onTakeDown={() => showIt(item, { visibility: 'private' })} />
-        )
-      }
+      icons={!isLocked && <ItemMenu item={item} onTakeDown={takeDown} />}
       bar={
         isDirty ? (
           isNaming && next !== undefined ? (
@@ -249,7 +256,13 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
           <Old by={{ ...asked, loadedAt: asked.loadedAt || copy.loadedAt }} />
         )}
         <ItemNotes item={item} sale={sale} isOwner={isOwner} />
-        <WhichCard state={which} item={item} slab={badgeOf(value)} isLocked={isLocked}>
+        <WhichCard
+          state={which}
+          item={item}
+          slab={badgeOf(value)}
+          isLocked={isLocked}
+          now={cardNow}
+        >
           {full && (
             <Button
               icon="camera"
@@ -345,6 +358,7 @@ function useNextUnnamed({ id, sellerId }: Item): string | undefined {
   const waiting = useWaiting();
   const lines = linesOf(copy, waiting, sellerId, now());
   const at = lines.findIndex((line) => line.id === id);
-  const others = [...lines.slice(at + 1), ...lines.slice(0, Math.max(0, at))];
+  if (at === -1) return undefined; // of another shop of this person
+  const others = [...lines.slice(at + 1), ...lines.slice(0, at)];
   return others.find((line) => line.isUnnamed && line.item !== undefined && !line.sale)?.id;
 }

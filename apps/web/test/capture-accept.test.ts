@@ -1,7 +1,13 @@
 import { GRADERS } from '@app/domain';
 import { describe, expect, it } from 'vitest';
 
-import { type Code, createAcceptor, gradersOf, understand } from '../src/capture/accept.ts';
+import {
+  type Code,
+  createAcceptor,
+  gradersOf,
+  otherSlab,
+  understand,
+} from '../src/capture/accept.ts';
 
 const code = (format: string, text: string): Code => ({ format, text });
 const link = code('QRCode', 'https://www.psacard.com/cert/12345678/psa');
@@ -136,5 +142,19 @@ describe('sealed boxes', () => {
     expect(understand(code('EAN13', '0012345678904'), 'box')).toBeUndefined();
     expect(understand(code('ITF', '96385074'), 'box')).toBeUndefined();
     expect(understand(link, 'box')).toBeUndefined();
+  });
+});
+
+describe('the photo of a slab', () => {
+  const slab = { grader: 'PSA', certNumber: '12345678' } as const;
+  const other = code('QRCode', 'https://www.psacard.com/cert/87654321');
+
+  it('shows another one only when a link says so', () => {
+    expect(otherSlab([other], slab)).toEqual({ grader: 'PSA', certNumber: '87654321' });
+    expect(otherSlab([other, link], slab)).toBeUndefined(); // two lie next to each other
+    expect(otherSlab([link], { ...slab, grader: 'CGC' })).toEqual(slab);
+    expect(otherSlab([code('Code128', '87654321')], slab)).toBeUndefined();
+    expect(otherSlab([code('QRCode', 'https://example.com/12345679')], slab)).toBeUndefined();
+    expect(otherSlab([other], { ...slab, certNumber: null })).toBeUndefined();
   });
 });

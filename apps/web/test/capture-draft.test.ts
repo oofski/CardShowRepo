@@ -11,7 +11,7 @@ import {
   showingOf,
   without,
 } from '../src/screens/capture/item-draft.ts';
-import { amountsOf, EMPTY_DRAFT } from '../src/screens/capture/new-item.ts';
+import { amountsOf, EMPTY_DRAFT, newItems } from '../src/screens/capture/new-item.ts';
 import { notesOf, type Photo } from '../src/screens/capture/photo-text.ts';
 
 const CARD = {
@@ -160,6 +160,34 @@ it.each([
   [{ price: '1,25', cost: '' }, true, undefined],
 ])('amounts %j, with a cost: %s', (typed, hasCost, amounts) => {
   expect(amountsOf({ ...EMPTY_DRAFT, ...typed }, hasCost)).toEqual(amounts);
+});
+
+describe('what goes into the queue', () => {
+  const rest = { priceCents: 100, ships: false };
+  const box = { what: 'box', upc: '00012345678905' } as const;
+
+  it('one slab, whose grade is only there when somebody has said it', () => {
+    const slab = { what: 'slab', grader: 'PSA', certNumber: '12345678' } as const;
+    const looking = { state: 'looking' } as const;
+    expect(newItems(slab, EMPTY_DRAFT, looking, rest)).toEqual([
+      { title: 'PSA 12345678', body: { ...rest, slab: { grader: 'PSA', certNumber: '12345678' } } },
+    ]);
+    const [graded] = newItems(slab, { ...EMPTY_DRAFT, grade: '9' }, looking, rest);
+    expect(graded?.body.slab?.grade).toBe('9');
+  });
+
+  it('as many boxes as somebody has, and a question for a box that nobody knows', () => {
+    const known = { state: 'known', name: 'Prizm', body: { sealedProductId: 'id' } } as const;
+    expect(newItems(box, { ...EMPTY_DRAFT, count: 3 }, known, rest)).toEqual(
+      Array.from({ length: 3 }, () => ({
+        title: 'Prizm',
+        body: { ...rest, sealedProductId: 'id' },
+      })),
+    );
+    expect(newItems(box, EMPTY_DRAFT, { state: 'later' }, rest)).toEqual([
+      { title: 'Box 012345678905', body: rest, upc: box.upc },
+    ]);
+  });
 });
 
 describe('what there is to say about a photo', () => {

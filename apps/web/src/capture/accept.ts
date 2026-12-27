@@ -87,3 +87,21 @@ export function createAcceptor() {
 /** The graders that have numbers like this one. */
 export const gradersOf = (certNumber: string, all: readonly Grader[]): Grader[] =>
   all.filter((grader) => cleanCertNumber(grader, certNumber) !== undefined);
+
+/** The slab that a photo shows when that is another one than it should be. */
+export function otherSlab(
+  codes: readonly Code[],
+  { grader, certNumber }: { grader: Grader; certNumber: string | null },
+): { grader: Grader; certNumber: string } | undefined {
+  if (certNumber === null) return undefined;
+  const found = codes.flatMap((code) => {
+    // Only a link says for certain whose number it is.
+    const scanned = isLink(code.text) ? understand(code, 'slab') : undefined;
+    return scanned?.what === 'slab' && scanned.grader
+      ? [{ grader: scanned.grader, certNumber: scanned.certNumber }]
+      : [];
+  });
+  // Two slabs can lie next to each other.
+  const isHere = found.some((one) => one.grader === grader && one.certNumber === certNumber);
+  return isHere ? undefined : found[0];
+}

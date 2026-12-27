@@ -3,16 +3,14 @@ import { type Grader, GRADERS, printedUpc } from '@app/domain';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { now } from '../../api/clock.ts';
-import { otherText } from '../../api/refusals.ts';
 import { createAcceptor, gradersOf, type Scanned } from '../../capture/accept.ts';
 import { useCamera } from '../../capture/camera.ts';
 import { keepItem } from '../../capture/keep.ts';
+import { readPhoto } from '../../capture/read-photo.ts';
 import { createReader } from '../../capture/reader.ts';
-import { LONG_SIDE } from '../../capture/settings.ts';
-import { NoPhoto, shrink } from '../../capture/shrink.ts';
 import { useOwn } from '../../kept.ts';
 import { useCopy } from '../../offline/copy.ts';
-import type { AddBody, AddEntry } from '../../offline/entries.ts';
+import type { AddEntry } from '../../offline/entries.ts';
 import { useWaiting, whenDone } from '../../offline/waiting.ts';
 import { Button, IconButton, useIsOffline } from '../../parts/Button.tsx';
 import { Switch } from '../../parts/Choice.tsx';
@@ -30,7 +28,7 @@ import { BoxPart } from './BoxPart.tsx';
 import './capture.css';
 import { isFree } from './free.ts';
 import { Looking } from './Looking.tsx';
-import { amountsOf, type Draft, EMPTY_DRAFT, lineOfSlab } from './new-item.ts';
+import { amountsOf, type Draft, EMPTY_DRAFT, lineOfSlab, newItems } from './new-item.ts';
 import { usePhotoParts, useStockParts } from './later-parts.ts';
 import type { Photographed } from './PhotoSheet.tsx';
 import { Grade, HaveIt } from './SlabPart.tsx';
@@ -75,8 +73,10 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
   /** Of the slabs on this table. It stays until somebody leaves the page. */
   const [grader, setGrader] = useState<Grader>();
   const [open, setOpen] = useState<Scanned>();
-  /** It is in the inventory already. */
+  /** It is in the inventory already, as this phone knows it. */
   const [known, setKnown] = useState<Line>();
+  /** They want to add it all the same. */
+  const [isAgain, setAgain] = useState(false);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [added, setAdded] = useState<readonly AddEntry[]>([]);
   const [isTyping, setTyping] = useState(false);
@@ -109,6 +109,7 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
     setTyping(false);
     setProblem(undefined);
     setDraft(EMPTY_DRAFT);
+    setAgain(false);
     setOpen(scanned);
     setKnown(
       scanned.what === 'slab' && scanned.grader
@@ -135,36 +136,17 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
   });
 
   /** The camera of the phone has taken a photo of the code. */
-  async function readPhoto(file: File): Promise<void> {
+  async function look(file: File): Promise<void> {
     setProblem(undefined);
-    try {
-      const { file: photo, width } = await shrink(file, LONG_SIDE);
-      const once = createAcceptor();
-      // Three sizes, because a bare number has to be read three times.
-      for (const [turn, share] of [1, 0.8, 0.6].entries()) {
-        const picture = await createImageBitmap(photo);
-        const size = Math.round(width * share);
-        const seen = await reader.ask('read', { picture, what, width: size });
-        const scanned = once.read(seen, turn, what, grader);
-        if (scanned) {
-          show(scanned);
-          return;
-        }
-      }
-      setProblem('We cannot read a code in this photo. Type the number instead.');
-    } catch (error) {
-      const isPhoto = !(error instanceof NoPhoto);
-      setProblem(
-        isPhoto
-          ? 'The scanner did not load. Type the number, or try again with a connection.'
-          : otherText('photo', error.problem),
-      );
-    }
+    const scanned = await readPhoto(file, { reader, what, grader });
+    if (typeof scanned === 'string') setProblem(scanned);
+    else show(scanned);
   }
 
   const amounts = amountsOf(draft, hasCost);
   const isWhole = open !== undefined && (open.what === 'box' || open.grader !== undefined);
-  const canSave = isWhole && known === undefined && amounts !== undefined;
+  const isOwned = known !== undefined && !isAgain;
+  const canSave = isWhole && !isOwned && amounts !== undefined;
 
   /** Keeps it on the phone. Nothing here waits for the network. */
   async function save(): Promise<AddEntry | undefined> {
@@ -172,36 +154,19 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
     if (amounts.priceCents === 0 && !(await isFree())) return undefined;
     setBusy(true);
     setProblem(undefined);
-    const rest = { ...amounts, ships: payments && ships };
-    try {
-      const entries = await keepAll(open, rest);
-      setAdded([...added, ...entries]);
-      close();
-      return entries[0];
-    } catch {
-      setProblem('This phone could not keep it. It may be full. Write it down, or try again.');
-      return undefined;
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function keepAll(scanned: Scanned, rest: AddBody): Promise<AddEntry[]> {
-    if (scanned.what === 'slab') {
-      const { grader: by, certNumber } = scanned;
-      if (by === undefined) return []; // canSave says so
-      const slab = { grader: by, certNumber, ...(draft.grade !== '' && { grade: draft.grade }) };
-      const body = { ...rest, slab };
-      return [await keepItem({ sellerId, title: `${by} ${certNumber}`, body })];
-    }
-    const { upc } = scanned;
-    const { body, name = `Box ${printedUpc(upc)}` } = box;
-    // Nobody could say yet which box it is.
-    const what = body === undefined ? { body: rest, upc } : { body: { ...rest, ...body } };
+    const items = newItems(open, draft, box, { ...amounts, ships: payments && ships });
     const entries: AddEntry[] = [];
-    for (let count = 0; count < draft.count; count += 1) {
-      entries.push(await keepItem({ sellerId, title: name, ...what }));
+    try {
+      for (const item of items) entries.push(await keepItem({ sellerId, ...item }));
+      close();
+    } catch {
+      // Of ten boxes some can be kept already. The next tap adds only the others.
+      setDraft({ ...draft, count: draft.count - entries.length });
+      setProblem('This phone could not keep it. It may be full. Write it down, or try again.');
     }
-    return entries;
+    setAdded([...added, ...entries]);
+    setBusy(false);
+    return entries.length === items.length ? entries[0] : undefined;
   }
   async function saveWithPhotos(): Promise<void> {
     const entry = await save();
@@ -245,7 +210,7 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
             </Button>
           </>
         ) : (
-          known === undefined && (
+          !isOwned && (
             <>
               <Button kind="main" isBusy={isBusy} isDisabled={!canSave} onTap={save}>
                 Next
@@ -265,7 +230,7 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
         <div className="scan-below stack tight">
           {problem !== undefined && <Note kind="bad" text={problem} />}
           {open === undefined ? (
-            <Looking what={what} codes={codes} camera={camera} onPhoto={readPhoto} added={added}>
+            <Looking what={what} codes={codes} camera={camera} onPhoto={look} added={added}>
               {role === 'owner' && (
                 <Switch
                   label="Also ask what I paid"
@@ -287,11 +252,11 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
                 </div>
                 <IconButton icon="close" label="Do not add it" onTap={close} />
               </div>
-              {known ? (
+              {known && isOwned ? (
                 <HaveIt
                   line={known}
                   onSell={() => setSelling(known)}
-                  onAnyway={() => setKnown(undefined)}
+                  onAnyway={() => setAgain(true)}
                 />
               ) : (
                 <>

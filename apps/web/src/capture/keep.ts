@@ -18,7 +18,7 @@ const common = (sellerId: string, title: string) => ({
   tries: 0,
 });
 
-interface NewItem {
+export interface NewItem {
   sellerId: string;
   /** What the lists show until the API has answered. */
   title: string;
