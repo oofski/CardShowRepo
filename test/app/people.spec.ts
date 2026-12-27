@@ -675,6 +675,7 @@ withHost(
         json: { error_code: 'captcha_failed' },
       });
     });
+    await page.clock.install();
     let isAway = true;
     await page.route('https://challenges.cloudflare.com/**', (route) =>
       isAway ? route.abort() : route.fulfill({ contentType: 'text/javascript', body: STAND_IN }),
@@ -700,17 +701,17 @@ withHost(
     await send.click();
     await expect(codeField(page)).toBeVisible();
     const again = page.getByRole('button', { name: /^Send it again/ });
-    await page.clock.install({ time: Date.now() + 61_000 });
-    await page.reload();
-    await expect(again).toBeDisabled();
+    await page.clock.fastForward(61_000);
+    await expect(again).toHaveText('Send it again');
+    await expect(again).toBeDisabled(); // the proof is used up
     await expect(async () => {
       await person.click();
       await again.click(); // the server wants a real second in between
       await expect(page.getByText('A new code is on its way.')).toBeVisible({ timeout: 1_000 });
     }).toPass();
-    // The first without a proof, then a new one for each.
-    expect(proofs.slice(0, 3)).toEqual([undefined, '0x1 proof 1', '0x1 proof 1']);
-    expect(new Set(proofs.slice(2)).size).toBe(proofs.length - 2);
+    // The first came from the old version. Then a new one for each.
+    expect(proofs.slice(0, 3)).toEqual([undefined, '0x1 proof 1', '0x1 proof 2']);
+    expect(new Set(proofs).size).toBe(proofs.length);
     const others = new Set(errors.splice(0).filter((one) => !one.includes('ERR_FAILED')));
     expect([...others]).toEqual(['A request to https://challenges.cloudflare.com']);
 

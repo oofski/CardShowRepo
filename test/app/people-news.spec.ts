@@ -74,6 +74,16 @@ function pretendPush({ address, answer }: Browser): void {
     return answer;
   };
 }
+/** What Chrome says once when a page can become an app. */
+const offerInstall = (page: Page) =>
+  page.evaluate(() => {
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: async () => Object.assign(globalThis, { hasAsked: true }),
+      userChoice: Promise.resolve({ outcome: 'accepted' }),
+    });
+    dispatchEvent(event);
+    if (!event.defaultPrevented) throw new Error('The browser would ask by itself');
+  });
 const hasAddress = (page: Page) =>
   page.evaluate(() => localStorage.getItem('phone:address') !== null);
 
@@ -194,6 +204,21 @@ test('somebody who works for two shops gets to the shop that the news is about',
   await row.click();
   await expect(page).toHaveURL(/\/deals\/messages\//);
   expect(await chosen()).toBe(JSON.stringify(second.sellerId));
+});
+
+test('the browser offers to install the app at the start, and is asked much later', async ({
+  people,
+}) => {
+  const page = await (await people.addPerson()).open('/cards');
+  await expect(heading(page)).toBeVisible();
+  // Before the other screens are loaded.
+  await offerInstall(page);
+  await page.getByRole('link', { name: 'Your account' }).click();
+  await page.getByRole('button', { name: 'Put the app on your home screen' }).click();
+  expect(await page.evaluate(() => 'hasAsked' in globalThis)).toBe(true);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
+  await expect(page.getByText('The app is on your home screen.')).toBeVisible();
 });
 
 test.describe('on the phone', () => {
@@ -431,14 +456,7 @@ withPage(
     expect(await hasAddress(page)).toBe(true);
 
     // The browser can install the app, and is asked by us and not by itself.
-    await page.evaluate(() => {
-      const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
-        prompt: async () => Object.assign(globalThis, { hasAsked: true }),
-        userChoice: Promise.resolve({ outcome: 'accepted' }),
-      });
-      dispatchEvent(event);
-      if (!event.defaultPrevented) throw new Error('The browser would ask by itself');
-    });
+    await offerInstall(page);
     await page.getByRole('button', { name: 'Install' }).first().click();
     expect(await page.evaluate(() => 'hasAsked' in globalThis)).toBe(true);
     errors.length = 0; // the address of this page is none of the app
