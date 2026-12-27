@@ -33,7 +33,11 @@ test.beforeEach(({ context }) => {
   });
   context.on('weberror', (error) => errors.push(String(error.error())));
 });
-test.afterEach(() => {
+test.afterEach(async ({ context }) => {
+  // A request that is still on its way through a test when that is over would count as a mistake of the next one.
+  for (const one of [context, ...context.pages()]) {
+    await one.unrouteAll({ behavior: 'ignoreErrors' });
+  }
   expect(errors.splice(0)).toEqual([]);
 });
 
@@ -321,6 +325,8 @@ async function loseAnswer(route: Route): Promise<void> {
   await route.abort();
 }
 const RENEW = /\/token\?grant_type=refresh_token$/;
+/** The sign-in server answers when it has sent the mail. On a busy machine that takes some seconds, and the app waits as long. */
+const MAIL = { timeout: 15_000 };
 
 async function readCode(email: string): Promise<string> {
   let code = '';
@@ -332,7 +338,7 @@ async function readCode(email: string): Promise<string> {
     const mail = await fetch(`${MAILS}/message/${list.messages[0]?.ID}`);
     code = /\b\d{8}\b/.exec(((await mail.json()) as { Text: string }).Text)?.[0] ?? '';
     expect(code).not.toBe('');
-  }).toPass({ timeout: 10_000 });
+  }).toPass(MAIL);
   return code;
 }
 
@@ -347,7 +353,7 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
   await check(page);
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send the code' }).click();
-  await expect(page.getByLabel('Code')).toBeVisible();
+  await expect(page.getByLabel('Code')).toBeVisible(MAIL);
   const phone = await context.storageState();
   await context.close();
 
@@ -384,7 +390,8 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
     await (isLost ? loseAnswer(route) : route.continue());
   });
   await app.getByRole('button', { name: 'Create my account' }).click();
-  await expect(app).toHaveURL(`${APP}/deals?tab=pending`);
+  // The app waits for up to a second and a half before the next try.
+  await expect(app).toHaveURL(`${APP}/deals?tab=pending`, { timeout: 10_000 });
   await expect(app.getByRole('heading', { level: 1 })).toHaveText('Deals');
   expect(await isKept(app, email)).toBe(false);
   await app.getByRole('link', { name: 'Your account' }).click();
@@ -396,29 +403,40 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
   await again.close();
 });
 
-/** The screens that a phone loads by itself, by their files. */
-const countFiles = () =>
-  new Set(SCREENS.filter(({ who }) => who !== 'admin').map(({ load }) => String(load))).size;
+/** The screens that a phone loads by itself, one after the other. */
+const LOADED = SCREENS.filter(({ who }) => who !== 'admin');
 
-test('every screen opens without a server, once the app is there', async ({ page, context }) => {
+/** The files of the app that have arrived on a page from now on. */
+function watchFiles(page: Page): Set<string> {
+  const files = new Set<string>();
+  page.on('requestfinished', (request) => {
+    if (/static.*js$/.test(request.url())) files.add(request.url());
+  });
+  return files;
+}
+
+test('every screen opens without a server, once the app is there', async ({
+  page,
+  context,
+  browser,
+}) => {
+  // When the last one is here, all are. Which files that is, a phone tells that opens nothing else.
+  const { path = '' } = LOADED.at(-1) ?? {};
+  const other = await browser.newContext();
+  const scout = await other.newPage();
+  const last = watchFiles(scout);
+  await scout.goto(APP + path.replace('{id}', 'some_id'));
+  await expect(scout.getByRole('heading', { level: 1 })).toBeVisible();
+  await other.close();
+
   const person = await addPerson();
   await signIn(page, person);
+  const files = watchFiles(page);
   await page.goto(`${APP}/cards`);
   await expect(page.getByRole('link', { name: 'News', exact: true })).toBeVisible();
-  // One after the other, and some screens have several files. So until a second has brought no more.
-  const files = countFiles();
-  let before = 0;
-  const areAllHere = async () => {
-    const isLast = before > files;
-    const last = before;
-    before = await page.evaluate(
-      () =>
-        performance.getEntriesByType('resource').filter(({ name }) => /static.*js$/.test(name))
-          .length,
-    );
-    return isLast && before === last;
-  };
-  await expect.poll(areAllHere, { intervals: [1_000], timeout: 30_000 }).toBe(true);
+  // It begins after three seconds, and on the slow machine of GitHub it takes some more.
+  const missing = () => [...last].filter((file) => !files.has(file));
+  await expect.poll(missing, { timeout: 30_000 }).toEqual([]);
   await context.setOffline(true);
   const asked: string[] = [];
   page.on('request', (request) => {
@@ -445,6 +463,7 @@ test('every screen opens without a server, once the app is there', async ({ page
 });
 
 test('each address opens for whom it is meant, and leads the others on', async ({ page }) => {
+  test.slow(); // more than 60 pages, one after the other
   for (const { path, who, title } of SCREENS) {
     const address = path.replace('{id}', 'some_id');
     await page.goto(APP + address);
@@ -799,6 +818,8 @@ test('what may have arrived twice is never sent again, and the list shows whethe
 });
 
 test('"Try again" begins anew, also while a request hangs', async ({ page }) => {
+  // The one that hangs ends by itself after 20 seconds, and 9 of them are over by then.
+  const beforeItEnds = { timeout: 10_000 };
   const seller = await addSeller();
   await page.clock.install();
   let isFull = true;
@@ -811,7 +832,7 @@ test('"Try again" begins anew, also while a request hangs', async ({ page }) => 
   await expect(page.getByText('This takes long. The Wi-Fi may be full.')).toBeVisible();
   isFull = false;
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('link', { name: '$420' })).toBeVisible({ timeout: 4_000 });
+  await expect(page.getByRole('link', { name: '$420' })).toBeVisible(beforeItEnds);
 
   // The same for a page that first has to know who somebody is.
   isFull = true;
@@ -821,9 +842,9 @@ test('"Try again" begins anew, also while a request hangs', async ({ page }) => 
   await page.clock.fastForward(9_000);
   isFull = false;
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByText('Nothing waits. Open a card and make an offer.')).toBeVisible({
-    timeout: 4_000,
-  });
+  await expect(page.getByText('Nothing waits. Open a card and make an offer.')).toBeVisible(
+    beforeItEnds,
+  );
 });
 
 test('says from when something is, and loads it again when the connection is back', async ({
@@ -831,6 +852,8 @@ test('says from when something is, and loads it again when the connection is bac
   context,
 }) => {
   const seller = await addSeller();
+  // At noon in Dallas. A minute after midnight, a time of the day before stands there with its weekday.
+  await page.clock.setSystemTime(new Date().setUTCHours(18, 0));
   await openTry(page, 'items', seller);
   const link = page.getByRole('link', { name: '$420' });
   await expect(link).toBeVisible();
@@ -984,9 +1007,16 @@ test('a heart is what was tapped last, however slow the Wi-Fi is', async ({ page
 test('a second tap on something else is sent too', async ({ page }) => {
   const [first, second, buyer] = [await addSeller(), await addSeller(), await addPerson()];
   await openTry(page, 'rows', buyer, first.item, second.item);
-  await slowDown(page, 300);
+  // Nothing is answered before the last tap, however slow the finger is.
+  let answers = Promise.withResolvers<void>();
+  await page.route('**/v1/**', async (route) => {
+    const response = await route.fetch();
+    await answers.promise;
+    await route.fulfill({ response });
+  });
   await page.getByRole('button', { name: 'Follow row 0' }).click();
   await page.getByRole('button', { name: 'Follow row 1' }).click();
+  answers.resolve();
   await expect(page.locator('main').getByRole('status')).toHaveText(
     `${first.item.id} ${second.item.id}`,
   );
@@ -996,9 +1026,11 @@ test('a second tap on something else is sent too', async ({ page }) => {
   const sent = page.waitForResponse((response) =>
     /still there/.test(response.request().postData() ?? ''),
   );
+  answers = Promise.withResolvers<void>();
   await page.getByRole('button', { name: 'Say hello' }).click();
   await page.getByRole('button', { name: 'Say hello' }).click();
   await page.getByRole('button', { name: 'Ask for it' }).click();
+  answers.resolve();
   await sent;
   expect(await messagesOf(buyer)).toEqual(['Hello', 'Is it still there?']);
 });
@@ -1055,6 +1087,7 @@ test('a message whose answer got lost is there once, also when somebody types it
 
 test('a screen reader hears once that the app waits, and not each second', async ({ page }) => {
   const seller = await addSeller();
+  await page.clock.install();
   await openTry(page, 'write', await addPerson(), seller.item);
   await page.route('**/v1/threads', (route) =>
     route.fulfill({
@@ -1065,11 +1098,16 @@ test('a screen reader hears once that the app waits, and not each second', async
   );
   await page.getByRole('button', { name: 'Message the seller' }).click();
   await page.getByLabel('Your message').fill('Hello');
+  // The clock goes on only when the test says so. Each number is there for a second, and that is easily missed.
+  await page.clock.pauseAt(Date.now() + 60_000);
   await page.getByRole('button', { name: 'Send' }).click();
   const note = page.getByRole('dialog').getByRole('status');
+  await expect(note).toContainText('We go on by ourselves in 40 s.');
+  await page.clock.runFor(2_000);
   await expect(note).toContainText('We go on by ourselves in 38 s.');
   const said = await note.ariaSnapshot();
   expect(said).toContain('Too many at once. We go on by ourselves.');
+  await page.clock.runFor(2_000);
   await expect(note).toContainText('We go on by ourselves in 36 s.');
   expect(await note.ariaSnapshot()).toBe(said);
 });
@@ -1080,6 +1118,7 @@ test('marking text with the mouse does not close a sheet', async ({ page }) => {
   await page.getByRole('button', { name: 'Open a sheet' }).click();
   const field = page.getByLabel('Player');
   await field.fill('Marcus Vale');
+  await field.click(); // which waits until the sheet has come to rest
   const { x = 0, y = 0 } = (await field.boundingBox()) ?? {};
   await page.mouse.move(x + 60, y + 20);
   await page.mouse.down();
@@ -1142,7 +1181,9 @@ test('nobody signs out by accident while something waits', async ({ page }) => {
 });
 
 test('what is over is loaded again, once', async ({ page }) => {
+  // It goes on only when the test says so.
   await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
   // The app sets its clock by the answers of the API, and this test moves that clock.
   await page.addInitScript(() => {
     const { prototype } = Headers;
@@ -1152,7 +1193,7 @@ test('what is over is loaded again, once', async ({ page }) => {
     };
   });
   await openTry(page, 'leave', await addPerson());
-  await expect(page.locator('.time-left')).toHaveText(/^(?:1:00|0:5\d) left$/);
+  await expect(page.locator('.time-left')).toHaveText('1:00 left');
   const said = page.getByText('It is over');
   await expect(said).toBeHidden();
   await page.clock.fastForward(61_000);
@@ -1167,7 +1208,7 @@ test('news come while the page is open, and bring what they are about', async ({
   const person = await addPerson();
   await signIn(page, person);
   await page.clock.install();
-  let unread = 0;
+  let unread = 1;
   await page.route('**/v1/notifications/count', async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { unread, isMore: false } });
@@ -1176,13 +1217,17 @@ test('news come while the page is open, and bring what they are about', async ({
   const deals = count(page, 'GET', '/v1/deals');
   await page.goto(`${APP}/cards`);
   await expect.poll(() => [news(), deals()]).toEqual([1, 1]);
-  await expect(page.getByRole('link', { name: 'News', exact: true })).toBeVisible();
+  // The app counts the time from the last answer, so that has to be here before the clock goes on.
+  await expect(page.getByRole('link', { name: 'News, 1 new' })).toBeVisible();
   await page.clock.fastForward(36_000);
   await expect.poll(news).toBe(2);
   expect(deals()).toBe(1);
   unread = 2;
-  await page.clock.fastForward(36_000);
-  await expect(page.getByRole('link', { name: 'News, 2 new' })).toBeVisible();
+  const next = page.getByRole('link', { name: 'News, 2 new' });
+  await expect(async () => {
+    await page.clock.fastForward(36_000);
+    await expect(next).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   await expect.poll(deals).toBe(2);
 });
 
@@ -1254,10 +1299,17 @@ test('a heart that the API refuses says why, and where to go on', async ({ page 
 });
 
 test('a screen whose file did not arrive opens with the next tap', async ({ page, context }) => {
+  // Nothing brings the file before the connection is gone: no service worker, and not the app itself after three seconds.
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'serviceWorker', { get: () => undefined });
+  });
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
   await page.goto(`${APP}/cards`);
   const heading = page.getByRole('heading', { level: 1 });
   await expect(heading).toHaveText('All cards');
   await context.setOffline(true);
+  await page.clock.resume();
   const tab = (name: string) => page.getByRole('navigation').getByRole('link', { name });
   await tab('Booths').click();
   await expect(heading).toHaveText('This page did not load.');
@@ -1268,17 +1320,13 @@ test('a screen whose file did not arrive opens with the next tap', async ({ page
   await expect(heading).toHaveText('Booths');
 
   // All others come by themselves as soon as there is a connection. The clock stands still, so nothing else loads them.
-  await page.clock.install();
-  await page.clock.pauseAt(Date.now() + 1_000);
-  const loaded = new Set<string>();
-  page.on('request', (request) => {
-    if (/static.*js$/.test(request.url())) loaded.add(request.url());
-  });
-  const files = countFiles();
+  await page.clock.pauseAt(Date.now() + 300_000);
+  const loaded = watchFiles(page);
   await page.reload();
   await expect(heading).toHaveText('Booths');
   await context.setOffline(true);
   await context.setOffline(false);
+  const files = new Set(LOADED.map(({ load }) => String(load))).size;
   await expect.poll(() => loaded.size).toBeGreaterThan(files);
 });
 
@@ -1287,6 +1335,7 @@ test('a tap on the open tab goes to the top, and is no step back', async ({ page
   const tab = page.getByRole('navigation').getByRole('link', { name: 'Cards' });
   await tab.click();
   await expect(page).toHaveURL(`${APP}/cards`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All cards'); // it has gone to the top by itself
   await page.evaluate(() => {
     document.body.style.minHeight = '300vh';
     scrollTo(0, 500);
