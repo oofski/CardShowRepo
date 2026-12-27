@@ -832,31 +832,30 @@ const settled = async (page: Page) => {
   await expect(page.locator('.shapes')).toHaveCount(0);
 };
 
+// Each side has every second page, and the other ones at another size. So over all sizes it has seen each of them.
 for (const { width, text, first } of [
   { width: 390, text: 100, first: 'buyer' },
   { width: 320, text: 100, first: 'seller' },
   { width: 1200, text: 100, first: 'seller' },
   { width: 390, text: 200, first: 'buyer' },
 ]) {
-  test(`every page of a deal fits on ${width} px with ${text}% text`, async ({ people }) => {
-    const { seller, buyer, pages } = await addDeals(people);
-    const phones = [];
-    for (const person of first === 'buyer' ? [buyer, seller] : [seller, buyer]) {
-      const page = await person.open('/deals');
+  for (const who of ['buyer', 'seller'] as const) {
+    test(`the pages of a deal fit on ${width} px with ${text}% text, for the ${who}`, async ({
+      people,
+    }) => {
+      const { pages, ...persons } = await addDeals(people);
+      const page = await persons[who].open('/deals');
       await page.setViewportSize({ width, height: 844 });
-      phones.push(page);
-    }
-    // In turns, so that over all sizes each side has seen each page.
-    for (const [index, address] of pages.entries()) {
-      const page = phones[index % 2] as Page; // there are two
-      await page.goto(address);
-      await settled(page);
-      await page.evaluate((size) => {
-        document.documentElement.style.fontSize = size;
-      }, `${text}%`);
-      await check(page);
-    }
-  });
+      for (const address of pages.filter((_, at) => at % 2 === (who === first ? 0 : 1))) {
+        await page.goto(address);
+        await settled(page);
+        await page.evaluate((size) => {
+          document.documentElement.style.fontSize = size;
+        }, `${text}%`);
+        await check(page);
+      }
+    });
+  }
 }
 
 /** Nobody can use any of it while payments are off. */
