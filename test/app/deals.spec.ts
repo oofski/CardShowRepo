@@ -287,6 +287,25 @@ test('says what has changed before an offer is sent', async ({ people }) => {
   await expect(page.getByText(/^Offer sent: \$395\./)).toBeVisible();
 });
 
+test('the other side ends an offer while somebody types an answer', async ({ people }) => {
+  const { seller, card, buyer } = await scene(people);
+  const { id } = await makeOffer(buyer, card, 300);
+  const shop = await seller.open(`/deals/offers/${id}`);
+  const sent = sentFrom(shop, 'POST /v1/offers/{offerId}/counter');
+  await button(shop, 'Other price').click();
+  await shop.getByLabel('You ask for').fill('400');
+  await buyer.ask('POST /v1/offers/{offerId}/withdraw', { path: { offerId: id } });
+  await expect(
+    sheet(shop).getByText('This offer has changed. Close this and look at it again.'),
+  ).toBeVisible(SOON);
+  await expect(shop.getByLabel('You ask for')).toHaveValue('400');
+  await expect(button(shop, 'Send: $400')).toBeDisabled();
+  await check(shop);
+  await shop.keyboard.press('Escape');
+  await expect(shop.getByText('They took it back.')).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
 test('whoever works for two shops sells for the right one', async ({ people, world }) => {
   const [first, { seller, card, buyer }] = [await people.addSeller(), await scene(people)];
   const staff = await people.addStaff(first);
@@ -320,6 +339,7 @@ test('a button is only there when the API says so', async ({ people }) => {
   await expect(button(shop, 'Take it back')).toBeVisible();
   for (const name of [/^Accept/, 'Other price', 'No thanks'])
     await expect(button(shop, name)).toBeHidden();
+  await shop.unrouteAll({ behavior: 'ignoreErrors' }); // it looks again and again
 });
 
 /** Whoever signs up in a test belongs to the sign-in server of everybody. */

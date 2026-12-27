@@ -28,12 +28,13 @@ export function MyBids() {
   const [open, setOpen] = useState<Bid>();
   const [changed, setChanged] = useState<Bid>();
   const about = changed && aboutOf(changed);
-  if (!bids.data?.bids.length) return null;
+  // Not while somebody is changing the last one, which can end meanwhile.
+  if (!bids.data?.bids.length && changed === undefined) return null;
   return (
     <section className="stack tight">
       <h2>Your bids</h2>
       <ul className="rows">
-        {bids.data.bids.map((bid) => (
+        {bids.data?.bids.map((bid) => (
           <CardRow key={bid.id} item={bid.title} onTap={() => setOpen(bid)}>
             <span>
               {money(bid.amountCents)}

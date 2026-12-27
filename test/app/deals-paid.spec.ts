@@ -453,7 +453,7 @@ test('a bid with a saved card, that card, and the bid taken back', async ({ peop
   const bidder = await people.addBuyer();
   const page = await bidder.open(`/items/${card.id}`);
   await button(page, 'Place bid').click();
-  const sheet = page.getByRole('dialog', { name: 'Place bid' });
+  const sheet = page.getByRole('dialog', { name: /^(Place|Change your) bid$/ });
   await sheet.getByLabel('Your bid').fill('385');
   await button(sheet, 'Place bid: $385').click();
   await expect(sheet.getByText('Please choose one.')).toBeVisible(); // nobody chooses the name for them
@@ -484,7 +484,7 @@ test('a bid with a saved card, that card, and the bid taken back', async ({ peop
   await page.goto('/account/cards');
   await button(page, 'Remove').click();
   await button(page, 'Remove it').click();
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(page.locator('main').getByRole('alert')).toContainText(
     'An open offer, a bid or an unpaid purchase needs this payment card. End that first.',
   );
   await check(page);
