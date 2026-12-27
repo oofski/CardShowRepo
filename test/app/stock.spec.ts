@@ -2,13 +2,13 @@ import { randomInt } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import type { Entry, SaleEntry } from '../../apps/web/src/offline/entries.ts';
 import {
   check,
   cutConnection,
-  expect,
+  expect as hasty,
   loseAnswer,
   type Person,
   refuse,
@@ -28,19 +28,54 @@ import {
 } from '../../apps/web/test/stock-waiting.ts';
 import { BUILT_APP } from './web.ts';
 
+// Many of them open a page after the other, on two phones, and what waits goes out in several tries. A machine that has
+// much else to do does not get through that in a minute.
+test.describe.configure({ timeout: 120_000 });
+/** For the same reason: a page asks several things one after the other before it shows something. */
+const expect = hasty.configure({ timeout: 15_000 });
 const SOLD = 'POST /v1/items/{itemId}/mark-sold';
+/** What waits goes out one after the other, and after a try that failed the next one comes only after five seconds. */
+const SOON = { timeout: 25_000 };
+/** What a card has cost. So many digits that no id, time or number on the phone has them by chance. */
+const COST = 87_654_321;
 const rowOf = (page: Page, text: string) => page.getByRole('listitem').filter({ hasText: text });
 const sell = (page: Page, player: string) =>
   rowOf(page, player).getByRole('button', { name: /^Sold/ }).click();
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Sold', exact: true });
 const hasWorker = (page: Page) =>
   page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+/** The app and the cards are on the disk, so from now on the phone needs no connection. The page shows them before that. */
+async function isKept(page: Page): Promise<void> {
+  await hasWorker(page);
+  await expect.poll(() => dump(page), SOON).toContain(':copy"');
+}
 /** The app waits for some seconds after each failure. They pass at once, for a page that was opened with a clock of ours. */
 const pass = (page: Page, isThere: () => Promise<void>) =>
   expect(async () => {
     await page.clock.fastForward(2_500);
     await isThere();
   }).toPass();
+/** A phone whose clock stands still when the test wants it. */
+async function openWithClock(seller: Person, path: string): Promise<Page> {
+  const page = await seller.open(path);
+  await page.clock.install();
+  await page.reload();
+  return page;
+}
+/**
+ * Says that it is sold, and waits for the answer. The sheet does that for three seconds, and a machine can be slower. So
+ * the clock of the phone, see openWithClock(), goes on in small steps only.
+ */
+async function sellNow(page: Page, yes: Locator, isThere: Locator): Promise<void> {
+  await expect(yes).toBeEnabled();
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000);
+  await yes.dblclick(); // the finger is in a hurry, and the second tap must do nothing
+  await expect(async () => {
+    await page.clock.runFor(10);
+    await expect(isThere).toBeVisible({ timeout: 100 });
+  }).toPass();
+  await page.clock.resume();
+}
 /** How often this phone has asked for something. */
 function count(page: Page, method: string, path: RegExp): () => number {
   let asked = 0;
@@ -112,38 +147,40 @@ test('shows and takes down many, with the reason for each that was refused', asy
   expect(items.map(({ id }) => id)).toEqual([second.id]);
 });
 
-test('a sale takes two taps, goes out once, and is "sold" only when the API says so @iphone', async ({
-  people,
-  world,
-}) => {
-  const seller = await people.addSeller();
-  const card = await people.addItem(seller);
-  const page = await seller.open('/inventory');
-  await expect(page.getByText('1 of 50 cards are shown')).toBeVisible();
-  const sales = count(page, 'POST', /mark-sold$/);
-  await sell(page, card.player);
-  await expect(sheet(page).getByText('This cannot be taken back.')).toBeVisible();
-  await sheet(page).getByLabel('Sold for').fill('400');
-  const yes = sheet(page).getByRole('button', { name: 'Yes, sold for $400' });
-  await expect(yes).toBeEnabled();
-  expect(sales()).toBe(0);
-  const from = Date.now();
-  await yes.click();
-  await yes.click({ force: true, timeout: 1_000 }).catch(() => {}); // it may be gone already
-  await expect(page.getByText('Sold for $400.')).toBeVisible();
-  await expect(rowOf(page, card.player)).toBeHidden();
-  await expect(page.getByText('0 of 50 cards are shown')).toBeVisible();
-  expect(sales()).toBe(1);
-  const [sale, ...others] = await salesOf(world, card.id);
-  expect(others).toEqual([]);
-  expect(sale).toMatchObject({
-    priceCents: 40_000,
-    showId: seller.showId,
-    soldBy: seller.id,
-    buyerId: null,
-    channel: 'booth',
+test.describe('on a phone without a service worker', () => {
+  // It comes a moment after the page, and behind one Safari does not show a test what a page asks for.
+  test.use({ serviceWorkers: 'block' });
+  test('a sale takes two taps, goes out once, and is "sold" only when the API says so @iphone', async ({
+    people,
+    world,
+  }) => {
+    const seller = await people.addSeller();
+    const card = await people.addItem(seller);
+    const page = await openWithClock(seller, '/inventory');
+    await expect(page.getByText('1 of 50 cards are shown')).toBeVisible();
+    const sales = count(page, 'POST', /mark-sold$/);
+    await sell(page, card.player);
+    await expect(sheet(page).getByText('This cannot be taken back.')).toBeVisible();
+    await sheet(page).getByLabel('Sold for').fill('400');
+    const yes = sheet(page).getByRole('button', { name: 'Yes, sold for $400' });
+    await expect(yes).toBeEnabled();
+    expect(sales()).toBe(0);
+    const from = Date.now();
+    await sellNow(page, yes, page.getByText('Sold for $400.'));
+    await expect(rowOf(page, card.player)).toBeHidden();
+    await expect(page.getByText('0 of 50 cards are shown')).toBeVisible();
+    expect(sales()).toBe(1);
+    const [sale, ...others] = await salesOf(world, card.id);
+    expect(others).toEqual([]);
+    expect(sale).toMatchObject({
+      priceCents: 40_000,
+      showId: seller.showId,
+      soldBy: seller.id,
+      buyerId: null,
+      channel: 'booth',
+    });
+    expect(Math.abs(Number(sale?.['soldAt']) - from)).toBeLessThan(30_000);
   });
-  expect(Math.abs(Number(sale?.['soldAt']) - from)).toBeLessThan(30_000);
 });
 
 for (const isOffline of [false, true]) {
@@ -156,18 +193,19 @@ for (const isOffline of [false, true]) {
     const card = await people.addItem(seller);
     const buyer = await people.addPerson({ displayName: 'Jordan Lee' });
     await hold(seller, buyer, card.id);
-    const page = await seller.open('/inventory');
+    const page = await openWithClock(seller, '/inventory');
     await expect(rowOf(page, card.player)).toContainText('On hold');
-    if (isOffline) await cutConnection(page);
+    if (isOffline) {
+      await isKept(page);
+      await cutConnection(page);
+    }
     await sell(page, card.player);
     await expect(sheet(page).getByRole('radio', { name: /Jordan Lee/ })).toBeChecked();
     await check(page);
-    await sheet(page).getByRole('button', { name: 'Yes, sold for $380' }).click();
-    await expect(
-      page.getByText(isOffline ? 'Saved on this phone' : 'Sold for $380.'),
-    ).toBeVisible();
+    const yes = sheet(page).getByRole('button', { name: 'Yes, sold for $380' });
+    await sellNow(page, yes, page.getByText(isOffline ? 'Saved on this phone' : 'Sold for $380.'));
     if (isOffline) await restoreConnection(page);
-    await expect.poll(async () => (await salesOf(world, card.id)).length).toBe(1);
+    await expect.poll(async () => (await salesOf(world, card.id)).length, SOON).toBe(1);
     const [sale] = await salesOf(world, card.id);
     expect(sale).toMatchObject({ buyerId: buyer.id, priceCents: 38_000 });
   });
@@ -190,7 +228,7 @@ test('a day without a connection: cards, photos and sales are kept, corrected, a
   const [old, other] = [await people.addItem(seller), await people.addItem(seller)];
   const first = await seller.open('/inventory');
   await expect(rowOf(first, old.player)).toBeVisible();
-  await hasWorker(first);
+  await isKept(first);
   await cutConnection(first);
   let page = await reopen(first); // from the files on the phone
   await expect(rowOf(page, old.player)).toBeVisible();
@@ -294,6 +332,7 @@ test('two members of staff sell the same card without a connection: one counts, 
     [theirs, '415'],
   ] as const) {
     await expect(rowOf(page, card.player)).toBeVisible();
+    await isKept(page);
     await cutConnection(page);
     await sell(page, card.player);
     await sheet(page).getByLabel('Sold for').fill(price);
@@ -303,7 +342,7 @@ test('two members of staff sell the same card without a connection: one counts, 
     await expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible();
   }
   await restoreConnection(mine);
-  await expect(mine.getByRole('link', { name: '1 waiting' })).toBeHidden();
+  await expect(mine.getByRole('link', { name: '1 waiting' })).toBeHidden(SOON);
   await restoreConnection(theirs);
   await theirs.getByRole('link', { name: '1 needs you' }).click();
   await expect(
@@ -321,7 +360,7 @@ test('two members of staff sell the same card without a connection: one counts, 
   await check(theirs);
   await pick.getByRole('searchbox').fill(second.player);
   await pick.getByRole('button', { name: new RegExp(second.player) }).click();
-  await expect(theirs.getByText('Sent today')).toBeVisible();
+  await expect(theirs.getByText('Sent today')).toBeVisible(SOON);
   expect(await salesOf(world, second.id)).toMatchObject([
     { priceCents: 41_500, soldBy: staff.id, soldAt: new Date(before?.body.soldAt ?? 0) },
   ]);
@@ -336,6 +375,7 @@ test('somebody had it on hold: the seller reads it long after the sheet is close
   const buyer = await people.addPerson({ displayName: 'Jordan Lee' });
   let page = await seller.open('/inventory');
   await expect(rowOf(page, card.player)).toBeVisible();
+  await isKept(page);
   await cutConnection(page);
   await sell(page, card.player);
   await sheet(page)
@@ -344,7 +384,7 @@ test('somebody had it on hold: the seller reads it long after the sheet is close
   await expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible();
   await hold(seller, buyer, card.id); // meanwhile, on another phone
   await restoreConnection(page);
-  await expect(page.getByRole('link', { name: '1 needs you' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 needs you' })).toBeVisible(SOON);
   page = await reopen(page);
   await page.getByRole('link', { name: '1 needs you' }).click();
   await expect(page.getByText('Jordan Lee had it on hold.')).toBeVisible();
@@ -358,11 +398,11 @@ test('sold with the sheet open: it says at once who had the card on hold', async
   const seller = await people.addSeller();
   const card = await people.addItem(seller);
   await hold(seller, await people.addPerson({ displayName: 'Jordan Lee' }), card.id);
-  const page = await seller.open('/inventory');
+  const page = await openWithClock(seller, '/inventory');
   await sell(page, card.player);
   await sheet(page).getByRole('radio', { name: 'Somebody else' }).check();
-  await sheet(page).getByRole('button', { name: 'Yes, sold for $420' }).click();
-  await expect(sheet(page).getByText('Sold for $420.')).toBeVisible();
+  const yes = sheet(page).getByRole('button', { name: 'Yes, sold for $420' });
+  await sellNow(page, yes, sheet(page).getByText('Sold for $420.'));
   await expect(sheet(page).getByText('Jordan Lee had it on hold.')).toBeVisible();
   await check(page);
   await sheet(page).getByRole('button', { name: 'All right' }).click();
@@ -375,9 +415,11 @@ test('the next person on this phone sees and sends nothing of what waits, and th
   world,
 }) => {
   const [first, next] = [await people.addSeller(), await people.addSeller()];
-  const card = await people.addItem(first, { costCents: 12_345 });
+  const card = await people.addItem(first, { costCents: COST });
   const page = await first.open('/inventory');
   await expect(rowOf(page, card.player)).toBeVisible();
+  await isKept(page);
+  expect(await dump(page)).toContain(String(COST));
   await cutConnection(page);
   await sell(page, card.player);
   await sheet(page)
@@ -395,7 +437,7 @@ test('the next person on this phone sees and sends nothing of what waits, and th
   await restoreConnection(page);
   await page.goto('/cards');
   await expect.poll(() => readStore(page, 'copy', 'items')).toEqual([]);
-  expect(await dump(page)).not.toContain('12345');
+  expect(await dump(page)).not.toContain(String(COST));
   await signIn(next);
   await page.goto('/inventory');
   await expect(page.getByText('Nothing here yet.')).toBeVisible();
@@ -410,7 +452,7 @@ test('the next person on this phone sees and sends nothing of what waits, and th
 
   await signIn(first);
   await page.goto('/waiting');
-  await expect(page.getByText('Sent today')).toBeVisible();
+  await expect(page.getByText('Sent today')).toBeVisible(SOON);
   expect(await salesOf(world, card.id)).toMatchObject([{ soldBy: first.id, priceCents: 42_000 }]);
 });
 
@@ -419,17 +461,17 @@ test('what a card has cost is in no list, and nowhere on the phone of the staff'
 }) => {
   const seller = await people.addSeller();
   const staff = await people.addStaff(seller);
-  const card = await people.addItem(seller, { costCents: 12_345 });
+  const card = await people.addItem(seller, { costCents: COST });
   const mine = await seller.open('/inventory');
   await expect(rowOf(mine, card.player)).toBeVisible();
-  await expect.poll(() => dump(mine)).toContain('12345'); // for the page of the card
-  expect(await mine.content()).not.toMatch(/123\.45|12345/);
+  await expect.poll(() => dump(mine)).toContain(String(COST)); // for the page of the card
+  expect(await mine.content()).not.toMatch(/876,?543\.21|87654321/);
 
   const theirs = await staff.open('/inventory');
   await expect(rowOf(theirs, card.player)).toBeVisible();
   await expect(theirs.getByText(/cards are shown/)).toBeHidden();
   await expect.poll(() => dump(theirs)).toContain(card.player);
-  expect(await dump(theirs)).not.toContain('12345');
+  expect(await dump(theirs)).not.toContain(String(COST));
 });
 
 test('a tab that the phone has put to sleep holds up nobody, and a closed one neither', async ({
@@ -447,7 +489,7 @@ test('a tab that the phone has put to sleep holds up nobody, and a closed one ne
     await route.fetch().catch(() => {}); // the API gets it, and the answer never comes
   });
   await keepOn(asleep, [saleOf(seller, { itemId: card.id })]);
-  await expect.poll(() => isHanging).toBe(true);
+  await expect.poll(() => isHanging, SOON).toBe(true);
   const devtools = await asleep.context().newCDPSession(asleep);
   await devtools.send('Page.setWebLifecycleState', { state: 'frozen' });
 
@@ -461,8 +503,8 @@ test('a tab that the phone has put to sleep holds up nobody, and a closed one ne
     .poll(() => awake.evaluate(async () => (await navigator.locks.query()).pending?.length))
     .toBe(1);
   await awake.clock.fastForward(31_000);
-  await expect(awake.getByText('Sent today')).toBeVisible();
-  await expect(awake.getByRole('link', { name: / waiting$/ })).toBeHidden();
+  await expect(awake.getByText('Sent today')).toBeVisible(SOON);
+  await expect(awake.getByRole('link', { name: / waiting$/ })).toBeHidden(SOON);
 
   await devtools.send('Page.setWebLifecycleState', { state: 'active' });
   await expect(asleep.getByText('Sent today')).toBeVisible();
@@ -475,12 +517,12 @@ test('a tab that the phone has put to sleep holds up nobody, and a closed one ne
   await asleep.bringToFront();
   await keepOn(asleep, [saleOf(seller, { itemId: third.id })]);
   await expect
-    .poll(async () => isHanging || (await salesOf(world, third.id)).length > 0)
+    .poll(async () => isHanging || (await salesOf(world, third.id)).length > 0, SOON)
     .toBe(true);
   await asleep.close();
-  await expect.poll(async () => (await salesOf(world, third.id)).length).toBe(1);
+  await expect.poll(async () => (await salesOf(world, third.id)).length, SOON).toBe(1);
   await expect
-    .poll(async () => (await readEntries(awake)).every(({ state }) => state === 'done'))
+    .poll(async () => (await readEntries(awake)).every(({ state }) => state === 'done'), SOON)
     .toBe(true);
 });
 
@@ -540,7 +582,7 @@ test('the app of last week and the one of next week read the same database', asy
   const again = await reopen(page);
   await expect(again.getByRole('link', { name: '2 waiting' })).toBeVisible();
   await restoreConnection(again);
-  await expect(again.getByRole('link', { name: / waiting$/ })).toBeHidden();
+  await expect(again.getByRole('link', { name: / waiting$/ })).toBeHidden(SOON);
   expect(await salesOf(world, card.id)).toMatchObject([{ priceCents: 38_000 }]);
   const left = await readEntries(again);
   expect(left).toContainEqual(expect.objectContaining({ howFast: 9, state: 'done' }));
@@ -581,7 +623,7 @@ test('what the API does not take has a question and a way out', async ({ people,
   const gone = await people.addItem(seller, { visibility: 'private' });
   const page = await staff.open('/inventory');
   await expect(rowOf(page, gone.player)).toBeVisible();
-  await hasWorker(page);
+  await isKept(page);
   await cutConnection(page);
   await sell(page, gone.player);
   await sheet(page)
@@ -596,13 +638,13 @@ test('what the API does not take has a question and a way out', async ({ people,
   await seller.ask('DELETE /v1/items/{itemId}', { path: { itemId: gone.id } });
   await page.goto('/waiting');
   await restoreConnection(page);
-  await expect(page.getByRole('link', { name: '3 need you' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '3 need you' })).toBeVisible(SOON);
   await check(page);
 
   const cost = rowOf(page, costly.title);
   await expect(cost).toContainText('Only the owner can save what a card cost.');
   await cost.getByRole('button', { name: 'Save it without' }).click();
-  await expect(page.getByRole('link', { name: '2 need you' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '2 need you' })).toBeVisible(SOON);
 
   const other = rowOf(page, 'Another player');
   await expect(other).toContainText(`The catalog has ${known.player} under this number.`);
@@ -616,8 +658,8 @@ test('what the API does not take has a question and a way out', async ({ people,
   const sale = rowOf(page, gone.player);
   await expect(sale).toContainText('This card was deleted. Add it again and save the sale?');
   await sale.getByRole('button', { name: 'Add it again' }).click();
-  await expect(page.getByRole('link', { name: / you$/ })).toBeHidden();
-  await expect(page.getByRole('link', { name: / waiting$/ })).toBeHidden();
+  await expect(page.getByRole('link', { name: / you$/ })).toBeHidden(SOON);
+  await expect(page.getByRole('link', { name: / waiting$/ })).toBeHidden(SOON);
   const sold = await world.query(
     `select c.player, s.price_cents as price from app.sales s
        join app.items i on i.id = s.item_id join app.cards c on c.id = i.card_id
@@ -667,7 +709,7 @@ test('a box that was scanned without a connection gets its name, and nothing gue
   await check(page);
   await form.getByLabel('Sport').selectOption('Baseball');
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Sent today')).toBeVisible();
+  await expect(page.getByText('Sent today')).toBeVisible(SOON);
 
   // The next one is known by now.
   await keepOn(page, [{ ...draft, id: slabOf(seller).id } as Entry]);
@@ -681,7 +723,7 @@ test('a box that was scanned without a connection gets its name, and nothing gue
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(rowOf(page, 'Topps Chrome').getByText('New box · $99')).toBeVisible();
   await restoreConnection(page);
-  await expect(page.getByRole('link', { name: '1 waiting' })).toBeHidden();
+  await expect(page.getByRole('link', { name: '1 waiting' })).toBeHidden(SOON);
   const { items } = await seller.ask('GET /v1/items');
   expect(items.map((one) => [one.sealedProduct?.name, one.priceCents])).toEqual([
     ['Chrome', 9_900],
@@ -700,7 +742,7 @@ test('a box that was scanned without a connection gets its name, and nothing gue
   await form.getByLabel('Name').fill('Heritage');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form).toBeHidden();
-  await expect(page.getByRole('link', { name: / you$| waiting$/ })).toBeHidden();
+  await expect(page.getByRole('link', { name: / you$| waiting$/ })).toBeHidden(SOON);
   const [newest] = (await seller.ask('GET /v1/items')).items;
   expect(newest?.sealedProduct?.name).toBe('Heritage');
 });
@@ -726,7 +768,7 @@ test('an error of ours that repeats: it holds up nobody, and is deleted only aft
     saleOf(seller, { itemId: card.id }, { title: 'Broken' }),
     saleOf(seller, { itemId: second.id }, { title: 'Good' }),
   ]);
-  await expect(page.getByText('Sent today')).toBeVisible();
+  await expect(page.getByText('Sent today')).toBeVisible(SOON);
   await pass(page, () => expect(rowOf(page, 'Broken')).toContainText('req-7', { timeout: 300 }));
   await expect(rowOf(page, 'Broken').getByRole('button', { name: 'Change it' })).toBeHidden();
   await page.context().grantPermissions(['clipboard-write']);
@@ -739,7 +781,7 @@ test('an error of ours that repeats: it holds up nobody, and is deleted only aft
   await page.unroute(`**/items/${card.id}/mark-sold`);
   await rowOf(page, 'Broken').getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('link', { name: '1 needs you' })).toBeHidden();
-  await expect.poll(async () => (await salesOf(world, card.id)).length).toBe(1);
+  await expect.poll(async () => (await salesOf(world, card.id)).length, SOON).toBe(1);
 });
 
 test('too many at once: the page says when it goes on', async ({ people }) => {
@@ -749,7 +791,8 @@ test('too many at once: the page says when it goes on', async ({ people }) => {
   await expect(page.getByText('Nothing waits.')).toBeVisible();
   await refuse(page, SOLD, { status: 429, retryAfter: 180 });
   await keepOn(page, [saleOf(seller, { itemId: card.id })]);
-  await expect(page.getByText(/It goes on at \d+:\d\d [AP]M\./)).toBeVisible();
+  // Shortly before midnight that is on another day: Tue 12:01 AM.
+  await expect(page.getByText(/It goes on at ([A-Z][a-z]{2} )?\d+:\d\d [AP]M\./)).toBeVisible(SOON);
   await expect(page.getByRole('button', { name: 'Change', exact: true })).toBeVisible();
 });
 
@@ -779,7 +822,10 @@ test('a copy that breaks the page at each start is loaded again, and what waits 
   page = await reopen(page);
   for (let tries = 0; tries < 2; tries += 1) {
     await expect(page.getByRole('heading', { name: 'This page did not open.' })).toBeVisible();
+    // The next page says the same as this one, so wait until it is there.
+    const isLoaded = page.waitForEvent('load');
     await page.getByRole('button', { name: 'Load again' }).click();
+    await isLoaded;
   }
   await expect(rowOf(page, card.player)).toBeVisible();
   await expect(page.getByRole('link', { name: '1 needs you' })).toBeVisible();
@@ -796,7 +842,8 @@ test('the list loads again by itself and by hand, and a card that is gone does n
   await page.reload();
   const scanned = slabOf(seller);
   await keepOn(page, [scanned]);
-  await expect(rowOf(page, scanned.title)).toContainText('Only me');
+  await expect(rowOf(page, scanned.title)).toContainText('Only me', SOON);
+  await isKept(page); // or it is loaded now, and not when it is old
   // On another phone, while this one lies on the table.
   const mine = await seller.ask('GET /v1/items');
   const { id: itemId = '' } =
@@ -809,6 +856,7 @@ test('the list loads again by itself and by hand, and a card that is gone does n
   await expect(page.getByText('2 of 50 cards are shown')).toBeVisible();
 
   await seller.ask('DELETE /v1/items/{itemId}', { path: { itemId: card.id } });
+  await expect.poll(() => dump(page)).toContain(later.player); // before that the phone still writes it down
   await page.getByRole('button', { name: 'Load again' }).click();
   await expect(rowOf(page, card.player)).toBeHidden();
   await expect(page.getByText('1 card', { exact: true })).toBeVisible();
@@ -858,8 +906,7 @@ test('somebody types while the offers are on their way: what they type stays, an
   await jordan.check();
   await expect(field).toHaveValue('350');
   await sheet(page).getByRole('radio', { name: 'Somebody else' }).check();
-  await yes.click();
-  await expect(sheet(page).getByText('Sold for $350.')).toBeVisible();
+  await sellNow(page, yes, sheet(page).getByText('Sold for $350.'));
   expect(await salesOf(world, card.id)).toMatchObject([{ priceCents: 35_000, buyerId: null }]);
 });
 
@@ -907,7 +954,7 @@ test('somebody who was taken out of the team reads what to do with what they hav
   const card = await people.addItem(seller);
   let page = await staff.open('/inventory');
   await expect(rowOf(page, card.player)).toBeVisible();
-  await hasWorker(page);
+  await isKept(page);
   await cutConnection(page);
   await sell(page, card.player);
   await sheet(page)
@@ -918,7 +965,7 @@ test('somebody who was taken out of the team reads what to do with what they hav
   await expect(page.getByRole('link', { name: '2 waiting' })).toBeVisible();
   await world.query('delete from app.seller_members where user_id = $1', [staff.id]);
   await restoreConnection(page);
-  await expect(page.getByRole('link', { name: '2 need you' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '2 need you' })).toBeVisible(SOON);
   // Nothing of the shop stays, but what only this phone knows.
   await expect.poll(() => readStore(page, 'copy', 'items')).toEqual([]);
   expect(await dump(page)).not.toContain(':copy"');
@@ -944,7 +991,7 @@ test('somebody who was taken out of the team reads what to do with what they hav
   );
   await page.reload();
   await rowOf(page, card.player).getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByText('Sent today')).toBeVisible();
+  await expect(page.getByText('Sent today')).toBeVisible(SOON);
   expect(await salesOf(world, card.id)).toMatchObject([{ soldBy: staff.id, priceCents: 42_000 }]);
 });
 
@@ -989,7 +1036,7 @@ test('a phone that cannot read what waits says so, and never that all is sent', 
   const card = await people.addItem(seller);
   let page = await seller.open('/inventory');
   await expect(rowOf(page, card.player)).toBeVisible();
-  await hasWorker(page);
+  await isKept(page);
   await cutConnection(page);
   await sell(page, card.player);
   await sheet(page)
@@ -1032,6 +1079,7 @@ test('the sign-in has ended while a sale waits: the start page says so, and it g
   const seller = await people.addSeller();
   const card = await people.addItem(seller);
   const page = await seller.open('/waiting');
+  await expect(page.getByText('Nothing waits.')).toBeVisible(); // so the parts of this page are here
   await cutConnection(page);
   await keepOn(page, [saleOf(seller, { itemId: card.id }, { title: 'What waits' })]);
   await expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible();
@@ -1045,7 +1093,7 @@ test('the sign-in has ended while a sale waits: the start page says so, and it g
     session,
   );
   await restoreConnection(page);
-  await expect(page).toHaveURL(/\/cards$/);
+  await expect(page).toHaveURL(/\/cards$/, SOON);
   const line = page.getByText('Something waits on this phone.');
   await expect(line).toBeVisible();
   await expect(page.locator('body')).not.toContainText('What waits');
@@ -1056,7 +1104,7 @@ test('the sign-in has ended while a sale waits: the start page says so, and it g
   await page.evaluate((mine) => localStorage.setItem('session', mine), next);
   await page.reload();
   await expect(page).toHaveURL(/\/waiting$/);
-  await expect(page.getByText('Sent today')).toBeVisible();
+  await expect(page.getByText('Sent today')).toBeVisible(SOON);
   await expect(line).toBeHidden();
   expect(await salesOf(world, card.id)).toHaveLength(1);
 });
@@ -1069,7 +1117,7 @@ test('the API does not take the sign-in: the page says how to go on, and all of 
   await expect(page.getByText('Nothing waits.')).toBeVisible();
   await refuse(page, 'POST /v1/items', { status: 401, code: 'sign_in_required', times: 9 });
   await keepOn(page, [slabOf(seller), slabOf(seller)]);
-  await expect(page.getByText('Sign in again to send 2 things.')).toBeVisible();
+  await expect(page.getByText('Sign in again to send 2 things.')).toBeVisible(SOON);
   await page.getByRole('button', { name: 'Sign in again' }).click();
   await expect(page).toHaveURL(/\/cards$/);
   await expect(page.getByText('Something waits on this phone.')).toBeVisible();
@@ -1089,7 +1137,7 @@ test('of many cards only the first lines are on the page, and the rest comes whe
   });
   const page = await seller.open('/inventory');
   const lines = page.getByRole('main').getByRole('listitem');
-  await expect(page.getByText('120 cards')).toBeVisible();
+  await expect(page.getByText('120 cards')).toBeVisible(SOON);
   expect(await lines.count()).toBeLessThanOrEqual(100);
   await page.getByRole('searchbox').fill('119x');
   await expect(lines).toHaveCount(1); // it was not on the page before
@@ -1104,6 +1152,7 @@ test('of many cards only the first lines are on the page, and the rest comes whe
   await row.click();
   await expect(page).toHaveURL(/\/inventory\/[\w-]{36}$/);
   await page.goBack();
+  await expect(lines).toHaveCount(120); // the page of the card has its name too
   await expect(row).toBeInViewport();
   expect(Math.abs((await page.evaluate(() => scrollY)) - position)).toBeLessThan(5);
 });
@@ -1136,6 +1185,7 @@ for (const [width, height, text] of [
     await sheet(page).getByRole('button', { name: 'No' }).click();
     await page.getByRole('button', { name: 'Select', exact: true }).click();
     await check(page);
+    await isKept(page);
     await cutConnection(page);
     await keepOn(page, [
       { ...slabOf(seller), state: 'draft', upc: '012345678905', title: 'Box 012345678905' },
@@ -1167,6 +1217,7 @@ test.describe('with payments', () => {
     const buyer = await people.addBuyer();
     const page = await seller.open('/inventory');
     await expect(rowOf(page, card.player)).toBeVisible();
+    await isKept(page);
     await cutConnection(page);
     await sell(page, card.player);
     await sheet(page)
@@ -1186,7 +1237,7 @@ test.describe('with payments', () => {
     });
     await seller.ask('POST /v1/offers/{offerId}/accept', { path: { offerId: offer.id } });
     await expect
-      .poll(async () => (await salesOf(world, card.id)).map(({ state }) => state))
+      .poll(async () => (await salesOf(world, card.id)).map(({ state }) => state), SOON)
       .toEqual(['sold']);
 
     await restoreConnection(page);
@@ -1194,7 +1245,7 @@ test.describe('with payments', () => {
     await expect(page.getByText('they get all their money back')).toBeVisible();
     expect(await salesOf(world, card.id)).toHaveLength(1);
     await page.getByRole('button', { name: 'Yes, sold at the table' }).click();
-    await expect.poll(async () => (await salesOf(world, card.id)).length).toBe(2);
+    await expect.poll(async () => (await salesOf(world, card.id)).length, SOON).toBe(2);
     expect(await salesOf(world, card.id)).toMatchObject([
       { channel: 'online', state: 'refunded' },
       { channel: 'booth', state: 'completed', priceCents: 42_000 },
