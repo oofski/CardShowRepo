@@ -231,7 +231,13 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
 
   await switchOn();
   let timesOff = 0;
-  const left = async () => (await readEntries(page())).filter(({ state }) => state !== 'done');
+  const left = async () => {
+    const waiting = (await readEntries(page())).filter(({ state }) => state !== 'done');
+    // Only the dice say that something of ours is broken. Every other question would be a mistake of the app.
+    const codes = waiting.flatMap(({ problem }) => problem?.code ?? []);
+    expect(codes.filter((code) => code !== 'internal_error')).toEqual([]);
+    return waiting;
+  };
   // They come one after the other, while the first ones are on their way already.
   while (things.length > 0) {
     await keepOn(page(), things.splice(0, 1 + below(6)), photo);

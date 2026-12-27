@@ -135,20 +135,32 @@ test('a sale takes two taps, goes out once, and is "sold" only when the API says
   expect(Math.abs(Number(sale?.['soldAt']) - from)).toBeLessThan(30_000);
 });
 
-test('the buyer who had it on hold comes first, with their price', async ({ people, world }) => {
-  const seller = await people.addSeller();
-  const card = await people.addItem(seller);
-  const buyer = await people.addPerson({ displayName: 'Jordan Lee' });
-  await hold(seller, buyer, card.id);
-  const page = await seller.open('/inventory');
-  await expect(rowOf(page, card.player)).toContainText('On hold');
-  await sell(page, card.player);
-  await expect(sheet(page).getByRole('radio', { name: /Jordan Lee/ })).toBeChecked();
-  await check(page);
-  await sheet(page).getByRole('button', { name: 'Yes, sold for $380' }).click();
-  await expect(page.getByText('Sold for $380.')).toBeVisible();
-  expect(await salesOf(world, card.id)).toMatchObject([{ buyerId: buyer.id, priceCents: 38_000 }]);
-});
+for (const isOffline of [false, true]) {
+  const where = isOffline ? ', also without a connection' : '';
+  test(`the buyer who had it on hold comes first, with their price${where}`, async ({
+    people,
+    world,
+  }) => {
+    const seller = await people.addSeller();
+    const card = await people.addItem(seller);
+    const buyer = await people.addPerson({ displayName: 'Jordan Lee' });
+    await hold(seller, buyer, card.id);
+    const page = await seller.open('/inventory');
+    await expect(rowOf(page, card.player)).toContainText('On hold');
+    if (isOffline) await cutConnection(page);
+    await sell(page, card.player);
+    await expect(sheet(page).getByRole('radio', { name: /Jordan Lee/ })).toBeChecked();
+    await check(page);
+    await sheet(page).getByRole('button', { name: 'Yes, sold for $380' }).click();
+    await expect(
+      page.getByText(isOffline ? 'Saved on this phone' : 'Sold for $380.'),
+    ).toBeVisible();
+    if (isOffline) await restoreConnection(page);
+    await expect.poll(async () => (await salesOf(world, card.id)).length).toBe(1);
+    const [sale] = await salesOf(world, card.id);
+    expect(sale).toMatchObject({ buyerId: buyer.id, priceCents: 38_000 });
+  });
+}
 
 /** The buyer has offered $380 at the table, and the seller has said yes. */
 async function hold(seller: Person, buyer: Person, itemId: string): Promise<void> {

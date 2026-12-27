@@ -13,8 +13,9 @@ import { useSecondsLeft } from '../../parts/TimeLeft.tsx';
 import { useServices } from '../../services.tsx';
 import { timeText } from '../../text/times.ts';
 import { entryText, noteText, problemText } from './entry-text.ts';
+import { Change, Delete } from './Question.tsx';
 import './stock.css';
-import { Change, Delete, Trouble } from './Trouble.tsx';
+import { Trouble } from './Trouble.tsx';
 
 /** What this phone has not sent yet, and what it has sent today. */
 export default function Waiting() {
