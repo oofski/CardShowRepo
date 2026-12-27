@@ -211,6 +211,27 @@
     {
       "files": ["apps/web/src/server/**"],
       "rules": { "eslint/no-restricted-globals": "off" }
+    },
+    {
+      // They run on the web server.
+      "files": ["apps/web/app/**", "apps/web/src/server/**", "apps/web/proxy.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "/screens\\.ts$",
+                "message": "Next would put all screens into the first page. src/server/version.ts has what is needed."
+              },
+              {
+                "regex": "^(@app/(api|config|db|observability|payments|providers|worker)|next/link|next/image)(/|$)",
+                "message": "As for the rest of the app."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
