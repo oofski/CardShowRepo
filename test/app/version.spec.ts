@@ -466,7 +466,7 @@ test('a list that loads its next page does not hold up a new version', async ({
   people,
 }) => {
   await people.addItem(await people.addSeller());
-  await page.route('**/v1/listings?*', async (route) => {
+  await page.route('**/v1/listings?*sort=newest*', async (route) => {
     if (route.request().url().includes('after=')) return; // it never comes
     const answer = await route.fetch();
     const found = (await answer.json()) as Answer<'GET /v1/listings'>;
@@ -479,6 +479,8 @@ test('a list that loads its next page does not hold up a new version', async ({
   await host.deploy({ settings: { APP_NAME: 'Two' } });
   await look(page);
   await nextIsHere(page);
+  // Only now, because a request that hangs can also hold up the browser itself.
+  await page.getByLabel('Sort').selectOption('Newest');
   await expect(page.getByRole('button', { name: 'Show more' })).toHaveAttribute(
     'aria-busy',
     'true',
