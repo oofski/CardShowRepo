@@ -5,6 +5,7 @@ import {
   createReadinessCheck,
   findDatabaseProblems,
   type PoolOptions,
+  withReserve,
 } from '@app/db';
 import type { ErrorContext, Logger } from '@app/observability';
 import { createSupabaseAuth, createSupabaseStorage, type PaymentProvider } from '@app/providers';
@@ -29,7 +30,8 @@ export async function startApi(
   const pool = createPool(config.database, options);
   // One that no request can take. Otherwise a lock that all of them wait for looks like a database that is away, and
   // the host sends nobody here any more.
-  const healthPool = createPool({ ...config.database, poolMax: 1 }, options);
+  const ownPool = createPool({ ...config.database, poolMax: 1 }, options);
+  const healthPool = withReserve(ownPool, pool);
   const auth = createSupabaseAuth(config.auth);
   const storage = createSupabaseStorage({
     ...config.storage,
@@ -86,7 +88,7 @@ export async function startApi(
       isStopping = true;
       await app.close(); // finishes the requests in progress
       await jobs.stop();
-      await Promise.all([pool.end(), healthPool.end()]);
+      await Promise.all([pool.end(), ownPool.end()]);
     },
   };
 }

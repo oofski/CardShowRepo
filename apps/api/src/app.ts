@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import type { BusinessConfig, ClientAddress, GateSize } from '@app/config';
-import { createDatabase, type JobSender } from '@app/db';
+import { createDatabase, type JobSender, type Queryable } from '@app/db';
 import type { AuthProvider, PaymentProvider, PhotoStorage } from '@app/providers';
 import { fastify, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import {
@@ -72,7 +72,7 @@ export interface AppDependencies {
   isDatabaseReady: () => Promise<boolean>;
   pool: Pool;
   /** For /ready and /status. Without one they wait behind the requests. */
-  healthPool?: Pool;
+  healthPool?: Queryable;
   auth: AuthProvider;
   payments: PaymentProvider;
   storage: PhotoStorage;

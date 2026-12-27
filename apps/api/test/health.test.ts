@@ -159,24 +159,45 @@ describe('GET /status', () => {
     expect(await get('/ready')).toEqual([200, { status: 'ready' }]); // people can still look
   });
 
+  it('says it too when the connection itself cannot write', async () => {
+    await heartbeat('1 minute');
+    const address = new URL(database.config.url);
+    const role = address.searchParams.get('options');
+    address.searchParams.set('options', `${role} -c default_transaction_read_only=on`);
+    const { get } = await start({ ...database.config, url: address.href });
+    expect(await get('/status')).toEqual([503, { ...FINE, database: 'read_only' }]);
+  });
+
   it('says that the database is gone', async () => {
     const { get } = await start({ url: 'postgres://127.0.0.1:1/none', tls: false, poolMax: 1 });
     expect(await get('/status')).toEqual([503, { database: 'down', worker: 'late', jobs: 'late' }]);
   });
 
+  it('writes down why the database is gone, and nothing else about it', async () => {
+    const address = new URL(database.config.url);
+    address.password = 'changed-by-somebody';
+    const { get } = await start({ ...database.config, url: address.href });
+    expect(await get('/status')).toMatchObject([503, { database: 'down' }]);
+    expect(logs).toHaveLength(1);
+    expect(JSON.parse(logs[0] ?? '')).toMatchObject({
+      err: { code: '28P01', message: '[message removed]' },
+      msg: 'the database does not answer',
+    });
+  });
+
   it('asks the database once for everybody who comes in 15 seconds', async () => {
     const { get, pool } = await start(database.config);
-    const connect = vi.spyOn(pool, 'connect');
+    const query = vi.spyOn(pool, 'query');
     vi.useFakeTimers({ toFake: ['Date'] });
     const all = await Promise.all(Array.from({ length: 100 }, () => get('/status')));
     expect(new Set(all.map(([status]) => status))).toEqual(new Set([503]));
     await heartbeat('0 minutes');
     vi.advanceTimersByTime(14_000);
     expect(await get('/status')).toMatchObject([503, { worker: 'late' }]);
-    expect(connect).toHaveBeenCalledOnce();
+    expect(query).toHaveBeenCalledOnce();
 
     vi.advanceTimersByTime(1_500);
     expect(await get('/status')).toEqual([200, FINE]);
-    expect(connect).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(2);
   });
 });

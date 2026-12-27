@@ -1,11 +1,11 @@
-import { createSchemaCheck } from '@app/db';
+import { createSchemaCheck, type Queryable } from '@app/db';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import type { Pool, QueryConfig } from 'pg';
+import type { QueryConfig } from 'pg';
 import { z } from 'zod';
 
 interface HealthOptions {
   isDatabaseReady: () => Promise<boolean>;
-  pool: Pool;
+  pool: Queryable;
 }
 
 const statusSchema = z.object({
@@ -20,10 +20,15 @@ type Status = z.infer<typeof statusSchema>;
 /** Everybody can ask, so one question to the database is the answer for this long. */
 const KEEP_STATUS_MS = 15_000;
 
+// The setting of the database counts for new connections, and one that is open keeps its own. So look at both.
 // pg supports query_timeout per query, but @types/pg does not list it.
 const STATUS_QUERY: QueryConfig & { query_timeout: number } = {
   text: `select
-      current_setting('transaction_read_only') = 'on' as "isReadOnly",
+      current_setting('transaction_read_only') = 'on' or exists (
+        select from pg_db_role_setting join pg_database on pg_database.oid = setdatabase
+        where datname = current_database() and setrole = 0
+          and 'default_transaction_read_only=on' = any (setconfig)
+      ) as "isReadOnly",
       exists (
         select from pgboss.job where name = 'system.heartbeat'
           and completed_on > now() - interval '5 minutes'
@@ -56,17 +61,15 @@ export const healthRoutes: FastifyPluginAsyncZod<HealthOptions> = async (app, op
 
   async function readStatus(): Promise<Status> {
     try {
-      const client = await pool.connect();
-      const { rows } = await client
-        .query<Record<'isReadOnly' | 'isWorking' | 'isBehind', boolean>>(STATUS_QUERY)
-        // Next time another one: an open connection can keep the right to write that new ones do not get.
-        .finally(() => client.release(true));
+      const { rows } =
+        await pool.query<Record<'isReadOnly' | 'isWorking' | 'isBehind', boolean>>(STATUS_QUERY);
       return {
         database: rows[0]?.isReadOnly === true ? 'read_only' : 'ok',
         worker: rows[0]?.isWorking === true ? 'ok' : 'late',
         jobs: rows[0]?.isBehind === false ? 'ok' : 'late',
       };
-    } catch {
+    } catch (error) {
+      app.log.warn({ err: error }, 'the database does not answer');
       return { database: 'down', worker: 'late', jobs: 'late' }; // both need the database
     }
   }

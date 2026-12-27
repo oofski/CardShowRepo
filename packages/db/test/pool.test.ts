@@ -4,9 +4,25 @@ import { setTimeout } from 'node:timers/promises';
 
 import { sql } from 'drizzle-orm';
 import { DatabaseError, type Pool } from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  inject,
+  it,
+  onTestFinished,
+} from 'vitest';
 
-import { createPool, createReadinessCheck, isDatabaseBusy, withTransaction } from '../src/index.ts';
+import {
+  createPool,
+  createReadinessCheck,
+  isDatabaseBusy,
+  withReserve,
+  withTransaction,
+} from '../src/index.ts';
 import { createEmptyTestDatabase, type TestDatabase } from '../src/testing.ts';
 
 let database: TestDatabase;
@@ -149,6 +165,48 @@ describe('a row that somebody holds for long', () => {
   });
 });
 
+/** Word for word from supabase/supavisor:2.9.5. */
+const POOLER_IS_FULL =
+  '(EMAXCONNSESSION) max clients reached in session mode - max clients are limited to pool_size: 21';
+
+describe('withReserve', () => {
+  /** A server that lets nobody in. */
+  async function refuse(code: string, message: string) {
+    const fields = Buffer.from(`SFATAL\0C${code}\0M${message}\0\0`);
+    const head = Buffer.from('E....');
+    head.writeInt32BE(fields.length + 4, 1);
+    const server = createServer((socket) => {
+      socket.once('data', () => socket.end(Buffer.concat([head, fields])));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const url = `postgres://user@127.0.0.1:${port}/app`;
+    const refused = createPool(
+      { url, tls: false, poolMax: 1 },
+      { applicationName: 'x', onConnectionError: () => {} },
+    );
+    onTestFinished(async () => {
+      await refused.end();
+      server.close();
+    });
+    return withReserve(refused, pool).query({ text: 'select 1 as one' });
+  }
+
+  it.for([
+    ['53300', 'sorry, too many clients already'],
+    ['XX000', POOLER_IS_FULL],
+  ] as const)('asks the others when there is no connection left: %s', async ([code, message]) => {
+    expect((await refuse(code, message)).rows).toEqual([{ one: 1 }]);
+  });
+
+  it.for(['28P01', '57P03', 'XX000'])(
+    'asks nobody else when it is something else: %s',
+    async (code) => {
+      await expect(refuse(code, 'no')).rejects.toMatchObject({ code });
+    },
+  );
+});
+
 describe('isDatabaseBusy', () => {
   const failureOf = (work: Promise<unknown>): Promise<unknown> =>
     work.then(
@@ -266,10 +324,7 @@ describe('isDatabaseBusy', () => {
   it('knows the pooler of Supabase when it has no place left', () => {
     const say = (message: string) =>
       Object.assign(new DatabaseError(message, 0, 'error'), { code: 'XX000' });
-    // Word for word from supabase/supavisor:2.9.5.
-    const full =
-      '(EMAXCONNSESSION) max clients reached in session mode - max clients are limited to pool_size: 21';
-    expect(isDatabaseBusy(say(full))).toBe(true);
+    expect(isDatabaseBusy(say(POOLER_IS_FULL))).toBe(true);
     expect(isDatabaseBusy(say('cache lookup failed for relation 1'))).toBe(false);
   });
 

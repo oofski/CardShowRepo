@@ -1,7 +1,7 @@
 import type { DatabaseConfig } from '@app/config';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { DatabaseError, Pool, type QueryConfig } from 'pg';
+import { DatabaseError, Pool, type QueryConfig, type QueryResult, type QueryResultRow } from 'pg';
 
 import * as schema from './schema/index.ts';
 
@@ -91,8 +91,30 @@ export async function withTransaction<T>(
   }
 }
 
+/** A pool, or what stands for one. */
+export interface Queryable {
+  query: <Row extends QueryResultRow>(query: QueryConfig) => Promise<QueryResult<Row>>;
+}
+
+/**
+ * Asks over `own`. When the server has no connection left for it, over those of `shared`: they still work, so the
+ * database is not away.
+ */
+export function withReserve(own: Pool, shared: Pool): Queryable {
+  return {
+    query: async (query) => {
+      try {
+        return await own.query(query);
+      } catch (error) {
+        if (!hasNoConnectionLeft(error)) throw error;
+        return shared.query(query);
+      }
+    },
+  };
+}
+
 /** The check never throws and never takes longer than timeoutMs. It uses one connection at most. */
-export function createReadinessCheck(pool: Pool, timeoutMs = 2_000): () => Promise<boolean> {
+export function createReadinessCheck(pool: Queryable, timeoutMs = 2_000): () => Promise<boolean> {
   // pg supports query_timeout per query, but @types/pg does not list it.
   const probe: QueryConfig & { query_timeout: number } = {
     text: 'select 1',
@@ -139,6 +161,8 @@ const NETWORK_CODES = new Set([
 ]);
 /** The pooler of Supabase says it with the code of a fault inside Postgres (XX000). */
 const POOLER_IS_FULL = /^\(EMAXCONNSESSION\)/;
+const hasNoConnectionLeft = (error: unknown): boolean =>
+  error instanceof DatabaseError && (error.code === '53300' || POOLER_IS_FULL.test(error.message));
 /** What pg and pg-pool say without a code. A test makes each of them, so an update that says it differently fails. */
 const BUSY_MESSAGES =
   /^(?:Connection terminated|timeout exceeded when trying to connect|Query read timeout|Client has encountered a connection error)/;
