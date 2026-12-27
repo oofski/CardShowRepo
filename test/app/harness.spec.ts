@@ -219,12 +219,12 @@ test.describe('with payments', () => {
       body: { channel: 'online', amountCents: 40_000, paymentMethodId: newest?.id ?? '' },
     });
     await seller.ask('POST /v1/offers/{offerId}/accept', { path: { offerId: offer.id } });
-    await expect
-      .poll(async () => {
-        const { sales } = await buyer.ask('GET /v1/sales', { query: { as: 'buyer' } });
-        return sales.map(({ paymentState }) => paymentState);
-      })
-      .toEqual(['paid']);
+    const states = async () => {
+      const { sales } = await buyer.ask('GET /v1/sales', { query: { as: 'buyer' } });
+      return sales.map(({ paymentState }) => paymentState);
+    };
+    // The worker looks for work every two seconds, and then Stripe has to tell the API.
+    await expect.poll(states, { timeout: 25_000 }).toEqual(['paid']);
     expect(Object.values((await world.stripe('money')).buyers)).toContain(40_000);
   });
 });

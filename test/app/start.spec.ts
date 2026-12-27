@@ -10,6 +10,7 @@ const isKept = (page: Page) =>
   page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
 
 test('without a connection each address opens, in a tab that is new too', async ({ page }) => {
+  test.slow(); // more than 50 pages, one after the other
   await page.goto('/cards');
   await isKept(page);
   await cutConnection(page);
@@ -28,7 +29,7 @@ test('the first page is small, each screen too, and the reader of codes is not l
   page.on('request', (request) => asked.add(new URL(request.url()).pathname));
   // A few seconds later the app loads all other screens. On a slow computer that would be before we have counted.
   await page.clock.install();
-  await page.clock.pauseAt(Date.now() + 1_000);
+  await page.clock.pauseAt(Date.now() + 60_000); // not a second: on a busy machine that is over before it gets there
   await page.goto('/cards');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const first = [...asked].filter((path) => path.endsWith('.js'));
@@ -125,10 +126,11 @@ test.describe('news while the app is closed', () => {
     await arrives(message('You sold it', `${world.appUrl}/news?id=2`), last);
     await tap();
     await expect.poll(did).toEqual(['focus']);
-    expect(await shown(worker)).toEqual([]);
-    const all = await heard.jsonValue();
-    expect(all.slice(0, 2)).toEqual(['news', 'news']);
-    expect(all.at(-1)).toEqual({ open: '/news?id=2' });
+    // The worker does not wait for the browser that takes it away, and not for the page that hears of it.
+    await expect.poll(() => shown(worker)).toEqual([]);
+    const latest = async () => (await heard.jsonValue()).at(-1);
+    await expect.poll(latest).toEqual({ open: '/news?id=2' });
+    expect((await heard.jsonValue()).slice(0, 2)).toEqual(['news', 'news']);
 
     // The app is closed. A second one takes the place of the first, and the phone rings again.
     await page.goto('about:blank');
