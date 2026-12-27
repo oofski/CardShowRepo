@@ -1,0 +1,57 @@
+/* Only what the parts do not have. */
+
+/* Sentences below each other, such as what is wrong in a list. */
+.lines li + li {
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+}
+.lines {
+  overflow-wrap: anywhere;
+}
+
+/* The sign for a table, which also goes on paper. */
+.sign {
+  align-items: center;
+  text-align: center;
+}
+.sign-code {
+  display: block;
+  width: min(100%, 20rem);
+  background: var(--surface);
+  fill: var(--ink);
+  shape-rendering: crispEdges;
+}
+.sign-address {
+  font-size: var(--text-h2);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media print {
+  main:has(.sign) .narrow > :not(.sign) {
+    display: none;
+  }
+  .sign {
+    border: 0;
+    max-width: none;
+  }
+  .sign h2 {
+    font-size: 28pt;
+  }
+  .sign p {
+    font-size: 16pt;
+  }
+  .sign-code {
+    width: 13cm;
+  }
+}
+
+/* What the lines above it add up to. */
+.facts .sum {
+  border-top: 2px solid var(--ink);
+  font-size: var(--text-h2);
+}
+.facts .sum dt {
+  color: inherit;
+  font-weight: 600;
+}
