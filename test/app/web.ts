@@ -74,24 +74,31 @@ export interface Web {
   stop: () => Promise<void>;
 }
 
-/** The web server as the image starts it. It ends with this process only when stop() is called. */
+/** Runs in the web server. Its input ends with the process that has started it, also when somebody kills that one. */
+const END_WITH_US = 'data:text/javascript,process.stdin.on("end",()=>process.exit()).resume()';
+
+/** The web server as the image starts it. */
 export async function startWeb(
   port: number,
   settings: Record<string, string>,
   folder = BUILT_APP,
 ): Promise<Web> {
-  const child: ChildProcess = spawn(process.execPath, [join(folder, 'server.js')], {
-    stdio: ['ignore', 'ignore', 'inherit'],
-    env: {
-      NODE_ENV: 'production',
-      PATH: process.env['PATH'],
-      NEXT_TELEMETRY_DISABLED: '1',
-      HOSTNAME: '127.0.0.1',
-      PORT: String(port),
-      APP_ENV: 'local',
-      ...settings,
+  const child: ChildProcess = spawn(
+    process.execPath,
+    ['--import', END_WITH_US, join(folder, 'server.js')],
+    {
+      stdio: ['pipe', 'ignore', 'inherit'],
+      env: {
+        NODE_ENV: 'production',
+        PATH: process.env['PATH'],
+        NEXT_TELEMETRY_DISABLED: '1',
+        HOSTNAME: '127.0.0.1',
+        PORT: String(port),
+        APP_ENV: 'local',
+        ...settings,
+      },
     },
-  });
+  );
   const url = `http://127.0.0.1:${port}`;
   const isOver = () => child.exitCode !== null || child.signalCode !== null;
   const stop = async () => {
