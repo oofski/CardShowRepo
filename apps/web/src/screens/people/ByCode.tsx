@@ -71,9 +71,9 @@ export function ByCode({
         await send(contact, proof.take());
       } catch (error) {
         if (!(error instanceof AuthError) || error.code !== 'captcha_failed') throw error;
-        // The check was switched on after this phone got the app.
+        // The check was switched on after this phone got the app. The next version begins with the address.
         onStep({ to: contact });
-        if (await loadNewVersion()) return;
+        if (!(await loadNewVersion())) onStep({ ...step, to: contact });
         throw error;
       }
       onStep({ to: contact, sentAt: Date.now() });

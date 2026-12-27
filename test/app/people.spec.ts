@@ -290,7 +290,7 @@ test('nobody makes an account before the age is known', async ({ stranger: page 
   // The names of others are said below the field, and what was typed stays.
   const handle = await chooseName(page);
   await expect(heading(page)).toHaveText('All cards');
-  await page.getByRole('link', { name: 'Your account' }).click();
+  await page.getByRole('link', { name: 'Your account', exact: true }).click();
   await expect(page.getByText(`@${handle}`)).toBeVisible();
 });
 
@@ -662,13 +662,14 @@ withHost(
   'the check against bots: switched on while a phone has the app, each code needs a proof of its own',
   async ({ host, page, errors, world }) => {
     const proofs: unknown[] = [];
+    let isRefused = false;
     const forget = watchSignUps(page, world.authUrl);
     await page.route(`${world.authUrl}/otp`, async (route) => {
       const { gotrue_meta_security: security } = route.request().postDataJSON() as {
         gotrue_meta_security?: { captcha_token: string };
       };
       proofs.push(security?.captcha_token);
-      if (security !== undefined) return route.continue();
+      if (security !== undefined && !isRefused) return route.continue();
       return route.fulfill({
         status: 400,
         headers: { 'access-control-allow-origin': '*' },
@@ -712,6 +713,14 @@ withHost(
     // The first came from the old version. Then a new one for each.
     expect(proofs.slice(0, 3)).toEqual([undefined, '0x1 proof 1', '0x1 proof 2']);
     expect(new Set(proofs).size).toBe(proofs.length);
+
+    // Cloudflare does not believe it, and there is no newer version. The code in the mail is still good.
+    isRefused = true;
+    await page.clock.fastForward(61_000);
+    await person.click();
+    await again.click();
+    await expect(problem(page)).toContainText('We could not check that you are a person.');
+    await expect(codeField(page)).toBeVisible();
     const others = new Set(errors.splice(0).filter((one) => !one.includes('ERR_FAILED')));
     expect([...others]).toEqual(['A request to https://challenges.cloudflare.com']);
 

@@ -213,7 +213,7 @@ test('the browser offers to install the app at the start, and is asked much late
   await expect(heading(page)).toBeVisible();
   // Before the other screens are loaded.
   await offerInstall(page);
-  await page.getByRole('link', { name: 'Your account' }).click();
+  await page.getByRole('link', { name: 'Your account', exact: true }).click();
   await page.getByRole('button', { name: 'Put the app on your home screen' }).click();
   expect(await page.evaluate(() => 'hasAsked' in globalThis)).toBe(true);
   await expect(page.getByRole('dialog')).toBeHidden();
@@ -242,6 +242,8 @@ test.describe('on the phone', () => {
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
     await newsSwitch(page).check();
     await expect(newsSwitch(page)).toBeEnabled();
+    await expect(newsSwitch(page)).toBeChecked();
+    await check(page);
     await expect.poll(() => devicesOf(world, seller)).toBe(1);
     const { endpoint, p256dh, auth } = address;
     expect(sent).toEqual([{ endpoint, p256dh, auth }]);
@@ -438,6 +440,7 @@ withPage(
       ),
     ).toBeVisible();
     await check(page);
+    await takePicture(page, 'ask-for-news');
     await page.getByRole('button', { name: 'Not now' }).first().click();
     await expect(page.locator('section')).toHaveCount(0);
     const month = 30 * 24 * 60 * 60_000;
