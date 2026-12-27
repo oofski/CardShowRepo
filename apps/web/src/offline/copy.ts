@@ -182,7 +182,8 @@ async function load(): Promise<void> {
   try {
     const next = await ask(mine, (first) => {
       // Somebody with a new phone and thousands of cards sees the first ones at once.
-      if (source === mine && state.loadedAt === 0) set(first);
+      if (source !== mine || state.loadedAt > 0) return;
+      set({ ...first, items: withChanges(first.items) });
     });
     if (source !== mine) return;
     isRead = true;

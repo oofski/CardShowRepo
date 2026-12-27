@@ -667,6 +667,24 @@ test('a photo of a sold card goes, and one of a card on hold waits until the hol
   expect(kept(held.id)).toMatchObject({ state: 'done' });
 });
 
+test('the hold ends just when a photo is refused: the photo stays, and goes out a minute later', async () => {
+  const tab = await openTab();
+  const photo = photoOf({ itemId: 'a' });
+  await tab.keep(photo, bytes);
+  const api = pretendApi({
+    'GET /v1/items/{itemId}': () => ({ saleState: 'available' }),
+    [PHOTOS]: (_, count) => (count === 1 ? refusal(409, 'not_available') : place('p')),
+    [UPLOADED]: () => ({ id: 'p' }),
+  });
+  pretendStorage(() => new Response());
+  const sender = tab.createSender('sam', api.call);
+  await sender.send();
+  expect(kept(photo.id)).toMatchObject({ state: 'waiting' });
+  vi.advanceTimersByTime(60_000);
+  await sender.send();
+  expect(kept(photo.id)).toMatchObject({ state: 'done', photoId: 'p' });
+});
+
 test('200 photos under way: the next ones wait a minute, and sales do not', async () => {
   const tab = await openTab();
   const photo = photoOf({ itemId: 'a' });

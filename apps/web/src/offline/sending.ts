@@ -374,9 +374,9 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
         await save(id, (one) => without(one, verdict.field));
         return;
       case 'drop': {
-        // The API says the same about a card on hold. That can end, and then the card needs its photo.
+        // The API says the same about a card on hold. That ends, and then the card needs its photo.
         const isSold = await call('GET /v1/items/{itemId}', { path: { itemId } }).then(
-          ({ saleState }) => saleState !== 'reserved',
+          ({ saleState }) => saleState !== 'reserved' && saleState !== 'available',
           () => false,
         );
         const done = { state: 'done', doneAt: now, notes: ['not_available'] } as const;

@@ -307,10 +307,11 @@ test('more than 50 pages: the newest are there, and the copy knows that it is no
 
 test('the first page of a large inventory is there while the rest is loaded, with who holds what', async () => {
   const app = await openApp();
-  const second = Promise.withResolvers<unknown>();
+  const [second, third] = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()];
   const hold = { id: 'o', itemId: 'item-1', status: 'accepted', hold: { isActive: true } };
   const api = apiWith([], {
-    [ITEMS]: (_, count) => (count === 1 ? { items: [itemOf(1)], next: '1' } : second.promise),
+    [ITEMS]: (_, count) =>
+      [{ items: [itemOf(1)], next: '1' }, second.promise, third.promise][count - 1],
     'GET /v1/deals': () => ({ deals: [hold] }),
   });
   const opened = app.openCopy(api.call, 'shop');
@@ -320,9 +321,13 @@ test('the first page of a large inventory is there while the rest is loaded, wit
     holds: [{ id: 'o' }],
     loadedAt: 0,
   });
-  second.resolve({ items: [itemOf(2)], next: null });
+  await app.putItem(itemOf(9)); // it was scanned meanwhile
+  second.resolve({ items: [itemOf(2)], next: '2' });
+  await vi.waitUntil(() => app.presentCopy().items.length > 2);
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2', 'item-9']);
+  third.resolve({ items: [itemOf(3)], next: null });
   await opened;
-  expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2']);
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2', 'item-3', 'item-9']);
 });
 
 test('a phone that is slow at the start does not go back to the shop of before', async () => {
