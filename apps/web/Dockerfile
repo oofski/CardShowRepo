@@ -5,11 +5,13 @@ COPY package.json package-lock.json .npmrc ./
 COPY apps/web/package.json apps/web/
 COPY packages/domain/package.json packages/domain/
 COPY packages/slab/package.json packages/slab/
-RUN npm ci --workspace @app/web --no-audit --no-fund
+# With the root, because TypeScript is there. Next would install a package that it misses by itself, whatever the lockfile
+# says. So the build has no network.
+RUN npm ci --workspace @app/web --include-workspace-root --no-audit --no-fund
 COPY . .
-# CI has checked the types, and TypeScript is not here.
+# CI has checked the types.
 ENV NEXT_TELEMETRY_DISABLED=1 SKIP_TYPES=1
-RUN npm run build --workspace @app/web
+RUN --network=none npm run build --workspace @app/web
 
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 # Nothing here installs packages, and an attacker should not find the tools for it either.
