@@ -2,15 +2,17 @@
 import { useState } from 'react';
 
 import type { Answer } from '../../api/call.ts';
-import { useAnswer } from '../../api/use-answer.ts';
+import { useAnswer, useList } from '../../api/use-answer.ts';
 import { Button } from '../../parts/Button.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
 import { Field } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
+import { More } from '../../parts/More.tsx';
 import { go } from '../../router.tsx';
 import { showDays, timeText } from '../../text/times.ts';
+import { useShows } from '../browse/the-show.ts';
 import { AboutPerson } from './AboutPerson.tsx';
 import { toHandle } from './handle.ts';
 
@@ -70,14 +72,19 @@ function Waiting({ title, href, what: { count, oldestAt } }: WaitingProps) {
 
 /** Nothing in the app ends this, so somebody has to know of it. */
 function ClosedSellers() {
-  const list = useAnswer('GET /v1/admin/sellers', { query: { show: 'needs_us', limit: 100 } });
+  const list = useList('GET /v1/admin/sellers', { query: { show: 'needs_us' } });
   return (
     <section className="panel stack tight">
       <h2>Stripe has closed their account</h2>
       <p>They cannot be paid, and only we can help. The RUNBOOK says how.</p>
       <Loaded by={list}>
-        {({ sellers }) => sellers.map((one) => <AboutPerson key={one.handle} person={one} />)}
+        {(pages) =>
+          pages
+            .flatMap(({ sellers }) => sellers)
+            .map((one) => <AboutPerson key={one.handle} person={one} />)
+        }
       </Loaded>
+      <More list={list} />
     </section>
   );
 }
@@ -104,7 +111,7 @@ function FindPerson() {
 }
 
 function Shows() {
-  const list = useAnswer('GET /v1/shows', { query: { limit: 100 } });
+  const { list, shows } = useShows();
   return (
     <section className="stack tight">
       <h2>Shows</h2>
@@ -112,7 +119,7 @@ function Shows() {
         Add a show
       </Button>
       <Loaded by={list}>
-        {({ shows }) =>
+        {() =>
           shows.length > 0 && (
             <ul className="rows">
               {shows.map((show) => (
@@ -127,6 +134,7 @@ function Shows() {
           )
         }
       </Loaded>
+      <More list={list} />
     </section>
   );
 }

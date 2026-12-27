@@ -11,6 +11,7 @@ import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Heart } from '../../parts/Heart.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
+import { More } from '../../parts/More.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
 import { cameBack } from '../../router.tsx';
 import { tableText } from '../../text/place.ts';
@@ -27,14 +28,14 @@ export default function Booths({ id }: { id: string }) {
 }
 
 function PresentShow() {
-  const shows = useShows();
+  const { list, shows } = useShows();
   const { show: here } = useTheShow();
   return (
     <Frame title="Booths">
-      <Loaded by={shows}>
-        {({ shows: all }) => {
-          const next = all.find(({ isCancelled }) => !isCancelled) ?? all[0];
-          const show = here ?? all.find(({ isOn }) => isOn) ?? next;
+      <Loaded by={list}>
+        {() => {
+          const next = shows.find(({ isCancelled }) => !isCancelled) ?? shows[0];
+          const show = here ?? shows.find(({ isOn }) => isOn) ?? next;
           if (show === undefined) return <Empty text="No show is planned yet." />;
           return (
             <div className="stack">
@@ -43,7 +44,7 @@ function PresentShow() {
                 <Heart target={{ showId: show.id }} name={show.name} isInTop />
               </div>
               <ShowPage show={show} />
-              <OtherShows shows={all} than={show.id} />
+              <OtherShows than={show.id} />
             </div>
           );
         }}
@@ -53,8 +54,7 @@ function PresentShow() {
 }
 
 function OneShow({ id }: { id: string }) {
-  const shows = useShows();
-  const listed = shows.data?.shows.find((show) => show.id === id);
+  const listed = useShows().shows.find((show) => show.id === id);
   // Those that are over are not in the list. Nor does one show wait for a list of all.
   const one = useAnswer('GET /v1/shows/{showId}', listed ? 'skip' : { path: { showId: id } });
   const show = listed ?? one.data;
@@ -78,7 +78,7 @@ function OneShow({ id }: { id: string }) {
       {show ? (
         <div className="stack">
           <ShowPage show={show} />
-          <OtherShows shows={shows.data?.shows ?? []} than={id} />
+          <OtherShows than={id} />
         </div>
       ) : (
         <Loaded by={one}>{() => null}</Loaded>
@@ -156,9 +156,10 @@ function Tables({ show }: { show: Show }) {
   );
 }
 
-function OtherShows({ shows, than }: { shows: readonly Show[]; than: string }) {
+function OtherShows({ than }: { than: string }) {
+  const { list, shows } = useShows();
   const others = shows.filter(({ id }) => id !== than);
-  if (others.length === 0) return null;
+  if (others.length === 0 && !list.hasMore) return null;
   return (
     <section className="stack tight">
       <h2>Other shows</h2>
@@ -172,6 +173,7 @@ function OtherShows({ shows, than }: { shows: readonly Show[]; than: string }) {
           </CardRow>
         ))}
       </ul>
+      <More list={list} />
     </section>
   );
 }

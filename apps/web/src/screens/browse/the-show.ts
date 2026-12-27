@@ -2,12 +2,19 @@
 import { useEffect } from 'react';
 
 import type { Answer } from '../../api/call.ts';
-import { useAnswer } from '../../api/use-answer.ts';
+import { type AskedList, useList } from '../../api/use-answer.ts';
 import { usePhone } from '../../kept.ts';
 
 export type Show = Answer<'GET /v1/shows'>['shows'][number];
 
-export const useShows = () => useAnswer('GET /v1/shows', {});
+/**
+ * All that are not over, the next one first, and page by page: put a <More> where they end. Those that are on come first,
+ * so they are always there.
+ */
+export function useShows(): { list: AskedList<Answer<'GET /v1/shows'>>; shows: readonly Show[] } {
+  const list = useList('GET /v1/shows', {});
+  return { list, shows: list.data?.flatMap(({ shows }) => shows) ?? [] };
+}
 
 /**
  * The show where this phone is: the one that somebody has opened while it was on, or the only one that is on. We never
@@ -19,7 +26,7 @@ export function useTheShow(): {
   choose: (showId: string) => void;
 } {
   const [chosen, setChosen] = usePhone<string | undefined>('show', undefined);
-  const on = useShows().data?.shows.filter(({ isOn }) => isOn) ?? [];
+  const on = useShows().shows.filter(({ isOn }) => isOn);
   const show = on.find(({ id }) => id === chosen) ?? (on.length === 1 ? on[0] : undefined);
   return { show, on, choose: setChosen };
 }

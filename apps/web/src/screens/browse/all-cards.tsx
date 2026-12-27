@@ -162,7 +162,7 @@ interface ResultsProps {
 
 function Results({ filters, onFilter }: ResultsProps) {
   const list = useList('GET /v1/listings', { query: { ...filters, limit: TILES } });
-  const city = useShows().data?.shows.find(({ id }) => id === filters.showId)?.city;
+  const city = useShows().shows.find(({ id }) => id === filters.showId)?.city;
   return (
     <Loaded by={list} shapes="tiles">
       {([first]) => {

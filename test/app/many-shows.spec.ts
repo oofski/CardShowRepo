@@ -1,0 +1,66 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+
+import { type People, type Person, test } from './person.ts';
+import { check } from './phone.ts';
+
+const letters = () => crypto.randomUUID().replaceAll(/[\d-]/g, '');
+const at = (hours: number) => new Date(Date.now() + hours * 3_600_000);
+
+/** The first page of shows has room for one, as if a hundred others came before the one that somebody looks for. */
+async function openWithLongList(person: Person, address: string): Promise<Page> {
+  const page = await person.open('/account');
+  await page.context().route(/\/v1\/shows(\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has('after')) url.searchParams.set('limit', '1');
+    return route.fallback({ url: url.href });
+  });
+  await page.goto(address);
+  return page;
+}
+
+const comesLater = async (people: People) => {
+  await people.addShow(); // is on, so it comes first
+  const name = `Plano Card Show ${letters()}`;
+  return { name, showId: await people.addShow({ name, startsAt: at(48), endsAt: at(56) }) };
+};
+
+/** Somebody goes down until they see it, as in every other list. */
+async function goDownTo(page: Page, name: string): Promise<Locator> {
+  const row = page.getByRole('listitem').filter({ hasText: name });
+  await expect(async () => {
+    await page.keyboard.press('End');
+    await expect(row).toBeVisible({ timeout: 500 });
+  }).toPass();
+  return row;
+}
+
+test('a buyer finds a show that comes after many others', async ({ people }) => {
+  const { name, showId } = await comesLater(people);
+  const page = await openWithLongList(await people.addPerson(), '/shows');
+  await expect(page.getByRole('heading', { name: 'Sellers who use this app' })).toBeVisible();
+  const row = await goDownTo(page, name);
+  await check(page);
+  await row.getByRole('link').click();
+  await expect(page).toHaveURL(new RegExp(`/shows/${showId}$`));
+});
+
+test('a seller chooses a show that comes after many others', async ({ people }) => {
+  const { name, showId } = await comesLater(people);
+  const seller = await people.addSeller({ table: null });
+  const page = await openWithLongList(seller, '/seller/tables');
+  await page.getByRole('button', { name: 'Add a show' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add a show' });
+  await sheet.getByLabel('Show', { exact: true }).selectOption({ value: showId });
+  await sheet.getByLabel('Table number').fill('214');
+  await check(page);
+  await sheet.getByRole('button', { name: 'I will be there' }).click();
+  await expect(page.getByText(name)).toBeVisible();
+});
+
+test('an admin finds a show that comes after many others', async ({ people }) => {
+  const { name } = await comesLater(people);
+  const page = await openWithLongList(await people.addAdmin(), '/admin');
+  await expect(page.getByRole('heading', { name: 'Shows' })).toBeVisible();
+  await goDownTo(page, name);
+  await check(page);
+});

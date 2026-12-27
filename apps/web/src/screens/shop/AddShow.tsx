@@ -2,16 +2,17 @@
 import { useState } from 'react';
 
 import type { Show } from '../../api/schema.ts';
-import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Select } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
+import { More } from '../../parts/More.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { useServices } from '../../services.tsx';
 import { showDays } from '../../text/times.ts';
+import { useShows } from '../browse/the-show.ts';
 import {
   ABOUT_TABLES,
   datesOf,
@@ -37,16 +38,20 @@ export interface TypedTable {
 /** Says that a shop is at a show. Everyone sees it at once. */
 export function AddShow({ sellerId, known, onDone }: AddShowProps) {
   const { supportEmail } = useServices().app;
-  const shows = useAnswer('GET /v1/shows', { query: { limit: 100 } });
+  const { list, shows } = useShows();
+  const open = shows.filter(({ id, isCancelled }) => !isCancelled && !known.includes(id));
   return (
     <>
-      <Loaded by={shows}>
-        {({ shows: all }) => {
-          const open = all.filter(({ id, isCancelled }) => !isCancelled && !known.includes(id));
-          return open.length === 0 ? (
-            <p>There is no other show at the moment.</p>
-          ) : (
-            <AddForm sellerId={sellerId} shows={open} onDone={onDone} />
+      <Loaded by={list}>
+        {() => {
+          // A form that begins with one show has it chosen, so it waits until that is really the only one.
+          const isReady = open.length > (list.hasMore ? 1 : 0);
+          return (
+            <>
+              {isReady && <AddForm sellerId={sellerId} shows={open} onDone={onDone} />}
+              {open.length === 0 && !list.hasMore && <p>There is no other show at the moment.</p>}
+              <More list={list} label="Load more shows" isAtOnce />
+            </>
           );
         }}
       </Loaded>

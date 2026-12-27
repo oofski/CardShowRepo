@@ -1,4 +1,4 @@
-import { addresses, createJobSender, createPool, users } from '@app/db';
+import { addresses, createJobSender, createPool, type PoolOptions, users } from '@app/db';
 import { type PaymentDependencies, stepSale } from '@app/payments';
 import { ProviderUnavailableError } from '@app/providers';
 import type { FakeCard } from '@app/providers/testing';
@@ -39,9 +39,13 @@ export interface Steps {
 }
 
 /** The money jobs of the worker on the database of the API, with a pool of their own. */
-export function createSteps(api: TestApi, poolMax = 5): Steps {
+export function createSteps(
+  api: TestApi,
+  poolMax = 5,
+  waits: Pick<PoolOptions, 'lockTimeoutMs'> = {},
+): Steps {
   const { config } = api.database;
-  const options = { applicationName: 'steps', onConnectionError: () => {} };
+  const options = { applicationName: 'steps', onConnectionError: () => {}, ...waits };
   const pool = createPool({ ...config, poolMax }, options);
   const jobs = createJobSender(config, () => {});
   const { provider: payments } = api.payments;

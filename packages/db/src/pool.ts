@@ -15,6 +15,11 @@ export interface PoolOptions {
   applicationName: string;
   /** Receives a code only: the message of a Postgres error can quote row values. */
   onConnectionError: (code: string) => void;
+  /**
+   * How long one lock can take. Only for tests in which dozens of requests line up for one row, one after the other: on a
+   * busy computer that takes longer than anybody waits in the app.
+   */
+  lockTimeoutMs?: number;
 }
 
 const STATEMENT_TIMEOUT_MS = 15_000;
@@ -26,6 +31,7 @@ const IDLE_IN_TRANSACTION_TIMEOUT_MS = 30_000;
 const LOCK_TIMEOUT_MS = 4_000;
 
 export function createPool(database: DatabaseConfig, options: PoolOptions): Pool {
+  const { lockTimeoutMs = LOCK_TIMEOUT_MS } = options;
   const pool = new Pool({
     connectionString: database.url,
     ssl: database.tls,
@@ -50,7 +56,7 @@ export function createPool(database: DatabaseConfig, options: PoolOptions): Pool
                 set_config('lock_timeout', $3, false),
                 set_config('max_parallel_workers_per_gather', '0', false),
                 set_config('jit', 'off', false)`,
-        [STATEMENT_TIMEOUT_MS, IDLE_IN_TRANSACTION_TIMEOUT_MS, LOCK_TIMEOUT_MS].map(String),
+        [STATEMENT_TIMEOUT_MS, IDLE_IN_TRANSACTION_TIMEOUT_MS, lockTimeoutMs].map(String),
       );
     },
   });
