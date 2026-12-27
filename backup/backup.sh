@@ -7,24 +7,16 @@ now=$(date -u +%Y-%m-%dT%H%M%SZ)-$RANDOM # two can begin in the same second, and
 days=${KEEP_DAYS:-30}
 [[ $days =~ ^[1-9][0-9]{0,3}$ ]] || fail 'KEEP_DAYS: must be a number of days, from 1 to 9999'
 
-# People use the app while this runs. psql holds one moment of the database open, so that the numbers and the dump are
-# both of that moment.
-coproc moment { run -At; }
-echo 'begin isolation level repeatable read, read only;
-  set local idle_in_transaction_session_timeout = 0;
-  select pg_export_snapshot();' >&"${moment[1]}"
-read -r snapshot <&"${moment[0]}" || fail 'The database does not answer.'
-# A backup of an empty project would be the newest one, and a restore would take it.
-[ "$(run -Atc "select to_regclass('app.users') is not null")" = t ] ||
-  fail 'This project has none of our tables. Nothing was saved.'
-
 # One place is for one project. With the settings of another one, such as that of a restore drill, the newest backup
 # would be the wrong one, the photos of the right one would move away, and after KEEP_DAYS its last backup would be gone.
 # So the place has a mark, whose name is the address of the storage and the time of its bucket. A new key, a new password
 # or another way to the database change neither. The address is no secret: it is in each link to a photo.
 project=${STORAGE_S3_URL#*://}
 project="${project%%/*} $(bucket_time)"
-rclone mkdir safe:project
+# A backup of an empty project would be the newest one, and a restore would take it.
+[ "$(run -Atc "select to_regclass('app.users') is not null")" = t ] ||
+  fail 'This project has none of our tables. Nothing was saved.'
+rclone mkdir safe:project || fail 'BACKUP_TO does not answer. Nothing was saved.'
 owners() {
   rclone lsf safe:project --crypt-strict-names ||
     fail 'BACKUP_TO does not answer, or its mark cannot be read. Nothing was saved.'
@@ -53,6 +45,13 @@ fi
   fail "BACKUP_TO is for ${owner//$'\n'/ and }, and these settings are of $project.
 Nothing was saved, moved or deleted. docs/RUNBOOK.md says what to do: \"Backup\", \"Another project\"."
 
+# People use the app while this runs. psql holds one moment of the database open, so that the numbers and the dump are
+# both of that moment. Postgres cannot clean up meanwhile, so nothing in between waits for the place of the backups.
+coproc moment { run -At; }
+echo 'begin isolation level repeatable read, read only;
+  set local idle_in_transaction_session_timeout = 0;
+  select pg_export_snapshot();' >&"${moment[1]}"
+read -r snapshot <&"${moment[0]}" || fail 'The database does not answer.'
 run -At -c 'set statement_timeout = 0' -c 'begin isolation level repeatable read, read only' \
   -c "set transaction snapshot '$snapshot'" -f counts.sql -c commit > "$work/counts.txt"
 # Without the rows about who is signed in at the moment: after a restore everybody signs in again.
@@ -61,7 +60,7 @@ pg_dump "$DATABASE_URL" --snapshot="$snapshot" --format=custom --no-owner --no-p
   --exclude-table-data='auth.*sessions' --exclude-table-data='auth.*tokens' --exclude-table-data='auth.*challenges' \
   --exclude-table-data=auth.flow_state --exclude-table-data=auth.mfa_amr_claims \
   --exclude-table-data=auth.schema_migrations -f "$work/db.dump"
-echo '\q' >&"${moment[1]}" # the photos can take hours, and Postgres cannot clean up while that moment is open
+echo '\q' >&"${moment[1]}"
 rclone copyto "$work/counts.txt" "safe:db/$now.txt"
 rclone copyto "$work/db.dump" "safe:db/$now.dump"
 

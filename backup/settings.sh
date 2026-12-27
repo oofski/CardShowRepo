@@ -20,7 +20,7 @@ photo_options=(--size-only --metadata --checkers 16 --transfers 8)
 bucket_time() {
   local at
   at=$(run -Atc "select to_char(created_at at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS')
-    from storage.buckets where id = 'photos'")
+    from storage.buckets where id = 'photos'") || fail 'The database does not answer.'
   [ -n "$at" ] || fail 'This project has no bucket for the photos. Run storage:prepare first.'
   echo "$at"
 }

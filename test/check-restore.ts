@@ -54,20 +54,24 @@ await run('docker', [
 
 const [old, fresh] = [await startServers('old', 10), await startServers('new', 20)];
 
-/** Hears of each good backup, as the monitor would. By then nothing of it may be open in the database any more. */
+/**
+ * Hears of each good backup, as the monitor would. By then nothing of it may be open in the database any more. It can
+ * also stand in for a place for the backups that is not there: every path below /old or /new gets 503.
+ */
 const stillOpen: string[] = [];
-const monitor = createServer(({ url }, res) => {
+const monitor = createServer(({ url = '' }, res) => {
   const open = `select count(*) from pg_stat_activity where application_name = 'psql' and state like 'idle in %'`;
-  (url === '/old' ? old : fresh).query(open).then(
+  (url.startsWith('/old') ? old : fresh).query(open).then(
     (count) => {
       stillOpen.push(count);
-      res.end();
+      res.writeHead(['/old', '/new'].includes(url) ? 200 : 503).end();
     },
     () => res.destroy(),
   );
 });
 monitor.listen(0, '127.0.0.1');
 await once(monitor, 'listening');
+const monitorUrl = `http://127.0.0.1:${(monitor.address() as AddressInfo).port}`;
 
 /** backup.sh or restore.sh, as in the RUNBOOK. */
 function runBackup(servers: Servers, command: string[], change: Record<string, string> = {}) {
@@ -84,7 +88,7 @@ function runBackup(servers: Servers, command: string[], change: Record<string, s
     RCLONE_CONFIG_ELSEWHERE_ACCESS_KEY_ID: 'the_key',
     RCLONE_CONFIG_ELSEWHERE_SECRET_ACCESS_KEY: 'the_secret',
     BACKUP_PASSWORD: 'four words that nobody guesses',
-    BACKUP_PING_URL: `http://127.0.0.1:${(monitor.address() as AddressInfo).port}/${servers === old ? 'old' : 'new'}`,
+    BACKUP_PING_URL: `${monitorUrl}/${servers === old ? 'old' : 'new'}`,
     ...change,
   };
   return run('docker', [
@@ -97,6 +101,9 @@ function runBackup(servers: Servers, command: string[], change: Record<string, s
     ...command,
   ]);
 }
+
+/** For a server that is away, so that rclone does not try for minutes. */
+const TRY_ONCE = { RCLONE_RETRIES: '1', RCLONE_LOW_LEVEL_RETRIES: '1' };
 
 /** A line of shell that can reach the storage and the backups. */
 const shell = (servers: Servers, line: string, change: Record<string, string> = {}) =>
@@ -111,10 +118,13 @@ const givePassword = (servers: Servers, DATABASE_URL = servers.settings['DATABAS
 const prepareStorage = ({ settings }: Servers) =>
   runOnce(settings, 'node', 'apps/worker/scripts/prepare-storage.ts');
 
-/** For when the migration ran too early. It has to stop where people are. */
 const runbook = await readFile(new URL('../docs/RUNBOOK.md', import.meta.url), 'utf8');
+/** For when the migration ran too early. It has to stop where people are. */
 const TAKE_TABLES_AWAY =
   /```sql\n\s*(do \$\$.*?drop schema.*?)```/s.exec(runbook)?.[1] ?? 'missing';
+/** For when a restore broke off after the database: what comes first at "Accounts and tables". */
+const GO_ON =
+  /\*\*Accounts and tables:.*?card-show-backup (.*?)\n/s.exec(runbook)?.[1] ?? 'missing';
 
 /** As it was before the restore, but the files stay. */
 const EMPTY =
@@ -157,6 +167,12 @@ const BREAK_OFF = `
   create function public.break_off() returns event_trigger language plpgsql as
     'begin raise exception ''the connection is gone''; end';
   create event trigger break_off on ddl_command_end when tag in ('CREATE INDEX') execute function public.break_off()`;
+
+/** The storage goes away once the database is filled. */
+const NO_UPLOADS = `
+  create function public.no_uploads() returns trigger language plpgsql as
+    'begin raise exception ''the storage is gone''; end';
+  create trigger no_uploads before insert on storage.objects execute function public.no_uploads()`;
 
 const MAKE_CERTIFICATE = `cd $PGDATA && openssl req -new -x509 -nodes -days 2 -subj /CN=${REMOTE} \
   -addext subjectAltName=DNS:${REMOTE} -keyout server.key -out server.crt 2> /dev/null && cat server.crt`;
@@ -256,6 +272,12 @@ try {
   isBusy = false;
   await people;
   deepStrictEqual(stillOpen, ['0', '0']); // from the two good ones, and from no other
+  // rclone can try for many minutes when the place for the backups is away. Nothing may be open meanwhile.
+  stillOpen.length = 0;
+  const away = { RCLONE_CONFIG_ELSEWHERE_ENDPOINT: `${monitorUrl}/old`, ...TRY_ONCE };
+  await rejects(runBackup(old, ['./backup.sh'], away), /BACKUP_TO does not answer/);
+  ok(stillOpen.length > 0);
+  ok(stillOpen.every((count) => count === '0'));
   const list = (what: string) => shell(old, `rclone lsf -R --files-only safe:${what} | sort`);
   strictEqual(
     await list('db --include "*.dump"'),
@@ -289,6 +311,10 @@ try {
   }
   // It would be the newest one, and the restore would take it.
   await rejects(runBackup(fresh, ['./backup.sh']), /none of our tables/);
+  // What a migration leaves that broke off at once, and what a whole one makes.
+  await fresh.query('create schema drizzle');
+  await rejects(runBackup(fresh, ['./restore.sh']), /not empty\. It has tables \(drizzle\)/);
+  await fresh.query(TAKE_TABLES_AWAY);
   await migrate(fresh);
   await rejects(
     runBackup(fresh, ['./restore.sh']),
@@ -314,6 +340,9 @@ try {
   await rejects(runOnce(fresh.settings, 'node', 'apps/worker/src/main.ts')); // it has no rights yet
 
   await migrate(fresh);
+  await fresh.query('alter role app_service connection limit 0');
+  await rejects(givePassword(fresh), /app_service cannot sign in/);
+  await fresh.query('alter role app_service connection limit -1');
   await fresh.query(`alter system set log_statement = 'ddl'`); // as at Supabase
   await fresh.query('select pg_reload_conf()');
   await rejects(givePassword(fresh, fresh.owner), /must be that of the API and the worker/);
@@ -410,7 +439,14 @@ try {
 
   say('The older backup, into another new project');
   await third.query(EMPTY);
-  ok((await runBackup(third, ['./restore.sh', first])).includes('photos that are missing: 0 of 6'));
+  await shell(third, 'rclone delete photos:photos/photos');
+  await third.query(NO_UPLOADS);
+  await rejects(runBackup(third, ['./restore.sh', first], TRY_ONCE), {
+    stdout: /copying the photos/,
+  });
+  await third.query('drop function public.no_uploads cascade');
+  await rejects(runBackup(third, ['./restore.sh', first]), used);
+  ok((await runBackup(third, GO_ON.split(' '))).includes('photos that are missing: 0 of 6'));
   await shell(third, 'rclone delete photos:photos/photos --include "*-large.webp"');
   strictEqual(await third.query('select count(*) from storage.objects'), '4');
   ok(
