@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { FakePhone } from '@app/providers/testing';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import { build, type InlineConfig, preview } from 'vite';
 
 import {
@@ -157,13 +157,15 @@ test('news leads to what it is about, and stays new when there is more than some
 
   await page.goBack();
   const markAll = page.getByRole('button', { name: 'Mark all as read' });
-  await expect(markAll).toBeVisible();
-  // One more comes while they look at the list. The page only learns it afterwards.
-  await page.route('**/v1/notifications/count', (route) => route.abort());
-  await write(buyers[0] ?? seller, other.id);
-  await Promise.all([page.waitForResponse('**/v1/notifications/read'), markAll.click()]);
+  // One more comes after they have looked at the list and before the API hears of it.
+  const read = '**/v1/notifications/read';
+  const writeFirst = async (route: Route) => {
+    await write(buyers[0] ?? seller, other.id);
+    await route.continue();
+  };
+  await page.route(read, writeFirst, { times: 1 });
+  await Promise.all([page.waitForResponse(read), markAll.click()]);
   expect((await unreadOf(seller)).map(({ text }) => text)).toEqual(['You have a new message']);
-  await page.unroute('**/v1/notifications/count');
   await expect(page.getByText('New', { exact: true })).toHaveCount(1);
   await markAll.click();
   await expect(markAll).toBeHidden();

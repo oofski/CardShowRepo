@@ -42,8 +42,8 @@ function watchSignUps(page: Page, authUrl: string): () => Promise<void> {
   });
   page.context().on('response', async (response) => {
     if (response.url() !== `${authUrl}/verify` || !response.ok()) return;
-    const { user } = (await response.json()) as { user: { id: string } };
-    ids.add(user.id);
+    const answer: unknown = await response.json().catch(() => null); // the test can be over by then
+    if (answer !== null) ids.add((answer as { user: { id: string } }).user.id);
   });
   return async () => {
     const { storage } = loadConfig({ APP_ENV: 'local', DATABASE_URL: 'postgres://nobody' }); // public
