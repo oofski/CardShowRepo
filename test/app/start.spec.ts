@@ -41,6 +41,8 @@ test('the first page is small, each screen too, and the reader of codes is not l
     return requests.map(({ url }) => new URL(url).pathname);
   });
   expect(all.filter((path) => path.endsWith('.wasm'))).toEqual([]);
+  // The build can copy the source of a worker next to what it has made of it. A phone needs the second one only.
+  expect(all.filter((path) => path.endsWith('.ts'))).toEqual([]);
 
   const sizes = new Map<string, number>();
   for (const path of all.filter((one) => one.endsWith('.js'))) {

@@ -31,13 +31,17 @@ function createReader() {
     open.clear();
   }
   function start(): Worker {
-    const started = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    started.addEventListener('message', ({ data }: MessageEvent<Done>) => {
-      open.get(data.id)?.(data);
-      open.delete(data.id);
-    });
-    started.addEventListener('error', end);
-    return started;
+    // Never on the web server. Without the question the build copies the source of the worker for it, and phones load that.
+    if (typeof window !== 'undefined') {
+      const started = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      started.addEventListener('message', ({ data }: MessageEvent<Done>) => {
+        open.get(data.id)?.(data);
+        open.delete(data.id);
+      });
+      started.addEventListener('error', end);
+      return started;
+    }
+    throw new Error('Only in a browser');
   }
 
   const reader: Reader = {
