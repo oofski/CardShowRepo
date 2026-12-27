@@ -16,8 +16,8 @@ export interface Problem {
   code: string;
   /** From the API, for a code that the app does not know. */
   message: string;
-  requestId?: string | undefined;
-  details?: ApiError['details'];
+  requestId?: string;
+  details?: NonNullable<ApiError['details']>;
 }
 
 /** A database on a phone can be older than the app. So no field is ever renamed, and new ones are optional. */
@@ -233,6 +233,32 @@ export function changed(
   const isPart = (one: Entry) =>
     one.kind !== 'add' && 'addId' in one.item && one.item.addId === id && one.state !== 'done';
   return { drop: [id, ...all.filter(isPart).map((one) => one.id)] };
+}
+
+/** Somebody has deleted the card that was sold. It is added once more, and the sale is about that one. */
+export function addedAgain(
+  all: readonly Entry[],
+  saleId: string,
+  addId: string,
+): Change | undefined {
+  const sale = all.find((one) => one.id === saleId);
+  if (sale?.kind !== 'sale' || sale.again === undefined || sale.isUnclear) return undefined;
+  const { userId, sellerId, madeAt, title, again: body } = sale;
+  const base = {
+    userId,
+    sellerId,
+    madeAt,
+    title,
+    state: 'waiting',
+    isUnclear: false,
+    tries: 0,
+  } as const;
+  return {
+    put: [
+      { ...base, id: addId, kind: 'add', body },
+      { ...again(sale), item: { addId } },
+    ],
+  };
 }
 
 /** The API does not know this offer or this show any more. The sale counts without it, and the list says so. */

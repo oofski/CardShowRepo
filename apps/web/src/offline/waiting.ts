@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { signedInId } from '../auth/session.ts';
 import { run } from '../run.ts';
-import { again, changed, type Entry } from './entries.ts';
+import { addedAgain, again, changed, type Entry } from './entries.ts';
 import { sendNow } from './sending.ts';
 import { change, presentEntries, readEntries, subscribe } from './store.ts';
 
@@ -38,6 +38,11 @@ export async function tryAgain(id: string): Promise<void> {
     const entry = all.find((one) => one.id === id && one.state === 'stuck');
     return entry && { put: [again(entry)] };
   });
+}
+
+/** For a sale whose card somebody has deleted meanwhile. */
+export async function addAgain(saleId: string): Promise<void> {
+  await change((all) => addedAgain(all, saleId, crypto.randomUUID()));
 }
 
 /** As it is as soon as the API has answered, and after `ms` at the latest. Look at its state. */

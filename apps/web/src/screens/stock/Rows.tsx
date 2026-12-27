@@ -1,0 +1,96 @@
+'use client';
+import { Badge, CardBadges } from '../../parts/Badge.tsx';
+import { Button } from '../../parts/Button.tsx';
+import { CardRow } from '../../parts/CardRow.tsx';
+import { Picture } from '../../parts/Picture.tsx';
+import { askingPrice, Price } from '../../parts/Price.tsx';
+import { cardName } from '../../text/card-name.ts';
+import type { Sellable } from './SoldSheet.tsx';
+import type { Line } from './stock.ts';
+
+const STATES = {
+  live: 'For sale',
+  next_show: 'Next show',
+  teaser: 'Coming soon',
+  private: 'Only me',
+};
+
+/** A card and its button. A tap on the rest opens its page. */
+export function Row({ line, onSell }: { line: Line; onSell: (sold: Sellable) => void }) {
+  const { ref, sellerId, name, photo, priceCents, sale } = line;
+  const title = typeof name === 'string' ? name : cardName(name).spoken;
+  return (
+    <CardRow
+      item={name}
+      photo={photo}
+      hasBadges
+      href={'itemId' in ref ? `/inventory/${ref.itemId}` : '/waiting'}
+      end={
+        sale === undefined && (
+          <Button onTap={() => onSell({ item: ref, sellerId, name, photo, priceCents })}>
+            Sold<span className="sr"> {title}</span>
+          </Button>
+        )
+      }
+    >
+      <State line={line} />
+    </CardRow>
+  );
+}
+
+/** What it costs and who sees it. Never what the seller has paid: they hold the phone towards the buyer. */
+function State({ line: { item, priceCents, sale } }: { line: Line }) {
+  return (
+    <span className="state">
+      <Price price={askingPrice(priceCents)} />
+      {sale ? (
+        <Badge kind="warn">{sale.state === 'stuck' ? 'Sold, needs you' : 'Sold, waiting'}</Badge>
+      ) : item === undefined ? (
+        <Badge>Not sent yet</Badge>
+      ) : item.removal ? (
+        <Badge kind="bad">Taken down</Badge>
+      ) : item.saleState === 'reserved' ? (
+        <Badge kind="warn">On hold</Badge>
+      ) : (
+        <span className="muted">{STATES[item.visibility]}</span>
+      )}
+    </span>
+  );
+}
+
+/** The same with a box to tick, as large as the line. */
+export function ChooseRow({
+  line,
+  isOn,
+  isDisabled,
+  onChange,
+}: {
+  line: Line;
+  isOn: boolean;
+  isDisabled: boolean;
+  onChange: (isOn: boolean) => void;
+}) {
+  const { name, photo } = line;
+  const { line1, line2, line3 } =
+    typeof name === 'string' ? { line1: name, line2: '', line3: '' } : cardName(name);
+  return (
+    <li className="row">
+      <label className="row-main choice">
+        <input
+          type="checkbox"
+          checked={isOn}
+          disabled={isDisabled}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <Picture className="row-photo" src={photo} />
+        <span className="row-text">
+          {typeof name !== 'string' && <CardBadges of={name} />}
+          <b>{line1}</b>
+          {line2 !== '' && <span className="muted">{line2}</span>}
+          {line3 !== '' && <span className="row-kind">{line3}</span>}
+          <State line={line} />
+        </span>
+      </label>
+    </li>
+  );
+}

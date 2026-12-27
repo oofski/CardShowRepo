@@ -1,0 +1,256 @@
+'use client';
+import { useState } from 'react';
+
+import { ApiError } from '../../api/call.ts';
+import { now } from '../../api/clock.ts';
+import { type Refusal, refusalText } from '../../api/refusals.ts';
+import type { Answer } from '../../api/call.ts';
+import { useSend } from '../../api/use-send.ts';
+import { type Item, putItem, putVisibility, useCopy } from '../../offline/copy.ts';
+import { ask } from '../../parts/ask.tsx';
+import { Button } from '../../parts/Button.tsx';
+import { CardRow } from '../../parts/CardRow.tsx';
+import { Choice } from '../../parts/Choice.tsx';
+import { Note } from '../../parts/Note.tsx';
+import { Refused } from '../../parts/Refused.tsx';
+import { Sheet } from '../../parts/Sheet.tsx';
+import { toast } from '../../parts/toast.tsx';
+import { useShop } from '../../person.tsx';
+import { tableText } from '../../text/place.ts';
+import { placesOf } from './stock.ts';
+
+const BULK = 'POST /v1/items/bulk';
+type Refused = Answer<typeof BULK>['refused'][number];
+type Way = Exclude<Item['visibility'], 'private'>;
+
+const count = (number: number, one = 'card') => `${number} ${one}${number === 1 ? '' : 's'}`;
+
+/** What became of many cards. */
+export interface Outcome {
+  way: Item['visibility'];
+  done: number;
+  refused: readonly Refused[];
+}
+
+/** So many go in one request. */
+const AT_ONCE = 500;
+
+/** Shows or takes down many cards. The API decides about each of them on its own. */
+export function useShowMany(sellerId: string) {
+  const bulk = useSend(BULK, { refresh: ['GET /v1/subscriptions', 'GET /v1/items/{itemId}'] });
+  async function show(
+    ids: readonly string[],
+    visibility: Item['visibility'],
+  ): Promise<Outcome | undefined> {
+    const outcome = { way: visibility, done: 0, refused: [] as Refused[] };
+    for (let at = 0; at < ids.length; at += AT_ONCE) {
+      const itemIds = ids.slice(at, at + AT_ONCE);
+      const { answer } = await bulk.send({ body: { sellerId, itemIds, visibility } });
+      if (answer === undefined) return undefined; // sending the same again changes nothing
+      outcome.done += answer.done.length;
+      outcome.refused.push(...answer.refused);
+      await putVisibility(answer.done, visibility);
+    }
+    return outcome;
+  }
+  return { bulk, show };
+}
+
+interface ShowSheetProps {
+  /** The ids of the cards. */
+  ids: readonly string[];
+  sellerId: string;
+  isOpen: boolean;
+  onClose: () => void;
+  /** Without it all is well, and the person has read that. */
+  onOutcome: (outcome: Outcome) => void;
+}
+
+/** Asks who may see the cards, and shows them. */
+export function ShowSheet({ isOpen, onClose, ids, ...props }: ShowSheetProps) {
+  return (
+    <Sheet title={`Show ${count(ids.length)}`} isOpen={isOpen} onClose={onClose}>
+      <Ways {...props} ids={ids} />
+    </Sheet>
+  );
+}
+
+function Ways({ ids, sellerId, onOutcome }: Omit<ShowSheetProps, 'isOpen' | 'onClose'>) {
+  const [way, setWay] = useState<Way>('live');
+  const { bulk, show } = useShowMany(sellerId);
+  const { tables } = useCopy();
+  const { present } = placesOf(tables, now());
+  const table = tables.find((one) => one.show.id === present?.id)?.tableNumber;
+  const place = present && `${table ? `${tableText(table)} at` : 'At'} ${present.name}`;
+  async function send() {
+    const outcome = await show(ids, way);
+    if (outcome !== undefined) onOutcome(outcome);
+  }
+  return (
+    <>
+      <Choice
+        legend="Who can see it?"
+        value={way}
+        onValue={setWay}
+        options={[
+          {
+            value: 'live',
+            label: 'Everyone, for sale now',
+            hint: place ?? 'Buyers find it under All cards',
+          },
+          {
+            value: 'next_show',
+            label: 'At my next show',
+            hint: 'Everyone sees it, with your next table',
+          },
+          { value: 'teaser', label: 'Coming soon', hint: 'Everyone sees it, without a price' },
+        ]}
+      />
+      <Refused by={bulk} onAgain={send} />
+      <Button kind="main" needsConnection isBusy={bulk.isSending} onTap={send}>
+        Show {count(ids.length)}
+      </Button>
+    </>
+  );
+}
+
+/** What somebody can do about a refusal, for one card. `alone`: sell it at the table and do not send it. */
+const REPAIRS: Partial<Record<Refused['reason'], string>> = {
+  not_identified: 'Name the card',
+  photo_required: 'Take a photo',
+  catalog_conflict: 'Open the card',
+  removed: 'See why',
+};
+const MAY_BE_ALONE = new Set<string>(['photo_required', 'payments_off', 'payouts_required']);
+
+/** Which cards were refused, and why. */
+export function OutcomeSheet({
+  outcome,
+  sellerId,
+  onClose,
+}: {
+  outcome: Outcome | undefined;
+  sellerId: string;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet
+      title={outcome?.way === 'private' ? 'Taken down' : 'Shown'}
+      isOpen={outcome !== undefined}
+      onClose={onClose}
+    >
+      {outcome && <Reasons first={outcome} sellerId={sellerId} onClose={onClose} />}
+    </Sheet>
+  );
+}
+
+function Reasons({
+  first,
+  sellerId,
+  onClose,
+}: {
+  first: Outcome;
+  sellerId: string;
+  onClose: () => void;
+}) {
+  const [outcome, setOutcome] = useState(first);
+  const { items } = useCopy();
+  const isOwner = useShop()?.role === 'owner';
+  const { bulk, show } = useShowMany(sellerId);
+  const change = useSend('PATCH /v1/items/{itemId}');
+  const { way, done, refused } = outcome;
+  const isDown = way === 'private';
+  const reasons = [...new Set(refused.map(({ reason }) => reason))];
+  const itemOf = (id: string) => items.find((item) => item.id === id);
+
+  /** Nobody has to send these. Then they need neither a photo nor a payout check. */
+  async function showAlone(reason: Refused['reason']): Promise<void> {
+    const same = refused.filter((one) => one.reason === reason);
+    const isSure = await ask({
+      title: `Show ${count(same.length)} for the table only?`,
+      text: 'Nobody can buy them online then. You can change that on the page of each card.',
+      yes: 'Yes, for the table only',
+      no: 'No',
+    });
+    if (!isSure) return;
+    const ready: string[] = [];
+    for (const { itemId } of same) {
+      const version = itemOf(itemId)?.version;
+      if (version === undefined) continue;
+      const { answer, error } = await change.send({
+        path: { itemId },
+        body: { version, ships: false },
+      });
+      if (error !== undefined) break;
+      await putItem(answer);
+      ready.push(itemId);
+    }
+    if (ready.length === 0) return;
+    const next = await show(ready, way);
+    if (next === undefined) return;
+    const others = refused.filter(({ itemId }) => !ready.includes(itemId));
+    const all = { way, done: done + next.done, refused: [...others, ...next.refused] };
+    setOutcome(all);
+    if (all.refused.length > 0) return;
+    toast(`${all.done} are shown now.`);
+    onClose();
+  }
+
+  return (
+    <>
+      {done > 0 && (
+        <Note
+          kind="good"
+          text={
+            isDown ? `${done} are taken down.` : `${done} ${done === 1 ? 'is' : 'are'} shown now.`
+          }
+        />
+      )}
+      {reasons.map((reason) => {
+        const same = refused.filter((one) => one.reason === reason);
+        const { text, todo } = reasonText(reason);
+        const label = REPAIRS[reason];
+        return (
+          <section key={reason} className="stack tight">
+            <h3 className="reason">
+              {count(same.length)} not {isDown ? 'taken down' : 'shown'}
+            </h3>
+            <p>{text}</p>
+            <ul className="rows">
+              {same.map(({ itemId, removedItemId }) => (
+                <CardRow
+                  key={itemId}
+                  item={itemOf(itemId) ?? 'Card'}
+                  {...(label && { href: `/inventory/${removedItemId ?? itemId}` })}
+                >
+                  {label && <span className="way-out">{label}</span>}
+                </CardRow>
+              ))}
+            </ul>
+            {MAY_BE_ALONE.has(reason) && (
+              <Button
+                needsConnection
+                isBusy={bulk.isSending || change.isSending}
+                onTap={() => showAlone(reason)}
+              >
+                For the table only
+              </Button>
+            )}
+            {todo && isOwner && <Button href={todo.href}>{todo.label}</Button>}
+          </section>
+        );
+      })}
+      <Refused by={change} />
+      <Refused by={bulk} />
+      <Button kind="main" onTap={onClose}>
+        All right
+      </Button>
+    </>
+  );
+}
+
+/** The words that the page of one card has for the same thing. */
+function reasonText(code: Refused['reason']): Refusal {
+  const route = 'PATCH /v1/items/{itemId}';
+  return refusalText(route, new ApiError(route, 409, { code, message: 'It did not work.' }));
+}

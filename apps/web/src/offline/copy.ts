@@ -245,15 +245,19 @@ export function useCopy(): Copy {
   return useMemo(() => ({ ...copy, reload: () => run(load) }), [copy]);
 }
 
-async function changeItem(id: string, item: Item | undefined): Promise<void> {
-  meanwhile.set(id, item);
-  const others = state.items.filter((one) => one.id !== id);
-  set({ items: item === undefined ? others : newestFirst([item, ...others]) });
+async function change(changes: ReadonlyMap<string, Item | undefined>): Promise<void> {
+  for (const [id, item] of changes) meanwhile.set(id, item);
+  const others = state.items.filter(({ id }) => !changes.has(id));
+  set({
+    items: newestFirst([...others, ...[...changes.values()].filter((item) => item !== undefined)]),
+  });
   await withDatabase((database) =>
     write(database, 'items', (transaction) => {
       const store = transaction.objectStore('items');
-      if (item === undefined) store.delete(id);
-      else store.put(item);
+      for (const [id, item] of changes) {
+        if (item === undefined) store.delete(id);
+        else store.put(item);
+      }
     }),
   ).catch(() => {}); // it is loaded again when it is old
   channel?.postMessage('changed');
@@ -263,11 +267,21 @@ async function changeItem(id: string, item: Item | undefined): Promise<void> {
 export async function putItem(item: FullItem): Promise<void> {
   if (source?.sellerId !== item.sellerId || source.userId !== signedInId()) return;
   const isUnsold = item.saleState === 'available' || item.saleState === 'reserved';
-  await changeItem(item.id, isUnsold ? short(item) : undefined);
+  await change(new Map([[item.id, isUnsold ? short(item) : undefined]]));
+}
+
+/** The same after many were shown or taken down at once. */
+export async function putVisibility(
+  itemIds: readonly string[],
+  visibility: Item['visibility'],
+): Promise<void> {
+  const ids = new Set(itemIds);
+  const items = state.items.filter(({ id }) => ids.has(id));
+  await change(new Map(items.map((item) => [item.id, { ...item, visibility }])));
 }
 
 /** It is sold or deleted. */
-export const dropItem = (itemId: string): Promise<void> => changeItem(itemId, undefined);
+export const dropItem = (itemId: string): Promise<void> => change(new Map([[itemId, undefined]]));
 
 /** The API has said that something in it is wrong. */
 export const mustReload = (): void => run(load);
