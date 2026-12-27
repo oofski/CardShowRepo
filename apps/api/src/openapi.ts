@@ -1,5 +1,12 @@
-import { businessConfig } from '@app/config';
+import { businessConfig, type Limit } from '@app/config';
 import type { FastifyInstance } from 'fastify';
+
+const EACH: Record<number, string> = { 60: 'a minute', 3_600: 'an hour', 86_400: 'a day' };
+/** Such as "20 an hour and 60 a day", for the description of a route. */
+export const inWords = (limits: readonly Limit[]): string =>
+  limits
+    .map(({ max, seconds }) => `${max} ${EACH[seconds] ?? `in ${seconds} seconds`}`)
+    .join(' and ');
 
 /**
  * What every route can answer, and what the app does then. The routes name only their own codes: whoever writes the
@@ -27,8 +34,10 @@ again, and leave out what they cannot do. The staff of a suspended owner cannot 
 large, and with 415 it has the wrong content type.
 - 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.
 - 429 too_many_requests: that was too often, from this person or, without a sign-in, from everyone in the same \
-network. Nothing was done. Wait for the seconds in the header retry-after, and then send what is left one after the \
-other. Whoever signs in has a limit of their own.
+network. Nothing was done. The header retry-after has the seconds until the next one, and the message says it in \
+words. Up to a minute, wait, and then send what is left one after the other. It can also be more than an hour, such \
+as after many reports in a day: then show the message and let the person send it again later. Never wait that long \
+without a word. Whoever signs in has a limit of their own.
 - 503 unavailable: a service behind us does not answer, or too many people ask at the same moment. Wait for the \
 seconds in the header retry-after, and try again.
 - 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.

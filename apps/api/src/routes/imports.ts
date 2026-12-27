@@ -69,8 +69,10 @@ export const importRoutes: FastifyPluginAsyncZod<{
         description:
           'Send a CSV file, or cells that were copied from a spreadsheet. The header names the ' +
           `columns, in any order: ${columnList}. Names that other programs use work too. All rows are ` +
-          'imported or none. Everything is private at first, and ships when the row does not say, unless payments ' +
-          'are off (GET /settings). ' +
+          'imported or none. Everything is private at first, and ships when the row does not say. While payments ' +
+          'are off (onlinePayments is false in GET /settings) such a row does not ship, and one whose column Ships ' +
+          'says yes cannot be published: POST /items/bulk refuses it with payments_off. So let the person write no ' +
+          'into that column before, or change each of these items with ships=false in PATCH /items/{itemId}. ' +
           `${FILE_REFUSALS} 403 owner_only: the list says what the items have cost, and only the owner can do ` +
           'that. Leave out the column cost. 409 already_imported: ask whether they want all of it twice, and ' +
           'then send it again with repeat=true.',

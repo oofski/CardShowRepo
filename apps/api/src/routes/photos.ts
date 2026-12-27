@@ -21,6 +21,7 @@ import { accountOf } from '../access.ts';
 import { errorBodySchema, type ReportError } from '../errors.ts';
 import { idSchema } from '../fields.ts';
 import { membershipForItem } from '../items.ts';
+import { inWords } from '../openapi.ts';
 import { LINK_TIME } from '../photo-links.ts';
 import {
   addPhoto,
@@ -112,6 +113,7 @@ const TOO_MANY =
   `too_many_uploads (${businessConfig.photos.openPerSeller} photos of this seller are not uploaded or not ready ` +
   'yet: use the links that are left, delete photos whose upload has failed, or wait a minute)';
 const tags = ['Photos'];
+const { photos: limits } = businessConfig.limits.routes;
 const member = { access: { who: 'seller_member', minLevel: 1 } } as const;
 const ofItem = z.object({ itemId: idSchema });
 const ofPhoto = z.object({ itemId: idSchema, photoId: idSchema });
@@ -146,7 +148,10 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
         description:
           'Answers with a link. Make the picture smaller on the phone first (2400 pixels on its long ' +
           'side), send it with PUT and the content type, and then call "uploaded". A new front or ' +
-          'back replaces the old one once it is ready. A 409 is too_many_photos (delete one of this item ' +
+          'back replaces the old one once it is ready. Requests that add or change photos are limited to ' +
+          `${inWords(limits)} for each person. The front and back of a slab take four, so about ` +
+          `${Math.floor((limits[0]?.max ?? 0) / 4)} slabs go through in a minute. With more, wait after a 429 ` +
+          'and go on: nothing is lost. A 409 is too_many_photos (delete one of this item ' +
           `first), ${TOO_MANY} or ${NOT_AVAILABLE}.`,
         tags,
         params: ofItem,

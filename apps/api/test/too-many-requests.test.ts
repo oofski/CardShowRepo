@@ -100,6 +100,9 @@ const askUnknown = (who: Parameters<TestApi['call']>[0], operation: string) => {
   return api.call(who, method, url);
 };
 
+interface Refusal {
+  error: { message: string; requestId: string };
+}
 const wait = (response: LightMyRequestResponse) => [
   outcomeOf(response),
   Number(response.headers['retry-after']),
@@ -150,7 +153,14 @@ it.each(
   const send = () => api.call(caller, request.method, request.url, request.body);
   const before = await contentsOf(api);
   const seconds = Math.ceil(first.seconds / first.max);
-  expect(wait(await send())).toEqual(['429 too_many_requests', seconds]);
+  const refused = await send();
+  expect(wait(refused)).toEqual(['429 too_many_requests', seconds]);
+  // Whoever reads it waits long enough.
+  const inWords = /Try again in (\d+) (second|minute)s?$/.exec(
+    refused.json<Refusal>().error.message,
+  );
+  const unit = inWords?.[2] === 'minute' ? 60 : 1;
+  expect(Math.ceil(seconds / unit)).toBe(Number(inWords?.[1]));
   expect(await contentsOf(api)).toEqual(before);
   // They can still do everything else.
   expect((await api.call(caller, 'GET', '/v1/shows')).statusCode).toBe(200);
@@ -188,7 +198,7 @@ it('refuses before it looks at the account or the item, so the answer tells noth
     await askUnknown(newcomer, 'POST /v1/bids'),
   ];
   const bodies = answers.map((answer) => {
-    const { error } = answer.json<{ error: { requestId: string } }>();
+    const { error } = answer.json<Refusal>();
     return { ...error, status: answer.statusCode, requestId: 'one' };
   });
   expect(new Set(bodies.map((body) => JSON.stringify(body))).size).toBe(1);
