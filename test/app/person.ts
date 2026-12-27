@@ -31,7 +31,7 @@ import sharp from 'sharp';
 
 import type { Routes } from '../../apps/web/src/api/schema.ts';
 import type { Session } from '../../apps/web/src/auth/session.ts';
-import { buyPhone, type RealPhone, watch } from './phone.ts';
+import { buyPhone, putAway, type RealPhone, watch } from './phone.ts';
 import type { Site, Sites } from './web.ts';
 
 export { expect } from '@playwright/test';
@@ -543,6 +543,7 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
   context: async ({ context, world, errors }, use) => {
     await prepare(context, world, errors);
     await use(context);
+    await putAway(context);
   },
   openPhone: async ({ browser, world, errors }, use) => {
     const contexts: BrowserContext[] = [];
@@ -552,7 +553,7 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
       await prepare(context, world, errors, session);
       return context;
     });
-    await Promise.all(contexts.map((context) => context.close()));
+    await Promise.all(contexts.map(putAway));
   },
   realPhone: async ({ playwright, browserName, world, errors }, use) => {
     const phones: Awaited<ReturnType<typeof buyPhone>>[] = [];
@@ -571,7 +572,7 @@ export const test = base.extend<Fixtures & { payments: 'off' | 'on' }>({
     const people = createPeople(world, openPhone);
     await use(people);
     // An app that is still open would ask for people who are gone.
-    await Promise.all(browser.contexts().map((context) => context.close()));
+    await Promise.all(browser.contexts().map(putAway));
     await people.forget();
   },
 });
