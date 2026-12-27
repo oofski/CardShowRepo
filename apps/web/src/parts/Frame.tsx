@@ -1,7 +1,6 @@
 'use client';
 import { createContext, type ReactNode, use } from 'react';
 
-import { NEWS_EVERY_MS } from '../api/queries.ts';
 import { useAnswer } from '../api/use-answer.ts';
 import { useWaiting } from '../offline/waiting.ts';
 import { useMe, useShop } from '../person.tsx';
@@ -128,6 +127,8 @@ function useDealsCount(): number {
   return data === undefined ? 0 : data.waiting + data.waitingSales + data.paymentProblems;
 }
 
+/** Nothing else tells somebody about an offer that is over in half an hour. */
+const NEWS_EVERY_MS = 30_000;
 export function useNewsCount(): { unread: number; isMore: boolean } | undefined {
   const isIn = useMe() !== undefined;
   return useAnswer('GET /v1/notifications/count', isIn ? {} : 'skip', { every: NEWS_EVERY_MS })
