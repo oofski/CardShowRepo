@@ -12,6 +12,7 @@ import {
   labelInView,
   putAway,
   slabInView,
+  type TestCamera,
 } from '../../apps/web/test/capture-camera.ts';
 import { readEntries } from '../../apps/web/test/stock-waiting.ts';
 import { code } from '../../apps/worker/test/slab/draw.ts';
@@ -196,6 +197,16 @@ async function openScanner(seller: Person, { path = '/sell/scan', can = {} } = {
   return { page, camera };
 }
 
+/** Only the table, for more than a second, however fast this computer reads. */
+async function seeNothing(camera: TestCamera): Promise<void> {
+  await camera.show();
+  const readings = async () => (await camera.read()).length;
+  const before = await readings();
+  await expect.poll(readings).toBeGreaterThan(before);
+  const since = Date.now();
+  await expect.poll(() => Date.now() - since).toBeGreaterThan(1_200);
+}
+
 test('the same slab counts again after a second away, and nothing counts while one is open', async ({
   people,
 }) => {
@@ -228,9 +239,7 @@ test('the same slab counts again after a second away, and nothing counts while o
   await camera.show(second);
   await expect(numberOf(page, 'PSA 52963074')).toBeVisible();
   await button(page, 'Do not add it').click();
-  await camera.show();
-  const away = (await camera.read()).length;
-  await expect.poll(async () => (await camera.read()).length).toBeGreaterThan(away + 40); // more than a second
+  await seeNothing(camera);
   await camera.show(first);
   await expect(page.getByText('You have this one.')).toBeVisible();
   await expect.poll(async () => (await itemsOf(seller)).length).toBe(1);
@@ -424,9 +433,7 @@ test('a slab from the inventory: sold, opened, or added once more', async ({ peo
   await expect(button(page, 'Next')).toBeVisible();
   await button(page, 'Do not add it').click();
 
-  await camera.show();
-  const away = (await camera.read()).length;
-  await expect.poll(async () => (await camera.read()).length).toBeGreaterThan(away + 40);
+  await seeNothing(camera);
   await camera.show(await pictureOf(labelInView('41852963')));
   await button(page, 'Sold').click();
   const sheet = page.getByRole('dialog', { name: 'Sold', exact: true });
@@ -435,9 +442,7 @@ test('a slab from the inventory: sold, opened, or added once more', async ({ peo
   await expect.poll(async () => (await itemsOf(seller))[0]?.saleState).toBe('completed');
 
   // The phone does not have it any more. The API knows it, and nobody has to wait for that.
-  await camera.show();
-  const gone = (await camera.read()).length;
-  await expect.poll(async () => (await camera.read()).length).toBeGreaterThan(gone + 40);
+  await seeNothing(camera);
   await camera.show(await pictureOf(labelInView('41852963')));
   await expect(page.getByText('Your shop had this number before.')).toBeVisible();
   await expect(button(page, 'Next')).toBeEnabled();

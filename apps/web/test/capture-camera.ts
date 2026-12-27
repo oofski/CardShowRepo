@@ -184,12 +184,16 @@ export async function holdCamera(page: Page, capabilities: object = {}): Promise
     show: (picture) =>
       page.evaluate(async (text) => {
         const { testCamera } = globalThis as WithCamera;
-        if (text === undefined) {
-          testCamera.picture = undefined;
-          return;
+        const bytes = Uint8Array.from(atob(text ?? ''), (letter) => letter.codePointAt(0) ?? 0);
+        testCamera.picture =
+          text === undefined
+            ? undefined
+            : await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+        // Until it is on the page. Some pictures from before are still on their way.
+        const video = [...document.querySelectorAll('video')].at(-1);
+        for (let count = 0; video && count < 6; count += 1) {
+          await new Promise((resolve) => video.requestVideoFrameCallback(resolve));
         }
-        const bytes = Uint8Array.from(atob(text), (letter) => letter.codePointAt(0) ?? 0);
-        testCamera.picture = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
       }, picture?.toString('base64')),
     refuse: (name) =>
       page.evaluate((refusal) => {

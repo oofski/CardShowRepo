@@ -55,21 +55,20 @@ export function useCodes(
         if (current === null) return;
         await nextPicture(current);
         if (isOver) return;
-        try {
-          const codes = await readOne(current, turn);
-          if (isOver) return;
+        const codes = await readOne(current, turn).catch(() => undefined);
+        if (isOver) return;
+        if (codes !== undefined) {
           failed = 0;
           tell(codes);
-        } catch {
-          // The first picture can be empty, and the file of the reader can get lost on its way once.
-          failed += 1;
-          if (isOver) return;
-          if (failed === TRIES) {
-            setState('broken');
-            return;
-          }
-          await new Promise((resolve) => setTimeout(resolve, TRY_AGAIN_MS));
+          continue;
         }
+        // The first picture can be empty, and the file of the reader can get lost on its way once.
+        failed += 1;
+        if (failed === TRIES) {
+          setState('broken');
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, TRY_AGAIN_MS));
       }
     };
     run(read);
