@@ -76,6 +76,8 @@ const goOn = (page: Page) => page.getByRole('button', { name: 'Go on' });
 const codeField = (page: Page) => page.getByLabel('Code', { exact: true });
 /** What the page says is wrong. Next has one of its own, which is always empty. */
 const problem = (page: Page) => page.locator('.note.bad');
+/** For a step that has to wait for several servers, one after the other. The app gives each of them as long. */
+const SEVERAL = { timeout: 15_000 };
 /** What stands anywhere on this phone. */
 const isKept = (page: Page, text: string) =>
   page.evaluate((wanted) => JSON.stringify([localStorage, sessionStorage]).includes(wanted), text);
@@ -83,7 +85,7 @@ const isKept = (page: Page, text: string) =>
 async function askForCode(page: Page, email: string): Promise<void> {
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send the code' }).click();
-  await expect(codeField(page)).toBeFocused();
+  await expect(codeField(page)).toBeFocused(SEVERAL); // the server answers when the mail is on its way
 }
 async function typeCode(page: Page, code: string): Promise<void> {
   await codeField(page).fill(code);
@@ -200,7 +202,7 @@ test('somebody signs up with a phone number and confirms an email address, which
   await waitAMinute(again);
   await again.getByRole('button', { name: 'Confirm it' }).click();
   await again.getByRole('button', { name: 'Send it again', exact: true }).click();
-  await expect(again.getByRole('dialog')).toBeHidden();
+  await expect(again.getByRole('dialog')).toBeHidden(SEVERAL);
   await expect(again.getByText('A new code is on its way.')).toBeHidden();
   await expect(again.getByRole('button', { name: 'Confirm it' })).toBeHidden();
   expect(await isKept(again, email)).toBe(false);
@@ -273,7 +275,7 @@ test('the answer to the right code gets lost, and the phone number counts all th
   comeBack();
   // The code is used up.
   await goOn(page).click();
-  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole('dialog')).toBeHidden(SEVERAL);
   await expect(page.getByRole('button', { name: 'Confirm it' })).toBeHidden();
   await page.getByRole('link', { name: 'My name' }).click();
   await expect(page.getByText(phoneText(phoneNumber))).toBeVisible();
@@ -333,7 +335,7 @@ test('nobody learns from the sign-in whether an address has an account', async (
     await typeCode(page, '00000000');
     await expect(codeField(page)).toHaveAttribute('aria-invalid', 'true');
     const text = await page.locator('main').innerText();
-    said.push(text.replace(/[a-z]\*{3}/, 'x***').replace(/0:\d\d/, '0:00'));
+    said.push(text.replace(/[a-z]\*{3}/, 'x***').replace(/\d:\d\d/, '0:00')); // it begins with 1:00
   }
   expect(said[0]).toBe(said[1]);
   expect(said[0]).not.toContain(known.email);
@@ -558,8 +560,10 @@ test('a short name that somebody has already is said below the field', async ({
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 60_000);
   const signOut = page.getByRole('button', { name: 'Sign out' });
+  const asked = page.waitForRequest(`${world.authUrl}/logout**`); // the moment begins with it
   await signOut.click();
   await expect(signOut).toHaveAttribute('aria-busy', 'true');
+  await asked;
   await page.clock.resume();
   await page.clock.fastForward(3_000);
   await expect(heading(page)).toHaveText('All cards');
@@ -619,7 +623,7 @@ test('an admin sets up the second step, and is asked for it at the next sign-in'
     'This code is not right. Type the one that your app shows now.',
   );
   await typeCode(page, codeOf(secret));
-  await expect(page.getByText('Your authenticator app is set up.')).toBeVisible();
+  await expect(page.getByText('Your authenticator app is set up.')).toBeVisible(SEVERAL);
   await expect(
     page.getByText('Keep it on a second phone too, in case you lose this one.'),
   ).toBeVisible();
@@ -637,7 +641,7 @@ test('an admin sets up the second step, and is asked for it at the next sign-in'
   await expect(sheet).toBeVisible();
   await check(other);
   await typeCode(other, codeOf(secret));
-  await expect(sheet).toBeHidden();
+  await expect(sheet).toBeHidden(SEVERAL);
   await expect(other.getByText('You have not blocked anybody.')).toBeVisible();
   const hasSecondFactor = await other.evaluate(async (apiUrl) => {
     const { accessToken } = JSON.parse(localStorage.getItem('session') ?? '{}') as {
@@ -653,7 +657,7 @@ test('an admin sets up the second step, and is asked for it at the next sign-in'
   const third = await admin.open('/admin/code');
   await expect(third.getByText('Type the code from your authenticator app.')).toBeVisible();
   await typeCode(third, codeOf(secret));
-  await expect(third.getByText('Your authenticator app is set up.')).toBeVisible();
+  await expect(third.getByText('Your authenticator app is set up.')).toBeVisible(SEVERAL);
 });
 
 test('the page of the second step goes on after an error of the server, and ends with the sign-in', async ({
@@ -914,8 +918,9 @@ test('somebody who is locked out sees the notices and nothing else, answers once
   expect(sent).toHaveLength(1);
 
   const [notice] = (await admin.ask('GET /v1/admin/notices')).notices.filter(
-    ({ answer }) => answer?.text.startsWith('I sent it on Monday.') === true,
+    ({ person: whose }) => whose.handle === person.handle,
   );
+  expect(notice?.answer?.text).toBe('I sent it on Monday.\nHere is why.');
   await admin.ask('POST /v1/admin/notices/{noticeId}/decision', {
     path: { noticeId: notice?.id ?? '' },
     body: { decision: 'withdraw', note: 'You are right.' },
