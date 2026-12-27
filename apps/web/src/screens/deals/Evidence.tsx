@@ -3,7 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
 import { ApiError } from '../../api/call.ts';
+import { otherText } from '../../api/refusals.ts';
 import type { SaleDetail } from '../../api/schema.ts';
+import { NoPhoto } from '../../capture/shrink.ts';
 import { Icon } from '../../parts/icons.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Photos } from '../../parts/Photos.tsx';
@@ -29,16 +31,19 @@ export function Evidence({ saleId, photos, canAdd }: EvidenceProps) {
   const queries = useQueryClient();
   const [isSending, setSending] = useState(false);
   const [error, setError] = useState<ApiError>();
+  const [noPhoto, setNoPhoto] = useState<NoPhoto>();
   const reload = () => queries.invalidateQueries({ queryKey: ['GET /v1/sales/{saleId}'] });
 
   async function add(file: File) {
     setSending(true);
     setError(undefined);
+    setNoPhoto(undefined);
     try {
       await sendEvidence(call, saleId, file);
     } catch (reason) {
-      if (!(reason instanceof ApiError)) throw reason;
-      setError(reason);
+      if (reason instanceof ApiError) setError(reason);
+      else if (reason instanceof NoPhoto) setNoPhoto(reason);
+      else throw reason;
     } finally {
       await reload();
       setSending(false);
@@ -82,6 +87,7 @@ export function Evidence({ saleId, photos, canAdd }: EvidenceProps) {
           </label>
         </div>
       )}
+      {noPhoto && <Note kind="bad" text={otherText('photo', noPhoto.problem)} />}
       {error && <Refused by={{ route: error.route, error }} />}
     </div>
   );
