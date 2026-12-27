@@ -194,10 +194,12 @@ function HowTo({ isOwner }: { isOwner: boolean }) {
         and <b>Price</b>.
       </p>
       <p className="muted">
-        You can also have Insert, Variation, Serial, Autograph, Rookie and Quantity
+        You can also have: Insert, Variation, Serial, Autograph, Rookie, Quantity
         {hasPayments && ', Ships'}
-        {isOwner && ', and Cost, which only you see'}. For sealed boxes: UPC, Product and Box Type.
-        {!isOwner && ' Leave out what the cards cost. Only the owner can add that.'}
+        {isOwner && ', Cost'}. For sealed boxes: UPC, Product, Box Type.{' '}
+        {isOwner
+          ? 'Only you see what a card cost.'
+          : 'Leave out what the cards cost. Only the owner can add that.'}
       </p>
     </div>
   );

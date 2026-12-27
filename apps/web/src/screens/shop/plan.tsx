@@ -39,15 +39,10 @@ export default function Plan() {
           {(plan) => (
             <>
               <Outcome back={back} subscription={plan.subscription} />
-              <section className="panel stack tight">
-                <h2>{PLAN_NAMES[plan.plan]}</h2>
-                <p>{shownText(plan)}</p>
-                {plan.from === 'granted' && (
-                  <p>You have this plan from us, and there is nothing to pay.</p>
-                )}
-                {plan.subscription && <Paid subscription={plan.subscription} />}
-              </section>
-              {payments && plan.subscription === null && plan.from === 'free' && <Plans />}
+              <Present plan={plan} />
+              {payments && plan.subscription === null && plan.from === 'free' && (
+                <Plans present={plan.plan} />
+              )}
               <p>Need more? Write to {mail}.</p>
             </>
           )}
@@ -57,11 +52,30 @@ export default function Plan() {
   );
 }
 
+function Present({ plan }: { plan: SellerPlan }) {
+  const payments = usePayments();
+  const offered = useSettings()?.plans.find((one) => one.plan === plan.plan);
+  return (
+    <section className="panel stack tight">
+      <h2>{PLAN_NAMES[plan.plan]}</h2>
+      <p>{shownText(plan)}</p>
+      {payments && offered && <p>{feeText(offered)}</p>}
+      {plan.from === 'granted' && <p>You have this plan from us, and there is nothing to pay.</p>}
+      {plan.subscription && <Paid subscription={plan.subscription} />}
+    </section>
+  );
+}
+
 function shownText({ published: { count, limit } }: SellerPlan): string {
   if (limit === null) return `${count} of your cards are shown. There is no limit.`;
   const text = `${count} of ${limit} cards are shown.`;
   return count > limit ? `${text} They stay, but you cannot show another one.` : text;
 }
+
+const feeText = ({ appFeeBps }: Offered): string =>
+  appFeeBps === 0
+    ? 'Online you only pay what the card payment costs.'
+    : `Online you pay ${appFeeBps / 100}% of the price, or what the card payment costs when that is more.`;
 
 /** What has come of the visit to Stripe. The address says "done", and only the plan itself says whether it is. */
 function Outcome({
@@ -149,8 +163,8 @@ function Paid({ subscription }: { subscription: Subscription }) {
 }
 
 /** What a seller can buy, from the settings of the API. */
-function Plans() {
-  const plans = useSettings()?.plans ?? [];
+function Plans({ present }: { present: SellerPlan['plan'] }) {
+  const plans = useSettings()?.plans.filter(({ plan }) => plan !== present) ?? [];
   const buy = useSend('POST /v1/subscriptions', { refresh: ['GET /v1/subscriptions'] });
   const [chosen, setChosen] = useState<PaidPlan>();
   async function choose(plan: PaidPlan) {
@@ -175,7 +189,7 @@ interface OnePlanProps {
 }
 
 function OnePlan({ plan, isBusy, onChoose }: OnePlanProps) {
-  const { monthlyPriceCents, publishedItemLimit, appFeeBps } = plan;
+  const { monthlyPriceCents, publishedItemLimit, profitReport, profitByShow, staffLogins } = plan;
   const paid = PAID_PLANS.find((one) => one === plan.plan);
   return (
     <section className="panel stack tight">
@@ -187,19 +201,15 @@ function OnePlan({ plan, isBusy, onChoose }: OnePlanProps) {
             : `${money(monthlyPriceCents)} a month`}
         </b>
       </p>
-      <ul>
+      <ul className="stack tight">
         <li>
           {publishedItemLimit === null
-            ? 'Show as many cards as you like'
-            : `Show ${publishedItemLimit} cards at the same time`}
+            ? 'Show as many cards as you like.'
+            : `Show ${publishedItemLimit} cards at the same time.`}
         </li>
-        <li>
-          {appFeeBps === 0
-            ? 'Online you only pay what the card payment costs'
-            : `Online: ${appFeeBps / 100}% of the price, or what the card payment costs when that is more`}
-        </li>
-        {plan.profitReport && <li>See your profit{plan.profitByShow && ', also for each show'}</li>}
-        {plan.staffLogins && <li>Add people to your team</li>}
+        <li>{feeText(plan)}</li>
+        {profitReport && <li>See your profit{profitByShow && ', also for each show'}.</li>}
+        {staffLogins && <li>Add people to your team.</li>}
       </ul>
       {paid && (
         <Button kind="second" needsConnection isBusy={isBusy} onTap={() => onChoose(paid)}>

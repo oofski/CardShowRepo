@@ -55,7 +55,7 @@ test('a list with mistakes says the row and the column, and is added once it is 
   const page = await seller.open('/sell/import');
   const sent = importsOf(page);
   const set = `Chrome ${letters()}`;
-  await expect(page.getByText('and Cost, which only you see')).toBeVisible();
+  await expect(page.getByText('Only you see what a card cost.')).toBeVisible();
   await check(page);
 
   await chooseFile(
