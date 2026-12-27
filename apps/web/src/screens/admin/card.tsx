@@ -19,7 +19,7 @@ import { toast } from '../../parts/toast.tsx';
 import { usePayments } from '../../person.tsx';
 import { replace } from '../../router.tsx';
 import { cardName, SPORT_NAMES } from '../../text/card-name.ts';
-import { useIsHere } from '../shop/is-here.ts';
+import { useIsHere } from '../shop/here.ts';
 import { changesOf, differs, isSavedElsewhere } from './changes.ts';
 
 const ROUTE = 'GET /v1/admin/cards/{cardId}';
@@ -109,7 +109,7 @@ function useJoin(from: Card) {
     });
     if (answer === undefined) return;
     toast('They are one card now.');
-    if (isHere()) replace(`/admin/cards/${answer.card.id}`);
+    if (isHere.current) replace(`/admin/cards/${answer.card.id}`);
   }
   return { join, joinTo };
 }

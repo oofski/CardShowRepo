@@ -10,7 +10,7 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { replace } from '../../router.tsx';
-import { useIsHere } from '../shop/is-here.ts';
+import { useIsHere } from '../shop/here.ts';
 import { EMPTY_SHOW, toShow } from './show-draft.ts';
 import { ShowFields } from './ShowForm.tsx';
 
@@ -26,7 +26,7 @@ export default function NewShow() {
     const { answer } = await add.send({ body: toShow(draft) });
     if (answer === undefined) return;
     toast('Everyone sees the show now.');
-    if (isHere()) replace(`/shows/${answer.id}/manage`);
+    if (isHere.current) replace(`/shows/${answer.id}/manage`);
   }
   return (
     <Frame title="New show" back="/admin">

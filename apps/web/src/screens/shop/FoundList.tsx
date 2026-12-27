@@ -7,7 +7,7 @@ import { Note } from '../../parts/Note.tsx';
 import { usePayments } from '../../person.tsx';
 import { SPORT_NAMES } from '../../text/card-name.ts';
 import { warningLines } from './cells.ts';
-import { takeFocus } from './is-here.ts';
+import { takeFocus } from './focus.ts';
 import { hasShips, type List, namesWithAccents } from './list-file.ts';
 
 export const cardsText = (count: number): string =>

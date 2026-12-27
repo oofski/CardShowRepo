@@ -9,7 +9,7 @@ import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { replace, useAddress } from '../../router.tsx';
 import { run } from '../../run.ts';
-import { useIsHere } from './is-here.ts';
+import { useIsHere } from './here.ts';
 
 /** Somebody was at Stripe, and we have not asked yet what has happened there. */
 const AWAY = 'at-stripe';
@@ -18,7 +18,7 @@ const AWAY = 'at-stripe';
 export function useGoToStripe(): (url: string) => void {
   const isHere = useIsHere();
   return (url) => {
-    if (!isHere()) return;
+    if (!isHere.current) return;
     writeOwn(AWAY, true);
     location.assign(url);
   };

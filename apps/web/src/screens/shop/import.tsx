@@ -19,7 +19,7 @@ import { type Shop, usePayments, useShop } from '../../person.tsx';
 import { run } from '../../run.ts';
 import type { SPORT_NAMES } from '../../text/card-name.ts';
 import { cardsText, FoundList } from './FoundList.tsx';
-import { useIsHere } from './is-here.ts';
+import { useIsHere } from './here.ts';
 import { type FileProblem, type List, readList } from './list-file.ts';
 import { ListProblems } from './ListProblems.tsx';
 
@@ -77,7 +77,7 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
     setStep({ at: 'choose', list });
     const { answer, error } = await look.send(input(isRepeat, true, list, forSport));
     if (answer) setStep({ at: 'found', list, found: answer, isRepeat });
-    else if (error.code === 'already_imported' && isHere() && (await isMeantTwice())) {
+    else if (error.code === 'already_imported' && isHere.current && (await isMeantTwice())) {
       await lookAt(list, forSport, true);
     }
   }
@@ -104,7 +104,8 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
     else if (isUnclear(error)) setStep({ ...looked, at: 'lost' });
     else if (error.code !== 'already_imported') {
       setStep({ ...looked, at: 'found', isRefused: true });
-    } else if (isHere() && (await isMeantTwice())) await addAll({ ...looked, isRepeat: true });
+    } else if (isHere.current && (await isMeantTwice()))
+      await addAll({ ...looked, isRepeat: true });
     else beginAnew(); // somebody of the team has added it a moment ago
   }
 
