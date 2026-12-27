@@ -105,9 +105,12 @@ export function ByCode({
         const isTooSoon = startedAt - lastSentAt.current < NEXT_AFTER_MS;
         if (isTooSoon && code.endsWith('_send_rate_limit')) throw new AuthError(429, 'too_soon');
         if (code !== 'captcha_failed') throw error;
-        // The check was switched on after this phone got the app. The next version begins with the address.
+        // The check was switched on after this phone got the app. The next version begins with the address. On a bad
+        // connection it takes its time, and then loads when it is there.
         onStep({ to: contact });
-        if (!(await loadNewVersion())) onStep({ ...step, to: contact });
+        const patience = new Promise<false>((resolve) => setTimeout(resolve, 10_000, false));
+        const isComing = await Promise.race([loadNewVersion(), patience]);
+        if (!isComing) onStep({ ...step, to: contact });
         throw error;
       }
       lastSentAt.current = Date.now();

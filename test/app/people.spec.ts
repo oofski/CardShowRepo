@@ -1028,67 +1028,106 @@ const STAND_IN = `
     remove() {},
   };`;
 
+/** The check is on at the sign-in server, which can also refuse a good proof. Gives what it was sent. */
+async function checkProofs(page: Page, authUrl: string, believes = () => true) {
+  const proofs: (string | undefined)[] = [];
+  await page.route(`${authUrl}/otp`, async (route) => {
+    const { gotrue_meta_security: security } = route.request().postDataJSON() as {
+      gotrue_meta_security?: { captcha_token: string };
+    };
+    const proof = security?.captcha_token;
+    proofs.push(proof);
+    if (proof !== undefined && believes()) return route.continue();
+    return route.fulfill(refusal(400, 'captcha_failed'));
+  });
+  return proofs;
+}
+const believer = (page: Page) => page.getByRole('button', { name: 'I am a person' });
+/** Cloudflare is asked, and nobody else. */
+const onlyCloudflare = (errors: string[]) => {
+  const others = new Set(errors.splice(0).filter((one) => !one.includes('ERR_FAILED')));
+  expect([...others]).toEqual(['A request to https://challenges.cloudflare.com']);
+};
+
+withHost.describe('without a service worker, so that each page comes from the server', () => {
+  withHost.use({ serviceWorkers: 'block' });
+  withHost(
+    'the check against bots is switched on while a phone has the app',
+    async ({ host, page, errors, world }) => {
+      const forget = watchSignUps(page, world.authUrl);
+      const proofs = await checkProofs(page, world.authUrl);
+      let isAway = true;
+      await page.route('https://challenges.cloudflare.com/**', (route) =>
+        isAway ? route.abort() : route.fulfill({ contentType: 'text/javascript', body: STAND_IN }),
+      );
+      await host.deploy({});
+      await page.goto('/sign-in?next=/shows');
+      await expect(page.getByLabel('Email')).toBeVisible();
+      expect(errors).toEqual([]); // without the key nobody asks Cloudflare for anything
+
+      await host.deploy({ settings: { TURNSTILE_SITE_KEY: '0x1' } });
+      const email = newAddress();
+      await page.getByLabel('Email').fill(email);
+      const send = page.getByRole('button', { name: 'Send the code' });
+      await send.click();
+      // The new version is here, and the address is still there.
+      await expect(page.getByText('The check that you are a person did not load.')).toBeVisible();
+      await expect(page.getByLabel('Email')).toHaveValue(email);
+      await expect(send).toBeDisabled();
+      isAway = false;
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await believer(page).click();
+      await send.click();
+      await typeCode(page, await readCode(email));
+      await expect(heading(page)).toHaveText('Choose your name');
+      expect(proofs).toEqual([undefined, '0x1 proof 1']); // the first came from the old version
+      onlyCloudflare(errors);
+      await forget();
+    },
+  );
+});
+
 withHost(
-  'the check against bots: switched on while a phone has the app, each code needs a proof of its own',
+  'the check against bots: each code needs a proof of its own, and a refusal does not take the code away',
   async ({ host, page, errors, world }) => {
-    const proofs: unknown[] = [];
-    let isRefused = false;
     const forget = watchSignUps(page, world.authUrl);
-    await page.route(`${world.authUrl}/otp`, async (route) => {
-      const { gotrue_meta_security: security } = route.request().postDataJSON() as {
-        gotrue_meta_security?: { captcha_token: string };
-      };
-      proofs.push(security?.captcha_token);
-      if (security !== undefined && !isRefused) return route.continue();
-      return route.fulfill(refusal(400, 'captcha_failed'));
-    });
-    await page.clock.install();
-    let isAway = true;
+    let isRefused = false;
+    const proofs = await checkProofs(page, world.authUrl, () => !isRefused);
     await page.route('https://challenges.cloudflare.com/**', (route) =>
-      isAway ? route.abort() : route.fulfill({ contentType: 'text/javascript', body: STAND_IN }),
+      route.fulfill({ contentType: 'text/javascript', body: STAND_IN }),
     );
-    await host.deploy({});
+    await host.deploy({ settings: { TURNSTILE_SITE_KEY: '0x1' } });
+    await page.clock.install();
     await page.goto('/sign-in?next=/shows');
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
-    expect(errors).toEqual([]); // without the key nobody asks Cloudflare for anything
-
-    await host.deploy({ settings: { TURNSTILE_SITE_KEY: '0x1' } });
     const email = newAddress();
-    await page.getByLabel('Email').fill(email);
-    await page.getByRole('button', { name: 'Send the code' }).click();
-    // The new version is here, and the address is still there.
-    await expect(page.getByText('The check that you are a person did not load.')).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(page.getByLabel('Email')).toHaveValue(email);
-    const send = page.getByRole('button', { name: 'Send the code' });
-    await expect(send).toBeDisabled();
-    isAway = false;
-    await page.getByRole('button', { name: 'Try again' }).click();
-    const person = page.getByRole('button', { name: 'I am a person' });
-    await person.click();
-    await send.click();
-    await expect(codeField(page)).toBeVisible();
+    await believer(page).click();
+    await askForCode(page, email);
     const again = page.getByRole('button', { name: /^Send it again/ });
     await page.clock.fastForward(61_000);
     await expect(again).toHaveText('Send it again');
     await expect(again).toBeDisabled(); // the proof is used up
-    await sendAgain(page, world.authUrl, () => person.click());
+    await sendAgain(page, world.authUrl, () => believer(page).click());
     await expect(page.getByText('A new code is on its way.')).toBeVisible();
-    // The first came from the old version. Then a new one for each.
-    expect(proofs.slice(0, 3)).toEqual([undefined, '0x1 proof 1', '0x1 proof 2']);
     expect(new Set(proofs).size).toBe(proofs.length);
 
-    // Cloudflare does not believe it, and there is no newer version. The code in the mail is still good.
+    // Cloudflare does not believe it. There is no newer version, and then nobody can tell because the Wi-Fi is full.
     isRefused = true;
-    await page.clock.fastForward(61_000);
-    await person.click();
-    await again.click();
-    await expect(problem(page)).toContainText('We could not check that you are a person.');
-    await expect(codeField(page)).toBeVisible();
-    const others = new Set(errors.splice(0).filter((one) => !one.includes('ERR_FAILED')));
-    expect([...others]).toEqual(['A request to https://challenges.cloudflare.com']);
-
+    for (const isStuck of [false, true]) {
+      host.front.isStuck = isStuck;
+      await page.clock.fastForward(61_000);
+      await believer(page).click();
+      await again.click();
+      await expect(async () => {
+        if (isStuck) await page.clock.fastForward(10_000); // the app gives up
+        await expect(problem(page)).toContainText('We could not check that you are a person.', {
+          timeout: 1_000,
+        });
+      }).toPass();
+      await expect(codeField(page)).toBeVisible();
+    }
+    host.front.isStuck = false;
+    onlyCloudflare(errors);
     await typeCode(page, await readCode(email));
     await expect(heading(page)).toHaveText('Choose your name');
     await forget();
