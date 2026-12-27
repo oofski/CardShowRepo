@@ -73,6 +73,8 @@ interface CardFieldsProps {
   onChange: (value: CardDraft) => void;
   /** With the name of a field, such as 'player'. See problemsOf(). */
   problems?: (name: string) => string | undefined;
+  /** What somebody else has saved in this field in the meantime. */
+  now?: (name: keyof CardDraft) => string | undefined;
   /** Only what says which card it is. A want list knows nothing else. */
   isForWant?: boolean;
 }
@@ -82,6 +84,7 @@ export function CardFields({
   value,
   onChange,
   problems = () => undefined,
+  now = () => undefined,
   isForWant = false,
 }: CardFieldsProps) {
   const fields = isForWant ? FIELDS.filter(({ name }) => name !== 'makerCode') : FIELDS;
@@ -94,6 +97,7 @@ export function CardFields({
         onValue={(sport) => onChange({ ...value, sport })}
         options={SPORTS.map((sport) => ({ value: sport, label: SPORT_NAMES[sport] }))}
         problem={problems('sport')}
+        now={now('sport')}
       />
       {fields.map(({ name, ...rest }) => (
         <Field
@@ -103,6 +107,7 @@ export function CardFields({
           value={value[name]}
           onValue={(text) => onChange({ ...value, [name]: text })}
           problem={problems(name)}
+          now={now(name)}
         />
       ))}
       {!isForWant && (
