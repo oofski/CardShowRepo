@@ -55,7 +55,8 @@ export async function startQuickWorker(
     stop: async () => {},
   };
   const deps = { pool, jobs, notifiers, reportError: api.reportError };
-  const money = { ...deps, storage: api.photoStorage, payments: api.payments.provider };
+  const logger = { warn: () => {} };
+  const money = { ...deps, logger, storage: api.photoStorage, payments: api.payments.provider };
   await registerPaymentJobs(worker, money);
   await registerSaleClock(worker, money);
   await registerEvidenceJobs(worker, money);

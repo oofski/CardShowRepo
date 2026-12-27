@@ -166,8 +166,8 @@ export const saleRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'the app gives the secret to the payment provider, where the buyer takes another card or answers their ' +
           'bank. Then call this again: it says whether that has worked. It is one payment, so nobody can pay ' +
           'twice. While clientSecret is null there is nothing to do: wait while it is processing. Never store or ' +
-          'log the secret. A 409 is sale_over: it was cancelled or the time was up, and nothing is charged or all ' +
-          'of it goes back.',
+          'log the secret. A 409 is sale_over (it was cancelled or the time was up, and nothing is charged or all ' +
+          'of it goes back) or payments_off (they can only cancel it, or wait).',
         tags,
         params: saleParams,
         response: {

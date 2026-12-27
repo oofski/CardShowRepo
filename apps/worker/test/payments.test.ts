@@ -121,6 +121,7 @@ it('finds money that has not moved for ten minutes, once for each sale', async (
     jobs,
     payments: payments.provider,
     reportError: () => {},
+    logger: { warn: () => {} },
     storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
   };
   const [stuck, asked, fresh, done] = [
@@ -220,4 +221,32 @@ it('reports each of 100 sales that need a person, and only ten of 100 jobs that 
   await worker.stop(5_000);
   expect(reported.filter((one) => one === 'Error undefined')).toHaveLength(10);
   expect(reported).toHaveLength(110);
+});
+
+it('is done with a job without a key, and says in the log that something waits', async () => {
+  const { database } = inventory;
+  const lines: string[] = [];
+  const reportError = vi.fn<() => void>();
+  const worker = await startWorker({
+    database: database.config,
+    logger: createLogger(
+      { service: 'worker', level: 'warn', rawErrorMessages: false },
+      { write: (line) => void lines.push(line) },
+    ),
+    reportError,
+    graders: [],
+    notifiers: [],
+    payments: createFakePayments({ isOn: false, canAsk: false }).provider,
+    storage: createSupabaseStorage({ url: 'http://127.0.0.1:1', secretKey: '', maxBytes: 0 }),
+  });
+  const saleId = await addSale();
+  await sendTestJob(database, 'payments.step', { saleId });
+  const ofSale = `select state from pgboss.job
+    where name = 'payments.step' and data ->> 'saleId' = '${saleId}'`;
+  const done = [{ state: 'completed' }];
+  await expect.poll(() => database.query(ofSale), { timeout: 12_000 }).toEqual(done);
+  await worker.stop(1_000);
+  expect(await paymentStateOf(saleId)).toBe('processing');
+  expect(lines.join('')).toContain('no key for the payment provider, so something waits');
+  expect(reportError).not.toHaveBeenCalled();
 });

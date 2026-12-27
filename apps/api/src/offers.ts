@@ -51,7 +51,7 @@ import { findAddress } from './addresses.ts';
 import { lockPair, openThread, refuseIfClosed } from './contacts.ts';
 import { isPartOfOffer } from './deal-views.ts';
 import { loadTitle } from './deals.ts';
-import { badField, HttpError } from './errors.ts';
+import { badField, HttpError, paymentsOff } from './errors.ts';
 import { idFor } from './ids.ts';
 import { isAtBooth, listing, loadListing } from './listings.ts';
 import { findPublicItem, noSuchListing } from './messages.ts';
@@ -136,6 +136,7 @@ export async function cardForOffer(
     if (paymentMethodId !== undefined) throw badField('/paymentMethodId', 'not_at_a_booth');
     return null;
   }
+  if (!payments.isOn) throw paymentsOff();
   if (paymentMethodId === undefined) throw badField('/paymentMethodId', 'required');
   // A phone that sends its offer again gets it back, although the card can be gone since.
   const isRepeated = await isSaved(db, newId(account, itemId, clientId));
@@ -171,12 +172,16 @@ export async function cardForAnswer(
   }
   const isTheirTurn = side === 'buyer' && offer.madeBy === 'seller' && offer.status === 'open';
   if (offer.channel === 'booth' || !isTheirTurn) return null;
+  if (!payments.isOn) throw paymentsOff(); // before we ask for another card, which nobody can save now
   const cardRef = paymentMethodId ?? usualCard;
   if (cardRef === null || !(await hasCard(payments, account, cardRef))) {
     throw badField('/paymentMethodId', paymentMethodId === undefined ? 'required' : 'unknown');
   }
   return cardRef;
 }
+
+/** Nothing asks the provider inside a transaction, so this is all that one gets of it. */
+type PaymentSwitch = Pick<PaymentProvider, 'isOn'>;
 
 /** isNew: false when the phone had sent it before. */
 export interface SentOffer {
@@ -239,6 +244,7 @@ export async function createOffer(
 /** Closes an offer and makes a new one with other terms and a full new time. */
 export async function counterOffer(
   tx: Transaction,
+  payments: PaymentSwitch,
   account: LoadedAccount,
   parentOfferId: string,
   terms: Terms,
@@ -252,7 +258,7 @@ export async function counterOffer(
   const { itemId, sellerId, buyerId, itemTitle, channel } = offer;
   const shipping = shippingOf(channel, terms);
   refuseAnswer(offer, side, 'countered');
-  await refuseDeal(tx, offer);
+  await refuseDeal(tx, payments, offer);
   if (item.priceCents !== null && amountCents > item.priceCents) throw refused('above_price');
   if (channel === 'online') refuseCharge(amountCents + shipping.shippingCents);
   const sellerUserId = side === 'seller' ? { sellerUserId: account.id } : {};
@@ -285,7 +291,7 @@ export async function counterOffer(
  */
 export async function acceptOffer(
   tx: Transaction,
-  jobs: JobSender,
+  { jobs, payments }: { jobs: JobSender; payments: PaymentSwitch },
   account: LoadedAccount,
   offerId: string,
   cardRef: string | null,
@@ -293,7 +299,7 @@ export async function acceptOffer(
   const { offer, item, side } = await lockOffer(tx, account, offerId);
   if (isRepeated(offer, side, 'accepted')) return;
   refuseAnswer(offer, side, 'accepted');
-  await refuseDeal(tx, offer);
+  await refuseDeal(tx, payments, offer);
   const saleState = saleStateAfter(item.saleState, 'offer_accepted');
   if (saleState === undefined) throw refused('on_hold');
   const isOnline = offer.channel === 'online';
@@ -450,11 +456,16 @@ function refuseAnswer(offer: OfferRow, side: DealSide, event: Answer): void {
 }
 
 /** What can be in the way of a deal by now, although the offer is still open. */
-async function refuseDeal(tx: Transaction, offer: OfferRow): Promise<void> {
+async function refuseDeal(
+  tx: Transaction,
+  payments: PaymentSwitch,
+  offer: OfferRow,
+): Promise<void> {
   await refuseTheseTwo(tx, offer.buyerId, offer.sellerId);
-  if (offer.channel === 'online' && !(await loadListing(tx, offer.itemId)).ships) {
-    throw refused('not_sold_online'); // the seller can lose the payout check without changing the item
-  }
+  if (offer.channel === 'booth') return;
+  if (!payments.isOn) throw paymentsOff();
+  // The seller can lose the payout check without changing the item.
+  if (!(await loadListing(tx, offer.itemId)).ships) throw refused('not_sold_online');
 }
 
 /** What the payment provider would refuse, with the shipping. */

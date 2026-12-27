@@ -1,6 +1,7 @@
 import { businessConfig } from '@app/config';
 import { type Transaction, withTransaction } from '@app/db';
 import { SPORTS } from '@app/domain';
+import type { PaymentProvider } from '@app/providers';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -46,10 +47,11 @@ const FILE_REFUSALS =
   'instead, and let the person correct the file.';
 
 /** Takes CSV and nothing else, and no other route takes it. */
-export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool; imports: Gate }> = async (
-  app,
-  { pool, imports },
-) => {
+export const importRoutes: FastifyPluginAsyncZod<{
+  pool: Pool;
+  payments: Pick<PaymentProvider, 'isOn'>;
+  imports: Gate;
+}> = async (app, { pool, payments, imports }) => {
   app.removeAllContentTypeParsers();
   app.addContentTypeParser(
     // The last one is what Windows calls a .csv file when Excel is installed.
@@ -67,7 +69,8 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool; imports: Gate }> 
         description:
           'Send a CSV file, or cells that were copied from a spreadsheet. The header names the ' +
           `columns, in any order: ${columnList}. Names that other programs use work too. All rows are ` +
-          'imported or none. Everything is private at first. ' +
+          'imported or none. Everything is private at first, and ships when the row does not say, unless payments ' +
+          'are off (GET /settings). ' +
           `${FILE_REFUSALS} 403 owner_only: the list says what the items have cost, and only the owner can do ` +
           'that. Leave out the column cost. 409 already_imported: ask whether they want all of it twice, and ' +
           'then send it again with repeat=true.',
@@ -91,7 +94,13 @@ export const importRoutes: FastifyPluginAsyncZod<{ pool: Pool; imports: Gate }> 
       const { sellerId, role } = membershipOf(req, req.query.sellerId);
       const author = { sellerId, userId: accountOf(req).id };
       const { repeat, sport: defaultSport } = req.query;
-      const options = { file: req.body, sport: defaultSport, repeat, isOwner: role === 'owner' };
+      const options = {
+        file: req.body,
+        sport: defaultSport,
+        ships: payments.isOn,
+        repeat,
+        isOwner: role === 'owner',
+      };
       return imports(callerOf(req), () =>
         runOrTry(pool, req.query.dryRun, (tx) => importItems(tx, author, options)),
       );

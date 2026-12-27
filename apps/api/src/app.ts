@@ -56,6 +56,7 @@ import { saleDetailRoutes } from './routes/sale-details.ts';
 import { saleRoutes } from './routes/sales.ts';
 import { scanRoutes } from './routes/scan.ts';
 import { sellerRoutes } from './routes/seller.ts';
+import { settingsRoutes } from './routes/settings.ts';
 import { showRoutes } from './routes/shows.ts';
 import { subscriptionRoutes } from './routes/subscriptions.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
@@ -122,7 +123,7 @@ export async function buildApp(deps: AppDependencies) {
       openapi: '3.1.0',
       info: {
         title: 'Card Show Marketplace API',
-        version: '1.0.0',
+        version: '0.9.0', // from 1.0.0 on it can only grow, see contract.ts
         description: DESCRIPTION,
       },
       components: {
@@ -165,14 +166,15 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   });
   const searches = gateFor(deps.limits.searchesAtOnce);
   const imports = gateFor(deps.limits.importsAtOnce);
+  await app.register(settingsRoutes, { payments });
   await app.register(meRoutes, { pool, auth });
   await app.register(sellerRoutes, money);
   await app.register(inviteRoutes, { pool, auth });
   await app.register(cardRoutes, { pool, searches });
   await app.register(listingRoutes, { ...photos, searches });
-  await app.register(itemRoutes, photos);
+  await app.register(itemRoutes, money);
   await app.register(photoRoutes, photos);
-  await app.register(importRoutes, { pool, imports });
+  await app.register(importRoutes, { pool, payments, imports });
   await app.register(scanRoutes, { pool });
   await app.register(showRoutes, { pool });
   await app.register(boothRoutes, { pool });

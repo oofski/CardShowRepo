@@ -66,7 +66,7 @@ export async function startTestMoney(databaseServerUrl: string): Promise<TestMon
 
   return {
     ...inventory,
-    deps: { pool, jobs, storage, payments: fake.provider, reportError },
+    deps: { pool, jobs, storage, payments: fake.provider, reportError, logger: { warn: () => {} } },
     fake,
     addPerson,
     async addSeller(values) {

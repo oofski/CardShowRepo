@@ -27,7 +27,8 @@
     "image:check": "node test/check-image.ts",
     "restore:check": "node test/check-restore.ts",
     "openapi": "node apps/api/scripts/openapi.ts",
-    "openapi:check": "node apps/api/scripts/openapi.ts --check"
+    "openapi:check": "node apps/api/scripts/openapi.ts --check",
+    "openapi:freeze": "node apps/api/scripts/openapi.ts --freeze"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

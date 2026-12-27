@@ -402,6 +402,45 @@ The API looks at Stripe at every start, and logs and reports what is not set up 
 - **A bank takes money back (Stripe calls it a dispute):** answer in the Dashboard, before its date. Without an answer it is lost. An answer costs a fee that only comes back when we win, so leave small sales alone. More in "Cases at the bank" below. What comes as an alarm is in "Alarms about money".
 - **Give a plan back:** in the Dashboard, refund the payment and cancel the subscription at once. A refund alone does not end the plan.
 
+## Payments on and off
+
+`PAYMENTS` decides whether anything new can be paid online. The app asks `GET /v1/settings` and hides what is not possible.
+
+| `PAYMENTS` | Key of Stripe | What happens |
+| --- | --- | --- |
+| `on` | Needed | Everything works |
+| `off` | Still there (only staging) | Nothing new begins: no card, bid, online offer, payout check or plan, and nothing that ships goes live. **What had begun runs to its end:** charges, refunds, payouts, disputes, plans that are cancelled |
+| `off` | None (production) | The same, and the worker asks Stripe nothing. Offers at the table, holds, booth sales, messages, want lists, search and photos work as always |
+
+Whoever tries it all the same gets a 409 with the code `payments_off`, and nobody gets an error report for it.
+
+**Always change `PAYMENTS` and the key for the API and the worker together.** A worker without the key charges nobody for what the API sells. Only its log (`no key for the payment provider`) and the next `MoneyAlarm` say so.
+
+**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one with `PATCH /v1/admin/sellers/{handle}` and `{"grantedPlan": "seller"}`.
+
+**Switch them off again:** set `PAYMENTS=off` and **keep the key**. Open bids and online offers end by themselves within two days. The key may only go when this gives 0 everywhere:
+
+```sql
+select
+  (select count(*) from app.sales
+    where payment_state not in ('none', 'cancelled', 'paid_out', 'refunded')) as sales,
+  (select count(*) from app.money_moves where status in ('waiting', 'sending')) as money,
+  (select count(*) from app.subscriptions where state <> 'ended') as plans,
+  (select count(*) from app.chargebacks where status = 'open') as bank_cases;
+```
+
+A bank can still take money back months after a sale. Without the key we only learn of it from Stripe's emails.
+
+**The key went too early?** Put it back, and leave `PAYMENTS=off`. The worker finds by itself what waits: money within minutes, sellers and plans within a day. Before it pays a seller it asks Stripe whether the buyer has gone to their bank meanwhile. For all other sales it only looks a week back. So when the key was away for longer, look through the disputes and refunds of that time in the Stripe Dashboard, and send their events again there. Until there is a key, the daily `MoneyAlarm` counts all the money that waits. When the key cannot come back:
+
+| What waits | Who ends it |
+| --- | --- |
+| A purchase that nobody has paid (`reserved`) | The buyer or the seller cancels it in the app, and the item is free at once. Nothing else ends it. Look in the Stripe Dashboard whether the card was charged all the same, and give that back there |
+| A paid card that was not sent | The seller sends or cancels it in the app. After that the money waits, see the next two lines |
+| A refund | You, in the Stripe Dashboard. The sale stays as it is in the app, so note in the ticket that it is settled |
+| A payout | You, with the command under "Pay a seller by hand" [below](#alarms-about-money), and **never in the Dashboard**: a transfer from there does not say which sale it is for, so the app would pay the seller again once there is a key. The amount is in `app.money_moves` (`kind` is `transfer`). First look in the Dashboard whether the buyer has gone to their bank. Here too, note in the ticket that it is settled |
+| A plan | You, in the Stripe Dashboard: cancel the subscription, or Stripe goes on charging. The seller keeps the plan in the app until there is a key again |
+
 ## Alarms about money
 
 The app settles nearly everything by itself: it looks at Stripe again and repeats what got no answer. What only a person can settle comes as an error report. Messages of errors never leave the app, so the report only has a code.
@@ -438,7 +477,7 @@ where m.problem is not null order by m.updated_at desc;
 stripe transfers create --amount=<cents> --currency=usd --destination=<acct_... of the seller> --transfer-group=<sale id>
 ```
 
-**All together,** once a day at 14:23 UTC, with the type `MoneyAlarm`. The code counts, for example `refunds.2-disputes.1`. When the worker is down at that time, there is none that day.
+**All together,** once a day at 14:23 UTC, with the type `MoneyAlarm`. The code counts, for example `refunds.2-disputes.1`. When the worker is down at that time, there is none that day. While there is no key of Stripe, the first two rows count everything that waits, not only what is late.
 
 | Word | What waits |
 | --- | --- |
@@ -799,6 +838,22 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   ```
 
 - **Many 503 answers with the code `unavailable`:** Supabase Auth does not answer. People who are signed in can go on for about 10 minutes.
+
+## Change the API
+
+**From version 1.0.0 on the API only grows.** People have an app on their phones that was built with an older version of it. `apps/api/contract.json` is the frozen copy that such an app relies on, and CI (`npm run openapi:check`) compares each change with it.
+
+- **Always possible:** new routes, new fields in an answer, new input that can be left out, wider limits, new codes for a refusal.
+- **A break:** something is gone or renamed, input that was not needed before, a narrower limit, a new value in a fixed list of an answer, another default, a route for fewer people, a code of a refusal that is not in the text any more.
+
+When the check names a break, do not change the old way. Add a new one next to it, as a new field or a new route.
+
+What was added after the last freeze can still change. So freeze again when an app that uses it goes out:
+
+1. Raise the version in `apps/api/src/app.ts`: 1.1.0 after 1.0.0.
+2. Run `npm run openapi:freeze`, and commit `openapi.json` and `contract.json`. It refuses a break.
+
+`npm run openapi:freeze -- --accept-breaks` freezes a break too. Only a person does that, who knows that no installed app needs the old way. Then the first number of the version goes up.
 
 ## Change the database
 

@@ -33,6 +33,9 @@ other. Whoever signs in has a limit of their own.
 seconds in the header retry-after, and try again.
 - 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.
 
+A route that names 409 payments_off needs somebody who pays online, and nobody can at the moment. Load GET \
+/settings again: its onlinePayments says what to hide.
+
 An answer without this body, such as 408 or 431, or one from a server in front of us, means the same as 503. The \
 status 426 with update_required is kept for later: this version of the app is too old, so load it again.`;
 

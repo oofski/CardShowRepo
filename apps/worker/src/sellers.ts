@@ -1,6 +1,7 @@
 import { type QueueWorker, updateVerificationLevel, withTransaction } from '@app/db';
 import { syncPayouts, syncPlan } from '@app/payments';
 
+import { asFarAsPossible } from './without-key.ts';
 import type { MoneyJobDependencies } from './worker.ts';
 
 /** sellers.sync and users.level. */
@@ -10,7 +11,8 @@ export async function registerSellerJobs(
 ): Promise<void> {
   await worker.handle(
     'sellers.sync',
-    ({ sellerId, what }) => (what === 'plan' ? syncPlan : syncPayouts)(deps, sellerId),
+    ({ sellerId, what }) =>
+      asFarAsPossible(deps, (what === 'plan' ? syncPlan : syncPayouts)(deps, sellerId)),
     5,
   );
   await worker.handle('users.level', async ({ userId }) => {

@@ -138,13 +138,19 @@ export interface Reading {
   quantity: number;
 }
 
+/** What counts where a row says nothing. */
+export interface Defaults {
+  sport: Sport | undefined;
+  ships: boolean;
+}
+
 /**
  * Reads one row the way a person would type it into the form. Adds what is wrong to the report, and then
  * returns nothing. A cell that could mean two things is a problem: a wrong price is worse than no import.
  */
 export function readRow(
   { row, cells }: SpreadsheetRow<Column>,
-  defaultSport: Sport | undefined,
+  { sport: defaultSport, ships: shipsAtFirst }: Defaults,
   report: Report,
 ): Reading | undefined {
   const found: Problem[] = [];
@@ -180,7 +186,7 @@ export function readRow(
     serial: cells.serial ?? readPrintRun(cells.printRun),
     priceCents: readAmount('price'),
     costCents: readAmount('cost'),
-    ships: readYesOrNo(cells.ships ?? 'yes'),
+    ships: cells.ships === undefined ? shipsAtFirst : readYesOrNo(cells.ships),
     quantity: cells.quantity === undefined ? 1 : Number(cells.quantity),
   };
   const parsed = rowSchema.safeParse(input);
