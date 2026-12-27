@@ -45,23 +45,21 @@ export async function loadAccount(db: Reader, userId: string): Promise<LoadedAcc
   return { id, status, isAdmin, verificationLevel: user.verificationLevel, memberships, user };
 }
 
+/** Without those of a seller who is suspended: the staff cannot act for them. */
 export async function loadMemberships(db: Reader, userId: string): Promise<Membership[]> {
-  return (
-    db
-      .select({
-        sellerId: sellerMembers.sellerId,
-        role: sellerMembers.role,
-        plan: sellerAccounts.plan,
-        payoutsEnabled: sellerAccounts.payoutsEnabled,
-        seller: { handle: users.handle, displayName: users.displayName },
-      })
-      .from(sellerMembers)
-      .innerJoin(sellerAccounts, eq(sellerAccounts.id, sellerMembers.sellerId))
-      .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
-      // Staff cannot act for a suspended seller.
-      .where(and(eq(sellerMembers.userId, userId), eq(users.status, 'active')))
-      .orderBy(asc(sellerMembers.createdAt))
-  );
+  return db
+    .select({
+      sellerId: sellerMembers.sellerId,
+      role: sellerMembers.role,
+      plan: sellerAccounts.plan,
+      payoutsEnabled: sellerAccounts.payoutsEnabled,
+      seller: { handle: users.handle, displayName: users.displayName },
+    })
+    .from(sellerMembers)
+    .innerJoin(sellerAccounts, eq(sellerAccounts.id, sellerMembers.sellerId))
+    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
+    .where(and(eq(sellerMembers.userId, userId), eq(users.status, 'active')))
+    .orderBy(asc(sellerMembers.createdAt));
 }
 
 export interface NewAccount {
