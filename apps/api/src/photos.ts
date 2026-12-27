@@ -101,7 +101,10 @@ async function findPhoto(tx: Transaction, itemId: string, photoId: string): Prom
   return photo;
 }
 
-/** The app has finished the upload. A phone with a bad connection can say it more than once. It is never refused. */
+/**
+ * The app has finished the upload. A phone with a bad connection can say it more than once. Whoever has a place can
+ * always say it, however many photos are under way.
+ */
 export async function finishUpload(
   tx: Transaction,
   jobs: JobSender,
