@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Copies the database, the sign-ins and the photos to a place outside of Supabase.
+#   backup.sh               each day
+#   backup.sh new-project   once after a restore, when the place of the backups still belongs to the project before
 . "$(dirname "$0")/settings.sh"
-now=$(date -u +%Y-%m-%dT%H%M%SZ)
+now=$(date -u +%Y-%m-%dT%H%M%SZ)-$RANDOM # two can begin in the same second, and must not mix their files
 days=${KEEP_DAYS:-30}
 [[ $days =~ ^[1-9][0-9]{0,3}$ ]] || fail 'KEEP_DAYS: must be a number of days, from 1 to 9999'
 
@@ -15,6 +17,39 @@ read -r snapshot <&"${moment[0]}" || fail 'The database does not answer.'
 # A backup of an empty project would be the newest one, and a restore would take it.
 [ "$(run -Atc "select to_regclass('app.users') is not null")" = t ] ||
   fail 'This project has none of our tables. Nothing was saved.'
+
+# One place is for one project. With the settings of another one, such as that of a restore drill, the newest backup
+# would be the wrong one, the photos of the right one would move away, and after KEEP_DAYS its last backup would be gone.
+# So the place has a mark, whose name is the address of the storage and the time of its bucket. A new key, a new password
+# or another way to the database change neither. The address is no secret: it is in each link to a photo.
+project=${STORAGE_S3_URL#*://}
+project="${project%%/*} $(bucket_time)"
+rclone mkdir safe:project
+owners() {
+  rclone lsf safe:project --crypt-strict-names ||
+    fail 'BACKUP_TO does not answer, or its mark cannot be read. Nothing was saved.'
+}
+owner=$(owners)
+if [ -z "$owner" ] || [ "${1-}" = new-project ]; then
+  same_project
+  before=$owner
+  if [ -z "$owner" ]; then
+    # A wrong password finds no mark either. Then there is something here that it cannot open.
+    rclone lsf "$BACKUP_TO" > "$work/all"
+    rclone lsf safe: > "$work/ours"
+    [ "$(wc -l < "$work/all")" = "$(wc -l < "$work/ours")" ] ||
+      fail 'BACKUP_TO holds something that BACKUP_PASSWORD cannot open. Nothing was saved.'
+    before=nobody
+    if grep -qx db/ "$work/ours"; then before='a project that it did not name'; fi
+  fi
+  step "BACKUP_TO is for $project from now on. Before: $before"
+  rclone touch "safe:project/$project"
+  if [ "${1-}" = new-project ]; then rclone delete safe:project --exclude "/$project"; fi
+  owner=$(owners) # when two projects begin here at the same time, each sees both
+fi
+[ "$owner" = "$project" ] ||
+  fail "BACKUP_TO is for ${owner//$'\n'/ and }, and these settings are of $project.
+Nothing was saved, moved or deleted. docs/RUNBOOK.md says what to do: \"Backup\", \"Another project\"."
 
 run -At -c 'set statement_timeout = 0' -c 'begin isolation level repeatable read, read only' \
   -c "set transaction snapshot '$snapshot'" -f counts.sql -c commit > "$work/counts.txt"

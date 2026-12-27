@@ -10,12 +10,13 @@ restore_database() {
   [ -n "$at" ] || at=$(rclone lsf safe:db --include '*.dump' | sort | tail -1) || fail "$none"
   at=${at%.dump}
   [ -n "$at" ] || fail "$none"
-  used=$(run -Atc "select (select count(*) from auth.users)
-    + (select count(*) from pg_namespace where nspname in ('app', 'drizzle', 'pgboss'))")
-  [ "$used" = 0 ] || fail 'This project is not empty. Nothing was changed.'
+  used=$(run -Atc "select concat_ws(' and ', (select 'accounts (' || nullif(count(*), 0) || ')' from auth.users),
+    (select 'tables (' || string_agg(nspname, ', ') || ')' from pg_namespace where nspname in ('app', 'drizzle', 'pgboss')))")
+  [ -z "$used" ] || fail "This project is not empty. It has $used. Nothing was changed."
 
   step "getting the database of $at"
   rclone copyto "safe:db/$at.dump" "$work/db.dump" || fail "$none"
+  [ -f "$work/db.dump" ] || fail "$none" # with S3, copying what is not there is no error
   rclone copyto "safe:db/$at.txt" "$work/counts.txt"
   # The tables of auth are there already and belong to Supabase, so only their rows come back. Users first, because the
   # others point to them.
@@ -48,7 +49,7 @@ restore_photos() {
   echo "photos that are missing: $(comm -23 "$work/needed.txt" "$work/there.txt" | wc -l) of $(wc -l < "$work/needed.txt")"
 }
 
-rclone lsf photos:photos --max-depth 1 > "$work/answers" || fail 'The storage has no bucket. Run storage:prepare first.'
+same_project
 [ "${1-}" = photos ] || restore_database "$@"
 restore_photos
 run -f check.sql

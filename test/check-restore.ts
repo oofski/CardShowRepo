@@ -3,7 +3,7 @@
 import { deepStrictEqual, doesNotMatch, match, ok, rejects, strictEqual } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -15,6 +15,7 @@ import {
   FIRST_PORT,
   migrate,
   openPhoto,
+  PREFIX,
   removeServices,
   run,
   runOnce,
@@ -33,14 +34,25 @@ const api = `http://127.0.0.1:${API_PORT}`;
 /** Other names for this machine. A database that is not local has to show a certificate, and it has one for the first. */
 const [REMOTE, STRANGER] = ['db.example.invalid', 'stranger.example.invalid'];
 const store = await mkdtemp(join(tmpdir(), 'backups-'));
+await mkdir(join(store, 'backups'));
+/** The place for the backups. As at many companies, whoever tries to make a bucket is refused. */
+const PLACE = `${PREFIX}-place`;
+const PLACE_PORT = `${FIRST_PORT + 9}`;
+const asMe = `--user=${process.getuid?.()}`; // so that we may delete the folder at the end
+await run('docker', ['rm', '--force', PLACE]); // of a run that was stopped
+await run('docker', [
+  ...['run', '--detach', '--network=host', asMe, `--volume=${store}:/store`, `--name=${PLACE}`],
+  ...[BACKUP_IMAGE, 'rclone', 'serve', 's3', '/store'],
+  ...[`--addr=127.0.0.1:${PLACE_PORT}`, '--auth-key=the_key,the_secret'],
+]);
 
 const [old, fresh] = [await startServers('old', 10), await startServers('new', 20)];
 
 /** Hears of each good backup, as the monitor would. By then nothing of it may be open in the database any more. */
 const stillOpen: string[] = [];
-const monitor = createServer((_req, res) => {
+const monitor = createServer(({ url }, res) => {
   const open = `select count(*) from pg_stat_activity where application_name = 'psql' and state like 'idle in %'`;
-  old.query(open).then(
+  (url === '/old' ? old : fresh).query(open).then(
     (count) => {
       stillOpen.push(count);
       res.end();
@@ -58,9 +70,15 @@ function runBackup(servers: Servers, command: string[], change: Record<string, s
     STORAGE_S3_URL: `${servers.settings.STORAGE_URL}/s3`,
     STORAGE_S3_KEY_ID: 'local-development-only',
     STORAGE_S3_SECRET: 'local-development-only',
-    BACKUP_TO: '/store',
+    BACKUP_TO: 'elsewhere:backups',
+    RCLONE_CONFIG_ELSEWHERE_TYPE: 's3',
+    RCLONE_CONFIG_ELSEWHERE_PROVIDER: 'Rclone',
+    RCLONE_CONFIG_ELSEWHERE_USE_ALREADY_EXISTS: 'true',
+    RCLONE_CONFIG_ELSEWHERE_ENDPOINT: `http://127.0.0.1:${PLACE_PORT}`,
+    RCLONE_CONFIG_ELSEWHERE_ACCESS_KEY_ID: 'the_key',
+    RCLONE_CONFIG_ELSEWHERE_SECRET_ACCESS_KEY: 'the_secret',
     BACKUP_PASSWORD: 'four words that nobody guesses',
-    BACKUP_PING_URL: `http://127.0.0.1:${(monitor.address() as AddressInfo).port}/`,
+    BACKUP_PING_URL: `http://127.0.0.1:${(monitor.address() as AddressInfo).port}/${servers === old ? 'old' : 'new'}`,
     ...change,
   };
   return run('docker', [
@@ -68,8 +86,6 @@ function runBackup(servers: Servers, command: string[], change: Record<string, s
     '--rm',
     '--network=host',
     ...[REMOTE, STRANGER].map((name) => `--add-host=${name}:127.0.0.1`),
-    `--user=${process.getuid?.()}`, // so that we may delete the folder at the end
-    `--volume=${store}:/store`,
     ...Object.entries(settings).map(([name, value]) => `--env=${name}=${value}`),
     BACKUP_IMAGE,
     ...command,
@@ -79,6 +95,16 @@ function runBackup(servers: Servers, command: string[], change: Record<string, s
 /** A line of shell that can reach the storage and the backups. */
 const shell = (servers: Servers, line: string, change: Record<string, string> = {}) =>
   runBackup(servers, ['bash', '-c', `. ./settings.sh; ${line}`], change);
+
+/** Every file in the place for the backups, with its size and its time. */
+const everyBackup = () => shell(old, 'rclone lsf -R --files-only --format pst "$BACKUP_TO" | sort');
+
+const prepareStorage = ({ settings }: Servers) =>
+  runOnce(settings, 'node', 'apps/worker/scripts/prepare-storage.ts');
+
+/** As it was before the restore, but the files stay. */
+const EMPTY =
+  'drop schema app, drizzle, pgboss cascade; truncate auth.users, auth.audit_log_entries cascade';
 
 /** One line for each table of ours, and for the sign-ins and the photos. */
 const EVERYTHING = `
@@ -132,7 +158,7 @@ try {
     DATABASE_URL: old.owner,
   });
   await old.query(`alter role app_service login password 'app_service'`);
-  await runOnce(old.settings, 'node', 'apps/worker/scripts/prepare-storage.ts');
+  await prepareStorage(old);
   let service = await startService('api', { ...old.settings, API_PORT });
   let worker = await startService('worker', old.settings);
   const seller = await addSeller(old, api, 'restore_check');
@@ -140,7 +166,9 @@ try {
   const pictures = await openPhoto(seller, kept.itemId);
   await openPhoto(seller, deleted.itemId);
 
-  const first = /backup (\S+):/.exec(await runBackup(old, ['./backup.sh']))?.[1] ?? '';
+  const begin = await runBackup(old, ['./backup.sh']);
+  match(begin, /BACKUP_TO is for 127\.0\.0\.1:\d+ \S+ \S+ from now on\. Before: nobody\n/);
+  const first = /backup (\S+):/.exec(begin)?.[1] ?? '';
   await seller.ask('DELETE', `/items/${deleted.itemId}`);
   await waitFor(
     'the photo is deleted',
@@ -151,11 +179,20 @@ try {
   await old.query(saleOf(kept.itemId, saleId));
 
   say('What is no backup');
+  await rejects(runBackup(fresh, ['./restore.sh']), /has no bucket/);
+  await prepareStorage(fresh);
+  const [oldFiles, newFiles] = [old, fresh].map(({ settings }) => ({
+    STORAGE_S3_URL: `${settings.STORAGE_URL}/s3`,
+  }));
+  const untouched = await everyBackup();
   const wrong: [Record<string, string>, RegExp][] = [
     [{ DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:1/app' }, /does not answer/],
     [{ DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:6543/app' }, /must have port 5432/],
     [{ DATABASE_URL: `${old.owner}?sslmode=disable` }, /must have port 5432/],
     [{ BACKUP_TO: '/proc/nowhere' }, /mkdir/],
+    [{ BACKUP_TO: 'elsewhere:not-there' }, /BACKUP_TO does not answer/],
+    [{ BACKUP_PASSWORD: 'guessed' }, /BACKUP_PASSWORD cannot open/],
+    [{ ...newFiles }, /Nothing was saved, moved or deleted/],
   ];
   // Taken as they are, the first two would delete every backup.
   for (const KEEP_DAYS of ['0', '-1', '30d', 'forever'])
@@ -163,6 +200,10 @@ try {
   for (const [change, problem] of wrong) {
     await rejects(runBackup(old, ['./backup.sh'], change), problem);
   }
+  // Only half of the settings are of the other project.
+  await rejects(runBackup(old, ['./backup.sh', 'new-project'], newFiles), /two different projects/);
+  await rejects(runBackup(fresh, ['./restore.sh'], oldFiles), /two different projects/);
+  strictEqual(await everyBackup(), untouched);
 
   say('A database that is not local has to prove who it is');
   const askAway = (name: string, DATABASE_CA_CERT = '') =>
@@ -222,8 +263,6 @@ try {
 
   say('What must not happen to the new project');
   const isEmpty = async () => strictEqual(await fresh.query(EVERYTHING), '0|0|0');
-  await rejects(runBackup(fresh, ['./restore.sh']), /has no bucket/);
-  await runOnce(fresh.settings, 'node', 'apps/worker/scripts/prepare-storage.ts');
   await rejects(runBackup(fresh, ['./restore.sh'], { BACKUP_PASSWORD: 'guessed' }), /no such/);
   await rejects(
     runBackup(fresh, ['./restore.sh', first], { BACKUP_PASSWORD: 'guessed' }),
@@ -241,8 +280,9 @@ try {
   say(report);
   match(report, /photos that are missing: 0 of 3/);
   const before = await fresh.query(EVERYTHING);
-  await rejects(runBackup(fresh, ['./restore.sh']), /not empty/);
-  await rejects(runBackup(fresh, ['./restore.sh', first]), /not empty/);
+  const used = /not empty. It has accounts \(1\) and tables \(app, drizzle, pgboss\)/;
+  await rejects(runBackup(fresh, ['./restore.sh']), used);
+  await rejects(runBackup(fresh, ['./restore.sh', first]), used);
   strictEqual(await fresh.query(EVERYTHING), before);
   await rejects(runOnce(fresh.settings, 'node', 'apps/worker/src/main.ts')); // it has no rights yet
 
@@ -265,11 +305,64 @@ try {
     'sold|paid|t',
   );
 
-  say('The older backup, into another new project');
+  say('A backup of the restored project, before a person has said that it is the real one');
+  const kept30Days = await everyBackup();
+  // With one day, there would be something to delete.
+  await rejects(
+    runBackup(fresh, ['./backup.sh'], { KEEP_DAYS: '1' }),
+    /BACKUP_TO is for \S+ \S+ \S+, and these settings are of /,
+  );
+  strictEqual(await everyBackup(), kept30Days);
+
+  say('Two projects that begin in the same place at the same time');
+  // The second one is the same under another name.
+  const race = { BACKUP_TO: 'elsewhere:backups/race' };
+  const other = newFiles?.STORAGE_S3_URL.replace('127.0.0.1', 'localhost') ?? '';
+  const ends = await Promise.allSettled([
+    runBackup(fresh, ['./backup.sh'], race),
+    runBackup(fresh, ['./backup.sh'], { ...race, STORAGE_S3_URL: other }),
+  ]);
+  ok(ends.some(({ status }) => status === 'rejected'));
+
+  say('A backup of the restored project, once a person has said that it is the real one');
+  const takeOver = () => runBackup(fresh, ['./backup.sh', 'new-project']);
+  match(await takeOver(), /from now on\. Before: 127\..*\n.* backup \S+: /);
+  // Two at once: neither takes the name of the other.
+  const files = async () => (await list('db')).split('\n').length;
+  const filesBefore = await files();
+  await Promise.all([runBackup(fresh, ['./backup.sh']), runBackup(fresh, ['./backup.sh'])]);
+  strictEqual(await files(), filesBefore + 4);
+
+  say('A mark that was only half changed, one that nobody can read, and none at all');
+  await shell(fresh, 'rclone touch "safe:project/another one"');
+  await rejects(runBackup(fresh, ['./backup.sh']), /BACKUP_TO is for .* and another one, and/);
+  await takeOver();
+  await shell(fresh, 'rclone purge "$BACKUP_TO"', race);
+  await shell(
+    fresh,
+    `name=$(rclone cryptdecode --reverse safe: project | cut -f 2) # as it is there, encrypted
+    rclone touch "$BACKUP_TO/\${name// /}/a name that nobody can read"`,
+  );
+  await rejects(runBackup(fresh, ['./backup.sh']), /its mark cannot be read/);
+  await shell(fresh, 'rclone purge safe:project');
+  match(await runBackup(fresh, ['./backup.sh']), /Before: a project that it did not name\n/);
+
+  say('A backup that stops at the photos has the whole database');
+  const late = await addSlab(again);
+  await openPhoto(again, late.itemId);
+  const heard = stillOpen.length;
+  await rejects(runBackup(fresh, ['./backup.sh'], { STORAGE_S3_SECRET: 'guessed' }), /Signature/);
+  strictEqual(stillOpen.length, heard);
   await service.stop();
   await worker.stop();
   const third = await startServers('new', 20);
-  await runOnce(third.settings, 'node', 'apps/worker/scripts/prepare-storage.ts');
+  await prepareStorage(third);
+  match(await runBackup(third, ['./restore.sh']), /photos that are missing: 3 of 6/);
+  // It has the address of the project before, and is another one.
+  await rejects(runBackup(third, ['./backup.sh']), /Nothing was saved, moved or deleted/);
+
+  say('The older backup, into another new project');
+  await third.query(EMPTY);
   ok((await runBackup(third, ['./restore.sh', first])).includes('photos that are missing: 0 of 6'));
   await shell(third, 'rclone delete photos:photos/photos --include "*-large.webp"');
   strictEqual(await third.query('select count(*) from storage.objects'), '4');
@@ -280,9 +373,7 @@ try {
   );
 
   say('One that lost a row on its way');
-  await third.query(
-    'drop schema app, drizzle, pgboss cascade; truncate auth.users, auth.audit_log_entries cascade',
-  );
+  await third.query(EMPTY);
   await shell(
     third,
     `rclone cat safe:db/${first}.txt | sed '1s/$/0/' | rclone rcat safe:db/short.txt
@@ -295,6 +386,7 @@ try {
   throw error;
 } finally {
   monitor.close();
+  await run('docker', ['rm', '--force', PLACE]);
   await removeServices();
   await old.stop();
   await fresh.stop();
