@@ -2,6 +2,7 @@
 import type { PhotoEntry } from '../../offline/entries.ts';
 import { Button } from '../../parts/Button.tsx';
 import { useMe } from '../../person.tsx';
+import { useAddress } from '../../router.tsx';
 import { AddTrouble, Box } from './AddTrouble.tsx';
 import { Other, Question, type TroubleProps } from './Question.tsx';
 import { Held, SaleTrouble } from './SaleTrouble.tsx';
@@ -25,7 +26,9 @@ export function Trouble({ entry, onDone }: TroubleProps) {
 }
 
 function PhotoTrouble({ entry, onDone }: TroubleProps<PhotoEntry>) {
+  const { path } = useAddress();
   const { status = 0, code = '' } = entry.problem ?? {};
+  const card = 'itemId' in entry.item ? `/inventory/${entry.item.itemId}` : path;
   const isLost = code === 'photo_missing' || code === 'not_uploaded' || code === 'invalid_request';
   if (!isLost && status > 0) return <Other entry={entry} onDone={onDone} />;
   return (
@@ -35,8 +38,8 @@ function PhotoTrouble({ entry, onDone }: TroubleProps<PhotoEntry>) {
       isKnown={code !== 'not_uploaded'}
       text="This photo did not work. Take it again."
     >
-      {'itemId' in entry.item && (
-        <Button kind="second" href={`/inventory/${entry.item.itemId}`}>
+      {card !== path && (
+        <Button kind="second" href={card}>
           Open the card
         </Button>
       )}

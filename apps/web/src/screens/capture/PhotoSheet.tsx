@@ -21,7 +21,7 @@ import './capture.css';
 import { CornerEditor } from './CornerEditor.tsx';
 import { WARNINGS } from './photo-text.ts';
 import { Shot } from './Shot.tsx';
-import { useIsHere } from '../deals/here.ts';
+import { useIsHere } from '../../here.ts';
 
 type Side = PhotoEntry['side'];
 

@@ -73,7 +73,8 @@ export function Evidence({ saleId, photos, canAdd }: EvidenceProps) {
           <input
             id={id}
             type="file"
-            accept="image/*"
+            // Only so an iPhone hands over a JPEG and not its own format.
+            accept="image/jpeg"
             disabled={isSending}
             onChange={({ target }) => {
               const [file] = target.files ?? [];
