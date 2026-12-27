@@ -1,26 +1,6 @@
-# What backup.sh and restore.sh share. docs/RUNBOOK.md, "Settings", says where each value comes from.
-set -euo pipefail
-: "${DATABASE_URL:?}" "${STORAGE_S3_URL:?}" "${STORAGE_S3_KEY_ID:?}" "${STORAGE_S3_SECRET:?}" "${BACKUP_TO:?}" "${BACKUP_PASSWORD:?}"
-
-fail() { echo "$*" >&2; exit 1; }
-step() { echo "$(date -u +%T) $*"; }
-
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-
-# The same rules as in packages/config/src/env.ts: always TLS with a checked certificate, and never port 6543.
-case $DATABASE_URL in
-  *'?'* | *:6543/*) fail 'DATABASE_URL: must have port 5432 and nothing after a "?"' ;;
-  *@127.0.0.1:* | *@localhost:*) ;;
-  *)
-    export PGSSLMODE=verify-full PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
-    if [ -n "${DATABASE_CA_CERT-}" ]; then
-      PGSSLROOTCERT=$work/ca.pem
-      printf '%b\n' "$DATABASE_CA_CERT" > "$PGSSLROOTCERT" # it can be one line with \n in it
-    fi
-    ;;
-esac
-run() { psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 "$@"; }
+# What backup.sh and restore.sh share.
+. "$(dirname "$0")/database.sh"
+: "${STORAGE_S3_URL:?}" "${STORAGE_S3_KEY_ID:?}" "${STORAGE_S3_SECRET:?}" "${BACKUP_TO:?}" "${BACKUP_PASSWORD:?}"
 
 # rclone reads its settings from here, so no key is ever in a file. "photos" is the storage of Supabase.
 export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_PHOTOS_TYPE=s3 RCLONE_CONFIG_PHOTOS_PROVIDER=Other \

@@ -10,8 +10,10 @@ restore_database() {
   [ -n "$at" ] || at=$(rclone lsf safe:db --include '*.dump' | sort | tail -1) || fail "$none"
   at=${at%.dump}
   [ -n "$at" ] || fail "$none"
-  used=$(run -Atc "select concat_ws(' and ', (select 'accounts (' || nullif(count(*), 0) || ')' from auth.users),
-    (select 'tables (' || string_agg(nspname, ', ') || ')' from pg_namespace where nspname in ('app', 'drizzle', 'pgboss')))")
+  used=$(run -Atc "select concat_ws(' and ',
+    (select 'accounts (' || nullif(count(*), 0) || ')' from auth.users),
+    (select 'tables (' || string_agg(nspname, ', ' order by nspname) || ')' from pg_namespace
+      where nspname in ('app', 'drizzle', 'pgboss')))")
   [ -z "$used" ] || fail "This project is not empty. It has $used. Nothing was changed."
 
   step "getting the database of $at"

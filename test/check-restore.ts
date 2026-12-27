@@ -3,7 +3,7 @@
 import { deepStrictEqual, doesNotMatch, match, ok, rejects, strictEqual } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -39,11 +39,17 @@ await mkdir(join(store, 'backups'));
 const PLACE = `${PREFIX}-place`;
 const PLACE_PORT = `${FIRST_PORT + 9}`;
 const asMe = `--user=${process.getuid?.()}`; // so that we may delete the folder at the end
+const serve = `rclone serve s3 /store --addr=127.0.0.1:${PLACE_PORT} --auth-key=the_key,the_secret`;
 await run('docker', ['rm', '--force', PLACE]); // of a run that was stopped
 await run('docker', [
-  ...['run', '--detach', '--network=host', asMe, `--volume=${store}:/store`, `--name=${PLACE}`],
-  ...[BACKUP_IMAGE, 'rclone', 'serve', 's3', '/store'],
-  ...[`--addr=127.0.0.1:${PLACE_PORT}`, '--auth-key=the_key,the_secret'],
+  'run',
+  '--detach',
+  '--network=host',
+  `--name=${PLACE}`,
+  `--volume=${store}:/store`,
+  asMe,
+  BACKUP_IMAGE,
+  ...serve.split(' '),
 ]);
 
 const [old, fresh] = [await startServers('old', 10), await startServers('new', 20)];
@@ -99,8 +105,16 @@ const shell = (servers: Servers, line: string, change: Record<string, string> = 
 /** Every file in the place for the backups, with its size and its time. */
 const everyBackup = () => shell(old, 'rclone lsf -R --files-only --format pst "$BACKUP_TO" | sort');
 
+const givePassword = (servers: Servers, DATABASE_URL = servers.settings['DATABASE_URL'] ?? '') =>
+  runBackup(servers, ['./app-password.sh'], { DATABASE_URL, MIGRATE_DATABASE_URL: servers.owner });
+
 const prepareStorage = ({ settings }: Servers) =>
   runOnce(settings, 'node', 'apps/worker/scripts/prepare-storage.ts');
+
+/** For when the migration ran too early. It has to stop where people are. */
+const runbook = await readFile(new URL('../docs/RUNBOOK.md', import.meta.url), 'utf8');
+const TAKE_TABLES_AWAY =
+  /```sql\n\s*(do \$\$.*?drop schema.*?)```/s.exec(runbook)?.[1] ?? 'missing';
 
 /** As it was before the restore, but the files stay. */
 const EMPTY =
@@ -157,7 +171,7 @@ try {
     APP_ENV: 'local',
     DATABASE_URL: old.owner,
   });
-  await old.query(`alter role app_service login password 'app_service'`);
+  await givePassword(old);
   await prepareStorage(old);
   let service = await startService('api', { ...old.settings, API_PORT });
   let worker = await startService('worker', old.settings);
@@ -270,6 +284,13 @@ try {
   );
   // It would be the newest one, and the restore would take it.
   await rejects(runBackup(fresh, ['./backup.sh']), /none of our tables/);
+  await migrate(fresh);
+  await rejects(
+    runBackup(fresh, ['./restore.sh']),
+    /not empty\. It has tables \(app, drizzle, pgboss\)/,
+  );
+  await fresh.query(TAKE_TABLES_AWAY);
+  await isEmpty();
   await fresh.query(BREAK_OFF);
   await rejects(runBackup(fresh, ['./restore.sh']), /the connection is gone/);
   await fresh.query('drop event trigger break_off');
@@ -280,14 +301,19 @@ try {
   say(report);
   match(report, /photos that are missing: 0 of 3/);
   const before = await fresh.query(EVERYTHING);
-  const used = /not empty. It has accounts \(1\) and tables \(app, drizzle, pgboss\)/;
+  const used = /not empty\. It has accounts \(1\) and tables \(app, drizzle, pgboss\)/;
   await rejects(runBackup(fresh, ['./restore.sh']), used);
   await rejects(runBackup(fresh, ['./restore.sh', first]), used);
+  await rejects(fresh.query(TAKE_TABLES_AWAY), /People use this project/);
   strictEqual(await fresh.query(EVERYTHING), before);
   await rejects(runOnce(fresh.settings, 'node', 'apps/worker/src/main.ts')); // it has no rights yet
 
   await migrate(fresh);
-  await fresh.query(`alter role app_service login password 'app_service'`);
+  await fresh.query(`alter system set log_statement = 'ddl'`); // as at Supabase
+  await fresh.query('select pg_reload_conf()');
+  await rejects(givePassword(fresh, fresh.owner), /must be that of the API and the worker/);
+  await rejects(givePassword(fresh, old.settings.DATABASE_URL), /must be the same address/);
+  await givePassword(fresh);
   service = await startService('api', { ...fresh.settings, API_PORT });
   strictEqual((await fetch(`${api}/ready`)).status, 200);
   worker = await startService('worker', fresh.settings);
@@ -353,8 +379,21 @@ try {
   const heard = stillOpen.length;
   await rejects(runBackup(fresh, ['./backup.sh'], { STORAGE_S3_SECRET: 'guessed' }), /Signature/);
   strictEqual(stillOpen.length, heard);
+
+  say('A new password for the app');
+  const changed = fresh.settings.DATABASE_URL.replace(':app_service@', ':No%23body%25knows@');
+  await givePassword(fresh, changed);
+  // Whoever has the old one is out at once, and does not come back.
+  strictEqual((await fetch(`${api}/ready`)).status, 503);
   await service.stop();
   await worker.stop();
+  service = await startService('api', { ...fresh.settings, DATABASE_URL: changed, API_PORT });
+  strictEqual((await fetch(`${api}/ready`)).status, 200);
+  await service.stop();
+  const log = await run('docker', ['logs', `${PREFIX}-new-postgres-1`]);
+  strictEqual(log.match(/ PASSWORD 'SCRAM-SHA-256\$/g)?.length, 2);
+  doesNotMatch(log, /PASSWORD '(?!SCRAM)|No#body/i);
+
   const third = await startServers('new', 20);
   await prepareStorage(third);
   match(await runBackup(third, ['./restore.sh']), /photos that are missing: 3 of 6/);

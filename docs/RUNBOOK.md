@@ -71,7 +71,14 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 
 **A person does this, never on the day of a show, and begins with a backup.** The old version runs until the new one answers, so nobody notices. All commands run in the folder of the repository, on `main`. The [Settings](#settings) are in the files `production.env` and `backup.env` in the folder above it, where git cannot take them along.
 
-1. **Check** that CI is green for this commit, and read what has changed in `packages/db/migrations` since the last one:
+1. **Get the new version:**
+
+   ```bash
+   git switch main && git pull --ff-only
+   git rev-parse --short HEAD
+   ```
+
+   This has to be the newest commit of `main` on GitHub, with a green tick. Then read what has changed in `packages/db/migrations` since the last one:
 
    ```bash
    grep -l "^-- contract:" packages/db/migrations/*.sql
@@ -86,6 +93,7 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
    docker build --build-arg RELEASE=$version --tag card-show:$version .
    ```
 
+   When `version` is the same as `former`, the new version is not here yet: step 1.
 3. **Back up,** and wait for the line `backup ...`: see [Backup](#backup).
 4. **Migrate.** The address is the one of the owner of the tables (`postgres`). It never goes into a file of the services. The first line asks for it without showing it.
 
@@ -110,12 +118,21 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 
 ## A migration failed
 
-**Nothing has changed, and the old version runs on. Do not start the new one.** All migrations of a version are one transaction. Look for the code in the last line that it wrote:
+**Nothing has changed, and the old version runs on. Do not start the new one.** All migrations of a version are one transaction. The last line that it wrote is long. Look for one of these in it:
 
-- **`55P03`:** a table was busy for more than five seconds. A backup or a long query does that. Run step 4 again.
-- **Everything else:** correct the migration and give it a new number. Never edit one that has run somewhere, and never repair the tables by hand.
-- **Our tables are done, and then it stopped at the job queues** (`pgboss` or `pg-boss` in what it wrote): run it again, it goes on where it was.
-- **`MIGRATE_DATABASE_URL: required`:** the variable is empty. Read it in again, as in step 4.
+| In the line | What to do |
+| --- | --- |
+| `55P03` | A table was busy for more than five seconds. A backup or a long query does that. Run step 4 again |
+| `28P01`, `3D000`, `ENOTFOUND`, `ECONNREFUSED`, or no `"code"` at all | The address in `MIGRATE_DATABASE_URL` is wrong, or nobody answers there. Read it in again, as in step 4 |
+| `42501` | That was the address with `app_service`. Read in the one with `postgres`, the owner of the tables. If it was that one: the last row |
+| `CERT` or `SIGNATURE` | `DATABASE_CA_CERT` in `production.env` is missing, or it is another one: [Settings](#settings) |
+| `pgboss` or `pg-boss` | Our tables are done, and it stopped at the job queues. Run it again, it goes on where it was |
+| Anything else | Look at the address once more. When it is right, the migration is wrong: correct it and give it a new number. Never edit one that has run somewhere, and never repair the tables by hand |
+
+It can also stop before it begins, and then the line is short:
+
+- **`MIGRATE_DATABASE_URL: required`:** the variable is empty. Read it in again.
+- **`MIGRATE_DATABASE_URL: Invalid URL`:** the password has a character that an address cannot hold. Write `%23` for `#`, `%2F` for `/`, `%3F` for `?` and `%25` for `%`.
 
 ## Roll back
 
@@ -124,6 +141,11 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 ```bash
 former=<the version that was fine>
 version=<the one that is wrong>
+```
+
+**Has a setting changed since the former version ran, or was there a [Restore](#restore)? Then `docker start` is wrong.** A container keeps the settings that it was made with. After a restore it would write into the old project, and `/ready` would still say `ready`. Go to "New containers for the former version" below. Otherwise:
+
+```bash
 docker start api-$former && docker port api-$former
 ```
 
@@ -134,7 +156,19 @@ docker start worker-$former
 docker stop --timeout=10 api-$version worker-$version
 ```
 
-If its containers are gone, start it as in [Host](#host). `docker images card-show` lists the images.
+**New containers for the former version,** when a setting has changed or the old ones are gone. `docker images card-show` lists the images.
+
+```bash
+docker rm --force api-$former worker-$former   # "No such container" is fine
+wrong=$version
+version=$former
+```
+
+Now start the API with the first three lines in [Host](#host). When its `/ready` says `ready`, let the proxy send the traffic there, and start the worker with the last two lines. Then:
+
+```bash
+docker stop --timeout=10 api-$wrong worker-$wrong
+```
 
 **The tables stay as they are, also when the migration of the new version already ran.** The former version runs on newer tables, and its `/ready` is 200. Never run a migration backwards.
 
@@ -161,7 +195,7 @@ docker build --tag card-show-backup backup   # once for each version
 docker run --rm --env-file ../backup.env card-show-backup
 ```
 
-It ends with a line such as `backup 2027-03-01T094700Z: 26412032 bytes, 44 tables`. Any other end is an error, and the exit code is not 0. It does not disturb anybody. The host starts it by a schedule, for example at 09:47 UTC, before the shows open in the United States.
+It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 44 tables`. Any other end is an error, and the exit code is not 0. It does not disturb anybody. The host starts it by a schedule, for example at 09:47 UTC, before the shows open in the United States.
 
 | In it | Not in it |
 | --- | --- |
@@ -178,17 +212,33 @@ It ends with a line such as `backup 2027-03-01T094700Z: 26412032 bytes, 44 table
   docker run --rm --env-file ../backup.env card-show-backup bash -c '. ./settings.sh; rclone lsf safe:db'
   ```
 
+  One that stopped at the photos is in this list too. Its database is whole, so a restore takes it like any other, and says how many photos have not come along.
+
 - **How to notice that it does not run:** a cron monitor in Sentry gives an address. Put it into `BACKUP_PING_URL`, and Sentry writes when a day passes without a backup. Not tried with Sentry.
-- **Every 3 months** a person restores the newest one into a second, empty project, as below, and writes down how long each step took. CI does the same with made-up data for each change (`npm run restore:check`).
+- **Every 3 months** a person tries whether it can be brought back: [Restore drill](#restore-drill). CI does the same with made-up data for each change (`npm run restore:check`).
+
+**The first backup in a new place** also says `BACKUP_TO is for ... from now on. Before: nobody`. With `Before: a project that it did not name` there are backups already, and it cannot know whose. Look once more whether `backup.env` is that of the right project.
+
+**Another project:** the backup stops with `BACKUP_TO is for ..., and these settings are of ...`. Nothing was saved, moved or deleted. One place only takes the backups of one project, because those of another one would push the real ones out within a month. Each project shows with the address of its storage and the time when its bucket was made. Which one is the real one?
+
+- **The first one:** `backup.env` has the settings of another project, such as staging or a drill. Correct them. Staging needs a bucket or a folder of its own.
+- **The second one,** because there was a [Restore](#restore): do step 8 there.
+- **It names two before the comma:** step 8 of a restore broke off, or two projects began here at the same time. Make sure that `backup.env` is that of the real one, and do step 8.
 
 ## Restore
 
-**Do this only when the data is gone or destroyed.** When Supabase is only away, wait: everything since the last backup is lost with a restore. **Stop the API, the worker and the schedule of the backup first,** so that nobody writes into the old project any more, and no half of the new one becomes the newest backup. Keep the old project until all is well.
+**Do this only when the data is gone or destroyed.** To try it, take [Restore drill](#restore-drill) and not this page. When Supabase is only away, wait: everything since the last backup is lost with a restore. **Stop the API, the worker and the schedule of the backup first,** so that nobody writes into the old project any more. Keep the old project until all is well.
 
 Everything goes into a **new, empty** project. `restore.sh` refuses any other one, and a try with a wrong password or one that breaks off in the database changes nothing.
 
-1. **Make a new Supabase project** and set it up as in [Set up the Supabase project](#set-up-the-supabase-project). Do not run the migration there yet.
-2. **Write the new addresses and keys** into `production.env` and `backup.env`. `BACKUP_TO` and `BACKUP_PASSWORD` stay.
+1. **Make a new Supabase project** with steps 1 to 3 of [Set up the Supabase project](#set-up-the-supabase-project). Stop there: no migration, and nobody signs in yet.
+2. **Write the new addresses and keys** into `production.env` and `backup.env`. `BACKUP_TO` and `BACKUP_PASSWORD` stay. Then look whether one was forgotten:
+
+   ```bash
+   grep -c '<the 20 letters of the old project>' ../production.env ../backup.env
+   ```
+
+   Both lines have to end with `:0`.
 3. **Make the bucket for the photos:**
 
    ```bash
@@ -196,23 +246,55 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
    docker run --rm --env-file ../production.env card-show:$version node apps/worker/scripts/prepare-storage.ts
    ```
 
-4. **Bring everything back.** Without a time it takes the newest backup.
+4. **Bring everything back.** This takes the newest backup:
 
    ```bash
    docker run --rm --env-file ../backup.env card-show-backup ./restore.sh
-   docker run --rm --env-file ../backup.env card-show-backup ./restore.sh 2027-03-01T094700Z   # or another one
    ```
 
-   It compares all numbers with those of the backup and stops at a difference. Then it lists what does not fit together. `photos that are missing` should be 0, or a few that somebody deleted while the backup ran. If it breaks off while it copies the photos, the database is there already: `./restore.sh photos` goes on.
-5. **Migrate,** as in step 4 of [Deploy](#deploy). This is needed even when no migration is new: it gives the app its rights.
-6. **Give the app its password.** In the SQL editor of Supabase, with the password that is in `DATABASE_URL`:
+   And this another one. "Which ones are there" in [Backup](#backup) lists them:
 
-   ```sql
-   alter role app_service login password '<the password>';
+   ```bash
+   docker run --rm --env-file ../backup.env card-show-backup ./restore.sh 2027-03-01T094700Z-17432
    ```
 
-7. **Start the API, wait for `/ready`, then start the worker,** as in [Host](#host). The old containers go first, because they still have the old addresses: `docker rm --force api-$version worker-$version`. `/status` is 200 within two minutes. Sign in, open a photo. Then start the schedule of the backup again.
-8. **Tell people:** everybody signs in again. What they did after the time of the backup is gone: new accounts, items, offers, messages. Cards that they sold at the table since then look unsold, so they mark them as sold again.
+   It compares all numbers with those of the backup and stops at a difference. Then it lists what does not fit together. `photos that are missing` should be 0, or a few that somebody deleted while the backup ran. If it breaks off while it copies the photos, the database is there already: `./restore.sh photos` goes on. When it refuses, see "This project is not empty" below.
+5. **Migrate,** as in step 4 of [Deploy](#deploy), with the owner of the new project. This is needed even when no migration is new: it gives the app its rights.
+6. **Give the app its password.** This takes it from `DATABASE_URL` in `production.env`, and ends with `done`:
+
+   ```bash
+   docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
+   ```
+
+   Do not do it in the SQL editor. Supabase writes such a command into its log, with the password.
+7. **Remove all old containers,** also the stopped ones of the version before. They still have the old addresses, and would write into the old project while everything looks well:
+
+   ```bash
+   docker ps --all --quiet --filter name=^api- --filter name=^worker- | xargs -r docker rm --force
+   ```
+
+   Start the API, wait for `/ready`, then start the worker, as in [Host](#host). `/status` is 200 within two minutes. Sign in, open a photo.
+8. **Say that this project is the real one now,** with one backup by hand:
+
+   ```bash
+   docker run --rm --env-file ../backup.env card-show-backup ./backup.sh new-project
+   ```
+
+   Until then each backup is refused, so that nobody takes a drill for the real one. It ends with `backup ...` as always. Then start the schedule again, **without `new-project`**.
+9. **Tell people:** everybody signs in again. What they did after the time of the backup is gone: new accounts, items, offers, messages. Cards that they sold at the table since then look unsold, so they mark them as sold again.
+
+**`This project is not empty`:** look first whether `backup.env` really has the addresses of the new project. Then it depends on what it found:
+
+- **Accounts and tables:** a backup is there already. Go on with step 5. For another backup make another new project.
+- **Only accounts:** somebody has signed up there. Delete them in the dashboard, under Authentication, Users. Then step 4 again.
+- **Only tables:** the migration ran too early. In the SQL editor of the new project, and then step 4 again:
+
+  ```sql
+  do $$ begin
+    if exists (select from app.users) then raise exception 'People use this project. Nothing was deleted.'; end if;
+    drop schema app, drizzle, pgboss cascade;
+  end $$;
+  ```
 
 **Paid sales get three more days** before their clock goes on, because a seller may have sent a card that the backup does not know of. Ask these sellers to type in the tracking number again. This lists them:
 
@@ -229,9 +311,84 @@ join app.users u on u.id = a.owner_user_id where s.state = 'sold' and s.due_at i
 
 Not tried, because no payment has ever run.
 
+## Restore drill
+
+**Every 3 months a person tries whether the newest backup can be brought back.** People go on using the app meanwhile. Do not stop anything, and do not change `production.env`, `backup.env` or the schedule: the drill has two files of its own. It ends with step 8 on the same day, because the second project holds the data of real people.
+
+1. **Make a second Supabase project** and call it `drill`: step 1 of [Set up the Supabase project](#set-up-the-supabase-project), and from step 2 only the signing key.
+2. **Copy the two files:**
+
+   ```bash
+   cp ../production.env ../drill-production.env
+   cp ../backup.env ../drill-backup.env
+   ```
+
+   Write the addresses and keys of the drill project into the copies. `BACKUP_TO`, `BACKUP_PASSWORD` and the password of `app_service` stay. Then look whether one was forgotten:
+
+   ```bash
+   grep -c '<the 20 letters of production>' ../drill-production.env ../drill-backup.env
+   ```
+
+   Both lines have to end with `:0`.
+3. **Make the bucket for the photos:**
+
+   ```bash
+   version=<the version that runs now>   # docker ps
+   docker run --rm --env-file ../drill-production.env card-show:$version node apps/worker/scripts/prepare-storage.ts
+   ```
+
+4. **Bring the newest backup back,** and write down how long it takes. What it writes is explained in step 4 of [Restore](#restore).
+
+   ```bash
+   time docker run --rm --env-file ../drill-backup.env card-show-backup ./restore.sh
+   ```
+
+5. **Migrate, and give the app its password.** The first line asks for the address of `postgres` in the drill project, without showing it.
+
+   ```bash
+   read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL
+   docker run --rm --env-file ../drill-production.env -e MIGRATE_DATABASE_URL card-show:$version node packages/db/scripts/migrate.ts; echo $?
+   docker run --rm --env-file ../drill-production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
+   ```
+
+   The second line ends with `0`, and the third one with `done`.
+6. **Start only the API,** with a name and a port of its own. No worker: it would do work of production a second time.
+
+   ```bash
+   docker run --rm --detach --name drill-api --env-file ../drill-production.env --publish 127.0.0.1:3009:3000 card-show:$version
+   curl http://127.0.0.1:3009/ready
+   ```
+
+   After some seconds it says `ready`. Sentry can get a report that something `is not set up right`: that is the drill project.
+7. **Sign in and open a photo.** It asks for the email address and the password of an account that you know, and does not show the password.
+
+   ```bash
+   AUTH_URL=https://<the drill project>.supabase.co/auth/v1
+   KEY=<its AUTH_PUBLISHABLE_KEY>
+   read -r EMAIL
+   read -rs PASSWORD
+   TOKEN=$(curl -sS "$AUTH_URL/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' \
+     -d "{\"email\": \"$EMAIL\", \"password\": \"$PASSWORD\"}" | grep -o '"access_token":"[^"]*' | cut -d '"' -f 4)
+   curl -sS http://127.0.0.1:3009/v1/me -H "Authorization: Bearer $TOKEN"
+   curl -sS http://127.0.0.1:3009/v1/listings | grep -oE 'https://[^"]+' | head -n 1
+   ```
+
+   The first answer has your handle. The second one is the address of a photo: open it in the browser. It is empty when no published card has a photo.
+8. **Clean up:**
+
+   ```bash
+   docker rm --force drill-api
+   rm ../drill-production.env ../drill-backup.env
+   unset MIGRATE_DATABASE_URL PASSWORD TOKEN
+   ```
+
+   Then delete the project at Supabase (Settings, General). Read its name twice before: `drill`. Write down the date, and how long step 4 took.
+
+**The backups of production are safe from this.** `restore.sh` only reads them. When somebody runs a backup with `drill-backup.env` by mistake, it is refused: see "Another project" in [Backup](#backup).
+
 ## Settings
 
-**A service with a wrong setting stops at once and names it, never its value.** All settings are environment variables. The rules for them are in `packages/config/src/env.ts`, and for the backup in `backup/settings.sh`.
+**A service with a wrong setting stops at once and names it, never its value.** All settings are environment variables. The rules for them are in `packages/config/src/env.ts`, and for the backup in `backup/`.
 
 Two files, both only in the secret store of the host and in a password manager: `production.env` for the API, the worker and the migration, and `backup.env` for the backup. In a file for Docker there are no quotes, and each value is one line.
 
@@ -242,7 +399,7 @@ Two files, both only in the secret store of the host and in a password manager: 
 | `DATABASE_URL` * | API, worker, migration | `postgres://app_service:<password>@<host>:5432/postgres`, with the limited user. See [Connections](#connections) for the host |
 | `DATABASE_CA_CERT` | All four | The certificate of Supabase (Database, SSL configuration), in one line with `\n` between its lines. The connection always uses TLS and checks it. Without this only certificates that every browser knows count, and Supabase's is none of them |
 | `DATABASE_POOL_MAX` | API, worker | 10. The worker never takes more than 5 |
-| `MIGRATE_DATABASE_URL` * | Only the migration | The same with the owner of the tables, `postgres`. **It never goes into `production.env`:** with it the app could change its own history |
+| `MIGRATE_DATABASE_URL` * | Only the migration and `app-password.sh` | The same address with the owner of the tables, `postgres`, and its password. **It never goes into `production.env`:** with it the app could change its own history |
 | `SENTRY_DSN` * | API, worker, migration | Where error reports go |
 | `AUTH_URL` * | API, worker, migration | `https://<project>.supabase.co/auth/v1` |
 | `AUTH_PUBLISHABLE_KEY` * | API, worker, migration | `sb_publishable_...`. Not a secret |
@@ -256,13 +413,17 @@ Two files, both only in the secret store of the host and in a password manager: 
 | `RELEASE` | API, worker | In the image already: the commit it was built from |
 | `DATABASE_URL` * | Backup | **Another one than above:** with the owner, `postgres`, who may read the sign-ins |
 | `STORAGE_S3_URL` *, `STORAGE_S3_KEY_ID` *, `STORAGE_S3_SECRET` *, `STORAGE_S3_REGION` | Backup | Supabase, Storage, S3: the address (`https://<project>.storage.supabase.co/storage/v1/s3`), a new key, and the region of the project |
-| `BACKUP_TO` * | Backup | Where to, as [rclone](https://rclone.org/s3/) names it: `elsewhere:<bucket>`, with the lines below. It should speak S3, because other kinds of storage lose the type of the photos |
+| `BACKUP_TO` * | Backup | Where to, as [rclone](https://rclone.org/s3/) names it: `elsewhere:<bucket>`, with the lines below. It should speak S3, because other kinds of storage lose the type of the photos. Make the bucket by hand first, and a key that may only use this bucket. **One project for each bucket,** or a folder for each: `elsewhere:<bucket>/staging` |
 | `RCLONE_CONFIG_ELSEWHERE_TYPE=s3`, `..._PROVIDER`, `..._ENDPOINT`, `..._ACCESS_KEY_ID`, `..._SECRET_ACCESS_KEY` | Backup | The account at the other company |
 | `BACKUP_PASSWORD` * | Backup | Make one with `openssl rand -base64 30`, and write it down in two places first |
 | `KEEP_DAYS` | Backup | 30. At least 1 |
 | `BACKUP_PING_URL` | Backup | The monitor that misses a backup |
 
-An empty value counts as missing. After a change start the API and then the worker anew, as in [Host](#host). A restart is not enough, because a container keeps the settings that it was made with.
+An empty value counts as missing. After a change start the API and then the worker anew, as in [Host](#host). A restart is not enough, because a container keeps the settings that it was made with. **Then remove the stopped containers of the version before too:** they have the old settings, and a [Roll back](#roll-back) would start them.
+
+```bash
+docker ps --all --quiet --filter status=exited --filter name=^api- --filter name=^worker- | xargs -r docker rm
+```
 
 ## The address of the caller
 
@@ -380,7 +541,7 @@ docker logs --tail 20 worker-$version
 
 ## Set up the Supabase project
 
-Not done yet: there is no project, so nothing on this page was tried on a hosted one. A person does it once for staging and once for production, and again for a [Restore](#restore).
+Not done yet: there is no project, so nothing on this page was tried on a hosted one. A person does it once for staging and once for production. A [Restore](#restore) and a [Restore drill](#restore-drill) begin with the first steps of it.
 
 1. **Make the project** in the region of the host. Switch on two-step sign-in for the accounts at Supabase and at GitHub, and add a second owner: whoever has one of them has everything.
 2. **By hand in the dashboard,** because no file can do it:
@@ -405,11 +566,14 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    ```
 
    Run `npm run supabase:diff` once more afterwards. No line may say `[update]` now. `[remote-only]` is what the file leaves alone: the two services from step 2, the limit for mails (`auth.rate_limit.email_sent`, which has to be 300), the subjects of our mails, and some settings of the database and the storage. Keep this list. Run it again each month: a line that is not in the list is a setting that somebody has changed by hand.
-4. **Run the migration,** as in step 4 of [Deploy](#deploy). Then give the app its password, in the SQL editor. The same one goes into `DATABASE_URL`:
+4. **Run the migration,** as in step 4 of [Deploy](#deploy). Then give the app its password. Make one with `openssl rand -hex 24`, and write it into `DATABASE_URL` in `production.env`. This takes it from there, and ends with `done`:
 
-   ```sql
-   alter role app_service login password '<30 random letters and digits>';
+   ```bash
+   docker build --tag card-show-backup backup
+   docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
    ```
+
+   Do not do it in the SQL editor. Supabase writes such a command into its log, with the password.
 
 5. **Make the bucket for the photos,** as in step 3 of [Restore](#restore).
 6. **Start the API and look at its log.** When it says that something `is not set up right`, the same line names the problem, and it is reported too. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once, and check that `GET /v1/me` does not answer 401. Do that after each change here.
@@ -878,14 +1042,18 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 - **Make someone an admin.** There is no other way on purpose. **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
 
   1. They sign up like everyone else.
-  2. They add a second factor. This comes first: until there is one, whoever knows the password could add their own. The app has no page for it before M8. Until then these are three requests to Supabase Auth. `$AUTH_URL` is that of the environment, `$KEY` its `AUTH_PUBLISHABLE_KEY`, and `$TOKEN` the access token of a sign-in.
+  2. They add a second factor. This comes first: until there is one, whoever knows the password could add their own. The app has no page for it before M8. Until then these are three requests to Supabase Auth. `$AUTH_URL` is that of the environment, `$KEY` its `AUTH_PUBLISHABLE_KEY`, and `$TOKEN` the access token of a sign-in, as in step 7 of [Restore drill](#restore-drill).
 
      ```bash
      ask() { curl -sS "$AUTH_URL$1" -H "apikey: $KEY" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$2"; }
-     ask /factors '{"factor_type": "totp", "friendly_name": "phone"}'
+     ask /factors '{"factor_type": "totp", "friendly_name": "phone"}' | grep -oE '"(id|secret|error_code|message)":"[^"]*"'
      ```
 
-     The answer has the `id` of the factor, and a secret under `totp`. They type the secret into an app for such codes, such as Google Authenticator. Nobody else may see it. Then, with a code that the app shows:
+     It prints the `id` of the factor and its `secret`, and leaves out a picture of 400,000 characters. They type the secret into an app for such codes, such as Google Authenticator. Nobody else may see it.
+
+     **`mfa_factor_name_conflict`:** an earlier try was broken off, and nobody can see its secret again. Take another name, such as `"friendly_name": "phone 2"`.
+
+     Then, with a code that the app shows:
 
      ```bash
      ask /factors/<factor id>/challenge '{}'
@@ -1025,7 +1193,7 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
 | Key | What it opens | A new one |
 | --- | --- | --- |
 | `SUPABASE_SECRET_KEY` | All files and all accounts | Supabase, Settings, API Keys: add one, and delete the old one at the end |
-| `DATABASE_URL` of the app | All our tables. It cannot change the history, and not read the passwords | The SQL below. Then start both services at once with the new one: until then the app stands still |
+| `DATABASE_URL` of the app | All our tables. It cannot change the history, and not read the passwords | "A new password for the app" below. Then start both services at once: until then the app stands still |
 | `MIGRATE_DATABASE_URL`, `DATABASE_URL` of the backup | Everything in the database | Supabase, Database, Settings: reset the password of `postgres`. It goes into `backup.env`. Then end the open connections and look for other logins, as below |
 | `STORAGE_S3_KEY_ID` and `STORAGE_S3_SECRET` | All files | Supabase, Storage, S3: a new key, and delete the old one |
 | The key of the place for the backups | It can delete them. Without `BACKUP_PASSWORD` it cannot read them | At that company |
@@ -1035,22 +1203,34 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
 | The key that signs the sign-ins. Only Supabase has it | Anybody can be anybody | Authentication, Signing keys: make a new one, "Rotate keys", and "Revoke" the old one. Everybody signs in again. **Then wait 10 minutes and start the API anew,** not earlier: Supabase itself hands out its old list of keys for that long, and the API keeps what it gets for ten more. Until then somebody with the old key still gets in, but not as an admin. If that is happening right now, stop the API for these minutes |
 | `AUTH_PUBLISHABLE_KEY`, `SENTRY_DSN` | Nothing. They are public | |
 
-**A new password for the database throws nobody out.** Postgres only asks for it when a connection begins, so a thief who is connected stays until somebody ends that. The new password has to be saved before, or their program is back at once with the old one:
+**A new password for the app.** Make one with `openssl rand -hex 24` and write it into `DATABASE_URL` in `production.env`. The first line asks for the address of `postgres` without showing it. The second one ends with `done`:
 
-```sql
-begin;
-alter role app_service password '<new>';
-commit;
-select pg_terminate_backend(pid) from pg_stat_activity where usename = 'app_service' and pid <> pg_backend_pid();
+```bash
+read -rs MIGRATE_DATABASE_URL && export MIGRATE_DATABASE_URL
+docker run --rm --env-file ../production.env -e MIGRATE_DATABASE_URL card-show-backup ./app-password.sh
 ```
 
-After the password of `postgres` run the last line too, with `postgres` instead of `app_service`. Whoever had that one can also have made a login of their own, and it still works. This shows the newest first:
+Do not do it in the SQL editor. Supabase writes such a command into its log, with the password. The command also ends all connections of the app. Postgres only asks for a password when a connection begins, so a thief who is connected would stay.
+
+**After a new password for `postgres`** run this in the SQL editor, for the same reason. The new one has to be saved before, or their program is back at once with the old one:
+
+```sql
+select pg_terminate_backend(pid) from pg_stat_activity where usename = 'postgres' and pid <> pg_backend_pid();
+```
+
+Whoever had that one can also have made a login of their own, and it still works. This shows the newest first:
 
 ```sql
 select rolname from pg_roles where rolcanlogin order by oid desc;
 ```
 
 Those of Supabase are `authenticator`, `pgbouncer`, `postgres`, `supabase_admin`, `supabase_auth_admin`, `supabase_etl_admin`, `supabase_read_only_user`, `supabase_replication_admin` and `supabase_storage_admin`. Ours is `app_service`. Lock out any other one with `alter role <name> nologin`, and then end its connections in the same way.
+
+**The stopped containers of the version before still have the old key.** Once the new ones run, remove them, or a [Roll back](#roll-back) starts them:
+
+```bash
+docker ps --all --quiet --filter status=exited --filter name=^api- --filter name=^worker- | xargs -r docker rm
+```
 
 Then:
 
@@ -1069,6 +1249,7 @@ Not tried on a hosted project.
 - **The job `packages` is red, and nobody has changed anything:** somebody has found a hole in a package that we use. `npm audit` names it. When there is no update yet, look whether we use that part at all. Then either set a version by hand under `overrides` in `package.json`, or write down in `docs/DECISIONS.md` why it does not touch us and wait. Never run `npm audit fix --force`: it also takes major versions.
 - **The job `secrets` is red:** it names the file, the line and the commit. [A key got out](#a-key-got-out). When it is no secret, add a narrow exception to `.gitleaks.toml`.
 - **Node** stands in four places: `.node-version`, `engines` in `package.json`, and both `FROM` lines of the `Dockerfile`. Dependabot only sees the last two. Change all of them together.
+- **Postgres at Supabase** gets a new first number, such as 18 after 17, when somebody presses "Upgrade project" there, or with a new project. The backup needs at least the same one. Else it stops with `aborting because of server version mismatch`, and nothing is saved. Then write the new version into the line `FROM postgres:` of `backup/Dockerfile`, build the image as in [Backup](#backup), and run it. This can be done before the upgrade: 18 also saves and restores a 17.
 - **Nobody watches these,** so look twice a year: gitleaks in `.github/workflows/security.yml` (the checksum is in the file `gitleaks_<version>_checksums.txt` of its release) and the command line of Supabase in `package.json`.
 - **GitHub stops the daily check after 60 days without a change in the repository.** Switch it on again under Actions.
 
