@@ -705,13 +705,17 @@ inApp('what waits in another shop is on the list, too', async ({ people, world }
   await expect(button(page, 'Add the tracking number')).toBeVisible();
 });
 
-/** Two payment cards. The stand-in calls both the same, so the phone reads another number for the second. */
+/**
+ * One more payment card. Gives the one that the app does not offer by itself. The stand-in calls both the same, so the
+ * phone reads another number for it.
+ */
 async function addSecondCard(world: World, buyer: Person, page: Page): Promise<string> {
   const [row] = await world.query(
     'select provider_customer_id as ref from app.users where id = $1',
     [buyer.id],
   );
-  const second = await world.stripe('addCard', String(row?.['ref']), 'works');
+  await world.stripe('addCard', String(row?.['ref']), 'works');
+  const second = (await buyer.ask('GET /v1/me/payment-methods')).paymentMethods.at(-1)?.id ?? '';
   await page.context().route('**/v1/me/payment-methods', async (route) => {
     const response = await route.fetch();
     const { paymentMethods } = (await response.json()) as { paymentMethods: { id: string }[] };
