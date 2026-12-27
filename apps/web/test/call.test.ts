@@ -150,6 +150,18 @@ test('counts with the clock of the API when that of the phone is wrong', async (
   expect(Math.abs(now() - Date.now())).toBeLessThan(5);
 });
 
+test('does not think that the clock is wrong when the phone has slept before it read an answer', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('fetch', async () => {
+    const headers = { date: new Date().toUTCString() };
+    vi.setSystemTime(Date.now() + 3 * 3_600_000);
+    return Response.json({}, { headers });
+  });
+  const call = createCall({ apiUrl: 'https://api.example.com', token: async () => undefined });
+  await call('GET /v1/settings');
+  expect(now()).toBe(Date.now());
+});
+
 const error = (
   route: ConstructorParameters<typeof ApiError>[0],
   status: number,
