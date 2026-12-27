@@ -236,33 +236,6 @@ test('a new version takes over by itself when the phone is put away, unless some
   await expect.poll(() => nameOf(page)).toBe('Two');
 });
 
-test('a list that loads its next page does not hold up a new version', async ({
-  host,
-  page,
-  people,
-}) => {
-  await people.addItem(await people.addSeller());
-  await page.route('**/v1/listings?*', async (route) => {
-    if (route.request().url().includes('after=')) return; // it never comes
-    const answer = await route.fetch();
-    const found = (await answer.json()) as Answer<'GET /v1/listings'>;
-    // One card, so that the end of the list is on the screen however many the other tests have made.
-    const listings = found.listings.slice(0, 1);
-    await route.fulfill({ response: answer, json: { ...found, listings, next: 'more' } });
-  });
-  await host.deploy({ settings: { APP_NAME: 'One' } });
-  await install(page);
-  await host.deploy({ settings: { APP_NAME: 'Two' } });
-  await look(page);
-  await nextIsHere(page);
-  await expect(page.getByRole('button', { name: 'Show more' })).toHaveAttribute(
-    'aria-busy',
-    'true',
-  );
-  await putAway(page);
-  await expect.poll(() => nameOf(page)).toBe('Two');
-});
-
 test('whoever closes the app while a new version waits is not left with the old one', async ({
   host,
   page,
@@ -485,4 +458,31 @@ test('an app that stays open asks for a new version once an hour', async ({ host
   expect(await comeBackAfter('15:00')).toBe(1);
   expect(await comeBackAfter('30:00')).toBe(1);
   expect(await comeBackAfter('31:00')).toBe(2);
+});
+
+test('a list that loads its next page does not hold up a new version', async ({
+  host,
+  page,
+  people,
+}) => {
+  await people.addItem(await people.addSeller());
+  await page.route('**/v1/listings?*', async (route) => {
+    if (route.request().url().includes('after=')) return; // it never comes
+    const answer = await route.fetch();
+    const found = (await answer.json()) as Answer<'GET /v1/listings'>;
+    // One card, so that the end of the list is on the screen however many the other tests have made.
+    const listings = found.listings.slice(0, 1);
+    await route.fulfill({ response: answer, json: { ...found, listings, next: 'more' } });
+  });
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  await install(page);
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await nextIsHere(page);
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  await putAway(page);
+  await expect.poll(() => nameOf(page)).toBe('Two');
 });
