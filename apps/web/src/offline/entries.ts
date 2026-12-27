@@ -1,7 +1,7 @@
 import { type Answer, ApiError, type Input } from '../api/call.ts';
 
 /** What waits on this phone until it is sent. Nothing in here asks the browser or the API, so all of it can be tested. */
-type AddBody = Omit<Input<'POST /v1/items'>['body'], 'clientId' | 'sellerId'>;
+export type AddBody = Omit<Input<'POST /v1/items'>['body'], 'clientId' | 'sellerId'>;
 type SaleBody = Omit<Input<'POST /v1/items/{itemId}/mark-sold'>['body'], 'clientId'>;
 type PhotoBody = Input<'POST /v1/items/{itemId}/photos'>['body'];
 export type Corners = NonNullable<
@@ -36,10 +36,18 @@ interface Common {
   /** How often it has failed while the API was there. */
   tries: number;
   problem?: Problem;
+  /** What the list says about it besides, by the codes of the API: it went out without the offer, for example. */
+  notes?: readonly string[];
   doneAt?: string;
 }
 
-export type AddEntry = Common & { kind: 'add'; body: AddBody; itemId?: string };
+export type AddEntry = Common & {
+  kind: 'add';
+  body: AddBody;
+  /** Of a draft: the digits of its barcode. */
+  upc?: string;
+  itemId?: string;
+};
 export type PhotoEntry = Common & {
   kind: 'photo';
   item: ItemRef;
@@ -58,10 +66,20 @@ export type SaleEntry = Common & {
   kind: 'sale';
   item: ItemRef;
   body: SaleBody;
-  /** Who had it on hold when it was sold to somebody else. */
+  /** For the list. The body only has its id. */
+  showName?: string;
+  /** What adds the card once more, in case somebody has deleted it meanwhile. */
+  again?: AddBody;
+  /** Who had it on hold when it was sold to somebody else. It goes as soon as the person has seen it. */
   heldFor?: Answer<'POST /v1/items/{itemId}/mark-sold'>['heldFor'];
 };
 export type Entry = AddEntry | PhotoEntry | SaleEntry;
+
+/** Only the person can say how it goes on, or has to know something. */
+export const needsYou = (entry: Entry): boolean =>
+  entry.state === 'stuck' ||
+  entry.state === 'draft' ||
+  (entry.kind === 'sale' && entry.heldFor !== undefined);
 
 /** Two lanes, so that a sale never waits behind a photo. */
 export type Lane = 'small' | 'photos';
@@ -130,7 +148,19 @@ const AGAIN_MS = 5_000;
 /** A mistake of ours that comes back must not hold up everything behind it. */
 const TIMES_BROKEN = 3;
 
-/** What an answer means for the entry that it is about. `result` is what call() gave or threw. */
+/** Without the class, which a database does not keep. */
+export const problemOf = ({ status, code, message, requestId, details }: ApiError): Problem => ({
+  status,
+  code,
+  message,
+  ...(requestId !== undefined && { requestId }),
+  ...(details !== undefined && { details }),
+});
+
+/**
+ * What an answer means for the entry that it is about. `result` is what call() gave or threw, and `entry` is as it was
+ * before: when an earlier answer got lost, a "not now" does not make it clear what has become of that one.
+ */
 export function verdictOf(entry: Entry, result: unknown): Verdict {
   if (!(result instanceof ApiError)) {
     // Something between us and the API can say yes to everything. Only the API knows the id.
@@ -138,15 +168,10 @@ export function verdictOf(entry: Entry, result: unknown): Verdict {
     if (typeof id === 'string') return { what: 'done' };
     return { what: 'later', waitMs: AGAIN_MS, isUnclear: true, tries: entry.tries };
   }
-  const { status, code, message, requestId, details, waitMs = AGAIN_MS } = result;
-  const problem: Problem = {
-    status,
-    code,
-    message,
-    ...(requestId !== undefined && { requestId }),
-    ...(details !== undefined && { details }),
-  };
-  if (status === 429) return { what: 'later', waitMs, isUnclear: false, tries: entry.tries };
+  const { status, code, waitMs = AGAIN_MS } = result;
+  const problem = problemOf(result);
+  const { isUnclear } = entry;
+  if (status === 429) return { what: 'later', waitMs, isUnclear, tries: entry.tries };
   if (code === 'offline' || code === 'unavailable') {
     return { what: 'later', waitMs, isUnclear: true, tries: entry.tries };
   }
@@ -162,8 +187,104 @@ export function verdictOf(entry: Entry, result: unknown): Verdict {
   if (entry.kind === 'sale' && code === 'no_such_show') return { what: 'without', field: 'showId' };
   if (entry.kind === 'photo' && code === 'not_available') return { what: 'drop' };
   if (code === 'too_many_uploads') {
-    return { what: 'later', waitMs: 60_000, isUnclear: false, tries: entry.tries };
+    return { what: 'later', waitMs: 60_000, isUnclear, tries: entry.tries };
   }
   return { what: 'stuck', problem };
 }
-const STOPS = new Set(['account_suspended', 'account_required', 'verification_required']);
+const STOPS = new Set([
+  'account_suspended',
+  'account_required',
+  'verification_required',
+  'update_required', // the version of the app, and not what waits
+]);
+
+/** What one step does to the entries on this phone. The file of a photo goes with its entry, and once it is done. */
+export interface Change {
+  put?: readonly Entry[];
+  drop?: readonly string[];
+}
+
+/** It goes out again, as if it was new. */
+export function again<E extends Entry>(entry: E): E {
+  const next: E = { ...entry, state: 'waiting', tries: 0 };
+  delete next.problem;
+  return next;
+}
+
+/**
+ * What a person does to an entry. Nothing while a request is under way or its answer is missing: the API may have saved
+ * it as it was, and this phone would then show another price. A deleted card takes its photos and its sale along. An
+ * entry with another id takes the place of this one.
+ */
+export function changed(
+  all: readonly Entry[],
+  id: string,
+  how: ((entry: Entry) => Entry) | 'delete',
+): Change | undefined {
+  const entry = all.find((one) => one.id === id);
+  if (entry === undefined) return undefined;
+  // Something that broke three times would otherwise stay for ever.
+  const mayGo = how === 'delete' && entry.state === 'stuck';
+  if (entry.isUnclear && !mayGo) return undefined;
+  if (how !== 'delete') {
+    const next = how(entry);
+    return { put: [next], drop: next.id === id ? [] : [id] };
+  }
+  const isPart = (one: Entry) =>
+    one.kind !== 'add' && 'addId' in one.item && one.item.addId === id && one.state !== 'done';
+  return { drop: [id, ...all.filter(isPart).map((one) => one.id)] };
+}
+
+/** The API does not know this offer or this show any more. The sale counts without it, and the list says so. */
+export function without(entry: Entry, field: 'offerId' | 'showId'): Entry {
+  if (entry.kind !== 'sale') return entry;
+  const { offerId: _offerId, ...rest } = entry.body;
+  const isShow = field === 'showId';
+  const body = isShow ? { ...entry.body, showId: null } : rest;
+  const notes = [...(entry.notes ?? []), isShow ? 'no_such_show' : 'no_such_offer'];
+  return { ...entry, body, notes, isUnclear: false };
+}
+
+/** The API has said yes to it. */
+export function finished(
+  all: readonly Entry[],
+  entry: Entry,
+  answer: unknown,
+  doneAt: string,
+): Change {
+  const base = { ...entry, state: 'done' as const, isUnclear: false, doneAt };
+  delete base.problem;
+  if (base.kind === 'add') return { put: [{ ...base, itemId: (answer as { id: string }).id }] };
+  if (base.kind === 'photo') {
+    delete base.url; // whoever has it can upload something
+    return { put: [base] };
+  }
+  const { priceCents, heldFor } = answer as Answer<'POST /v1/items/{itemId}/mark-sold'>;
+  const photos = all.filter(
+    (one) => one.kind === 'photo' && one.state !== 'done' && isSameItem(one, base, all),
+  );
+  return {
+    // What the API has saved counts, and not what this phone remembers.
+    put: [{ ...base, body: { ...base.body, priceCents }, ...(heldFor && { heldFor }) }],
+    drop: photos.map(({ id }) => id),
+  };
+}
+
+const DAY_MS = 86_400_000;
+
+/** What was sent more than a day ago, unless something still needs it. */
+export function outdated(all: readonly Entry[], now: number): Change | undefined {
+  const isOver = (entry: Entry) =>
+    entry.state === 'done' &&
+    !needsYou(entry) &&
+    now - Date.parse(entry.doneAt ?? entry.madeAt) > DAY_MS &&
+    !all.some(
+      (one) =>
+        one.kind !== 'add' &&
+        one.state !== 'done' &&
+        'addId' in one.item &&
+        one.item.addId === entry.id,
+    );
+  const drop = all.filter(isOver).map(({ id }) => id);
+  return drop.length === 0 ? undefined : { drop };
+}

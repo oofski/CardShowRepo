@@ -50,16 +50,20 @@ const withVersion = (answer: unknown) =>
 
 const SETTINGS = 'settings';
 const ME = 'me';
+/** Which cards the copy in src/offline has. Without it that copy counts as none. */
+const COPY = 'copy';
 
 export const readSettings = <T>(): T | undefined => answerOf(readKept<KeptAnswer<T>>(SETTINGS));
 export const writeSettings = (answer: unknown): void => writeKept(SETTINGS, withVersion(answer));
 export const readMe = <T>(): T | undefined => answerOf(readOwn<KeptAnswer<T>>(ME));
 export const writeMe = (answer: unknown): void => writeOwn(ME, withVersion(answer));
+export const readCopied = <T>(): T | undefined => answerOf(readOwn<KeptAnswer<T>>(COPY));
+export const writeCopied = (answer: unknown): void => writeOwn(COPY, withVersion(answer));
 
 /** For a page that breaks at each start. What somebody has typed or saved stays. */
 export function forgetAnswers(): void {
   for (const key of Object.keys(localStorage)) {
-    if (key === SETTINGS || /^u:[^:]+:me$/.test(key)) localStorage.removeItem(key);
+    if (key === SETTINGS || /^u:[^:]+:(me|copy)$/.test(key)) localStorage.removeItem(key);
   }
 }
 
