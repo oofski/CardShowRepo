@@ -34,10 +34,6 @@ let isFine = true;
 async function run(name: StepName, database: TestDatabase, server?: Server): Promise<void> {
   const step: Step = STEPS[name];
   say(`\n${name}: ${step.actionsPerSecond} things a second for ${step.seconds} seconds`);
-  const [busy = 0] = loadavg();
-  if (server && busy > 1.5) {
-    say(`  Something else keeps ${busy.toFixed(1)} processors busy, so the times say little.`);
-  }
   const logs = await mkdtemp(join(tmpdir(), `load-${name}-`));
   const played = await play(database, step, logs, server);
   results.push({ name, step, played });
@@ -64,6 +60,10 @@ if (wanted.includes('quick')) {
   say(`There is no such step. These are: ${Object.keys(STEPS).join(', ')}`);
   isFine = false;
 } else {
+  const [busy = 0] = loadavg();
+  if (busy > 1.5) {
+    say(`Something else keeps ${busy.toFixed(1)} processors busy, so the times will say little.`);
+  }
   say('Filling a database with 100,000 listings. This takes a minute');
   const server = await startServer(SMALL_SERVER, POSTGRES);
   try {

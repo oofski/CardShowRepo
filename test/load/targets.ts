@@ -47,7 +47,8 @@ export const STEPS = {
     apis: 1,
     workers: 1,
     networks: 50,
-    targets: { p95: 3_000, unavailable: 1 },
+    // A search waits for its turn for up to 3 seconds, and then it is refused.
+    targets: { p95: 5_000, unavailable: 1 },
   },
   /**
    * For each pull request: whether everything is right with several processes, and whether something has become slow

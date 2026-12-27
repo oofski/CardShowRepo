@@ -317,9 +317,9 @@ Tried here with answers that take 5 to 250 ms, and not on a real host.
 | To begin with | API | Worker | Supabase |
 | --- | --- | --- | --- |
 | The first show | 1, with 1 processor and 1 GB | 1, with 2 processors and 2 GB | Micro or Small |
-| 20 shows on a weekend | 3 | 2 | A size with 4 processors of its own. With 2 it is nearly full |
+| 20 shows on a weekend | 3 | 2 | A size with 2 processors of its own, or more |
 
-Measured: a request takes about 5 ms of a processor in the API and 8 to 10 ms in the database. So one API is at 70% with about 140 requests a second, and the weekend above keeps 1.8 processors of the database busy. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
+Measured: a request takes about 5 ms of a processor in the API and 6 ms in the database. So one API is at 70% with about 150 requests a second, and the weekend above keeps 1.4 processors of the database busy. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
 
 - **It gets tight** when many lines "request completed" have the code `unavailable`, or when the log has `55P03` or "timeout exceeded when trying to connect". Look at the processors of the API and of the database.
 - **The API is above 70%:** start another one. Count the [connections](#connections) first. More of them do not help when the database is the one that is full.
@@ -331,7 +331,7 @@ Measured: a request takes about 5 ms of a processor in the API and 8 to 10 ms in
 ### Try it
 
 ```bash
-npm run load               # 5 minutes. Needs Docker and 4 processors
+npm run load               # 4 minutes. Needs Docker and 4 processors
 npm run load -- weekend    # only one of its steps: pilot, weekend or overload
 npm run load:quick         # 40 seconds, on the Postgres of "npm run dev"
 ```
