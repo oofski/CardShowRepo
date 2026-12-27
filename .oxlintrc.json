@@ -161,6 +161,8 @@
         "react/react-in-jsx-scope": "off",
         // role="status" says it as well as <output>.
         "jsx-a11y/prefer-tag-over-role": "off",
+        // Our worker makes the sizes of a picture.
+        "nextjs/no-img-element": "off",
         // It asks for the links of Next. They ask the server at each change of screen.
         "nextjs/no-html-link-for-pages": "off",
         "eslint/no-restricted-imports": [

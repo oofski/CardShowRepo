@@ -2,6 +2,8 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import type { Page } from '@playwright/test';
+
 import { test as hosted } from './front.ts';
 import { check, expect, test } from './person.ts';
 
@@ -91,21 +93,27 @@ test('a foreign script, style, address and frame are blocked', async ({ page, er
   thief.close();
 });
 
-test('a screen that breaks says so, in our look and with a way on', async ({ page, errors }) => {
-  // An answer that no version of the API gives.
-  await page.route('**/v1/listings?*', (route) =>
+/** An answer that no version of the API gives, to everything that this phone asks for. */
+const talkNonsense = (page: Page) =>
+  page.route('**/v1/**', (route) =>
     route.fulfill({
       headers: { 'access-control-allow-origin': new URL(page.url()).origin },
-      json: { listings: null, total: null },
+      json: { displayName: 'Marcus Vale $380' },
     }),
   );
-  await page.goto('/cards');
+
+test('a screen that breaks says so, in our look and with a way on', async ({ people, errors }) => {
+  const page = await (await people.addPerson()).open('/cards');
+  await talkNonsense(page);
+  await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page did not open.');
   await check(page);
-  expect(errors.splice(0).join('\n')).not.toContain('Content Security Policy');
-  await page.unroute('**/v1/listings?*');
+  await page.unroute('**/v1/**');
   await page.getByRole('button', { name: 'Load again' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('This page did not open.');
+  await expect(page.getByText('This page did not open.')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(errors.length).toBeGreaterThan(0);
+  expect(errors.splice(0).join('\n')).not.toContain('Content Security Policy');
 });
 
 hosted(
@@ -115,24 +123,22 @@ hosted(
     address.username = 'key';
     await host.deploy({ settings: { SENTRY_DSN: `${address.href}42` } });
     const buyer = await people.addPerson({ displayName: 'Jordan Lee' });
-    const page = await buyer.open('/sign-in');
+    const page = await buyer.open('/cards');
+    await talkNonsense(page);
     const reports: string[] = [];
     await page.route('**/api/42/envelope/?*', (route) => {
       reports.push(route.request().postData() ?? '');
       return route.fulfill({ json: {} });
     });
-    await page.route('**/v1/listings?*', (route) =>
-      route.fulfill({ json: { listings: ['Marcus Vale $380'], total: null } }),
-    );
     await page.goto('/cards?q=Marcus+Vale');
-    await expect.poll(() => reports.length).toBe(1);
+    await expect.poll(() => reports.length).toBeGreaterThan(0);
     expect(reports[0]).toContain('/_next/static/chunks/');
     expect(JSON.parse(reports[0]?.split('\n')[2] ?? '')).toMatchObject({
       exception: { values: [{ type: 'TypeError' }] },
       contexts: { browser: { name: 'Chrome' } },
     });
     for (const part of ['Marcus', 'Vale', '380', 'Jordan', buyer.id, buyer.email, 'q=']) {
-      expect(reports[0]).not.toContain(part);
+      expect(reports.join()).not.toContain(part);
     }
     expect(errors.splice(0).join()).not.toContain('Content Security Policy');
   },

@@ -105,6 +105,7 @@ export function App({
       />
       <nav aria-label="Main">
         <Link href="/">Cards</Link>
+        <Link href="/shows">Booths</Link>
         <Link href="/inventory">Inventory</Link>
         <Link href="/sign-in">Me</Link>
       </nav>

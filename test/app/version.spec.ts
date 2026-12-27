@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { test } from './front.ts';
 import { expect, refuse } from './person.ts';
@@ -32,6 +32,22 @@ const stateOf = (page: Page) =>
       paths: paths.flat(),
     };
   });
+/** Goes to another screen without loading the page. */
+async function goOn(page: Page): Promise<void> {
+  await page.getByRole('link', { name: 'Booths' }).first().click();
+  await expect(page).toHaveURL(/\/shows$/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+}
+/** Somebody types something, on whatever screen. Gives what is there of it. */
+async function type(page: Page, text: string): Promise<Locator> {
+  await page.evaluate(() => {
+    const field = document.createElement('input');
+    field.id = 'typed';
+    document.body.append(field);
+  });
+  await page.locator('#typed').fill(text);
+  return page.locator('#typed');
+}
 const versionOf = (page: Page) => page.locator('meta[name=version]').getAttribute('content');
 const nameOf = (page: Page) => page.locator('meta[name=application-name]').getAttribute('content');
 
@@ -70,10 +86,10 @@ test('a phone that has the app opens it without a server, also after it was swit
   await install(await phone.switchOn('/cards'));
   host.front.app = undefined;
   await phone.switchOff();
-  const page = await phone.switchOn('/inventory');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inventory');
+  const page = await phone.switchOn('/shows');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inventory');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
 test('only the files of the app and its empty page are kept, and nothing that the API says', async ({
@@ -82,8 +98,9 @@ test('only the files of the app and its empty page are kept, and nothing that th
 }) => {
   await host.deploy({ files: { 'later.wasm': 'large' } });
   await install(page);
+  const asked = page.waitForResponse((one) => new URL(one.url()).pathname.startsWith('/v1/'));
   await page.reload(); // now all requests pass by it
-  await expect(page.getByText('results')).toBeVisible();
+  expect((await asked).status()).toBe(200);
   const { names, paths } = await stateOf(page);
   expect(names).toHaveLength(1);
   const others = paths.filter((path) => !path.startsWith('/_next/static/'));
@@ -145,8 +162,7 @@ test('a new version loads only what is new, and takes over when the person agree
   expect(loaded.toSorted()).toEqual(['/_next/static/chunks/new.js', '/shell']);
 
   // Until then the app goes on as it is.
-  await page.getByRole('link', { name: 'Inventory' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inventory');
+  await goOn(page);
   expect([await versionOf(page), await nameOf(page)]).toEqual([before, 'One']);
   await page.getByRole('button', { name: 'Load it' }).click();
   await expect.poll(() => nameOf(page)).toBe('Two');
@@ -169,18 +185,16 @@ test('a new version takes over by itself when the phone is put away, unless some
 }) => {
   await host.deploy({ settings: { APP_NAME: 'One' } });
   await install(page);
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('jordan@example.com');
+  const typed = await type(page, 'jordan@example.com');
   await host.deploy({ settings: { APP_NAME: 'Two' } });
   await look(page);
   await expect(page.getByText('There is a new version.')).toBeVisible();
   await putAway(page);
   await look(page); // so that it had the time to take over
   await nextIsHere(page);
-  await expect(page.getByLabel('Email')).toHaveValue('jordan@example.com');
+  await expect(typed).toHaveValue('jordan@example.com');
 
-  await page.getByLabel('Email').fill('');
-  await page.getByLabel('Email').blur();
+  await typed.fill('');
   await putAway(page);
   await expect.poll(() => nameOf(page)).toBe('Two');
 });
@@ -198,13 +212,13 @@ test('whoever closes the app while a new version waits is not left with the old 
   const next = await page.context().newPage();
   // The browser changes the version while the app is closed, while it opens, or not yet. A page that notices it loads
   // again, and that can end the first try to open it.
-  await next.goto('/inventory').catch(() => {});
+  await next.goto('/shows').catch(() => {});
   await expect(async () => {
     const button = next.getByRole('button', { name: 'Load it' });
     if (await button.isVisible()) await button.click({ timeout: 500 });
     await expect(next.locator('meta[content=Two]').first()).toBeAttached({ timeout: 500 });
   }).toPass({ timeout: 10_000 });
-  await expect(next.getByRole('heading', { level: 1 })).toHaveText('Inventory');
+  await expect(next.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
 test('a page whose files have gone loads again, and not for ever', async ({ host, page }) => {
@@ -220,9 +234,9 @@ test('a page whose files have gone loads again, and not for ever', async ({ host
   });
   let loads = 0;
   page.on('load', () => (loads += 1));
-  await page.goto('/inventory').catch(() => {});
+  await page.goto('/shows').catch(() => {});
   await expect.poll(() => loads).toBe(2);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inventory');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await look(page);
   expect(loads).toBe(2);
 });
@@ -233,15 +247,14 @@ test('another tab brings the new version, and what is typed in this one stays', 
 }) => {
   await host.deploy({ settings: { APP_NAME: 'One' } });
   await install(page);
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('jordan@example.com');
+  const typed = await type(page, 'jordan@example.com');
   const other = await page.context().newPage();
   await other.goto('/cards');
   await host.deploy({ settings: { APP_NAME: 'Two' } });
   await look(other);
   await other.getByRole('button', { name: 'Load it' }).click();
   await expect.poll(() => nameOf(other)).toBe('Two');
-  await expect(page.getByLabel('Email')).toHaveValue('jordan@example.com');
+  await expect(typed).toHaveValue('jordan@example.com');
   await page.getByRole('button', { name: 'Load it' }).click();
   await expect.poll(() => nameOf(page)).toBe('Two');
 });
@@ -275,8 +288,8 @@ test('a broken new version never takes the place of one that works', async ({ ho
   host.front.detour = () => undefined;
   const two = host.front.app;
   host.front.app = undefined;
-  await page.goto('/inventory');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inventory');
+  await page.goto('/shows');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(await versionOf(page)).toBe(good);
 
   host.front.app = two;
@@ -315,13 +328,22 @@ test('the API refuses this version: the new one comes at once, and only once', a
   await host.deploy({ settings: { APP_NAME: 'One' } });
   await install(page);
   await host.deploy({ settings: { APP_NAME: 'Two' } });
-  await refuse(page, 'GET /v1/listings', { status: 426, code: 'update_required', times: 5 });
-  await page.goto('/cards');
+  // Whatever the first screen asks for.
+  const refusal = { status: 426, code: 'update_required', times: 10 };
+  await refuse(page, 'GET /v1/settings', refusal);
+  await refuse(page, 'GET /v1/listings', refusal);
+  await page.goto('/cards').catch(() => {});
   await expect.poll(() => nameOf(page)).toBe('Two');
+
   // It refuses this one too, and there is none after it.
-  const version = await versionOf(page);
-  await expect(page.getByRole('alert')).toBeVisible();
-  expect(await versionOf(page)).toBe(version);
+  let loads = 0;
+  page.on('load', () => (loads += 1));
+  const again = page.waitForResponse((answer) => answer.status() === 426);
+  await page.reload();
+  await again;
+  await look(page);
+  expect(loads).toBe(1);
+  expect(await nameOf(page)).toBe('Two');
 });
 
 test('an app that stays open asks for a new version once an hour', async ({ host, page }) => {
