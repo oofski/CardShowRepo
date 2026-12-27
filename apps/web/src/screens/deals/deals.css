@@ -1,0 +1,23 @@
+/* The answers in the bar of a page: the main one over the whole width, and the others below it. */
+.answers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--s2);
+  width: 100%;
+}
+.answers .main {
+  grid-column: 1 / -1;
+}
+
+/* How a deal is now */
+.said b {
+  display: block;
+  font-size: var(--text-h1);
+  line-height: 1.3;
+}
+
+.address {
+  display: flex;
+  flex-direction: column;
+  font-style: normal;
+}
