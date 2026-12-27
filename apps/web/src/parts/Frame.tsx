@@ -2,9 +2,10 @@
 import { createContext, type ReactNode, use } from 'react';
 
 import { useAnswer } from '../api/use-answer.ts';
+import { stepFor } from '../auth/steps.ts';
 import { needsYou } from '../offline/entries.ts';
-import { useWaiting } from '../offline/waiting.ts';
-import { useMe, useShop } from '../person.tsx';
+import { useOthersWait, useReading, useWaiting } from '../offline/waiting.ts';
+import { useMe, useShop, useWho } from '../person.tsx';
 import { back as goBack, Link } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { IconButton, useIsOffline } from './Button.tsx';
@@ -67,6 +68,7 @@ export function Frame({
         {under}
       </header>
       <NoConnection />
+      <SignInToSend />
       <main>{children}</main>
       {bar && (
         <div className="bar">
@@ -158,13 +160,31 @@ export function PersonIcons() {
 /** What this phone has not sent yet, and what somebody has to know about something that it has sent. */
 function Unsent() {
   const all = useWaiting();
+  const reading = useReading();
+  const hasShop = useShop() !== undefined;
   const needy = all.filter(needsYou).length;
   const unsent = all.filter(({ state }) => state !== 'done').length;
-  if (needy + unsent === 0) return null;
+  // The phone does not give us what waits, and the page behind this says what to do.
+  const isBroken = reading === 'broken' && hasShop;
+  if (needy + unsent === 0 && !isBroken) return null;
+  const need = isBroken ? 'Needs you' : `${needy} ${needy === 1 ? 'needs' : 'need'} you`;
+  const isBad = isBroken || needy > 0;
   return (
-    <Link className={`badge unsent${needy > 0 ? ' bad' : ''}`} href="/waiting">
-      {needy > 0 ? `${needy} ${needy === 1 ? 'needs' : 'need'} you` : `${unsent} waiting`}
+    <Link className={`badge unsent${isBad ? ' bad' : ''}`} href="/waiting">
+      {isBad ? need : `${unsent} waiting`}
     </Link>
+  );
+}
+
+/** Their sign-in has ended, or they have signed out and left it here. It says nothing about who it was. */
+function SignInToSend() {
+  const isWaiting = useOthersWait();
+  if (useWho().state !== 'nobody' || !isWaiting) return null;
+  return (
+    <p className="no-connection" role="status">
+      Something waits on this phone.{' '}
+      <Link href={stepFor('/sign-in', '/waiting')}>Sign in again to send it.</Link>
+    </p>
   );
 }
 
