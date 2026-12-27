@@ -766,11 +766,13 @@ test('the list loads again by itself and by hand, and a card that is gone does n
   await page.clock.fastForward(11 * 60_000);
   await expect(rowOf(page, later.player)).toBeVisible();
   await expect(rowOf(page, scanned.title)).toBeHidden();
+  await expect(page.getByText('2 of 50 cards are shown')).toBeVisible();
 
   await seller.ask('DELETE /v1/items/{itemId}', { path: { itemId: card.id } });
   await page.getByRole('button', { name: 'Load again' }).click();
   await expect(rowOf(page, card.player)).toBeHidden();
   await expect(page.getByText('1 card', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 of 50 cards are shown')).toBeVisible();
 });
 
 test('somebody types while the offers are on their way: what they type stays, and nobody is chosen for them', async ({
@@ -945,6 +947,7 @@ test('a phone that cannot read what waits says so, and never that all is sent', 
   const note = page.getByText('This phone cannot read what waits.');
   await expect(page.getByRole('heading', { name: 'Waiting' })).toBeVisible();
   await pass(page, () => expect(note).toBeVisible({ timeout: 300 }));
+  await expect(page.getByRole('link', { name: 'Needs you' })).toBeVisible();
   await check(page);
   expect(await heard(page)).not.toContain('Nothing waits');
   await page.goto('/inventory');
