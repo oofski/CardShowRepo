@@ -14,8 +14,8 @@
  * A test fails when anything writes an error to the console, breaks our policy or asks somebody else. When that is what a
  * test wants, it takes them out itself: `expect(errors.splice(0)).toHaveLength(1)`.
  *
- * phone.ts has the bad days: cutConnection, loseAnswer, refuse, reopen, and phones that are switched off. Also
- * check(page) for each new screen, and takePicture().
+ * phone.ts has the bad days: cutConnection, loseAnswer, refuse, talkNonsense, reopen, and phones that are switched off.
+ * Also check(page) for each new screen, and takePicture().
  */
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';

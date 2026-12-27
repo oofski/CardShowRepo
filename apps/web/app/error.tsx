@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { loadAgain } from '../src/offline/start.tsx';
 import { report } from '../src/report.ts';
 
-/** Somebody has loaded the page again in this tab, and it broke once more. */
+/** Somebody has loaded a broken page again in this tab. When it breaks once more, that alone was not enough. */
 const TRIED = 'loaded-again-when-broken';
 
 /**
