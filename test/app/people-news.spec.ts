@@ -485,6 +485,46 @@ const withPage = test.extend<{ openQuestion: (page: Page, person: Person) => Pro
   },
 });
 
+test('asks about news below an offer that waits for its answer, and below a wish', async ({
+  people,
+  world,
+}) => {
+  const card = await people.addItem(await people.addSeller());
+  const buyer = await people.addPerson();
+  const page = await buyer.open('/cards');
+  const address = await askStandIn<FakePhone>(world, 'addPhone');
+  await page.context().addInitScript(pretendPush, { address, answer: 'granted' as const });
+  const question = page.getByRole('region', { name: 'News on this phone' });
+
+  await page.goto(`/items/${card.id}`);
+  await expect(page.getByRole('button', { name: 'Make offer' })).toBeVisible();
+  await expect(question).toBeHidden(); // nothing has been done yet
+  await page.getByRole('button', { name: 'Make offer' }).click();
+  await page.getByLabel('Your offer').fill('380');
+  await page.getByRole('button', { name: 'Send offer' }).click();
+  await expect(page).toHaveURL(/\/deals\/offers\//);
+  await expect(question).toContainText('tell you when they answer');
+  await check(page);
+
+  // A card that nobody has.
+  const word = randomUUID();
+  await page.goto(`/cards?q=${word}`);
+  await page.getByRole('button', { name: 'Tell me when one is for sale' }).click();
+  await page.getByRole('button', { name: 'It is not in the list' }).click();
+  await page.getByLabel('Sport').selectOption('Basketball');
+  await page.getByLabel('Player').fill('Marcus Vale');
+  await page.getByLabel('Year').fill('2024-25');
+  await page.getByLabel('Brand').fill('Panini');
+  await page.getByLabel('Set', { exact: true }).fill(word);
+  await expect(question).toBeHidden();
+  await page.getByRole('button', { name: 'Tell me', exact: true }).click();
+  await expect(question).toContainText('tell you when one is for sale');
+  await page.goto('/watching?tab=wants');
+  await expect(question).toContainText('tell you when one is for sale');
+  await question.getByRole('button', { name: 'Not now' }).click();
+  await expect(question).toBeHidden();
+});
+
 withPage(
   'asks about news only where somebody has done something, and "Not now" is quiet for a month',
   async ({ openQuestion, people, page, errors, world }) => {
@@ -502,7 +542,7 @@ withPage(
     });
     await openQuestion(page, person);
     const question = page.getByText(
-      'An offer lasts 30 minutes. Shall this phone tell you while the app is closed?',
+      'Shall this phone tell you when they answer, also while the app is closed?',
     );
     await expect(question).toBeVisible();
     await expect(

@@ -267,6 +267,7 @@ test('an amount in a tile stays in one piece, clear of the heart', async ({ peop
   for (const amount of ['$12,500.50', '$1,289,999.50']) {
     await page.goto(`/cards?seller=${seller.handle}&sort=price_low`);
     await page.getByRole('link').filter({ hasText: amount }).click();
+    await expect(page.getByText('Number of the slab')).toBeVisible(); // until then the list stays
     const price = page.getByText(amount);
     await expect(price).toBeVisible();
     for (const [width, text] of [

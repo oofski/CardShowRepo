@@ -161,7 +161,7 @@ function RatingList({
         {(ratings.data ?? [])
           .flatMap((page) => page.ratings)
           .map(({ id, stars, comment, month }) => (
-            <li key={id} className="line top">
+            <li key={id} className="line at-top">
               <div>
                 <p className="stars">
                   <Icon name="star" />

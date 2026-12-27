@@ -534,7 +534,7 @@ test('a message to a seller, and the answer while the next one is being typed', 
   await button(page, 'Send').click();
   await expect(page).toHaveURL(/\/deals\/messages\//, SOON);
   expect(new Set(sent.map(({ clientId }) => clientId)).size).toBe(1);
-  const bubble = page.locator('.words');
+  const bubble = page.locator('.message-text');
   await expect(bubble).toHaveText([text], { useInnerText: true });
   await expect(page.locator('main .messages a, main .messages b')).toHaveCount(0);
 
@@ -571,7 +571,7 @@ test('a message to a seller, and the answer while the next one is being typed', 
   await check(shop);
   await takePicture(shop, 'messages');
   await shop.getByRole('link', { name: /Not answered: Jordan Lee/ }).click();
-  await expect(shop.locator('.words')).toHaveCount(3);
+  await expect(shop.locator('.message-text')).toHaveCount(3);
 });
 
 test('a message about a card that is sold by now', async ({ people }) => {
@@ -628,7 +628,7 @@ test('what somebody goes on typing while a message is on its way is not lost', a
   await field.press('End');
   await field.pressSequentially(' Come by');
   arrive();
-  await expect(page.locator('.words')).toHaveText(['Hi', 'Yes.']);
+  await expect(page.locator('.message-text')).toHaveText(['Hi', 'Yes.']);
   await expect(field).toHaveValue('Come by');
 
   // The same for somebody who has gone back to the list, and comes again to write something else.
@@ -641,7 +641,7 @@ test('what somebody goes on typing while a message is on its way is not lost', a
   await page.getByRole('link', { name: /Jordan Lee/ }).click();
   await field.fill('At table 214');
   later.arrive();
-  await expect(page.locator('.words')).toHaveText(['Hi', 'Yes.', 'At 2.']);
+  await expect(page.locator('.message-text')).toHaveText(['Hi', 'Yes.', 'At 2.']);
   await expect(field).toHaveValue('At table 214');
 });
 
@@ -679,7 +679,7 @@ test('a long conversation loads what is older without a jump', async ({ people, 
     await page.evaluate(() => scrollTo(0, 0));
     await expect(all).toHaveCount(101, { timeout: 500 });
   }).toPass();
-  const texts = await page.locator('.words').allTextContents();
+  const texts = await page.locator('.message-text').allTextContents();
   expect(texts).toEqual([...Array.from({ length: 100 }, (_, n) => `Message ${n + 1}`), 'One more']);
 });
 
@@ -736,7 +736,7 @@ test('blocks somebody, and nobody is told why', async ({ people }) => {
   });
   await makeOffer(buyer, card, 300);
   const shop = await seller.open(`/deals/messages/${thread.id}`);
-  await expect(shop.locator('.words')).toHaveCount(1);
+  await expect(shop.locator('.message-text')).toHaveCount(1);
   await check(shop);
   await button(shop, 'More').click();
   await check(shop);

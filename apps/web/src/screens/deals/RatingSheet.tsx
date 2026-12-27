@@ -61,7 +61,7 @@ function RatingForm({ sale, onDone }: { sale: SaleDetail; onDone: () => void }) 
   return (
     <Form onSend={send} error={rate.error}>
       <div>
-        <div className="stars" role="group" aria-label="How was it?">
+        <div className="star-buttons" role="group" aria-label="How was it?">
           {[1, 2, 3, 4, 5].map((one) => (
             <button
               key={one}

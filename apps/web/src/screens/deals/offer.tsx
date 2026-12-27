@@ -18,6 +18,7 @@ import { money } from '../../text/money.ts';
 import { tableText } from '../../text/place.ts';
 import { offerState } from '../../text/states.ts';
 import { SoldSheet } from '../stock/SoldSheet.tsx';
+import { AskForNews } from '../people/PhoneNews.tsx';
 import { AcceptSheet } from './AcceptSheet.tsx';
 import { CounterSheet } from './CounterSheet.tsx';
 import { hasAnswers, OfferBar, type OfferSheetName, useAnswers } from './OfferBar.tsx';
@@ -149,6 +150,7 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
             {handledBy !== null && handledBy.handle !== me?.handle && (
               <p className="muted">Answered by {handledBy.displayName}.</p>
             )}
+            {isOpen && !offer.isYourTurn && <AskForNews after="offer" />}
           </div>
         )}
       </Loaded>

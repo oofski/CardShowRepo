@@ -30,13 +30,19 @@ interface WantSheetProps {
   words?: string;
   isOpen: boolean;
   onClose: () => void;
+  /** It is on the list, and nobody has one yet. */
+  onSaved?: () => void;
 }
 
 /** Puts a card on the want list: "Tell me when one is for sale". */
-export function WantSheet({ card, words, isOpen, onClose }: WantSheetProps) {
+export function WantSheet({ card, words, isOpen, onClose, onSaved }: WantSheetProps) {
+  const end = () => {
+    onSaved?.();
+    onClose();
+  };
   return (
     <Sheet title="Tell me when one is for sale" isOpen={isOpen} onClose={onClose}>
-      <Want {...(card && { first: card })} {...(words && { words })} onDone={onClose} />
+      <Want {...(card && { first: card })} {...(words && { words })} onDone={end} />
     </Sheet>
   );
 }

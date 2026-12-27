@@ -167,7 +167,7 @@ function OneMessage({ message, thread: { you, other }, onPick }: OneMessageProps
   return (
     <li className={isMine ? 'message mine' : 'message'}>
       <span className="sr">{isMine ? 'You' : other.displayName}:</span>
-      <p className="words">{body}</p>
+      <p className="message-text">{body}</p>
       <p className="muted">
         {timeText(sentAt, now())}
         {writtenBy && `, ${writtenBy.displayName}`}
