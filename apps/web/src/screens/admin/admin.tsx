@@ -2,13 +2,14 @@
 import { useState } from 'react';
 
 import type { Answer } from '../../api/call.ts';
-import { useAnswer } from '../../api/use-answer.ts';
+import { useAnswer, useList } from '../../api/use-answer.ts';
 import { Button } from '../../parts/Button.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
 import { Field } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
+import { More } from '../../parts/More.tsx';
 import { go } from '../../router.tsx';
 import { showDays, timeText } from '../../text/times.ts';
 import { AboutPerson } from './AboutPerson.tsx';
@@ -104,7 +105,8 @@ function FindPerson() {
 }
 
 function Shows() {
-  const list = useAnswer('GET /v1/shows', { query: { limit: 100 } });
+  const list = useList('GET /v1/shows', { query: { limit: 100 } });
+  const shows = list.data?.flatMap((page) => page.shows) ?? [];
   return (
     <section className="stack tight">
       <h2>Shows</h2>
@@ -112,7 +114,7 @@ function Shows() {
         Add a show
       </Button>
       <Loaded by={list}>
-        {({ shows }) =>
+        {() =>
           shows.length > 0 && (
             <ul className="rows">
               {shows.map((show) => (
@@ -127,6 +129,7 @@ function Shows() {
           )
         }
       </Loaded>
+      <More list={list} />
     </section>
   );
 }

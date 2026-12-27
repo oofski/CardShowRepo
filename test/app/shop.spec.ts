@@ -511,6 +511,36 @@ test('a seller adds a table, changes its number and leaves', async ({ people }) 
   expect(await tablesAt(seller, showId)).toEqual([]);
 });
 
+test('a show behind a hundred others is there for a seller, and for an admin', async ({
+  people,
+}) => {
+  // So far away that those of all other tests come before it too.
+  const day = (index: number) => ({
+    startsAt: new Date(Date.UTC(2032, 0, 1 + index, 15)),
+    endsAt: new Date(Date.UTC(2032, 0, 1 + index, 23)),
+  });
+  await Promise.all(Array.from({ length: 100 }, (_, index) => people.addShow(day(index))));
+  const name = `Plano Card Show ${letters()}`;
+  const showId = await people.addShow({ name, ...day(100) });
+  const seller = await people.addSeller({ table: null });
+  const page = await seller.open('/seller/tables');
+  await page.getByRole('button', { name: 'Add a show' }).click();
+  await page.getByLabel('Show', { exact: true }).selectOption({ value: showId });
+  await page.getByRole('button', { name: 'I will be there' }).click();
+  await expect(place(page, name).getByText('Everyone sees it.')).toBeVisible();
+
+  const admin = await people.addAdmin();
+  const office = await admin.open('/admin');
+  const link = office.getByRole('link', { name });
+  await expect(async () => {
+    // The next ones come before somebody is at the end of the list.
+    await office.getByRole('main').getByRole('listitem').last().scrollIntoViewIfNeeded();
+    await expect(link).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await link.click();
+  await expect(office.getByRole('heading', { level: 1 })).toHaveText(name);
+});
+
 test('a show that moved asks again, with its new days', async ({ people, world }) => {
   const organizer = await people.addPerson();
   const seller = await people.addSeller({ table: null });
