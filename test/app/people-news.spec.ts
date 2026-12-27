@@ -156,8 +156,17 @@ test('news leads to what it is about, and stays new when there is more than some
     .toEqual(['3 new offers']);
 
   await page.goBack();
-  await page.getByRole('button', { name: 'Mark all as read' }).click();
-  await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeHidden();
+  const markAll = page.getByRole('button', { name: 'Mark all as read' });
+  await expect(markAll).toBeVisible();
+  // One more comes while they look at the list. The page only learns it afterwards.
+  await page.route('**/v1/notifications/count', (route) => route.abort());
+  await write(buyers[0] ?? seller, other.id);
+  await Promise.all([page.waitForResponse('**/v1/notifications/read'), markAll.click()]);
+  expect((await unreadOf(seller)).map(({ text }) => text)).toEqual(['You have a new message']);
+  await page.unroute('**/v1/notifications/count');
+  await expect(page.getByText('New', { exact: true })).toHaveCount(1);
+  await markAll.click();
+  await expect(markAll).toBeHidden();
   expect(await unreadOf(seller)).toEqual([]);
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(bell(page)).toHaveAccessibleName('News');
@@ -240,8 +249,7 @@ test.describe('on the phone', () => {
     await page.goto('/account');
     await expect(newsSwitch(page)).not.toBeChecked();
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
-    await newsSwitch(page).check();
-    await expect(newsSwitch(page)).toBeEnabled();
+    await newsSwitch(page).click();
     await expect(newsSwitch(page)).toBeChecked();
     await check(page);
     await expect.poll(() => devicesOf(world, seller)).toBe(1);
@@ -317,8 +325,9 @@ test.describe('on the phone', () => {
     await page.context().addInitScript(pretendPush, { address, answer: 'granted' as const });
     const sent = await takeDevices(page, world, first);
     await page.goto('/account');
-    await newsSwitch(page).check();
-    await expect.poll(() => devicesOf(world, first)).toBe(1);
+    await newsSwitch(page).click();
+    await expect(newsSwitch(page)).toBeChecked();
+    expect(await devicesOf(world, first)).toBe(1);
     await expect(page.getByText('Kim First')).toBeVisible();
 
     // Another tab, or the sign-in server, has ended it, and somebody else signs in while this page is closed.
@@ -374,9 +383,60 @@ test.describe('on the phone', () => {
     // From now on the page is about the news. The switch stays on the page of the account.
     await expect(newsSwitch(page)).toBeHidden();
     await page.goto('/account');
-    await newsSwitch(page).uncheck();
+    await newsSwitch(page).click();
+    await expect(newsSwitch(page)).not.toBeChecked();
     await expect.poll(() => devicesOf(world, person)).toBe(0);
     expect(await hasAddress(page)).toBe(false);
+  });
+
+  test('the switch only says "on" when it is, and "off" as soon as nothing can arrive', async ({
+    people,
+    world,
+  }) => {
+    const person = await people.addPerson();
+    const address = await askStandIn<FakePhone>(world, 'addPhone');
+    const page = await person.open('/health');
+    await page.addInitScript(pretendPush, { address, answer: 'granted' as const });
+    await takeDevices(page, world, person);
+    // A file of the app does not arrive in the hall, so there is no service worker yet.
+    await page.context().route('**/shell', (route) => route.abort());
+    await page.clock.install();
+    await page.goto('/account');
+    await newsSwitch(page).click();
+    const moment = page.getByText('One moment, please.');
+    await expect(moment).toBeVisible();
+    await expect(newsSwitch(page)).not.toBeChecked();
+    await page.clock.fastForward(15_000);
+    await expect(page.locator('.note.bad')).toHaveText('That did not work. Try again.');
+    await expect(newsSwitch(page)).not.toBeChecked();
+    expect(await hasAddress(page)).toBe(false);
+
+    // The Wi-Fi is better, and the API takes its time.
+    await page.context().unroute('**/shell');
+    let letGo = () => {};
+    await page.route('**/v1/me/devices**', async (route) => {
+      await new Promise<void>((resolve) => (letGo = resolve));
+      await route.fallback().catch(() => {}); // the page can be gone by then
+    });
+    const asked = page.waitForRequest('**/v1/me/devices');
+    await newsSwitch(page).click();
+    await asked;
+    await expect(moment).toBeVisible();
+    await expect(newsSwitch(page)).not.toBeChecked();
+    letGo();
+    await expect(newsSwitch(page)).toBeChecked();
+    expect(await devicesOf(world, person)).toBe(1);
+
+    // The API does not hear that it is over, and the app is closed.
+    const told = page.waitForRequest('**/v1/me/devices/*');
+    await newsSwitch(page).click();
+    await told;
+    await expect(newsSwitch(page)).not.toBeChecked();
+    expect(await hasAddress(page)).toBe(false);
+    await page.goto('/account');
+    await expect(newsSwitch(page)).not.toBeChecked();
+    expect(await hasAddress(page)).toBe(false);
+    letGo();
   });
 
   test('without a key on the server nobody is asked about news', async ({ people }) => {
@@ -425,6 +485,7 @@ withPage(
       // This page is without a service worker.
       const registration = { pushManager: PushManager.prototype, getNotifications: async () => [] };
       Object.defineProperties(navigator.serviceWorker, {
+        register: { value: async () => registration },
         ready: { value: Promise.resolve(registration) },
         getRegistration: { value: async () => registration },
       });

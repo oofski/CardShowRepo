@@ -35,14 +35,27 @@ const WEEK = 7 * 24 * 60 * 60_000;
 const findManager = async (): Promise<PushManager | undefined> =>
   (await navigator.serviceWorker?.getRegistration())?.pushManager;
 
-/** The browser gives this phone an address, and the API gets to know it. */
-async function subscribe(call: Call, pushKey: string): Promise<void> {
+/** Longer than this nobody waits for the browser. */
+const PATIENCE_MS = 15_000;
+
+/** The address of this phone, from the service of the browser. */
+async function askBrowser(pushKey: string): Promise<PushSubscriptionJSON> {
+  // On a bad connection it did not arrive at the start of the app, and then `ready` alone would wait for ever.
+  await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
   const { pushManager } = await navigator.serviceWorker.ready;
   const before = await pushManager.getSubscription();
   // An address belongs to one key for ever.
   if (before !== null && readOwn<Device>(DEVICE)?.pushKey !== pushKey) await before.unsubscribe();
   const options = { userVisibleOnly: true, applicationServerKey: pushKey };
-  const { endpoint = '', keys } = (await pushManager.subscribe(options)).toJSON();
+  return (await pushManager.subscribe(options)).toJSON();
+}
+
+/** This phone gets an address, and the API gets to know it. Throws when that takes too long. */
+async function subscribe(call: Call, pushKey: string): Promise<void> {
+  const tooLong = new Promise<never>((_, reject) => {
+    setTimeout(() => reject(new Error('The browser gave no address')), PATIENCE_MS);
+  });
+  const { endpoint = '', keys } = await Promise.race([askBrowser(pushKey), tooLong]);
   const body = { endpoint, p256dh: keys?.['p256dh'] ?? '', auth: keys?.['auth'] ?? '' };
   const { id } = await repeat(() => call('POST /v1/me/devices', { body }));
   writeOwn(DEVICE, { id, endpoint, pushKey, sentAt: Date.now() } satisfies Device);
@@ -64,16 +77,21 @@ export async function lookAfterDevice(call: Call, pushKey: string | null): Promi
   if (!isKnown) await subscribe(call, pushKey);
 }
 
-/** For a sign-out: takes this phone off the list of the person who is signed in. It may fail. */
-export async function dropDevice(call: Call): Promise<void> {
-  const device = readOwn<Device>(DEVICE);
-  if (device === undefined) return;
+async function takeOff(call: Call, { id }: Device): Promise<void> {
   try {
-    await call('DELETE /v1/me/devices/{deviceId}', { path: { deviceId: device.id } });
+    const path = { deviceId: id };
+    await call('DELETE /v1/me/devices/{deviceId}', { path }, { keepalive: true });
   } catch (error) {
     // It belongs to somebody else by now, or was silent for too long.
     if (!(error instanceof ApiError) || error.code !== 'not_found') throw error;
   }
+}
+
+/** For a sign-out: takes this phone off the list of the person who is signed in. It may fail. */
+export async function dropDevice(call: Call): Promise<void> {
+  const device = readOwn<Device>(DEVICE);
+  if (device === undefined) return;
+  await takeOff(call, device);
   // Whoever stays after all, because the rest did not work, is on the list again after the next start.
   writeOwn(DEVICE, { ...device, sentAt: 0 } satisfies Device);
 }
@@ -113,9 +131,9 @@ export function usePush(): Push {
     return {
       state: 'on',
       turnOff: async () => {
-        await dropDevice(call).catch(() => {}); // its address ends here, so the API notices
-        await stopPush();
+        await stopPush(); // first, so that it is over whatever happens to the rest
         setDevice(undefined);
+        takeOff(call, device).catch(() => {}); // the API notices at the next message that the address has ended
       },
     };
   }

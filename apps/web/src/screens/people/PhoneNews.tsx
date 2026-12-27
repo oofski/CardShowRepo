@@ -62,8 +62,12 @@ export function PhoneNews({ isShort = false }: { isShort?: boolean }) {
     <div className="panel stack tight">
       <Switch
         label="News on this phone"
-        hint="Also while the app is closed"
-        isOn={(push.state === 'on') !== isBusy}
+        hint={
+          <span role="status">
+            {isBusy ? 'One moment, please.' : 'Also while the app is closed'}
+          </span>
+        }
+        isOn={push.state === 'on'}
         onChange={() => run(change)}
       />
       {problem && <Note kind="bad" text={problem} />}
