@@ -1,0 +1,79 @@
+'use client';
+import { type ReactNode, type RefObject, useEffect, useState } from 'react';
+
+import { type Camera, type CameraTrouble, hasLittleRoom } from '../../capture/camera.ts';
+import { Button, IconButton } from '../../parts/Button.tsx';
+import { run } from '../../run.ts';
+import './capture.css';
+
+const TROUBLES: Record<CameraTrouble, string> = {
+  blocked:
+    'The camera is blocked for this app. Allow it in the settings of your phone, or use the phone’s own camera.',
+  missing: 'We cannot find a camera here.',
+  busy: 'Another app is using the camera. Close it and try again.',
+  gone: 'The camera has stopped. Another app may need it.',
+};
+
+function play(video: HTMLVideoElement, stream: MediaStream): void {
+  video.srcObject = stream;
+  video.play().catch(() => {}); // it has gone from the page again
+}
+
+interface ViewfinderProps {
+  camera: Camera;
+  video: RefObject<HTMLVideoElement | null>;
+  /** What lies over the picture, such as a frame. */
+  children?: ReactNode;
+}
+
+/** What the camera sees, or why there is nothing to see. */
+export function Viewfinder({ camera, video, children }: ViewfinderProps) {
+  const { state, stream, light, zoom } = camera;
+  const [isFull, setFull] = useState(false);
+  useEffect(() => {
+    run(async () => setFull(await hasLittleRoom()));
+  }, []);
+  useEffect(() => {
+    if (video.current !== null && stream !== undefined) play(video.current, stream);
+  }, [stream, video]);
+
+  const isTrouble = state !== 'off' && state !== 'opening' && state !== 'on';
+  return (
+    <div className="finder">
+      {stream && (
+        <>
+          <video ref={video} playsInline muted aria-label="What the camera sees" />
+          {children}
+          <div className="finder-tools">
+            {light && (
+              <IconButton icon="light" label="Light" isOn={light.isOn} onTap={light.change} />
+            )}
+            {zoom && (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Twice as large"
+                aria-pressed={zoom.isNear}
+                onClick={zoom.change}
+              >
+                {zoom.isNear ? '2x' : '1x'}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {!stream && (
+        <div className="finder-off stack tight">
+          {state === 'opening' && <p role="status">One moment. Your phone may ask you first.</p>}
+          {isTrouble && <p role="alert">{TROUBLES[state]}</p>}
+          {isFull && <p>This phone is nearly full, so it may not keep your photos.</p>}
+          {state !== 'opening' && (
+            <Button kind="second" icon="camera" onTap={camera.open}>
+              {isTrouble ? 'Try again' : 'Open the camera'}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

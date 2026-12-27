@@ -1,0 +1,135 @@
+'use client';
+import type { ReactNode } from 'react';
+
+import type { ApiError } from '../../api/call.ts';
+import { problemsOf } from '../../api/refusals.ts';
+import { type Item, useCopy } from '../../offline/copy.ts';
+import type { Badged } from '../../parts/Badge.tsx';
+import { Button } from '../../parts/Button.tsx';
+import { CardFields } from '../../parts/CardFields.tsx';
+import { CardRow } from '../../parts/CardRow.tsx';
+import { CardSearch } from '../../parts/CardSearch.tsx';
+import { Note } from '../../parts/Note.tsx';
+import { BoxFields } from '../stock/BoxFields.tsx';
+import { lastCards, nameOfWhich } from './item-draft.ts';
+import { conflictOf, type WhichState } from './use-which.ts';
+
+interface WhichCardProps {
+  state: WhichState;
+  /** What the API has. Without it the card is new. */
+  item?: Item | undefined;
+  /** As it is typed now, for the name. */
+  slab: Badged['slab'];
+  isLocked?: boolean;
+  /** Its photos, or a way to them. */
+  children?: ReactNode;
+}
+
+/**
+ * Which card it is: one of the catalog, the same as one of the last, or typed in. It has a search of its own, so it stands
+ * outside of the form. WhichFields belongs into it.
+ */
+export function WhichCard({ state, item, slab, isLocked = false, children }: WhichCardProps) {
+  const { mode, which, open, choose, reset } = state;
+  const { items } = useCopy();
+  if (mode === 'card' || mode === 'box') return null;
+  const photo = item?.photos.find(({ thumbnail }) => thumbnail !== null)?.thumbnail ?? null;
+  const name: Badged | string | undefined = which
+    ? nameOfWhich(which, slab)
+    : item && { ...item, slab: slab ?? null };
+  if (mode === 'shown' && name !== undefined) {
+    return (
+      <section className="panel stack" aria-label="Which card">
+        <h2 className="legend">{which ? 'Is this your card?' : 'Your card'}</h2>
+        <ul className="rows">
+          <CardRow item={name} {...(item && { photo })} hasBadges />
+        </ul>
+        {!isLocked && (
+          <div className="two">
+            <Button onTap={() => (which ? reset() : open(item?.sealedProduct ? 'box' : 'search'))}>
+              {which ? 'Not this one' : 'It is another one'}
+            </Button>
+            {children}
+          </div>
+        )}
+      </section>
+    );
+  }
+  const [last, ...others] = lastCards(items, item?.id ?? '');
+  return (
+    <section className="panel stack" aria-label="Which card">
+      <h2 className="legend">Which card is it?</h2>
+      {last && (
+        <>
+          <p>Same card as the last one?</p>
+          <ul className="rows">
+            <CardRow item={{ card: last }} onTap={() => choose({ cardId: last.id, card: last })} />
+          </ul>
+        </>
+      )}
+      <CardSearch
+        onPick={(card) => choose({ cardId: card.id, card })}
+        onMissing={() => open('card')}
+      />
+      {others.length > 0 && (
+        <details>
+          <summary>Your last cards</summary>
+          <ul className="rows">
+            {others.map((card) => (
+              <CardRow
+                key={card.id}
+                item={{ card }}
+                onTap={() => choose({ cardId: card.id, card })}
+              />
+            ))}
+          </ul>
+        </details>
+      )}
+      {children}
+    </section>
+  );
+}
+
+interface WhichFieldsProps {
+  state: WhichState;
+  /** Why the API did not take it. */
+  error: ApiError | undefined;
+  /** Somebody has tried to save it. */
+  isTried: boolean;
+}
+
+/** The fields to type it in, and the question when the catalog has something else under this number. */
+export function WhichFields({ state, error, isTried }: WhichFieldsProps) {
+  const { mode, card, box, onCard, onBox, open, choose, reset } = state;
+  if (mode !== 'card' && mode !== 'box') return null;
+  const conflict = conflictOf(error, state);
+  const refused = problemsOf(error);
+  // The browser says itself that a text is missing. A list has no such word.
+  const problems = (name: string) => {
+    const isEmpty =
+      (name === 'sport' && (mode === 'card' ? card : box).sport === '') ||
+      (name === 'boxType' && box.boxType === '');
+    if (isTried && isEmpty) return 'Please choose one.';
+    return refused(`/${mode === 'card' ? 'card' : 'sealedProduct'}/${name}`);
+  };
+  return (
+    <section className="panel stack" aria-label="Which card">
+      <h2 className="legend">{mode === 'card' ? 'Write what it is' : 'Which box is it?'}</h2>
+      {conflict && (
+        <Note
+          kind="warn"
+          text={`Under this number there is ${conflict.known}. Is it that one? If not, write below what is different, such as the variation.`}
+          action={{ label: 'Yes, that one', onTap: () => choose(conflict.which) }}
+        />
+      )}
+      {mode === 'card' ? (
+        <CardFields value={card} onChange={onCard} problems={problems} />
+      ) : (
+        <BoxFields value={box} onChange={onBox} problems={problems} />
+      )}
+      <Button onTap={() => (mode === 'card' ? open('search') : reset())}>
+        {mode === 'card' ? 'Search the list again' : 'Leave it as it was'}
+      </Button>
+    </section>
+  );
+}

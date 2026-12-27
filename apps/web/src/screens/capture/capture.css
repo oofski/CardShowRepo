@@ -1,0 +1,296 @@
+/* The camera */
+.finder {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--ink);
+  color: var(--surface);
+}
+.finder video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.finder-off {
+  align-items: center;
+  max-width: 34ch;
+  padding: var(--s3);
+  text-align: center;
+}
+.finder-tools {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  display: flex;
+  gap: var(--s2);
+}
+.finder-tools .icon-button {
+  background: var(--surface);
+  font-weight: 700;
+}
+.finder-tools .icon-button[aria-pressed='true'] {
+  background: var(--amber-tint);
+}
+
+/* A frame of four corners. The photo is cut to it, so its place is measured. */
+.target {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border: 3px solid var(--surface);
+  border-radius: var(--s3);
+  filter: drop-shadow(0 0 2px var(--ink));
+  mask:
+    conic-gradient(from 90deg at 36px 36px, #0000 90deg, #000 0) 0 0,
+    conic-gradient(from 180deg at calc(100% - 36px) 36px, #0000 90deg, #000 0) 100% 0;
+}
+.target.code {
+  width: 84%;
+  height: 74%;
+}
+.finder-photo {
+  container-type: size;
+  height: max(220px, 92svh - 290px);
+}
+.target.slab {
+  height: min(94cqh, 84cqw * 1.65);
+  aspect-ratio: 1 / 1.65;
+}
+.target.card {
+  height: min(94cqh, 84cqw * 1.4);
+  aspect-ratio: 1 / 1.4;
+}
+.target.fits {
+  border-color: var(--green);
+}
+.hint-line {
+  min-height: 1.45em;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* The page for one slab after the other: the camera takes the room that the rest leaves. */
+main:has(> .scan-page) {
+  display: flex;
+}
+.scan-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.scan-page > .finder {
+  flex: 1 1 180px;
+  height: auto;
+  min-height: 180px;
+  max-height: 56svh;
+}
+.scan-page.is-open > .finder {
+  flex-basis: 96px;
+  min-height: 96px;
+}
+.scan-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+.scan-name h2 {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.grades {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.grades .chips.wrap {
+  width: auto;
+}
+.grades select {
+  width: 6.2rem;
+}
+.grades select[data-on='true'] {
+  background: var(--ink);
+  color: var(--surface);
+}
+.box-count {
+  max-width: 10rem;
+}
+.amounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.amount {
+  flex: 1 1 8rem;
+  min-width: 0;
+  padding: var(--s1) var(--s3);
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-field);
+  background: var(--surface);
+  font-size: var(--text-s);
+}
+.amount[data-on='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.amount input {
+  display: block;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 1.625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.pad-key {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-field);
+  background: var(--surface);
+  font-size: 1.375rem;
+  font-weight: 600;
+  user-select: none;
+}
+.pad-key:active {
+  background: var(--chip);
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  /* A phone that lies on its side. */
+  .scan-page {
+    flex-direction: row;
+    max-width: none;
+  }
+  .scan-page > .finder {
+    position: sticky;
+    top: 70px;
+    height: 60svh;
+    max-height: none;
+  }
+  .scan-below {
+    flex: 1 1 0;
+  }
+}
+
+/* A photo from the phone. What a finger hits is the field of the browser, which nobody sees. */
+.pick-file {
+  position: relative;
+  display: flex;
+}
+.pick-file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: var(--tap);
+  opacity: 0;
+  cursor: pointer;
+}
+.pick-file .button {
+  flex: 1;
+}
+.pick-file input:focus-visible + .button {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.look {
+  width: auto;
+  max-height: 56svh;
+  margin: 0 auto;
+  border-radius: var(--r-field);
+}
+
+/* The four corners of a slab */
+.fit-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.straight {
+  position: relative;
+  flex: none;
+  width: 100px; /* PREVIEW in corners.ts */
+  height: 165px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--chip);
+}
+.straight img {
+  max-width: none;
+  transform-origin: 0 0;
+}
+.stage {
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+}
+.stage img,
+.stage svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.stage polygon {
+  fill: none;
+  stroke: var(--amber-tint);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+.grip {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  padding: 0;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--amber-tint) 3px, transparent 4px);
+  box-shadow:
+    0 0 0 2px var(--ink),
+    inset 0 0 0 1px var(--ink);
+  touch-action: none;
+}
+.loupe {
+  position: absolute;
+  z-index: 1;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ink);
+  pointer-events: none;
+}
+/* A cross in its middle */
+.loupe::before,
+.loupe::after {
+  content: '';
+  position: absolute;
+  background: var(--amber-tint);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.loupe::before {
+  inset: calc(50% - 0.5px) 30%;
+}
+.loupe::after {
+  inset: 30% calc(50% - 0.5px);
+}
