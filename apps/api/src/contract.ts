@@ -68,7 +68,7 @@ const KNOWN = new Set([
   'examples',
   'readOnly',
 ]);
-/** What a request does not need any more when it is gone. */
+/** Without them a request may have more than before. */
 const RULES = new Set(['format', 'pattern']);
 
 /**
@@ -136,10 +136,10 @@ export function findBreaks(frozen: ApiDocument, now: ApiDocument): string[] {
     const found: string[] = [];
     const say = (what: string, field = '') => found.push(`${at}${field} ${what}`);
 
-    // The rules of something that can be null stand in its kinds, which are compared below. Only the default is still
-    // next to them.
-    const isListed = kindsOf(old).length > 1 !== kindsOf(next).length > 1;
-    const words = isListed ? ['default'] : [...Object.keys(old), ...Object.keys(next)];
+    // When only one of the two is a list of kinds, such as an id that can be null now, its rules stand in the kinds,
+    // which are compared below. Only the default is still next to them.
+    const isOneList = kindsOf(old).length > 1 !== kindsOf(next).length > 1;
+    const words = isOneList ? ['default'] : [...Object.keys(old), ...Object.keys(next)];
     for (const word of new Set(words)) {
       const isLooser = isRequest ? RULES.has(word) && !(word in next) : word === 'pattern';
       if (KNOWN.has(word) || isLooser || isDeepStrictEqual(old[word], next[word])) continue;
