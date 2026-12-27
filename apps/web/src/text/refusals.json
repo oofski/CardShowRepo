@@ -615,11 +615,14 @@
     "other_product": "The catalog has {known} under this barcode.",
     "not_found": "There is no card with this id.",
     "field_too_big": "This is too long.",
-    "invalid_value": "We do not know this word."
+    "invalid_value": "We do not know this word.",
+    "yes_or_no": "Write yes or no.",
+    "whole_number": "Write how many you have, such as 2.",
+    "no_card": "This row does not say which card it is."
   },
   "warnings": {
-    "looks_like_a_date": "Excel may have turned a card number into a date. We read: {known}",
-    "zero_restored": "We added a zero that Excel had taken away: {known}",
+    "looks_like_a_date": "Excel may have turned this number into a date. Look at it again.",
+    "zero_restored": "We added a zero that Excel had taken away in front.",
     "maybe_graded": "This looks like a slab, but there is no grader.",
     "maybe_autograph": "This sounds like an autograph. We did not mark it as one.",
     "maybe_rookie": "This sounds like a rookie card. We did not mark it as one.",
