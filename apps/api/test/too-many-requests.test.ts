@@ -127,6 +127,17 @@ it('counts each route as somebody has decided it, and the hook of the provider n
   expect(kinds).toEqual(Object.fromEntries(expected));
 });
 
+it('counts strangers only by their address, because all of a hall would share the limit of a kind', async () => {
+  for (const operation of Object.keys(ROUTES)) await askUnknown(undefined, operation);
+  expect(new Set(counted.flat().map(({ key }) => key))).toEqual(new Set(['from 127.0.0.1']));
+  counted = [];
+  const url = '/v1/listings?limit=1';
+  const [{ max } = { max: 0 }] = limits.routes.searches;
+  for (let n = 0; n <= max; n += 1) {
+    expect((await api.app.inject({ url, remoteAddress: '203.0.113.7' })).statusCode).toBe(200);
+  }
+});
+
 it.each(
   (Object.keys(limits.routes) as LimitedRoute[]).flatMap((kind) =>
     ROUTES_OF[kind].map((operation) => [kind, operation] as const),

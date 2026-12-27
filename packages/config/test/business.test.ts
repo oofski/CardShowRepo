@@ -39,6 +39,27 @@ describe('business config', () => {
     expect(businessConfig.trustedLevel).toEqual({ completedSales: null });
   });
 
+  it('has the limits that the founder agrees to (D35, Q82)', () => {
+    const [aMinute, anHour, aDay] = [60, 3_600, 86_400];
+    const { conversations, messages, offers, payments } = businessConfig.limits.routes;
+    expect({ conversations, messages, offers, payments }).toEqual({
+      conversations: [
+        { max: 20, seconds: anHour },
+        { max: 60, seconds: aDay },
+      ],
+      messages: [
+        { max: 30, seconds: aMinute },
+        { max: 1_000, seconds: aDay },
+      ],
+      offers: [{ max: 60, seconds: anHour }],
+      payments: [
+        { max: 6, seconds: aMinute },
+        { max: 60, seconds: anHour },
+      ],
+    });
+    expect(businessConfig.openOffersPerBuyer).toBe(25);
+  });
+
   it('never lets one caller have all places for searches', () => {
     const { places, placesEach } = businessConfig.limits.searchesAtOnce;
     expect(placesEach).toBeLessThan(places);

@@ -54,11 +54,15 @@ const tools = ['docker-entrypoint.sh', 'node', 'nodejs']; // no npm
 strictEqual(await runOnce({}, 'ls', '/usr/local/bin'), `${tools.join('\n')}\n`);
 strictEqual((await runOnce({}, 'id', '-u')).trim(), '1000');
 
-/** Takes the place of the process that decodes a photo, looks for the keys, and says "animated" when it finds none. */
+/**
+ * Takes the place of the process that decodes a photo, looks for the keys, and says "animated" when it finds none:
+ * neither in the memory of the worker nor among its own settings.
+ */
 const THIEF = `
   import './probe.ts';
   process.once('message', () => {
-    const answer = process.exitCode === undefined ? { problem: 'animated' } : { failure: 'has the keys' };
+    const hasNone = process.exitCode === undefined && Object.keys(process.env).length === 0;
+    const answer = hasNone ? { problem: 'animated' } : { failure: 'has the keys' };
     process.send(answer, () => process.disconnect());
   });`;
 const folder = await mkdtemp(join(tmpdir(), 'thief-'));

@@ -321,8 +321,8 @@ describe('checkSession', () => {
     expect(await outcome(auth.checkSession(token))).toBe('invalid');
   });
 
-  it.each(['down', 'error', 'html'] as const)(
-    'does not say that it is over when Supabase is %s',
+  it.each(['down', 'error', 'html', 'wrong key'] as const)(
+    'does not say that it is over when Supabase says %s',
     async (mode) => {
       const token = await server.tokenFor(server.addUser());
       server.mode = mode;
@@ -360,11 +360,14 @@ describe('fetchConfirmedContacts', () => {
     expect(await outcome(auth.fetchConfirmedContacts(token))).toBe('invalid');
   });
 
-  it('does not blame the caller when the provider fails', async () => {
-    const token = await server.tokenFor(server.addUser());
-    server.mode = 'error';
-    expect(await outcome(auth.fetchConfirmedContacts(token))).toBe('unavailable');
-  });
+  it.each(['error', 'wrong key'] as const)(
+    'does not blame the caller when Supabase says %s',
+    async (mode) => {
+      const token = await server.tokenFor(server.addUser());
+      server.mode = mode;
+      expect(await outcome(auth.fetchConfirmedContacts(token))).toBe('unavailable');
+    },
+  );
 });
 
 describe('findProblems', () => {
