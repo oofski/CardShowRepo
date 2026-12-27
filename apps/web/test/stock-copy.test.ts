@@ -181,6 +181,19 @@ test('on a full phone the copy from before stays, and the next start without a c
   expect(again.presentCopy()).toMatchObject({ items: [{ id: 'item-1' }], loadedAt: START });
 });
 
+test('a phone that wakes up late does not go back to its old copy', async () => {
+  const pages = [[itemOf(1)]];
+  const { call } = apiWith(pages);
+  await (await openApp()).openCopy(call, 'shop');
+  const app = await openApp();
+  Object.assign(phone, { isAsleep: true, isFull: true });
+  pages[0] = [itemOf(2)];
+  await app.openCopy(call, 'shop').catch(() => {}); // it is reported
+  phone.isAsleep = false;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-2']);
+});
+
 test('cards of another shop never count as those of this one, also when the phone breaks off', async () => {
   const app = await openApp();
   await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');

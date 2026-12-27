@@ -95,18 +95,17 @@ function AddFields({ entry, onDone }: { entry: AddEntry; onDone: () => void }) {
   const { upc, problem } = entry;
   const { cardId, sealedProductId, ...body } = entry.body;
   const refused = problemsOf(problem && errorOf(entry, problem));
-  // Known by its id, unless that is what was wrong.
-  const isKnown = (id: string | undefined, path: string) =>
-    id !== undefined && refused(path) === undefined;
-  const isKnownCard = isKnown(cardId, '/cardId');
-  const isKnownBox = isKnown(sealedProductId, '/sealedProductId');
+  // What we know by its id is not typed in, unless the API does not know that id.
+  const isTyped = (typed: object | undefined, id: string | undefined, path: string) =>
+    typed !== undefined || (id !== undefined && refused(path) !== undefined);
+  const isNewBox = upc !== undefined && sealedProductId === undefined;
   const [cents, setCents] = useState<number | null | undefined>(body.priceCents ?? null);
   const [slab, setSlab] = useState(body.slab ?? undefined);
   const [card, setCard] = useState(
-    body.card || (cardId && !isKnownCard) ? filled(EMPTY_CARD, body.card) : undefined,
+    isTyped(body.card, cardId, '/cardId') ? filled(EMPTY_CARD, body.card) : undefined,
   );
   const [box, setBox] = useState(
-    body.sealedProduct || ((sealedProductId ?? upc) && !isKnownBox)
+    isNewBox || isTyped(body.sealedProduct, sealedProductId, '/sealedProductId')
       ? filled(EMPTY_BOX, body.sealedProduct)
       : undefined,
   );

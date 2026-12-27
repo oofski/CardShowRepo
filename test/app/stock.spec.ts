@@ -647,6 +647,22 @@ test('a box that was scanned without a connection gets its name, and nothing gue
     ['Chrome', 9_900],
     ['Chrome', 42_000],
   ]);
+
+  // Somebody has joined two boxes of the catalog meanwhile, and nobody knows the id of this one any more.
+  const gone = slabOf(seller, { slab: null, sealedProductId: seller.id });
+  await keepOn(page, [{ ...gone, title: 'An old box' }]);
+  await rowOf(page, 'An old box').getByRole('button', { name: 'Change it' }).click();
+  await expect(form.getByLabel('Asking price')).toHaveValue('420');
+  await form.getByLabel('Sport').selectOption('Baseball');
+  await form.getByLabel('What kind of box?').selectOption('Hobby box');
+  await form.getByLabel('Year').fill('2025');
+  await form.getByLabel('Brand').fill('Topps');
+  await form.getByLabel('Name').fill('Heritage');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole('link', { name: / you$| waiting$/ })).toBeHidden();
+  const [newest] = (await seller.ask('GET /v1/items')).items;
+  expect(newest?.sealedProduct?.name).toBe('Heritage');
 });
 
 test('an error of ours that repeats: it holds up nobody, and is deleted only after a question', async ({

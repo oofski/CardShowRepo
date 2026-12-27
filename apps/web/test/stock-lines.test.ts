@@ -4,6 +4,7 @@ import type { Hold, Item, Table } from '../src/offline/copy.ts';
 import { asText, entryText } from '../src/screens/stock/entry-text.ts';
 import {
   againOf,
+  FILTERS,
   fits,
   type Line,
   linesOf,
@@ -78,6 +79,20 @@ test('a card that this phone has added is there once, and gone when somebody has
   expect(linesOf(known, [sent, { ...sold, state: 'done' }], 'shop', START)).toEqual([]);
 });
 
+test('a card whose answer got lost is there once, as soon as the copy has its slab', () => {
+  const card = addOf({ body: { slab: { grader: 'PSA', certNumber: '55667788' } } });
+  const lost = { ...card, isUnclear: true };
+  const known = copyOf([itemOf('new')]);
+  expect(idsOf(linesOf(known, [lost], 'shop', START))).toEqual(['new']);
+  const sold = saleOf({ addId: card.id });
+  expect(linesOf(known, [lost, sold], 'shop', START)).toMatchObject([{ sale: { id: sold.id } }]);
+  // Without a lost answer it is a second one, and somebody has said so.
+  expect(idsOf(linesOf(known, [card], 'shop', START))).toEqual([card.id, 'new']);
+  const noNumber = { ...lost, body: { slab: { grader: 'PSA' as const } } };
+  const other = copyOf([itemOf('raw', { slab: null }), itemOf('new')]);
+  expect(idsOf(linesOf(other, [noNumber], 'shop', START))).toEqual([card.id, 'raw', 'new']);
+});
+
 test('a card is on hold until its hold is over, also when nobody can ask the API', () => {
   const items = ['over', 'now', 'until paid', 'of a bid'].map((id) =>
     itemOf(id, { saleState: 'reserved' }),
@@ -138,6 +153,9 @@ test('each filter has its cards', () => {
   expect(shown('private')).toEqual([fresh, 'private', 'unnamed', 'removed']);
   expect(shown('unnamed')).toEqual([fresh, 'unnamed']);
   expect(shown('look')).toEqual(['flag', 'removed', 'photo', 'number']);
+  // What is sold on this phone stands under "All" only.
+  const [sold] = linesOf(copyOf([itemOf('live')]), [saleOf({ itemId: 'live' })], 'shop', START);
+  expect(FILTERS.filter(({ name }) => sold && fits(sold, name))).toMatchObject([{ name: 'all' }]);
   expect(readFilter('something else')).toBe('all');
 });
 

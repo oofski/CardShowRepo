@@ -53,6 +53,9 @@ export function nameOf({ card, sealedProduct, slab, serial }: AddBody): Badged |
 const photoOf = ({ photos }: Item) =>
   photos.find(({ thumbnail }) => thumbnail !== null)?.thumbnail ?? null;
 
+const slabText = (slab: Item['slab'] | AddBody['slab']): string | undefined =>
+  slab?.certNumber ? `${slab.grader} ${slab.certNumber}` : undefined;
+
 /** Whether an offer still holds its card. Without a connection nobody tells us that the time is over. */
 export const isHolding = ({ hold }: Hold, now: number): boolean =>
   hold !== null && (hold.expiresAt === null || Date.parse(hold.expiresAt) > now);
@@ -75,11 +78,15 @@ export function linesOf(
   /** The sale of a card that was new can know it by either of its ids. */
   const saleOf = (...ids: (string | undefined)[]) =>
     ids.map((id) => (id === undefined ? undefined : sales.get(id))).find((sale) => sale);
-  const addIds = new Map(added.map(({ id, itemId }) => [itemId, id]));
+  // While its answer is missing, the copy can have a card already. Then it is the one with the same slab.
+  const slabs = new Map(items.map(({ id, slab }) => [slabText(slab), id]));
+  const idOf = ({ itemId, isUnclear, body }: AddEntry) =>
+    itemId ?? (isUnclear ? slabs.get(slabText(body.slab) ?? '') : undefined);
+  const addIds = new Map(added.map((entry) => [idOf(entry), entry.id]));
 
   // What is sent stands in the copy. When it does not any more, somebody has sold or deleted it.
   const fresh = added
-    .filter(({ state }) => state !== 'done')
+    .filter((entry) => idOf(entry) === undefined)
     .map(({ id, title, body }): Line => {
       const sale = saleOf(id);
       return {

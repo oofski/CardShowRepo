@@ -78,7 +78,7 @@ type Message = 'all' | { sellerId: string; changes: Changes };
 /** Whose copy the page knows, and how it gets a new one. */
 let source: { userId: string; sellerId: string; call: Call } | undefined;
 let state = NOTHING;
-/** Whether the page has what is on the disk. */
+/** Whether the page has what is on the disk, or something newer. */
 let isRead = false;
 /** undefined: the card is sold or deleted. */
 type Changes = Map<string, Item | undefined>;
@@ -185,6 +185,7 @@ async function load(): Promise<void> {
       if (source === mine && state.loadedAt === 0) set(first);
     });
     if (source !== mine) return;
+    isRead = true;
     set({ ...next, error: null });
     await save(mine);
   } catch (error) {

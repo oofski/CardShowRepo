@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 
 import {
   type AddEntry,
+  again,
   changed,
   type Entry,
   finished,
@@ -33,6 +34,15 @@ test('what broke three times can only be deleted, and not get another price', ()
   const sale = saleOf({ itemId: 'a' }, { isUnclear: true, state: 'stuck', tries: 3 });
   expect(changed([sale], sale.id, cheaper)).toBeUndefined();
   expect(changed([sale], sale.id, 'delete')).toEqual({ drop: [sale.id] });
+});
+
+// A sheet can be open while it goes out, from another tab for example.
+test('what the API has said yes to does not go out with another price, and is not "deleted"', () => {
+  const sale = saleOf({ itemId: 'a' }, { state: 'done', doneAt: NOW });
+  expect(changed([sale], sale.id, (one) => again(cheaper(one)))).toBeUndefined();
+  expect(changed([sale], sale.id, 'delete')).toBeUndefined();
+  const seen = { ...sale, notes: [] };
+  expect(changed([sale], sale.id, () => seen)).toEqual({ put: [seen], drop: [] });
 });
 
 test('a new card that is deleted takes its photos and its sale along, and nothing else', () => {

@@ -245,10 +245,10 @@ export function changed(
   // Something that broke three times would otherwise stay for ever.
   const mayGo = how === 'delete' && entry.state === 'stuck';
   if (entry.isUnclear && !mayGo) return undefined;
-  if (how !== 'delete') {
-    const next = how(entry);
-    return { put: [next], drop: next.id === id ? [] : [id] };
-  }
+  const next = how === 'delete' ? undefined : how(entry);
+  // The API has it. Whoever still had it open must not believe that it is gone or has another price.
+  if (entry.state === 'done' && next?.state !== 'done') return undefined;
+  if (next !== undefined) return { put: [next], drop: next.id === id ? [] : [id] };
   return { drop: [id, ...partsOf(all, id).map((one) => one.id)] };
 }
 
