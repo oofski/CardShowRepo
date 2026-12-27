@@ -11,9 +11,8 @@ import { startWorker } from '../../apps/worker/src/worker.ts';
 import { askStripe } from './stand-ins.ts';
 
 export interface Health {
-  /** How long the process kept others waiting, in milliseconds: 99 of 100 times, and at most. */
+  /** How long the process kept others waiting, in milliseconds. One time of 100 it was longer. */
   loopP99: number;
-  loopMax: number;
   memoryMb: number;
   cpuMs: number;
   /** The errors that would have reached a person. */
@@ -48,7 +47,6 @@ process.on('message', (message) => {
   const { user, system } = process.cpuUsage(cpu);
   const health: Health = {
     loopP99: loop.percentile(99) / 1e6,
-    loopMax: loop.max / 1e6,
     memoryMb: process.memoryUsage.rss() / 1e6,
     cpuMs: (user + system) / 1_000,
     reports,

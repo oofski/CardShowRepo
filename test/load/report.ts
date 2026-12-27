@@ -19,7 +19,6 @@ export function summarize({ samples, seconds, apis, databaseCpuMs, lost }: Playe
     perSecond: Math.round(samples.length / seconds),
     p50: percentile(samples, 0.5),
     p95: percentile(samples, 0.95),
-    p99: percentile(samples, 0.99),
     searchP99: percentile(samples.filter(isSearch), 0.99),
     unavailable: has(503),
     /** Neither is an answer that people may get. */
@@ -32,7 +31,6 @@ export function summarize({ samples, seconds, apis, databaseCpuMs, lost }: Playe
     databaseCores: databaseCpuMs && databaseCpuMs / seconds / 1_000,
   };
 }
-export type Summary = ReturnType<typeof summarize>;
 
 /** Every target that was missed, in words. */
 export function findMisses({ targets }: Step, played: Played): string[] {
@@ -70,7 +68,8 @@ function countRoutes(samples: readonly Sample[]): string {
 }
 
 /** For whoever wants to know what was slow. */
-export function printDetails({ samples, statements, workers, driverLoopP99 }: Played): void {
+export function printDetails(played: Played): void {
+  const { samples, statements, workers, driverLoopP99 } = played;
   const routes = Object.entries(Object.groupBy(samples, ({ route }) => route))
     .map(([route, list = []]) => ({
       route,
@@ -95,7 +94,10 @@ export function printDetails({ samples, statements, workers, driverLoopP99 }: Pl
     say(`  ${Math.round(ms)} ms in ${calls} calls, each ${each} ms and ${read} blocks: ${text}`);
   }
   const workerMb = Math.round(Math.max(...workers.map(({ memoryMb }) => memoryMb)));
-  say(`  A worker had ${workerMb} MB. This test was up to ${Math.round(driverLoopP99)} ms late.`);
+  say(
+    `  An API was up to ${summarize(played).apiLoopP99} ms late because it was busy, and this test up to ` +
+      `${Math.round(driverLoopP99)} ms. A worker had ${workerMb} MB.`,
+  );
 }
 const codeOf = ({ status, code }: Sample) => code ?? (status === 0 ? 'no answer' : String(status));
 

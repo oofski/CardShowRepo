@@ -1,5 +1,6 @@
 import { Agent, request } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { gunzipSync } from 'node:zlib';
 
 import type { SignedEvent } from '@app/providers/testing';
 
@@ -72,6 +73,7 @@ export function createClient(
         path: `/v1${path}`,
         headers: {
           ...headers,
+          'accept-encoding': 'gzip', // as every phone
           'x-forwarded-for': `203.0.113.${1 + (turn % networks)}`, // kept free for examples
           ...(payload && { 'content-type': 'application/json', 'content-length': payload.length }),
         },
@@ -82,10 +84,13 @@ export function createClient(
         incoming.on('data', (part: Buffer) => parts.push(part));
         incoming.on('error', fail);
         incoming.on('end', () => {
+          const { statusCode = 0, headers: answered } = incoming;
+          const body = Buffer.concat(parts);
+          const isPacked = answered['content-encoding'] === 'gzip';
           resolve({
-            status: incoming.statusCode ?? 0,
-            retryAfter: Number(incoming.headers['retry-after'] ?? 0),
-            text: Buffer.concat(parts).toString(),
+            status: statusCode,
+            retryAfter: Number(answered['retry-after'] ?? 0),
+            text: (isPacked ? gunzipSync(body) : body).toString(),
           });
         });
       },
