@@ -1,6 +1,6 @@
 /** How many people come, and what they must get. docs/RUNBOOK.md, "Load", says where the numbers come from. */
 export interface Step {
-  /** What people do in a second. One action is about two requests. */
+  /** What happens in a second: what people do, and once in 30 seconds each open phone asks for news. */
   actionsPerSecond: number;
   seconds: number;
   apis: number;
@@ -22,18 +22,18 @@ export interface Step {
 }
 
 export const STEPS = {
-  /** The first show: 300 visitors and 40 sellers, and each does something every 15 seconds. */
+  /** The first show: 300 visitors and 40 sellers, and each does something every 15 seconds. That is 23, and 11 for news. */
   pilot: {
-    actionsPerSecond: 23,
+    actionsPerSecond: 34,
     seconds: 60,
     apis: 1,
     workers: 1,
     networks: 1,
     targets: { p95: 300, searchP99: 1_000, unavailable: 0 },
   },
-  /** Twenty shows with 6,000 visitors, of whom a quarter looks at the same time. */
+  /** Twenty shows with 6,000 visitors, of whom a quarter looks at the same time. That is 100, and 50 for news. */
   weekend: {
-    actionsPerSecond: 100,
+    actionsPerSecond: 150,
     seconds: 60,
     apis: 2,
     workers: 2,
@@ -42,7 +42,7 @@ export const STEPS = {
   },
   /** More than one API can do. Whoever only looks has to come again, and nobody loses a sale. */
   overload: {
-    actionsPerSecond: 150,
+    actionsPerSecond: 225,
     seconds: 20,
     apis: 1,
     workers: 1,
@@ -55,7 +55,7 @@ export const STEPS = {
    * beyond measure. The machines at GitHub are never equally fast, so it says nothing about milliseconds.
    */
   quick: {
-    actionsPerSecond: 20,
+    actionsPerSecond: 30,
     seconds: 20,
     apis: 2,
     workers: 2,

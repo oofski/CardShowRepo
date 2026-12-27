@@ -42,7 +42,7 @@ export function createRandom(seed: number): () => number {
 
 /**
  * The visitors and sellers of the shows that are on, in a database of addMarketData(). Each action has its share: they
- * mostly look, and one in six changes something.
+ * mostly look, and one in seven changes something. It asks for the same things as the app does on these pages.
  *
  * @returns the actions, and what people were told is saved, by table
  */
@@ -117,7 +117,8 @@ export async function createPeople(db: Pool, { call }: Client, stripe: FakePayme
   /** What people have on their screen, and open next. */
   const seen: Found['listings'] = [];
   const look = async (query: string, who?: string, due?: number) => {
-    const { body } = await call<Found>(who, 'GET', `/listings?${query}`, undefined, due);
+    const path = `/listings?${query}&limit=24`;
+    const { body } = await call<Found>(who, 'GET', path, undefined, due);
     seen.push(...(body?.listings ?? []));
     if (seen.length > 5_000) seen.splice(0, 1_000);
     return body;
@@ -152,23 +153,67 @@ export async function createPeople(db: Pool, { call }: Client, stripe: FakePayme
     return body?.done.length === 1 ? id : undefined;
   }
 
+  /** The first page, for whoever is signed in. */
+  async function openApp(id: string, due: number): Promise<boolean> {
+    const start = ['/me', '/deals?tab=pending&limit=1', '/notifications/count', '/follows/ids'];
+    const first = [...start, '/settings', '/shows'].map((path) =>
+      call(id, 'GET', path, undefined, due),
+    );
+    return !!(await look(`showId=${pick(shows).id}`, id, due)) && isFine(...first);
+  }
+
   const acts: Record<string, [share: number, act: Act]> = {
-    'opens the app': [
-      6,
+    'opens the app': [4, (due) => openApp(pick(buyers).id, due)],
+    'opens it as a visitor': [
+      4,
       async (due) => {
-        const { id } = pick(buyers);
-        const first = ['/me', '/shows', '/notifications/count'].map((path) =>
-          call(id, 'GET', path, undefined, due),
+        const first = ['/settings', '/shows'].map((path) =>
+          call(undefined, 'GET', path, undefined, due),
         );
-        return (
-          (await isFine(...first)) &&
-          (await look(`showId=${pick(shows).id}`, id)) !== undefined &&
-          isFine(call(id, 'GET', '/deals?tab=pending'))
-        );
+        return !!(await look('', undefined, due)) && isFine(...first);
       },
     ],
+    // The whole inventory comes on the phone, and then only every ten minutes.
+    'opens it as a seller': [
+      1,
+      async (due) => {
+        const { id, seller_id: sellerId } = pick(sellers);
+        if (!(await openApp(id, due))) return false;
+        const about = [
+          `/seller/booths?sellerId=${sellerId}`,
+          `/deals?tab=pending&as=seller&sellerId=${sellerId}&limit=100`,
+        ].map((path) => call(id, 'GET', path));
+        if (!(await isFine(...about))) return false;
+        let after = '';
+        for (let page = 0; page < 50; page += 1) {
+          const path = `/items?sellerId=${sellerId}&isSold=false&limit=100${after}`;
+          const { body } = await call<Pick<Found, 'next'>>(id, 'GET', path);
+          if (body === undefined) return false;
+          if (body.next === null) break;
+          after = `&after=${body.next}`;
+        }
+        return true;
+      },
+    ],
+    'opens Deals': [
+      5,
+      (due) => {
+        const { id, seller_id: sellerId } = pick(sellers, 2);
+        const paths = [
+          `/seller/booths?sellerId=${sellerId}`,
+          '/bids?tab=open&limit=100',
+          '/deals?tab=pending&limit=100',
+          '/sales?as=buyer&open=true&limit=100',
+          `/sales?as=seller&sellerId=${sellerId}&open=true&limit=100`,
+          '/threads?side=buying&limit=100',
+          `/threads?side=selling&sellerId=${sellerId}&limit=100`,
+        ];
+        return isFine(...paths.map((path) => call(id, 'GET', path, undefined, due)));
+      },
+    ],
+    // Each open phone asks every 30 seconds, whatever its owner does.
     'looks for news': [
-      20,
+      51,
       (due) => isFine(call(pick(buyers).id, 'GET', '/notifications/count', undefined, due)),
     ],
     searches: [
@@ -192,11 +237,24 @@ export async function createPeople(db: Pool, { call }: Client, stripe: FakePayme
       20,
       async (due) => {
         const { id, card } = seen.length === 0 ? { ...takeItem(), card: null } : pick(seen);
-        const page = await call(undefined, 'GET', `/listings/${id}`, undefined, due);
+        const who = random() < 0.5 ? pick(buyers).id : undefined;
+        // Whether they have an offer for it already. Only for the first card, but the phone forgets it after 5 minutes.
+        const offers = '/deals?tab=pending&as=buyer&limit=100';
+        const own = who === undefined ? [] : [call(who, 'GET', offers, undefined, due)];
+        const page = await call(who, 'GET', `/listings/${id}`, undefined, due);
+        if (!(await isFine(...own))) return false;
         if (page.status === 404) return true; // sold a moment ago
-        const about = card === null ? [] : [`/cards/${card.id}/market`, `/cards/${card.id}/comps`];
-        const more = about.map((path) => call(undefined, 'GET', path));
+        // What others have paid is only loaded for somebody who wants to see it.
+        const isCurious = card !== null && random() < 0.2;
+        const more = isCurious ? [call(who, 'GET', `/cards/${card.id}/comps`)] : [];
         return page.status === 200 && isFine(...more);
+      },
+    ],
+    'looks at all copies': [
+      2,
+      (due) => {
+        const path = `/cards/${takeItem().card_id}/market`;
+        return isFine(call(undefined, 'GET', path, undefined, due));
       },
     ],
     'goes to a booth': [
@@ -224,16 +282,6 @@ export async function createPeople(db: Pool, { call }: Client, stripe: FakePayme
         return isFine(call(pick(sellers, 2).id, 'GET', path, undefined, due));
       },
     ],
-    'looks at their inventory': [
-      5,
-      async (due) => {
-        const { id } = pick(sellers.slice(0, 40));
-        const { body } = await call<Pick<Found, 'next'>>(id, 'GET', '/items', undefined, due);
-        if (body === undefined) return false;
-        const next = body.next === null ? [] : [call(id, 'GET', `/items?after=${body.next}`)];
-        return isFine(...next, call(id, 'GET', '/deals?tab=pending&as=seller'));
-      },
-    ],
     'has hundreds of offers': [
       1,
       (due) => isFine(call(sellers[0]?.id, 'GET', '/deals?tab=pending&as=seller', undefined, due)),
@@ -242,9 +290,13 @@ export async function createPeople(db: Pool, { call }: Client, stripe: FakePayme
       5,
       async (due) => {
         const [item, buyer] = [takeItem(), pick(buyers)];
+        // A last look at the price and the hold, before the offer goes out.
+        if (!(await isFine(call(buyer.id, 'GET', `/listings/${item.id}`, undefined, due)))) {
+          return false;
+        }
         const terms = { channel: 'booth', amountCents: 2_000, clientId: randomUUID() };
         const path = `/items/${item.id}/offers`;
-        const made = await call<{ id: string }>(buyer.id, 'POST', path, terms, due);
+        const made = await call<{ id: string }>(buyer.id, 'POST', path, terms);
         if (made.body === undefined) return false;
         const { id } = made.body;
         saved.offers.add(id);
