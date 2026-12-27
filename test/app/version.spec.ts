@@ -347,9 +347,11 @@ test('a screen that is broken loads the version that repairs it', async ({
   const page = await (await people.addPerson()).open('/cards');
   await install(page);
   await talkNonsense(page);
+  const isBroken = () =>
+    expect(page.getByRole('heading', { level: 1 })).toHaveText('This page did not open.');
   const breaks = async () => {
     await page.reload();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page did not open.');
+    await isBroken();
   };
   const loadAgain = () => page.getByRole('button', { name: 'Load again' }).click();
   await breaks();
@@ -370,7 +372,8 @@ test('a screen that is broken loads the version that repairs it', async ({
   await loadAgain();
   await loaded;
   expect(await nameOf(page)).toBe('Three');
-  errors.splice(0); // what broke the screen
+  await isBroken(); // the last time, before we forget why
+  errors.splice(0);
 });
 
 test('SERVICE_WORKER=off: everything comes from the server again, and what waits is still there', async ({
