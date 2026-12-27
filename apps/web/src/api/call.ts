@@ -1,94 +1,134 @@
+import { noteTime } from './clock.ts';
 import type { Error as Refusal, Routes } from './schema.ts';
 
 export type Route = keyof Routes;
+export type ReadRoute = Extract<Route, `GET ${string}`>;
 export type Input<R extends Route> = Routes[R]['input'];
 export type Answer<R extends Route> = Routes[R]['answer'];
 
-/** Why the app got no answer that it can use. `code` is one of the API, or one of these two. */
+/**
+ * Why there is no answer that the app can use. `code` is one of the API, or one of these two. offline: nothing came
+ * back (status 0). unavailable: something came back, and not from our API. After both nobody knows what has happened.
+ */
 export class ApiError extends globalThis.Error {
+  readonly route: Route;
   readonly status: number;
   readonly code: string;
-  readonly requestId: string | undefined;
   readonly details: Refusal['error']['details'];
-  /** Milliseconds. */
+  readonly requestId: string | undefined;
   readonly waitMs: number | undefined;
+
   constructor(
+    route: Route,
     status: number,
-    { code, message, requestId, details }: Partial<Refusal['error']>,
+    { code, message, details, requestId }: Partial<Refusal['error']> = {},
     waitMs?: number,
   ) {
     super(message ?? 'No answer');
     this.name = 'ApiError';
+    this.route = route;
     this.status = status;
     this.code = code ?? (status === 0 ? 'offline' : 'unavailable');
-    this.requestId = requestId;
     this.details = details;
+    this.requestId = requestId;
     this.waitMs = waitMs;
   }
 }
 
 export interface CallOptions {
-  apiUrl: string;
-  token: (refused?: string) => Promise<string | undefined>;
+  signal?: AbortSignal | undefined;
+  timeoutMs?: number | undefined;
+  /** Goes on when the page is closed. */
+  keepalive?: boolean | undefined;
 }
 
-export function createCall({ apiUrl, token }: CallOptions) {
+export type Call = <R extends Route>(
+  route: R,
+  ...rest: {} extends Input<R> ? [Input<R>?, CallOptions?] : [Input<R>, CallOptions?]
+) => Promise<Answer<R>>;
+
+/** The parts of a request that every route is made of. The types of the routes say which of them it has. */
+interface Parts {
+  path?: Record<string, string>;
+  query?: Record<string, string | number | undefined>;
+  body?: unknown;
+}
+
+/** Also ends with `signal`. AbortSignal.any() came to iPhones only with 17.4. */
+function limited(ms: number, signal: AbortSignal | undefined): AbortSignal {
+  if (signal?.aborted) return signal;
+  const controller = new AbortController();
+  const stop = () => controller.abort(signal?.reason);
+  signal?.addEventListener('abort', stop, { once: true });
+  setTimeout(stop, ms);
+  return controller.signal;
+}
+
+export function createCall({
+  apiUrl,
+  token,
+}: {
+  apiUrl: string;
+  /** The token of who is signed in. `refused` is one that the API did not take. */
+  token: (refused?: string) => Promise<string | undefined>;
+}): Call {
   async function send(
     route: Route,
-    input: { path?: object; query?: object; body?: unknown },
-    signal: AbortSignal | undefined,
-    sent: string | undefined,
+    { path = {}, query = {}, body }: Parts,
+    { signal, timeoutMs = 20_000, keepalive = false }: CallOptions,
+    bearer: string | undefined,
   ): Promise<Response> {
-    const [method = '', path = ''] = route.split(' ');
-    const values = new Map(Object.entries(input.path ?? {}));
-    const url = new URL(
-      apiUrl +
-        path.replaceAll(/\{(\w+)\}/g, (_, name: string) =>
-          encodeURIComponent(String(values.get(name))),
-        ),
+    const [method = '', pattern = ''] = route.split(' ');
+    const filled = pattern.replaceAll(/\{(\w+)\}/g, (_, name: string) =>
+      encodeURIComponent(path[name] ?? ''),
     );
-    for (const [name, value] of Object.entries(input.query ?? {}))
+    const url = new URL(apiUrl + filled);
+    for (const [name, value] of Object.entries(query)) {
       if (value !== undefined) url.searchParams.set(name, String(value));
-    const isText = typeof input.body === 'string';
-    const body = isText ? (input.body as string) : JSON.stringify(input.body);
-    const limit = AbortSignal.timeout(20_000);
+    }
+    // A list of cards goes out as it is. Everything else is JSON.
+    const isText = typeof body === 'string';
     try {
       return await fetch(url, {
         method,
+        keepalive,
         headers: {
-          ...(sent !== undefined && { authorization: `Bearer ${sent}` }),
-          ...(input.body !== undefined && {
-            'content-type': isText ? 'text/csv' : 'application/json',
-          }),
+          ...(bearer !== undefined && { authorization: `Bearer ${bearer}` }),
+          ...(body !== undefined && { 'content-type': isText ? 'text/csv' : 'application/json' }),
         },
-        ...(input.body !== undefined && { body }),
-        signal: signal === undefined ? limit : AbortSignal.any([signal, limit]),
+        ...(body !== undefined && { body: isText ? body : JSON.stringify(body) }),
+        signal: limited(timeoutMs, signal),
       });
     } catch (error) {
       if (signal?.aborted) throw error;
-      throw new ApiError(0, { message: 'No connection' });
+      throw new ApiError(route, 0);
     }
   }
 
-  return async function call<R extends Route>(
-    route: R,
-    ...[input, signal]: {} extends Input<R> ? [Input<R>?, AbortSignal?] : [Input<R>, AbortSignal?]
-  ): Promise<Answer<R>> {
-    let sent = await token();
-    let response = await send(route, input ?? {}, signal, sent);
-    if (response.status === 401 && sent !== undefined) {
-      sent = await token(sent);
-      if (sent !== undefined) response = await send(route, input ?? {}, signal, sent);
+  return async (route, ...[input = {}, options = {}]) => {
+    // Signed in, a person counts for themselves on public routes too, and not for the whole hall.
+    let bearer = await token();
+    let response = await send(route, input, options, bearer);
+    if (response.status === 401 && bearer !== undefined) {
+      bearer = await token(bearer).catch((error: unknown) => {
+        // It was not possible to renew the sign-in, which is no reason to sign in again.
+        const { status, waitMs } = error as { status?: number; waitMs?: number };
+        throw new ApiError(route, status === 0 ? 0 : 503, {}, waitMs);
+      });
+      if (bearer !== undefined) response = await send(route, input, options, bearer);
     }
-    if (response.status === 204) return null as Answer<R>;
+    noteTime(response.headers.get('date'));
+    // The types of the answers come from the document of the API, and its tests keep them true.
+    if (response.status === 204) return null as never;
     const answer: unknown = await response.json().catch(() => undefined);
-    if (response.ok && answer !== undefined) return answer as Answer<R>;
+    if (options.signal?.aborted) throw options.signal.reason;
+    if (response.ok && answer !== undefined) return answer as never;
     const seconds = Number(response.headers.get('retry-after'));
     throw new ApiError(
+      route,
       response.status,
-      (answer as Refusal | undefined)?.error ?? {},
+      (answer as Partial<Refusal> | undefined)?.error,
       seconds > 0 ? seconds * 1_000 : undefined,
     );
   };
 }
-export type Call = ReturnType<typeof createCall>;

@@ -13,10 +13,8 @@ const source = new URL('../../api/openapi.json', import.meta.url);
 const target = new URL('../src/api/schema.ts', import.meta.url);
 
 /** What says something about a value, and nothing about its type. */
-const RULES = [
-  ...['minLength', 'maxLength', 'pattern', 'format', 'minimum', 'maximum', 'exclusiveMinimum'],
-  ...['minItems', 'maxItems', 'default', 'readOnly', 'propertyNames'],
-];
+const RULES = `minLength maxLength pattern format minimum maximum exclusiveMinimum
+  minItems maxItems default readOnly propertyNames`.split(/\s+/);
 const TYPES = ['object', 'array', 'string', 'number', 'integer', 'boolean', 'null'] as const;
 type TypeName = (typeof TYPES)[number];
 interface Schema {

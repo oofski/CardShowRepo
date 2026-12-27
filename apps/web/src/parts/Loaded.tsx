@@ -1,0 +1,73 @@
+'use client';
+import { type ReactNode, useEffect, useState } from 'react';
+
+import { mayPass } from '../api/repeat.ts';
+import type { Asked } from '../api/use-answer.ts';
+import { timeText } from '../text/times.ts';
+import { Button } from './Button.tsx';
+import { Refused } from './Refused.tsx';
+
+interface LoadingProps {
+  /** What will be there, so that the page does not jump. */
+  shapes?: 'tiles' | 'rows' | 'page';
+  onAgain?: () => void;
+}
+
+const COUNTS = { tiles: 6, rows: 5, page: 3 };
+/** Then a word is better than grey shapes. */
+const LONG_MS = 8_000;
+
+/** Nothing for a moment, then grey shapes, and after a while a word. */
+export function Loading({ shapes = 'rows', onAgain }: LoadingProps) {
+  const [isLong, setLong] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLong(true), LONG_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div>
+      <div role="status" className="stack tight">
+        {isLong ? <p>This takes long. The Wi-Fi may be full.</p> : <p className="sr">Loading</p>}
+        {isLong && onAgain && <Button onTap={onAgain}>Try again</Button>}
+      </div>
+      <div className={`shapes ${shapes === 'tiles' ? 'grid' : 'stack'}`} aria-hidden="true">
+        {Array.from({ length: COUNTS[shapes] }, (_, index) => (
+          <div key={index} className={`shape ${shapes}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface LoadedProps<T> extends LoadingProps {
+  /** What useAnswer() or useList() gave. */
+  by: Asked<T>;
+  children: (data: T) => ReactNode;
+  /** For words in the text of a refusal. */
+  values?: Record<string, string | number | undefined>;
+}
+
+/** Shows an answer: while it is on its way, when it did not come, and when it is from before the connection was lost. */
+export function Loaded<T>({ by, shapes, values, children }: LoadedProps<T>) {
+  const { data, error } = by;
+  // What was there before goes when the API says that it is not there any more.
+  if (error !== null && (data === undefined || !mayPass(error))) {
+    return <Refused by={by} {...(values && { values })} />;
+  }
+  if (data === undefined) return <Loading {...(shapes && { shapes })} onAgain={by.reload} />;
+  return (
+    <>
+      {by.isOld && <Old loadedAt={by.loadedAt} />}
+      {children(data)}
+    </>
+  );
+}
+
+/** For what is kept on the phone, too. */
+export function Old({ loadedAt }: { loadedAt: number }) {
+  return (
+    <p className="old" role="status">
+      No connection. This is how it was at {timeText(loadedAt)}.
+    </p>
+  );
+}

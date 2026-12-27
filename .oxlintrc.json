@@ -158,7 +158,11 @@
       "rules": {
         "react/rules-of-hooks": "error",
         "react/exhaustive-deps": "error",
-        "react/react-in-jsx-scope": "off"
+        "react/react-in-jsx-scope": "off",
+        // role="status" says it as well as <output>.
+        "jsx-a11y/prefer-tag-over-role": "off",
+        // Our worker makes the sizes of a picture.
+        "nextjs/no-img-element": "off"
       }
     }
   ]
