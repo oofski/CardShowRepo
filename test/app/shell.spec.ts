@@ -809,7 +809,9 @@ test('"Try again" begins anew, also while a request hangs', async ({ page }) => 
   await page.clock.fastForward(9_000);
   isFull = false;
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByText('Not built yet')).toBeVisible({ timeout: 4_000 });
+  await expect(page.getByText('Nothing waits. Open a card and make an offer.')).toBeVisible({
+    timeout: 4_000,
+  });
 });
 
 test('says from when something is, and loads it again when the connection is back', async ({
