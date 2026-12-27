@@ -32,6 +32,12 @@ const sell = (page: Page, player: string) =>
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Sold', exact: true });
 const hasWorker = (page: Page) =>
   page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+/** The app waits for some seconds after each failure. They pass at once, for a page that was opened with a clock of ours. */
+const pass = (page: Page, isThere: () => Promise<void>) =>
+  expect(async () => {
+    await page.clock.fastForward(2_500);
+    await isThere();
+  }).toPass();
 /** How often this phone has asked for something. */
 function count(page: Page, method: string, path: RegExp): () => number {
   let asked = 0;
@@ -218,6 +224,7 @@ test('a day without a connection: cards, photos and sales are kept, corrected, a
     .click();
   await expect(page.getByRole('link', { name: '9 waiting' })).toBeVisible();
 
+  await page.context().clock.install();
   page = await reopen(page);
   await page.getByRole('link', { name: '9 waiting' }).click();
   const row = rowOf(page, old.player);
@@ -241,8 +248,10 @@ test('a day without a connection: cards, photos and sales are kept, corrected, a
     return route.abort();
   });
   await restoreConnection(page);
+  await pass(page, () =>
+    expect(page.getByRole('link', { name: / waiting$/ })).toBeHidden({ timeout: 300 }),
+  );
   await expect(page.getByRole('heading', { name: 'Sent today' })).toBeVisible();
-  await expect(page.getByRole('link', { name: / waiting$/ })).toBeHidden({ timeout: 40_000 });
 
   const { items } = await seller.ask('GET /v1/items', { query: { sellerId: seller.sellerId } });
   const mine = cards.map(({ title }) =>
@@ -633,6 +642,8 @@ test('an error of ours that repeats: it holds up nobody, and is deleted only aft
   const seller = await people.addSeller();
   const [card, second] = [await people.addItem(seller), await people.addItem(seller)];
   const page = await seller.open('/waiting');
+  await page.clock.install();
+  await page.reload();
   await expect(page.getByText('Nothing waits.')).toBeVisible();
   await page.route(`**/items/${card.id}/mark-sold`, (route) =>
     route.fulfill({
@@ -646,7 +657,7 @@ test('an error of ours that repeats: it holds up nobody, and is deleted only aft
     saleOf(seller, { itemId: second.id }, { title: 'Good' }),
   ]);
   await expect(page.getByText('Sent today')).toBeVisible();
-  await expect(rowOf(page, 'Broken')).toContainText('req-7', { timeout: 30_000 });
+  await pass(page, () => expect(rowOf(page, 'Broken')).toContainText('req-7', { timeout: 300 }));
   await expect(rowOf(page, 'Broken').getByRole('button', { name: 'Change it' })).toBeHidden();
   await page.context().grantPermissions(['clipboard-write']);
   await rowOf(page, 'Broken').getByRole('button', { name: 'Copy as text' }).click();
