@@ -1,5 +1,6 @@
 import { type FastifyReply, type FastifyRequest, LogController } from 'fastify';
 
+import { personOf } from './access.ts';
 import { refusalOf } from './errors.ts';
 
 /**
@@ -18,7 +19,10 @@ export class RequestLog extends LogController {
     req: FastifyRequest,
     res: FastifyReply,
   ): void {
-    const line = { req, res, code: refusalOf(res), responseTimeMs: Math.round(res.elapsedTime) };
+    const code = refusalOf(res);
+    // Only of them, so that a person can find who floods us. For everybody else it would be a diary.
+    const userId = code === 'too_many_requests' ? personOf(req) : undefined;
+    const line = { req, res, code, userId, responseTimeMs: Math.round(res.elapsedTime) };
     if (error) res.log.error({ ...line, err: error }, 'request failed');
     else res.log.info(line, 'request completed');
   }
