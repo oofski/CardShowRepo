@@ -219,6 +219,7 @@ test('a private conversation takes a second tap, and that is written down', asyn
   await page.getByRole('button', { name: 'Read the conversation' }).click();
   await question.getByRole('button', { name: 'Read it' }).click();
   await expect(page.getByText('Is it <b>real</b>?')).toBeVisible(); // as text and nothing else
+  await expect(page.getByRole('heading', { name: 'The conversation' })).toBeFocused();
   await check(page);
   // Coming back to the page is no new look.
   await page.evaluate(() => dispatchEvent(new Event('visibilitychange')));

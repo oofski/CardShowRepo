@@ -159,6 +159,19 @@ test('a mistake says what stands against it, in the catalog and in another row',
   await chooseFile(page, list(`${card},Bob Smith,45,`));
   await expect(page.getByText('One cell needs a correction.')).toBeVisible();
   await expect(lines).toHaveText(['Row 2, Player: The catalog has Ty Reed under this number.']);
+
+  // The same after a list that never arrived. Then it is no question any more whether it did.
+  const next = `Golf,Topps,2024,${set} Update,1`;
+  await chooseFile(page, list(`${next},Bob Smith,45,`));
+  await expect(page.getByRole('button', { name: 'Add 1 card' })).toBeVisible();
+  await page.route('**/v1/items/import?*', (route) => route.abort(), { times: 1 });
+  await page.getByRole('button', { name: 'Add 1 card' }).click();
+  const { sellerId } = seller;
+  await seller.ask(IMPORT, { query: { sellerId }, body: list(`${next},Ty Reed,45,`) });
+  await page.getByRole('button', { name: 'See whether it arrived' }).click();
+  await expect(lines).toHaveText(['Row 2, Player: The catalog has Ty Reed under this number.']);
+  await expect(page.getByText('We do not know whether that arrived.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible();
 });
 
 test('pasted cells with Ships = yes say what that means while nobody can pay online', async ({
