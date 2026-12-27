@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import type { Answer } from '../../apps/web/src/api/call.ts';
 import { check, expect, type Person, takePicture, test } from './person.ts';
 
 // What needs an account on the pages that everybody sees, what somebody watches, and what payments add.
@@ -408,6 +409,48 @@ test('every page fits a small phone, a computer and a large text', async ({ peop
   await checkAll();
 });
 
+test('what buyers have written is behind the stars, as text', async ({ people }) => {
+  const seller = await people.addSeller();
+  await people.addItem(seller);
+  const buyer = await people.addPerson();
+  const page = await buyer.open('/cards');
+  const comment = '<b>Fast</b> & well packed.\nAs in the photo: https://example.com';
+  const ratings: Answer<'GET /v1/sellers/{handle}/ratings'> = {
+    average: 4.5,
+    count: 2,
+    ratings: [
+      { id: crypto.randomUUID(), stars: 5, comment, month: '2026-12' },
+      { id: crypto.randomUUID(), stars: 4, comment: null, month: '2026-11' },
+    ],
+    next: null,
+  };
+  const headers = { 'access-control-allow-origin': new URL(page.url()).origin };
+  await page.route('**/v1/sellers/*/ratings', (route) => route.fulfill({ headers, json: ratings }));
+  await page.goto(`/sellers/${seller.handle}`);
+  await page.getByRole('button', { name: '4.5 (2 ratings)' }).click();
+  const sheet = dialog(page, 'Ratings');
+  await expect(sheet.getByRole('listitem')).toHaveText([/5 of 5 December 2026/, /4 of 5 November/]);
+  await expect(sheet.getByText('<b>Fast</b> & well packed.')).toBeVisible();
+  await expect(sheet.getByRole('link')).toHaveCount(0);
+  await check(page);
+
+  const sent = page.waitForRequest('**/v1/reports');
+  await sheet.getByRole('button', { name: 'Report the rating of December 2026' }).click();
+  await expect(dialog(page, 'Report')).toBeVisible();
+  await expect(page.getByText('It is not the card that it says')).toBeHidden(); // only for a card
+  await page.getByText('Something else').click();
+  await page.getByLabel('What should we know?').fill('This was somebody else.');
+  await page.getByRole('button', { name: 'Send the report' }).click();
+  expect((await sent).postDataJSON()).toEqual({
+    ratingId: ratings.ratings[0]?.id,
+    reason: 'other',
+    note: 'This was somebody else.',
+  });
+  // Nobody has such a rating, and what was typed is still there.
+  await expect(page.getByText('This is not here any more.')).toBeVisible();
+  await expect(page.getByLabel('What should we know?')).toHaveValue('This was somebody else.');
+});
+
 test.describe('with payments', () => {
   test.use({ payments: 'on' });
 
@@ -451,10 +494,22 @@ test.describe('with payments', () => {
 
     await page.goto(`/cards/${card?.id}`);
     const bids = page.getByRole('main').locator('section').filter({ hasText: 'Bids as of' });
-    await expect(bids).toContainText('Anonymous');
-    await expect(bids).toContainText(`@${loud.handle}`);
-    await expect(bids).not.toContainText(quiet.handle);
+    // Not even a number that would tell two of them apart.
+    await expect(bids.getByRole('term')).toHaveText(['Anonymous', `Jordan Lee @${loud.handle}`]);
+    await expect(bids.getByRole('definition')).toHaveText(['$385', '$360']);
     await check(page);
+
+    // What is usual needs the sales of several shops, so it comes from us here.
+    await page.route('**/v1/cards/*/market', async (route) => {
+      const answer = await route.fetch();
+      const market = (await answer.json()) as Answer<'GET /v1/cards/{cardId}/market'>;
+      const typical = { lowCents: 38_000, medianCents: 40_000, highCents: 45_000, sellers: 6 };
+      const [group] = market.grades;
+      if (group) group.sales.typical = { ...typical, since: '2026-01-01' };
+      await route.fulfill({ response: answer, json: market });
+    });
+    await page.reload();
+    await expect(page.getByText('Most sell for $380 to $450 (from 6 sellers)')).toBeVisible();
 
     const phone = await loud.open(`/cards/${card?.id}`);
     await expect(phone.getByText('Your bid: $360')).toBeVisible();
@@ -491,7 +546,7 @@ test.describe('with payments', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sold online');
     const sale = page.getByRole('listitem').filter({ hasText: item.player });
     await expect(sale).toContainText('$410');
-    await expect(sale).toContainText('Anonymous');
+    await expect(sale).toContainText(/, Anonymous$/);
     await expect(page.getByText(quiet.handle)).toBeHidden();
     await check(page);
     await page.goto('/cards');

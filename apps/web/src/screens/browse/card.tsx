@@ -1,39 +1,33 @@
 'use client';
 import './browse.css';
 
-import { certPage } from '@app/domain';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { Answer } from '../../api/call.ts';
 import { OWN_OFFERS } from '../../api/queries.ts';
 import { useAnswer } from '../../api/use-answer.ts';
-import { CardBadges } from '../../parts/Badge.tsx';
 import { Button, IconButton } from '../../parts/Button.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Heart } from '../../parts/Heart.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
-import { PersonLine } from '../../parts/PersonLine.tsx';
-import { Photos } from '../../parts/Photos.tsx';
-import { Price } from '../../parts/Price.tsx';
 import { useMe, usePayments } from '../../person.tsx';
-import { cardName, gradeText } from '../../text/card-name.ts';
+import { cardName } from '../../text/card-name.ts';
 import { OfferSheet } from '../deals/OfferSheet.tsx';
 import { WriteSheet } from '../deals/WriteSheet.tsx';
+import { AboutCard, productHref } from './AboutCard.tsx';
 import { useAccountFirst, useWish } from './account-first.ts';
 import { BlockSeller } from './BlockSeller.tsx';
 import { offerNote, ownOffer, ownOfferText } from './card-state.ts';
-import { HighBid } from './HighBid.tsx';
 import { Line, Menu, Share } from './Menu.tsx';
 import { useIsOwn } from './own-shop.ts';
-import { Place } from './Place.tsx';
 import { ReportSheet } from './ReportSheet.tsx';
-import { SoldPrices } from './SoldPrices.tsx';
 import { useReadNews } from './use-read-news.ts';
 import { WantSheet } from './WantSheet.tsx';
 
 type Listing = Answer<'GET /v1/listings/{itemId}'>;
+type Offer = Answer<'GET /v1/deals'>['deals'][number];
 
 /** What is open over the page, and what somebody had typed there before they signed in. */
 type Open =
@@ -46,6 +40,9 @@ export default function Card({ id }: { id: string }) {
   const { data, error } = listing;
   const [open, setOpen] = useState<Open>();
   const isOwn = useIsOwn(data?.seller.handle);
+  const isIn = useMe() !== undefined;
+  const { data: deals } = useAnswer('GET /v1/deals', isIn ? OWN_OFFERS : 'skip');
+  const offer = ownOffer(deals?.deals ?? [], id);
   const payments = usePayments();
   const openAgain = (wish: Open) => {
     // It can have gone on hold while somebody signed in, and the page says so.
@@ -67,10 +64,17 @@ export default function Card({ id }: { id: string }) {
       isTitleHidden={name !== undefined}
       back="/cards"
       icons={data && <Icons listing={data} isOwn={isOwn} onOpen={setOpen} />}
-      bar={data && <Bar listing={data} isOwn={isOwn} onOpen={setOpen} />}
+      bar={data && <Bar listing={data} isOwn={isOwn} offer={offer} onOpen={setOpen} />}
     >
       <Loaded by={listing} shapes="page">
-        {(found) => <About listing={found} isOwn={isOwn} onBroken={listing.reload} />}
+        {(found) => (
+          <AboutCard
+            listing={found}
+            isOwn={isOwn}
+            hasOffer={offer !== undefined}
+            onBroken={listing.reload}
+          />
+        )}
       </Loaded>
       {data && (
         <>
@@ -138,10 +142,8 @@ function Icons({ listing, isOwn, onOpen }: PartProps) {
 }
 
 /** The one thing to do. The sheets for an offer and a message ask a stranger to sign in, and keep what was typed. */
-function Bar({ listing, isOwn, onOpen }: PartProps) {
+function Bar({ listing, isOwn, offer, onOpen }: PartProps & { offer: Offer | undefined }) {
   const payments = usePayments();
-  const isIn = useMe() !== undefined;
-  const { data } = useAnswer('GET /v1/deals', isIn ? OWN_OFFERS : 'skip');
   if (isOwn) {
     return (
       <Button kind="main" href={`/inventory/${listing.id}`}>
@@ -149,7 +151,6 @@ function Bar({ listing, isOwn, onOpen }: PartProps) {
       </Button>
     );
   }
-  const offer = ownOffer(data?.deals ?? [], listing.id);
   const write = () => onOpen({ what: 'message' });
   if (offer === undefined && offerNote(listing, payments) !== undefined) {
     return (
@@ -173,99 +174,6 @@ function Bar({ listing, isOwn, onOpen }: PartProps) {
     </>
   );
 }
-
-interface AboutProps {
-  listing: Listing;
-  isOwn: boolean;
-  onBroken: () => void;
-}
-
-function About({ listing, isOwn, onBroken }: AboutProps) {
-  const payments = usePayments();
-  const isIn = useMe() !== undefined;
-  const { data } = useAnswer('GET /v1/deals', isIn ? OWN_OFFERS : 'skip');
-  const hasOffer = ownOffer(data?.deals ?? [], listing.id) !== undefined;
-  const { line1, line2, line3, spoken } = cardName(listing);
-  const { card, seller, slab, photos } = listing;
-  const note = isOwn || hasOffer ? undefined : offerNote(listing, payments);
-  return (
-    <div className="stack">
-      <Photos name={spoken} photos={photos} onBroken={onBroken} />
-      <section>
-        <CardBadges of={listing} />
-        <h2 className="page-name">{line1}</h2>
-        <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
-        <div className="line price-line">
-          <Price price={listing.price} isLarge />
-          {payments && <HighBid listing={listing} isOwn={isOwn} />}
-        </div>
-        {note && <p>{note}</p>}
-      </section>
-      <Place listing={listing} />
-      <section className="panel">
-        <PersonLine person={seller} href={`/sellers/${seller.handle}`}>
-          <Button href={`/sellers/${seller.handle}`}>See all cards</Button>
-        </PersonLine>
-      </section>
-      {card && <Details listing={listing} />}
-      {card && (
-        <SoldPrices
-          cardId={card.id}
-          copy={
-            slab === null
-              ? { raw: 'true' }
-              : slab.grade === null
-                ? {}
-                : { grader: slab.grader, grade: slab.grade }
-          }
-        />
-      )}
-      <Button href={productHref(listing)}>Others like this one</Button>
-    </div>
-  );
-}
-
-function Details({ listing: { card, slab, serial } }: { listing: Listing }) {
-  const facts = [
-    ['Grade', gradeText(slab) ?? 'Not graded'],
-    ['Number of the slab', slab?.certNumber],
-    ['Serial number', serial],
-    ['Rookie card', card?.isRookie ? 'Yes' : null],
-    ['Autograph', card?.isAutograph ? 'Yes' : null],
-  ].filter(([, value]) => Boolean(value));
-  return (
-    <section className="panel stack tight">
-      <h2>Details</h2>
-      <dl className="facts">
-        {facts.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {slab?.certNumber && (
-        <>
-          <a
-            className="out"
-            href={certPage(slab.grader, slab.certNumber)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Look it up at {slab.grader}
-          </a>
-          <p className="hint">
-            A number that fits is no proof: fakes copy real numbers. Compare the photo.
-          </p>
-        </>
-      )}
-    </section>
-  );
-}
-
-/** Every copy of the same card or box. */
-const productHref = ({ card, sealedProduct }: Pick<Listing, 'card' | 'sealedProduct'>): string =>
-  card ? `/cards/${card.id}` : `/boxes/${sealedProduct?.id}`;
 
 function Gone({ id, last }: { id: string; last: Listing | undefined }) {
   const queries = useQueryClient();
