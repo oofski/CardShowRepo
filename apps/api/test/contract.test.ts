@@ -40,6 +40,15 @@ const drop = (list: string[] | undefined, value: string) => {
   list?.splice(at, 1);
 };
 const TEXT: Schema = { type: 'string' };
+/** As Zod writes it. What is said about the field itself stands next to the kinds. */
+const makeNullable = (field: Schema) => {
+  const { default: usual, ...kind } = structuredClone(field);
+  for (const word of Object.keys(field)) delete field[word];
+  Object.assign(field, {
+    anyOf: [kind, { type: 'null' }],
+    ...(usual !== undefined && { default: usual }),
+  });
+};
 
 const BREAKS: [what: string, change: (now: Parts) => void, says: string][] = [
   ['a path is gone', ({ paths }) => delete paths['/v1/feed'], 'GET /v1/feed: is gone'],
@@ -222,6 +231,30 @@ const BREAKS: [what: string, change: (now: Parts) => void, says: string][] = [
     'GET /v1/cards: query limit has another default',
   ],
   [
+    'a query takes null, and means something else when it is left out',
+    ({ query }) => {
+      const limit = query('GET /cards', 'limit');
+      makeNullable(limit);
+      limit['default'] = 10;
+    },
+    'GET /v1/cards: query limit has another default',
+  ],
+  [
+    'a number has to be over 1',
+    ({ body }) =>
+      (there(body('PATCH /items/{itemId}').properties?.['version'])['exclusiveMinimum'] = 1),
+    'PATCH /v1/items/{itemId}: body/version has a narrower minimum',
+  ],
+  [
+    'a number that could be 0 has to be over 0',
+    ({ body }) => {
+      const price = there(body('POST /items/{itemId}/mark-sold').properties?.['priceCents']);
+      delete price['minimum'];
+      price['exclusiveMinimum'] = 0;
+    },
+    'POST /v1/items/{itemId}/mark-sold: body/priceCents has a narrower minimum',
+  ],
+  [
     'a page can only be smaller',
     ({ query }) => (query('GET /cards', 'limit')['maximum'] = 20),
     'GET /v1/cards: query limit has a narrower maximum',
@@ -275,7 +308,8 @@ const BREAKS: [what: string, change: (now: Parts) => void, says: string][] = [
   ],
 ];
 
-const HARMLESS: [what: string, change: (now: Parts) => void][] = [
+/** wayBack: what the check says when somebody takes the change back later, and it is a break then. */
+const HARMLESS: [what: string, change: (now: Parts) => void, wayBack?: string][] = [
   ['a new path', ({ paths }) => Object.assign(paths, { '/v1/new': paths['/v1/feed'] })],
   [
     'a new field in an answer',
@@ -333,6 +367,62 @@ const HARMLESS: [what: string, change: (now: Parts) => void][] = [
     'a body that takes null',
     ({ body }) => (there(body('POST /scan/cert').properties?.['grader']).type = ['string', 'null']),
   ],
+  [
+    'a body that takes null for an id',
+    ({ body }) => makeNullable(there(body('POST /follows').properties?.['itemId'])),
+    'POST /v1/follows: body/itemId takes no null',
+  ],
+  [
+    'a body that takes null for a time',
+    ({ body }) =>
+      makeNullable(there(body('POST /items/{itemId}/mark-sold').properties?.['soldAt'])),
+    'POST /v1/items/{itemId}/mark-sold: body/soldAt takes no null',
+  ],
+  [
+    'a query that takes null and still means the same when it is left out',
+    ({ query }) => makeNullable(query('GET /cards', 'limit')),
+    'GET /v1/cards: query limit takes no null',
+  ],
+  [
+    'an answer that is never null any more',
+    ({ field }) => {
+      const dueAt = field('Sale', 'dueAt');
+      Object.assign(dueAt, there(dueAt.anyOf)[0]);
+      delete dueAt.anyOf;
+    },
+    '/dueAt can be null',
+  ],
+  [
+    'a number that had to be over 0 and can be 0',
+    ({ body }) => {
+      const version = there(body('PATCH /items/{itemId}').properties?.['version']);
+      delete version['exclusiveMinimum'];
+      version['minimum'] = 0;
+    },
+    'PATCH /v1/items/{itemId}: body/version has a narrower minimum',
+  ],
+  [
+    'a whole number over 0 that has to be 1 or more',
+    ({ body }) => {
+      const version = there(body('PATCH /items/{itemId}').properties?.['version']);
+      delete version['exclusiveMinimum'];
+      version['minimum'] = 1;
+    },
+  ],
+  [
+    'an id that can be any text',
+    ({ body }) => {
+      const itemId = there(body('POST /follows').properties?.['itemId']);
+      delete itemId['format'];
+      delete itemId['pattern'];
+    },
+    'POST /v1/follows: body/itemId has another format',
+  ],
+  [
+    'a field that is better left out from now on',
+    ({ body }) => (there(body('PATCH /me').properties?.['displayName'])['deprecated'] = true),
+  ],
+  ['an example for a field', ({ field }) => (field('Me', 'handle')['examples'] = ['dallas_cards'])],
   [
     'other words for people',
     ({ operation, field }) => {
@@ -393,6 +483,15 @@ it.each(HARMLESS)('accepts %s', (_, change) => {
   expect(now).not.toEqual(read());
   expect(findBreaks(read(), now)).toEqual([]);
 });
+
+it.each(HARMLESS.flatMap(([what, change, says]) => (says ? [[what, change, says] as const] : [])))(
+  'finds the way back of %s',
+  (_, change, says) => {
+    const before = read();
+    change(partsOf(before));
+    expect(findBreaks(before, read())).toContainEqual(expect.stringContaining(says));
+  },
+);
 
 describe('the frozen copy', () => {
   const versioned = (version: string) => {

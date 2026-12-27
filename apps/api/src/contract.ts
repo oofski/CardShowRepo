@@ -39,20 +39,18 @@ export interface ApiDocument {
   components: { schemas: Record<string, Schema> };
 }
 
-/** 1: a lower number takes less. -1: a higher one does. */
-const LIMITS = {
-  maximum: 1,
-  exclusiveMaximum: 1,
-  maxLength: 1,
-  maxItems: 1,
-  minimum: -1,
-  exclusiveMinimum: -1,
-  minLength: -1,
-  minItems: -1,
-};
+/** 1: a lower number takes less. -1: a higher one does. And the word for a limit that is itself not taken. */
+const LIMITS: [word: string, sign: 1 | -1, before?: string][] = [
+  ['maximum', 1, 'exclusiveMaximum'],
+  ['minimum', -1, 'exclusiveMinimum'],
+  ['maxLength', 1],
+  ['minLength', -1],
+  ['maxItems', 1],
+  ['minItems', -1],
+];
 /** All that compareSchemas() looks at by name, and words for people. */
 const KNOWN = new Set([
-  ...Object.keys(LIMITS),
+  ...LIMITS.flatMap(([word, , before = word]) => [word, before]),
   '$ref',
   'type',
   'enum',
@@ -66,8 +64,12 @@ const KNOWN = new Set([
   'items',
   'prefixItems',
   'description',
+  'deprecated',
+  'examples',
   'readOnly',
 ]);
+/** What a request does not need any more when it is gone. */
+const RULES = new Set(['format', 'pattern']);
 
 /**
  * What would break an app that was built with the frozen document and that people have on their phones. A request may
@@ -134,8 +136,12 @@ export function findBreaks(frozen: ApiDocument, now: ApiDocument): string[] {
     const found: string[] = [];
     const say = (what: string, field = '') => found.push(`${at}${field} ${what}`);
 
-    for (const word of new Set([...Object.keys(old), ...Object.keys(next)])) {
-      const isLooser = word === 'pattern' && (!isRequest || next[word] === undefined);
+    // The rules of something that can be null stand in its kinds, which are compared below. Only the default is still
+    // next to them.
+    const isListed = kindsOf(old).length > 1 !== kindsOf(next).length > 1;
+    const words = isListed ? ['default'] : [...Object.keys(old), ...Object.keys(next)];
+    for (const word of new Set(words)) {
+      const isLooser = isRequest ? RULES.has(word) && !(word in next) : word === 'pattern';
       if (KNOWN.has(word) || isLooser || isDeepStrictEqual(old[word], next[word])) continue;
       say(`has another ${word}`);
     }
@@ -176,10 +182,9 @@ export function findBreaks(frozen: ApiDocument, now: ApiDocument): string[] {
       }
     }
 
-    for (const [word, sign] of Object.entries(LIMITS)) {
-      const limitOf = ({ [word]: limit }: Schema) =>
-        typeof limit === 'number' ? limit * sign : Infinity;
-      if (isRequest && limitOf(next) < limitOf(old)) say(`has a narrower ${word}`);
+    for (const limit of LIMITS) {
+      if (isRequest && reachOf(next, limit) < reachOf(old, limit))
+        say(`has a narrower ${limit[0]}`);
     }
 
     for (const [name, one] of Object.entries(old.properties ?? {})) {
@@ -266,7 +271,19 @@ function resolve(document: ApiDocument, node: Schema): Schema {
   return resolve(document, schema);
 }
 
-const kindsOf = (node: Schema): Schema[] => node.anyOf ?? node.oneOf ?? [node];
+/** How far a request can go. "Over 0" goes as far as 1 when there are only whole numbers, and else almost to 0. */
+function reachOf(node: Schema, [word, sign, before = '']: (typeof LIMITS)[number]): number {
+  const limitOf = (name: string) => {
+    const limit = node[name];
+    return typeof limit === 'number' ? limit * sign : Infinity;
+  };
+  const step = typesOf(node).includes('integer') ? 1 : 1e-6;
+  return Math.min(limitOf(word), limitOf(before) - step);
+}
+
+/** Without its default, which belongs to the field and not to a kind. */
+const kindsOf = (node: Schema): Schema[] =>
+  node.anyOf ?? node.oneOf ?? [{ ...node, default: undefined }];
 const nameOfKind = (node: Schema): string =>
   node.$ref?.split('/').at(-1) ?? typesOf(node).join(' or ');
 const typesOf = (node: Schema): string[] => [node.type ?? 'anything'].flat();
