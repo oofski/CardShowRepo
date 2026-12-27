@@ -557,6 +557,15 @@ test('nothing is lost silently: a price of $0, a phone that is full, a reader th
 }) => {
   const seller = await people.addSeller();
   const { page, camera } = await openScanner(seller);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.storage, 'estimate', {
+      value: async () => ({ quota: 1e9, usage: 0.96e9 }),
+    });
+  });
+  await page.reload();
+  await expect(
+    page.getByText('This phone is nearly full, so it may not keep your photos.'),
+  ).toBeVisible();
   await page.context().route('**/*.wasm', (route) => route.abort());
   await button(page, 'Open the camera').click();
   await expect(page.getByText('The scanner did not load.')).toBeVisible({ timeout: 15_000 });

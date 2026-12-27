@@ -15,6 +15,7 @@ import {
   expect,
   loseAnswer,
   type Person,
+  refuse,
   restoreConnection,
   takePicture,
   test,
@@ -44,7 +45,7 @@ const addScanned = (seller: Person, certNumber: string, more = {}) =>
     },
   });
 
-test('names one slab after the other: found in the list, the same as the last one, or typed in', async ({
+test('names one slab after the other: found in the list, the same as the last one, or typed in @iphone', async ({
   people,
 }) => {
   const seller = await people.addSeller({ table: '214' });
@@ -131,6 +132,26 @@ test('a number that belongs to another card is asked, and the answer counts', as
   await save(page).click();
   await expect(page.getByRole('heading', { name: 'Your card', exact: true })).toBeVisible();
   expect((await get(seller, id)).card?.id).toBe(card?.id);
+
+  // The same for a card that is typed in from the start: it waits on the phone until somebody has answered.
+  await page.goto('/sell/type');
+  await button(page, 'It is not in the list').click();
+  await page.getByLabel('Sport').selectOption('Basketball');
+  await page.getByLabel('Player').fill('Somebody Else');
+  await page.getByLabel('Year').fill('2024-25');
+  await page.getByLabel('Brand').fill('Panini');
+  await page.getByLabel('Set', { exact: true }).fill('Prizm');
+  await page.getByLabel('Card number').fill(card?.cardNumber ?? '');
+  await page.getByLabel('Parallel').fill('Silver');
+  await save(page).click();
+  await expect(page.getByText(`The catalog has ${known.player} under this number.`)).toBeVisible();
+  await check(page);
+  await button(page, 'Yes, that one').click();
+  await expect(page.getByText('Saved. Only you see it.')).toBeVisible();
+  expect((await seller.ask('GET /v1/items')).items.map((one) => one.card?.id)).toEqual([
+    card?.id,
+    card?.id,
+  ]);
 });
 
 test('somebody else has changed it: what was typed stays, and nothing is overwritten silently', async ({
@@ -138,6 +159,7 @@ test('somebody else has changed it: what was typed stays, and nothing is overwri
 }) => {
   const seller = await people.addSeller();
   const staff = await people.addStaff(seller);
+  const others = [await people.addItem(seller), await people.addItem(seller)] as const;
   const { id } = await people.addItem(seller, { serial: '12/99' });
   const page = await seller.open(`/inventory/${id}`);
   await price(page).fill('410');
@@ -170,6 +192,24 @@ test('somebody else has changed it: what was typed stays, and nothing is overwri
   await expect(page.getByText('Somebody on your team')).toHaveCount(0);
   expect((await get(seller, id)).priceCents).toBe(125_000);
 
+  // Both have given a scanned slab its name.
+  const [mine, theirs] = await Promise.all(
+    others.map(async (one) => (await get(seller, one.id)).card),
+  );
+  const { id: scanned, version } = await addScanned(seller, '10000041');
+  await page.goto(`/inventory/${scanned}`);
+  await page.getByText('Your last cards').click();
+  await button(page, new RegExp(others[0].player)).click();
+  await patch(staff, scanned, { version, cardId: theirs?.id });
+  await save(page).click();
+  await expect(page.getByText(`Now: ${others[1].player}`)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Is this your card?' })).toBeVisible();
+  expect((await get(seller, scanned)).card?.id).toBe(theirs?.id);
+  await save(page).click();
+  await expect(page.getByText(/^Now:/)).toHaveCount(0);
+  await expect.poll(async () => (await get(seller, scanned)).card?.id).toBe(mine?.id);
+
+  await page.goto(`/inventory/${id}`);
   await price(page).fill('1,25');
   await save(page).click();
   await expect(page.getByText('Write it as 40 or 40.50.')).toBeVisible();
@@ -344,9 +384,15 @@ test('takes a card down and deletes it, and never one that somebody has made an 
   await expect(refused).toContainText('Somebody has made an offer for this card');
   await button(refused, 'All right').click();
   await button(page, 'More').click();
+  // What else somebody is typing stays, and is not saved with it.
+  await button(page.getByRole('dialog', { name: 'More' }), 'Close').click();
+  await price(page).fill('444');
+  await button(page, 'More').click();
   await button(page, 'Take it down').click();
   await expect(page.getByText('Only you see it now.')).toBeVisible();
   await expect(seenBy(page, /^Only me/)).toBeChecked();
+  await expect(price(page)).toHaveValue('444');
+  expect(await get(seller, wanted.id)).toMatchObject({ priceCents: 42_000, visibility: 'private' });
 
   await page.goto(`/inventory/${plain.id}`);
   await button(page, 'More').click();
@@ -509,12 +555,14 @@ test('the photo of another slab is never taken silently, and never counts', asyn
   await expect(page.getByText('A photo shows another number.')).toHaveCount(0);
 });
 
-test('a photo from the phone goes out upright, small, and without the place where it was taken', async ({
+test('a photo from the phone goes out upright, small, and without the place where it was taken @iphone', async ({
   people,
 }) => {
   const seller = await people.addSeller();
   const { id } = await addScanned(seller, '41852963');
-  const { page, sheet } = await openPhotos(seller, id);
+  // The browser of an iPhone has no camera in a test, and nobody needs one for this.
+  const page = await seller.open(`/inventory/${id}`);
+  const sheet = page.getByRole('dialog');
   const uploads = watchUploads(page);
   await button(page, 'Front and back').click();
   await expect(sheet.getByLabel('Your photos')).toHaveAttribute('accept', 'image/jpeg');
@@ -632,8 +680,13 @@ test('corners that are no slab are not sent, and a photo that is here already ge
   await expect(button(sheet, 'It fits')).toBeVisible();
   await check(page);
   await button(sheet, 'Turn').click();
+  // The worker still makes the last picture. The app tries it again by itself.
+  await refuse(page, 'PATCH /v1/items/{itemId}/photos/{photoId}', {
+    status: 409,
+    code: 'photo_busy',
+  });
   await button(sheet, 'It fits').click();
-  await expect(sheet).toHaveCount(0);
+  await expect(sheet).toHaveCount(0, { timeout: 15_000 });
   await expect
     .poll(async () => (await get(seller, id)).photos[0]?.checks?.cornerState, { timeout: 30_000 })
     .toBe('set');
