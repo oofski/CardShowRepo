@@ -59,7 +59,7 @@ Every change goes through a row of checks. Open [the checks of the pull request 
 
 **All of this needs the app on a real server, so do part 3 first.** A phone only takes an app and news from an address that begins with https. A server for trying things out is good enough. Only the QR codes that you print for a real show need the final address.
 
-**You need** an iPhone, an Android phone, a computer, a second person and about three hours. And three accounts:
+**You need** an iPhone, an Android phone, a computer, a second person, twenty slabs and about four hours. And three accounts:
 
 - **The seller,** on the iPhone and on the computer.
 - **The buyer,** on the Android phone.
@@ -79,6 +79,17 @@ Go from top to bottom. Each line needs what was done before.
 | [ ] | iPhone: open a shop. Then Your account, Tables, "Add a show". Choose the show of today, and tap "I will be there" | The Android phone finds the table under Booths |
 | [ ] | Computer: write a list of 40 cards in Excel, one of them for more than $10,000. The page "Add a list" of the app says which columns it needs. Save it as "CSV UTF-8" in your cloud | |
 | [ ] | iPhone: choose the list on the page "Add a list", and add the cards. Then Inventory, "Select", "Select all", "Show", "Everyone, for sale now" | The app says "We found 40 cards", or that you have to save the file on the phone first. At the end the Android phone finds the cards |
+| | **Real slabs** | Take some of PSA, BGS, SGC and CGC, old and new ones, and stand where the light is as in a hall |
+| [ ] | iPhone: Sell, "Scan a slab". Scan ten slabs one after the other, each with its grade and a price | Each opens once, with the right number. Write down which ones were not read, and of which grader |
+| [ ] | The same on the Android phone, with ten others. Try the light and 2x | The same. Tap on "Done": all ten are in the inventory |
+| [ ] | Both: "Scan a sealed box", with a box that you have there | It opens once, also when the box stays in front of the camera |
+| [ ] | Both: say no to the camera when the phone asks, or switch it off in the settings | A sentence says what to do, and "Use the phone's camera" and "Type the number" still work. Then allow it again |
+| [ ] | Both: open a card that has no photo yet, "Front and back". Take both with the camera of the app | After a minute the picture is straight, on a plain ground, and the number under it is right. Compare grade, number and signature with the slab in your hand |
+| [ ] | iPhone: lay a slab on a wild pattern, and take its photo. Move a corner with your finger | The app asks whether it fits. Your finger does not cover the corner that you move |
+| [ ] | iPhone: take a photo from the library for a card, one that the iPhone made itself | It is taken, upright. No page shows where it was made |
+| [ ] | Take the front of one slab for the card of another one | The app says that it shows another number, before it goes on |
+| [ ] | Have somebody call you while the camera is on | After the call the camera goes on, or "Try again" does it. What you have typed is still there |
+| [ ] | Both: flight mode on, and scan the slabs that are left, two of them with photos. Close the app, open it, and switch flight mode off | All of them are in the inventory, each once, and only you see them. Give one of them its name later, on its page |
 | | **An offer at the table** | |
 | [ ] | Lock the iPhone and put it into your pocket. Android: make an offer for a card | The iPhone rings within two minutes. The text names no card, no price and no person. A tap opens the offer |
 | [ ] | Android: make a second offer, for another card, and lock the phone. iPhone: accept both offers, two minutes apart. Do not touch the first message on the Android phone | The Android phone rings twice, and only one message is there |
@@ -102,7 +113,7 @@ Go from top to bottom. Each line needs what was done before.
 | [ ] | Android: tap the three dots on a card and report it. The admin takes it down under "Reports, people and shows" | Nobody finds the card any more. The seller finds "There is a message from us" behind the bell, reads why, and can answer once |
 | [ ] | Android: write to the seller about 21 cards, quickly one after the other | The 21st message has to wait about three minutes, and the app says until when. The iPhone goes on |
 | [ ] | The admin opens "Reports, people and shows" on a phone without Wi-Fi | "Your network" at the bottom is the number that a page like "what is my IP" shows. When that is a long one with colons, it is the first half of it. Otherwise all visitors would share one limit |
-| [ ] | Try to upload a PDF as a photo | It is refused |
+| [ ] | Computer: open a card, and choose a PDF as its photo | The app says that this is not a photo |
 | [ ] | Think back: did you read anything about shipping, bids, payment cards or prices for a plan? | No, as long as nobody can pay online |
 | [ ] | iPhone: begin to type a message, and put the phone away for an hour. Meanwhile whoever looks after the server puts out another version. Open the app again | What you have typed is still there. After a moment the app says "There is a new version", and "Load it" brings it |
 

@@ -133,7 +133,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q90 | Which address (domain) does the app get, and can the host send one part of it to the API? The printed QR codes for tables and every installed app keep this address, so it cannot be changed afterwards (with Q15, Q16) | A setting. One address for both is recommended, two also work and are slower |
 | Q91 | Which address do people write to for help? A full free plan, a new email address, deleting an account and blocked payouts all end there | A setting. The app does not start in production without it |
 | Q92 | Is news on the phone (push) enough for an offer that lasts 30 minutes, or do text messages come on top (with Q41)? On an iPhone push only works from the home screen | Push only. It is free. While the show of a seller is on, the page Deals says when this phone stays silent |
-| Q93 | Who tries the app with real phones and real slabs before the first show? It takes about three hours. Camera, reading of codes, storage and push were only tried in a browser on a computer, with drawn slabs | Everything has a second way: type the number, the phone's own camera, a photo from the library |
+| Q93 | Who tries the app with real phones and real slabs before the first show? It takes about four hours. Camera, reading of codes, storage and push were only tried in a browser on a computer, with drawn slabs | Everything has a second way: type the number, the phone's own camera, a photo from the library |
 | Q94 | What do people agree to when they sign up, before a lawyer has written the terms (with Q12)? | Only that they are 18 or older. Two settings hold the links to the terms and are empty |
 | Q95 | Somebody signs out while sales wait on the phone. Do they stay there? Deleting them loses a sale, and the card would be sold twice. Keeping them leaves prices on a phone that others use | They stay, after a question, and are sent only when the same person signs in there |
 | Q96 | May the phone of the owner keep what each card has cost? Sellers need it when somebody bargains and there is no Wi-Fi | Yes, only for the owner, never in a list, behind a tap, and deleted at the sign-out |
@@ -307,18 +307,18 @@ Excel files are refused with advice, because the libraries that read them have k
 - The bucket is private. Everyone sees photos through links that work for an hour, because an item can become private again. The specification asks for public files that are cached for a year.
 - Nobody sees an upload before a worker has checked it. The worker makes new files from bare pixels, so nothing else in the upload survives, such as where it was taken.
 - It decodes each photo in a process of its own. A crash or a file that is made to be slow stops that photo and nothing else. Since M7 this process is also locked in, on a host that can do it (D37, Q87).
-- HEIC is refused. In M8 the app must ask the phone for JPEG.
+- HEIC is refused. The app asks the phone for JPEG, and an iPhone then changes its own photos by itself. A HEIC file that comes all the same gets a sentence and is not sent.
 - sharp needs updates soon after they appear: in 2026 its decoders had three serious holes.
 
 ### D19. Studio pictures of slabs (2026-12-25)
 
-`docs/SLAB_CAPTURE.md` is the specification of the founder. M2 has its server part (steps 2 to 7). The camera screen, the live hints, dragging corners and making the photo smaller on the phone (step 1 and the loupe of step 2) are part of the app in M8.
+`docs/SLAB_CAPTURE.md` is the specification of the founder. M2 has its server part (steps 2 to 7). The camera, the hints, dragging corners and making the photo smaller on the phone (step 1 and the loupe of step 2) are part of the app (D44).
 
 **How it works.** The front and back of an item with a grader get a studio picture. Raw cards, boxes and other photos stay as they are. The worker finds the four corners, straightens the slab, puts it on the backdrop and reads its codes. It is our own TypeScript with `sharp`, and `zxing-wasm` for the codes. No Python, no neural model and nothing from the internet at run time.
 
 - **Not sure means no picture.** With a stack, a sleeve or a showcase the wrong lines can look like a slab. Then the whole photo shows, and the app has to ask for the corners. In tests on 868 generated photos, many of them such hard cases, 332 slabs were accepted. One of them was wrong: it lay in a tray with round corners.
 - **A box can pass for a slab.** In the same tests 3 sealed boxes were accepted, because they have the shape of one. A box has no grader, so it only matters when a seller takes the photo of a box for a slab. They see the picture before they publish.
-- **Whoever sets the corners says which way is up.** The first corner is the top left of the slab. After that only a link in a code on the label can turn it, because a sticker of the seller can have the same number. So the app needs a button to turn the slab (M8).
+- **Whoever sets the corners says which way is up.** The first corner is the top left of the slab. After that only a link in a code on the label can turn it, because a sticker of the seller can have the same number. So the app has a button to turn the slab.
 - **The number is compared, not read by OCR.** OCR gave a wrong number that looked right in 8.6% of hard cases. The codes on each side are compared with the item. A person can confirm a number that we cannot read, but never one that differs. A match on one side says nothing about the photo of the other side.
 - **Only warnings.** Blur, glare and a small slab give a warning. Nothing is refused, because the limits come from generated photos.
 
@@ -652,7 +652,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 ### D43. News on the phone (2026-12-27)
 
-- **Push is the careful default for Q41:** it is free, needs no account, and only reaches people who said yes. The app asks below something that somebody has just done, such as an offer, a want or a table, and never at the start. "Not now" is quiet for 30 days, and it asks three times at most, for each phone and not for each person. The switch is under Your account. In Safari on an iPhone the app shows how to put it on the home screen instead, because news does not work there.
+- **Push is the careful default for Q41:** it is free, needs no account, and only reaches people who said yes. The app asks below something that somebody has just done, such as an offer, a want, a table or a new card, and never at the start. "Not now" is quiet for 30 days, and it asks three times at most, for each phone and not for each person. The switch is under Your account. In Safari on an iPhone the app shows how to put it on the home screen instead, because news does not work there.
 - Web Push with about 100 lines of our own on `node:crypto`, and no package. The text of a message is one of our fixed sentences and stands as the title.
 - What stands on a locked screen has no price, no name of an anonymous bidder and nothing that only the app may show.
 - The addresses of phones come from strangers. The worker only calls those of Google, Apple, Mozilla and Microsoft, follows nothing to elsewhere, and never waits long. News in the app never waits for a push.
@@ -664,11 +664,34 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 ### D44. Scan and photos on the phone (2026-12-27)
 
+**Scanning**
+
 - One program reads the codes on all phones (`zxing-wasm`), because Safari has none of its own. It lies on our own address and works without reception.
-- **A number is believed when it came from a link of the grader, or was read three times.** What the app does not understand is never shown, kept or sent.
-- The phone finds the slab with the same code as the worker (`packages/slab`). 508 drawn photos gave the same corners and doubts as before it was shared, and 170 of them the same pictures, byte for byte. Only the small copy to look at is made differently on the phone, so it is sure less often there, and asks. The corners go to the server only when a person has seen them. The straight picture itself is always made by the worker.
-- Photos are made smaller on the phone, at most 1.2 MB, and lose the place where they were taken there already.
-- The three hints of `SLAB_CAPTURE.md` are shown and stop nobody. There is no shutter that releases by itself.
+- Ten slabs in a row with a price of three digits take 52 taps: one to open the camera, for each slab the grade, three digits and "Next", and one to finish. Without prices it is 22. "Next" never waits for the network.
+- **A number is believed when it came from a link of the grader, or was read three times.** What the app does not understand is never shown, kept or sent, because a code can be anything, also the password of a Wi-Fi.
+- **The same slab or box counts again only after it was away for a second.** Only pictures that were really read count for that, so a slow phone or a pause never makes two boxes out of one.
+- **Nothing opens by itself** while an item is open, while somebody types a number or takes photos, or while a photo of a code is looked at. Before that, a late answer could wipe a price that somebody was typing.
+- The camera opens only after a tap, and is given back when the app is put away, the page is left or its sheet is closed.
+- **Everything has a second way.** Without a camera the page says why, and offers the camera app of the phone, a photo from the library and typing the number. After 8 seconds without luck it offers them too.
+
+**Photos**
+
+- Each photo is drawn anew on the phone before it is kept: upright, at most 2,400 pixels long and 1.2 MB large, and without the place where it was taken. The same goes for the photo of a problem.
+- The phone finds the slab with the same code as the worker (`packages/slab`). 508 drawn photos gave the same corners and doubts as before it was shared, and 170 of them the same pictures, byte for byte. Only the small copy to look at is made differently on the phone, so it is sure less often there, and asks. The straight picture itself is always made by the worker.
+- **The corners go to the server only when a person has seen them.** They can be set again at any time, by finger or with the keys, because "It fits" is tapped quickly.
+- **The photo of another slab never counts, and is never taken silently.** The phone uses the rule of the server for it. For a card of PSA that includes a barcode with another number.
+- **Of two fronts of a card the API keeps the one that it hears of last.** So a photo that was taken again waits on the phone until the one that it replaces has arrived. Otherwise a lost answer would bring the blurred one back.
+- With less than 50 MB of free space the app warns that the phone may not keep the photos. When it cannot keep one, it says so at once.
+- The hints of `SLAB_CAPTURE.md` are shown and stop nobody: every photo can be taken. There is no shutter that releases by itself.
+- What this differs in from the specification: the small preview of the corners has 100 x 165 pixels in place of 300 x 495, so that photo and preview fit on one screen. The camera starts without zoom, with a button for 2x. On a phone of up to 700 pixels in height it is hidden while an item is open, so that the number pad and "Next" fit.
+
+**Known limits:**
+
+- All of it was only tried with drawn slabs. How well real labels, glare and scratched cases are read is not known (Q25, Q93). A barcode that is read wrongly can ask "Is this the right slab?" without a reason, and two taps go on.
+- What somebody has typed on the page of an item or under "Type it in" is lost when they leave the page. The app does not ask first.
+- Whoever saves the cost of a card that is on hold loses what else they had typed there before.
+- When the first answer about a photo gets lost, its place stays taken for up to three hours and counts towards the ten photos of a card.
+- A camera that is only 1,080 pixels wide can get the hint "too small" for a good photo.
 
 ### D45. Where the app differs from the prototype (2026-12-27)
 
@@ -703,6 +726,7 @@ What the prototype does not show:
 - The policy has a new number for each page and allows no script and no style by its text. A page that a phone has kept has the same number until the next version. Stripe and Cloudflare are only in it when there is a key for them. Neither was tried with a real account.
 - The browser tests (`test/app`) start the real API, worker, sign-in and photo servers. Stand-ins are Stripe, the services for news and the check against bots, and the app has no code for tests. Tests with `@iphone` in their name also run in the browser engine of iPhones, only on GitHub.
 - Errors of the web server itself are only in its log, and not at Sentry.
+- Next also makes small files, from 3 kB on (`minChunkSize`). Otherwise it copies what a few screens share into each of them, and a phone loads all screens in advance. The setting is experimental, so measure again with `npm run app:size` after an update of Next.
 - Its settings are read when it starts and not when it is built, so staging and production run the same image. A changed setting reaches every phone as a new version.
 - One address for the app and the API is recommended: with two, each page asks twice as often. The host sends `/v1`, `/ready` and `/status` to the API.
 - The API goes out first and the web app second, and back the other way round.

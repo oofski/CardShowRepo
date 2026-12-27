@@ -308,10 +308,14 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 - **Inventory and selling without a connection:** what is sold, added or photographed waits on the phone and goes out exactly once. 14 findings. A test with lost answers, killed browsers and two people on one phone compares the end with the database.
 - **The shop and the admin pages:** a list of cards from a file, tables with a QR code to print, the team, profit and loss, plans and payouts; reports, disputes, people, cards and shows for admins, and a page for whoever runs a show. 18 findings.
 
+- **Scanning, photos and the page of a card:** slabs and boxes with the camera, one after the other and also without a connection; a number pad for the price; front and back with the corners set by finger; typing a card in; opening a shop; everything about one card. 17 findings, one of them with money: a late answer could turn a price of $420 into $20 while somebody was typing.
+
 All findings were real and are corrected. The documents for these parts are written, and a second agent has checked them against the code.
 
 **Review of how a new version reaches a phone:** two reviewers found that a version could delete the files of the one after it, and that an iPhone could show "There is a new version" for ever. The page now asks the service worker in charge. Tried in Chromium and in the engine of Safari on Linux, not on an iPhone.
 
 **Tests so far:** 7,902, and 244 in a browser.
 
-**Next:** scanning and photos, then the test of the milestone and a final review.
+**Tests that failed by chance:** on a busy machine 17 tests of a full run failed. Four agents went through all browser tests and slowed the phone and the API down on purpose. Most of it were tests that looked too early. They also found real mistakes of the app, which are corrected: buyers saw only the first 50 shows and sellers only the first 100; a phone that had slept took its own clock for wrong, and kept showing a hold that had ended; a double tap on "Load again" counted twice.
+
+**Next:** the test of the milestone and a final review.

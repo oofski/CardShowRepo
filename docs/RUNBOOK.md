@@ -339,6 +339,24 @@ npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api
 
 Not tried on a real phone.
 
+## The scanner or a photo does not work
+
+**The number can be typed at any time,** also without a connection: Sell, "Type it in". So nobody has to wait for this page.
+
+| The app says | What it is | What to do |
+| --- | --- | --- |
+| "The camera is blocked for this app." | Somebody has said no to the camera once | Allow it in the settings of the phone or the browser, and open the page again. Until then "Use the phone's camera" works too |
+| "Another app is using the camera." or "The camera has stopped." | A call, or another app | Close that app, then "Try again" |
+| "The scanner did not load" | The file that reads the codes is not on the phone | It tries again by itself when there is a connection. "Try again" does it at once |
+| Nothing opens, but the camera runs | The code is scratched, too bright or too small | Light on, hold the slab at an angle, 2x. After 8 seconds the page offers the other ways |
+| "You have this one." or "Your shop had this number before." | The slab has been added already | Nothing. The first has "Sold" as its button, for a sale at the table. The second has "Open it" |
+| "This photo shows the number ..." | The photo shows another slab than the card. It never counts | Take the photo of the right slab |
+| "This photo did not work. Take it again." | The file did not arrive or was broken | Take it again |
+| "This photo is not here at the moment." | Supabase Storage does not give the picture | See "Photos" below. Everything else goes on |
+| "This phone could not keep the photo." | The phone is full | Make room, and never with the data of the app |
+
+Not tried on a real phone or with real slabs.
+
 ## Somebody cannot sign in
 
 **Nobody has a password.** The app sends a code by email or by text message, and it has to be typed in. What people read says what is wrong:
@@ -1115,7 +1133,7 @@ The error reports with the type `BankCaseAlarm` need a person. Their code says w
 - **First set-up, and after a change of the limits:** run `npm run storage:prepare` with the settings of the environment. It makes the private bucket `photos`. The API checks the bucket at every start and logs `Supabase Storage is not set up right`.
 - **A photo stays on `processing`:** many photos can be waiting in front of it, a worker does about one a second. Otherwise look for `job failed` with the queue `photos.process`. A photo without a job is marked as failed within 20 minutes. The seller can send another one at any time.
 - **Photos do not show, but the rest works:** Supabase Storage does not answer. The inventory leaves the links out.
-- **Someone's photo has to go at once:** delete it through the API, or delete the folder `photos/<photo id>` in the bucket. A copy in Supabase's CDN can show for about a minute more.
+- **Someone's photo has to go at once:** the seller opens the card in the inventory and taps "Delete" next to the photo. Without them, delete the folder `photos/<photo id>` in the bucket. A copy in Supabase's CDN can show for about a minute more.
 - **Memory:** a worker does two photos at a time, and needs up to about 600 MB for each.
 
 ## Add a checklist to the catalog
