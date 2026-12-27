@@ -89,7 +89,7 @@ test('shows and takes down many, with the reason for each that was refused', asy
   await expect(ways.getByText('Table 214 at Card Show')).toBeVisible();
   await check(page);
   await ways.getByRole('button', { name: 'Show 3 cards' }).click();
-  const outcome = page.getByRole('dialog', { name: 'Shown' });
+  const outcome = page.getByRole('dialog', { name: '2 shown, 1 not' });
   await expect(outcome.getByText('2 are shown now.')).toBeVisible();
   await expect(outcome.getByText('First say which card this is, and its grade.')).toBeVisible();
   await expect(outcome.getByRole('link', { name: /PSA 55667788.*Name the card/ })).toBeVisible();
@@ -116,6 +116,7 @@ test('a sale takes two taps, goes out once, and is "sold" only when the API says
   const seller = await people.addSeller();
   const card = await people.addItem(seller);
   const page = await seller.open('/inventory');
+  await expect(page.getByText('1 of 50 cards are shown')).toBeVisible();
   const sales = count(page, 'POST', /mark-sold$/);
   await sell(page, card.player);
   await expect(sheet(page).getByText('This cannot be taken back.')).toBeVisible();
@@ -128,6 +129,7 @@ test('a sale takes two taps, goes out once, and is "sold" only when the API says
   await yes.click({ force: true, timeout: 1_000 }).catch(() => {}); // it may be gone already
   await expect(page.getByText('Sold for $400.')).toBeVisible();
   await expect(rowOf(page, card.player)).toBeHidden();
+  await expect(page.getByText('0 of 50 cards are shown')).toBeVisible();
   expect(sales()).toBe(1);
   const [sale, ...others] = await salesOf(world, card.id);
   expect(others).toEqual([]);
@@ -631,13 +633,20 @@ test('a box that was scanned without a connection gets its name, and nothing gue
   await keepOn(page, [{ ...draft, id: slabOf(seller).id } as Entry]);
   await page.getByRole('button', { name: 'Look for it' }).click();
   await expect(page.getByText('Is it this one? Topps Chrome, 2025 · Hobby box')).toBeVisible();
+  await cutConnection(page);
   await page.getByRole('button', { name: 'Yes, that one' }).click();
-  await expect(page.getByRole('link', { name: '1 needs you' })).toBeHidden();
-  await expect
-    .poll(async () =>
-      (await seller.ask('GET /v1/items')).items.map((one) => one.sealedProduct?.name),
-    )
-    .toEqual(['Chrome', 'Chrome']);
+  await page.getByRole('button', { name: 'Change' }).click();
+  await form.getByLabel('Asking price').fill('99');
+  await expect(form.getByLabel('Brand')).toBeHidden(); // nobody has to say again which box it is
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(rowOf(page, 'Topps Chrome').getByText('New box · $99')).toBeVisible();
+  await restoreConnection(page);
+  await expect(page.getByRole('link', { name: '1 waiting' })).toBeHidden();
+  const { items } = await seller.ask('GET /v1/items');
+  expect(items.map((one) => [one.sealedProduct?.name, one.priceCents])).toEqual([
+    ['Chrome', 9_900],
+    ['Chrome', 42_000],
+  ]);
 });
 
 test('an error of ours that repeats: it holds up nobody, and is deleted only after a question', async ({
@@ -719,6 +728,268 @@ test('a copy that breaks the page at each start is loaded again, and what waits 
   await expect(rowOf(page, card.player)).toBeVisible();
   await expect(page.getByRole('link', { name: '1 needs you' })).toBeVisible();
   expect(errors.splice(0).length).toBeGreaterThan(0);
+});
+
+test('the list loads again by itself and by hand, and a card that is gone does not come back', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  await page.clock.install();
+  await page.reload();
+  const scanned = slabOf(seller);
+  await keepOn(page, [scanned]);
+  await expect(rowOf(page, scanned.title)).toContainText('Only me');
+  // On another phone, while this one lies on the table.
+  const mine = await seller.ask('GET /v1/items');
+  const { id: itemId = '' } =
+    mine.items.find(({ slab }) => scanned.title.endsWith(`${slab?.certNumber}`)) ?? {};
+  await seller.ask('DELETE /v1/items/{itemId}', { path: { itemId } });
+  const later = await people.addItem(seller);
+  await page.clock.fastForward(11 * 60_000);
+  await expect(rowOf(page, later.player)).toBeVisible();
+  await expect(rowOf(page, scanned.title)).toBeHidden();
+
+  await seller.ask('DELETE /v1/items/{itemId}', { path: { itemId: card.id } });
+  await page.getByRole('button', { name: 'Load again' }).click();
+  await expect(rowOf(page, card.player)).toBeHidden();
+  await expect(page.getByText('1 card', { exact: true })).toBeVisible();
+});
+
+test('somebody types while the offers are on their way: what they type stays, and nobody is chosen for them', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  await page.clock.install();
+  await page.reload();
+  // The app knows an answer from before.
+  await sell(page, card.player);
+  await expect(sheet(page).getByRole('button', { name: 'Yes, sold for $420' })).toBeEnabled();
+  await sheet(page).getByRole('button', { name: 'No' }).click();
+  await hold(seller, await people.addPerson({ displayName: 'Jordan Lee' }), card.id);
+  const slow = Promise.withResolvers<void>();
+  await page.route('**/v1/deals?*as=seller*', async (route) => {
+    await slow.promise;
+    return route.fallback();
+  });
+  await page.clock.pauseAt(Date.now() + 60_000); // the sheet waits for two seconds, and a machine can be slow
+  await sell(page, card.player);
+  const field = sheet(page).getByLabel('Sold for');
+  await field.fill('');
+  await field.pressSequentially('3');
+  slow.resolve();
+  const jordan = sheet(page).getByRole('radio', { name: /Jordan Lee/ });
+  await expect(async () => {
+    await page.clock.runFor(10);
+    await expect(jordan).toBeVisible({ timeout: 100 });
+  }).toPass();
+  await expect(field).toBeFocused();
+  await page.keyboard.type('50');
+  await expect(field).toHaveValue('350');
+  const yes = sheet(page).getByRole('button', { name: 'Yes, sold for $350' });
+  await expect(jordan).not.toBeChecked();
+  await expect(yes).toBeDisabled();
+  await page.clock.resume();
+  await check(page);
+  await sheet(page).getByRole('radio', { name: 'Somebody else' }).check();
+  await expect(field).toHaveValue('350');
+  await jordan.check();
+  await expect(field).toHaveValue('350');
+  await sheet(page).getByRole('radio', { name: 'Somebody else' }).check();
+  await yes.click();
+  await expect(sheet(page).getByText('Sold for $350.')).toBeVisible();
+  expect(await salesOf(world, card.id)).toMatchObject([{ priceCents: 35_000, buyerId: null }]);
+});
+
+test('a hold that has ended is no hold any more, also without a connection', async ({ people }) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  await hold(seller, await people.addPerson({ displayName: 'Jordan Lee' }), card.id);
+  const page = await seller.open('/inventory');
+  await page.clock.install();
+  await page.reload();
+  await expect(rowOf(page, card.player)).toContainText('On hold');
+  await cutConnection(page);
+  await page.clock.fastForward(3 * 60 * 60_000);
+  await expect(rowOf(page, card.player)).toContainText('For sale');
+  await sell(page, card.player);
+  await expect(sheet(page).getByRole('button', { name: 'Yes, sold for $420' })).toBeEnabled();
+  await expect(sheet(page).getByRole('radio')).toHaveCount(0);
+});
+
+test('the same card in two tabs: the second one says that it is sold', async ({ people }) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  const second = await page.context().newPage();
+  await second.goto('/inventory');
+  await expect(rowOf(page, card.player)).toBeVisible();
+  await expect(rowOf(second, card.player)).toBeVisible();
+  await cutConnection(page);
+  await sell(page, card.player);
+  await sell(second, card.player);
+  await sheet(second).getByRole('button', { name: 'Yes, sold for $420' }).click();
+  await expect(
+    sheet(page).getByText('You have sold it already on this phone, for $420.'),
+  ).toBeVisible();
+  await expect(sheet(page).getByRole('button', { name: /^Yes/ })).toBeHidden();
+  await check(page);
+});
+
+test('somebody who was taken out of the team reads what to do with what they have not sent', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller();
+  const staff = await people.addStaff(seller);
+  const card = await people.addItem(seller);
+  let page = await staff.open('/inventory');
+  await expect(rowOf(page, card.player)).toBeVisible();
+  await hasWorker(page);
+  await cutConnection(page);
+  await sell(page, card.player);
+  await sheet(page)
+    .getByRole('button', { name: /^Yes, sold/ })
+    .click();
+  const scanned = slabOf(staff);
+  await keepOn(page, [scanned]);
+  await expect(page.getByRole('link', { name: '2 waiting' })).toBeVisible();
+  await world.query('delete from app.seller_members where user_id = $1', [staff.id]);
+  await restoreConnection(page);
+  await expect(page.getByRole('link', { name: '2 need you' })).toBeVisible();
+  // Nothing of the shop stays, but what only this phone knows.
+  await expect.poll(() => readStore(page, 'copy', 'items')).toEqual([]);
+  expect(await dump(page)).not.toContain(':copy"');
+
+  page = await reopen(page);
+  await page.getByRole('link', { name: '2 need you' }).click();
+  await expect(page).toHaveURL(/\/waiting$/);
+  for (const text of [card.player, scanned.title]) {
+    const row = rowOf(page, text);
+    await expect(row).toContainText('You do not work for this seller any more.');
+    await expect(row.getByRole('button')).toHaveText(['Copy as text', 'Delete']);
+  }
+  await check(page);
+  await rowOf(page, scanned.title).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete it' }).click();
+  await expect(page.getByRole('link', { name: '1 needs you' })).toBeVisible();
+});
+
+/** Everything that the page has said since it was opened, also for a moment. */
+const listen = (page: Page) =>
+  page.context().addInitScript(() => {
+    const said = new Set<string>();
+    Object.assign(globalThis, { said });
+    new MutationObserver(() => said.add(document.body?.textContent ?? '')).observe(document, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
+const heard = (page: Page) =>
+  page.evaluate(() => [...(globalThis as unknown as { said: Set<string> }).said].join('\n'));
+
+test('a phone that cannot read what waits says so, and never that all is sent', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  let page = await seller.open('/inventory');
+  await expect(rowOf(page, card.player)).toBeVisible();
+  await hasWorker(page);
+  await cutConnection(page);
+  await sell(page, card.player);
+  await sheet(page)
+    .getByRole('button', { name: /^Yes, sold/ })
+    .click();
+  await expect(sheet(page)).toBeHidden();
+  await expect(rowOf(page, card.player)).toContainText('Sold, waiting');
+  await listen(page);
+  page = await reopen(page);
+  await expect(rowOf(page, card.player)).toContainText('Sold, waiting');
+  expect(await heard(page)).not.toContain('For sale');
+  await page.goto('/waiting');
+  await expect(rowOf(page, card.player)).toBeVisible();
+  expect(await heard(page)).not.toContain('Nothing waits');
+
+  await page.context().clock.install();
+  await page.context().addInitScript(() => {
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (name, version) => {
+      const isBroken = name === 'waiting' && localStorage.getItem('phone:broken') !== null;
+      return isBroken ? ({} as IDBOpenDBRequest) : open(name, version); // the first one never answers
+    };
+  });
+  await page.evaluate(() => localStorage.setItem('phone:broken', 'yes'));
+  page = await reopen(page);
+  const note = page.getByText('This phone cannot read what waits.');
+  await expect(page.getByRole('heading', { name: 'Waiting' })).toBeVisible();
+  await pass(page, () => expect(note).toBeVisible({ timeout: 300 }));
+  await check(page);
+  expect(await heard(page)).not.toContain('Nothing waits');
+  await page.goto('/inventory');
+  await pass(page, () => expect(note).toBeVisible({ timeout: 300 }));
+  await page.evaluate(() => localStorage.removeItem('phone:broken'));
+  await pass(page, () =>
+    expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible({ timeout: 300 }),
+  );
+  await expect(note).toBeHidden();
+  await expect(rowOf(page, card.player)).toContainText('Sold, waiting');
+});
+
+test('the sign-in has ended while a sale waits: the start page says so, and it goes out after the next one', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const page = await seller.open('/waiting');
+  await cutConnection(page);
+  await keepOn(page, [saleOf(seller, { itemId: card.id }, { title: 'Marcus' })]);
+  await expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible();
+  // "Sign out on all my phones", on another one.
+  const text = await page.evaluate(() => localStorage.getItem('session') ?? '');
+  const session = JSON.parse(text) as { accessToken: string };
+  const headers = { authorization: `Bearer ${session.accessToken}` };
+  await fetch(`${world.authUrl}/logout?scope=global`, { method: 'POST', headers });
+  await page.evaluate(
+    (old) => localStorage.setItem('session', JSON.stringify({ ...old, renewAt: 1, endsAt: 2 })),
+    session,
+  );
+  await restoreConnection(page);
+  await expect(page).toHaveURL(/\/cards$/);
+  const line = page.getByText('Something waits on this phone.');
+  await expect(line).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('Marcus');
+  await check(page);
+  await line.getByRole('link', { name: 'Sign in again to send it.' }).click();
+  await expect(page).toHaveURL('/sign-in?next=%2Fwaiting');
+  const next = JSON.stringify(await seller.signIn());
+  await page.evaluate((mine) => localStorage.setItem('session', mine), next);
+  await page.reload();
+  await expect(page).toHaveURL(/\/waiting$/);
+  await expect(page.getByText('Sent today')).toBeVisible();
+  await expect(line).toBeHidden();
+  expect(await salesOf(world, card.id)).toHaveLength(1);
+});
+
+test('the API does not take the sign-in: the page says how to go on, and all of it stays', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/waiting');
+  await expect(page.getByText('Nothing waits.')).toBeVisible();
+  await refuse(page, 'POST /v1/items', { status: 401, code: 'sign_in_required', times: 9 });
+  await keepOn(page, [slabOf(seller), slabOf(seller)]);
+  await expect(page.getByText('Sign in again to send 2 things.')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign in again' }).click();
+  await expect(page).toHaveURL(/\/cards$/);
+  await expect(page.getByText('Something waits on this phone.')).toBeVisible();
+  expect((await readEntries(page)).map(({ state }) => state)).toEqual(['waiting', 'waiting']);
 });
 
 test('of many cards only the first lines are on the page, and the rest comes when it is needed', async ({
@@ -851,16 +1122,23 @@ test.describe('with payments', () => {
     const card = await people.addItem(seller, { ships: true, visibility: 'private' });
     const page = await seller.open('/inventory');
     await expect(rowOf(page, card.player)).toBeVisible();
+    // A colleague is quicker, and this phone does not know the new version of the card.
+    const { version } = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: card.id } });
+    await seller.ask('PATCH /v1/items/{itemId}', {
+      path: { itemId: card.id },
+      body: { version, priceCents: 39_000 },
+    });
     await page.getByRole('button', { name: 'Select', exact: true }).click();
     await page.getByRole('button', { name: 'Select all 1' }).click();
     await page.getByRole('button', { name: 'Show 1', exact: true }).click();
     await page.getByRole('button', { name: 'Show 1 card', exact: true }).click();
-    const outcome = page.getByRole('dialog', { name: 'Shown' });
+    const outcome = page.getByRole('dialog', { name: 'Not shown' });
     await expect(outcome.getByText('1 card not shown')).toBeVisible();
     await check(page);
     await outcome.getByRole('button', { name: 'For the table only' }).click();
     await page.getByRole('button', { name: 'Yes, for the table only' }).click();
     await expect(page.getByText('1 is shown now.')).toBeVisible();
+    await expect(rowOf(page, card.player)).toContainText('$390');
     const [item] = (await seller.ask('GET /v1/items')).items;
     expect(item).toMatchObject({ id: card.id, visibility: 'live', ships: false });
   });

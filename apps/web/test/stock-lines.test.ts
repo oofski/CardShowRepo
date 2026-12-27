@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 
-import type { Item, Table } from '../src/offline/copy.ts';
+import type { Hold, Item, Table } from '../src/offline/copy.ts';
 import { asText, entryText } from '../src/screens/stock/entry-text.ts';
 import {
   againOf,
@@ -51,39 +51,58 @@ const itemOf = (id: string, more: Partial<Item> = {}): Item => ({
   updatedAt: '2026-12-27T12:00:00Z',
   ...more,
 });
+const START = Date.parse('2026-12-27T18:00:00Z');
+const copyOf = (items: Item[], holds: Hold[] = []) => ({ items, holds });
 const idsOf = (lines: readonly Line[]) => lines.map(({ id }) => id);
 
 test('what waits is laid over the copy: new cards first, sold ones marked, and what is sent and sold gone', () => {
   const [a, b, c] = [itemOf('a'), itemOf('b'), itemOf('c')];
   const fresh = addOf();
-  const lines = linesOf(
-    [a, b, c],
-    [fresh, saleOf({ itemId: 'b' }), saleOf({ itemId: 'c' }, { state: 'done' })],
-    'shop',
-  );
+  const waiting = [fresh, saleOf({ itemId: 'b' }), saleOf({ itemId: 'c' }, { state: 'done' })];
+  const lines = linesOf(copyOf([a, b, c]), waiting, 'shop', START);
   expect(idsOf(lines)).toEqual([fresh.id, 'a', 'b']);
   expect(lines.map(({ sale }) => sale?.state)).toEqual([undefined, undefined, 'waiting']);
   expect(lines[0]).toMatchObject({ ref: { addId: fresh.id }, priceCents: 42_000 });
 });
 
-test('a card that this phone has added is there once, before and after the copy knows it', () => {
-  const sent = addOf({ state: 'done', itemId: 'new' });
-  expect(linesOf([], [sent], 'shop')).toMatchObject([{ id: 'new', ref: { itemId: 'new' } }]);
-  expect(linesOf([itemOf('new')], [sent], 'shop')).toMatchObject([
-    { id: 'new', item: { id: 'new' } },
-  ]);
+test('a card that this phone has added is there once, and gone when somebody has sold or deleted it', () => {
+  const card = addOf();
+  const sent = addOf({ ...card, state: 'done', itemId: 'new' });
+  expect(idsOf(linesOf(copyOf([]), [card], 'shop', START))).toEqual([card.id]);
+  const known = copyOf([itemOf('new')]);
+  expect(linesOf(known, [sent], 'shop', START)).toMatchObject([{ id: 'new', item: { id: 'new' } }]);
+  expect(linesOf(copyOf([]), [sent], 'shop', START)).toEqual([]);
   // Its sale was made when it had no id yet.
   const sold = saleOf({ addId: sent.id });
-  expect(linesOf([itemOf('new')], [sent, sold], 'shop')).toMatchObject([{ sale: { id: sold.id } }]);
-  expect(linesOf([itemOf('new')], [sent, { ...sold, state: 'done' }], 'shop')).toEqual([]);
+  expect(linesOf(known, [sent, sold], 'shop', START)).toMatchObject([{ sale: { id: sold.id } }]);
+  expect(linesOf(known, [sent, { ...sold, state: 'done' }], 'shop', START)).toEqual([]);
+});
+
+test('a card is on hold until its hold is over, also when nobody can ask the API', () => {
+  const items = ['over', 'now', 'until paid', 'of a bid'].map((id) =>
+    itemOf(id, { saleState: 'reserved' }),
+  );
+  const holdOf = (itemId: string, expiresAt: string | null) =>
+    ({ itemId, hold: { expiresAt } }) as Hold; // linesOf() reads no more of it
+  const holds = [
+    holdOf('over', '2026-12-27T17:59:59Z'),
+    holdOf('now', '2026-12-27T18:10:00Z'),
+    holdOf('until paid', null),
+  ];
+  const lines = linesOf(copyOf(items, holds), [], 'shop', START);
+  expect(idsOf(lines.filter((line) => fits(line, 'hold')))).toEqual([
+    'now',
+    'until paid',
+    'of a bid',
+  ]);
 });
 
 test('nothing of another shop is in the list', () => {
-  expect(linesOf([], [addOf({ sellerId: 'other' })], 'shop')).toEqual([]);
+  expect(linesOf(copyOf([]), [addOf({ sellerId: 'other' })], 'shop', START)).toEqual([]);
 });
 
 test('finds a card by all of its words, without accents, and by its numbers', () => {
-  const lines = linesOf([itemOf('a'), itemOf('b', { card: null })], [], 'shop');
+  const lines = linesOf(copyOf([itemOf('a'), itemOf('b', { card: null })]), [], 'shop', START);
   const find = (words: string) => idsOf(search(lines, words));
   expect(find('')).toEqual(['a', 'b']);
   expect(find('doncic SILVER prizm')).toEqual(['a']);
@@ -109,7 +128,7 @@ test('each filter has its cards', () => {
     itemOf('number', { photos: [{ ...photo, status: 'ready', certCheck: 'unreadable' }] }),
   ];
   const { id: fresh, ...entry } = addOf();
-  const lines = linesOf(items, [{ ...entry, id: fresh }], 'shop');
+  const lines = linesOf(copyOf(items), [{ ...entry, id: fresh }], 'shop', START);
   const shown = (name: string) => idsOf(lines.filter((line) => fits(line, readFilter(name))));
   expect(shown('all')).toHaveLength(11);
   expect(shown('live')).toEqual(['live', 'hold', 'flag', 'photo', 'number']);
@@ -133,7 +152,6 @@ test('a card that is added again has everything but its cost', () => {
 });
 
 test('the show that is on comes by itself, and one of next month is no choice', () => {
-  const at = Date.parse('2026-12-27T18:00:00Z');
   const table = (id: string, from: string, to: string, more: object = {}): Table =>
     ({
       id,
@@ -148,10 +166,10 @@ test('the show that is on comes by itself, and one of next month is no choice', 
     table('cancelled', '2026-12-27T15:00:00Z', '2026-12-28T15:00:00Z', { isCancelled: true }),
     { ...table('refused', '2026-12-27T15:00:00Z', '2026-12-28T15:00:00Z'), status: 'refused' },
   ] satisfies Table[];
-  const { shows, present } = placesOf(tables, at);
+  const { shows, present } = placesOf(tables, START);
   expect(shows.map(({ id }) => id)).toEqual(['tomorrow', 'now']);
   expect(present?.id).toBe('now');
-  expect(placesOf([], at).present).toBeUndefined();
+  expect(placesOf([], START).present).toBeUndefined();
 });
 
 test('"Copy as text" has all that somebody needs, and never what the card has cost', () => {

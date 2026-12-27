@@ -1,4 +1,4 @@
-import type { Item, Table } from '../../offline/copy.ts';
+import type { Copy, Hold, Item, Table } from '../../offline/copy.ts';
 import type { AddBody, AddEntry, Entry, ItemRef, SaleEntry } from '../../offline/entries.ts';
 import type { Badged } from '../../parts/Badge.tsx';
 import { cardName } from '../../text/card-name.ts';
@@ -18,6 +18,8 @@ export interface Line {
   priceCents: number | null;
   /** Nobody has said which card it is. */
   isUnnamed: boolean;
+  /** Somebody has it on hold. */
+  isHeld: boolean;
   /** It is sold on this phone, and the API does not know that yet. */
   sale?: SaleEntry;
 }
@@ -51,11 +53,16 @@ export function nameOf({ card, sealedProduct, slab, serial }: AddBody): Badged |
 const photoOf = ({ photos }: Item) =>
   photos.find(({ thumbnail }) => thumbnail !== null)?.thumbnail ?? null;
 
+/** Whether an offer still holds its card. Without a connection nobody tells us that the time is over. */
+export const isHolding = ({ hold }: Hold, now: number): boolean =>
+  hold !== null && (hold.expiresAt === null || Date.parse(hold.expiresAt) > now);
+
 /** The newest first. What this phone has sold and sent is gone, also while the copy is older than that. */
 export function linesOf(
-  items: readonly Item[],
+  { items, holds }: Pick<Copy, 'items' | 'holds'>,
   waiting: readonly Entry[],
   sellerId: string,
+  now: number,
 ): Line[] {
   const sales = new Map<string, SaleEntry>();
   const added: AddEntry[] = [];
@@ -64,20 +71,20 @@ export function linesOf(
       sales.set('itemId' in entry.item ? entry.item.itemId : entry.item.addId, entry);
     } else if (entry.kind === 'add' && entry.sellerId === sellerId) added.push(entry);
   }
-  const known = new Set(items.map(({ id }) => id));
+  const isOver = new Set(holds.filter((one) => !isHolding(one, now)).map(({ itemId }) => itemId));
   /** The sale of a card that was new can know it by either of its ids. */
   const saleOf = (...ids: (string | undefined)[]) =>
     ids.map((id) => (id === undefined ? undefined : sales.get(id))).find((sale) => sale);
   const addIds = new Map(added.map(({ id, itemId }) => [itemId, id]));
 
+  // What is sent stands in the copy. When it does not any more, somebody has sold or deleted it.
   const fresh = added
-    .filter(({ itemId }) => itemId === undefined || !known.has(itemId))
-    .map((entry): Line => {
-      const { id, itemId, title, body } = entry;
-      const sale = saleOf(id, itemId);
+    .filter(({ state }) => state !== 'done')
+    .map(({ id, title, body }): Line => {
+      const sale = saleOf(id);
       return {
-        id: itemId ?? id,
-        ref: itemId === undefined ? { addId: id } : { itemId },
+        id,
+        ref: { addId: id },
         sellerId,
         name: (body.cardId === undefined ? nameOf(body) : undefined) ?? title,
         photo: null,
@@ -85,6 +92,7 @@ export function linesOf(
         isUnnamed: [body.card, body.cardId, body.sealedProduct, body.sealedProductId].every(
           (one) => one === undefined,
         ),
+        isHeld: false,
         ...(sale && { sale }),
       };
     });
@@ -99,6 +107,7 @@ export function linesOf(
       photo: photoOf(item),
       priceCents: item.priceCents,
       isUnnamed: item.card === null && item.sealedProduct === null,
+      isHeld: item.saleState === 'reserved' && !isOver.has(item.id),
       ...(sale && { sale }),
     };
   });
@@ -126,12 +135,13 @@ const needsLook = ({ flags, removal, photos }: Item) =>
   removal !== null ||
   photos.some(({ status, certCheck }) => status === 'rejected' || certCheck === 'unreadable');
 
-export function fits({ item, isUnnamed }: Line, filter: Filter): boolean {
+export function fits({ item, sale, isUnnamed, isHeld }: Line, filter: Filter): boolean {
   if (filter === 'all') return true;
+  if (sale !== undefined) return false; // nobody has to do anything about it any more
   if (filter === 'unnamed') return isUnnamed;
   if (item === undefined) return filter === 'private'; // new, so nobody else sees it
   if (filter === 'look') return needsLook(item);
-  if (filter === 'hold') return item.saleState === 'reserved';
+  if (filter === 'hold') return isHeld;
   return item.visibility === filter;
 }
 

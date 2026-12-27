@@ -39,7 +39,7 @@ export function Row({ line, onSell }: { line: Line; onSell: (sold: Sellable) => 
 }
 
 /** What it costs and who sees it. Never what the seller has paid: they hold the phone towards the buyer. */
-function State({ line: { item, priceCents, sale } }: { line: Line }) {
+function State({ line: { item, priceCents, sale, isHeld } }: { line: Line }) {
   return (
     <span className="state">
       <Price price={askingPrice(priceCents)} />
@@ -49,7 +49,7 @@ function State({ line: { item, priceCents, sale } }: { line: Line }) {
         <Badge>Not sent yet</Badge>
       ) : item.removal ? (
         <Badge kind="bad">Taken down</Badge>
-      ) : item.saleState === 'reserved' ? (
+      ) : isHeld ? (
         <Badge kind="warn">On hold</Badge>
       ) : (
         <span className="muted">{STATES[item.visibility]}</span>

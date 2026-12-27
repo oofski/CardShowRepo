@@ -6,7 +6,6 @@ import { dropItem } from '../../offline/copy.ts';
 import { again, type SaleEntry } from '../../offline/entries.ts';
 import { addAgain, changeEntry } from '../../offline/waiting.ts';
 import { Button } from '../../parts/Button.tsx';
-import { useMe } from '../../person.tsx';
 import { go } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { cardName } from '../../text/card-name.ts';
@@ -56,7 +55,6 @@ export function Held({ entry, onDone }: TroubleProps<SaleEntry>) {
 /** The API has refused a sale. */
 export function SaleTrouble({ entry, onDone }: TroubleProps<SaleEntry>) {
   const code = entry.problem?.code;
-  const isMember = useMe()?.sellers.some(({ sellerId }) => sellerId === entry.sellerId) ?? true;
   if (code === 'already_sold') return <SoldBefore entry={entry} onDone={onDone} />;
   if (entry.problem?.code === 'sold_online') {
     return (
@@ -74,10 +72,6 @@ export function SaleTrouble({ entry, onDone }: TroubleProps<SaleEntry>) {
         </Button>
       </Question>
     );
-  }
-  if (code === 'not_found' && !isMember) {
-    const text = 'You do not work for this seller any more. Give this to the owner.';
-    return <Question entry={entry} onDone={onDone} text={text} />;
   }
   if (code === 'not_found') {
     return (

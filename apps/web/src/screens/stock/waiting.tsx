@@ -4,14 +4,16 @@ import type { ReactNode } from 'react';
 import { type Entry, needsYou } from '../../offline/entries.ts';
 import { useInstall } from '../../offline/install.ts';
 import { type Pause, usePauses } from '../../offline/sending.ts';
-import { useOthersWait, useWaiting } from '../../offline/waiting.ts';
+import { useOthersWait, useReading, useWaiting } from '../../offline/waiting.ts';
 import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
+import { Loading } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { addressOf } from '../../parts/Refused.tsx';
 import { useSecondsLeft } from '../../parts/TimeLeft.tsx';
 import { useServices } from '../../services.tsx';
 import { timeText } from '../../text/times.ts';
+import { Unreadable } from './Around.tsx';
 import { entryText, noteText, problemText } from './entry-text.ts';
 import { Change, Delete } from './Question.tsx';
 import './stock.css';
@@ -20,6 +22,7 @@ import { Trouble } from './Trouble.tsx';
 /** What this phone has not sent yet, and what it has sent today. */
 export default function Waiting() {
   const all = useWaiting();
+  const reading = useReading();
   const isOthers = useOthersWait();
   const needy = all.filter(needsYou);
   const waiting = all.filter((entry) => entry.state === 'waiting');
@@ -34,7 +37,11 @@ export default function Waiting() {
             text="Something of another person waits on this phone. It is sent when they sign in here."
           />
         )}
-        {all.length === 0 && <Empty text="Nothing waits. Everything on this phone is sent." />}
+        {reading === 'not yet' && <Loading shapes="rows" />}
+        {reading === 'broken' && <Unreadable />}
+        {reading === 'done' && all.length === 0 && (
+          <Empty text="Nothing waits. Everything on this phone is sent." />
+        )}
         <Section title="Needs you" entries={needy}>
           {(entry) => <Trouble entry={entry} />}
         </Section>
@@ -125,7 +132,7 @@ function Paused({ waiting }: { waiting: readonly Entry[] }) {
       <Note
         kind="warn"
         text={`Sign in again to send ${count}.`}
-        // Everything that waits stays, and the start page has the way to sign in.
+        // Everything that waits stays, and each page then has the way to sign in.
         action={{ label: 'Sign in again', onTap: () => auth.forget() }}
       />
     );

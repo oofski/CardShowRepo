@@ -92,17 +92,25 @@ const filled = <T extends object>(empty: T, known: object | undefined): T => ({
 });
 
 function AddFields({ entry, onDone }: { entry: AddEntry; onDone: () => void }) {
-  const { body, upc, problem } = entry;
+  const { upc, problem } = entry;
+  const { cardId, sealedProductId, ...body } = entry.body;
+  const refused = problemsOf(problem && errorOf(entry, problem));
+  // Known by its id, unless that is what was wrong.
+  const isKnown = (id: string | undefined, path: string) =>
+    id !== undefined && refused(path) === undefined;
+  const isKnownCard = isKnown(cardId, '/cardId');
+  const isKnownBox = isKnown(sealedProductId, '/sealedProductId');
   const [cents, setCents] = useState<number | null | undefined>(body.priceCents ?? null);
   const [slab, setSlab] = useState(body.slab ?? undefined);
-  const [card, setCard] = useState(body.card && filled(EMPTY_CARD, body.card));
+  const [card, setCard] = useState(
+    body.card || (cardId && !isKnownCard) ? filled(EMPTY_CARD, body.card) : undefined,
+  );
   const [box, setBox] = useState(
-    body.sealedProduct !== undefined || upc !== undefined
+    body.sealedProduct || ((sealedProductId ?? upc) && !isKnownBox)
       ? filled(EMPTY_BOX, body.sealedProduct)
       : undefined,
   );
   const [isMissing, setMissing] = useState(false);
-  const refused = problemsOf(problem && errorOf(entry, problem));
 
   async function save() {
     if (cents === undefined) return;
@@ -110,8 +118,8 @@ function AddFields({ entry, onDone }: { entry: AddEntry; onDone: () => void }) {
       ...body,
       priceCents: cents,
       ...(slab && { slab }),
-      ...(card && { card: toCard(card) }),
-      ...(box && { sealedProduct: toBox(box, upc) }),
+      ...(card ? { card: toCard(card) } : cardId && { cardId }),
+      ...(box ? { sealedProduct: toBox(box, upc) } : sealedProductId && { sealedProductId }),
     };
     if ((card && !next.card) || (box && !next.sealedProduct)) {
       setMissing(true);

@@ -1,10 +1,15 @@
 'use client';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+
 import { useAnswer } from '../../api/use-answer.ts';
 import type { Copy } from '../../offline/copy.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Chips } from '../../parts/Chips.tsx';
 import { Empty } from '../../parts/Empty.tsx';
+import { Note } from '../../parts/Note.tsx';
 import { usePayments, useShop } from '../../person.tsx';
+import { run } from '../../run.ts';
 import { timeText } from '../../text/times.ts';
 import { type Filter, FILTERS, fits, type Line } from './stock.ts';
 
@@ -39,9 +44,18 @@ export function Filters({
 
 /** 214 cards on this phone, as of 9:12 AM. And for the owner how many of them others see. */
 export function About({ copy, count }: { copy: Copy; count: number }) {
+  const { loadedAt } = copy;
   const isOwner = useShop()?.role === 'owner';
   const { data } = useAnswer('GET /v1/subscriptions', isOwner ? {} : 'skip');
-  if (copy.loadedAt === 0) return <p />;
+  const queries = useQueryClient();
+  const known = useRef(loadedAt);
+  useEffect(() => {
+    // Both numbers are of the same moment.
+    const isNew = known.current !== 0 && known.current !== loadedAt;
+    known.current = loadedAt;
+    if (isNew) run(() => queries.invalidateQueries({ queryKey: ['GET /v1/subscriptions'] }));
+  }, [loadedAt, queries]);
+  if (loadedAt === 0) return <p />;
   const { count: published, limit } = data?.published ?? {};
   return (
     <div>
@@ -49,7 +63,7 @@ export function About({ copy, count }: { copy: Copy; count: number }) {
         <b>
           {count.toLocaleString('en-US')} {count === 1 ? 'card' : 'cards'}
         </b>{' '}
-        <span className="muted">as of {timeText(copy.loadedAt)}</span>
+        <span className="muted">as of {timeText(loadedAt)}</span>
       </p>
       {published !== undefined && (
         <p className="muted">
@@ -57,6 +71,16 @@ export function About({ copy, count }: { copy: Copy; count: number }) {
         </p>
       )}
     </div>
+  );
+}
+
+/** What waits is on this phone, and the phone does not give it to us. */
+export function Unreadable() {
+  return (
+    <Note
+      kind="bad"
+      text="This phone cannot read what waits. Close the app and open it again. Do not delete the app."
+    />
   );
 }
 

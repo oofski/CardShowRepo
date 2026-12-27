@@ -1,11 +1,12 @@
 'use client';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 
+import { now } from '../../api/clock.ts';
 import type { AskedList } from '../../api/use-answer.ts';
 import { mustReload, useCopy } from '../../offline/copy.ts';
-import { useWaiting } from '../../offline/waiting.ts';
+import { useReading, useWaiting } from '../../offline/waiting.ts';
 import { ask } from '../../parts/ask.tsx';
-import { Button } from '../../parts/Button.tsx';
+import { Button, IconButton } from '../../parts/Button.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loading, Old } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
@@ -15,7 +16,7 @@ import { toast } from '../../parts/toast.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { useShop } from '../../person.tsx';
 import { cameBack, replace, useAddress } from '../../router.tsx';
-import { About, Elsewhere, Filters, Nothing } from './Around.tsx';
+import { About, Elsewhere, Filters, Nothing, Unreadable } from './Around.tsx';
 import { ChooseRow, Row } from './Rows.tsx';
 import { type Outcome, OutcomeSheet, outcomeText, ShowSheet, useShowMany } from './ShowSheet.tsx';
 import { type Sellable, SoldSheet } from './SoldSheet.tsx';
@@ -33,6 +34,7 @@ export default function Inventory() {
   const { query } = useAddress();
   const copy = useCopy();
   const waiting = useWaiting();
+  const reading = useReading();
   const filter = readFilter(query.get('show'));
   const [first] = useState(() => (cameBack() ? before : { words: '', shown: STEP }));
   const [words, setWords] = useState(first.words);
@@ -48,15 +50,18 @@ export default function Inventory() {
   const sellerId = shop?.sellerId ?? '';
   const { show, bulk } = useShowMany(sellerId);
   const wanted = useDeferredValue(words);
+  const { items, holds } = copy;
+  const minute = Math.floor(now() / 60_000) * 60_000; // a hold can end while the page is open
   const lines = useMemo(
-    () => linesOf(copy.items, waiting, sellerId),
-    [copy.items, waiting, sellerId],
+    // Before the phone has said what is sold, a card would be for sale for a moment.
+    () => (reading === 'not yet' ? [] : linesOf({ items, holds }, waiting, sellerId, minute)),
+    [items, holds, waiting, reading, sellerId, minute],
   );
   const found = useMemo(
     () => search(lines, wanted).filter((line) => fits(line, filter)),
     [lines, wanted, filter],
   );
-  const isKnown = copy.loadedAt > 0 || lines.length > 0;
+  const isKnown = reading !== 'not yet' && (copy.loadedAt > 0 || lines.length > 0);
 
   function choose(next: Filter): void {
     setShown(STEP);
@@ -65,7 +70,7 @@ export default function Inventory() {
   /** What nobody has sent or sold yet. The rest cannot be shown. */
   const mayChoose = ({ item, sale }: Line) => item !== undefined && sale === undefined;
   const all = found.filter(mayChoose).map(({ id }) => id);
-  const known = useMemo(() => new Set(copy.items.map(({ id }) => id)), [copy.items]);
+  const known = useMemo(() => new Set(items.map(({ id }) => id)), [items]);
   const ids = [...(chosen ?? [])].filter((id) => known.has(id));
 
   function say(next: Outcome): void {
@@ -129,6 +134,7 @@ export default function Inventory() {
     >
       <div className="stack narrow">
         <WorkingFor />
+        {reading === 'broken' && <Unreadable />}
         {copy.error !== null &&
           (copy.loadedAt > 0 ? (
             <Old by={copy} />
@@ -140,7 +146,10 @@ export default function Inventory() {
           {chosen === undefined ? (
             <>
               <About copy={copy} count={lines.length} />
-              {all.length > 0 && <Button onTap={() => setChosen(new Set())}>Select</Button>}
+              <span className="answers">
+                {isKnown && <IconButton icon="turn" label="Load again" onTap={copy.reload} />}
+                {all.length > 0 && <Button onTap={() => setChosen(new Set())}>Select</Button>}
+              </span>
             </>
           ) : (
             <>
@@ -178,7 +187,7 @@ export default function Inventory() {
         <More list={moreOf(found.length > shown, () => setShown(shown + STEP))} />
         {!copy.isWhole && (
           <p className="muted">
-            The newest {copy.items.length.toLocaleString('en-US')} of your cards are on this phone.
+            The newest {items.length.toLocaleString('en-US')} of your cards are on this phone.
           </p>
         )}
         {chosen === undefined && isKnown && <Elsewhere sellerId={sellerId} />}
@@ -191,7 +200,7 @@ export default function Inventory() {
         onClose={() => setShowing(false)}
         onOutcome={say}
       />
-      <OutcomeSheet outcome={outcome} sellerId={sellerId} onClose={() => setOutcome(undefined)} />
+      <OutcomeSheet outcome={outcome} sellerId={sellerId} onOutcome={setOutcome} />
     </Frame>
   );
 }

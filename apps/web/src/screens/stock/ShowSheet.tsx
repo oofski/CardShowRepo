@@ -129,40 +129,37 @@ const REPAIRS: Partial<Record<Unshown['reason'], string>> = {
 const MOST_LINES = 10;
 const MAY_BE_ALONE = new Set<string>(['photo_required', 'payments_off', 'payouts_required']);
 
-/** Which cards were refused, and why. */
-export function OutcomeSheet({
-  outcome,
-  sellerId,
-  onClose,
-}: {
-  outcome: Outcome | undefined;
+/** 2 shown, 1 not */
+function titleOf({ way, done, refused }: Outcome): string {
+  const what = way === 'private' ? 'taken down' : 'shown';
+  return done === 0 ? `Not ${what}` : `${done} ${what}, ${refused.length} not`;
+}
+
+interface OutcomeProps<O> {
+  outcome: O;
   sellerId: string;
-  onClose: () => void;
-}) {
+  /** With undefined it closes. */
+  onOutcome: (outcome: Outcome | undefined) => void;
+}
+
+/** Which cards were refused, and why. */
+export function OutcomeSheet({ outcome, ...props }: OutcomeProps<Outcome | undefined>) {
   return (
     <Sheet
-      title={outcome?.way === 'private' ? 'Taken down' : 'Shown'}
+      title={outcome ? titleOf(outcome) : ''}
       isOpen={outcome !== undefined}
-      onClose={onClose}
+      onClose={() => props.onOutcome(undefined)}
     >
-      {outcome && <Reasons first={outcome} sellerId={sellerId} onClose={onClose} />}
+      {outcome && <Reasons outcome={outcome} {...props} />}
     </Sheet>
   );
 }
 
-function Reasons({
-  first,
-  sellerId,
-  onClose,
-}: {
-  first: Outcome;
-  sellerId: string;
-  onClose: () => void;
-}) {
-  const [outcome, setOutcome] = useState(first);
+function Reasons({ outcome, sellerId, onOutcome }: OutcomeProps<Outcome>) {
   const { items } = useCopy();
   const isOwner = useShop()?.role === 'owner';
   const { bulk, show } = useShowMany(sellerId);
+  const look = useSend('GET /v1/items/{itemId}');
   const change = useSend('PATCH /v1/items/{itemId}');
   const { way, done, refused } = outcome;
   const isDown = way === 'private';
@@ -181,13 +178,12 @@ function Reasons({
     if (!isSure) return;
     const ready: string[] = [];
     for (const { itemId } of same) {
-      const version = itemOf(itemId)?.version;
-      if (version === undefined) continue;
-      const { answer, error } = await change.send({
-        path: { itemId },
-        body: { version, ships: false },
-      });
-      if (error !== undefined) break;
+      const path = { itemId };
+      // A colleague can have changed it since this phone has loaded its cards.
+      const { answer: item } = await look.send({ path });
+      if (item === undefined) break;
+      const { answer } = await change.send({ path, body: { version: item.version, ships: false } });
+      if (answer === undefined) break;
       await putItem(answer);
       ready.push(itemId);
     }
@@ -196,10 +192,8 @@ function Reasons({
     if (next === undefined) return;
     const others = refused.filter(({ itemId }) => !ready.includes(itemId));
     const all = { way, done: done + next.done, refused: [...others, ...next.refused] };
-    setOutcome(all);
-    if (all.refused.length > 0) return;
-    toast(outcomeText(all));
-    onClose();
+    onOutcome(all.refused.length > 0 ? all : undefined);
+    if (all.refused.length === 0) toast(outcomeText(all));
   }
 
   return (
@@ -230,7 +224,7 @@ function Reasons({
             {MAY_BE_ALONE.has(reason) && (
               <Button
                 needsConnection
-                isBusy={bulk.isSending || change.isSending}
+                isBusy={bulk.isSending || look.isSending || change.isSending}
                 onTap={() => showAlone(reason)}
               >
                 For the table only
@@ -240,9 +234,10 @@ function Reasons({
           </section>
         );
       })}
+      <Refused by={look} />
       <Refused by={change} />
       <Refused by={bulk} />
-      <Button kind="main" onTap={onClose}>
+      <Button kind="main" onTap={() => onOutcome(undefined)}>
         All right
       </Button>
     </>

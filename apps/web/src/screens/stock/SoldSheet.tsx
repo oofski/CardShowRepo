@@ -19,7 +19,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
-import { againOf } from './stock.ts';
+import { againOf, isHolding } from './stock.ts';
 import { Trouble } from './Trouble.tsx';
 import { type Place, usePresentPlace, Where } from './Where.tsx';
 
@@ -54,26 +54,29 @@ export function SoldSheet({ isOpen, onClose, ...props }: SoldSheetProps) {
 /** Nobody waits longer for the newest offers, and then nothing changes any more under the finger. */
 const LOOK_MS = 2_000;
 
-/** Who has the card on hold. undefined as long as we ask: the copy on the phone can be ten minutes old. */
-function useHold({ item, sellerId }: Sellable, offer: Hold | undefined): Hold | null | undefined {
+/**
+ * Who has the card on hold. At first as this phone knows it, which can be ten minutes old, and then as the API says.
+ * With an offer it does not matter whether its time is over: the buyer came late, and the card was still there.
+ */
+function useHold({ item, sellerId }: Sellable, offer: Hold | undefined) {
   const { holds } = useCopy();
   const itemId = 'itemId' in item ? item.itemId : undefined;
   const isOffline = useIsOffline();
   const mayAsk = offer === undefined && itemId !== undefined && !isOffline;
   const query = { tab: 'pending', as: 'seller', sellerId, limit: 100 } as const;
-  const { data, error } = useAnswer('GET /v1/deals', mayAsk ? { query } : 'skip');
+  const { data, error, isLoading } = useAnswer('GET /v1/deals', mayAsk ? { query } : 'skip');
   const [isLate, setLate] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), LOOK_MS);
     return () => clearTimeout(timer);
   }, []);
-  const [found, setFound] = useState<Hold | null>();
-  if (found !== undefined) return found;
-  if (mayAsk && data === undefined && error === null && !isLate) return undefined;
+  const [found, setFound] = useState<{ hold: Hold | undefined }>();
+  if (found !== undefined) return { ...found, isSure: true };
   const all = data === undefined ? holds : holdsOf(data.deals);
-  const hold = offer ?? all.find((one) => one.itemId === itemId) ?? null;
-  setFound(hold);
-  return hold;
+  const hold = offer ?? all.find((one) => one.itemId === itemId && isHolding(one, now()));
+  const isSure = !mayAsk || !isLoading || error !== null || isLate;
+  if (isSure) setFound({ hold });
+  return { hold, isSure };
 }
 
 const SOMEBODY = 'somebody';
@@ -82,12 +85,15 @@ function SoldForm({ sold, offer, onClose }: Omit<SoldSheetProps, 'isOpen'>) {
   const { items } = useCopy();
   const waiting = useWaiting();
   const isOffline = useIsOffline();
-  const hold = useHold(sold, offer);
+  const { hold, isSure } = useHold(sold, offer);
+  const [firstHold] = useState(hold);
   const present = usePresentPlace();
   const [id] = useState(() => crypto.randomUUID());
   const [buyer, setBuyer] = useState<string>();
-  /** Only what somebody has typed. */
+  /** Only what somebody has typed. It stays whatever else changes. */
   const [typed, setTyped] = useState<{ cents: number | null | undefined }>();
+  /** They began before the API had answered. */
+  const [isEarly, setEarly] = useState(false);
   const [chosen, setChosen] = useState<Place>();
   const [isNotKept, setNotKept] = useState(false);
   const [isBusy, setBusy] = useState(false);
@@ -100,9 +106,12 @@ function SoldForm({ sold, offer, onClose }: Omit<SoldSheetProps, 'isOpen'>) {
     };
   }, []);
 
-  const isHolder = hold ? (buyer ?? hold.id) === hold.id : false;
-  const cents =
-    typed === undefined ? (isHolder && hold ? hold.amountCents : sold.priceCents) : typed.cents;
+  // This hold came up while they typed what somebody has paid. Only they know who that was.
+  const isNews = isEarly && hold !== undefined && hold.id !== firstHold?.id;
+  const isThere = buyer === SOMEBODY || buyer === hold?.id;
+  const chosenBuyer = buyer !== undefined && isThere ? buyer : isNews ? undefined : hold?.id;
+  const taken = hold?.id === chosenBuyer ? hold : undefined;
+  const cents = typed === undefined ? (taken?.amountCents ?? sold.priceCents) : typed.cents;
   const place = chosen ?? present;
   const makeSale = (priceCents: number): SaleEntry => ({
     kind: 'sale',
@@ -119,7 +128,7 @@ function SoldForm({ sold, offer, onClose }: Omit<SoldSheetProps, 'isOpen'>) {
       priceCents,
       showId: place.showId,
       soldAt: new Date(now()).toISOString(), // when it is tapped, and not when it is sent
-      ...(isHolder && hold && { offerId: hold.id }),
+      ...(taken && { offerId: taken.id }),
     },
     ...(place.showName !== undefined && { showName: place.showName }),
   });
@@ -183,11 +192,16 @@ function SoldForm({ sold, offer, onClose }: Omit<SoldSheetProps, 'isOpen'>) {
           {hold && (
             <Choice
               legend="Who bought it?"
-              value={buyer ?? hold.id}
+              value={chosenBuyer}
               onValue={(next) => {
                 setBuyer(next);
-                setTyped(undefined);
+                if (!isSure) setEarly(true);
               }}
+              problem={
+                chosenBuyer === undefined
+                  ? 'This card was just put on hold. Choose one.'
+                  : undefined
+              }
               options={[
                 {
                   value: hold.id,
@@ -199,11 +213,13 @@ function SoldForm({ sold, offer, onClose }: Omit<SoldSheetProps, 'isOpen'>) {
             />
           )}
           <MoneyField
-            key={isHolder ? 'hold' : 'asking'}
             label="Sold for"
             isRequired
             cents={cents}
-            onCents={(next) => setTyped({ cents: next })}
+            onCents={(next) => {
+              setTyped({ cents: next });
+              if (!isSure) setEarly(true);
+            }}
           />
           <Where value={place} onValue={setChosen} />
           {photos.length > 0 && (
@@ -224,7 +240,12 @@ function SoldForm({ sold, offer, onClose }: Omit<SoldSheetProps, 'isOpen'>) {
             />
           )}
           <div className="stack tight">
-            <Button kind="main" isSubmit isBusy={isBusy || hold === undefined}>
+            <Button
+              kind="main"
+              isSubmit
+              isBusy={isBusy || !isSure}
+              isDisabled={hold !== undefined && chosenBuyer === undefined}
+            >
               Yes, sold{typeof cents === 'number' && ` for ${money(cents)}`}
             </Button>
             <Button kind="second" onTap={onClose}>

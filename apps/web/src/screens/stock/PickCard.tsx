@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 
+import { now } from '../../api/clock.ts';
 import { useCopy } from '../../offline/copy.ts';
 import { useWaiting } from '../../offline/waiting.ts';
 import { CardRow } from '../../parts/CardRow.tsx';
@@ -28,10 +29,10 @@ export function PickCard({ isOpen, onClose, ...props }: PickCardProps) {
 }
 
 function Cards({ sellerId, onPick }: Pick<PickCardProps, 'sellerId' | 'onPick'>) {
-  const { items } = useCopy();
+  const copy = useCopy();
   const waiting = useWaiting();
   const [words, setWords] = useState('');
-  const lines = linesOf(items, waiting, sellerId).filter(({ sale }) => sale === undefined);
+  const lines = linesOf(copy, waiting, sellerId, now()).filter(({ sale }) => sale === undefined);
   const found = search(lines, words);
   return (
     <>
