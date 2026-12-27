@@ -323,8 +323,16 @@ export async function loadPublicPhotos(
   const rows = await db
     .select({ id, itemId, kind, rendering })
     .from(itemPhotos)
-    .where(and(inArray(itemId, [...itemIds]), inArray(kind, [...kinds]), gt(rendering, 0)))
-    .orderBy(asc(itemPhotos.createdAt), asc(id));
+    .where(
+      and(
+        sql`${itemId} = any(${sql.param([...itemIds])}::uuid[])`,
+        sql`${kind} = any(${sql.param([...kinds])}::text[])`,
+        gt(rendering, 0),
+      ),
+    )
+    .orderBy(asc(itemPhotos.createdAt), asc(id))
+    .prepare('public_photos') // see readListings()
+    .execute();
   // Without its type nobody asks for the original. It shows what is around the slab, such as a home.
   const photos = rows.map((row) => ({ ...row, originalType: null }));
   const links = await makeLinks(storage, photos, onUnavailable);

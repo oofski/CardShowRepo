@@ -3,15 +3,18 @@ import {
   cards,
   createDatabase,
   createPool,
+  type Database,
   publicBooths,
   publicSales,
   sellerAccounts,
 } from '@app/db';
 import { addMarketData, WEEKEND_MARKET } from '@app/db/testing';
 import { and, desc, ne, sql } from 'drizzle-orm';
+import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
-import { type CardFilter, hasCardWords, isPublic, listCards } from '../src/public-cards.ts';
+import { loadListings } from '../src/listings.ts';
+import { findPublicCard, hasCardWords, isPublic, listCards } from '../src/public-cards.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
 /** PRD section 7, and what M3 has to pass (AGENTS.md section 11). */
@@ -105,33 +108,51 @@ describe(`with ${WEEKEND_MARKET.listings} listings`, () => {
     },
   );
 
-  it('asks only of the cards on the page whether everyone may see them', async () => {
-    const pool = createPool(api.database.config, {
-      applicationName: 'test',
-      onConnectionError: () => {},
+  describe('reads no more than it needs', () => {
+    let pool: Pool;
+    beforeAll(() => {
+      const options = { applicationName: 'test', onConnectionError: () => {} };
+      pool = createPool({ ...api.database.config, poolMax: 1 }, options);
     });
-    const asked = vi.spyOn(pool, 'query');
-    /** How much Postgres reads for it. That is the same on every machine. */
-    const blocksOf = async (filter: Partial<CardFilter>) => {
-      asked.mockClear();
-      expect(await listCards(createDatabase(pool), { limit: 50, ...filter })).toHaveLength(50);
+    afterAll(() => pool.end());
+
+    /** The blocks that Postgres reads for the first query. They are the same on every machine. */
+    async function blocksOf(read: (db: Database) => Promise<unknown[]>): Promise<number> {
+      const asked = vi.spyOn(pool, 'query');
+      expect(await read(createDatabase(pool))).not.toHaveLength(0);
       const [query, values] = asked.mock.calls[0] ?? [];
+      asked.mockRestore();
       const { text } = query as unknown as { text: string };
-      const { rows } = await pool.query<{ 'QUERY PLAN': [{ Plan: Record<string, number> }] }>(
-        `explain (analyze, buffers, format json) ${text}`,
-        values as unknown as unknown[],
-      );
-      const { Plan: plan } = rows[0]?.['QUERY PLAN'][0] ?? { Plan: {} };
+      const { rows: plans } = await pool.query<{
+        'QUERY PLAN': [{ Plan: Record<string, number> }];
+      }>(`explain (analyze, buffers, format json) ${text}`, values as unknown as unknown[]);
+      const { Plan: plan } = plans[0]?.['QUERY PLAN'][0] ?? { Plan: {} };
       return (plan['Shared Hit Blocks'] ?? NaN) + (plan['Shared Read Blocks'] ?? NaN);
-    };
-    const blocks = [
-      await blocksOf({ q: 'psa 10' }),
-      await blocksOf({ q: 'topps' }),
-      await blocksOf({}),
-    ];
-    await pool.end();
-    expect(Math.max(...blocks)).toBeLessThan(10_000);
-    expect(blocks[2]).toBeLessThan(1_000);
+    }
+    const cardsFor = (q?: string) => (db: Database) => listCards(db, { q, limit: 50 });
+
+    it('and asks only of the cards on the page whether everyone may see them', async () => {
+      expect(await blocksOf(cardsFor('psa 10'))).toBeLessThan(10_000);
+      expect(await blocksOf(cardsFor('topps'))).toBeLessThan(10_000);
+      expect(await blocksOf(cardsFor())).toBeLessThan(1_000);
+    });
+
+    it('also when a query with a name was planned before anyone knew what is asked', async () => {
+      const found = await api.database.query(
+        'select item_id as id from app.listings order by md5(item_id::text) limit 100',
+      );
+      const itemIds = found.map(({ id }) => String(id));
+      const reads: ((db: Database) => Promise<unknown[]>)[] = [
+        (db) => loadListings(db, itemIds),
+        async (db) => [await findPublicCard(db, popularCard)],
+      ];
+      for (const read of reads) {
+        await pool.query('set plan_cache_mode = force_custom_plan');
+        const known = await blocksOf(read);
+        await pool.query('set plan_cache_mode = force_generic_plan');
+        expect(await blocksOf(read)).toBeLessThan(known * 1.5 + 10);
+      }
+    });
   });
 
   it('finds cards for 20 sellers at once', async () => {

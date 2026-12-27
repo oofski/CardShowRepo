@@ -185,7 +185,9 @@ export async function findPublicCard(db: Reader, cardId: string) {
   const [card] = await db
     .select()
     .from(cards)
-    .where(and(isCard(cardId), isPublic(db)));
+    .where(and(isCard(cardId), isPublic(db)))
+    .prepare('public_card') // see readListings()
+    .execute();
   return card;
 }
 
