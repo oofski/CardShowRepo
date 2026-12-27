@@ -3,7 +3,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import AxeBuilder from '@axe-core/playwright';
 import { loadConfig } from '@app/config';
 import { expect, type Page, type Route, test } from '@playwright/test';
 import { build, type InlineConfig, preview, type PreviewServer } from 'vite';
@@ -17,6 +16,7 @@ import {
 import { repeat } from '../../apps/web/src/api/repeat.ts';
 import type * as Database from '../../apps/web/src/offline/database.ts';
 import { SCREENS } from '../../apps/web/src/screens.ts';
+import { check, isNormalDay, measure } from './phone.ts';
 
 const APP =
   process.env['E2E_URL'] ??
@@ -28,33 +28,14 @@ const MAILS = `http://127.0.0.1:${process.env['MAIL_PORT'] ?? '54331'}/api/v1`;
 const errors: string[] = [];
 test.beforeEach(({ context }) => {
   context.on('console', (message) => {
-    // A refusal and a lost connection are a normal day.
-    const isNews = message.text().startsWith('Failed to load resource:');
-    if (message.type() === 'error' && !isNews) errors.push(message.text());
+    const text = message.text();
+    if (message.type() === 'error' && !isNormalDay(text)) errors.push(text);
   });
   context.on('weberror', (error) => errors.push(String(error.error())));
 });
 test.afterEach(() => {
   expect(errors.splice(0)).toEqual([]);
 });
-
-async function check(page: Page): Promise<void> {
-  // A sheet that comes up is still half transparent. What turns goes on for ever.
-  await page.evaluate(() =>
-    Promise.allSettled(
-      document
-        .getAnimations()
-        .filter(({ effect }) => effect?.getComputedTiming().iterations !== Infinity)
-        .map(({ finished }) => finished),
-    ),
-  );
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    // It counts what a bar covers at the moment as too small. Our own rule of 44 px is stricter, see below.
-    .disableRules('target-size')
-    .analyze();
-  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
-}
 
 // ---- The parts, without a server behind them ----
 
@@ -90,25 +71,6 @@ interface ForTests {
   getStuck: () => Promise<unknown>;
 }
 
-/** What nobody can hit with a finger, and what does not fit on the page. */
-const measure = (page: Page) =>
-  page.evaluate(() => {
-    const all = [...document.querySelectorAll<HTMLElement>('a, button, input, select, textarea')];
-    const small = all.filter((one) => {
-      // Of these the whole line is what a finger hits.
-      const target = one.closest('.choice, .switch') ?? one;
-      const { width, height } = target.getBoundingClientRect();
-      return width > 0 && (width < 43.9 || height < 43.9);
-    });
-    const title = document.querySelector<HTMLElement>('.top .title, .top .search');
-    const letter = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    return {
-      tooWide: document.documentElement.scrollWidth - innerWidth,
-      small: small.map((one) => one.outerHTML.slice(0, 120)),
-      isTitleWhole: !title?.textContent || title.offsetWidth >= 6 * letter,
-    };
-  });
-
 const SIZES = [
   { width: 390, height: 844, text: 100 },
   { width: 320, height: 640, text: 100 },
@@ -124,7 +86,6 @@ for (const name of ['cards', 'card', 'sell', 'parts']) {
       await page.addStyleTag({ content: `html { font-size: ${text}% }` });
       await expect(page.locator('.tabs .count').first()).toHaveText('2');
       await check(page);
-      expect(await measure(page)).toEqual({ tooWide: 0, small: [], isTitleWhole: true });
       const top = page.locator('.top');
       const before = (await top.boundingBox())?.height ?? 0;
       await page.evaluate(() => (globalThis as unknown as ForTests).getStuck());

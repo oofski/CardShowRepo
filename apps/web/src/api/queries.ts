@@ -1,6 +1,6 @@
 import { QueryCache, QueryClient, type QueryKey } from '@tanstack/react-query';
 
-import { readKept, writeKept } from '../kept.ts';
+import { readSettings, writeSettings } from '../kept.ts';
 import { loadNewVersion } from '../offline/start.tsx';
 import { run } from '../run.ts';
 import type { Answer, ApiError, ReadRoute } from './call.ts';
@@ -39,7 +39,7 @@ export function createQueries(): QueryClient {
   const queries: QueryClient = new QueryClient({
     queryCache: new QueryCache({
       onSuccess(data, { queryKey: [route] }) {
-        if (route === SETTINGS) writeKept('settings', data);
+        if (route === SETTINGS) writeSettings(data);
       },
       onError(error) {
         lookAgain(queries, error as ApiError);
@@ -60,7 +60,7 @@ export function createQueries(): QueryClient {
   });
   // Loaded at the start, when the app was away for a while, and after payments_off.
   queries.setQueryDefaults([SETTINGS], { staleTime: 10 * 60_000 });
-  const settings = readKept<Answer<typeof SETTINGS>>('settings');
+  const settings = readSettings<Answer<typeof SETTINGS>>();
   if (settings !== undefined) queries.setQueryData([SETTINGS, {}], settings, { updatedAt: 1 });
   return queries;
 }

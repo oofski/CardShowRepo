@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
+import { API_VERSION } from './api/schema.ts';
 import { signedInId } from './auth/session.ts';
 
 /**
@@ -32,6 +33,34 @@ export function readOwn<T>(name: string): T | undefined {
 export function writeOwn(name: string, value: unknown): void {
   const userId = signedInId();
   if (userId !== undefined) writeKept(ofPerson(userId, name), value);
+}
+
+/**
+ * What the API has said last, so that the app knows it without a connection. The answer of another version is none: a
+ * new list could be missing in it, and the app would break at each start.
+ */
+interface KeptAnswer<T> {
+  api: string;
+  answer: T;
+}
+const answerOf = <T>(kept: KeptAnswer<T> | undefined) =>
+  kept?.api === API_VERSION ? kept.answer : undefined;
+const withVersion = (answer: unknown) =>
+  answer === undefined ? undefined : { api: API_VERSION, answer };
+
+const SETTINGS = 'settings';
+const ME = 'me';
+
+export const readSettings = <T>(): T | undefined => answerOf(readKept<KeptAnswer<T>>(SETTINGS));
+export const writeSettings = (answer: unknown): void => writeKept(SETTINGS, withVersion(answer));
+export const readMe = <T>(): T | undefined => answerOf(readOwn<KeptAnswer<T>>(ME));
+export const writeMe = (answer: unknown): void => writeOwn(ME, withVersion(answer));
+
+/** For a page that breaks at each start. What somebody has typed or saved stays. */
+export function forgetAnswers(): void {
+  for (const key of Object.keys(localStorage)) {
+    if (key === SETTINGS || /^u:[^:]+:me$/.test(key)) localStorage.removeItem(key);
+  }
 }
 
 function subscribe(listener: () => void): () => void {

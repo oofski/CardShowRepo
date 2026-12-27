@@ -10,10 +10,47 @@ import { type BrowserContext, type BrowserType, expect, type Page } from '@playw
 import type { Routes } from '../../apps/web/src/api/schema.ts';
 import type { Site } from './web.ts';
 
-/** Fails when the page breaks a rule of WCAG 2.2 AA that a program can see. */
+/** What no finger can hit, and what does not fit on the page. */
+export const measure = (page: Page) =>
+  page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>('a, button, input, select, textarea')];
+    const small = all.filter((one) => {
+      // Of these the whole line is what a finger hits.
+      const target = one.closest('.choice, .switch') ?? one;
+      const { width, height } = target.getBoundingClientRect();
+      const isInText =
+        getComputedStyle(one).display === 'inline' &&
+        one.parentElement?.textContent !== one.textContent;
+      return width > 0 && !isInText && (width < 43.9 || height < 43.9);
+    });
+    const title = document.querySelector<HTMLElement>('.top .title, .top .search');
+    const letter = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return {
+      tooWide: document.documentElement.scrollWidth - innerWidth,
+      small: small.map((one) => one.outerHTML.slice(0, 120)),
+      isTitleWhole: !title?.textContent || title.offsetWidth >= 6 * letter,
+    };
+  });
+
+/**
+ * Fails when the page breaks a rule of WCAG 2.2 AA that a program can see, when no finger can hit something, or when the
+ * page does not fit on the phone.
+ */
 export async function check(page: Page): Promise<void> {
+  // A sheet that comes up is still half transparent. What turns goes on for ever.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(({ effect }) => effect?.getComputedTiming().iterations !== Infinity)
+        .map(({ finished }) => finished),
+    ),
+  );
+  expect(await measure(page)).toEqual({ tooWide: 0, small: [], isTitleWhole: true });
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    // It counts what a bar covers at the moment as too small. measure() is stricter.
+    .disableRules('target-size')
     .analyze();
   expect(
     violations.map(({ id, help, nodes }) => ({ id, help, where: nodes.map(({ html }) => html) })),
@@ -30,6 +67,11 @@ export async function takePicture(page: Page, name: string): Promise<void> {
   });
 }
 
+/** A refusal of the API, a lost connection, and a service worker whose script did not arrive because of it. */
+export const isNormalDay = (text: string): boolean =>
+  text.startsWith('Failed to load resource:') ||
+  text === 'An unknown error occurred when fetching the script.';
+
 /**
  * Writes down every error in the console, also a breach of our policy, and every request that goes to somebody else. The
  * browser also calls a refusal of the API an error, and so it does with a connection that a test has cut. Both belong to
@@ -41,10 +83,9 @@ export function watch(context: BrowserContext, site: Site, errors: string[]): vo
   context.on('console', (message) => {
     if (message.type() !== 'error') return;
     const text = message.text();
-    const isAnswer = text.startsWith('Failed to load resource:');
     const isOurFile =
       message.location().url.startsWith(`${appUrl}/_next/`) && / status of \d/.test(text);
-    if (!isAnswer || isOurFile) errors.push(`${text} (${message.location().url})`);
+    if (!isNormalDay(text) || isOurFile) errors.push(`${text} (${message.location().url})`);
   });
   context.on('weberror', (error) => errors.push(String(error.error().stack)));
   context.on('request', (request) => {
@@ -116,7 +157,7 @@ export async function refuse(
       status,
       headers: {
         'access-control-allow-origin': new URL(page.url()).origin,
-        'access-control-expose-headers': 'retry-after, x-request-id',
+        'access-control-expose-headers': 'date, retry-after, x-request-id',
         ...(retryAfter !== undefined && { 'retry-after': String(retryAfter) }),
       },
       json: { error },

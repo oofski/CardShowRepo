@@ -116,7 +116,7 @@ describe('a page that calls the API from a browser', () => {
       const { headers } = await ask(APP_ORIGIN, 'GET', url);
       expect(headers).toMatchObject({
         'access-control-allow-origin': APP_ORIGIN,
-        'access-control-expose-headers': 'retry-after, x-request-id',
+        'access-control-expose-headers': 'date, retry-after, x-request-id',
       });
     }
   });

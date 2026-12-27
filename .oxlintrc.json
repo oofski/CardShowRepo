@@ -142,6 +142,34 @@
       }
     },
     {
+      "files": ["packages/slab/src/**/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(?:[^.@]|@[^a]|@app/(?:[^d]|db))",
+                "message": "packages/slab also runs in a browser: nothing but @app/domain."
+              },
+              {
+                "regex": "^\\.{1,2}/.*\\.[cm]?js$",
+                "message": "Import the real .ts file. Node does not map .js to .ts; tsc and Vitest do, so only production would crash."
+              }
+            ]
+          }
+        ],
+        "eslint/no-restricted-globals": [
+          "error",
+          "process",
+          "global",
+          "Buffer",
+          "setImmediate",
+          "Temporal"
+        ]
+      }
+    },
+    {
       "files": ["apps/web/**/*.ts", "apps/web/**/*.tsx"],
       "plugins": [
         "eslint",
@@ -201,6 +229,14 @@
     {
       "files": ["apps/web/app/**", "apps/web/src/**"],
       "rules": {
+        // iPhones have them only since iOS 17.4, and Next works from 16.4 on.
+        "eslint/no-restricted-properties": [
+          "error",
+          { "object": "Promise", "property": "withResolvers" },
+          { "object": "AbortSignal", "property": "any" },
+          { "object": "Object", "property": "groupBy" },
+          { "object": "Map", "property": "groupBy" }
+        ],
         "eslint/no-restricted-globals": [
           "error",
           { "name": "Temporal", "message": "Many iPhones do not have it." },

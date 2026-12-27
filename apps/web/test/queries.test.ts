@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 import { ApiError, type Call, type Route } from '../src/api/call.ts';
 import { createQueries, lookAgain } from '../src/api/queries.ts';
+import { API_VERSION } from '../src/api/schema.ts';
 import { createAuth } from '../src/auth/session.ts';
 import { loadNewVersion } from '../src/offline/start.tsx';
 import { usePayments } from '../src/person.tsx';
@@ -74,8 +75,12 @@ function saysPayments(kept: Record<string, string>): string {
 
 test('nobody reads about payments before the API has said once that there are any', () => {
   expect(saysPayments({})).toBe('no');
-  expect(saysPayments({ settings: '{"onlinePayments":false}' })).toBe('no');
-  expect(saysPayments({ settings: '{"onlinePayments":true}' })).toBe('yes');
+  const saysAfter = (onlinePayments: boolean, api = API_VERSION) =>
+    saysPayments({ settings: JSON.stringify({ api, answer: { onlinePayments } }) });
+  expect(saysAfter(false)).toBe('no');
+  expect(saysAfter(true)).toBe('yes');
+  // What another version has said is not read: something new could be missing in it.
+  expect(saysAfter(true, '0.9.0')).toBe('no');
 });
 
 test('the settings stay on the phone for the next start', async () => {
@@ -84,5 +89,7 @@ test('the settings stay on the phone for the next start', async () => {
     createQueries().fetchQuery({ queryKey: [route, {}], queryFn: async () => ({ of: route }) });
   await load('GET /v1/settings');
   await load('GET /v1/deals');
-  expect(kept).toEqual({ settings: '{"of":"GET /v1/settings"}' });
+  expect(kept).toEqual({
+    settings: JSON.stringify({ api: API_VERSION, answer: { of: 'GET /v1/settings' } }),
+  });
 });

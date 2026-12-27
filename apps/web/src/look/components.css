@@ -1060,6 +1060,7 @@ main .chips.wrap,
   box-shadow: var(--shadow-sheet);
 }
 .new-version .button {
+  flex: none;
   margin-top: 0;
 }
 .toast {

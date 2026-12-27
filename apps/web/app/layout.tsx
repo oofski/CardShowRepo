@@ -21,6 +21,8 @@ export const viewport: Viewport = {
   themeColor: '#ffffff',
   colorScheme: 'light',
   viewportFit: 'cover',
+  // On Android the keyboard would cover the lower end of a sheet.
+  interactiveWidget: 'resizes-content',
 };
 
 export default function Layout({ children }: { children: ReactNode }) {

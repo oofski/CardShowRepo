@@ -5,7 +5,7 @@ import { createContext, type ReactNode, use, useSyncExternalStore } from 'react'
 import { type Answer, ApiError, type Route } from './api/call.ts';
 import { askAgain } from './api/queries.ts';
 import { useAnswer } from './api/use-answer.ts';
-import { readOwn, useOwn, writeOwn } from './kept.ts';
+import { readMe, useOwn, writeMe, writeOwn } from './kept.ts';
 import { run } from './run.ts';
 import type { Audience } from './screens.ts';
 import { useServices } from './services.tsx';
@@ -45,7 +45,7 @@ export function WhoIsHere({ children }: { children: ReactNode }) {
     queryKey: KEY,
     enabled: isSignedIn,
     initialData: () => {
-      const me = readOwn<Me>('me');
+      const me = readMe<Me>();
       return me && { state: 'account', me };
     },
     initialDataUpdatedAt: 0,
@@ -53,12 +53,12 @@ export function WhoIsHere({ children }: { children: ReactNode }) {
       try {
         const me = await call('GET /v1/me', {}, { signal });
         // For the next start without a connection, and without what nobody else should read there.
-        writeOwn('me', { ...me, email: null, phone: null });
+        writeMe({ ...me, email: null, phone: null });
         return { state: 'account', me };
       } catch (reason) {
         const code = reason instanceof ApiError ? reason.code : undefined;
         if (code !== 'account_required' && code !== 'account_suspended') throw reason;
-        writeOwn('me', undefined);
+        writeMe(undefined);
         return { state: code === 'account_required' ? 'no_account' : 'suspended' };
       }
     },

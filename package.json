@@ -22,6 +22,7 @@
     "storage:prepare": "node --env-file-if-exists=.env apps/worker/scripts/prepare-storage.ts",
     "auth:check": "node --env-file=.env apps/api/scripts/check-auth.ts",
     "photos:check": "node --env-file=.env apps/worker/scripts/check-photos.ts",
+    "push:key": "node packages/providers/scripts/push-key.ts",
     "supabase:diff": "npx --yes supabase@3.8.0 config diff --exit-code",
     "supabase:push": "npx --yes supabase@3.8.0 config push",
     "stripe:prepare": "node --env-file-if-exists=.env packages/providers/scripts/prepare-stripe.ts",
@@ -37,7 +38,8 @@
     "client:check": "node apps/web/scripts/client.ts --check",
     "icons": "node apps/web/scripts/icons.ts",
     "app:build": "npm run build --workspace @app/web",
-    "app:check": "playwright test"
+    "app:check": "playwright test",
+    "app:size": "node apps/web/scripts/size.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

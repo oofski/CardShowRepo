@@ -1,11 +1,6 @@
 'use client';
-import type { Answer } from '../api/call.ts';
-import { chooseShop, type Shop, useMe, useShop } from '../person.tsx';
+import { chooseShop, useMe, useShop } from '../person.tsx';
 import { Select } from './Field.tsx';
-
-type Named = Shop & { seller?: Answer<'GET /v1/booths/{boothId}'>['seller'] };
-const nameOf = ({ seller, role }: Named) =>
-  seller?.displayName ?? (role === 'owner' ? 'My shop' : 'Another shop');
 
 /** Only for somebody who works for several shops. Everything on the page is about the one that is chosen here. */
 export function WorkingFor() {
@@ -17,7 +12,10 @@ export function WorkingFor() {
       label="Working for"
       value={shop.sellerId}
       onValue={chooseShop}
-      options={shops.map((one) => ({ value: one.sellerId, label: nameOf(one) }))}
+      options={shops.map(({ sellerId, seller }) => ({
+        value: sellerId,
+        label: seller.displayName,
+      }))}
     />
   );
 }

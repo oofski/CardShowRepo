@@ -22,13 +22,13 @@ function loadPageAgain(): boolean {
 
 /** Waits while a service worker is in this state. */
 function leaves(worker: ServiceWorker, state: ServiceWorkerState): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  const look = () => {
-    if (worker.state !== state) resolve();
-  };
-  worker.addEventListener('statechange', look);
-  look();
-  return promise;
+  return new Promise((resolve) => {
+    const look = () => {
+      if (worker.state !== state) resolve();
+    };
+    worker.addEventListener('statechange', look);
+    look();
+  });
 }
 
 /** The page loads again as soon as the next version has the place of this one. */
