@@ -11,6 +11,7 @@ import { errorBodySchema } from '../errors.ts';
 import { disputeSchema } from '../disputes.ts';
 import { centsSchema, idSchema, publicSellerSchema } from '../fields.ts';
 import { membershipForItem } from '../items.ts';
+import { LINK_TIME } from '../photo-links.ts';
 import { loadSaleDetails, saleDetailSchema } from '../sale-details.ts';
 import {
   cancelSale,
@@ -65,7 +66,7 @@ const saleSchema = saleDetailSchema
       .nullable()
       .describe('The rest is on the page of the sale'),
     item: soldItemSchema.extend({
-      photo: z.string().nullable().describe('The front, small. The link works for an hour'),
+      photo: z.string().nullable().describe(`The front, small. ${LINK_TIME}`),
     }),
     soldAt: z.date().describe('Online: when it was paid'),
     show: saleShowSchema,

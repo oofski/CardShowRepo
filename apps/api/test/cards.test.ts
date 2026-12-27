@@ -115,6 +115,51 @@ describe('searching the catalog', () => {
     expect(paged).toEqual(all);
   });
 
+  it('gives each public card once on small pages, also when others are hidden in between', async () => {
+    const { owner, sellerId } = await addSeller();
+    const [listed, typed]: [string[], string[]] = [[], []];
+    for (let number = 0; number < 30; number += 1) {
+      // Every third one is only there because a seller shows it.
+      const isTyped = number % 3 === 0;
+      const id = await api.addCard({
+        year: '1911',
+        cardNumber: String(number),
+        parallel: ['', 'Gold', 'Gold Wave'][number % 5] ?? '',
+        source: isTyped ? 'seller' : 'test list',
+      });
+      (isTyped ? typed : listed).push(id);
+    }
+    const shown = typed.slice(0, 6); // the seller has the others at home
+    const itemIds = await Promise.all(
+      typed.map((cardId) =>
+        api.addItem(sellerId, { cardId, visibility: shown.includes(cardId) ? 'live' : 'private' }),
+      ),
+    );
+    for (const q of ['psa 10', 'topps']) {
+      const search = { year: '1911', limit: '7' };
+      const whole = (await find(q, { ...search, limit: '100' })).map(({ id }) => id);
+      expect(whole.toSorted()).toEqual([...listed, ...shown].toSorted());
+      const paged: string[] = [];
+      let hidden = '';
+      for (let page = await find(q, search); page.length > 0;) {
+        paged.push(...page.map(({ id }) => id));
+        if (hidden === '') {
+          // One that is still to come. It is missing then, and no other one moves.
+          hidden = whole.slice(paged.length).find((id) => shown.includes(id)) ?? '';
+          const itemId = itemIds[typed.indexOf(hidden)];
+          await api.call(owner, 'POST', '/v1/items/bulk', {
+            itemIds: [itemId],
+            visibility: 'private',
+          });
+        }
+        page = await find(q, { ...search, after: paged.at(-1) ?? '' });
+      }
+      expect(hidden).not.toBe('');
+      expect(paged).toEqual(whole.filter((id) => id !== hidden));
+      shown.splice(shown.indexOf(hidden), 1);
+    }
+  });
+
   it('never tells what a seller has at home, or what a suspended seller had', async () => {
     const { owner } = await addSeller();
     const card = {

@@ -11,16 +11,19 @@ declare module 'vitest' {
   }
 }
 
-/**
- * Tests never read DATABASE_URL, so they cannot touch a database that someone works with. Without a
- * server the whole run fails: a skipped test would look like a passing one.
- */
-export default async function setup(project: TestProject): Promise<void> {
+/** Never DATABASE_URL, so that no test can touch a database that someone works with. */
+export function findTestServer(): string {
   // Only the port. Loading the whole file would bring DATABASE_URL into the tests.
   const file = existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {};
   const port = process.env['POSTGRES_PORT'] || file['POSTGRES_PORT'] || '54329';
-  const url =
-    process.env['TEST_DATABASE_URL'] ?? `postgres://postgres:postgres@127.0.0.1:${port}/postgres`;
+  return (
+    process.env['TEST_DATABASE_URL'] ?? `postgres://postgres:postgres@127.0.0.1:${port}/postgres`
+  );
+}
+
+/** Without a server the whole run fails: a skipped test would look like a passing one. */
+export default async function setup(project: TestProject): Promise<void> {
+  const url = findTestServer();
   try {
     await checkTestServer(url);
   } catch (cause) {

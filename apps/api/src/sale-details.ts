@@ -44,6 +44,7 @@ import {
 import { HttpError } from './errors.ts';
 import { evidenceSchema, loadEvidence, refuseEvidence } from './evidence.ts';
 import { centsSchema, idSchema, publicSellerSchema } from './fields.ts';
+import { LINK_TIME } from './photo-links.ts';
 import { refuseRating, saleRatingsSchema, viewRatings } from './ratings.ts';
 import {
   canCorrect,
@@ -112,7 +113,7 @@ export const saleDetailSchema = z
         .string()
         .nullable()
         .describe(
-          'The front, small. The link works for an hour. null for the buyer once it is refunded or cancelled',
+          `The front, small. ${LINK_TIME}. null for the buyer once it is refunded or cancelled`,
         ),
     }),
     channel: z.enum(OFFER_CHANNELS),

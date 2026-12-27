@@ -13,6 +13,7 @@ import {
   arrayContains,
   eq,
   exists,
+  getTableColumns,
   gt,
   ilike,
   isNull,
@@ -133,31 +134,49 @@ export async function listCards(db: Reader, filter: CardFilter) {
   // The place of the last card of the page before. When that card is gone or hidden by now, the list ends:
   // its place would tell which words it has.
   const last = sql`select ${place} from ${cards} where ${cards.id} = ${filter.after} and ${isPublic(db)}`;
-  return db
-    .select()
+  const fits = and(
+    isNull(cards.sellerId),
+    search?.words === undefined ? undefined : has(search.words),
+    filter.sport === undefined ? undefined : eq(cards.sport, filter.sport),
+    filter.makerCode === undefined ? undefined : eq(cards.makerCode, filter.makerCode),
+    // 2018 finds the season 2018-19 too.
+    filter.year === undefined ? undefined : ilike(cards.year, `${filter.year}%`),
+    filter.player === undefined
+      ? undefined
+      : ilike(cards.player, `%${withoutWildcards(filter.player)}%`),
+    same(cards.brand, filter.brand),
+    same(cards.setName, filter.setName),
+    same(cards.cardNumber, filter.cardNumber),
+    filter.after === undefined
+      ? undefined
+      : search === undefined
+        ? gt(cards.id, filter.after)
+        : sql`(${place}) > (${last})`,
+  );
+  if (search === undefined) {
+    // The index of the ids has this order, so Postgres stops by itself when the page is full.
+    const isShown = and(isPublic(db), fits);
+    return db.select().from(cards).where(isShown).orderBy(cards.id).limit(filter.limit);
+  }
+  // Whether a card is public takes three more tables. The order in here is not one too many: it makes Postgres sort
+  // first, and then ask that only until the page is full. Without it Postgres asks for all 60,000 cards that "psa 10"
+  // leaves in.
+  const found = db
+    .select({
+      id: cards.id,
+      extraWords: cards.extraWords,
+      lacking: sql<number>`${lacksCount[0] ?? sql`0`}`.as('lacking'),
+    })
     .from(cards)
-    .where(
-      and(
-        isPublic(db),
-        search?.words === undefined ? undefined : has(search.words),
-        filter.sport === undefined ? undefined : eq(cards.sport, filter.sport),
-        filter.makerCode === undefined ? undefined : eq(cards.makerCode, filter.makerCode),
-        // 2018 finds the season 2018-19 too.
-        filter.year === undefined ? undefined : ilike(cards.year, `${filter.year}%`),
-        filter.player === undefined
-          ? undefined
-          : ilike(cards.player, `%${withoutWildcards(filter.player)}%`),
-        same(cards.brand, filter.brand),
-        same(cards.setName, filter.setName),
-        same(cards.cardNumber, filter.cardNumber),
-        filter.after === undefined
-          ? undefined
-          : search === undefined
-            ? gt(cards.id, filter.after)
-            : sql`(${place}) > (${last})`,
-      ),
-    )
+    .where(fits)
     .orderBy(place)
+    .as('found');
+  return db
+    .select(getTableColumns(cards))
+    .from(found)
+    .innerJoin(cards, eq(cards.id, found.id))
+    .where(isPublic(db))
+    .orderBy(found.lacking, found.extraWords, found.id)
     .limit(filter.limit);
 }
 
@@ -166,7 +185,9 @@ export async function findPublicCard(db: Reader, cardId: string) {
   const [card] = await db
     .select()
     .from(cards)
-    .where(and(isCard(cardId), isPublic(db)));
+    .where(and(isCard(cardId), isPublic(db)))
+    .prepare('public_card') // see readListings()
+    .execute();
   return card;
 }
 

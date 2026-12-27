@@ -1,89 +1,32 @@
-import { booths, cards, publicBooths, publicSales, sellerAccounts } from '@app/db';
-import { addSampleData } from '@app/db/testing';
+import {
+  booths,
+  cards,
+  createDatabase,
+  createPool,
+  type Database,
+  publicBooths,
+  publicSales,
+  sellerAccounts,
+} from '@app/db';
+import { addMarketData, WEEKEND_MARKET } from '@app/db/testing';
 import { and, desc, ne, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
-import { hasCardWords, isPublic } from '../src/public-cards.ts';
+import { loadListings } from '../src/listings.ts';
+import { findPublicCard, hasCardWords, isPublic, listCards } from '../src/public-cards.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
 /** PRD section 7, and what M3 has to pass (AGENTS.md section 11). */
 const LIMIT_MS = 1_000;
-const LISTINGS = 100_000;
-const BIDS = 100_000;
-const SALES = 200_000;
-
-/**
- * Bids and completed online sales, more often for popular cards. One card has 2,000 listings, 2,000 bids and
- * 5,000 sales. Without triggers and foreign keys, which would take minutes, so what a public page never reads
- * is not there: the offers and the addresses. Returns that card.
- */
-async function addMarket(): Promise<string> {
-  await api.database.query(`
-    begin;
-    set local session_replication_role = replica;
-    select setseed(0.42);
-    create temp table a_seller on commit drop as
-      select row_number() over (order by id) - 1 as n, id, owner_user_id from app.seller_accounts;
-    create temp table a_card on commit drop as
-      select row_number() over (order by id) - 1 as n, id from app.cards;
-    create temp table a_buyer on commit drop as
-      select n, gen_random_uuid() as id from generate_series(0, 19999) n;
-    insert into app.users (id, email, handle, display_name, verification_level, status, age_confirmed, age_confirmed_at)
-      select id, 'buyer' || n || '@example.com', 'buyer_' || n, 'Buyer ' || n, 1,
-        case when n % 200 = 0 then 'suspended' else 'active' end, 18, now() from a_buyer;
-    create temp table a_sale on commit drop as
-      select g, gen_random_uuid() as item_id, random() as r, now() - random() * interval '700 days' as sold_at,
-        case when g <= 5000 then 0 else floor(power(random(), 1.5) * (select count(*) from a_card))::int end as card,
-        floor(power(random(), 2.2) * (select count(*) from a_seller))::int as seller,
-        floor(random() * 20000)::int as buyer
-      from generate_series(1, ${SALES}) g;
-    insert into app.items (id, seller_id, card_id, grader, grade, cert_number, visibility, sale_state)
-      select s.item_id, a.id, c.id, case when r < 0.55 then 'PSA' end,
-        case when r < 0.3 then '10' when r < 0.45 then '9' when r < 0.55 then '8' end,
-        case when r < 0.55 then (10000000 + g)::text end, 'live', 'completed'
-      from a_sale s join a_seller a on a.n = s.seller join a_card c on c.n = s.card;
-    insert into app.sales (id, item_id, seller_id, sold_by, buyer_id, offer_id, channel, state, payment_state,
-        sold_at, completed_at, price_cents, shipping_paid_by, ship_to_id, is_anonymous)
-      select gen_random_uuid(), s.item_id, a.id, a.owner_user_id, b.id, gen_random_uuid(), 'online', 'completed',
-        'paid_out', sold_at, sold_at + interval '4 days', 1000 + g % 9000, 'seller', gen_random_uuid(), g % 3 > 0
-      from a_sale s join a_seller a on a.n = s.seller join a_buyer b on b.n = s.buyer;
-    insert into app.bids (card_id, grader, grade, buyer_id, title, amount_cents, is_anonymous,
-        payment_method_ref, status, created_at, expires_at)
-      select c.id, 'PSA', (array['10', '9', '8'])[1 + g % 3], b.id, 'A card', 500 + g % 9000, g % 3 > 0, 'pm',
-        'open', now() - interval '2 hours', now() + interval '1 day'
-      from (select g, case when g <= 2000 then 0
-          else floor(power(random(), 1.5) * (select count(*) from a_card))::int end as card
-        from generate_series(1, ${BIDS}) g) p
-      join a_card c on c.n = p.card join a_buyer b on b.n = p.g % 20000
-      on conflict do nothing;
-    set local session_replication_role = origin;
-    insert into app.items (seller_id, card_id, grader, grade, cert_number, price_cents, visibility, first_listed_at)
-      select (select id from a_seller where n = g % 997), (select id from a_card where n = 0),
-        case when g % 3 > 0 then 'PSA' end, case when g % 3 > 0 then (array['10', '9', '8'])[g % 3] end,
-        case when g % 3 > 0 then (90000000 + g)::text end, 10000 + g * 7, 'live', now()
-      from generate_series(1, 2000) g;
-    commit`);
-  for (const table of ['users', 'items', 'listings', 'sales', 'bids']) {
-    await api.database.query(`vacuum analyze app.${table}`);
-  }
-  const [card] = await api.database.query(`select id from app.cards order by id limit 1`);
-  return String(card?.['id']);
-}
-
 let api: TestApi;
+/** It has 2,000 listings, 2,000 bids and 5,000 sales. */
 let popularCard: string;
 beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
-  await addSampleData(api.database.owner, {
-    sellers: 1_000,
-    cards: 60_000,
-    boxes: 1_500,
-    listings: LISTINGS,
-    privateItems: 20_000,
-    shows: 20,
-    boothsPerShow: 300,
-  });
-  popularCard = await addMarket();
+  await addMarketData(api.database.owner, { ...WEEKEND_MARKET, boothsPerShow: 300 });
+  const [card] = await api.database.query(`select id from app.cards order by id limit 1`);
+  popularCard = String(card?.['id']);
 }, 180_000);
 afterAll(() => api.close());
 
@@ -107,7 +50,7 @@ interface Found {
   next: string | null;
 }
 
-describe(`with ${LISTINGS} listings`, () => {
+describe(`with ${WEEKEND_MARKET.listings} listings`, () => {
   it.each([
     'sort=newest',
     'sort=price_low',
@@ -135,10 +78,11 @@ describe(`with ${LISTINGS} listings`, () => {
   });
 
   it('is as fast for a show, a booth, a later page and one listing', async () => {
+    // Of the show with the most of them.
     const [booth] = await api.db
-      .select()
+      .select({ id: publicBooths.id, showId: publicBooths.showId })
       .from(publicBooths)
-      .orderBy(desc(publicBooths.id))
+      .orderBy(desc(sql`count(*) over (partition by ${publicBooths.showId})`), publicBooths.id)
       .limit(1);
     if (booth === undefined) throw new Error('There is no booth');
     const first = await timeOf(`/v1/listings?showId=${booth.showId}&q=topps`);
@@ -163,6 +107,78 @@ describe(`with ${LISTINGS} listings`, () => {
       expect(slowest).toBeLessThan(LIMIT_MS);
     },
   );
+
+  describe('reads no more than it needs', () => {
+    let pool: Pool;
+    beforeAll(() => {
+      const options = { applicationName: 'test', onConnectionError: () => {} };
+      pool = createPool({ ...api.database.config, poolMax: 1 }, options);
+    });
+    afterAll(() => pool.end());
+
+    /** The blocks that Postgres reads for the first query. They are the same on every machine. */
+    async function blocksOf(read: (db: Database) => Promise<unknown[]>): Promise<number> {
+      const asked = vi.spyOn(pool, 'query');
+      expect(await read(createDatabase(pool))).not.toHaveLength(0);
+      const [query, values] = asked.mock.calls[0] ?? [];
+      asked.mockRestore();
+      const { text } = query as unknown as { text: string };
+      const { rows: plans } = await pool.query<{
+        'QUERY PLAN': [{ Plan: Record<string, number> }];
+      }>(`explain (analyze, buffers, format json) ${text}`, values as unknown as unknown[]);
+      const { Plan: plan } = plans[0]?.['QUERY PLAN'][0] ?? { Plan: {} };
+      return (plan['Shared Hit Blocks'] ?? NaN) + (plan['Shared Read Blocks'] ?? NaN);
+    }
+    const cardsFor = (q?: string) => (db: Database) => listCards(db, { q, limit: 50 });
+
+    it('and asks only of the cards on the page whether everyone may see them', async () => {
+      expect(await blocksOf(cardsFor('psa 10'))).toBeLessThan(10_000);
+      expect(await blocksOf(cardsFor('topps'))).toBeLessThan(10_000);
+      expect(await blocksOf(cardsFor())).toBeLessThan(1_000);
+    });
+
+    /** Listings from everywhere, as many as fit on two pages. */
+    async function pickListings(): Promise<string[]> {
+      const found = await api.database.query(
+        'select item_id as id from app.listings order by md5(item_id::text) limit 100',
+      );
+      return found.map(({ id }) => String(id));
+    }
+
+    it('and looks for the next show of a seller only for what is kept for it', async () => {
+      const itemIds = await pickListings();
+      expect(await blocksOf((db) => loadListings(db, itemIds))).toBeLessThan(8_000);
+    });
+
+    it('also when a query with a name was planned before anyone knew what is asked', async () => {
+      const itemIds = await pickListings();
+      const reads: ((db: Database) => Promise<unknown[]>)[] = [
+        (db) => loadListings(db, itemIds),
+        async (db) => [await findPublicCard(db, popularCard)],
+      ];
+      for (const read of reads) {
+        await pool.query('set plan_cache_mode = force_custom_plan');
+        const known = await blocksOf(read);
+        await pool.query('set plan_cache_mode = force_generic_plan');
+        expect(await blocksOf(read)).toBeLessThan(known * 1.5 + 10);
+      }
+    });
+  });
+
+  it('finds cards for 20 sellers at once', async () => {
+    const sellers = await Promise.all(Array.from({ length: 20 }, () => api.addPerson()));
+    let fastest = Infinity;
+    // Other tests run at the same time, and they can only make it slower.
+    for (let run = 0; run < 3; run += 1) {
+      const start = performance.now();
+      const answers = await Promise.all(
+        sellers.map((seller) => api.call(seller, 'GET', '/v1/cards?q=psa%2010')),
+      );
+      const isFine = answers.every(({ statusCode }) => statusCode === 200);
+      if (isFine) fastest = Math.min(fastest, performance.now() - start);
+    }
+    expect(fastest).toBeLessThan(3_000);
+  });
 
   it('does not read all sales to find cards', async () => {
     // It would still take less than a second here, but longer with every sale.

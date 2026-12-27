@@ -12,7 +12,8 @@ interface StoredFile {
 
 export interface FakeStorage {
   url: string;
-  mode: 'ok' | 'down';
+  /** What the server does with a request. silent = it never answers. */
+  mode: 'ok' | 'down' | 'silent';
   /** By key. */
   files: Map<string, StoredFile>;
   /** The settings of the bucket, once it exists. */
@@ -120,6 +121,7 @@ export async function startFakeStorage(): Promise<FakeStorage> {
 
   const server = createServer((req, res) => {
     if (storage.mode === 'down') return void req.socket.destroy();
+    if (storage.mode === 'silent') return;
     handle(req).then(
       (answer) => {
         if (Array.isArray(answer)) {
