@@ -360,7 +360,8 @@ test('the camera is given back when the app is put away, the page is left and th
   await button(page, 'Open the camera').click();
   await expect(page.locator('video')).toBeVisible();
   await button(page, 'Light').click();
-  await button(page, 'Twice as large').click();
+  await button(page, 'Zoom 1x').click();
+  await expect(button(page, 'Zoom 2x')).toBeVisible();
   expect(await camera.settings()).toEqual({ torch: true, zoom: 2 });
   await expect(button(page, 'Light')).toHaveAttribute('aria-pressed', 'true');
 

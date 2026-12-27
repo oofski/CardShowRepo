@@ -10,7 +10,7 @@ import { areaOf } from '../../capture/view.ts';
 import { Button } from '../../parts/Button.tsx';
 import './capture.css';
 import { PickPhoto } from './PickPhoto.tsx';
-import { Viewfinder } from './Viewfinder.tsx';
+import { Light, Viewfinder, Zoom } from './Viewfinder.tsx';
 
 interface ShotProps {
   kind: 'slab' | 'card' | 'box';
@@ -53,7 +53,7 @@ export function Shot({ kind, camera, reader, hasHints, isBusy, onTake }: ShotPro
   return (
     <>
       <div className="finder-photo">
-        <Viewfinder camera={camera} video={video}>
+        <Viewfinder camera={camera} video={video} hasTools={false}>
           {kind !== 'box' && (
             <div ref={frame} className={`target ${kind}${hint?.isGood ? ' fits' : ''}`} />
           )}
@@ -61,9 +61,11 @@ export function Shot({ kind, camera, reader, hasHints, isBusy, onTake }: ShotPro
       </div>
       {camera.state === 'on' && (
         <>
-          <p role="status" className="hint-line">
-            {isBusy ? 'Looking at the photo.' : (hint?.text ?? FIRST[kind])}
-          </p>
+          <div className="hint-line">
+            <Light camera={camera} />
+            <p role="status">{isBusy ? 'Looking at the photo.' : (hint?.text ?? FIRST[kind])}</p>
+            <Zoom camera={camera} />
+          </div>
           <Button kind="main" icon="camera" isBusy={isBusy} onTap={shoot}>
             Take the photo
           </Button>

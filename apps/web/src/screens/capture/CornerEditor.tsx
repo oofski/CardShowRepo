@@ -114,7 +114,7 @@ export function CornerEditor({
         className="stage"
         style={{
           aspectRatio: `${size.width} / ${size.height}`,
-          maxWidth: `calc(50svh * ${size.width / size.height})`,
+          maxWidth: `calc(48svh * ${size.width / size.height})`,
         }}
       >
         <img src={photo} alt="What the camera took" draggable={false} />

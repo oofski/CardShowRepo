@@ -495,6 +495,46 @@ test('front and back from the camera become pictures, and a corner can be put ri
   expect((await get(seller, id)).photos).toHaveLength(1);
 });
 
+test('says one thing that makes the photo better, and nobody has to listen', async ({ people }) => {
+  const seller = await people.addSeller();
+  const { id } = await addScanned(seller, '41852963');
+  const { page, camera, sheet } = await openPhotos(seller, id);
+  await button(page, 'Front and back').click();
+  const slab = await pictureOf(psaInView('41852963'));
+  const blurred = await sharp(slab).blur(9).jpeg({ quality: 90 }).toBuffer();
+  const light = {
+    create: { width: 500, height: 120, channels: 3, background: '#ffffff' },
+  } as const;
+  const glare = await sharp(slab)
+    .composite([{ input: await sharp(light).png().toBuffer(), left: 240, top: 380 }])
+    .jpeg({ quality: 90 })
+    .toBuffer();
+  await camera.show(slab);
+  await expect(sheet.getByText('Good. Take the photo.')).toBeVisible();
+  await camera.show(blurred);
+  await expect(sheet.getByText('Hold still.')).toBeVisible();
+  await camera.show(glare);
+  await expect(sheet.getByText('Light is on the label. Tilt the slab a little.')).toBeVisible();
+  await button(sheet, 'Take the photo').click();
+  // Now with the reason, and the photo can be used all the same.
+  await expect(sheet.getByText('Light covers a part of it.')).toBeVisible();
+  await button(sheet, 'It fits').click();
+  await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
+  // They are not happy with it after all.
+  await button(sheet, 'Front again').click();
+  await expect(sheet.getByRole('heading', { name: /^Front of/ })).toBeVisible();
+  await camera.show(slab);
+  await button(sheet, 'Take the photo').click();
+  await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
+  await button(sheet, 'Leave it out').click();
+  await expect
+    .poll(async () => (await get(seller, id)).photos.map(({ status }) => status), {
+      timeout: 30_000,
+    })
+    .toEqual(['ready']);
+  expect((await get(seller, id)).photos[0]?.checks?.warnings).not.toContain('glare');
+});
+
 /** What goes to the storage of photos. */
 function watchUploads(page: Page): Buffer[] {
   const files: Buffer[] = [];

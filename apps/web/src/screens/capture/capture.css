@@ -34,6 +34,7 @@
   background: var(--surface);
   font-weight: 700;
 }
+.hint-line .icon-button[aria-pressed='true'],
 .finder-tools .icon-button[aria-pressed='true'] {
   background: var(--amber-tint);
 }
@@ -71,10 +72,19 @@
   border-color: var(--green);
 }
 .hint-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
   flex: none;
-  min-height: 1.45em;
   font-weight: 600;
   text-align: center;
+}
+.hint-line p {
+  flex: 1;
+  min-height: 1.45em;
+}
+.hint-line .icon-button {
+  background: var(--chip);
 }
 
 /* The page for one slab after the other: the camera takes the room that the rest leaves. */
@@ -276,6 +286,14 @@ main:has(> .scan-page) {
 .straight img {
   max-width: none;
   transform-origin: 0 0;
+}
+@media (max-height: 700px) {
+  /* So that the photo and the preview are on a small phone at the same time. */
+  .straight {
+    margin: 0 0 -66px -40px;
+    transform: scale(0.6);
+    transform-origin: top right;
+  }
 }
 .stage {
   position: relative;

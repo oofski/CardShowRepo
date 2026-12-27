@@ -22,13 +22,15 @@ function play(video: HTMLVideoElement, stream: MediaStream): void {
 interface ViewfinderProps {
   camera: Camera;
   video: RefObject<HTMLVideoElement | null>;
+  /** Light and Zoom lie over the picture. false: the page has them somewhere else. */
+  hasTools?: boolean;
   /** What lies over the picture, such as a frame. */
   children?: ReactNode;
 }
 
 /** What the camera sees, or why there is nothing to see. */
-export function Viewfinder({ camera, video, children }: ViewfinderProps) {
-  const { state, stream, light, zoom } = camera;
+export function Viewfinder({ camera, video, hasTools = true, children }: ViewfinderProps) {
+  const { state, stream } = camera;
   const [isFull, setFull] = useState(false);
   useEffect(() => {
     run(async () => setFull(await hasLittleRoom()));
@@ -44,22 +46,12 @@ export function Viewfinder({ camera, video, children }: ViewfinderProps) {
         <>
           <video ref={video} playsInline muted aria-label="What the camera sees" />
           {children}
-          <div className="finder-tools">
-            {light && (
-              <IconButton icon="light" label="Light" isOn={light.isOn} onTap={light.change} />
-            )}
-            {zoom && (
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Twice as large"
-                aria-pressed={zoom.isNear}
-                onClick={zoom.change}
-              >
-                {zoom.isNear ? '2x' : '1x'}
-              </button>
-            )}
-          </div>
+          {hasTools && (
+            <div className="finder-tools">
+              <Light camera={camera} />
+              <Zoom camera={camera} />
+            </div>
+          )}
         </>
       )}
       {!stream && (
@@ -75,5 +67,23 @@ export function Viewfinder({ camera, video, children }: ViewfinderProps) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Only on a phone that has one. */
+export function Light({ camera: { light } }: { camera: Camera }) {
+  return light && <IconButton icon="light" label="Light" isOn={light.isOn} onTap={light.change} />;
+}
+
+export function Zoom({ camera: { zoom } }: { camera: Camera }) {
+  return (
+    zoom && (
+      <button type="button" className="icon-button" onClick={zoom.change}>
+        <span>
+          <span className="sr">Zoom </span>
+          {zoom.isNear ? '2x' : '1x'}
+        </span>
+      </button>
+    )
   );
 }
