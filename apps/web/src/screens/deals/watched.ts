@@ -26,11 +26,12 @@ export function useSeen(about: string | undefined): void {
   const queries = useQueryClient();
   const unread = useNewsCount()?.unread ?? 0;
   /** What was left after the last time is about something else. */
-  const left = useRef(0);
+  const last = useRef({ about: '', left: 0 });
   useEffect(() => {
-    const isNew = unread > left.current;
-    left.current = unread;
-    if (!isNew || about === undefined) return;
+    if (about === undefined) return; // it is not loaded yet
+    const isNew = unread > (last.current.about === about ? last.current.left : 0);
+    last.current = { about, left: unread };
+    if (!isNew) return;
     run(async () => {
       // Whoever looks at the page does not have to know that this did not work.
       const isDone = await call('POST /v1/notifications/read', { body: { about } }).then(

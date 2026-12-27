@@ -26,7 +26,7 @@ export function SaleFacts({ sale }: { sale: SaleDetail }) {
   const lines: Line[] = [['Price', money(priceCents)]];
   if (isOnline && shippingCents > 0) {
     lines.push(['Shipping', money(shippingCents)]);
-    lines.push([isBuyer ? 'You pay' : 'The buyer pays', money(chargedCents)]);
+    lines.push(['In all', money(chargedCents)]);
   }
   if (isOnline && fees !== null) {
     lines.push(['Card payment', money(-fees.processingCents)]);

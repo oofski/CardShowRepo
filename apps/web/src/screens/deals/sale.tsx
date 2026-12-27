@@ -40,8 +40,8 @@ const PHOTO_MS = 3_000;
 type Action = SaleDetail['actions'][number];
 /** The one thing to do now stands in the bar of the page, and everything else below what it is about. */
 const MAIN: readonly Action[] = ['pay', 'ship', 'confirm_received', 'rate'];
-/** These stand next to what they are about. */
-const ELSEWHERE: readonly Action[] = ['add_photo', 'correct_tracking'];
+/** These stand next to what they are about, and the end of all of it at the end of the page. */
+const ELSEWHERE: readonly Action[] = ['add_photo', 'correct_tracking', 'cancel'];
 
 export default function SalePage({ id }: { id: string }) {
   const asked = useWatched(ROUTE, { path: { saleId: id } }, ({ state, photos }) => {
@@ -252,6 +252,7 @@ function OneSale({
             )}
             <SaleFacts sale={sale} />
             <SaleRatings sale={sale} />
+            {actions.includes('cancel') && button('cancel', 'second')}
           </div>
         )}
       </Loaded>

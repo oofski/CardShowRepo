@@ -28,7 +28,7 @@ export function EvidencePhotos({
   );
   const others = photos.filter(({ links }) => links === null);
   return (
-    <>
+    <div className="evidence stack tight">
       {shown.length > 0 && <Photos photos={shown} name="the problem" onBroken={onBroken} />}
       {others.map((photo) => (
         <Note
@@ -37,7 +37,7 @@ export function EvidencePhotos({
           text={evidenceText(photo)}
         />
       ))}
-    </>
+    </div>
   );
 }
 

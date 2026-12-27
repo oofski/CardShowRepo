@@ -74,10 +74,15 @@ test('an offer from both sides until it is sold', async ({ people }) => {
   const shop = await seller.open('/deals');
   await expect(shop.getByRole('heading', { name: 'Your turn' })).toBeVisible();
   await expect(shop.getByRole('link', { name: 'Pending (1)' })).toBeVisible();
+  await expect(shop.getByText(/^For now this phone tells you nothing while/)).toBeVisible();
   await takePicture(shop, 'deals');
   await shop.getByRole('link', { name: card.player }).click();
   await expect(shop.getByText(/^Jordan Lee offers \$360\. You ask \$420\./)).toBeVisible();
   await takePicture(shop, 'offer-answer');
+  // They have seen it, so it is no news any more.
+  await expect
+    .poll(async () => (await seller.ask('GET /v1/notifications/count')).unread, SOON)
+    .toBe(0);
   await button(shop, 'Other price').click();
   await shop.getByLabel('You ask for').fill('380');
   await button(shop, 'Send: $380').click();
@@ -280,6 +285,41 @@ test('says what has changed before an offer is sent', async ({ people }) => {
   });
   await button(page, 'Send offer: $395').click(SOON);
   await expect(page.getByText(/^Offer sent: \$395\./)).toBeVisible();
+});
+
+test('whoever works for two shops sells for the right one', async ({ people, world }) => {
+  const [first, { seller, card, buyer }] = [await people.addSeller(), await scene(people)];
+  const staff = await people.addStaff(first);
+  await world.query(
+    `insert into app.seller_members (id, seller_id, user_id, role, created_at)
+       values (gen_random_uuid(), $1, $2, 'staff', now() + interval '1 minute')`,
+    [seller.sellerId, staff.id],
+  );
+  const { id } = await makeOffer(buyer, card, 380);
+  const shop = await staff.open(`/deals/offers/${id}`);
+  await button(shop, 'Accept $380').click();
+  await button(shop, 'Sold for $380').click();
+  await button(shop, 'Yes, sold for $380').click();
+  await expect(shop.getByText('Sold to Jordan Lee for $380.')).toBeVisible(SOON);
+  const { sales } = await seller.ask('GET /v1/sales', { query: { as: 'seller' } });
+  expect(sales).toMatchObject([{ priceCents: 38_000, soldBy: { displayName: 'Sam Field' } }]);
+});
+
+test('a button is only there when the API says so', async ({ people }) => {
+  const { seller, card, buyer } = await scene(people);
+  const { id } = await makeOffer(buyer, card, 380);
+  const shop = await seller.open('/cards');
+  // Nothing else is different from an offer that waits for an answer.
+  await shop.route(`**/v1/offers/${id}`, async (route) => {
+    const answer = await route.fetch();
+    const offer = (await answer.json()) as { turns: object[] };
+    const turns = offer.turns.map((turn) => ({ ...turn, isYourTurn: false }));
+    await route.fulfill({ response: answer, json: { ...offer, turns } });
+  });
+  await shop.goto(`/deals/offers/${id}`);
+  await expect(button(shop, 'Take it back')).toBeVisible();
+  for (const name of [/^Accept/, 'Other price', 'No thanks'])
+    await expect(button(shop, name)).toBeHidden();
 });
 
 /** Whoever signs up in a test belongs to the sign-in server of everybody. */

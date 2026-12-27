@@ -130,6 +130,20 @@
   overflow-wrap: anywhere;
 }
 
+/* The photos of a problem are small: a tap shows them large. */
+.evidence:empty {
+  display: none;
+}
+.evidence .sides {
+  justify-content: flex-start;
+  margin: 0;
+  padding: var(--s1);
+}
+.evidence .sides img {
+  height: 10rem;
+  min-width: 0;
+}
+
 /* The field for a photo, which looks like a button */
 .pick {
   position: relative;
