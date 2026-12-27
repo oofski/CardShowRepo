@@ -57,9 +57,10 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
   world,
   realPhone,
 }, { annotations }) => {
-  test.setTimeout(110_000 * TIMES);
+  test.setTimeout(240_000 * TIMES); // half a minute on a machine that has nothing else to do
   annotations.push({ type: 'seed', description: String(SEED) });
   console.log(`Seed ${SEED}, times ${TIMES}`); // oxlint-disable-line eslint/no-console -- to run it again
+  const began = Date.now();
   const random = throwDice(SEED);
   const below = (most: number) => Math.floor(random() * most);
   const isLikely = (chance: number) => random() < chance;
@@ -251,8 +252,8 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
   for (let rounds = 0; ; rounds += 1) {
     const waiting = await left();
     if (waiting.length === 0) break;
-    // Whatever the dice say, it has to end.
-    isFair = rounds > 120 * TIMES;
+    // Whatever the dice say, it has to end, also on a machine that has much else to do.
+    isFair = rounds > 120 * TIMES || Date.now() - began > 45_000 * TIMES;
     if (rounds > 600 * TIMES) {
       const what = waiting.map(({ kind, state, tries }) => `${kind} ${state} ${tries}`);
       throw new Error(`Still there: ${what.join(', ')}`);

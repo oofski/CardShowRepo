@@ -119,7 +119,7 @@ async function readKeptCopy(): Promise<void> {
 }
 
 /** Shows what is on the phone, and loads a new copy when that is old. */
-async function open(call: Call, sellerId: string): Promise<void> {
+export async function openCopy(call: Call, sellerId: string): Promise<void> {
   const userId = signedInId();
   if (userId === undefined) return;
   if (source?.userId !== userId || source.sellerId !== sellerId) {
@@ -135,12 +135,13 @@ async function open(call: Call, sellerId: string): Promise<void> {
       if (source === mine) isRead = true;
     } catch {
       // Some phones need a moment. Without a connection there is nothing else.
-      setTimeout(() => run(() => open(call, sellerId)), 5_000);
+      setTimeout(() => run(() => openCopy(call, sellerId)), 5_000);
     }
     if (source !== mine) return;
     set({ isLoading: false });
   }
-  if (Date.now() - state.loadedAt > OLD_MS) await load();
+  // Also when somebody has set the clock of the phone back.
+  if (Math.abs(Date.now() - state.loadedAt) > OLD_MS) await load();
 }
 
 async function load(): Promise<void> {
@@ -155,7 +156,7 @@ async function load(): Promise<void> {
     });
     if (source !== mine) return;
     set({ ...next, error: null });
-    await save(mine, next);
+    await save(mine);
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (source !== mine) return;
@@ -207,12 +208,10 @@ export const holdsOf = (deals: Answer<'GET /v1/deals'>['deals']): Hold[] =>
       : [],
   );
 
-async function save(
-  { userId, sellerId }: NonNullable<typeof source>,
-  { items, ...about }: Omit<State, 'isLoading' | 'error'>,
-): Promise<void> {
+/** What the page knows by now, with every own change until this moment. */
+async function save(mine: NonNullable<typeof source>): Promise<void> {
   // Somebody can sign out while it is loaded, and then it must not stay for the next person.
-  const isTheirs = () => signedInId() === userId;
+  const isTheirs = () => source === mine && signedInId() === mine.userId;
   if (!isTheirs()) return;
   writeCopied(undefined); // when this breaks in the middle, there is none
   await withDatabase((database) =>
@@ -220,27 +219,28 @@ async function save(
       if (!isTheirs()) return;
       const store = transaction.objectStore('items');
       store.clear();
-      for (const item of items) store.put(item);
+      for (const item of state.items) store.put(item);
     }),
   );
   if (!isTheirs()) return;
-  writeCopied({ ...about, shape: SHAPE, sellerId } satisfies About);
+  const { holds, tables, isWhole, loadedAt } = state;
+  const { sellerId } = mine;
+  writeCopied({ shape: SHAPE, sellerId, holds, tables, isWhole, loadedAt } satisfies About);
   channel?.postMessage('changed');
 }
+
+/** As the page knows it. */
+export const presentCopy = (): Omit<Copy, 'reload'> => state;
 
 /** The own inventory on this phone, which can be looked through without a connection. */
 export function useCopy(): Copy {
   const { call } = useServices();
   const sellerId = useShop()?.sellerId;
-  const present = useSyncExternalStore(
-    subscribe,
-    () => state,
-    () => NOTHING,
-  );
+  const present = useSyncExternalStore(subscribe, presentCopy, () => NOTHING);
   useEffect(() => {
     if (sellerId === undefined) return;
     const look = () => {
-      if (document.visibilityState === 'visible') run(() => open(call, sellerId));
+      if (document.visibilityState === 'visible') run(() => openCopy(call, sellerId));
     };
     look();
     document.addEventListener('visibilitychange', look);
