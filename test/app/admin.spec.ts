@@ -381,6 +381,11 @@ test('a new show says what is wrong with its days, and is not sent twice', async
     /We do not find anybody with this name./,
   );
   await check(page);
+  await page.getByLabel('Who runs it?').fill('Jordan Lee');
+  await send.click();
+  await expect(page.getByLabel('Who runs it?')).toHaveAccessibleDescription(
+    /Please check how this is written./,
+  );
   await page.getByLabel('Who runs it?').fill(`@${organizer.handle}`);
   const lost = await loseAnswer(page, 'POST /v1/shows');
   await send.click();

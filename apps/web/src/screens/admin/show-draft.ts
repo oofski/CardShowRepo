@@ -36,16 +36,17 @@ export const draftOf = ({ website, organizer, days, ...show }: ManagedShow): Sho
   organizer: organizer?.handle ?? '',
 });
 
-/** For the API, which has null where the form is empty. */
+/** For the API, which has null where the form is empty. A name that is none goes there too, and comes back as a mistake. */
 export function toShow({
   website,
   organizer,
   ...draft
 }: ShowDraft): Input<'POST /v1/shows'>['body'] {
+  const name = organizer.trim();
   return {
     ...draft,
     website: website.trim() || null,
-    organizerHandle: toHandle(organizer) || null,
+    organizerHandle: name === '' ? null : toHandle(name) || name,
   };
 }
 

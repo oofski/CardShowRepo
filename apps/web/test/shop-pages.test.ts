@@ -94,6 +94,8 @@ test('what is empty in the form is nothing for the API', () => {
     organizerHandle: 'sam',
   });
   expect(toShow(SHOW).organizerHandle).toBeNull();
+  // Somebody who runs the show would else lose it without a word.
+  expect(toShow({ ...SHOW, organizer: 'Sam Field' }).organizerHandle).toBe('Sam Field');
 });
 
 test('a show comes into the form without what the form does not have', () => {

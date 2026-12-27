@@ -285,6 +285,9 @@ test('a seller adds a table, changes its number and leaves', async ({ people }) 
   await people.addItem(seller, { visibility: 'next_show' });
   const page = await seller.open('/seller/tables');
   await expect(page.getByText('You are at no show yet.')).toBeVisible();
+  const news = page.getByRole('region', { name: 'News on this phone' });
+  await page.evaluate(() => dispatchEvent(new Event('beforeinstallprompt')));
+  await expect(news).toBeHidden();
   await expect(page.getByText('1 card waits for your next show. Add it.')).toBeVisible();
   await page.getByRole('button', { name: 'Add a show' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add a show' });
@@ -308,6 +311,8 @@ test('a seller adds a table, changes its number and leaves', async ({ people }) 
     mine.getByText('Everyone sees it. The show has not confirmed it yet.'),
   ).toBeVisible();
   await expect(page.getByText('1 card waits')).toBeHidden();
+  // Only now there is a reason for it. This browser cannot have news, so it is asked whether it takes the app.
+  await expect(news).toBeVisible();
   expect(await tablesAt(seller, showId)).toMatchObject([
     { tableNumber: '214', isConfirmed: false },
   ]);
