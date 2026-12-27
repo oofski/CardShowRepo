@@ -628,15 +628,20 @@ main .chips.wrap,
 }
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2);
+  justify-content: flex-end;
+  gap: 0 var(--s2);
   padding-right: var(--s3);
+}
+.row:has(.row-main + *) {
+  padding-bottom: var(--s1);
 }
 .row + .row {
   border-top: 1px solid var(--line);
 }
 .row-main {
-  flex: 1;
+  flex: 1 1 13rem; /* with a large text the button goes below it */
   min-width: 0;
   display: flex;
   align-items: center;
@@ -658,6 +663,10 @@ main .chips.wrap,
   object-fit: cover;
   border-radius: 8px;
   flex: none;
+}
+.row-photo.none {
+  padding: 2px;
+  font-size: 13px;
 }
 .row-text {
   flex: 1;
