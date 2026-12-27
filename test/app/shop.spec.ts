@@ -88,6 +88,9 @@ test('a list with mistakes says the row and the column, and is added once it is 
   await chooseFile(page, right);
   await expect(page.getByRole('heading', { name: 'We found 2 cards.' })).toBeVisible();
   await expect(page.getByText('We did not use: Notes')).toBeVisible();
+  await expect(
+    page.getByText('Where your list does not name the sport, it is Baseball.'),
+  ).toBeVisible();
   await check(page);
   expect(await itemsOf(seller)).toEqual([]);
   expect(sent).toEqual(['look', 'look', 'look']);
@@ -117,6 +120,11 @@ test('a list with mistakes says the row and the column, and is added once it is 
     ),
   );
   expect(items).toHaveLength(2);
+
+  // The next list can be about another sport, so nobody guesses it.
+  await page.getByRole('button', { name: 'Add another list' }).click();
+  await chooseFile(page, `Brand,Year,Set,Player\nTopps,2024,${set},Lena Ortiz`);
+  await expect(page.getByLabel('Which sport is it?')).toHaveValue('');
 });
 
 test('pasted cells with Ships = yes say what that means while nobody can pay online', async ({

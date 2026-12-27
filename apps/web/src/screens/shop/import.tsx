@@ -55,6 +55,7 @@ export default function Import() {
 
 function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
   const [step, setStep] = useState<Step>({ at: 'choose' });
+  /** For the rows that do not say it, until another list begins. */
   const [sport, setSport] = useState<Sport>();
   const copy = useCopy();
   const look = useSend(ROUTE, { timeoutMs: TIMEOUT_MS });
@@ -82,6 +83,11 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
     const list = await readList(file);
     if ('problem' in list) setStep({ at: 'choose', fileProblem: list.problem });
     else await lookAt(list);
+  }
+
+  function beginAnew() {
+    setSport(undefined);
+    setStep({ at: 'choose' });
   }
 
   function finish(count: number) {
@@ -115,7 +121,7 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
         <Button kind="main" href="/inventory">
           Open my inventory
         </Button>
-        <Button onTap={() => setStep({ at: 'choose' })}>Add another list</Button>
+        <Button onTap={beginAnew}>Add another list</Button>
       </>
     );
   }
@@ -141,14 +147,12 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
     return (
       <>
         {wasLost && <Note kind="info" text="It did not arrive, so nothing is added yet." />}
-        <FoundList found={found} list={list} />
+        <FoundList found={found} list={list} sport={sport} />
         <Refused by={add} onAgain={() => addAll(step)} />
         <Button kind="main" needsConnection isBusy={add.isSending} onTap={() => addAll(step)}>
           Add {cardsText(found.imported)}
         </Button>
-        {!add.isSending && (
-          <Button onTap={() => setStep({ at: 'choose' })}>Choose another list</Button>
-        )}
+        {!add.isSending && <Button onTap={beginAnew}>Choose another list</Button>}
       </>
     );
   }

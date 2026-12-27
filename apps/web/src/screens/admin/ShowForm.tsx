@@ -33,6 +33,7 @@ export function ShowFields({
 }: ShowFieldsProps) {
   const set = (change: Partial<ShowDraft>) => onChange({ ...value, ...change });
   const zones = { [value.timeZone]: value.timeZone, ...ZONES };
+  const zoneNow = now('timeZone');
   return (
     <>
       {FIELDS.map(({ name, ...rest }) => (
@@ -53,7 +54,7 @@ export function ShowFields({
         onValue={(timeZone) => set({ timeZone })}
         options={Object.entries(zones).map(([zone, label]) => ({ value: zone, label }))}
         problem={problems('/timeZone')}
-        now={now('timeZone')}
+        now={zoneNow && (ZONES[zoneNow] ?? zoneNow)}
       />
       <Days days={value.days} onDays={(days) => set({ days })} problems={problems} />
       {nowDays !== undefined && <p className="now">Now: {nowDays}</p>}

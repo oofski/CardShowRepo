@@ -5,6 +5,7 @@ import type { Answer } from '../../api/call.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { usePayments } from '../../person.tsx';
+import { SPORT_NAMES } from '../../text/card-name.ts';
 import { warningLines } from './cells.ts';
 import { hasShips, type List, namesWithAccents } from './list-file.ts';
 
@@ -14,10 +15,12 @@ export const cardsText = (count: number): string =>
 interface FoundListProps {
   found: Answer<'POST /v1/items/import'>;
   list: List;
+  /** What somebody has said for the rows that do not name it. */
+  sport: keyof typeof SPORT_NAMES | undefined;
 }
 
 /** What is in a list that can be added, and what somebody has to know before they do. */
-export function FoundList({ found, list: { text, isGuessed } }: FoundListProps) {
+export function FoundList({ found, list: { text, isGuessed }, sport }: FoundListProps) {
   const { imported, ignoredColumns, skippedRows, warnings } = found;
   const hasPayments = usePayments();
   const names = isGuessed ? namesWithAccents(text) : [];
@@ -26,6 +29,7 @@ export function FoundList({ found, list: { text, isGuessed } }: FoundListProps) 
       <section className="panel stack tight">
         <h2>We found {cardsText(imported)}.</h2>
         <p>Nothing is added yet.</p>
+        {sport && <p>Where your list does not name the sport, it is {SPORT_NAMES[sport]}.</p>}
         {ignoredColumns.length > 0 && <p>We did not use: {ignoredColumns.join(', ')}</p>}
         {skippedRows > 0 && (
           <p>
