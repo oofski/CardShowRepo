@@ -634,9 +634,10 @@ test('all pages about the person fit on each screen', async ({ people, page: vis
       if (text === 100) await takePicture(phone, name);
     };
     await visit(visitor, '/sign-in', 'sign-in');
-    for (const address of [...ACCOUNT, '/news', '/admin/code']) {
+    for (const address of [...ACCOUNT, '/admin/code']) {
       await visit(page, address, address.slice(1).replace('/', '-'));
     }
+    await visit(page, '/news', 'no-news');
   }
 });
 

@@ -122,8 +122,10 @@ function NewsRow({ news, shop, onTap }: NewsRowProps) {
     <>
       <span className="row-text">
         {isRead ? <span>{text}</span> : <b>{text}</b>}
+        {title !== null && <span className="muted">{title}</span>}
         <span className="muted">
-          {[title, shop && `for ${shop}`, timeText(happenedAt)].filter(Boolean).join(' · ')}
+          {shop !== undefined && `For ${shop} · `}
+          {timeText(happenedAt)}
         </span>
       </span>
       {!isRead && <Badge kind="good">New</Badge>}

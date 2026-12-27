@@ -198,7 +198,7 @@ test('somebody who works for two shops gets to the shop that the news is about',
   await write(await people.addPerson(), card.id);
   const page = await staff.open('/news');
   const row = page.getByRole('link', { name: 'You have a new message' });
-  await expect(row).toContainText('for Dallas Cards');
+  await expect(row).toContainText('For Dallas Cards');
   const chosen = () => page.evaluate((id) => localStorage.getItem(`u:${id}:shop`), staff.id);
   expect(await chosen()).toBeNull();
   await row.click();
