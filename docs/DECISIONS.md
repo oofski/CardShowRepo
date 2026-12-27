@@ -413,7 +413,8 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - A payment has two steps: it is made, which moves no money, and its id is saved. Then it is confirmed. So one that nobody wants any more can be stopped for good.
 - **"We do not know" is not "no".** After a lost answer the same key is used again, or Stripe is asked what is true. Only a clear no counts as one.
 - **A webhook only says "look again".** Late, repeated and swapped ones do no harm, and what no webhook told us is found by a job every ten minutes.
-- Only test keys are accepted, in every environment. In production neither the API nor the worker starts.
+- Right before the seller is paid, the app asks Stripe whether the buyer has gone to their bank meanwhile, because a webhook can get lost.
+- Only test keys are accepted, in every environment, and in production none at all (D36).
 
 ### D28. The states of a sale and its money (2026-12-26)
 
@@ -518,6 +519,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - Then nobody can save a card, bid, buy a plan, begin the payout check, or sell online. Offers at the table, holds, booth sales, messages, want lists, search and photos work. Refused requests get `payments_off`, and `GET /v1/settings` tells the app what to hide.
 - New items do not ship at first, because nobody could publish them otherwise (Q86).
 - With a key and payments off, nothing new begins and everything that has begun runs to its end.
+- Without a key a job about money ends quietly and says in the log that something waits. Everything that waits stays in the tables, the daily alarm counts it, and it goes on with a new key.
 - The limits of the plans count as they are. An admin can give a seller a plan (Q80).
 
 ### D37. Who may do what in the database, and what the server can do (2026-12-26)
@@ -533,7 +535,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 ### D38. The contract of the API (2026-12-26)
 
 - `apps/api/contract.json` is the frozen copy of version 1.0.0. CI compares each change with it and refuses what would break an app that people have on their phones: a field or a route that goes, a new required field, a new code where the app expects a fixed list.
-- From now on the API only grows. A person can allow a break, and then it needs a new version.
+- From version 1.0.0 on the API only grows. A person can allow a break, and then it needs a new version. **Known limit:** the comparison cannot see a new refusal code of a single word, such as `removed`.
 
 ### D39. How it runs (2026-12-26)
 

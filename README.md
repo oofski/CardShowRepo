@@ -36,6 +36,7 @@ It has been run on Linux only. macOS and Windows are untested.
 | `npm run stripe:check` | Pays and refunds with test cards on Stripe itself. The same |
 | `npm run db:seed` | Fills an empty local database with made-up sellers, listings and shows |
 | `npm run openapi` | Updates `apps/api/openapi.json` after a change to a route |
+| `npm run openapi:freeze` | Freezes a new version of the API, see [the RUNBOOK](docs/RUNBOOK.md#change-the-api) |
 
 ## Layout
 

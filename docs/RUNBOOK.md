@@ -2,7 +2,7 @@
 
 **Something is wrong right now:** [The site is down at a show](#the-site-is-down-at-a-show) · [Someone floods us](#someone-floods-us) · [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore)
 
-**Planned work:** [Deploy](#deploy) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup)
+**Planned work:** [Deploy](#deploy) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off) · [Change the API](#change-the-api)
 
 There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
 
