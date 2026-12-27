@@ -61,3 +61,8 @@ test.each([
 ])('%i, and more: %s, is written as %s', (count, isMore, text) => {
   expect(countText({ count, isMore })).toBe(text);
 });
+
+test('copies are counted in the same way', () => {
+  expect(countText({ count: 1, isMore: false }, ['copy', 'copies'])).toBe('1 copy');
+  expect(countText({ count: 1_000, isMore: true }, ['copy', 'copies'])).toBe('1,000+ copies');
+});
