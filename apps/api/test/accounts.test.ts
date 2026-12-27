@@ -278,7 +278,8 @@ describe('admins', () => {
     }
     // The first when both were let in, and then waited for each other.
     expect(answers).toContain('403 forbidden');
-    expect(api.reportError).not.toHaveBeenCalled();
+    const reported = api.reportError.mock.calls.map(([error]) => (error as { code?: string }).code);
+    expect(reported).toEqual(Array.from({ length: 50 }, () => 'admin_suspended'));
   });
 
   it('get an answer for a handle that cannot exist', async () => {

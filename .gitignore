@@ -4,3 +4,5 @@ node_modules/
 .vitest/
 coverage/
 *.tsbuildinfo
+# What the command line of Supabase remembers, such as the project
+supabase/.temp/

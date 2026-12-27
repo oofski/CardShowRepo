@@ -1,8 +1,8 @@
 # Runbook
 
-**Something is wrong right now:** [The site is down at a show](#the-site-is-down-at-a-show) · [Someone floods us](#someone-floods-us) · [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore)
+**Something is wrong right now:** [The site is down at a show](#the-site-is-down-at-a-show) · [Someone floods us](#someone-floods-us) · [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore) · [An admin account was taken over](#an-admin-account-was-taken-over) · [A key got out](#a-key-got-out)
 
-**Planned work:** [Deploy](#deploy) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off) · [Change the API](#change-the-api)
+**Planned work:** [Deploy](#deploy) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off) · [Change the API](#change-the-api) · [Set up the Supabase project](#set-up-the-supabase-project) · [Updates](#updates)
 
 There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
 
@@ -327,14 +327,50 @@ docker logs --tail 20 worker-$version
 
 ## Set up the Supabase project
 
-Not done yet. When it is created, a person sets this in its dashboard:
+Not done yet: there is no project, so nothing on this page was tried on a hosted one. A person does it once for staging and once for production, and again for a [Restore](#restore).
 
-- Signing key: ES256, as the key in use. With the old shared secret (HS256) every sign-in is refused. In a project that still has that secret, "Migrate JWT secret" only adds the new key on standby. "Rotate keys" puts it to use.
-- "Confirm email" and phone confirmation: on. Otherwise verification level 1 proves nothing.
-- Anonymous sign-ins and the OAuth server: off. The Data API: off (decision D3).
-- [Audit logs](https://supabase.com/docs/guides/auth/audit-logs): written to the project database. "Find out who changed something" below needs them.
+1. **Make the project** in the region of the host. Switch on two-step sign-in for the accounts at Supabase and at GitHub, and add a second owner: whoever has one of them has everything.
+2. **By hand in the dashboard,** because no file can do it:
 
-The API checks the first two at every start. It logs `Supabase Auth is not set up right` and reports it. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once after a change here, and check that `GET /v1/me` does not answer 401.
+   | What | Why |
+   | --- | --- |
+   | Signing key: ES256, as the key in use | With the old shared secret (HS256) every sign-in is refused. In a project that still has that secret, "Migrate JWT secret" only adds the new key on standby. "Rotate keys" puts it to use |
+   | A mail service of our own (SMTP) | Without it Supabase sends a few mails an hour, and refuses our limit for them |
+   | 300 mails an hour (Authentication, Rate Limits), once the mail service is on | Supabase sets it to 30 then, for all people together. Whoever comes after that cannot sign up by mail or get a new password. The file cannot change it, because the mail service is not in there |
+   | A service for text messages, only for numbers in the United States, and with a daily limit there | Each text costs money, and anybody can ask for one |
+   | Realtime: off | Anybody with the public key could use its channels |
+   | [Audit logs](https://supabase.com/docs/guides/auth/audit-logs): written to the project database | "Find out who changed something" and [An admin account was taken over](#an-admin-account-was-taken-over) need them |
+   | The size of the pool: 45 | [Connections](#connections) |
+
+3. **All other settings are in `supabase/config.toml`:** the limits for sign-ins, the length of a password, the second factor, no anonymous users, no Data API (decision D3), and mails about each change of an account. `<project>` are the 20 letters in the address of the dashboard. The first command only shows what differs. The second one shows it again and asks before it changes anything.
+
+   ```bash
+   export APP_URL=https://<the web app>   # or it takes the one of your own machine from .env
+   npx --yes supabase@3.8.0 login
+   npm run supabase:diff -- --remote=<project>
+   npm run supabase:push -- --remote=<project>
+   ```
+
+   Run `npm run supabase:diff` once more afterwards. No line may say `[update]` now. `[remote-only]` is what the file leaves alone: the two services from step 2, the limit for mails (`auth.rate_limit.email_sent`, which has to be 300), the subjects of our mails, and some settings of the database and the storage. Keep this list. Run it again each month: a line that is not in the list is a setting that somebody has changed by hand.
+4. **Run the migration,** as in step 4 of [Deploy](#deploy). Then give the app its password, in the SQL editor. The same one goes into `DATABASE_URL`:
+
+   ```sql
+   alter role app_service login password '<30 random letters and digits>';
+   ```
+
+5. **Make the bucket for the photos,** as in step 3 of [Restore](#restore).
+6. **Start the API and look at its log.** When it says that something `is not set up right`, the same line names the problem, and it is reported too. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once, and check that `GET /v1/me` does not answer 401. Do that after each change here.
+7. **Try the limit for wrong passwords.** 60 at once: about 30 are answered with 400, and the others with 429. A person who types is never fast enough for that.
+
+   ```bash
+   AUTH_URL=https://<project>.supabase.co/auth/v1
+   KEY=<AUTH_PUBLISHABLE_KEY>
+   guess() { curl -s -o /dev/null -w '%{http_code}\n' "$AUTH_URL/token?grant_type=password" -H "apikey: $KEY" \
+     -H 'content-type: application/json' -d '{"email": "nobody@example.com", "password": "wrong"}'; }
+   for i in $(seq 60); do guess & done | sort | uniq -c
+   ```
+
+**At a show many people have one address.** Our limits allow each address 1,800 new tokens in five minutes, and wrong passwords count as such, so somebody can still try six a second. What stops that is a long password, and for admins the second factor. A check against bots (Authentication, Attack Protection) would stop more. The app has to show it first (M8).
 
 ## Stripe
 
@@ -854,6 +890,134 @@ What was added after the last freeze can still change. So freeze again when an a
 2. Run `npm run openapi:freeze`, and commit `openapi.json` and `contract.json`. It refuses a break.
 
 `npm run openapi:freeze -- --accept-breaks` freezes a break too. Only a person does that, who knows that no installed app needs the old way. Then the first number of the version goes up.
+
+## An admin account was taken over
+
+**Take the rights away first, and ask later.** The report `AdminAlarm` has one of these codes. It never says who it was.
+
+| Code | What happened |
+| --- | --- |
+| `admin_suspended` | An admin has suspended another admin |
+| `suspensions.<number>` | One admin has suspended more than 5 people in an hour |
+| `adminActions.<number>` | One admin did more than 60 things in an hour. Looking does not count |
+
+All commands are for the SQL editor of Supabase. They also work when no admin is left.
+
+1. **Who was it, and what did they do?**
+
+   ```sql
+   select l.created_at, l.actor_id, actor.handle as admin, l.action, l.entity_id, person.handle as about, l.after
+   from app.audit_log l
+   join app.users actor on actor.id = l.actor_id
+   left join app.users person on person.id = l.entity_id
+   where l.created_at > now() - interval '1 day' and (actor.is_admin or actor.id in (
+       select entity_id from app.audit_log where action = 'user.admin_revoked'))
+     and (l.entity in ('user', 'notice', 'report', 'rating', 'card', 'dispute', 'show', 'thread')
+       or l.action in ('item.removed', 'item.put_back', 'seller.plan_granted'))
+   order by l.created_at desc;
+   ```
+
+   **Call that admin, by voice.** A message in the app or a mail can come from the thief. If it was them and they had a reason, stop here.
+2. **Lock the account out.** This works with its next request, and ends every sign-in. The second factor goes too, because it can be that of the thief.
+
+   ```sql
+   begin;
+   with changed as (
+     update app.users set is_admin = false, status = 'suspended', updated_at = now() where id = '<admin id>' returning id
+   )
+   insert into app.audit_log (action, entity, entity_id, after)
+   select 'user.admin_revoked', 'user', id, '{"isAdmin": false, "status": "suspended"}' from changed;
+   delete from auth.sessions where user_id = '<admin id>';
+   delete from auth.mfa_factors where user_id = '<admin id>';
+   commit;
+   ```
+
+3. **Let the other admin in again,** when the thief has suspended them:
+
+   ```sql
+   with changed as (
+     update app.users set status = 'active', updated_at = now()
+     where id = '<other admin id>' and status = 'suspended' returning id
+   ), taken_back as (
+     update app.notices n set status = 'withdrawn', decided_by = n.user_id, decided_at = now(), updated_at = now()
+     from changed
+     where n.user_id = changed.id and n.kind = 'suspended' and n.status <> 'withdrawn'
+   )
+   insert into app.audit_log (action, entity, entity_id, before, after)
+   select 'user.status_changed', 'user', id, '{"status": "suspended"}', '{"status": "active"}' from changed;
+   ```
+
+4. **Undo the rest,** with that admin and the list from step 1:
+
+   | In the list | What to do |
+   | --- | --- |
+   | `user.status_changed` | `PATCH /v1/admin/users/<handle>` with `{"status": "active", "note": "..."}`. Their open bids do not come back |
+   | `item.removed` | `DELETE /v1/admin/items/<id>/removal` with a note. The seller publishes it again |
+   | `rating.removed`, `notice.sent` | [Reports](#reports): withdraw the notice |
+   | `dispute.changed` | [Disputes](#disputes). Money that was given back does not return. A sale that waits for its payout can still be stopped |
+   | `card.corrected`, `card.joined` | [Correct the catalog](#correct-the-catalog) |
+   | `seller.plan_granted`, `user.trust_changed` | The same route again, the other way round |
+   | `report.read`, `thread.read`, `dispute.read` | They have read private messages and notes. Ask the lawyer whether these people have to be told |
+
+5. **Give the account back** once you know how it was lost. Compare the email address and the phone number in Authentication, Users with those that you know, and correct them there: a thief who had the session can have added a number of their own. They reset the password from a device of theirs. Lift the suspension with step 3, and then begin with step 2 of "Make someone an admin" in [Accounts](#accounts).
+
+**The history cannot be erased with the keys of the app.** Whoever has the account at Supabase or the password of `postgres` can do it. Then go on with [A key got out](#a-key-got-out).
+
+**The account of somebody who is no admin:** an admin suspends them, a person deletes their rows in `auth.sessions` as above, and the rest is step 5.
+
+## A key got out
+
+**Make a new one, start the API and the worker with it, and only then delete the old one.** Otherwise the app stands still in between. A key that was in a commit, a chat or a log counts as stolen, also when it was there for a minute. Deleting the commit does not help: the repository is public, and others read along. Do not tell the job `secrets` to ignore it before it is dead.
+
+| Key | What it opens | A new one |
+| --- | --- | --- |
+| `SUPABASE_SECRET_KEY` | All files and all accounts | Supabase, Settings, API Keys: add one, and delete the old one at the end |
+| `DATABASE_URL` of the app | All our tables. It cannot change the history, and not read the passwords | The SQL below. Then start both services at once with the new one: until then the app stands still |
+| `MIGRATE_DATABASE_URL`, `DATABASE_URL` of the backup | Everything in the database | Supabase, Database, Settings: reset the password of `postgres`. It goes into `backup.env`. Then end the open connections and look for other logins, as below |
+| `STORAGE_S3_KEY_ID` and `STORAGE_S3_SECRET` | All files | Supabase, Storage, S3: a new key, and delete the old one |
+| The key of the place for the backups | It can delete them. Without `BACKUP_PASSWORD` it cannot read them | At that company |
+| `BACKUP_PASSWORD` | Every backup that somebody has a copy of | Make a new one, run a backup with it into a new folder, look that it can be restored, and delete the old ones |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Payments, or events that look like those of Stripe | Stripe, Developers: roll the key, or the secret of the endpoint |
+| The accounts at Supabase, GitHub and the host, and their tokens (`sbp_...`) | Everything | Change the password, end all sessions, delete the tokens. Look who else is an owner |
+| The key that signs the sign-ins. Only Supabase has it | Anybody can be anybody | Authentication, Signing keys: make a new one, "Rotate keys", and "Revoke" the old one. Everybody signs in again. **Then wait 10 minutes and start the API anew,** not earlier: Supabase itself hands out its old list of keys for that long, and the API keeps what it gets for ten more. Until then somebody with the old key still gets in, but not as an admin. If that is happening right now, stop the API for these minutes |
+| `AUTH_PUBLISHABLE_KEY`, `SENTRY_DSN` | Nothing. They are public | |
+
+**A new password for the database throws nobody out.** Postgres only asks for it when a connection begins, so a thief who is connected stays until somebody ends that. The new password has to be saved before, or their program is back at once with the old one:
+
+```sql
+begin;
+alter role app_service password '<new>';
+commit;
+select pg_terminate_backend(pid) from pg_stat_activity where usename = 'app_service' and pid <> pg_backend_pid();
+```
+
+After the password of `postgres` run the last line too, with `postgres` instead of `app_service`. Whoever had that one can also have made a login of their own, and it still works. This shows the newest first:
+
+```sql
+select rolname from pg_roles where rolcanlogin order by oid desc;
+```
+
+Those of Supabase are `authenticator`, `pgbouncer`, `postgres`, `supabase_admin`, `supabase_auth_admin`, `supabase_etl_admin`, `supabase_read_only_user`, `supabase_replication_admin` and `supabase_storage_admin`. Ours is `app_service`. Lock out any other one with `alter role <name> nologin`, and then end its connections in the same way.
+
+Then:
+
+1. **What was done with it?** The logs of Supabase (Logs, API and Postgres) show requests from addresses that are not the host. "An admin account was taken over" has the query for our own history.
+2. **Personal data can be out,** when it opened the database, the files or a backup. Write down when it began and ended, and call the lawyer the same day: most states have a time limit for telling people.
+3. **How did it get out?** Correct that before the new key goes the same way.
+
+Not tried on a hosted project.
+
+## Updates
+
+**Merge what Dependabot opens once CI is green.** It looks for new packages each Monday and for new actions and images each month, and waits a week before it takes one, because most hijacked versions are found by then. It only works from `main`.
+
+- **A security update comes at once.** Take it the same day when it is for `sharp` (it opens the photos of strangers), `fastify`, `pg`, `zod` or `stripe`, and then [Deploy](#deploy).
+- **A new major version** (the first number) is a pull request of its own. Read what has changed first.
+- **The job `packages` is red, and nobody has changed anything:** somebody has found a hole in a package that we use. `npm audit` names it. When there is no update yet, look whether we use that part at all. Then either set a version by hand under `overrides` in `package.json`, or write down in `docs/DECISIONS.md` why it does not touch us and wait. Never run `npm audit fix --force`: it also takes major versions.
+- **The job `secrets` is red:** it names the file, the line and the commit. [A key got out](#a-key-got-out). When it is no secret, add a narrow exception to `.gitleaks.toml`.
+- **Node** stands in four places: `.node-version`, `engines` in `package.json`, and both `FROM` lines of the `Dockerfile`. Dependabot only sees the last two. Change all of them together.
+- **Nobody watches these,** so look twice a year: gitleaks in `.github/workflows/security.yml` (the checksum is in the file `gitleaks_<version>_checksums.txt` of its release) and the command line of Supabase in `package.json`.
+- **GitHub stops the daily check after 60 days without a change in the repository.** Switch it on again under Actions.
 
 ## Change the database
 

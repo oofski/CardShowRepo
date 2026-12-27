@@ -6,11 +6,11 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
-import { findByHandle, moderateUser } from '../accounts.ts';
+import { alarmAboutAdmin, findByHandle, moderateUser } from '../accounts.ts';
 import { loadOverview, overviewSchema } from '../admin-overview.ts';
 import { adminUserSchema, loadAdminUser } from '../admin-sellers.ts';
 import type { NetworkReader } from '../client-address.ts';
-import { errorBodySchema } from '../errors.ts';
+import { errorBodySchema, type ReportError } from '../errors.ts';
 import { handleSchema, textSchema } from '../fields.ts';
 import { refuseOwnCase } from '../moderation.ts';
 
@@ -22,12 +22,13 @@ const params = z.object({ handle: handleSchema });
 interface AdminRouteOptions {
   pool: Pool;
   jobs: JobSender;
+  reportError: ReportError;
   networkFor: NetworkReader;
 }
 
 export const adminRoutes: FastifyPluginAsyncZod<AdminRouteOptions> = async (
   app,
-  { pool, jobs, networkFor },
+  { pool, jobs, reportError, networkFor },
 ) => {
   const db = createDatabase(pool);
   const show = async (adminId: string, handle: string) =>
@@ -122,7 +123,9 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRouteOptions> = async (
       // Whoever works for a suspended seller must not let them in again.
       const about = { subject: 'person', id: userId, personId: userId };
       if (userId !== actorId) await refuseOwnCase(db, actorId, about);
-      await withTransaction(pool, (tx) => moderateUser(tx, jobs, { userId, actorId, ...req.body }));
+      const change = { userId, actorId, ...req.body };
+      const isAdminOut = await withTransaction(pool, (tx) => moderateUser(tx, jobs, change));
+      if (isAdminOut) alarmAboutAdmin(reportError, req.id);
       return show(actorId, handle);
     },
   );

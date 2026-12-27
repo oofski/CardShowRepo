@@ -178,9 +178,11 @@ export async function listRatings(
         isVisible,
         after === undefined
           ? undefined
-          : // Only a place in this list. With one of another seller the answer would tell which is older.
+          : // Only a place in this list. With one of another seller the answer would tell which is older, and with
+            // one that is not shown yet that it is there. One that was just taken down keeps its place.
             sql`(${visibleAt}, ${id}) < (select last.visible_at, last.id from app.ratings last
-              where last.id = ${after} and last.ratee_id = ${seller.userId} and last.side = 'buyer')`,
+              where last.id = ${after} and last.ratee_id = ${seller.userId} and last.side = 'buyer'
+                and last.visible_at <= now())`,
       ),
     )
     .orderBy(desc(visibleAt), desc(id))

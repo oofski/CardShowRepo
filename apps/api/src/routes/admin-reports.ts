@@ -5,6 +5,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
+import { alarmAboutAdmin } from '../accounts.ts';
 import {
   adminNoticeSchema,
   listAnswers,
@@ -174,10 +175,12 @@ export const adminReportRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async
     async (req) => {
       const { id: adminId } = accountOf(req);
       const report = await findCase(db, adminId, req.params.reportId);
-      await withTransaction(pool, async (tx) => {
-        await decideCase(tx, jobs, adminId, report, req.body);
+      const isAdminOut = await withTransaction(pool, async (tx) => {
+        const isOut = await decideCase(tx, jobs, adminId, report, req.body);
         await writeDownCase(tx, adminId, report.id); // the answer shows the whole case
+        return isOut;
       });
+      if (isAdminOut) alarmAboutAdmin(reportError, req.id);
       return loadCase(viewsFor(req), report);
     },
   );

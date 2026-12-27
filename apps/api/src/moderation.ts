@@ -266,7 +266,8 @@ export async function decideNotice(
   const { userId } = notice;
   if (event === 'withdrawn' && notice.kind === 'suspended') {
     // It takes the notice back too, because an admin can also begin there.
-    return moderateUser(tx, jobs, { userId, actorId: adminId, status: 'active', note });
+    await moderateUser(tx, jobs, { userId, actorId: adminId, status: 'active', note });
+    return;
   }
   if (event === 'withdrawn') {
     if (notice.itemId !== null) await putItemBack(tx, adminId, notice.itemId);

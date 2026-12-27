@@ -188,7 +188,7 @@ it('leaves one of two admins who suspend each other at the same moment', async (
     ],
   );
   expect(answered.filter((answer) => answer !== undefined)).toHaveLength(1);
-  expect(api.reportError.mock.calls.map((call) => inspect(call))).toEqual([]);
+  expect(api.reportError.mock.calls).toMatchObject([[{ code: 'admin_suspended' }, {}]]);
 });
 
 it('marks news as read without waiting for whoever writes some of it', async () => {
