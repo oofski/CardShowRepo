@@ -75,12 +75,13 @@ describe('importing an inventory', () => {
     });
     const first = await api.call(owner, 'GET', '/v1/items?limit=100');
     const page = first.json<{
-      items: { id: string; visibility: string; card: { player: string } }[];
+      items: { id: string; visibility: string; createdAt: string; card: { player: string } }[];
     }>();
-    // In the order of the file.
+    // In the order of the file, also for a phone, which sorts them once more by their times.
     expect(page.items.map((item) => item.card.player)).toEqual(
       lines.map((_, index) => `Player ${index + 1}`),
     );
+    expect(new Set(page.items.map((item) => item.createdAt)).size).toBe(100);
     expect(new Set(page.items.map((item) => item.visibility))).toEqual(new Set(['private']));
     expect(page.items[0]).toMatchObject({
       slab: { grader: 'PSA', certNumber: '90000000', grade: '10' },
