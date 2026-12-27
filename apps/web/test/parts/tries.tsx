@@ -12,6 +12,7 @@ import { Frame } from '../../src/parts/Frame.tsx';
 import { Heart } from '../../src/parts/Heart.tsx';
 import { Loaded } from '../../src/parts/Loaded.tsx';
 import { More } from '../../src/parts/More.tsx';
+import { Picture } from '../../src/parts/Picture.tsx';
 import { Refused } from '../../src/parts/Refused.tsx';
 import { Sheet } from '../../src/parts/Sheet.tsx';
 import { TimeLeft } from '../../src/parts/TimeLeft.tsx';
@@ -19,7 +20,7 @@ import { toast } from '../../src/parts/toast.tsx';
 import { useAddressBar } from '../../src/router.tsx';
 import { useServices } from '../../src/services.tsx';
 import { money } from '../../src/text/money.ts';
-import { saleOf } from './examples.ts';
+import { photo, saleOf } from './examples.ts';
 
 // Small pages for shell.spec.ts, with the real API behind them. The person is in the address, see main.tsx.
 
@@ -144,6 +145,28 @@ function WriteForm({ onDone }: { onDone: () => void }) {
         Send
       </Button>
     </Form>
+  );
+}
+
+/** A photo whose link does not work. Each new link is as bad, or the one of the example is there. */
+export function PicturePage() {
+  const [links, setLinks] = useState(1);
+  const [src, setSrc] = useState('/missing-1.jpg');
+  return (
+    <Frame title="Picture">
+      <Picture
+        className="row-photo"
+        src={src}
+        alt="A card"
+        onBroken={() => {
+          setLinks(links + 1);
+          setSrc(`/missing-${links + 1}.jpg`);
+        }}
+      />
+      <p>Links: {links}</p>
+      <Button onTap={() => setSrc(photo('#1e3a8a', '#60a5fa', 'MARCUS VALE'))}>Good link</Button>
+      <Button onTap={() => setSrc('/away.jpg')}>Bad link</Button>
+    </Frame>
   );
 }
 

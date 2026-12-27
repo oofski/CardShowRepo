@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
 import { cardName } from '../src/text/card-name.ts';
-import { money, plainMoney, priceText, readMoney } from '../src/text/money.ts';
+import { money, moneyProblem, plainMoney, priceText, readMoney } from '../src/text/money.ts';
 import { placeText, tableText } from '../src/text/place.ts';
 import {
   dateIn,
@@ -89,6 +89,13 @@ test('the largest amount is that of the API', () => {
   const price = /"priceCents": \{[^}]*?"maximum": (\d+)/.exec(document)?.[1];
   expect(Number(price)).toBe(1_000_000_000);
   expect(readMoney('10,000,000')).toBe(Number(price));
+});
+
+test('says what is wrong with an amount: how it is written, or that it is too much', () => {
+  expect(moneyProblem('1,25')).toBe('Write it as 40 or 40.50.');
+  for (const text of ['12345678', '$10,000,000.01', '99999999999999999999']) {
+    expect(moneyProblem(text)).toBe('This is more than $10,000,000.');
+  }
 });
 
 test('a teaser says nothing about its price, also when an answer has one by mistake', () => {

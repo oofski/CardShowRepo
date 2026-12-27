@@ -95,6 +95,14 @@ test('asks first when something waits, and again when it could not be sent', asy
   ]);
 });
 
+test('without a connection nobody is asked to send something now', async () => {
+  vi.stubGlobal('navigator', { onLine: false });
+  vi.mocked(readUnsent).mockResolvedValue([saleOf('sam', 1)]);
+  await setUp()();
+  const [question] = vi.mocked(choose).mock.calls[0] ?? [];
+  expect(question?.options.map(({ value }) => value)).toEqual(['keep', 'stay']);
+});
+
 const KEPT = {
   owner: 'sam',
   settings: '{}',

@@ -435,20 +435,21 @@ test('a stranger signs up with a code, also when the phone closes the app in bet
   await again.close();
 });
 
-const countFiles = (page: Page) =>
-  page.evaluate(
-    () =>
-      performance.getEntriesByType('resource').filter(({ name }) => /static.*js$/.test(name))
-        .length,
-  );
-
 test('every screen opens without a server, once the app is there', async ({ page, context }) => {
   const person = await addPerson();
   await signIn(page, person);
   await page.goto(`${APP}/cards`);
   await expect(page.getByRole('link', { name: 'News', exact: true })).toBeVisible();
   const files = new Set(SCREENS.map(({ load }) => String(load))).size;
-  await expect.poll(() => countFiles(page)).toBeGreaterThan(files);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          performance.getEntriesByType('resource').filter(({ name }) => /static.*js$/.test(name))
+            .length,
+      ),
+    )
+    .toBeGreaterThan(files);
   await context.setOffline(true);
   const asked: string[] = [];
   page.on('request', (request) => {
@@ -785,9 +786,11 @@ test('going back shows what was changed in the meantime', async ({ page }) => {
   const asked = count(page, 'GET', '/v1/items');
   await page.getByRole('link', { name: '$420' }).click();
   await expect(page.getByText('Price: $420')).toBeVisible();
+  await page.clock.setSystemTime(Date.now() + 60_000); // somebody has looked at it for a while
   await page.goBack();
   await expect(page.getByRole('link', { name: '$420' })).toBeVisible();
   await page.goForward();
+  await expect(page.getByText('Price: $420')).toBeVisible();
   expect(asked()).toBe(0); // nothing has changed
   await page.getByRole('button', { name: 'Lower to $380' }).click();
   await expect(page.getByText('Price: $380')).toBeVisible();
@@ -880,8 +883,10 @@ test('says from when something is, and loads it again when the connection is bac
   await expect(old).toBeHidden();
   expect(asked()).toBe(1);
   await context.setOffline(true);
+  await comeBack(page);
   await context.setOffline(false);
-  await page.waitForLoadState('networkidle');
+  await page.getByRole('link', { name: '$420' }).click();
+  await expect(page.getByText('Price: $420')).toBeVisible();
   expect(asked()).toBe(1);
 });
 
@@ -947,22 +952,34 @@ test('a heart is what was tapped last, however slow the Wi-Fi is', async ({ page
   const followed = async () => (await buyer.ask('GET /v1/follows/ids')).follows.length;
   await openTry(page, 'rows', buyer, seller.item);
   await slowDown(page, 300);
-  const changed = count(page, 'DELETE', '');
-  await heart.click();
-  await heart.click();
-  await expect(heart).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(changed).toBe(1);
-  await expect.poll(followed).toBe(0);
-
-  await heart.click();
-  await expect.poll(followed).toBe(1);
-  await page.waitForLoadState('networkidle');
-  await heart.click();
-  await heart.click();
-  await expect.poll(changed).toBe(2);
-  await expect.poll(followed).toBe(1);
-  await page.waitForLoadState('networkidle');
-  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => {
+    const shown: string[] = [];
+    Object.assign(globalThis, { shown });
+    const heartOf = () => document.querySelector('.heart-top')?.ariaPressed ?? 'none';
+    new MutationObserver(() => shown.push(heartOf())).observe(document.body, {
+      subtree: true,
+      attributeFilter: ['aria-pressed'],
+    });
+  });
+  /** What the heart was while `tap` went to the server and the list came back. */
+  async function watch(tap: () => Promise<void>, lastMethod: 'POST' | 'DELETE') {
+    await page.evaluate(() => (globalThis as unknown as { shown: string[] }).shown.splice(0));
+    const sent = page.waitForResponse((response) => response.request().method() === lastMethod);
+    await tap();
+    await sent;
+    await page.waitForResponse('**/v1/follows/ids');
+    return page.evaluate(() => (globalThis as unknown as { shown: string[] }).shown);
+  }
+  const twice = async () => {
+    await heart.click();
+    await heart.click();
+  };
+  expect(await watch(twice, 'DELETE')).toEqual(['true', 'false']);
+  expect(await followed()).toBe(0);
+  expect(await watch(() => heart.click(), 'POST')).toEqual(['true']);
+  expect(await followed()).toBe(1);
+  expect(await watch(twice, 'POST')).toEqual(['false', 'true']);
+  expect(await followed()).toBe(1);
 
   // Somebody has taken it off on another phone. This page hears of it.
   const [one] = (await buyer.ask('GET /v1/follows/ids')).follows;
@@ -1079,6 +1096,38 @@ test('marking text with the mouse does not close a sheet', async ({ page }) => {
   await page.mouse.click(x - 200, y + 20);
   await expect(page.getByRole('dialog')).toBeHidden();
 });
+
+test('a photo that does not load asks for one new link, and comes back with the connection', async ({
+  page,
+}) => {
+  let isThere = false;
+  const asked: string[] = [];
+  await page.route('**/*.jpg', async (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    if (isThere) await route.fulfill({ contentType: 'image/svg+xml', body: SQUARE });
+    else await route.abort();
+  });
+  await page.goto(`${bookUrl}?page=picture`);
+  await expect(page.getByText('Links: 2')).toBeVisible();
+  await expect(page.getByText('No photo at the moment')).toBeVisible();
+  expect(asked).toEqual(['/missing-1.jpg', '/missing-2.jpg']);
+  // It was there for a while, and its link is too old again.
+  await page.getByRole('button', { name: 'Good link' }).click();
+  const picture = page.getByRole('img', { name: 'A card' });
+  await expect
+    .poll(() => picture.evaluate((one: HTMLImageElement) => one.naturalWidth))
+    .not.toBe(0);
+  await page.getByRole('button', { name: 'Bad link' }).click();
+  await expect(page.getByText('Links: 3')).toBeVisible();
+  await expect(page.getByText('No photo at the moment')).toBeVisible();
+
+  isThere = true;
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
+  await expect(picture).toBeVisible();
+  expect(asked.at(-1)).toBe('/missing-3.jpg');
+});
+const SQUARE = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>';
 
 test('nobody signs out by accident while something waits', async ({ page }) => {
   const person = await addPerson();
@@ -1206,13 +1255,19 @@ test('a screen whose file did not arrive opens with the next tap', async ({ page
   await tab('Booths').click();
   await expect(heading).toHaveText('Booths');
 
-  // All others come by themselves as soon as there is a connection.
+  // All others come by themselves as soon as there is a connection. The clock stands still, so nothing else loads them.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1_000);
+  const loaded = new Set<string>();
+  page.on('request', (request) => {
+    if (/static.*js$/.test(request.url())) loaded.add(request.url());
+  });
+  const files = new Set(SCREENS.map(({ load }) => String(load))).size;
   await page.reload();
   await expect(heading).toHaveText('Booths');
   await context.setOffline(true);
   await context.setOffline(false);
-  const files = new Set(SCREENS.map(({ load }) => String(load))).size;
-  await expect.poll(() => countFiles(page), { timeout: 2_500 }).toBeGreaterThan(files);
+  await expect.poll(() => loaded.size).toBeGreaterThan(files);
 });
 
 test('a tap on the open tab goes to the top, and is no step back', async ({ page }) => {

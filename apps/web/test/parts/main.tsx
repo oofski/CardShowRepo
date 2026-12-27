@@ -19,7 +19,7 @@ import { ServicesContext } from '../../src/services.tsx';
 import { ANSWERS, me, pageOfListings, saleOf } from './examples.ts';
 import { AllParts } from './all-parts.tsx';
 import { CardPage, CardsPage, ListPage, OfferPage, SellPage } from './pages.tsx';
-import { ItemsPage, LeavePage, RowsPage, WritePage } from './tries.tsx';
+import { ItemsPage, LeavePage, PicturePage, RowsPage, WritePage } from './tries.tsx';
 
 const PAGES = {
   parts: AllParts,
@@ -32,6 +32,7 @@ const PAGES = {
   rows: RowsPage,
   write: WritePage,
   leave: LeavePage,
+  picture: PicturePage,
 };
 const query = new URLSearchParams(location.search);
 const name = (query.get('page') ?? 'parts') as keyof typeof PAGES; // typed by a developer

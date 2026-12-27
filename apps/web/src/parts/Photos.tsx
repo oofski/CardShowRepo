@@ -50,7 +50,7 @@ export function Photos({ photos, name, onBroken }: PhotosProps) {
       <div className="sides" ref={line} onScroll={look}>
         {photos.map((photo, place) => (
           <button
-            key={photo.large}
+            key={labels[place]} // and not its link, which can be a new one for the same photo
             type="button"
             aria-label={`${labels[place]}, show it large`}
             onClick={() => {

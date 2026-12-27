@@ -76,11 +76,12 @@ async function mayLeave(userId: string): Promise<boolean> {
   for (;;) {
     const unsent = await readUnsent(userId);
     if (unsent.length === 0) return true;
+    const send = { value: 'send', label: 'Send them now' } as const;
     const answer = await choose({
       title: `${countUnsent(unsent)} not sent yet.`,
       text: 'What stays on this phone is sent when you sign in here again.',
       options: [
-        { value: 'send', label: 'Send them now' },
+        ...(navigator.onLine === false ? [] : [send]),
         { value: 'keep', label: 'Sign out and keep them on this phone' },
         { value: 'stay', label: 'Stay' },
       ],
