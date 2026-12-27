@@ -71,6 +71,8 @@ export interface AppDependencies {
   reportError: ReportError;
   isDatabaseReady: () => Promise<boolean>;
   pool: Pool;
+  /** For /ready and /status. Without one they wait behind the requests. */
+  healthPool?: Pool;
   auth: AuthProvider;
   payments: PaymentProvider;
   storage: PhotoStorage;
@@ -142,7 +144,10 @@ export async function buildApp(deps: AppDependencies) {
   });
   if (deps.serveDocs) await app.register(swaggerUi, { routePrefix: '/documentation' });
 
-  await app.register(healthRoutes, { isDatabaseReady: deps.isDatabaseReady, pool: deps.pool });
+  await app.register(healthRoutes, {
+    isDatabaseReady: deps.isDatabaseReady,
+    pool: deps.healthPool ?? deps.pool,
+  });
   await app.register(v1Routes, { ...deps, prefix: '/v1' });
   return app;
 }
