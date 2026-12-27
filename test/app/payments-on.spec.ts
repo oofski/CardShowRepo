@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 
-import { SAYS } from '../../apps/web/src/screens/shop/stripe-pages.tsx';
 import {
   check,
   expect,
@@ -43,7 +42,7 @@ test('a plan counts once Stripe says so, and an address never does', async ({ pe
   expect(secret).toMatch(/^https:\/\/checkout\.example\.com\//);
 
   // Whoever writes the address themselves has not paid.
-  await page.goto(`/seller/plan?${SAYS.bought}`);
+  await page.goto('/seller/plan?checkout=done');
   await expect(page.getByText('Stripe has told us nothing about a payment yet.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Free plan' }).first()).toBeVisible();
   await expect(page.getByText(/^You have the/)).toHaveCount(0);
@@ -92,7 +91,7 @@ test('the check for payouts goes on after a link that was too old', async ({ peo
   await page.getByRole('button', { name: 'Start the check' }).click();
   await expect(page.getByRole('heading', { name: 'A page of Stripe' })).toBeVisible();
 
-  await page.goto(`/seller/payouts?${SAYS.expired}`);
+  await page.goto('/seller/payouts?link=expired');
   await expect(page.getByText('That page was open for too long.')).toBeVisible();
   await expect(page.getByText('Stripe needs something more from you.')).toBeVisible(SOON);
   await expect(page).toHaveURL('/seller/payouts');

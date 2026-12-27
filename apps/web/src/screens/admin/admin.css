@@ -11,3 +11,9 @@
   border-left: 3px solid var(--ink);
   background: var(--chip);
 }
+/* A link to another site in a line of its own, high enough for a finger. */
+.admin-out {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}

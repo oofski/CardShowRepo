@@ -168,7 +168,12 @@ function Parcels({ one: { shipments, sentTo } }: { one: DisputeCase }) {
               {timeText(parcel.shippedAt)}
             </p>
             <p>
-              <a href={parcel.trackingUrl} target="_blank" rel="noopener noreferrer">
+              <a
+                className="admin-out"
+                href={parcel.trackingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 {parcel.carrier.toUpperCase()} {parcel.trackingNumber}
               </a>
             </p>
