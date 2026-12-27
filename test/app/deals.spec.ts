@@ -197,6 +197,7 @@ test('each way to say no, as the other side reads it', async ({ people }) => {
     await expect(mine.getByText(here, { exact: true })).toBeVisible();
     const theirs = await other.open(`/deals/offers/${id}`);
     await expect(theirs.getByText(there, { exact: true })).toBeVisible();
+    await expect(theirs.locator('.steps')).toBeHidden(); // there is no next one
     await Promise.all([mine.context().close(), theirs.context().close()]);
   }
   await end({
@@ -398,6 +399,8 @@ test('why an answer did not work stands next to its button', async ({ people }) 
   await expect(refusal).toBeInViewport({ ratio: 1 });
   await shop.evaluate(() => scrollTo(0, 0));
   await expect(refusal).toBeInViewport({ ratio: 1 });
+  await check(shop);
+  await takePicture(shop, 'offer-refused');
 });
 
 test('only the owner of a shop is asked what a card has cost', async ({ people, world }) => {

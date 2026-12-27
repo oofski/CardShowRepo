@@ -33,7 +33,9 @@ export default function PaymentCards() {
               {paymentMethods.length === 0 ? (
                 <Empty text="No payment card yet." />
               ) : (
-                paymentMethods.map((card) => <OneCard key={card.id} card={card} />)
+                paymentMethods.map((card) => (
+                  <OneCard key={card.id} card={card} canAdd={payments} />
+                ))
               )}
               {payments && (
                 <AddPayCard known={paymentMethods} onAdded={() => toast('Your card is saved.')} />
@@ -46,14 +48,14 @@ export default function PaymentCards() {
   );
 }
 
-function OneCard({ card }: { card: PaymentMethod }) {
+function OneCard({ card, canAdd }: { card: PaymentMethod; canAdd: boolean }) {
   const name = payCardText(card);
   const remove = useSend('DELETE /v1/me/payment-methods/{paymentMethodId}', { refresh: [ROUTE] });
 
   async function takeAway() {
     const isSure = await ask({
       title: `Remove ${name}?`,
-      text: 'You can add it again at any time.',
+      ...(canAdd && { text: 'You can add it again at any time.' }),
       yes: 'Remove it',
       no: 'Keep it',
     });

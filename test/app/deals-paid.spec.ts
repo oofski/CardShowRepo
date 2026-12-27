@@ -441,7 +441,8 @@ inApp(
     await expect(page.getByText(/^You got your money back\./).first()).toBeVisible(SOON);
     // An address and a number are of no use to anybody any more.
     for (const one of [page, shop]) await expect(one.locator('address')).toHaveCount(0);
-    // Nothing came of it, so nobody gets anything, and nobody reads who has bought it.
+    // Nothing came of it, so there is no next step, nobody gets anything, and nobody reads who has bought it.
+    await expect(shop.locator('.steps')).toBeHidden();
     await expect(shop.getByText(/^(You get|Our fee|Card payment)$/)).toHaveCount(0);
     await expect(page.getByLabel('Show my name on this sale')).toBeHidden();
     const payments = await world.stripe('payments');
@@ -646,6 +647,7 @@ inApp(
       shop.getByText('This bid cannot be taken at the moment. Try another one.'),
     ).toBeInViewport({ ratio: 1 });
     await check(shop);
+    await takePicture(shop, 'bid-refused');
 
     // This one is over by now, so it is not in the list any more. They still read why nothing happens.
     await shop.route('**/v1/seller/bids?*', async (route) => {
@@ -1062,7 +1064,9 @@ inApp('a card comes back also when nobody can pay online any more', async ({ peo
       'To get the card back, the owner of the shop has to add an address.',
     );
     await expect(answer.getByLabel('Street and number')).toBeVisible({ visible: isOwner });
+    await check(shop);
     if (!isOwner) continue;
+    await takePicture(shop, 'return-address');
     await answer.getByLabel('Name', { exact: true }).fill('Sam Field');
     await answer.getByLabel('Street and number').fill('9 Elm St');
     await answer.getByLabel('City').fill('Austin');
