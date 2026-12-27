@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
+import type { Answer } from '../../apps/web/src/api/call.ts';
 import { test } from './front.ts';
 import { expect, refuse, talkNonsense } from './person.ts';
 
@@ -630,9 +631,11 @@ test('a screen that is broken loads the version that repairs it', async ({
   await install(page);
   await talkNonsense(page);
   await page.clock.install();
+  const isBroken = () =>
+    expect(page.getByRole('heading', { level: 1 })).toHaveText('This page did not open.');
   const breaks = async () => {
     await page.reload();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page did not open.');
+    await isBroken();
   };
   const loadAgain = () => page.getByRole('button', { name: 'Load again' }).click();
   await breaks();
@@ -668,8 +671,8 @@ test('a screen that is broken loads the version that repairs it', async ({
   await loadAgain();
   await patient;
   expect(await nameOf(page)).toBe('Three');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page did not open.');
-  errors.splice(0); // what broke the screen
+  await isBroken(); // the last time, before we forget why
+  errors.splice(0);
 });
 
 test('SERVICE_WORKER=off from the start: the first page loads once', async ({ host, page }) => {
@@ -782,4 +785,33 @@ test('an app that stays open asks for a new version once an hour', async ({ host
   expect(await comeBackAfter('15:00')).toBe(1);
   expect(await comeBackAfter('30:00')).toBe(1);
   expect(await comeBackAfter('31:00')).toBe(2);
+});
+
+test('a list that loads its next page does not hold up a new version', async ({
+  host,
+  page,
+  people,
+}) => {
+  await people.addItem(await people.addSeller());
+  await page.route('**/v1/listings?*sort=newest*', async (route) => {
+    if (route.request().url().includes('after=')) return; // it never comes
+    const answer = await route.fetch();
+    const found = (await answer.json()) as Answer<'GET /v1/listings'>;
+    // One card, so that the end of the list is on the screen however many the other tests have made.
+    const listings = found.listings.slice(0, 1);
+    await route.fulfill({ response: answer, json: { ...found, listings, next: 'more' } });
+  });
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  await install(page);
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await nextIsHere(page);
+  // Only now, because a request that hangs can also hold up the browser itself.
+  await page.getByLabel('Sort').selectOption('Newest');
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  await putAway(page);
+  await expect.poll(() => nameOf(page)).toBe('Two');
 });

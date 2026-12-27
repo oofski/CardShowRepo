@@ -105,9 +105,9 @@ function openLostSignIn(isSignedIn: boolean): void {
   if (step?.to !== undefined && isStart && !isSignedIn) replace(stepFor('/sign-in', step.next));
 }
 
-/** Whether the page can load again by itself. */
+/** Whether the page can load again by itself. A list that loads its next page is busy too, and loses nothing. */
 const nothingIsLost = (): boolean =>
-  document.querySelector('dialog[open], video, [aria-busy="true"]') === null &&
+  document.querySelector('dialog[open], video, [aria-busy="true"]:not(.more *)') === null &&
   [...document.querySelectorAll('textarea, input:not([type="search"])')].every(
     // Both have a value.
     (field) => (field as HTMLInputElement).value === '',

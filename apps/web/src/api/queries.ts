@@ -9,8 +9,25 @@ import { waitBefore } from './repeat.ts';
 const ME = 'GET /v1/me';
 const SETTINGS = 'GET /v1/settings';
 
+/** One person has fewer open offers than that. */
+export const OWN_OFFERS = { query: { tab: 'pending', as: 'buyer', limit: 100 } } as const;
+
 /** Nobody asks for the same thing again before that. */
 const FRESH_MS = 15_000;
+
+/**
+ * What nearly every page shows a bit of. A new page does not ask for it again, or each card that somebody opens would cost
+ * five requests. The bell asks by itself, and all of it is loaded again when there is news, after an own action and when
+ * somebody comes back to the app.
+ */
+const KEPT: QueryKey[] = [
+  ['GET /v1/notifications/count'],
+  ['GET /v1/follows/ids'],
+  ['GET /v1/deals', { query: { tab: 'pending', limit: 1 } }],
+  ['GET /v1/deals', OWN_OFFERS],
+  ['GET /v1/shows'],
+];
+const KEPT_MS = 5 * 60_000;
 
 /** After these refusals the app knows something wrong about the person or about payments. */
 const OUT_OF_DATE: Record<string, ReadRoute> = {
@@ -60,6 +77,12 @@ export function createQueries(): QueryClient {
   });
   // Loaded at the start, when the app was away for a while, and after payments_off.
   queries.setQueryDefaults([SETTINGS], { staleTime: 10 * 60_000 });
+  for (const queryKey of KEPT) {
+    queries.setQueryDefaults(queryKey, {
+      refetchOnMount: ({ state }) =>
+        state.isInvalidated || Date.now() - state.dataUpdatedAt > KEPT_MS,
+    });
+  }
   const settings = readSettings<Answer<typeof SETTINGS>>();
   if (settings !== undefined) queries.setQueryData([SETTINGS, {}], settings, { updatedAt: 1 });
   return queries;

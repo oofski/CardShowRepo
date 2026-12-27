@@ -1,10 +1,7 @@
-import { Empty } from '../../parts/Empty.tsx';
-import { Frame } from '../../parts/Frame.tsx';
+'use client';
+import { useAnswer } from '../../api/use-answer.ts';
+import { Market } from './Market.tsx';
 
-export default function BoxMarket() {
-  return (
-    <Frame title="Copies of a box" back="/cards">
-      <Empty text="Not built yet" />
-    </Frame>
-  );
+export default function BoxMarket({ id }: { id: string }) {
+  return <Market by={useAnswer('GET /v1/boxes/{boxId}/market', { path: { boxId: id } })} />;
 }

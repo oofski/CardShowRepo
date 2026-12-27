@@ -73,10 +73,18 @@ interface CardFieldsProps {
   onChange: (value: CardDraft) => void;
   /** With the name of a field, such as 'player'. See problemsOf(). */
   problems?: (name: string) => string | undefined;
+  /** Only what says which card it is. A want list knows nothing else. */
+  isForWant?: boolean;
 }
 
 /** Everything that says which card it is. */
-export function CardFields({ value, onChange, problems = () => undefined }: CardFieldsProps) {
+export function CardFields({
+  value,
+  onChange,
+  problems = () => undefined,
+  isForWant = false,
+}: CardFieldsProps) {
+  const fields = isForWant ? FIELDS.filter(({ name }) => name !== 'makerCode') : FIELDS;
   return (
     <div className="stack">
       <Select
@@ -87,7 +95,7 @@ export function CardFields({ value, onChange, problems = () => undefined }: Card
         options={SPORTS.map((sport) => ({ value: sport, label: SPORT_NAMES[sport] }))}
         problem={problems('sport')}
       />
-      {FIELDS.map(({ name, ...rest }) => (
+      {fields.map(({ name, ...rest }) => (
         <Field
           key={name}
           {...rest}
@@ -97,18 +105,22 @@ export function CardFields({ value, onChange, problems = () => undefined }: Card
           problem={problems(name)}
         />
       ))}
-      <Tick
-        label="Rookie card"
-        hint="It has the letters RC"
-        isOn={value.isRookie}
-        onChange={(isRookie) => onChange({ ...value, isRookie })}
-      />
-      <Tick
-        label="Autograph"
-        hint="Signed by hand, and sold like that by the maker"
-        isOn={value.isAutograph}
-        onChange={(isAutograph) => onChange({ ...value, isAutograph })}
-      />
+      {!isForWant && (
+        <>
+          <Tick
+            label="Rookie card"
+            hint="It has the letters RC"
+            isOn={value.isRookie}
+            onChange={(isRookie) => onChange({ ...value, isRookie })}
+          />
+          <Tick
+            label="Autograph"
+            hint="Signed by hand, and sold like that by the maker"
+            isOn={value.isAutograph}
+            onChange={(isAutograph) => onChange({ ...value, isAutograph })}
+          />
+        </>
+      )}
     </div>
   );
 }

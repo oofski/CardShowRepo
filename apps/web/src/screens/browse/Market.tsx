@@ -1,0 +1,178 @@
+'use client';
+import './browse.css';
+
+import { useState } from 'react';
+
+import type { Answer } from '../../api/call.ts';
+import { type Asked, useList } from '../../api/use-answer.ts';
+import { Badge } from '../../parts/Badge.tsx';
+import { Button } from '../../parts/Button.tsx';
+import { type Chip, Chips } from '../../parts/Chips.tsx';
+import { Empty } from '../../parts/Empty.tsx';
+import { Frame } from '../../parts/Frame.tsx';
+import { Loaded } from '../../parts/Loaded.tsx';
+import { usePayments } from '../../person.tsx';
+import { replace, useAddress } from '../../router.tsx';
+import { cardName, gradeText } from '../../text/card-name.ts';
+import { money } from '../../text/money.ts';
+import { timeText } from '../../text/times.ts';
+import { useAccountFirst, useWish } from './account-first.ts';
+import { addressWith, countText, type Filters, readFilters, TILES } from './filters.ts';
+import { groupOf } from './HighBid.tsx';
+import { ownBid, PlaceBid, useOwnBids } from './PlaceBid.tsx';
+import { soldDay, SoldPrices } from './SoldPrices.tsx';
+import { FoundCards } from './Tiles.tsx';
+import { WantSheet } from './WantSheet.tsx';
+
+type Data = Answer<'GET /v1/cards/{cardId}/market'>;
+type Group = Data['grades'][number];
+
+/** Every copy of one card or box: what is for sale and what was paid, and with payments on what others would pay. */
+export function Market({ by }: { by: Asked<Data> }) {
+  const { data, error } = by;
+  const [isWanted, setWanted] = useState(false);
+  const first = useAccountFirst();
+  useWish(undefined, ({ what }) => setWanted(what === 'want'));
+  if (error?.status === 404 || error?.status === 400) {
+    return (
+      <Frame title="Copies" back="/cards">
+        <Empty text="Nobody shows this at the moment.">
+          <Button href="/cards">All cards</Button>
+        </Empty>
+      </Frame>
+    );
+  }
+  return (
+    <Frame
+      title={data ? cardName(data).line1 : 'Copies'}
+      back="/cards"
+      bar={
+        data?.card && (
+          <Button kind="main" onTap={() => first(() => setWanted(true), { what: 'want' })}>
+            Tell me when one is for sale
+          </Button>
+        )
+      }
+    >
+      <Loaded by={by} shapes="page">
+        {(market) => <Copies market={market} />}
+      </Loaded>
+      {data?.card && (
+        <WantSheet card={data.card} isOpen={isWanted} onClose={() => setWanted(false)} />
+      )}
+    </Frame>
+  );
+}
+
+const nameOf = (slab: Group['slab']) => gradeText(slab) ?? 'Raw';
+
+function Copies({ market }: { market: Data }) {
+  const { card, sealedProduct, grades } = market;
+  const payments = usePayments();
+  const { path, query } = useAddress();
+  const { grader, grade, raw } = readFilters(query);
+  const copy: Filters = { grader, grade, raw };
+  const isAll = Object.values(copy).every((value) => value === undefined);
+  const chosen = raw
+    ? groupOf(grades, null)
+    : grader && groupOf(grades, { grader, grade: grade ?? null });
+  const list = useList('GET /v1/listings', {
+    query: { cardId: card?.id, sealedProductId: sealedProduct?.id, ...copy, limit: TILES },
+  });
+
+  const chips: Chip[] = grades.map((group) => ({
+    label: `${nameOf(group.slab)} (${group.asks.count})`,
+    isOn: group === chosen,
+    onTap: () => replace(addressWith(path, group.slab ?? { raw: 'true' })),
+  }));
+  const count = grades.reduce((sum, { asks }) => sum + asks.count, 0);
+  const all: Chip = { label: `All (${count})`, isOn: isAll, onTap: () => replace(path) };
+  const { line2, line3 } = cardName(market);
+  return (
+    <div className="stack">
+      <section>
+        {(card?.isRookie || card?.isAutograph) && (
+          <div className="badges">
+            {card.isRookie && <Badge>RC</Badge>}
+            {card.isAutograph && <Badge>Auto</Badge>}
+          </div>
+        )}
+        <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
+      </section>
+      {card && (grades.length > 1 || !isAll) && <Chips label="Grade" chips={[all, ...chips]} />}
+      {payments && <Bids market={market} groups={chosen ? [chosen] : grades} />}
+      <Loaded by={list} shapes="tiles">
+        {([page]) =>
+          !page || page.total.count === 0 ? (
+            <Empty text="Nobody has one for sale at the moment." />
+          ) : (
+            <div className="stack tight">
+              <p role="status">
+                {/* Not "for sale": one that is "Coming soon" counts too. */}
+                <b>{countText(page.total, ['copy', 'copies'])}</b>
+                {chosen && chosen.asks.lowestCents !== null && (
+                  <span className="muted"> from {money(chosen.asks.lowestCents)}</span>
+                )}
+              </p>
+              <FoundCards list={list} />
+            </div>
+          )
+        }
+      </Loaded>
+      {card && <SoldPrices cardId={card.id} copy={copy} />}
+      {payments && <Button href="/sold">What was sold lately</Button>}
+    </div>
+  );
+}
+
+/** What others would pay. A bid is for exactly one grade, and nobody can bid on a card without one. */
+function Bids({ market, groups }: { market: Data; groups: readonly Group[] }) {
+  const { card, sealedProduct, bidsShownAt } = market;
+  const own = useOwnBids(true).data?.bids ?? [];
+  const slabs = card ? groups.filter(({ slab }) => slab !== null) : groups;
+  if (slabs.length === 0) return null;
+  return (
+    <section className="panel stack">
+      <h2>Bids</h2>
+      {slabs.map(({ slab, bids, sales }) => {
+        const about = card && slab ? { cardId: card.id, slab } : undefined;
+        const box = sealedProduct?.upc ? { sealedProductId: sealedProduct.id } : undefined;
+        const target = about ?? box;
+        const mine = target && ownBid(own, target);
+        const more = bids.count - bids.highest.length;
+        return (
+          <div key={nameOf(slab)} className="stack tight">
+            {card && <h3>{nameOf(slab)}</h3>}
+            {bids.count === 0 && <p className="muted">No bids yet.</p>}
+            <dl className="facts">
+              {bids.highest.map(({ amountCents, bidder }, index) => (
+                // Nothing tells two people without a name apart.
+                <div key={index}>
+                  <dt>{bidder ? `${bidder.displayName} @${bidder.handle}` : 'Anonymous'}</dt>
+                  <dd className="bid">{money(amountCents)}</dd>
+                </div>
+              ))}
+            </dl>
+            {more > 0 && <p className="muted">and {more} lower</p>}
+            {sales.typical ? (
+              <p>
+                Most sell for {money(sales.typical.lowCents)} to {money(sales.typical.highCents)}{' '}
+                (from {sales.typical.sellers} sellers)
+              </p>
+            ) : (
+              sales.lastCents !== null &&
+              sales.lastSoldOn !== null && (
+                <p>
+                  Last sold for {money(sales.lastCents)} on {soldDay(sales.lastSoldOn)}
+                </p>
+              )
+            )}
+            {mine && <p>Your bid: {money(mine.amountCents)}</p>}
+            {target && <PlaceBid about={target} />}
+          </div>
+        );
+      })}
+      <p className="hint">Bids as of {timeText(bidsShownAt)}. They change every hour.</p>
+    </section>
+  );
+}

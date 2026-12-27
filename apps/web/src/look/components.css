@@ -523,6 +523,11 @@ main .chips.wrap,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* An amount never breaks, because half of it reads as another one. */
+.price,
+.price-page {
+  white-space: nowrap;
+}
 .price {
   font-size: var(--price-tile);
   font-weight: 700;
@@ -533,19 +538,26 @@ main .chips.wrap,
 .price.words {
   font-size: var(--text-button);
 }
+/* With large text it grows only as far as the longest one fits on a phone. */
 .price-page {
-  font-size: var(--price-page);
+  font-size: min(var(--price-page), 12.5vw);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
+/* The room for the heart goes below a long amount, which then has the whole width. */
 .tile .price {
+  display: flex;
+  flex-wrap: wrap;
   margin-top: auto;
   padding-top: 6px;
 }
-/* The heart stands there. */
-.tile .price,
+.tile .price::after {
+  content: '';
+  width: 40px;
+  height: 12px;
+}
 .tile .where {
   padding-right: 40px;
 }
