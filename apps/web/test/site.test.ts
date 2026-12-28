@@ -341,6 +341,9 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
     );
     expect(strange).toEqual(isOpen(where) ? [] : [{ href: '/cards', text: 'Open it here' }]);
     expect(html).not.toMatch(/ id="(?:selling|buying|shows)"/); // the waitlist and the app use them
+    // The button at the top, but not to the page itself.
+    const [head = ''] = html.split('</header>');
+    expect(head.match(/class="button/g) ?? []).toHaveLength(path === '/sign-up' ? 0 : 1);
   });
 
   it('is made for everybody: one title, headings in their order, and no style or script of its own', async () => {
