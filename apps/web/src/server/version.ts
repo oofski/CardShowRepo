@@ -58,10 +58,17 @@ export async function describeVersion(
 }
 
 let known: Promise<Version> | undefined;
-/** Of this server. In development nothing is kept, as when it is switched off. */
-export function version(): Promise<Version> {
+/**
+ * Of this server. In development nothing is kept, as when it is switched off. The same at an address of before: a phone that
+ * has the app from there forgets its files, asks us for the next page, and is led to the present address.
+ */
+export function version(host = ''): Promise<Version> {
   const config = webConfig();
-  known ??= describeVersion(join(process.cwd(), '.next'), {
+  const folder = join(process.cwd(), '.next');
+  if (config.site.formerHosts.includes(host.toLowerCase())) {
+    return describeVersion(folder, { ...config, hasServiceWorker: false });
+  }
+  known ??= describeVersion(folder, {
     ...config,
     hasServiceWorker: config.hasServiceWorker && !isDevelopment,
   });

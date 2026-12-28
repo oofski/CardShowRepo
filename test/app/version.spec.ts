@@ -1047,6 +1047,26 @@ test('SERVICE_WORKER=off: everything comes from the server again, and what waits
   expect(await readEntries(page)).toEqual([waiting]);
 });
 
+test('at an address of before a phone forgets the app, and is led to the present address', async ({
+  host,
+  page,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  await install(page);
+  expect((await page.goto('/cards'))?.fromServiceWorker()).toBe(true);
+  // The same server under its other name.
+  const present = host.front.url.replace('127.0.0.1', 'localhost');
+  await host.deploy({
+    settings: { APP_URL: present, API_URL: present, FORMER_APP_URLS: host.front.url },
+  });
+  const open = async () => {
+    await page.goto('/cards?q=vale');
+    return page.url();
+  };
+  await expect.poll(open, TAKES_OVER).toBe(`${present}/cards?q=vale`);
+  await expect(page.getByRole('searchbox')).toBeVisible();
+});
+
 test('the API refuses this version: the new one comes at once, and only once', async ({
   host,
   page,

@@ -51,6 +51,12 @@ const schema = z.object({
   SUPPORT_EMAIL: z.email().optional(),
   /** Where people find us, and the same value as for the API. Never taken from a request: anybody can write one. */
   APP_URL: address.optional(),
+  /** Addresses that we had before, with a space between them. They lead to APP_URL, because printed codes keep them. */
+  FORMER_APP_URLS: z
+    .string()
+    .transform((text) => text.split(/[\s,]+/).filter((one) => one !== ''))
+    .pipe(z.array(address))
+    .default([]),
   /** off = every page asks search engines to leave it out. They may still read it, or they would never learn of that. */
   SEARCH_ENGINES: z.enum(['on', 'off']).default('off'),
   /**
@@ -99,7 +105,7 @@ export interface WebConfig {
   isDeployed: boolean;
   hasServiceWorker: boolean;
   /** Only for what the web server writes. A change is no new version of the app. No slash at the end of the address. */
-  site: { appUrl: string; isInSearch: boolean; isOpen: boolean };
+  site: { appUrl: string; isInSearch: boolean; isOpen: boolean; formerHosts: string[] };
 }
 
 /** Names the variables that are wrong, never their values. */
@@ -112,7 +118,7 @@ export function readSettings(env: Env, legal: Legal): WebConfig | { problems: st
   const parsed = schema.safeParse(present);
   if (!parsed.success) {
     for (const { path, message } of parsed.error.issues) {
-      const name = path.join('.');
+      const name = String(path[0]);
       problems.push(`${name}: ${present[name] === undefined ? 'required' : message}`);
     }
     return { problems };
@@ -133,6 +139,10 @@ export function readSettings(env: Env, legal: Legal): WebConfig | { problems: st
       }
     }
   }
+  const formerHosts = values.FORMER_APP_URLS.map((one) => new URL(one).host);
+  if (values.APP_URL !== undefined && formerHosts.includes(new URL(values.APP_URL).host)) {
+    problems.push('FORMER_APP_URLS: must not have the present address');
+  }
   if (values.APP_ENV === 'production' && values.STRIPE_PUBLISHABLE_KEY !== undefined) {
     // As for the API: Stripe is in test mode, and production must not pretend otherwise.
     problems.push('STRIPE_PUBLISHABLE_KEY: remove it, production takes no payments yet');
@@ -146,6 +156,7 @@ export function readSettings(env: Env, legal: Legal): WebConfig | { problems: st
       appUrl: new URL(values.APP_URL ?? 'http://127.0.0.1:3001').origin,
       isInSearch: values.SEARCH_ENGINES === 'on',
       isOpen: values.WEBSITE === 'open',
+      formerHosts,
     },
     settings: {
       appEnv: values.APP_ENV,

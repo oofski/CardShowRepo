@@ -5,6 +5,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv('APP_ENV', 'local');
   vi.stubEnv('APP_URL', 'https://cards.example.com');
+  vi.stubEnv('FORMER_APP_URLS', 'https://pilot.example.net https://Old.Example.org');
 });
 
 /** As Next calls it: with the address of the container, and the header of the visitor. */
@@ -29,8 +30,29 @@ it.each([
   expect(new URL(location).host).toBe('cards.example.com');
 });
 
+it.each(['pilot.example.net', 'old.example.org', 'OLD.example.org'])(
+  'an address of before leads to ours, and so does a code that was printed with it: %s',
+  async (host) => {
+    const answer = await open(host, '/sellers/old_town?from=code');
+    expect([answer.status, answer.headers.get('location')]).toEqual([
+      308,
+      'https://cards.example.com/sellers/old_town?from=code',
+    ]);
+    expect((await open(host, '//evil.example')).headers.get('location')).toBe(
+      'https://cards.example.com//evil.example',
+    );
+  },
+);
+
 it('every other request goes on to its page, with a policy of its own', async () => {
-  for (const host of ['cards.example.com', 'www.', 'www.evil.example', 'evil.example', '']) {
+  for (const host of [
+    'cards.example.com',
+    'www.',
+    'www.pilot.example.net',
+    'www.evil.example',
+    'evil.example',
+    '',
+  ]) {
     const answer = await open(host, '/cards');
     expect([answer.status, answer.headers.get('location')]).toEqual([200, null]);
     expect(answer.headers.get('content-security-policy')).toContain("'nonce-");

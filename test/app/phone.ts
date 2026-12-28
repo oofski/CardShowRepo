@@ -108,7 +108,9 @@ export function watch(context: BrowserContext, site: Site, errors: string[]): vo
   });
   context.on('request', (request) => {
     const { protocol, origin, hostname } = new URL(request.url());
-    const isStandIn = hostname === 'js.stripe.com' || hostname.endsWith('.example.com');
+    // localhost is the second name of our own servers, for a test in which the app moves to another address.
+    const isStandIn =
+      ['js.stripe.com', 'localhost'].includes(hostname) || hostname.endsWith('.example.com');
     if (protocol.startsWith('http') && !known.includes(origin) && !isStandIn) {
       errors.push(`A request to ${origin}`);
     }

@@ -38,7 +38,7 @@ describe('settings of the web app', () => {
         storageOrigin: 'http://127.0.0.1:54332',
         stripeKey: undefined,
       },
-      site: { appUrl: 'http://127.0.0.1:3001', isInSearch: false, isOpen: false },
+      site: { appUrl: 'http://127.0.0.1:3001', isInSearch: false, isOpen: false, formerHosts: [] },
     });
   });
 
@@ -71,6 +71,10 @@ describe('settings of the web app', () => {
     { SEARCH_ENGINES: 'leave' },
     { SEARCH_ENGINES: 'true' },
     { WEBSITE: 'closed' },
+    { FORMER_APP_URLS: 'pilot.example.net' },
+    { FORMER_APP_URLS: 'https://pilot.example.net https://old.example.org/' },
+    // It would send everybody round and round.
+    { FORMER_APP_URLS: 'https://CARDS.example.com' },
     { SERVICE_WORKER: 'false' },
     { APP_NAME: 'x'.repeat(31) },
     // The keys that open everything, in the place of those that everybody may read.
@@ -99,6 +103,7 @@ describe('settings of the web app', () => {
       appUrl: 'https://cards.example.com',
       isInSearch: false,
       isOpen: false,
+      formerHosts: [],
     });
     expect(read({ ...PRODUCTION, WEBSITE: 'coming-soon' }).site.isOpen).toBe(false);
     expect(read({ ...PRODUCTION, WEBSITE: 'open' }).site.isOpen).toBe(true);
@@ -107,6 +112,15 @@ describe('settings of the web app', () => {
     // As the API reads it.
     const { site } = read({ ...PRODUCTION, APP_URL: 'https://Cards.Example.com:443/cards' });
     expect(site.appUrl).toBe('https://cards.example.com');
+  });
+
+  it('knows the addresses of before', () => {
+    expect(read(PRODUCTION).site.formerHosts).toEqual([]);
+    const FORMER_APP_URLS = ' https://Pilot.example.net,https://old.example.org:8443 ';
+    expect(read({ ...PRODUCTION, FORMER_APP_URLS }).site.formerHosts).toEqual([
+      'pilot.example.net',
+      'old.example.org:8443',
+    ]);
   });
 
   it('gives the app the days of our texts, and nothing that is only for the website', () => {
