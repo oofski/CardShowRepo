@@ -1,4 +1,5 @@
 'use client';
+import { ABOUT_ITEMS } from '../../api/about-items.ts';
 import { refusalText } from '../../api/refusals.ts';
 import { useSend } from '../../api/use-send.ts';
 import { dropItem, type Item } from '../../offline/copy.ts';
@@ -16,7 +17,7 @@ interface ItemMenuProps {
 /** What somebody seldom does with an own card. */
 export function ItemMenu({ item, onTakeDown }: ItemMenuProps) {
   const { id: itemId, visibility } = item;
-  const remove = useSend('DELETE /v1/items/{itemId}', { refresh: ['GET /v1/subscriptions'] });
+  const remove = useSend('DELETE /v1/items/{itemId}', { refresh: ABOUT_ITEMS });
   async function drop(): Promise<void> {
     const isSure = await ask({
       title: `Delete ${cardName(item).line1}?`,
@@ -41,7 +42,7 @@ export function ItemMenu({ item, onTakeDown }: ItemMenuProps) {
     replace('/inventory');
   }
   async function takeDown(): Promise<void> {
-    if (await onTakeDown()) toast('Only you see it now.');
+    if (await onTakeDown()) toast('Only your shop sees it now.');
   }
   return (
     <Menu>

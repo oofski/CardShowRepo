@@ -5,14 +5,14 @@ import { CardRow } from '../../parts/CardRow.tsx';
 import { Picture } from '../../parts/Picture.tsx';
 import { askingPrice, Price } from '../../parts/Price.tsx';
 import { cardName } from '../../text/card-name.ts';
-import type { Sellable } from './SoldSheet.tsx';
+import type { Sellable } from './SoldForm.tsx';
 import type { Line } from './stock.ts';
 
 const STATES = {
   live: 'For sale',
   next_show: 'Next show',
   teaser: 'Coming soon',
-  private: 'Only me',
+  private: 'Only my shop',
 };
 
 /** A card and its button. A tap on the rest opens its page. */
@@ -48,7 +48,7 @@ function State({ line: { item, priceCents, sale, isHeld } }: { line: Line }) {
       ) : item === undefined ? (
         <Badge>Not sent yet</Badge>
       ) : item.removal ? (
-        <Badge kind="bad">Taken down</Badge>
+        <Badge kind="bad">Taken down by us</Badge>
       ) : isHeld ? (
         <Badge kind="warn">On hold</Badge>
       ) : (

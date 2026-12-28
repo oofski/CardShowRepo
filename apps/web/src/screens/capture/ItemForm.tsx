@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
+import { ABOUT_ITEMS } from '../../api/about-items.ts';
 import type { Answer } from '../../api/call.ts';
 import { now } from '../../api/clock.ts';
 import { problemsOf } from '../../api/refusals.ts';
@@ -20,6 +21,7 @@ import { toast } from '../../parts/toast.tsx';
 import type { Asked } from '../../api/use-answer.ts';
 import { useMe } from '../../person.tsx';
 import { replace } from '../../router.tsx';
+import { useServices } from '../../services.tsx';
 import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { AskForNews } from '../people/PhoneNews.tsx';
@@ -42,6 +44,7 @@ import { ItemMenu } from './ItemMenu.tsx';
 import { ItemNotes } from './ItemNotes.tsx';
 import { ItemPhotos, PHOTOS } from './ItemPhotos.tsx';
 import { useStockParts } from './later-parts.ts';
+import { mayEndOffers } from './open-offers.ts';
 import { ShowRefused } from './ShowRefused.tsx';
 import { SlabFields } from './SlabFields.tsx';
 import { conflictOf, useWhich } from './use-which.ts';
@@ -52,7 +55,7 @@ type FullItem = Answer<'GET /v1/items/{itemId}'>;
 type Visibility = Item['visibility'];
 const ITEM = 'GET /v1/items/{itemId}';
 const CHANGE = 'PATCH /v1/items/{itemId}';
-const REFRESH = { refresh: [ITEM, 'GET /v1/subscriptions'] } as const;
+const REFRESH = { refresh: ABOUT_ITEMS };
 const FORM = 'item';
 
 /** As the copy on this phone has it. */
@@ -78,6 +81,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const { id: itemId, sellerId } = item;
   const path = { itemId };
   const queries = useQueryClient();
+  const { call } = useServices();
   const stockParts = useStockParts();
   const change = useSend(CHANGE, REFRESH);
   const show = useSend(CHANGE, REFRESH);
@@ -167,9 +171,11 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     return answer !== undefined;
   }
   /** What else somebody has typed is not saved with it, and stays. */
-  function takeDown(): Promise<boolean> {
+  async function takeDown(): Promise<boolean> {
+    const down = { visibility: 'private' } as const;
+    if (!(await mayEndOffers(call, base, down, 'Take it down'))) return false;
     const { visibility: _visibility, ...left } = typed;
-    return showIt(base, { visibility: 'private' }, left);
+    return showIt(base, down, left);
   }
 
   async function save(): Promise<void> {
@@ -183,6 +189,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     try {
       const body = changeOf(changed, which, base);
       const showing = showingOf(changed, base);
+      if (showing && !(await mayEndOffers(call, base, showing, 'Save it'))) return;
       let present: Pick<Item, 'version'> = base;
       if (body !== undefined) {
         const answer = await send(change, body, base.version);
@@ -198,7 +205,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         showing?.visibility === undefined
           ? 'Saved.'
           : showing.visibility === 'private'
-            ? 'Saved. Only you see it.'
+            ? 'Saved. Only your shop sees it.'
             : 'Saved. Everyone sees it now.',
       );
       if (toNext !== undefined) replace(`/inventory/${toNext}`);

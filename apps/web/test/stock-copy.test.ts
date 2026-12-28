@@ -330,6 +330,46 @@ test('the first page of a large inventory is there while the rest is loaded, wit
   expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2', 'item-3', 'item-9']);
 });
 
+test('a hold is known behind any number of open offers, and a show of the last days stays in the copy', async () => {
+  const app = await openApp();
+  const open = { id: 'open', itemId: 'item-2', status: 'open', hold: null };
+  const accepted = { id: 'o', itemId: 'item-1', status: 'accepted', hold: { isActive: true } };
+  const tableUntil = (id: string, endsAt: string) => ({ id, show: { endsAt } });
+  const api = apiWith([[itemOf(1)]], {
+    'GET /v1/deals': ({ query }: { query: { after?: string } }) =>
+      query.after === undefined
+        ? { deals: [open], next: 'second' }
+        : { deals: [accepted], next: null },
+    'GET /v1/seller/booths': ({ query }: { query: { isOver?: string } }) => ({
+      booths:
+        query.isOver === 'true'
+          ? [
+              tableUntil('last weekend', '2026-12-21T00:00:00Z'),
+              tableUntil('last month', '2026-11-29T00:00:00Z'),
+            ]
+          : [tableUntil('now', '2026-12-28T00:00:00Z')],
+    }),
+  });
+  await app.openCopy(api.call, 'shop');
+  const { holds, tables } = app.presentCopy();
+  expect(idsOf(holds)).toEqual(['o']);
+  expect(idsOf(tables)).toEqual(['now', 'last weekend']);
+});
+
+test('what has changed while a copy was on its way is asked for once more', async () => {
+  const app = await openApp();
+  const slow = Promise.withResolvers<unknown>();
+  const held = { items: [itemOf(1, { saleState: 'reserved' })], next: null };
+  const api = apiWith([], { [ITEMS]: (_, count) => (count === 1 ? slow.promise : held) });
+  const opened = app.openCopy(api.call, 'shop');
+  await vi.waitUntil(() => api.routes().includes(ITEMS));
+  app.mustReload(); // somebody has accepted an offer
+  slow.resolve({ items: [itemOf(1)], next: null });
+  await opened;
+  expect(app.presentCopy().items[0]?.saleState).toBe('reserved');
+  expect(api.routes().filter((route) => route === ITEMS)).toHaveLength(2);
+});
+
 test('a phone that is slow at the start does not go back to the shop of before', async () => {
   await (await openApp()).openCopy(apiWith([[itemOf(1)]]).call, 'shop');
   const app = await openApp();

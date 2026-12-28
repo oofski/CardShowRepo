@@ -1,4 +1,5 @@
 'use client';
+import { ABOUT_SALES } from '../../api/about-items.ts';
 import type { Offer } from '../../api/schema.ts';
 import { useSend } from '../../api/use-send.ts';
 import { ask } from '../../parts/ask.tsx';
@@ -11,11 +12,13 @@ import { totalOf } from '../../text/states.ts';
 /** Everything that is sent with one tap. */
 export function useAnswers() {
   const refresh = ['GET /v1/offers/{offerId}', 'GET /v1/deals'] as const;
+  // Somebody has the card on hold now, or not any more.
+  const all = [...ABOUT_SALES, 'GET /v1/items'] as const;
   return {
-    accept: useSend('POST /v1/offers/{offerId}/accept', { refresh }),
+    accept: useSend('POST /v1/offers/{offerId}/accept', { refresh: all }),
     decline: useSend('POST /v1/offers/{offerId}/decline', { refresh }),
     withdraw: useSend('POST /v1/offers/{offerId}/withdraw', { refresh }),
-    letGo: useSend('POST /v1/reservations/{reservationId}/cancel', { refresh }),
+    letGo: useSend('POST /v1/reservations/{reservationId}/cancel', { refresh: all }),
   };
 }
 

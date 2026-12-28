@@ -67,7 +67,7 @@ test('names one slab after the other: found in the list, the same as the last on
   await button(page, new RegExp(known.player)).click();
   await expect(page.getByRole('heading', { name: 'Is this your card?' })).toBeVisible();
   // Nobody sees it unless somebody says so.
-  await expect(seenBy(page, /^Only me/)).toBeChecked();
+  await expect(seenBy(page, /^Only my shop/)).toBeChecked();
   await seenBy(page, /^Everyone, for sale now/).check();
   await expect(page.getByText(/^Table 214 at Card Show/).first()).toBeVisible();
   await button(page, 'Save, and the next one').click();
@@ -81,7 +81,7 @@ test('names one slab after the other: found in the list, the same as the last on
   await button(page, 'Same card as the last one').click();
   // What somebody has chosen last is chosen for the next new card.
   await expect(seenBy(page, /^Everyone, for sale now/)).toBeChecked();
-  await seenBy(page, /^Only me/).check();
+  await seenBy(page, /^Only my shop/).check();
   await button(page, 'Save, and the next one').click();
 
   await expect(page).toHaveURL(`/inventory/${third.id}`);
@@ -175,7 +175,7 @@ test('a number that belongs to another card is asked, and the answer counts', as
   await expect(page.getByText(`The catalog has ${known.player} under this number.`)).toBeVisible();
   await check(page);
   await button(page, 'Yes, that one').click();
-  await expect(page.getByText('Saved. Only you see it.')).toBeVisible();
+  await expect(page.getByText('Saved. Only your shop sees it.')).toBeVisible();
   expect((await seller.ask('GET /v1/items')).items.map((one) => one.card?.id)).toEqual([
     card?.id,
     card?.id,
@@ -385,9 +385,9 @@ test('on hold, sold, taken down by us, and with a number that looks wrong', asyn
     body: { reason: 'wrong_card', note },
   });
   await page.goto(`/inventory/${removed.id}`);
-  await expect(page.getByText('We have taken this card down, and only you see it.')).toContainText(
-    note,
-  );
+  await expect(
+    page.getByText('We have taken this card down, and only your shop sees it.'),
+  ).toContainText(note);
   await expect(page.getByText('It is another card than the one that you describe.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Answer us' })).toHaveAttribute(
     'href',
@@ -484,8 +484,12 @@ test('takes a card down and deletes it, and never one that somebody has made an 
   await price(page).fill('444');
   await button(page, 'More').click();
   await button(page, 'Take it down').click();
-  await expect(page.getByText('Only you see it now.')).toBeVisible();
-  await expect(seenBy(page, /^Only me/)).toBeChecked();
+  await button(
+    page.getByRole('dialog', { name: /^1 person has an open offer/ }),
+    'Take it down',
+  ).click();
+  await expect(page.getByText('Only your shop sees it now.')).toBeVisible();
+  await expect(seenBy(page, /^Only my shop/)).toBeChecked();
   await expect(price(page)).toHaveValue('444');
   expect(await get(seller, wanted.id)).toMatchObject({ priceCents: 42_000, visibility: 'private' });
 
@@ -1061,7 +1065,7 @@ test('a card and a box typed in: saved first, then shown, and also without a con
   await page.getByLabel('Number of the slab').fill('0012345678');
   await price(page).fill('60');
   await page.getByLabel('Your cost').fill('20');
-  await expect(seenBy(page, /^Only me/)).toBeChecked();
+  await expect(seenBy(page, /^Only my shop/)).toBeChecked();
   await seenBy(page, /^Everyone/).check();
   await check(page);
   await save(page).click();
@@ -1086,9 +1090,9 @@ test('a card and a box typed in: saved first, then shown, and also without a con
   await page.getByLabel('Name').fill('Prizm');
   await expect(page.getByLabel('Who graded it?')).toHaveCount(0);
   await expect(seenBy(page, /^Everyone/)).toBeChecked(); // as the last time
-  await seenBy(page, /^Only me/).check();
+  await seenBy(page, /^Only my shop/).check();
   await save(page).click();
-  await expect(page.getByText('Saved. Only you see it.')).toBeVisible();
+  await expect(page.getByText('Saved. Buyers do not see it yet.')).toBeVisible();
 
   await button(page, 'One more card').click();
   await cutConnection(page);
@@ -1105,7 +1109,9 @@ test('a card and a box typed in: saved first, then shown, and also without a con
   await expect(page.getByText('Saved on this phone.')).toBeVisible();
   await page.getByRole('link', { name: 'Open it' }).click();
   // Only this phone knows it. Its page has what works now.
-  await expect(page.getByText('It is saved on this phone, and only you see it.')).toBeVisible();
+  await expect(
+    page.getByText('It is saved on this phone, and nobody else sees it yet.'),
+  ).toBeVisible();
   await expect(page.getByRole('main')).toContainText('Sam Birdie');
   await expect(button(page, 'Sold')).toBeVisible();
   await expect(button(page, 'Change it')).toBeVisible();
@@ -1152,13 +1158,15 @@ test('what is typed in and cannot be right is said at its field, before it is ke
   await price(page).fill('45');
   // The connection goes, and with it the way to show the card to others.
   await cutConnection(page);
-  await expect(page.getByText('Only you see it. You can show it to others when')).toBeVisible();
+  await expect(
+    page.getByText('Buyers do not see it yet. You can show it to others when'),
+  ).toBeVisible();
   await save(page).click();
   // Nobody asks to show it, neither now nor when the connection is back.
   const note = page.getByRole('status').filter({ hasText: 'Saved' });
   expect(await note.textContent()).toContain('Saved on this phone.');
   await restoreConnection(page);
-  await expect(page.getByText('Saved. Only you see it.')).toBeVisible();
+  await expect(page.getByText('Saved. Buyers do not see it yet.')).toBeVisible();
   const { items } = await seller.ask('GET /v1/items');
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({

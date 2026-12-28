@@ -7,8 +7,12 @@ export const DECIDED_ABOUT = [
   'GET /v1/admin/reports/{reportId}',
   'GET /v1/admin/reports',
   'GET /v1/admin/notices',
+  'GET /v1/admin/sellers',
   'GET /v1/admin/users/{handle}',
   'GET /v1/admin/overview',
+  'GET /v1/listings',
+  'GET /v1/listings/{itemId}',
+  'GET /v1/sellers/{handle}/ratings',
 ] as const satisfies ReadRoute[];
 
 /** What happens to a card besides the message to its seller. */

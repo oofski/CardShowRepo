@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 
+import { ABOUT_SALES } from '../../api/about-items.ts';
 import type { Offer } from '../../api/schema.ts';
 import { useSend } from '../../api/use-send.ts';
 import { Button } from '../../parts/Button.tsx';
@@ -35,9 +36,7 @@ function AcceptForm({ offer: latest, onClose }: Pick<AcceptSheetProps, 'offer' |
   const isHere = useIsHere();
   const paying = usePaying('now');
   const { card } = paying;
-  const accept = useSend('POST /v1/offers/{offerId}/accept', {
-    refresh: ['GET /v1/offers/{offerId}', 'GET /v1/deals'],
-  });
+  const accept = useSend('POST /v1/offers/{offerId}/accept', { refresh: ABOUT_SALES });
   const total = money(totalOf(offer));
 
   async function send() {

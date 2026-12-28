@@ -3,6 +3,7 @@ import './deals.css';
 
 import { useState } from 'react';
 
+import { ABOUT_SALES } from '../../api/about-items.ts';
 import type { BidForSeller } from '../../api/schema.ts';
 import { useList } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
@@ -39,7 +40,7 @@ const copyName = ({ certNumber, serial, priceCents }: Copy): string =>
 function Bids({ sellerId }: { sellerId: string }) {
   const bids = useList('GET /v1/seller/bids', { query: { sellerId } });
   const accept = useSend('POST /v1/bids/{bidId}/accept', {
-    refresh: ['GET /v1/seller/bids', 'GET /v1/deals'],
+    refresh: [...ABOUT_SALES, 'GET /v1/items'],
   });
 
   const [tapped, setTapped] = useState<BidForSeller>();

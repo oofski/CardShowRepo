@@ -142,14 +142,14 @@ test('shows and takes down many, with the reason for each that was refused', asy
   await check(page);
   await outcome.getByRole('button', { name: 'All right' }).click();
   await expect(rowOf(page, first.player)).toContainText('For sale');
-  await expect(rowOf(page, 'PSA 55667788')).toContainText('Only me');
+  await expect(rowOf(page, 'PSA 55667788')).toContainText('Only my shop');
   await expect(page.getByText('2 of 50 cards are shown')).toBeVisible();
 
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await rowOf(page, first.player).getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Take down' }).click();
   await page.getByRole('button', { name: 'Take them down' }).click();
-  await expect(rowOf(page, first.player)).toContainText('Only me');
+  await expect(rowOf(page, first.player)).toContainText('Only my shop');
   await expect(rowOf(page, second.player)).toContainText('For sale');
   const { items } = await seller.ask('GET /v1/items', { query: { visibility: 'live' } });
   expect(items.map(({ id }) => id)).toEqual([second.id]);
@@ -325,7 +325,7 @@ test('a day without a connection: cards, photos and sales are kept, corrected, a
   await row.getByRole('button', { name: 'Change' }).click();
   await page.getByLabel('Sold for').fill('390');
   await check(page);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Yes, sold for $390' }).click();
   await expect(row).toContainText('Sold for $390');
   expect((await readEntries(page)).some(({ isUnclear }) => isUnclear)).toBe(false);
 
@@ -406,6 +406,8 @@ test('two members of staff sell the same card without a connection: one counts, 
   await check(theirs);
   await pick.getByRole('searchbox').fill(second.player);
   await pick.getByRole('button', { name: new RegExp(second.player) }).click();
+  await expect(sheet(theirs)).toContainText(second.player);
+  await sheet(theirs).getByRole('button', { name: 'Yes, sold for $415' }).click();
   await expect(theirs.getByText('Sent today')).toBeVisible(SOON);
   expect(await salesOf(world, second.id)).toMatchObject([
     { priceCents: 41_500, soldBy: staff.id, soldAt: new Date(before?.body.soldAt ?? 0) },
@@ -909,7 +911,7 @@ test('the list loads again by itself and by hand, and a card that is gone does n
   await page.reload();
   const scanned = slabOf(seller);
   await keepOn(page, [scanned]);
-  await expect(rowOf(page, scanned.title)).toContainText('Only me', SOON);
+  await expect(rowOf(page, scanned.title)).toContainText('Only my shop', SOON);
   await isKept(page); // or it is loaded now, and not when it is old
   // On another phone, while this one lies on the table.
   const mine = await seller.ask('GET /v1/items');

@@ -228,7 +228,7 @@ function Cards() {
         <Badge>RC</Badge>
         <Badge kind="good">Confirmed</Badge>
         <Badge kind="warn">On hold</Badge>
-        <Badge kind="bad">Taken down</Badge>
+        <Badge kind="bad">Taken down by us</Badge>
       </div>
       <PersonLine
         person={{ handle: 'jordan_k', displayName: 'Jordan', rating: { average: 4.8, count: 12 } }}

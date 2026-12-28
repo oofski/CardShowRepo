@@ -37,7 +37,9 @@ export default function Blocked() {
 }
 
 function BlockedPerson({ block: { id, person } }: { block: Block }) {
-  const unblock = useSend('DELETE /v1/blocks/{blockId}', { refresh: ['GET /v1/blocks'] });
+  const unblock = useSend('DELETE /v1/blocks/{blockId}', {
+    refresh: ['GET /v1/blocks', 'GET /v1/threads', 'GET /v1/threads/{threadId}/messages'],
+  });
   const end = async () => {
     const { error } = await unblock.send({ path: { blockId: id } });
     // Somebody was faster on another phone.

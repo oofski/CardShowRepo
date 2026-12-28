@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
+import { mustReload } from '../offline/copy.ts';
 import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
 import { type Answer, ApiError, type Input, type ReadRoute, type Route } from './call.ts';
@@ -46,7 +47,8 @@ const withId = <I>(input: I, clientId: string): I => {
 /**
  * Sends something, and again when no answer came. Afterwards it loads what is written in `refresh` again, also when it
  * did not work, because the page was out of date or nobody knows what has arrived. 'GET /v1/me' stands for everything
- * about the person: see useWho(). `timeoutMs`: for something large, which bad Wi-Fi does not carry in 20 seconds.
+ * about the person: see useWho(). 'GET /v1/items' stands for the inventory on this phone, with its holds and tables: see
+ * useCopy(). `timeoutMs`: for something large, which bad Wi-Fi does not carry in 20 seconds.
  */
 export function useSend<R extends Route>(
   route: R,
@@ -86,6 +88,7 @@ export function useSend<R extends Route>(
     if (isClear && sentId) noteAnswered(sentId);
     setClientId(isClear || !sentId ? crypto.randomUUID() : sentId);
     const reload = () => loadChanged(queries, refresh);
+    if (refresh.includes('GET /v1/items')) mustReload();
     // Whoever has just got an account or a shop goes on to a page that is only for people who have one.
     if (refresh.includes('GET /v1/me') && result.error?.code !== 'offline') await reload();
     else run(reload);

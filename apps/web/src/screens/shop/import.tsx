@@ -63,7 +63,10 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
   const copy = useCopy();
   const isHere = useIsHere();
   const look = useSend(ROUTE, { timeoutMs: TIMEOUT_MS });
-  const add = useSend(ROUTE, { timeoutMs: TIMEOUT_MS });
+  const add = useSend(ROUTE, {
+    timeoutMs: TIMEOUT_MS,
+    refresh: ['GET /v1/seller/bids', 'GET /v1/seller/pnl'],
+  });
   const input = (isRepeat: boolean, isTry: boolean, { text }: List, forSport = sport) => ({
     query: {
       sellerId,
@@ -124,7 +127,7 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
       <>
         <Note
           kind="good"
-          text={`${cardsText(step.count)} added. Nobody else sees ${step.count === 1 ? 'it' : 'them'} until you say so.`}
+          text={`${cardsText(step.count)} added. Buyers do not see ${step.count === 1 ? 'it' : 'them'} until you say so.`}
         />
         <Button kind="main" href="/inventory">
           Open my inventory

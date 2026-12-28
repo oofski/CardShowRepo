@@ -5,13 +5,14 @@ import type { AddEntry, Entry, SaleEntry } from '../../offline/entries.ts';
 import { changeEntry, holdBack, tryAgain, useWaiting } from '../../offline/waiting.ts';
 import { ask, choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
-import { ChangeSheet, tooLate } from './ChangeSheet.tsx';
+import { ChangeSheet } from './ChangeSheet.tsx';
 import { asText, problemText } from './entry-text.ts';
+import { tellWhatHappened } from './late.ts';
 
 export interface TroubleProps<E extends Entry = Entry> {
   entry: E;
-  /** The person has said how it goes on. */
-  onDone?: (() => void) | undefined;
+  /** The person has said how it goes on. `next`: another entry has taken the place of this one, and has a question too. */
+  onDone?: ((next?: Entry) => void) | undefined;
 }
 
 /** The question, its answers, and what is always possible. */
@@ -75,7 +76,7 @@ export function Delete({ entry, onDone }: TroubleProps) {
     const isDeleted = isSure && (await changeEntry(entry.id, 'delete'));
     release();
     if (isDeleted) onDone?.();
-    else if (isSure) await tooLate();
+    else if (isSure) await tellWhatHappened(entry.id);
   }
   return (
     <Button icon="trash" onTap={remove}>

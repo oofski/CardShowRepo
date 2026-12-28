@@ -49,8 +49,8 @@ export function SavedCard({ entryId, isAsked, show, isOwner, onAlone }: SavedCar
               : isSeen
                 ? 'Saved. Everyone sees it now.'
                 : itemId === undefined
-                  ? 'Saved on this phone. It is sent when there is a connection. Only you see it.'
-                  : 'Saved. Only you see it.'
+                  ? 'Saved on this phone. It is sent when there is a connection. Buyers do not see it yet.'
+                  : 'Saved. Buyers do not see it yet.'
           }
         />
       )}

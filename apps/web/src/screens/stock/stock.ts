@@ -130,7 +130,7 @@ export const FILTERS = [
   { name: 'hold', label: 'On hold' },
   { name: 'next_show', label: 'Next show' },
   { name: 'teaser', label: 'Coming soon' },
-  { name: 'private', label: 'Only me' },
+  { name: 'private', label: 'Only my shop' },
 ] as const;
 export type Filter = (typeof FILTERS)[number]['name'];
 export const readFilter = (text: string | null): Filter =>
@@ -194,7 +194,10 @@ export function againOf({ card, sealedProduct, slab, serial, priceCents }: Item)
 
 const DAY_MS = 86_400_000;
 
-/** Where somebody can have sold a card now: at the shows that are on. Sellers also trade on the evening before. */
+/**
+ * Where somebody can have sold a card that they enter now: at the shows that are on, and at those of the last days, which
+ * the copy has too. Sellers also trade on the evening before.
+ */
 export function placesOf(tables: readonly Table[], now: number) {
   const near = tables.filter(
     ({ status, show }) =>
@@ -202,5 +205,9 @@ export function placesOf(tables: readonly Table[], now: number) {
   );
   const isOn = ({ show }: Table) =>
     Date.parse(show.startsAt) <= now && now <= Date.parse(show.endsAt);
-  return { shows: near.map(({ show }) => show), present: near.find(isOn)?.show };
+  return {
+    shows: near.map(({ show }) => show),
+    present: near.find(isOn)?.show,
+    isOneOver: near.some(({ show }) => Date.parse(show.endsAt) < now),
+  };
 }

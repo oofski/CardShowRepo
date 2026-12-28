@@ -41,7 +41,9 @@ function RatingForm({ sale, onDone }: { sale: SaleDetail; onDone: () => void }) 
   const [stars, setStars] = useState<number>();
   const [comment, setComment] = useState('');
   const [isAsked, setAsked] = useState(false);
-  const rate = useSend('POST /v1/sales/{saleId}/rating', { refresh: ['GET /v1/sales/{saleId}'] });
+  const rate = useSend('POST /v1/sales/{saleId}/rating', {
+    refresh: ['GET /v1/sales/{saleId}', 'GET /v1/sellers/{handle}/ratings'],
+  });
 
   const isHere = useIsHere();
 

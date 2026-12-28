@@ -1,21 +1,29 @@
 'use client';
 import { GRADES } from '@app/domain';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { problemsOf } from '../../api/refusals.ts';
-import { type AddBody, type AddEntry, again, type SaleEntry } from '../../offline/entries.ts';
+import {
+  type AddBody,
+  type AddEntry,
+  again,
+  type Entry,
+  type SaleEntry,
+} from '../../offline/entries.ts';
 import { changeEntry, holdBack } from '../../offline/waiting.ts';
-import { choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { CardFields, EMPTY_CARD, toCard } from '../../parts/CardFields.tsx';
 import { Field, MoneyField, Select } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
+import { run } from '../../run.ts';
 import { cardName } from '../../text/card-name.ts';
 import { BoxFields, EMPTY_BOX, toBox } from './BoxFields.tsx';
 import { errorOf } from './entry-text.ts';
+import { tellWhatHappened } from './late.ts';
 import { nameOf } from './stock.ts';
-import { type Place, Where } from './Where.tsx';
+import { placeOf, Where } from './Where.tsx';
+import { YesSold } from './YesSold.tsx';
 
 interface ChangeSheetProps<E> {
   entry: E;
@@ -23,15 +31,26 @@ interface ChangeSheetProps<E> {
   onClose: () => void;
 }
 
-export const tooLate = (): Promise<unknown> =>
-  choose({
-    title: 'It is on its way already',
-    text: 'It cannot be changed any more. We know in a moment whether it has arrived.',
-    options: [{ value: 'ok', label: 'All right' }],
-  });
-
 /** Changes something that has not been sent yet. */
 export function ChangeSheet({ entry, isOpen, onClose }: ChangeSheetProps<AddEntry | SaleEntry>) {
+  const { id, state } = entry;
+  /** Another tab does not know that somebody types here. When it sends the entry, this sheet goes with its row. */
+  const isTyping = useRef(false);
+  useEffect(() => {
+    isTyping.current = isOpen;
+  }, [isOpen]);
+  useEffect(
+    () => () => {
+      if (isTyping.current) run(() => tellWhatHappened(id, state));
+    },
+    [id, state],
+  );
+  async function save(how: (entry: Entry) => Entry): Promise<void> {
+    isTyping.current = false;
+    const isSaved = await changeEntry(id, how);
+    onClose();
+    if (!isSaved) await tellWhatHappened(id);
+  }
   return (
     <Sheet
       title={entry.kind === 'sale' ? 'Change the sale' : 'Change the card'}
@@ -40,9 +59,9 @@ export function ChangeSheet({ entry, isOpen, onClose }: ChangeSheetProps<AddEntr
     >
       <HoldBack id={entry.id} />
       {entry.kind === 'sale' ? (
-        <SaleFields entry={entry} onDone={onClose} />
+        <SaleFields entry={entry} onSave={save} />
       ) : (
-        <AddFields entry={entry} onDone={onClose} />
+        <AddFields entry={entry} onSave={save} />
       )}
     </Sheet>
   );
@@ -54,31 +73,28 @@ function HoldBack({ id }: { id: string }) {
   return null;
 }
 
-function SaleFields({ entry, onDone }: { entry: SaleEntry; onDone: () => void }) {
+interface FieldsProps<E> {
+  entry: E;
+  onSave: (how: (entry: Entry) => Entry) => Promise<void>;
+}
+
+function SaleFields({ entry, onSave }: FieldsProps<SaleEntry>) {
   const [cents, setCents] = useState<number | null | undefined>(entry.body.priceCents);
-  const { showId } = entry.body;
-  const [place, setPlace] = useState<Place>({
-    showId,
-    ...(entry.showName !== undefined && { showName: entry.showName }),
-  });
+  const [place, setPlace] = useState(placeOf(entry));
   async function save() {
     if (typeof cents !== 'number') return;
-    const isSaved = await changeEntry(entry.id, (one) => {
+    await onSave((one) => {
       if (one.kind !== 'sale') return one;
       const { showName: _showName, ...rest } = again(one);
       return { ...rest, ...place, body: { ...one.body, priceCents: cents, showId: place.showId } };
     });
-    onDone();
-    if (!isSaved) await tooLate();
   }
   return (
     <Form onSend={save}>
       <p>{entry.title}</p>
       <MoneyField label="Sold for" isRequired cents={cents} onCents={setCents} />
       <Where value={place} onValue={setPlace} />
-      <Button kind="main" isSubmit>
-        Save
-      </Button>
+      <YesSold cents={cents} />
     </Form>
   );
 }
@@ -91,7 +107,7 @@ const filled = <T extends object>(empty: T, known: object | undefined): T => ({
   ),
 });
 
-function AddFields({ entry, onDone }: { entry: AddEntry; onDone: () => void }) {
+function AddFields({ entry, onSave }: FieldsProps<AddEntry>) {
   const { upc, problem } = entry;
   const { cardId, sealedProductId, ...body } = entry.body;
   const refused = problemsOf(problem && errorOf(entry, problem));
@@ -126,11 +142,7 @@ function AddFields({ entry, onDone }: { entry: AddEntry; onDone: () => void }) {
     }
     const name = nameOf(next);
     const title = name ? cardName(name).spoken : entry.title;
-    const isSaved = await changeEntry(entry.id, (one) =>
-      one.kind === 'add' ? again({ ...one, title, body: next }) : one,
-    );
-    onDone();
-    if (!isSaved) await tooLate();
+    await onSave((one) => (one.kind === 'add' ? again({ ...one, title, body: next }) : one));
   }
 
   /** The browser says itself that a text is missing. A list has no such word. */

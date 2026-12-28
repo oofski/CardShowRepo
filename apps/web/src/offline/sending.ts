@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 
+import { ABOUT_SALES } from '../api/about-items.ts';
 import { type Answer, ApiError, type Call, createCall, type ReadRoute } from '../api/call.ts';
 import { loadChanged } from '../api/queries.ts';
 import { report } from '../report.ts';
@@ -159,18 +160,14 @@ async function upload(url: string, body: ArrayBuffer, contentType: string): Prom
   throw new NotUploaded(text.includes('InvalidJWT'));
 }
 
-/** What is different on the pages after a sale. */
-const ABOUT_SALES: ReadRoute[] = [
-  'GET /v1/deals',
-  'GET /v1/items/{itemId}',
-  'GET /v1/sales',
-  'GET /v1/subscriptions',
-];
+/** What is different on the pages after a new card, which only its shop sees. */
+const ABOUT_NEW: ReadRoute[] = ['GET /v1/seller/bids', 'GET /v1/seller/pnl'];
 
 export function createSender(userId: string, plainCall: Call, queries: QueryClient) {
   const call = noticing(plainCall, queries);
   let isOver = false;
-  let hasSold = false;
+  /** What the pages have to load again. */
+  const changed = new Set<ReadRoute>();
   /** When the API was heard for the last time. */
   let heardAt = 0;
   /** What broke by itself lets the others go first. */
@@ -329,9 +326,12 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
           const waiting = all.find((one) => one.id === id && one.state === 'waiting');
           return waiting && finished(all, waiting, result, now);
         });
-        if (entry.kind === 'add') await putItem(result as Answer<'POST /v1/items'>);
+        if (entry.kind === 'add') {
+          for (const route of ABOUT_NEW) changed.add(route);
+          await putItem(result as Answer<'POST /v1/items'>);
+        }
         if (entry.kind === 'sale') {
-          hasSold = true;
+          for (const route of ABOUT_SALES) changed.add(route);
           await dropItem(itemId);
         }
         return;
@@ -389,9 +389,10 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
     } finally {
       running[lane] = undefined;
     }
-    if (!hasSold) return;
-    hasSold = false; // once for all that went out together
-    run(() => loadChanged(queries, ABOUT_SALES));
+    if (changed.size === 0) return;
+    const routes = [...changed];
+    changed.clear(); // once for all that went out together
+    run(() => loadChanged(queries, routes));
   }
 
   return {

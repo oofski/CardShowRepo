@@ -1,8 +1,4 @@
 'use client';
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
-
-import { loadChanged } from '../../api/queries.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import type { Copy } from '../../offline/copy.ts';
 import { Button } from '../../parts/Button.tsx';
@@ -10,7 +6,6 @@ import { Chips } from '../../parts/Chips.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { usePayments, useShop } from '../../person.tsx';
-import { run } from '../../run.ts';
 import { timeText } from '../../text/times.ts';
 import { type Filter, FILTERS, fits, type Line } from './stock.ts';
 
@@ -43,21 +38,19 @@ export function Filters({
   );
 }
 
-/** 214 cards on this phone, as of 9:12 AM. And for the owner how many of them others see. */
-export function About({ copy, count }: { copy: Copy; count: number }) {
-  const { loadedAt } = copy;
+/**
+ * 214 cards on this phone, as of 9:12 AM. And for the owner how many of them others see. Both are counted here, and not by
+ * the API, so that they are of the same moment.
+ */
+export function About({ copy: { loadedAt }, lines }: { copy: Copy; lines: readonly Line[] }) {
   const isOwner = useShop()?.role === 'owner';
   const { data } = useAnswer('GET /v1/subscriptions', isOwner ? {} : 'skip');
-  const queries = useQueryClient();
-  const known = useRef(loadedAt);
-  useEffect(() => {
-    // Both numbers are of the same moment.
-    const isNew = known.current !== 0 && known.current !== loadedAt;
-    known.current = loadedAt;
-    if (isNew) run(() => loadChanged(queries, ['GET /v1/subscriptions']));
-  }, [loadedAt, queries]);
   if (loadedAt === 0) return <p />;
-  const { count: published, limit } = data?.published ?? {};
+  const count = lines.length;
+  const shown = lines.filter(
+    ({ item, sale }) => item && item.visibility !== 'private' && !sale,
+  ).length;
+  const limit = data?.published.limit;
   return (
     <div>
       <p>
@@ -66,9 +59,11 @@ export function About({ copy, count }: { copy: Copy; count: number }) {
         </b>{' '}
         <span className="muted">as of {timeText(loadedAt)}</span>
       </p>
-      {published !== undefined && (
+      {data !== undefined && (
         <p className="muted">
-          {limit ? `${published} of ${limit} cards are shown` : `${published} are shown`}
+          {limit
+            ? `${shown} of ${limit} cards are shown`
+            : `Buyers see ${shown.toLocaleString('en-US')} of them`}
         </p>
       )}
     </div>
