@@ -10,6 +10,7 @@ import {
   type QueueWorker,
   type Transaction,
   users,
+  waitlist,
   wantMatches,
   withTransaction,
 } from '@app/db';
@@ -312,7 +313,7 @@ const DELETED_AT_ONCE = 5_000;
 
 /**
  * Old news, what someone was told about items that are gone since, and phones where nobody has opened the app for as
- * long. Offers, sales and messages stay.
+ * long. Offers, sales and messages stay. And emails on the waitlist, after the time that its page names.
  */
 export async function cleanNews(pool: Pool, signal: AbortSignal): Promise<void> {
   const db = createDatabase(pool);
@@ -327,6 +328,10 @@ export async function cleanNews(pool: Pool, signal: AbortSignal): Promise<void> 
     [notifications, sql`${notifications.happenedAt} < ${before}`],
     [wantMatches, and(sql`${wantMatches.createdAt} < ${before}`, not(isListed))],
     [pushDevices, lt(pushDevices.updatedAt, before)],
+    [
+      waitlist,
+      sql`${waitlist.createdAt} < now() - make_interval(days => ${businessConfig.waitlist.keepDays})`,
+    ],
   ] as const;
   for (const [table, isOld] of old) {
     while (!signal.aborted && (await withTransaction(pool, (tx) => remove(tx, table, isOld))) > 0);
@@ -335,7 +340,7 @@ export async function cleanNews(pool: Pool, signal: AbortSignal): Promise<void> 
 
 async function remove(
   tx: Transaction,
-  table: typeof notifications | typeof wantMatches | typeof pushDevices,
+  table: typeof notifications | typeof wantMatches | typeof pushDevices | typeof waitlist,
   isOld: SQL | undefined,
 ): Promise<number> {
   const found = await tx

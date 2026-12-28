@@ -145,6 +145,7 @@ const NO_LIMITS: BusinessConfig['limits'] = {
   ...businessConfig.limits,
   person: MANY,
   address: MANY,
+  waitlist: { address: MANY, everybody: MANY },
   routes: Object.fromEntries(Object.keys(routes).map((kind) => [kind, MANY])) as Record<
     LimitedRoute, // Object.keys() only says string
     Limit[]

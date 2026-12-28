@@ -48,7 +48,15 @@ describe('what the pages of the website know', () => {
     [false, null],
     [true, 'a key'],
   ])('is what the API says, with payments: %s', async (onlinePayments, pushKey) => {
-    settings = { onlinePayments, minimumAge: 21, plans: [free], times, processing, pushKey };
+    settings = {
+      onlinePayments,
+      minimumAge: 21,
+      waitlistDays: 365,
+      plans: [free],
+      times,
+      processing,
+      pushKey,
+    };
     expect(await known()).toEqual({
       appName: 'Card Hall',
       supportEmail: 'ask@example.com',

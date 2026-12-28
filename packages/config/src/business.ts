@@ -78,6 +78,8 @@ export const businessConfigSchema = z.strictObject({
     /** Everything without a sign-in from one address. A whole hall can be behind one. */
     address: limits,
     routes: limitedRoutes,
+    /** To join the waitlist: from one address, where a whole hall can be, and for everybody together. */
+    waitlist: z.strictObject({ address: limits, everybody: limits }),
     /** A search takes long, so a few people with many searches would keep everyone else waiting. */
     searchesAtOnce: gate,
     importsAtOnce: gate,
@@ -255,6 +257,8 @@ export const businessConfigSchema = z.strictObject({
     /** More is probably a mistake: a show that comes every month is a show of its own each time. */
     maxDays: z.int().positive(),
   }),
+  /** The page of the waitlist says how long. More would break that promise for those who are on it already. */
+  waitlist: z.strictObject({ keepDays: z.int().positive() }),
   search: z.strictObject({
     /** More than this are not counted: "1,000+". */
     countUpTo: z.int().positive(),
@@ -315,6 +319,13 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
       newCards: [{ max: 10, seconds: EACH_HOUR }],
       devices: [{ max: 20, seconds: EACH_HOUR }],
       adminActions: [{ max: 120, seconds: EACH_HOUR }],
+    },
+    waitlist: {
+      address: [{ max: 1_000, seconds: EACH_DAY }],
+      everybody: [
+        { max: 2_000, seconds: EACH_HOUR },
+        { max: 10_000, seconds: EACH_DAY },
+      ],
     },
     searchesAtOnce: { places: 4, placesEach: 2, waitingEach: 20, seconds: 3 },
     importsAtOnce: { places: 1, placesEach: 1, waitingEach: 2, seconds: 20 },
@@ -436,6 +447,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     importColumns: 300,
   },
   shows: { maxDays: 14 },
+  waitlist: { keepDays: 365 },
   search: { countUpTo: 1_000, walk: 2_000, knownWordsMinutes: 10 },
   website: { sitemapMinutes: 10, sitemapCards: 45_000, sitemapBoxes: 4_000 },
 });

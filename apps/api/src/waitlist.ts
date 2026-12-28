@@ -1,0 +1,120 @@
+import { type Database, type Transaction, waitlist, writeAudit } from '@app/db';
+import { desc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+
+import { emailSchema, lineSchema } from './fields.ts';
+
+export const waitlistInputSchema = z.strictObject({
+  // Never one that begins with + or -, which a spreadsheet reads as a formula: in the file an email has to stay as it is.
+  email: emailSchema.regex(/^[a-z0-9_]/),
+  sells: z.boolean().describe('Sells cards'),
+  buys: z.boolean().describe('Buys cards'),
+  runsShows: z.boolean().describe('Runs card shows'),
+  place: lineSchema(80).optional().describe('A city or a show. Leave it out when they typed none'),
+});
+
+/** A second time only adds what was missing, so nobody can change what somebody else has said. */
+export async function joinWaitlist(
+  db: Database,
+  { email, sells, buys, runsShows, place }: z.output<typeof waitlistInputSchema>,
+): Promise<void> {
+  await db
+    .insert(waitlist)
+    .values({ email, sells, buys, runsShows, place })
+    .onConflictDoUpdate({
+      target: waitlist.email,
+      set: {
+        sells: sql`${waitlist.sells} or excluded.sells`,
+        buys: sql`${waitlist.buys} or excluded.buys`,
+        runsShows: sql`${waitlist.runsShows} or excluded.runs_shows`,
+        place: sql`coalesce(${waitlist.place}, excluded.place)`,
+      },
+    });
+}
+
+export const waitlistCountsSchema = z.object({
+  all: z.int(),
+  sells: z.int(),
+  buys: z.int(),
+  runsShows: z.int(),
+});
+
+export async function countWaitlist(
+  db: Pick<Database, 'select'>,
+): Promise<z.output<typeof waitlistCountsSchema>> {
+  const those = (
+    column: typeof waitlist.sells | typeof waitlist.buys | typeof waitlist.runsShows,
+  ) => sql<number>`(count(*) filter (where ${column}))::int`;
+  const [counts] = await db
+    .select({
+      all: sql<number>`count(*)::int`,
+      sells: those(waitlist.sells),
+      buys: those(waitlist.buys),
+      runsShows: those(waitlist.runsShows),
+    })
+    .from(waitlist);
+  return counts ?? { all: 0, sells: 0, buys: 0, runsShows: 0 };
+}
+
+/**
+ * A text for a spreadsheet. One that begins with = + - @, or with a sign that looks like them, could run as a formula,
+ * so it gets a ' in front. In some countries a ; begins a new cell, and what stands behind it could be one too.
+ */
+export function csvCell(text: string): string {
+  const plain = text.replaceAll(';', ',');
+  const safe = /^\s*[=+\-@]/.test(plain.normalize('NFKC')) ? `'${plain}` : plain;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+const HEAD = ['Email', 'Sells cards', 'Buys cards', 'Runs shows', 'City or show', 'Joined'];
+/** Without it Excel takes the text for an older kind, and José becomes JosÃ©. */
+const UTF8_MARK = '\ufeff';
+const yes = (is: boolean) => (is ? 'yes' : '');
+
+/** Everybody, for the mail that a person sends one day. The history says who took them, and how many they were. */
+export async function takeWaitlist(
+  tx: Transaction,
+  adminId: string,
+): Promise<{ people: number; csv: string }> {
+  const people = await tx
+    .select()
+    .from(waitlist)
+    .orderBy(desc(waitlist.createdAt), desc(waitlist.id));
+  await writeAudit(tx, {
+    actorId: adminId,
+    action: 'waitlist.taken',
+    entity: 'user', // a list has no id
+    entityId: adminId,
+    after: { people: people.length },
+  });
+  const lines = people.map(({ email, sells, buys, runsShows, place, createdAt }) => [
+    email,
+    yes(sells),
+    yes(buys),
+    yes(runsShows),
+    place ?? '',
+    createdAt.toISOString().slice(0, 10),
+  ]);
+  const text = [HEAD, ...lines].map((line) => `${line.map(csvCell).join(',')}\r\n`).join('');
+  return { people: people.length, csv: UTF8_MARK + text };
+}
+
+/** @returns whether they were on it. The history gets the id of the row and not the email, because it stays for ever. */
+export async function leaveWaitlist(
+  tx: Transaction,
+  adminId: string,
+  email: string,
+): Promise<boolean> {
+  const [gone] = await tx
+    .delete(waitlist)
+    .where(eq(waitlist.email, email))
+    .returning({ id: waitlist.id });
+  if (gone === undefined) return false;
+  await writeAudit(tx, {
+    actorId: adminId,
+    action: 'waitlist.removed',
+    entity: 'waitlist',
+    entityId: gone.id,
+  });
+  return true;
+}

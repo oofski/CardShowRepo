@@ -30,6 +30,7 @@ import {
   subscriptions,
   threads,
   users,
+  waitlist,
   wantItems,
   wantMatches,
   webhookEvents,
@@ -165,6 +166,7 @@ const COLUMNS: Record<string, string> = {
   want_items:
     '| id created_at updated_at user_id product_key card copy grader grade max_price_cents currency',
   want_matches: 'item_id | id created_at updated_at want_id',
+  waitlist: '| id created_at updated_at email sells buys runs_shows place',
 };
 
 describe('what a listing never tells', () => {
@@ -472,6 +474,8 @@ describe('what a listing never tells', () => {
       .returning({ id: wantItems.id });
     if (want === undefined) throw new Error('no want');
     await api.db.insert(wantMatches).values({ wantId: want.id, itemId: live });
+    const waiting = { email: 'hidden-waiter@example.com', place: 'Hiddenville' };
+    await api.db.insert(waitlist).values({ ...waiting, sells: true, buys: true, runsShows: true });
     for (const table of Object.keys(COLUMNS).filter((name) => name !== 'listings')) {
       await api.database.query(
         `update app.${table} set created_at = '1996-02-03T04:05:06.789123Z', updated_at = '1997-02-03T04:05:06.789123Z'`,
