@@ -33,6 +33,20 @@ export const measure = (page: Page) =>
     };
   });
 
+/** The website hides what is too wide for the window, so the page itself does not get wider and measure() finds nothing. */
+const findCutOff = (page: Page) =>
+  page.evaluate(() => {
+    const { clientWidth } = document.documentElement;
+    const texts = '.site :is(h1, h2, h3, p, a, li, dt, dd, button)';
+    return Array.from(document.querySelectorAll<HTMLElement>(texts))
+      .filter((one) => {
+        if (one.closest('.strip, .sr') || getComputedStyle(one).display === 'inline') return false;
+        const { right } = one.getBoundingClientRect();
+        return one.scrollWidth > one.clientWidth + 1 || right > clientWidth + 1;
+      })
+      .map((one) => one.outerHTML.slice(0, 120));
+  });
+
 /**
  * Fails when the page breaks a rule of WCAG 2.2 AA that a program can see, when no finger can hit something, or when the
  * page does not fit on the phone.
@@ -48,6 +62,7 @@ export async function check(page: Page): Promise<void> {
     ),
   );
   expect(await measure(page)).toEqual({ tooWide: 0, small: [], isTitleWhole: true });
+  expect(await findCutOff(page)).toEqual([]);
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     // It counts what a bar covers at the moment as too small. measure() is stricter.

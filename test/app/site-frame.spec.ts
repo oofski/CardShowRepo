@@ -30,20 +30,25 @@ for (const WEBSITE of ['coming-soon', 'open'])
         'help@lonestarsportscardexchange.com',
         ...(isOpen ? [] : ['Open it here']),
       ]);
-      const links = page.getByRole('navigation', { name: 'Main' }).getByRole('link');
-      const small = isOpen ? ['Cards'] : [];
-      const large = [...small, 'For sellers', 'For buyers', 'Pricing'];
-      for (const { width, text, shown } of [
-        { width: 390, text: 100, shown: small },
-        { width: 320, text: 100, shown: small },
-        { width: 1_200, text: 100, shown: large },
-        { width: 390, text: 200, shown: small },
+      const head = page.getByRole('banner').getByRole('link');
+      for (const { width, text } of [
+        { width: 390, text: 100 },
+        { width: 320, text: 100 },
+        { width: 1_200, text: 100 },
+        { width: 390, text: 200 },
       ]) {
         await page.setViewportSize({ width, height: 844 });
         await page.evaluate((percent) => {
           document.documentElement.style.fontSize = `${percent}%`;
         }, text);
-        await expect(links).toHaveText(shown);
+        await expect(head).toHaveText([
+          'Lone Star Sports Card Exchange',
+          ...(isOpen ? ['Cards'] : []),
+          'For sellers',
+          'For buyers',
+          'Pricing',
+          ...(isOpen ? ['Sign in', 'Sign up'] : ['Join the waitlist']),
+        ]);
         await check(page);
         await takePicture(page, `site-frame-${WEBSITE}-${text}`);
       }
