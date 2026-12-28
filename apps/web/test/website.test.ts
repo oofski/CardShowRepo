@@ -44,10 +44,7 @@ describe('what the pages of the website know', () => {
   const processing = { rateBps: 310, fixedCents: 25 };
   const known = async () => (await import('../src/server/website.ts')).known();
 
-  it.each([
-    [false, null],
-    [true, 'a key'],
-  ])('is what the API says, with payments: %s', async (onlinePayments, pushKey) => {
+  it.each([false, true])('is what the API says, with payments: %s', async (onlinePayments) => {
     settings = {
       onlinePayments,
       minimumAge: 21,
@@ -55,7 +52,7 @@ describe('what the pages of the website know', () => {
       plans: [free],
       times,
       processing,
-      pushKey,
+      pushKey: null,
     };
     expect(await known()).toEqual({
       appName: 'Card Hall',
@@ -68,7 +65,6 @@ describe('what the pages of the website know', () => {
       times,
       processing,
       plans: [free],
-      hasPhoneNews: onlinePayments,
     });
   });
 
@@ -85,7 +81,6 @@ describe('what the pages of the website know', () => {
       times: undefined,
       processing: undefined,
       plans: [],
-      hasPhoneNews: false,
     });
   });
 

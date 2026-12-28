@@ -18,6 +18,7 @@ We ask for no date of birth, no copy of an ID, no place where somebody is, and n
 | --- | --- | --- |
 | News in the app, and the addresses of phones that get news | 90 days (`notifications.keepDays` = 90). For a phone they begin anew each time that somebody opens the app there | `apps/worker/src/news.ts` |
 | What we remember about which cards somebody was told of | The same, once the card is not for sale any more | `apps/worker/src/news.ts` |
+| Emails on the waitlist of the website | 365 days after the first time (`waitlist.keepDays` = 365), or as soon as an admin takes one out. In the backups up to 31 days more | `apps/worker/src/news.ts` |
 | Uploads of photos that nobody has finished | 3 hours | `apps/worker/src/photos/process.ts` |
 | Photos of cards that we could not use | 7 days (`photos.showRejectedMinutes` = 10080) | `apps/worker/src/photos/process.ts` |
 | Jobs, which only have ids in them | 7 days after they ran, 14 when they never ran | `packages/db/src/queue.ts`, and the defaults of the package pg-boss |
@@ -26,6 +27,14 @@ We ask for no date of birth, no copy of an ID, no place where somebody is, and n
 **Nothing else has an end.** It stays until somebody deletes it, and most of it nobody can delete in the app. There is no way in the app to delete an account or to get a copy of all of one's data (Q88).
 
 In the tables below, "we" are the people who can open the database. An "admin" uses the pages for admins in the app, and sees less.
+
+### The waitlist of the website
+
+| What | From whom, and what for | How long | Who sees it | How it goes | Read in |
+| --- | --- | --- | --- | --- | --- |
+| Email address, whether somebody sells, buys or runs shows, a city or show if they typed one, and when: `app.waitlist`. No name, no network address, no browser | Whoever types it on /waitlist. Nobody checks whose address it is. To write to them once, when the app opens | 365 days | We. Admins see four numbers in the app, and can download the whole list as a file. The history has who took it, when, and how many people were in it | By itself. Or somebody asks by mail, and an admin takes them out. A file that was downloaded is outside of all this | `packages/db/src/schema/waitlist.ts`, `apps/api/src/waitlist.ts` |
+
+The software sends no mail to these people. The page says that they get one email when the app opens, and links to the privacy notice as soon as there is one (`apps/web/src/site/WaitlistForm.tsx`).
 
 ### Signing in
 
@@ -199,4 +208,5 @@ Links to eBay and Fanatics Collect only open when somebody taps them. They get t
 9. Who pays when a fake card goes back, and may it go back at all (Q54)? **[payments]**
 10. Do the terms for sellers say that the price of each sale online is public (Q67), and that we can take money back from them (Q53)? **[payments]**
 11. Which rules for marketplaces apply to us, such as the INFORM Consumers Act (Q68), sales tax and the rules for holding money of others (Q12)? **[payments]**
-12. Is the tick for the age enough, and what do we do when we learn that somebody is younger?
+12. May the waitlist go online before there is a privacy notice? Is what stands next to the form enough for the one email that we want to write, and may an address be on the list that nobody has confirmed?
+13. Is the tick for the age enough, and what do we do when we learn that somebody is younger?

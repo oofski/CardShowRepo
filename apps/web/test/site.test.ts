@@ -66,6 +66,7 @@ function settingsWith({ limit, feesBps, prices, processing, age, times }: Number
   return {
     onlinePayments: false,
     minimumAge: age,
+    waitlistDays: 365,
     processing,
     plans: [
       free,

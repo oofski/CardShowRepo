@@ -1060,7 +1060,8 @@ test('at an address of before a phone forgets the app, and is led to the present
     settings: { APP_URL: present, API_URL: present, FORMER_APP_URLS: host.front.url },
   });
   const open = async () => {
-    await page.goto('/cards?q=vale');
+    // The app may load itself again in the middle of it.
+    await page.goto('/cards?q=vale').catch(() => {});
     return page.url();
   };
   await expect.poll(open, TAKES_OVER).toBe(`${present}/cards?q=vale`);

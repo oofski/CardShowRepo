@@ -18,7 +18,6 @@ export async function known(): Promise<Known> {
     times: settings?.times,
     processing: settings?.processing,
     plans: settings?.plans ?? [],
-    hasPhoneNews: (settings?.pushKey ?? null) !== null,
   };
 }
 

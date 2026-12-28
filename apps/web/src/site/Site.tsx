@@ -25,8 +25,6 @@ export interface Known {
   processing: Settings['processing'] | undefined;
   /** The smallest first. */
   plans: Settings['plans'];
-  /** Phones can get news while the app is closed. */
-  hasPhoneNews: boolean;
 }
 
 const PAGES = [
