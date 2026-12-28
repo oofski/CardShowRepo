@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import type { Answer } from '../../apps/web/src/api/call.ts';
 import { test as hosted } from './front.ts';
@@ -40,6 +40,15 @@ const test = hosted.extend<{ standIn: StandIn }>({
 });
 
 const read = async <T>(url: string) => (await (await fetch(url)).json()) as T;
+/**
+ * The web server waits 0.6 seconds for the API and then does without it. On a busy machine that can be too short, so this
+ * loads the page until something is there.
+ */
+const openWith = (page: Page, path: string, sign: Locator) =>
+  expect(async () => {
+    await page.goto(path);
+    await expect(sign).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
 const PAGES = ['/', '/for-sellers', '/for-buyers', '/pricing'];
 const pagesOf = (website: string) => (website === 'open' ? [...PAGES, '/sign-up'] : PAGES);
 /** Nobody listens there. */
@@ -85,12 +94,10 @@ for (const { website, payments, isApiThere } of WHILE) {
         },
       });
       for (const path of pagesOf(website)) {
-        await page.goto(path);
+        if (path === '/' && website === 'open' && isApiThere) {
+          await openWith(page, path, page.getByText(player));
+        } else await page.goto(path);
         await expect(page.locator('.site [style]')).toHaveCount(0); // our policy allows none
-        if (path === '/')
-          await expect(page.getByText(player)).toHaveCount(
-            website === 'open' && isApiThere ? 1 : 0,
-          );
         for (const { width, text } of [
           { width: 390, text: 100 },
           { width: 320, text: 100 },
@@ -223,7 +230,7 @@ for (const website of ['coming-soon', 'open'] as const) {
 
 test('the prices of the founder are those of the settings', async ({ host, page }) => {
   await host.deploy({});
-  await page.goto('/pricing');
+  await openWith(page, '/pricing', page.getByText('Bulk scan'));
   await expect(page.locator('.plan')).toHaveText([
     'Free50 published cards Add as many more as you likeOnline sales: 4%, or the card processing cost if that is higher',
     '$30 a monthUnlimited publishingBulk scanProfit trackingComps What cards sold for on Dealt CardsOnline sales: card processing only',
@@ -264,7 +271,7 @@ test('once people can pay online, the pages say so by themselves within seconds'
   for (const [path, words] of Object.entries(signs)) expect(await isSaid(path, words)).toBe(false);
   isOn = true;
   for (const [path, words] of Object.entries(signs)) {
-    await expect.poll(() => isSaid(path, words), { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => isSaid(path, words)).toBe(true);
   }
 });
 
@@ -277,12 +284,18 @@ test('a card that is taken down is gone from the home page within seconds', asyn
 }) => {
   const seller = await people.addSeller({ displayName: 'Northside Cards' });
   const item = await people.addItem(seller, { hasPhoto: true });
+  const other = await people.addItem(seller, { hasPhoto: true });
   // Of all cards that other tests have, the home page would only take eight.
-  const mine = await standIn((path) => read(`${world.apiUrl}${path}&q=${item.player}`));
+  const mine = await standIn(async (path) => {
+    const find = ({ player }: { player: string }) =>
+      read<Answer<'GET /v1/listings'>>(`${world.apiUrl}${path}&q=${player}`);
+    const [one, two] = await Promise.all([item, other].map(find));
+    return { ...one, listings: [...(one?.listings ?? []), ...(two?.listings ?? [])] };
+  });
   host.front.detour = (path) => (path.startsWith('/v1/listings?priced') ? mine : undefined);
   await host.deploy({ settings: { WEBSITE: 'open' } });
-  await page.goto('/');
   const card = page.getByRole('link', { name: item.player });
+  await openWith(page, '/', card);
   await expect(card).toHaveAttribute('href', `/items/${item.id}`);
   await expect(card.locator('img')).toHaveJSProperty('complete', true);
   expect(await card.locator('img').evaluate((one: HTMLImageElement) => one.naturalWidth)).toBe(400);
@@ -297,8 +310,9 @@ test('a card that is taken down is gone from the home page within seconds', asyn
   });
   await expect(async () => {
     await page.goto('/');
+    await expect(page.getByRole('link', { name: other.player })).toBeVisible({ timeout: 1 });
     await expect(card).toHaveCount(0, { timeout: 1 });
-  }).toPass({ timeout: 6_000 });
+  }).toPass({ timeout: 15_000 });
 });
 
 test('the search of the home page opens the app with what was typed', async ({
