@@ -979,9 +979,21 @@ test('a seller takes a bid, and reads before what counts against them', async ({
   expect(sales.map(({ item }) => item.id)).toEqual([copy.id]);
   await expect(shop.getByText('Jordan Lee').first()).toBeVisible();
 
+  // On a full Wi-Fi nobody waits for long for the one thing that the app asks before its question.
+  const { promise: isOver, resolve: letGo } = Promise.withResolvers<void>();
+  await shop.route('**/v1/offers/*', async (route) => {
+    await isOver;
+    await route.fallback();
+  });
   await button(shop, 'Cancel the sale').click();
+  await expect(button(shop, 'Cancel the sale')).toHaveAttribute('aria-busy', 'true');
   const cancel = shop.getByRole('dialog', { name: 'Cancel the sale?' });
-  await expect(cancel).toContainText('It counts against you.');
+  await expect(cancel).toContainText('When it came from a bid, it counts against you.');
+  await button(cancel, 'Keep the sale').click();
+  letGo();
+  await shop.unrouteAll({ behavior: 'wait' });
+  await button(shop, 'Cancel the sale').click();
+  await expect(cancel).toContainText('only you see it. It counts against you.');
   await expect(cancel.locator('.button.main')).toHaveText('Keep the sale');
   await button(cancel, 'Cancel it').click();
   await expect(
