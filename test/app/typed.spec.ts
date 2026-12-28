@@ -115,6 +115,67 @@ test('somebody has changed the card meanwhile: that is not overwritten without a
   expect((await get()).priceCents).toBe(41_000);
 });
 
+test('nothing is unsaved any more when the answer comes after they have opened the card again', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id, player } = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  const openIt = () => page.getByRole('link', { name: new RegExp(player) }).click();
+  const { promise, resolve: answer } = Promise.withResolvers<void>();
+  await page.route(`**/v1/items/${id}`, async (route) => {
+    if (route.request().method() === 'PATCH') await promise;
+    await route.fallback();
+  });
+  await openIt();
+  await price(page).fill('395');
+  await page.getByRole('radio', { name: /^Coming soon/ }).check();
+  await button(page, 'Save').click();
+  await lookElsewhere(page);
+  await openIt();
+  await expect(notSaved(page)).toBeVisible(); // that is true as long as nobody has answered
+  answer();
+  await expect(page.getByText('Saved. Everyone sees', { exact: false })).toBeVisible();
+  await expect(notSaved(page)).toHaveCount(0);
+  await expect(price(page)).toHaveValue('395');
+  await expect(button(page, 'Sold')).toBeVisible();
+  // What they type from here on is a change of the new version.
+  await price(page).fill('400');
+  await button(page, 'Save').click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  const item = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
+  expect(item).toMatchObject({ priceCents: 40_000, visibility: 'teaser' });
+});
+
+test('what is typed while the answer is on its way stays there, and is not saved yet', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id, player } = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  await page.getByRole('link', { name: new RegExp(player) }).click();
+  const { promise, resolve: answer } = Promise.withResolvers<void>();
+  await page.route(`**/v1/items/${id}`, async (route) => {
+    if (route.request().method() === 'PATCH') await promise;
+    await route.fallback();
+  });
+  await price(page).fill('395');
+  await button(page, 'Save').click();
+  await expect(button(page, 'Save')).toHaveAttribute('aria-busy', 'true');
+  await price(page).fill('380');
+  answer();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(price(page)).toHaveValue('380');
+  await lookElsewhere(page);
+  await page.goForward();
+  await expect(notSaved(page)).toBeVisible();
+  await expect(price(page)).toHaveValue('380');
+  await button(page, 'Save').click();
+  await expect(button(page, 'Sold')).toBeVisible();
+  const item = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
+  expect(item.priceCents).toBe(38_000);
+});
+
 test('a card that somebody types in waits too, until it is saved or thrown away, and for nobody else', async ({
   people,
 }) => {
