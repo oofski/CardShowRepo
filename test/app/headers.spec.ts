@@ -280,9 +280,9 @@ hosted('www also leads to an address with a port', async ({ host }) => {
   const { port } = new URL(host.front.app ?? '');
   const headers = { host: 'www.cards.example.com:8080' };
   const [answer] = (await once(
-    get({ host: '127.0.0.1', port, path: '/plans', headers }),
+    get({ host: '127.0.0.1', port, path: '/pricing', headers }),
     'response',
   )) as [IncomingMessage];
   answer.resume();
-  expect(answer.headers.location).toBe('http://cards.example.com:8080/plans');
+  expect(answer.headers.location).toBe('http://cards.example.com:8080/pricing');
 });

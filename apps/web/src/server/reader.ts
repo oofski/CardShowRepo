@@ -2,6 +2,7 @@ import type { ReadRoute } from '../api/call.ts';
 
 /** What the web server knows of something public. */
 export type Found<T> =
+  /** Everybody who asks gets the same object, so nobody may change what is in it. */
   | { state: 'found'; data: T; askedAt: number }
   /** The API has nothing there, and never says why. */
   | { state: 'gone' }

@@ -429,13 +429,13 @@ describe('for a page', () => {
     };
     vi.doMock('react', () => ({ cache }));
     const { lookUp } = await start();
+    vi.doUnmock('react');
     const look = () => lookUp('GET /v1/shows/{showId}', { path: { showId: 'a' } });
     reply = answerWith(503, refusal);
     expect(await look()).toEqual({ state: 'unknown' });
     reply = answerWith(200);
     expect(await look()).toEqual({ state: 'unknown' });
     expect(asked).toHaveLength(1);
-    vi.doUnmock('react');
   });
 
   it('has the last settings that there were, and none when the API has never answered', async () => {
