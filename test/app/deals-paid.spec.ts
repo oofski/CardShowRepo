@@ -918,6 +918,31 @@ test('a bid with a saved card, that card, and the bid taken back', async ({ peop
   await check(page);
 });
 
+test('a bid that had arrived before is not called placed once more', async ({ people }) => {
+  const { card } = await addShop(people);
+  const bidder = await people.addBuyer();
+  const page = await bidder.open(`/items/${card.id}`);
+  const route = 'POST /v1/bids';
+  // After the lost answer the API wants a rest that is too long to wait for, so the form stops.
+  await refuse(page, route, { status: 429, retryAfter: 600 });
+  const { done } = await loseAnswer(page, route);
+  await button(page, 'Place bid').click();
+  const place = async () => {
+    await page.getByLabel('Your bid').fill('385');
+    await page.getByLabel(/^Only the seller/).check();
+    await button(page, 'Place bid: $385').click();
+  };
+  await place();
+  const { id: bidId } = (await done) as { id: string };
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+  // They take it back on another phone, forget that, and type the same here.
+  await bidder.ask('POST /v1/bids/{bidId}/withdraw', { path: { bidId } });
+  await page.reload();
+  await button(page, 'Place bid').click();
+  await place();
+  await expect(page.locator('.toast')).toHaveText('Your bid had arrived before. You took it back.');
+});
+
 test('a seller takes a bid, and reads before what counts against them', async ({
   people,
   world,
@@ -973,7 +998,14 @@ test('a seller takes a bid, and reads before what counts against them', async ({
   expect((await seller.ask('GET /v1/deals', { query: { tab: 'pending' } })).deals).toEqual([]);
   await button(shop, 'Sell for $410').click();
   await button(copies, 'No. 70000001 · you ask $430').click();
+  const { promise: mayArrive, resolve: arrive } = Promise.withResolvers<void>();
+  await shop.route('**/v1/bids/*/accept', async (route) => {
+    await mayArrive;
+    await route.fallback();
+  });
   await button(question, 'Sell for $410').click();
+  await expect(button(shop, 'Sell for $410')).toHaveAttribute('aria-busy', 'true');
+  arrive();
   await expect(shop.getByText(/^Paid\. Send it by /)).toBeVisible(SOON);
   const { sales } = await seller.ask('GET /v1/sales', { query: { as: 'seller' } });
   expect(sales.map(({ item }) => item.id)).toEqual([copy.id]);
@@ -990,10 +1022,24 @@ test('a seller takes a bid, and reads before what counts against them', async ({
   const cancel = shop.getByRole('dialog', { name: 'Cancel the sale?' });
   await expect(cancel).toContainText('When it came from a bid, it counts against you.');
   await button(cancel, 'Keep the sale').click();
-  letGo();
-  await shop.unrouteAll({ behavior: 'wait' });
+  // They are on another page before there is an answer, and nobody asks them there.
+  await shop.clock.install();
+  await shop.clock.pauseAt(Date.now() + 1_000); // so that a slow machine is not too late
   await button(shop, 'Cancel the sale').click();
-  await expect(cancel).toContainText('only you see it. It counts against you.');
+  await expect(button(shop, 'Cancel the sale')).toHaveAttribute('aria-busy', 'true');
+  await shop.goBack();
+  await shop.clock.resume();
+  await expect(shop.getByRole('heading', { name: 'Bids for my cards' })).toBeVisible();
+  const heard = shop.waitForResponse('**/v1/offers/*');
+  letGo();
+  await heard;
+  await shop.unrouteAll({ behavior: 'wait' });
+  await button(shop, 'Back').click(); // a question over the page would be in the way
+  await expect(shop).toHaveURL('/inventory');
+  await shop.goForward();
+  await expect(shop.getByText(/^Paid\. Send it by /)).toBeVisible(SOON);
+  await button(shop, 'Cancel the sale').click();
+  await expect(cancel).toContainText('only your shop sees it. It counts against you.');
   await expect(cancel.locator('.button.main')).toHaveText('Keep the sale');
   await button(cancel, 'Cancel it').click();
   await expect(

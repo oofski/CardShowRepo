@@ -8,7 +8,7 @@ import type { Expense } from '../../api/schema.ts';
 import { useAnswer, useList } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
 import { ask } from '../../parts/ask.tsx';
-import { Button, IconButton } from '../../parts/Button.tsx';
+import { Button } from '../../parts/Button.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Field, MoneyField, Select } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
@@ -84,7 +84,9 @@ function OneExpense({ expense }: { expense: Expense }) {
           {remove.error?.code !== 'not_found' && <Refused by={remove} />}
         </span>
       </div>
-      <IconButton icon="trash" label={`Delete ${note}`} onTap={takeAway} />
+      <Button needsConnection isBusy={remove.isSending} onTap={takeAway}>
+        Delete<span className="sr"> {note}</span>
+      </Button>
     </li>
   );
 }

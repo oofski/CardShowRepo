@@ -351,9 +351,12 @@ test('on a full Wi-Fi the question about open offers comes soon, names its card,
   await expect(button(page, 'Sold')).toBeVisible();
 
   // They look at another card meanwhile. The answer asks nothing there, and changes nothing.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1_000); // so that a slow machine is not too late
   await inMenu('Take it down');
   await isBusy('Take it down');
   await goBack();
+  await page.clock.resume();
   await openCard(other.player);
   const heard = page.waitForResponse(/\/v1\/deals\?/);
   first.arrive();

@@ -38,7 +38,7 @@ export function BlockSeller({ itemId }: { itemId: string }) {
   };
   return (
     <>
-      <Button icon="close" isBusy={block.isSending} onTap={tap}>
+      <Button icon="close" needsConnection isBusy={block.isSending} onTap={tap}>
         Block this seller
       </Button>
       <Refused by={block} />

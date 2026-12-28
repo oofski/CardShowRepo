@@ -152,7 +152,13 @@ function AnswerForm({ notice, onDone }: { notice: Notice; onDone: () => void }) 
         problem={problemsOf(answer.error)('/text')}
       />
       <Refused by={answer} />
-      <Button kind="main" isSubmit isBusy={answer.isSending} isDisabled={text.trim() === ''}>
+      <Button
+        kind="main"
+        isSubmit
+        needsConnection
+        isBusy={answer.isSending}
+        isDisabled={text.trim() === ''}
+      >
         Send
       </Button>
     </Form>

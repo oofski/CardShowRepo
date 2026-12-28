@@ -72,7 +72,7 @@ function OneCard({ card, canAdd }: { card: PaymentMethod; canAdd: boolean }) {
             Good until {String(card.expMonth).padStart(2, '0')}/{card.expYear}
           </span>
         </span>
-        <Button isBusy={remove.isSending} onTap={takeAway}>
+        <Button needsConnection isBusy={remove.isSending} onTap={takeAway}>
           Remove
         </Button>
       </div>
