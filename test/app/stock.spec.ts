@@ -1180,6 +1180,34 @@ test('the sign-in has ended while a sale waits: the start page says so, and it g
   expect(await salesOf(world, card.id)).toHaveLength(1);
 });
 
+test('the sign-in has ended at our API alone, and the sign-in server would renew it: only what waits stays', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller, { costCents: COST });
+  const page = await seller.open('/inventory');
+  await expect(rowOf(page, card.player)).toBeVisible();
+  await isKept(page);
+  await cutConnection(page);
+  await keepOn(page, [saleOf(seller, { itemId: card.id }, { title: 'What waits' })]);
+  await expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible();
+  expect(await dump(page)).toContain(String(COST));
+  // As if this phone had been signed in for longer than some seconds.
+  await world.query(
+    `update app.users set signed_out_at = now() + interval '1 minute' where id = $1`,
+    [seller.id],
+  );
+  await restoreConnection(page);
+  await expect(page).toHaveURL(/\/cards$/, SOON);
+  await expect(page.getByText('Something waits on this phone.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('session'))).toBeNull();
+  await expect.poll(() => dump(page)).not.toContain(String(COST));
+  expect((await readEntries(page)).map(({ state }) => state)).toEqual(['waiting']);
+  expect(await salesOf(world, card.id)).toHaveLength(0);
+});
+
 test('the API does not take the sign-in: the page says how to go on, and all of it stays', async ({
   people,
 }) => {

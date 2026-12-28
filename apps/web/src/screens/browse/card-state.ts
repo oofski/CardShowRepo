@@ -16,8 +16,12 @@ export const isOn = ({ show }: { show: { startsAt: string; endsAt: string } }): 
 export function offerNote(
   { price, isOnHold, booths, ships }: Pick<Listing, 'price' | 'isOnHold' | 'booths' | 'ships'>,
   payments: boolean,
+  isFollowed = false,
 ): string | undefined {
-  if (price.state === 'coming_soon') return 'Not for sale yet. Follow it, and we tell you.';
+  if (price.state === 'coming_soon') {
+    // Whoever has followed it since it was for sale hears nothing, and the app does not know who that is.
+    return isFollowed ? 'Not for sale yet.' : 'Not for sale yet. Follow it, and we tell you.';
+  }
   if (isOnHold) return 'On hold for somebody else. Follow it, and look again.';
   if ((ships && payments) || booths.some(isOn)) return undefined;
   const [next] = booths;

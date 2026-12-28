@@ -48,6 +48,7 @@ test('a card that is sent helps only while people can pay online', () => {
 test('nobody can make an offer for a teaser or a card on hold', () => {
   const teaser = card({ price: { state: 'coming_soon', cents: null }, ships: true });
   expect(offerNote(teaser, true)).toBe('Not for sale yet. Follow it, and we tell you.');
+  expect(offerNote(teaser, true, true)).toBe('Not for sale yet.');
   expect(offerNote(card({ isOnHold: true, ships: true }), true)).toBe(
     'On hold for somebody else. Follow it, and look again.',
   );

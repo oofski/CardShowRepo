@@ -70,9 +70,10 @@ export async function leave(
 }
 
 async function endAll(auth: Auth, call: Call): Promise<void> {
-  const signal = AbortSignal.timeout(20_000);
+  // For each try: the API can ask for more time than that between two of them.
+  const send = () => call('POST /v1/me/sign-out', {}, { signal: AbortSignal.timeout(20_000) });
   try {
-    await repeat(() => call('POST /v1/me/sign-out', {}, { signal }));
+    await repeat(send);
   } catch (error) {
     // It was done, and only the answer got lost: then the next try finds that the sign-in is over.
     if (auth.read() !== undefined) throw error;

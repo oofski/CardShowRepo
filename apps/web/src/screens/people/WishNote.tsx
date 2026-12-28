@@ -11,7 +11,8 @@ export function wishFor(next: string): Wish | undefined {
 const TEXTS: Record<Wish['what'], string> = {
   offer: 'Your offer is not sent yet. It is filled in again after this.',
   message: 'Your message is not sent yet. It is filled in again after this.',
-  want: 'This card is not on your want list yet. You go on with it after this.',
+  // Also without a card: they choose it afterwards.
+  want: 'Nothing was added to your want list yet. You go on with it after this.',
   follow: 'The heart is set after this.',
 };
 
