@@ -40,7 +40,9 @@ for (const name of ['visitor', 'buyer', 'owner', 'staff', 'admin'] as const) {
       // Some parts of a page come after the rest, and a page that has not come says nothing about anything.
       await page.waitForLoadState('networkidle');
       await expect(page.locator('.shapes')).toHaveCount(0);
-      const word = WORDS.exec(await wordsOf(page, ours))?.[0];
+      const words = await wordsOf(page, ours);
+      // Nor is anybody asked to agree to a text that no lawyer has written yet.
+      const word = (WORDS.exec(words) ?? /\bagree/i.exec(words))?.[0];
       if (word !== undefined) found.push(`${path}: ${word}`);
     }
     expect(found).toEqual([]);

@@ -803,12 +803,18 @@ What the prototype does not show:
 
 ### D48. Public pages that a search engine can read (2026-12-28)
 
+- **Cards, boxes and shows have a page of the web server with their text,** drawn with the classes of the app. The app then takes over with the same answers, so nothing moves and it need not ask again. It counts these answers only while nobody is signed in.
+- **The page never says who sells or bids,** because it can stay in a search engine or an archive for years (Q105). Sellers are emptied before anything is handed over, bids are left out, and the tables of a show come only with the app. The lists of copies and tables ask search engines not to quote them.
+- A single copy (`/items/{id}`) only has a title and a preview, and cannot be found (Q106). Gone, private, taken down and unknown ones give the same 404. A card that was joined with another one leads to that one.
+- The page brings the time of the web server along, so a phone with a wrong clock shows the right hours of a show. When its scripts get lost, it says so after 8 seconds and has a link to load it again.
+- A server page uses `<App>` and plain HTML, and no other part of the app. Each one that it used by itself made the build cut the app into other pieces, and every phone loaded 109 kB more. A test holds the sum.
+- **The sitemap goes out unpacked,** in parts of 64 kB of the same bytes. Next takes `content-encoding` away and packs again, so one that we pack would be unreadable. The web server ends a connection on which nothing moves for a minute, as the API does.
 - **The web server asks the API as a stranger and sends nothing about the visitor.** It keeps an answer for 5 seconds, so what was taken down is gone within 5 seconds. It makes at most 100 requests in 5 seconds, counted when they go out, and one search at a time. After three failures in a row it leaves the API alone for 5 seconds.
 - A page whose answer does not come is the empty page of the app for people, and an error for robots. Otherwise a good page would drop out of a search engine because of one slow answer.
 - A 404 counts as gone only when it comes from our API and not from the host.
 - **Search engines stay out until somebody says otherwise** (`SEARCH_ENGINES=on`). They may read that a page does not want to be found, or they would never learn of it. While the website is coming soon, no card, box or show can be found, whatever the setting says. One place decides it (`describe.ts`).
 - `GET /v1/sitemap` has exactly the cards and boxes whose page has a copy or a public sale of the last 365 days, by the same SQL as the page. It has only ids. It is made once in 10 minutes and sent as the same bytes to everybody.
-- **Known limits:** a card that is taken down can stay in the sitemap for 10 to 20 minutes, while its page is gone at once. A crawler that opens many cards at the same moment can get some without their tiles.
+- **Known limits:** a card that is taken down can stay in the sitemap for 10 to 20 minutes, while its page is gone at once. A crawler that opens many cards at the same moment can get some without their tiles. The page of a card whose last copy was sold at a table stays, asks not to be found and says that nobody has one. With payments on, the list moves down when the bids arrive. Whoever has a link in focus with the keys at the moment when the app takes over loses that place.
 
 ### D49. Terms and privacy (2026-12-28)
 
