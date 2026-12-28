@@ -82,7 +82,7 @@ export function App({ settings, first = <EmptyPage name={settings.appName} />, p
   if (shown === undefined || !isTidy || isLoading) return first;
   return (
     <ServicesContext value={services}>
-      {/* The server has asked as a stranger. Somebody who is signed in can have blocked a seller. */}
+      {/* The web server has asked as a stranger. What somebody sees who is signed in is for the API to say. */}
       <Person key={userId ?? 'nobody'} loadedAt={loadedAt} page={userId ? undefined : page}>
         <Page {...shown} first={page} />
       </Person>

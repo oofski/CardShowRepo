@@ -1,9 +1,14 @@
+import { once } from 'node:events';
+import { Agent, createServer, get, type IncomingMessage } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { hashKey, InfiniteQueryObserver, QueryObserver } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Answer } from '../src/api/call.ts';
 import { createQueries } from '../src/api/queries.ts';
 import { fill, type FirstPage } from '../src/first-page.ts';
+import { endSilentConnections, SILENT_MS } from '../src/server/connections.ts';
 import { handOver } from '../src/server/hand-over.ts';
 import type { Found } from '../src/server/reader.ts';
 import { pretendBrowser } from './browser.ts';
@@ -170,4 +175,23 @@ describe('what the app takes from it', () => {
     expect(queryFn).not.toHaveBeenCalled();
     stop();
   });
+});
+
+it('a connection on which nothing moves ends after a minute, also one that is used again', async () => {
+  endSilentConnections();
+  const limits: (number | undefined)[] = [];
+  const server = createServer(({ socket }, response) => {
+    limits.push(socket.timeout);
+    response.end('ok');
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  for (const _time of [1, 2]) {
+    const [answer] = (await once(get({ port, agent }), 'response')) as [IncomingMessage];
+    await once(answer.resume(), 'end');
+  }
+  expect(limits).toEqual([SILENT_MS, SILENT_MS]);
+  agent.destroy();
+  server.close();
 });

@@ -132,7 +132,9 @@ function Copies({ market, list, path, payments, now }: CopiesProps) {
           <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
         </section>
         {card && grades.length > 1 && (
-          <div className="chips">
+          // On a phone the row moves sideways, and a keyboard has to reach it.
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WCAG 2.1.1, nothing in it takes the focus
+          <div className="chips" role="group" aria-label="Grade" tabIndex={0}>
             <span className="chip" aria-current="page">
               {`All (${count})`}
             </span>
