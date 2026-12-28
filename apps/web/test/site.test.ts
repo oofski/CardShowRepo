@@ -351,7 +351,7 @@ it.each(EVERYWHERE.filter((one) => !isOpen(one) && one.path === '/pricing'))(
     const planned = [
       'The planned prices for sellers.', // for a search engine
       'These are our planned prices for sellers. They can change before we open.',
-      'Paying online comes later. We tell you when it starts.',
+      'Paying online comes later.',
     ];
     expect(planned.filter((one) => words.includes(one))).toEqual(isKnown(where) ? planned : []);
   },

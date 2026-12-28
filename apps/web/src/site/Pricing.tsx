@@ -66,7 +66,7 @@ function Prices({ known }: { known: Known }) {
         <Planned plans={plans} appName={appName} supportEmail={supportEmail} />
         <Sums plans={plans} processing={processing}>
           {' '}
-          Paying online comes later. We tell you when it starts.
+          Paying online comes later.
         </Sums>
       </>
     );

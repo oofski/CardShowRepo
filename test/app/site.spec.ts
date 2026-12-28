@@ -232,6 +232,36 @@ for (const website of ['coming-soon', 'open'] as const) {
   });
 }
 
+test('the one card next to the words is never cut off, on any computer', async ({ host, page }) => {
+  await host.deploy({ settings: { API_URL: NO_API } });
+  for (const [width, height] of [
+    [900, 700],
+    [1_366, 768],
+    [1_536, 730],
+    [1_920, 950],
+    [2_560, 1_300],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const path of ['/', '/for-sellers', '/for-buyers', '/waitlist']) {
+      await page.goto(path);
+      const pictures = page.locator('.case.beside .pic:not(.pic-field) img');
+      expect(await pictures.count()).toBeGreaterThan(0);
+      for (const picture of await pictures.all()) {
+        await picture.scrollIntoViewIfNeeded(); // it loads only when somebody comes near
+        await expect
+          .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+          .toBeGreaterThan(0);
+        const cut = await picture.evaluate((image: HTMLImageElement) => {
+          const { width: wide, height: high } = image.getBoundingClientRect();
+          const [own, place] = [image.naturalWidth / image.naturalHeight, wide / high];
+          return 1 - Math.min(own / place, place / own);
+        });
+        expect(cut, `${path} at ${width} x ${height}`).toBeLessThan(0.02);
+      }
+    }
+  }
+});
+
 test('the prices of the founder are those of the settings', async ({ host, page }) => {
   await host.deploy({});
   await openWith(page, '/pricing', page.getByText('Bulk scan'));

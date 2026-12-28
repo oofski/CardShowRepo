@@ -249,6 +249,10 @@
 .pic-end-sellers img {
   object-position: 100% 50%;
 }
+.pic-end-buyers,
+.pic-end-sellers {
+  --whole: 12 / 13;
+}
 
 /* The show case: one card, and next to it the few words */
 .case {
@@ -288,10 +292,16 @@
     margin-left: 0;
     margin-right: calc(-1 * max(var(--side), (100vw - var(--wide)) / 2));
   }
+  /* One thing, and all of it is there, however wide and low the window is. The ground goes on around it. */
   .case.beside .pic:not(.pic-field) {
+    align-self: center;
+    justify-self: center;
+    width: min(100% + max(var(--side), (100vw - var(--wide)) / 2), clamp(640px, 86vh, 720px));
+    aspect-ratio: var(--whole, 35 / 36);
+    min-height: 0;
     mask-image:
       linear-gradient(to right, transparent, #000 12%),
-      linear-gradient(to bottom, transparent, #000 12%);
+      linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
     mask-composite: intersect;
   }
   .case.above .words {
@@ -704,10 +714,13 @@ h2 + .steps-large {
   /* The form is taller than the picture. */
   .case.beside.form .pic:not(.pic-field) {
     align-self: start;
-    aspect-ratio: 35 / 36;
-    min-height: 0;
+  }
+}
+/* From here on such a picture ends before the window does. */
+@media (min-width: 1300px) {
+  .case.beside .pic:not(.pic-field) {
     mask-image:
-      linear-gradient(to right, transparent, #000 12%),
+      linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
       linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
   }
 }

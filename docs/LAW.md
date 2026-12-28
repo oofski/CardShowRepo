@@ -32,9 +32,9 @@ In the tables below, "we" are the people who can open the database. An "admin" u
 
 | What | From whom, and what for | How long | Who sees it | How it goes | Read in |
 | --- | --- | --- | --- | --- | --- |
-| Email address, whether somebody sells, buys or runs shows, a city or show if they typed one, and when: `app.waitlist`. No name, no network address, no browser | Whoever types it on /waitlist. Nobody checks whose address it is. To write to them once, when the app opens | 365 days | We. Admins see four numbers in the app, and can download the whole list as a file. The history has who took it, when, and how many people were in it | By itself. Or somebody asks by mail, and an admin takes them out. A file that was downloaded is outside of all this | `packages/db/src/schema/waitlist.ts`, `apps/api/src/waitlist.ts` |
+| Email address, whether somebody sells, buys or runs shows, a city or show if they typed one, and when: `app.waitlist`. No name, no network address, no browser | Whoever types it on /waitlist. Nobody checks whose address it is. To tell them when the app opens, and to see where people want it | 365 days | We. Admins see four numbers in the app, and can download the whole list as a file. The history has who took it, when, and how many people were in it | By itself. Or somebody asks by mail, and an admin takes them out. A file that was downloaded is outside of all this | `packages/db/src/schema/waitlist.ts`, `apps/api/src/waitlist.ts` |
 
-The software sends no mail to these people. The page says that they get one email when the app opens, and links to the privacy notice as soon as there is one (`apps/web/src/site/WaitlistForm.tsx`).
+The software sends no mail to these people. We want to write to them once, when the app opens. The page says "we write to you when it opens" and not that it is only once. It links to the privacy notice as soon as there is one (`apps/web/src/site/WaitlistForm.tsx`, `apps/web/src/site/Waitlist.tsx`).
 
 ### Signing in
 
@@ -120,7 +120,7 @@ No personal data is in `app.shows` (except who runs a show, which admins and tha
 
 ### On the phone
 
-Whoever has the phone in their hand and can open it can read this. Nothing here is a cookie.
+Whoever has the phone in their hand and can open it can read this. Nothing here is a cookie. When the app moves to another address, what it has kept at the old one stays on the phone, and a sign-out at the new one does not reach it (D46).
 
 | What | How long | Read in |
 | --- | --- | --- |
@@ -208,5 +208,5 @@ Links to eBay and Fanatics Collect only open when somebody taps them. They get t
 9. Who pays when a fake card goes back, and may it go back at all (Q54)? **[payments]**
 10. Do the terms for sellers say that the price of each sale online is public (Q67), and that we can take money back from them (Q53)? **[payments]**
 11. Which rules for marketplaces apply to us, such as the INFORM Consumers Act (Q68), sales tax and the rules for holding money of others (Q12)? **[payments]**
-12. May the waitlist go online before there is a privacy notice? Is what stands next to the form enough for the one email that we want to write, and may an address be on the list that nobody has confirmed?
+12. May the waitlist go online before there is a privacy notice? Is what stands next to the form enough for the one email that we want to write and for looking where people want the app, and may an address be on the list that nobody has confirmed?
 13. Is the tick for the age enough, and what do we do when we learn that somebody is younger?

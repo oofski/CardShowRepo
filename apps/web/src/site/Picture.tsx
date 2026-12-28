@@ -139,7 +139,7 @@ export function Picture({
   name,
   isFirst = false,
   sizes = '100vw',
-  wide = '56vw',
+  wide = 'min(56vw, 720px)',
 }: {
   name: PictureName;
   isFirst?: boolean;

@@ -140,7 +140,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 | `28P01` | The password in `DATABASE_URL` is wrong |
 | `The API did not answer in time` in the log of the web app | Three answers in a row did not come within 0.6 seconds. The website leaves the API alone for 5 seconds each time, and shows no numbers meanwhile. Look at the API |
 | `There is no answer of the API for a robot` there | A search engine or a chat asked for a public page while the API was away. It got a 500 on purpose and comes again |
-| `the sitemap is cut` in the log of the API | More cards than one sitemap may have (50,000 addresses). The newest are in it. Nothing breaks |
+| `the sitemap is cut` in the log of the API | More cards than one sitemap may have (50,000 addresses). Which ones are missing is chance. Nothing breaks |
 | Many 503 for reads, none for sales | Somebody asks for a lot and does not read the answers: [Someone floods us](#someone-floods-us), step 3 |
 | `too many people join the waitlist` | [The waitlist](#the-waitlist) |
 | `53300`, or `XX000` many times | The database, or the pooler in front of it, has no connection left: [Connections](#connections) |
@@ -679,7 +679,7 @@ Two files with secrets, both only in the secret store of the host and in a passw
 | `APP_URL` * | The address of the site, the same value as for the API. **Put it into `web.env` before the first deploy of M9,** or the web app does not start |
 | `FORMER_APP_URLS` | Addresses that the site had before, such as `https://<name>.onrender.com`, with a space between them. They lead to `APP_URL`: [A new address](#a-new-address) |
 | `WEBSITE` | `coming-soon` when it is missing: a waitlist, and no way into the app. `open`: everybody may come |
-| `SEARCH_ENGINES` | `off` when it is missing: every page asks search engines to leave it out. `on`: the pages that may be found say nothing against it |
+| `SEARCH_ENGINES` | `off` when it is missing: every page asks search engines to leave it out. `on`: they are let in at once, also while the website is coming soon: [The website](#the-website) |
 | `TURNSTILE_SITE_KEY` | [The check against bots](#the-check-against-bots) at the sign-in (Q77) |
 | `STRIPE_PUBLISHABLE_KEY` | Begins with `pk_test_`. Only in staging, for the form of a payment card |
 | `SERVICE_WORKER=off` | [The app is broken on phones](#the-app-is-broken-on-phones) |
@@ -698,20 +698,27 @@ docker ps --all --quiet --filter status=exited --filter name=^api- --filter name
 
 **For the move from the address of the pilot to our own domain.** Printed codes and installed apps keep the old address, so it has to stay switched on for as long as somebody has one of them. Not on the day of a show.
 
-1. **A day before,** ask everybody who sells to open the app with reception once and to look whether anything "waits to be sent". What still waits on a phone at the old address stays behind there.
+1. **A day before,** ask everybody who sells to open the app with reception once and to look whether anything "waits to be sent". What still waits on a phone at the old address stays behind there. When nothing waits, they sign out. That also takes their cards and what these have cost off the phone, which nobody can do any more after the move.
 2. Point the domain to the web app, also `www.<domain>`, and wait until it answers with https.
-3. Set `APP_URL` to the new address, for the API, the worker and the web app. Set `FORMER_APP_URLS` of the web app to the old one. Start all three anew, the API first.
+3. Set `APP_URL` to the new address, for the API, the worker and the web app. Set `FORMER_APP_URLS` of the web app to the old one. Start all three anew, the API first. Then end every sign-in that is still at the old address. Everybody signs in again anyway:
+
+   ```sql
+   update app.users set signed_out_at = now();
+   ```
+
 4. Set the new address in Supabase too (Authentication, URL Configuration).
 5. Look: `curl -sI https://<old address>/shows | grep -i -E '^HTTP|^location'` has to say 308 and the new address. Scan a printed code.
 6. Everybody signs in once more and puts the new app on their home screen. The old one opens the new address in the browser after a start or two, and can be removed.
+
+**Never give the old address up to somebody else.** Their page could read what is still on the phones.
 
 ## The website
 
 - **Before it goes online:** a lawyer has looked at the waitlist and at the first picture (Q109, Q113), somebody reads the help address every day, and `APP_URL` is the address that stays.
 - **The day of the opening:** try the sign-up once with a new email. Admin, Waitlist, "Download the list", on a computer. Set `WEBSITE=open` for the web app and start it anew. Write to everybody on the list once, say how the address got there and how to leave, and delete the file. The rows go by themselves.
-- **Search engines** come only with `SEARCH_ENGINES=on` and `WEBSITE=open`. Then `/sitemap.xml` has every card, box and show that may be found. It is made once in ten minutes. A 503 there means that the API did not answer, and the next request tries again.
+- **`SEARCH_ENGINES=on` lets search engines in at once.** While the website is coming soon they find only its own pages, with the planned prices and the waitlist. With `WEBSITE=open` they also find cards, boxes and shows. So leave it off until the address is final and the lawyer has answered (Q104, Q109, Q113). `/sitemap.xml` has everything that may be found. It is made once in ten minutes. A 503 there means that the API did not answer, and the next request tries again.
 - **Take a card down before you do anything else about it.** Its page is gone after about 5 seconds. The sitemap can have the address for up to 20 minutes more.
-- **Another picture:** put its files into `apps/web/public/site` under the same names, change its lines in `apps/web/src/site/Picture.tsx`, read what the foot says about the pictures (`apps/web/src/site/Site.tsx`), run `npx vitest run apps/web/test/site.test.ts`, and deploy. Some visitors see the old one for up to an hour.
+- **Another picture:** put its files into `apps/web/public/site` under the same names, change its lines in `apps/web/src/site/Picture.tsx`, read what the foot says about the pictures (`apps/web/src/site/Site.tsx`), run `npx vitest run apps/web/test/site.test.ts`, and deploy. Some visitors see the old one for up to an hour. In place of the first picture there is another one in `apps/web/other-pictures`, with a card of 1888.
 
 ### New terms
 

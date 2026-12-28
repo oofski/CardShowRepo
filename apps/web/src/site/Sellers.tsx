@@ -185,7 +185,7 @@ export function Sellers({ known }: { known: Known }) {
               NO_SIGNAL,
               {
                 title: 'Selling online comes later.',
-                text: 'Then you can also send cards to buyers at home, and get bids. We tell you when it starts.',
+                text: 'Later you can also send cards to buyers at home, and get bids.',
               },
             ]}
           />
