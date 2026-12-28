@@ -1,0 +1,108 @@
+/* The website: its frame, and a page of text. */
+.site {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.site main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+  padding-top: var(--s5);
+  padding-bottom: 48px;
+}
+.site h1 {
+  font-size: clamp(1.75rem, 9vw, 2.5rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+/* It goes away with the page, so it never covers the place that a link such as #sell leads to. */
+.site .top {
+  position: static;
+}
+.site .top-row {
+  gap: var(--s1) var(--s3);
+  padding-inline: var(--s4);
+}
+.site .site-name {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin-left: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.site-links {
+  display: flex;
+}
+.site-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--s3);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+/* On a phone the way into the app. The foot has the others. */
+.site-links a:not(:first-child) {
+  display: none;
+}
+.site-links a[aria-current] {
+  box-shadow: inset 0 -3px 0 var(--ink);
+}
+.site-foot {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding: var(--s4) var(--s4) calc(var(--s5) + var(--safe-bottom));
+}
+.site-foot > * {
+  max-width: 1128px;
+  margin: 0 auto;
+}
+.site-foot ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s5);
+}
+.site-foot li a {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  color: inherit;
+}
+
+/* Lines that are not too long to read */
+.site-text,
+.site-text section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.site-text {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}
+.site-text h2 {
+  margin-top: var(--s4);
+  font-size: var(--text-h1);
+}
+.site-list {
+  display: grid;
+  gap: var(--s2);
+  padding-left: 1.2em;
+  list-style: disc;
+}
+@media (min-width: 900px) {
+  .site-links a:not(:first-child) {
+    display: inline-flex;
+  }
+  .site main {
+    gap: 48px;
+    padding-top: 48px;
+  }
+}

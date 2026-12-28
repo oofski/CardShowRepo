@@ -69,8 +69,8 @@ const app = {
   storageOrigin: '',
   sentryDsn: undefined,
   supportEmail: 'help@example.com',
-  termsUrl: undefined,
-  privacyUrl: undefined,
+  terms: [],
+  privacy: [],
   turnstileKey: undefined,
   stripeKey: undefined,
 };

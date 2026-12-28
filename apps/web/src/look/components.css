@@ -122,6 +122,23 @@ h2:focus {
   align-items: center;
   gap: var(--s2) var(--s3);
 }
+/* A line that begins at the left and does not spread. */
+.line.start {
+  justify-content: flex-start;
+}
+/* A link to another page or site in a line of its own, high enough for a finger. */
+.out {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+.out.plain {
+  color: inherit;
+}
+.as-typed {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .two {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));

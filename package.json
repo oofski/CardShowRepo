@@ -9,7 +9,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm run db:check && npm run openapi:check && npm run client:check && npm test",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run db:check && npm run openapi:check && npm run client:check && npm run legal:check && npm test",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",
@@ -36,6 +36,7 @@
     "openapi:freeze": "node apps/api/scripts/openapi.ts --freeze",
     "client": "node apps/web/scripts/client.ts",
     "client:check": "node apps/web/scripts/client.ts --check",
+    "legal:check": "node apps/web/scripts/legal.ts",
     "icons": "node apps/web/scripts/icons.ts",
     "app:build": "npm run build --workspace @app/web",
     "app:check": "playwright test",

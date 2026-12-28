@@ -1,20 +1,23 @@
 'use client';
+import { now } from '../../api/clock.ts';
+import { inForce } from '../../legal.ts';
 import { useServices } from '../../services.tsx';
 
-/** The terms and the rules for data, as soon as there are some. */
+/** The terms and the rules for data, as soon as they hold. */
 export function Legal() {
-  const { termsUrl, privacyUrl } = useServices().app;
-  const link = (url: string, name: string) => (
-    <a href={url} target="_blank" rel="noopener noreferrer">
+  const { terms, privacy } = useServices().app;
+  const [hasTerms, hasPrivacy] = [terms, privacy].map((one) => inForce(one, now()) !== undefined);
+  const link = (path: string, name: string) => (
+    <a href={path} target="_blank" rel="noopener noreferrer">
       {name}
     </a>
   );
-  if (termsUrl === undefined && privacyUrl === undefined) return null;
+  if (!hasTerms && !hasPrivacy) return null;
   return (
     <p className="muted">
-      Please read {termsUrl && link(termsUrl, 'our terms')}
-      {termsUrl && privacyUrl && ' and '}
-      {privacyUrl && link(privacyUrl, 'what we do with your data')}.
+      Please read {hasTerms && link('/terms', 'our terms')}
+      {hasTerms && hasPrivacy && ' and '}
+      {hasPrivacy && link('/privacy', 'what we do with your data')}.
     </p>
   );
 }

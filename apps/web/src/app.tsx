@@ -115,7 +115,7 @@ function EmptyPage({ name }: { name: string }) {
 /** The phone has closed the app while somebody looked for the code in their mail. They go on where they were. */
 function openLostSignIn(isSignedIn: boolean): void {
   const step = readSignIn();
-  const isStart = location.search === '' && ['/', '/cards'].includes(location.pathname);
+  const isStart = location.pathname + location.search === '/cards';
   if (step?.to !== undefined && isStart && !isSignedIn) replace(stepFor('/sign-in', step.next));
 }
 

@@ -9,6 +9,7 @@
 !apps/web/tsconfig.json
 !apps/web/*.ts
 !apps/web/app
+!apps/web/legal
 !apps/web/public
 !apps/web/src
 !packages/domain/package.json

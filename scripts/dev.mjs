@@ -171,8 +171,8 @@ async function startPostgres({ useDocker, databasePort }) {
   throw new Problem('A container did not start. Run "docker compose logs" to see why.');
 }
 
-function startService(name, args, env = process.env) {
-  const child = start(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env });
+function startService(name, args, options) {
+  const child = start(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], ...options });
   const service = { name, child, hasReadyLine: false };
   for (const stream of ['stdout', 'stderr']) {
     createInterface({ input: child[stream] }).on('line', (line) => {
@@ -189,19 +189,22 @@ function startOurs(name) {
   const watch = smoke ? [] : ['--watch', '--watch-preserve-output'];
   // The smoke run waits for a line of level info.
   const env = smoke ? { ...process.env, LOG_LEVEL: 'info' } : process.env;
-  return startService(name, [...watch, `apps/${name}/src/main.ts`], env);
+  return startService(name, [...watch, `apps/${name}/src/main.ts`], { env });
 }
 
 function startWeb({ apiPort, web }) {
   // Without our keys. It refuses to start when it sees one, here too.
   const keys = /^(DATABASE_|MIGRATE_|SUPABASE_SECRET|STRIPE_(SECRET|WEBHOOK)|PUSH_PRIVATE)/;
   const env = Object.entries(process.env).filter(([name]) => !keys.test(name));
-  const next = 'node_modules/next/dist/bin/next';
-  const args = [next, 'dev', 'apps/web', '--hostname', '127.0.0.1', '--port', `${web.port}`];
+  const next = '../../node_modules/next/dist/bin/next';
+  const args = [next, 'dev', '--hostname', '127.0.0.1', '--port', `${web.port}`];
   return startService('web', args, {
-    ...Object.fromEntries(env),
-    API_URL: `http://127.0.0.1:${apiPort}`,
-    NEXT_TELEMETRY_DISABLED: '1',
+    cwd: 'apps/web', // as in the image, where it finds its texts next to it
+    env: {
+      ...Object.fromEntries(env),
+      API_URL: `http://127.0.0.1:${apiPort}`,
+      NEXT_TELEMETRY_DISABLED: '1',
+    },
   });
 }
 
