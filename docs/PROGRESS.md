@@ -10,7 +10,7 @@
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
 | M7 Harden | Built, tested and checked. It counts as passed once the founder has signed the [list](SIGN_OFF.md). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
-| M8 The app | In progress: five of six groups of screens are joined, the last one is being built. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
+| M8 The app | In progress: all six groups of screens are joined. The test of the milestone and the final review are done, and what they found is being corrected. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
 | M9 Website | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
@@ -173,7 +173,7 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 
 **Not finished on purpose:** no refund of a part, no tracking from the carriers, nothing that tells people about a payment or a dispute while the app is closed (Q41), and TRUST-5 has only its ratings (Q59).
 
-**Not verified:** Stripe itself. Above all: whether another card can finish a payment that was declined, and the steps in the RUNBOOK.
+**Not verified:** Stripe itself. Above all: whether another card can finish a payment that was declined, and the steps in the RUNBOOK. Also look at what the script of Stripe reports: once a form for a payment card was open, it stays on the page until the app is loaded again, and might tell Stripe the addresses of later pages, with the words of a search.
 
 **For M7:** rate limits also for the routes that ask Stripe: `/seller/refresh`, `/seller/onboarding`, `/subscriptions`, `/me/payment-methods` and `/sales/{id}/pay`. Fifteen refreshes of one seller at the same moment already bring errors 500.
 

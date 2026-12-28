@@ -135,8 +135,8 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q92 | Is news on the phone (push) enough for an offer that lasts 30 minutes, or do text messages come on top (with Q41)? On an iPhone push only works from the home screen | Push only. It is free. While the show of a seller is on, the page Deals says when this phone stays silent |
 | Q93 | Who tries the app with real phones and real slabs before the first show? It takes about four hours. Camera, reading of codes, storage and push were only tried in a browser on a computer, with drawn slabs | Everything has a second way: type the number, the phone's own camera, a photo from the library |
 | Q94 | What do people agree to when they sign up, before a lawyer has written the terms (with Q12)? | Only that they are 18 or older. Two settings hold the links to the terms and are empty |
-| Q95 | Somebody signs out while sales wait on the phone. Do they stay there? Deleting them loses a sale, and the card would be sold twice. Keeping them leaves prices on a phone that others use | They stay, after a question, and are sent only when the same person signs in there |
-| Q96 | May the phone of the owner keep what each card has cost? Sellers need it when somebody bargains and there is no Wi-Fi | Yes, only for the owner, never in a list, behind a tap, and deleted at the sign-out |
+| Q95 | Somebody signs out while sales or new cards wait on the phone. Do they stay there? Deleting them loses a sale, and the card would be sold twice. Keeping them leaves prices, and what a new card has cost, on a phone that others use | They stay, after a question, and are sent only when the same person signs in there |
+| Q96 | May the phone of the owner keep what each card has cost? Sellers need it when somebody bargains and there is no Wi-Fi | Yes, only for the owner, never in a list, behind a tap, and deleted at the sign-out, except for new cards that are not sent yet (Q95) |
 | Q97 | How does each slab get the name of its card, as long as there is no grader (Q3) and no checklist (Q6)? 100 slabs are scanned in ten minutes and then need about an hour to be named | By hand, one after the other, with a search and "Same card as the last one", or with a spreadsheet |
 | Q98 | Is it right that a sale takes two taps, and that a new card is seen only by its seller at first? The PRD speaks of one tap, but a sale is final (Q35). The prototype starts with "Live online", and LIST-2 says private | Yes to both |
 | Q99 | How long does somebody stay signed in? Shorter is safer, but sellers would wait for a code on the morning of a show | Without an end. "Sign out on all my phones" ends it everywhere |
@@ -708,6 +708,10 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | "Verified seller" | Name, handle and stars | Q34 |
 | Team with a third role, Manager | Owner and staff, invited by email address. We send no mail | Q43, D12 |
 | Chart of prices, "Recent trades", "Buy from", filter "Has bids" | One page with all copies of a card, a button for each grade, and sold prices that open with a tap | The API has no chart and no such filter |
+| Order "Most bids", and "2 bids, high $385" on each card of a list | Bids are on the page of the card. The orders are Recommended, Newest, Lowest price and Highest price | The API has no order by bids, and a bid is for a kind of card and not for one copy |
+| The fee in dollars while a seller types a price | The rule in words. The amount stands with each offer, bid and sale | The app works out no amount by itself (D40) |
+| "Watching" as a switch among the filters | A page of its own, with cards, the want list, sellers and shows | A switch among the filters has no place for the other three |
+| "Team" as a main button, with a name for the company | Under Your account. The shop has the name of its owner | Five tabs fit on a phone, and most sellers are alone |
 | "No returns unless damaged or fake" on each card | Only on cards that ship | TRUST-3 is about parcels |
 | Pale borders, grey text | Darker ones | A hall has bright light |
 

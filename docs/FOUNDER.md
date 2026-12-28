@@ -128,8 +128,8 @@ Only say something when you want it to be different.
 | Q92 | Is news on the phone enough, or do text messages come on top? They cost money | News only. On an iPhone it needs the app on the home screen. When the phone of a seller stays silent, the app says so during the show |
 | Q93 | Who tries the app with real phones and real slabs? | Nobody yet, see part 1 |
 | Q94 | What do people agree to when they sign up? | Only that they are 18 or older. Links to the terms show as soon as there are any, with the words "Please read our terms and what we do with your data". Ask the lawyer whether that is enough |
-| Q95 | Somebody signs out while sales wait on their phone, because there was no reception. What happens to them? | They stay there, after a question, and are sent when the same person signs in on that phone again |
-| Q96 | May the phone of the owner remember what each card has cost? | Yes, but never in a list, so that a buyer does not see it. It goes with the sign-out |
+| Q95 | Somebody signs out while sales or new cards wait on their phone, because there was no reception. What happens to them? | They stay there, after a question, and are sent when the same person signs in on that phone again |
+| Q96 | May the phone of the owner remember what each card has cost? | Yes, but never in a list, so that a buyer does not see it. It goes with the sign-out, except for new cards that are not sent yet (Q95) |
 | Q97 | How does each slab get the name of its card? The scan only gives its number | The seller types it, or brings a spreadsheet. 100 slabs take about an hour, as long as we have no list of cards (Q6) and no grader (Q3) |
 | Q98 | Does a sale need a second tap, and does only the seller see a new card at first? | Yes to both. A sale cannot be taken back |
 | Q99 | How long do people stay signed in? | Until they sign out. Whoever has lost a phone can sign out everywhere at once |
