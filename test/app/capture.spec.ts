@@ -109,6 +109,8 @@ test('scans four slabs with the camera, each once with number, grade and price',
       if (left.size === 4) await takePicture(page, 'scan');
       await tap(button(page, 'Next'));
       left.delete(certNumber);
+      // Or the next look finds the number that is still there, and takes it for one that came by again.
+      await expect(numberOf(page, text)).toBeHidden();
     }
     expect(left.size).toBe(0);
   }).toPass({ intervals: [0] });
