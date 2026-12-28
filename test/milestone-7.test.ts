@@ -3,7 +3,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 
 import { businessConfig, type Limit } from '@app/config';
 import type { QueueName } from '@app/db';
-import { sendTestJob, takeBackTestJobs } from '@app/db/testing';
+import { findSecrets, sendTestJob, takeBackTestJobs } from '@app/db/testing';
 import { Client, DatabaseError } from 'pg';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished } from 'vitest';
@@ -80,8 +80,7 @@ const reportsOf = ({ reports }: Site) =>
   reports
     .filter(({ type }) => type !== 'PhotoProcessNotLocked')
     .map(({ type, code }) => `${type} ${code}`);
-const findIn = (texts: string[], secrets: string[]) =>
-  secrets.filter((secret) => texts.some((text) => text.includes(secret)));
+const findIn = (texts: string[], secrets: string[]) => findSecrets(texts.join('\n'), secrets);
 /** The log names who asks too much, in this one place, so that a person can find them. */
 const EAGER = /(?<="code":"too_many_requests"),"userId":"[^"]*"/g;
 /** Nothing that belongs to somebody is in a log or a report (AGENTS.md, section 2). */

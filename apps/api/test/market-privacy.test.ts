@@ -1,4 +1,5 @@
 import { blocks, sales, sealedProducts, users } from '@app/db';
+import { findSecrets } from '@app/db/testing';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
@@ -214,7 +215,7 @@ it('tells nothing of a sale but the card, the grade, what was paid and the day',
     '23:59:58',
     completedOn,
   ];
-  for (const secret of secrets) expect(all).not.toContain(secret);
+  expect(findSecrets(all, secrets.map(String))).toEqual([]);
   expect(all).toContain(paidOn);
 
   // Under a name only the feed says who it was, and nobody else.

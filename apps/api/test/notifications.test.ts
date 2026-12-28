@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 import { booths, items, notifications, sellerAccounts, sellerMembers, users } from '@app/db';
+import { findSecrets } from '@app/db/testing';
 import { NEWS_KINDS, NEWS_TARGETS } from '@app/domain';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -390,7 +391,7 @@ it('says nothing that belongs to someone else', async () => {
   const { body } = await api.call(buyer, 'GET', '/v1/notifications?limit=50');
   expect(body).toContain(TITLE);
   const hidden = [...Object.values(secrets).map(String), 'acct_secret', owner.id, sellerId];
-  expect(hidden.filter((secret) => body.includes(secret))).toEqual([]);
+  expect(findSecrets(body, hidden)).toEqual([]);
   const unread = and(eq(notifications.userId, buyer.id), isNull(notifications.readAt));
   expect(await api.db.$count(notifications, unread)).toBe(NEWS_KINDS.length + 3);
 });
