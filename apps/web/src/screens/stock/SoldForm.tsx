@@ -19,6 +19,7 @@ import { useServices } from '../../services.tsx';
 import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { tellWhatHappened } from './late.ts';
+import { PhoneFull } from './PhoneFull.tsx';
 import { againOf, isHolding } from './stock.ts';
 import { type Place, placeOf, usePresentPlace, Where } from './Where.tsx';
 import { YesSold } from './YesSold.tsx';
@@ -226,10 +227,13 @@ export function SoldForm({ sold, offer, instead, onClose, onDone }: SoldFormProp
             </p>
           )}
           {isNotKept && (
-            <Note
-              kind="bad"
-              text="This phone could not keep it. Do not close the app. Write it down, or try again."
-            />
+            <>
+              <Note
+                kind="bad"
+                text="This phone could not keep it. Do not close the app. Write it down, or try again."
+              />
+              <PhoneFull />
+            </>
           )}
           <div className="stack tight">
             <YesSold

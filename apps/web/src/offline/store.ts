@@ -103,10 +103,10 @@ const save = (rows: readonly Row[]) =>
   );
 
 /**
- * For what the sender finds out on a phone that has no room for it. It counts for this page until saveRemembered() finds
- * room. A photo that has arrived leaves the disk at once: that needs no room, and makes some.
+ * For what a phone has no room for. It counts for this page until saveRemembered() finds room. A photo that has arrived
+ * leaves the disk at once: that needs no room, and makes some.
  */
-export async function remember(change: Change): Promise<void> {
+async function remember(change: Change): Promise<void> {
   const rows = rowsOf(change);
   for (const [id, entry] of rows) unsaved.set(id, entry);
   entries = known(entries);
@@ -116,13 +116,28 @@ export async function remember(change: Change): Promise<void> {
   );
   await save(gone.map(([id]) => [id, undefined])).catch(() => {});
 }
+
+/** What a person wanted to keep, and the phone did not take it. undefined: since then it has taken something. */
+let refused: ReadonlySet<string> | undefined;
+export const presentRefused = () => refused;
 /** The phone could not write something down, so it has no room for anything new. */
-export const isFull = (): boolean => unsaved.size > 0;
+export const isFull = (): boolean => refused !== undefined || unsaved.size > 0;
+
+/** Rejects as long as the phone has no room. With nothing to write down it tries something as large as a sale. */
 export async function saveRemembered(): Promise<void> {
   const rows = [...unsaved];
-  await save(rows);
+  await withDatabase((database) =>
+    write(database, ['entries', 'files'], (transaction) => {
+      writeRows(transaction, rows);
+      if (rows.length > 0) return;
+      const store = transaction.objectStore('entries');
+      store.put({ id: 'try', text: ' '.repeat(1_000) });
+      store.delete('try');
+    }),
+  );
   // Something newer can have come in the meantime.
   for (const [id, entry] of rows) if (unsaved.get(id) === entry) unsaved.delete(id);
+  refused = undefined;
   channel?.postMessage('changed');
   tell(reading);
 }
@@ -135,19 +150,43 @@ export async function change<T extends Change>(
   work: (all: readonly Entry[]) => T | undefined,
   file?: { id: string; bytes: ArrayBuffer },
 ): Promise<T | undefined> {
-  const result = await withDatabase(async (database) => {
-    let made: T | undefined;
-    await write(database, ['entries', 'files'], async (transaction) => {
-      made = work(known(await readAll<Entry>(transaction, 'entries')));
-      if (made === undefined) return;
-      writeRows(transaction, rowsOf(made));
-      if (file !== undefined) transaction.objectStore('files').put(file);
-    });
-    return made;
-  });
-  if (result === undefined) return undefined;
-  for (const [id] of rowsOf(result)) unsaved.delete(id);
+  let made: T | undefined;
+  try {
+    await withDatabase((database) =>
+      write(database, ['entries', 'files'], async (transaction) => {
+        made = work(known(await readAll<Entry>(transaction, 'entries')));
+        if (made === undefined) return;
+        writeRows(transaction, rowsOf(made));
+        if (file !== undefined) transaction.objectStore('files').put(file);
+      }),
+    );
+  } catch (error) {
+    refused = new Set(made?.put?.map(({ id }) => id));
+    tell(reading);
+    throw error;
+  }
+  if (made === undefined) return undefined;
+  for (const [id] of rowsOf(made)) unsaved.delete(id);
   channel?.postMessage('changed');
   await look().catch(() => {}); // it is saved, and that is what counts
-  return result;
+  return made;
+}
+
+/**
+ * The same for what may be in the memory of the page alone: what the sender finds out, and "Try again". A phone that is
+ * full must not keep anything from going out. It is the same request again when nobody has written down that it was sent,
+ * and the photos that arrive make the room that is missing.
+ */
+export async function changeAnyway<T extends Change>(
+  work: (all: readonly Entry[]) => T | undefined,
+): Promise<T | undefined> {
+  const before = refused;
+  try {
+    return await change(work);
+  } catch {
+    refused = before; // this one counts all the same
+    const made = work(entries);
+    if (made !== undefined) await remember(made);
+    return made;
+  }
 }

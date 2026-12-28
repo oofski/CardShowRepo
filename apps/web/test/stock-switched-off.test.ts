@@ -167,6 +167,7 @@ async function sendTwice(
 
   const next = await start(server);
   await next.send();
+  await vi.advanceTimersByTimeAsync(1_000); // the list is loaded again in the background
   // What the person sees now, and after one more start.
   const list = next.presentCopy().items.map(({ id }) => id);
   expect({ writes, list: list.toSorted() }).toEqual({ writes, list: listOnDisk() });

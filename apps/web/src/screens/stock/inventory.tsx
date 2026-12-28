@@ -62,6 +62,7 @@ export default function Inventory() {
     () => search(lines, wanted).filter((line) => fits(line, filter)),
     [lines, wanted, filter],
   );
+  const onPhone = Math.min(copy.kept, items.length); // one of them can be sold since then
   const isKnown = reading !== 'not yet' && (copy.loadedAt > 0 || lines.length > 0);
 
   function choose(next: Filter): void {
@@ -186,9 +187,9 @@ export default function Inventory() {
           </ul>
         )}
         <More list={moreOf(found.length > shown, () => setShown(shown + STEP))} />
-        {!copy.isWhole && (
+        {!copy.isWhole && onPhone > 0 && (
           <p className="muted">
-            The newest {items.length.toLocaleString('en-US')} of your cards are on this phone.
+            The newest {onPhone.toLocaleString('en-US')} of your cards are on this phone.
           </p>
         )}
         {chosen === undefined && isKnown && <Elsewhere sellerId={sellerId} />}

@@ -5,7 +5,7 @@ import type { Answer, ApiError, Input } from '../../api/call.ts';
 import { callFor } from '../../api/needs.ts';
 import { askAgain } from '../../api/queries.ts';
 import type { Message } from '../../api/schema.ts';
-import { type AskedList, pauseOf } from '../../api/use-answer.ts';
+import { type AskedList, watching } from '../../api/use-answer.ts';
 import { run } from '../../run.ts';
 import { useServices } from '../../services.tsx';
 import { joinMessages } from './join-messages.ts';
@@ -40,7 +40,7 @@ export function useConversation(threadId: string): AskedConversation {
 
   const result = useQuery<Conversation, ApiError>({
     queryKey: key,
-    refetchInterval: ({ state }) => pauseOf(WATCH_MS, state),
+    ...watching(WATCH_MS, queries, key),
     queryFn: async ({ signal }) => {
       const last = known()?.messages.at(-1)?.number;
       if (last === undefined) return ask({ limit: PAGE }, signal);

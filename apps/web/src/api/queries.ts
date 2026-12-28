@@ -69,12 +69,19 @@ export async function askAgain(queries: QueryClient, queryKey: QueryKey): Promis
 export const mayRetry = (tries: number, error: ApiError): boolean =>
   (waitBefore(error, tries) ?? Infinity) <= 10_000;
 
+/** How often something had failed when its last answer came. The library only counts all failures. */
+const failedBefore = new WeakMap<object, number>();
+/** How often in a row it has failed by now. */
+export const failuresOf = (query: { state: { errorUpdateCount: number } }): number =>
+  query.state.errorUpdateCount - (failedBefore.get(query) ?? 0);
+
 /** The memory of one person. The settings are also kept on the phone, so that the app knows them without a connection. */
 export function createQueries(): QueryClient {
   const queries: QueryClient = new QueryClient({
     queryCache: new QueryCache({
-      onSuccess(data, { queryKey: [route] }) {
-        if (route === SETTINGS) writeSettings(data);
+      onSuccess(data, query) {
+        failedBefore.set(query, query.state.errorUpdateCount);
+        if (query.queryKey[0] === SETTINGS) writeSettings(data);
       },
       onError(error) {
         lookAgain(queries, error as ApiError);

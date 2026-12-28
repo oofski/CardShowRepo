@@ -7,7 +7,7 @@ import { addedAgain, again, changed, type Entry, kept } from './entries.ts';
 import { sendNow } from './sender.ts';
 import {
   change,
-  isFull,
+  changeAnyway,
   presentEntries,
   presentReading,
   readEntries,
@@ -42,7 +42,7 @@ export async function changeEntry(
 
 /** Sends something again that was stuck. Also when nobody knows whether it was saved, because it is the same request. */
 export async function tryAgain(id: string): Promise<void> {
-  await change((all) => {
+  await changeAnyway((all) => {
     const entry = all.find((one) => one.id === id && one.state === 'stuck');
     return entry && { put: [again(entry)] };
   });
@@ -95,9 +95,6 @@ export const useWaiting = (): readonly Entry[] =>
 /** Whether useWaiting() has all of it. */
 export const useReading = (): Reading =>
   useSyncExternalStore(subscribe, presentReading, () => 'not yet');
-
-/** Whether this phone has no room for anything new. It only knows that when it could not write something down. */
-export const useIsFull = (): boolean => useSyncExternalStore(subscribe, isFull, () => false);
 
 /** Whether something of somebody else waits on this phone. Say no more about it than that. */
 export const useOthersWait = (): boolean =>
