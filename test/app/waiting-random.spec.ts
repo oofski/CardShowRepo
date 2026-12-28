@@ -11,7 +11,7 @@ import {
   takePhoto,
 } from '../../apps/web/test/stock-waiting.ts';
 import type { AddEntry, Entry, SaleEntry } from '../../apps/web/src/offline/entries.ts';
-import { expect, type Person, test } from './person.ts';
+import { expect, type Person, reopen, test } from './person.ts';
 
 /**
  * Two people share a phone at a show, and everything goes wrong at random: answers get lost, the API is busy or says
@@ -379,4 +379,42 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
     [shops],
   );
   expect(inTheMaking).toEqual([]);
+});
+
+test('a card that has arrived is in the list, also when the battery was empty in that very moment', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/inventory');
+  await expect(page.getByText('Nothing here yet.')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.endsWith(':copy'))))
+    .toBe(true);
+  // Nothing more gets into the list on the disk, as if the phone was off as soon as the app wants to write there.
+  await page.evaluate(() => {
+    const nothing = () => {};
+    const never = {
+      objectStore: () => ({ put: nothing, delete: nothing, clear: nothing }),
+      abort: nothing,
+    };
+    const begin = Reflect.get(IDBDatabase.prototype, 'transaction') as (
+      ...how: unknown[]
+    ) => unknown;
+    Object.assign(IDBDatabase.prototype, {
+      transaction(this: IDBDatabase, ...how: unknown[]) {
+        if (this.name !== 'copy' || how[1] !== 'readwrite') return Reflect.apply(begin, this, how);
+        Object.assign(globalThis, { isOff: true });
+        return never;
+      },
+    });
+  });
+  const card = slabOf(seller);
+  await keepOn(page, [card]);
+  await page.waitForFunction(() => 'isOff' in globalThis);
+  expect((await seller.ask('GET /v1/items')).items).toHaveLength(1);
+
+  const next = await reopen(page);
+  await expect.poll(async () => (await readEntries(next))[0]?.state).toBe('done');
+  // Otherwise somebody adds it once more, and then there are two.
+  await expect(next.getByRole('listitem').filter({ hasText: card.title })).toBeVisible();
 });
