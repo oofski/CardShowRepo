@@ -8,17 +8,10 @@ import { dropDevice, stopPush } from './offline/push.ts';
 import { forgetSent, readUnsent, sendNow } from './offline/waiting.ts';
 import { choose } from './parts/ask.tsx';
 import { run } from './run.ts';
+import { within } from './within.ts';
 
 /** Whose things may be on this phone. It is written before the first of them and deleted after the last. */
 const OWNER = 'owner';
-
-const within = <T>(ms: number, work: Promise<T>): Promise<T> =>
-  Promise.race([
-    work,
-    new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('Too slow')), ms);
-    }),
-  ]);
 
 /** Deletes everything of anybody else than this person. What waits and is not sent stays, and only they can send it. */
 export async function tidy(userId: string | undefined): Promise<void> {

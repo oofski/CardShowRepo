@@ -1,9 +1,10 @@
 import type { Grader } from '@app/domain';
 
 import { otherText } from '../api/refusals.ts';
+import { within } from '../within.ts';
 import { createAcceptor, type Scanned } from './accept.ts';
 import type { Reader } from './reader.ts';
-import { LONG_SIDE } from './settings.ts';
+import { ANSWER_MS, LONG_SIDE } from './settings.ts';
 import { NoPhoto, shrink } from './shrink.ts';
 
 /** Three sizes, because a bare number has to be read three times. */
@@ -19,7 +20,8 @@ export async function readPhoto(
     const acceptor = createAcceptor();
     for (const [turn, share] of SHARES.entries()) {
       const picture = await createImageBitmap(photo);
-      const codes = await reader.ask('read', { picture, what, width: Math.round(width * share) });
+      const size = Math.round(width * share);
+      const codes = await within(ANSWER_MS, reader.ask('read', { picture, what, width: size }));
       const scanned = acceptor.read(codes, turn, what, grader);
       if (scanned) return scanned;
     }

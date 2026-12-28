@@ -720,6 +720,50 @@ test('a front that is taken again counts, also when the answer to the first one 
   expect(asked.slice(asked.lastIndexOf(first ?? 0))).toEqual([first, 'there', second, 'there']);
 });
 
+test('a photo is kept while the reader of codes hangs on its way, after a person has looked at it', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await addScanned(seller, '41852963');
+  const page = await seller.open('/health'); // without a camera, so that nothing but a word says what it does
+  await page.context().route('**/*.wasm', () => {}); // no answer
+  await page.goto(`/inventory/${id}`);
+  const sheet = page.getByRole('dialog');
+  await button(page, 'Front and back').click();
+  await pick(sheet, await pictureOf(psaInView('41852963')));
+  await expect(sheet.getByText('Looking at the photo.')).toBeVisible();
+  await button(sheet, 'It fits').click();
+  await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
+  await button(sheet, 'Leave it out').click();
+  await expect
+    .poll(async () => (await get(seller, id)).photos.map(({ kind }) => kind))
+    .toEqual(['front']);
+});
+
+test('and when nothing at all looks at it, too', async ({ people }) => {
+  const seller = await people.addSeller();
+  const { id } = await addScanned(seller, '41852963');
+  const { page, sheet } = await openPhotos(seller, id);
+  await page.addInitScript(() => {
+    globalThis.Worker = class extends EventTarget {
+      postMessage(): void {}
+      terminate(): void {}
+    } as unknown as typeof Worker; // its file hangs
+  });
+  await page.clock.install();
+  await page.reload();
+  await button(page, 'Front and back').click();
+  await pick(sheet, await pictureOf(psaInView('41852963')));
+  await expect(sheet.getByText('Looking at the photo.')).toBeVisible();
+  // The picture is made first, and then it has to be asked.
+  await expect(async () => {
+    await page.clock.fastForward(20_000);
+    await expect(button(sheet, 'It fits')).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await button(sheet, 'It fits').click();
+  await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
+});
+
 test('a photo that the API does not take: why, and what to do, and nothing about it stays', async ({
   people,
 }) => {

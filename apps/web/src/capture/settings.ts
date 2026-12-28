@@ -21,6 +21,11 @@ export const LINES = { slab: 2, box: 8 };
 /** Then the page says how to go on without the camera. */
 export const NO_LUCK_MS = 8_000;
 
+/** Somebody who has taken a photo does not wait longer for the reader of codes, which can be on its way for minutes. */
+export const READER_MS = 4_000;
+/** Nor for an answer at all. A slow phone looks at a photo for some seconds. */
+export const ANSWER_MS = 15_000;
+
 /** How often the camera looks how the slab lies. */
 export const HINT_EVERY_MS = 500;
 /** The long side of the picture for that. */

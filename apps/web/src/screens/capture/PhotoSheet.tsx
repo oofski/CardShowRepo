@@ -8,6 +8,7 @@ import type { Camera } from '../../capture/camera.ts';
 import { startCorners } from '../../capture/corners.ts';
 import { keepPhoto, type PhotoOf } from '../../capture/keep.ts';
 import type { Reader } from '../../capture/reader.ts';
+import { ANSWER_MS } from '../../capture/settings.ts';
 import { NoPhoto, type Shrunk, turnPhoto } from '../../capture/shrink.ts';
 import type { PhotoEntry } from '../../offline/entries.ts';
 import { changeEntry } from '../../offline/waiting.ts';
@@ -22,6 +23,7 @@ import { CornerEditor } from './CornerEditor.tsx';
 import { WARNINGS } from './photo-text.ts';
 import { Shot } from './Shot.tsx';
 import { useIsHere } from '../../here.ts';
+import { within } from '../../within.ts';
 
 type Side = PhotoEntry['side'];
 
@@ -137,7 +139,8 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
       }
       const picture = await createImageBitmap(photo.file);
       // Without the reader a person looks at every photo.
-      const checked = await reader.ask('check', { picture }).catch(() => undefined);
+      const answer = within(ANSWER_MS, reader.ask('check', { picture }));
+      const checked = await answer.catch(() => undefined);
       if (!isHere.current) return;
       const { slab } = of;
       const other = slab && otherSlab(checked?.codes ?? [], slab);

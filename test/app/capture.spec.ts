@@ -382,6 +382,29 @@ test('a photo of the code that takes long: nothing is lost and nothing opens twi
   expect(await camera.readers()).toBe(0);
 });
 
+test('a photo of the code that nobody reads says so after a while', async ({ people }) => {
+  const seller = await people.addSeller();
+  const { page } = await openScanner(seller);
+  await page.addInitScript(() => {
+    globalThis.Worker = class extends EventTarget {
+      postMessage(): void {}
+      terminate(): void {}
+    } as unknown as typeof Worker; // its file hangs
+  });
+  await page.clock.install();
+  await page.reload();
+  await page.getByLabel('Use the phone’s camera').setInputFiles({
+    name: 'photo.jpg',
+    mimeType: 'image/jpeg',
+    buffer: await pictureOf(labelInView('41852963')),
+  });
+  await expect(page.getByText('Looking at the photo.')).toBeVisible();
+  await expect(async () => {
+    await page.clock.fastForward(20_000);
+    await expect(page.getByText('The scanner did not load.')).toBeVisible({ timeout: 500 });
+  }).toPass();
+});
+
 test('a bare number needs its grader, once for the whole table', async ({ people }) => {
   const seller = await people.addSeller();
   const { page, camera } = await openScanner(seller);
