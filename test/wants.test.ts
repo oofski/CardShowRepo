@@ -550,7 +550,8 @@ describe('the want list', () => {
     await send(reader, 'PATCH', `/wants/${mine.id}`, { maxPriceCents: 88_888 });
     await send(reader, 'DELETE', `/wants/${mine.id}`);
     expect(await newsOf(owner)).toEqual([]);
-    const secrets = [mine.id, reader.id, '77777', '88888'];
+    // As a value, and not as a part of a random id.
+    const secrets = [mine.id, reader.id, /[\s:]77777\b/, /[\s:]88888\b/];
     const kept = await api.database.query(
       `select to_jsonb(a)::text as text from app.audit_log a union all select data::text from pgboss.job`,
     );
@@ -564,7 +565,9 @@ describe('the want list', () => {
       (await api.call(undefined, 'GET', `/v1/cards/${cardId}`)).body,
     ];
     expect(texts.length).toBeGreaterThan(5);
-    for (const secret of secrets) expect(texts.filter((text) => text.includes(secret))).toEqual([]);
+    for (const secret of secrets) {
+      expect(texts.filter((text) => text.search(secret) >= 0)).toEqual([]);
+    }
   });
 });
 

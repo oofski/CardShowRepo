@@ -967,7 +967,7 @@ describe('what the other side and strangers see', () => {
 
     const never = (people: Person[]) =>
       people.flatMap((person) => [person.id, person.email, person.phone]);
-    const secrets = [...never([owner, staff, buyer, stranger]), sellerId, '777123', '99887766'];
+    const secrets = [...never([owner, staff, buyer, stranger]), sellerId, ':777123', '99887766'];
     const fromRival = [stranger.handle, 'Secret Rival', ':4321', rival.id];
     const read = async (who: Person) => {
       const paths = [`/offers/${mine.id}`, `/offers/${back.id}`, '/deals?tab=pending'];
@@ -1039,7 +1039,7 @@ describe('what the other side and strangers see', () => {
     expect(outcome(await api.call(owner, 'PATCH', `/v1/items/${itemId}`, patch))).toBe(200);
     const after = await api.call(buyer, 'GET', `/v1/offers/${made.id}`);
     expect(after.json()).toMatchObject({ itemId: null, photo: null, title: made.title });
-    for (const secret of [itemId, '7/77', '123456']) expect(after.body).not.toContain(secret);
+    for (const secret of [itemId, '7/77', ':123456']) expect(after.body).not.toContain(secret);
   });
 });
 
