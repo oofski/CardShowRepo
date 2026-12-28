@@ -59,11 +59,19 @@ test('on a normal start nobody sees that sentence, and nothing jumps', async ({ 
   const name = page.getByText('Show Floor', { exact: true });
   await expect(name).toBeVisible();
   const help = page.getByText(TOO_LONG);
-  await expect(help).toBeAttached();
-  await expect(help).toBeHidden();
-  const place = await name.boundingBox();
-  await expect(help).toBeVisible();
-  expect(await name.boundingBox()).toEqual(place);
+  /** How the page is so long after its start. */
+  const lookAt = async (ms: number) => {
+    await help.evaluate((text, time) => {
+      const [animation] = text.parentElement?.getAnimations() ?? [];
+      if (animation === undefined) throw new Error('It is there at once');
+      animation.pause();
+      animation.currentTime = time;
+    }, ms);
+    return { isVisible: await help.isVisible(), place: await name.boundingBox() };
+  };
+  const { isVisible, place } = await lookAt(7_900);
+  expect(isVisible).toBe(false);
+  expect(await lookAt(8_000)).toEqual({ isVisible: true, place });
   files.free();
   await expect(heading(page)).toHaveText('All cards'); // a slow start goes on by itself
   await expect(help).toHaveCount(0);

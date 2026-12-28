@@ -8,6 +8,7 @@ import { useCamera } from '../../capture/camera.ts';
 import { keepItem } from '../../capture/keep.ts';
 import { readPhoto } from '../../capture/read-photo.ts';
 import { useReader } from '../../capture/reader.ts';
+import { useIsHere } from '../../here.ts';
 import { useOwn } from '../../kept.ts';
 import { useCopy } from '../../offline/copy.ts';
 import type { AddEntry } from '../../offline/entries.ts';
@@ -87,6 +88,7 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
   const [photosOf, setPhotosOf] = useState<Photographed>();
   const [problem, setProblem] = useState<string>();
   const [isBusy, setBusy] = useState(false);
+  const isHere = useIsHere();
   useUnsavedChoice(open !== undefined || added.length > 0 || photo !== undefined);
   const found = useBox(open?.what === 'box' ? open.upc : undefined, sellerId);
   const box: Box = draft.box
@@ -201,6 +203,7 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
     else {
       setBusy(true);
       const entry = await whenDone(only.id, isOffline ? 0 : 3_000);
+      if (!isHere.current) return;
       replace(`/inventory/${(entry.kind === 'add' && entry.itemId) || entry.id}`);
     }
   }

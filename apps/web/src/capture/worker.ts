@@ -149,7 +149,9 @@ function sharpnessOf({ data, width }: Raster): number {
 async function check(picture: ImageBitmap): Promise<Checked> {
   const pixels = draw(picture, picture.width);
   // The photo is of use without it, too, but somebody has to see whether it is the right slab.
-  const codes = await within(READER_MS, readCodes(pixels, 'slab')).catch(() => undefined);
+  const codes = await within(READER_MS, startReader())
+    .then(() => readCodes(pixels, 'slab'))
+    .catch(() => undefined);
   const photo = withoutAlpha(pixels);
   const found = findSlab(photo, smallOf(picture));
   if (found === undefined) return { corners: undefined, isSure: false, warnings: [], codes };

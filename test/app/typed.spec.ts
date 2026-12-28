@@ -173,3 +173,48 @@ test('a card that somebody types in waits too, until it is saved or thrown away,
   await typeIn();
   await isEmpty();
 });
+
+test('an answer that comes late takes nobody away from the page where they are by then', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  await people.addItem(seller);
+  const [id] = await Promise.all(
+    ['10000041', '10000058'].map(async (certNumber) => {
+      const slab = { grader: 'PSA', certNumber, grade: '9' } as const;
+      const body = { sellerId: seller.sellerId, slab, ships: false };
+      return (await seller.ask('POST /v1/items', { body })).id;
+    }),
+  );
+  const page = await seller.open(`/inventory/${id}`);
+  /** The answer to the next request of this kind comes when it is let through. */
+  const hold = async (method: string) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await page.route(`**/v1/items/${id}`, async (route) => {
+      if (route.request().method() !== method) return route.fallback();
+      await promise;
+      return route.continue();
+    });
+    return resolve;
+  };
+  const answerSave = await hold('PATCH');
+  await button(page, 'Same card as the last one').click();
+  await button(page, 'Save, and the next one').click();
+  await lookElsewhere(page);
+  answerSave();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL('/inventory');
+  await expect(heading(page)).toHaveText('Inventory');
+
+  await page.locator(`a[href="/inventory/${id}"]`).click();
+  const answerDelete = await hold('DELETE');
+  await button(page, 'More').click();
+  await button(page, 'Delete').click();
+  await button(page, 'Delete it').click();
+  await lookElsewhere(page);
+  await tab(page, 'Cards').click();
+  await expect(heading(page)).toHaveText('All cards');
+  answerDelete();
+  await expect(page.getByText('Deleted.')).toBeVisible();
+  await expect(page).toHaveURL('/cards');
+});

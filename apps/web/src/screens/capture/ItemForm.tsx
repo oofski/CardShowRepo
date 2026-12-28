@@ -6,6 +6,7 @@ import type { Answer } from '../../api/call.ts';
 import { now } from '../../api/clock.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import { useSend } from '../../api/use-send.ts';
+import { useIsHere } from '../../here.ts';
 import { useOwn } from '../../kept.ts';
 import { type Item, putItem, useCopy } from '../../offline/copy.ts';
 import type { SaleEntry } from '../../offline/entries.ts';
@@ -109,6 +110,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const [isJustSaved, setJustSaved] = useState(false);
   const [isSelling, setSelling] = useState(false);
   const goesOn = useRef(false);
+  const isHere = useIsHere();
   const number = useRef<HTMLDivElement>(null);
   const copy = useCopy();
   const next = useNextUnnamed(item);
@@ -229,8 +231,8 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             ? 'Saved. Only you see it.'
             : 'Saved. Everyone sees it now.',
       );
-      if (toNext !== undefined) replace(`/inventory/${toNext}`);
-      else setJustSaved(true);
+      if (toNext === undefined) setJustSaved(true);
+      else if (isHere.current) replace(`/inventory/${toNext}`);
     } finally {
       setBusy(false);
     }
