@@ -7,6 +7,8 @@ import { signedInId } from './auth/session.ts';
  * never on the phone, because it can say what a card has cost. The page loads anew when the person changes.
  */
 const forms = new Map<string, unknown>();
+/** The page of an own card. */
+export const formOf = (itemId: string) => `item ${itemId}`;
 /** `form`: its name, and the id of what it is about. */
 const keyOf = (form: string) => `${signedInId()} ${form}`;
 
@@ -14,18 +16,8 @@ const keyOf = (form: string) => `${signedInId()} ${form}`;
 export const readUnsaved = <T>(form: string): T | undefined =>
   forms.get(keyOf(form)) as T | undefined;
 
-/** What they are about is sold or deleted. Nobody can come to these forms any more. */
-const closed = new Set<string>();
-export function closeForm(form: string, isClosed: boolean): void {
-  if (!isClosed) closed.delete(keyOf(form));
-  else {
-    closed.add(keyOf(form));
-    forms.delete(keyOf(form));
-  }
-}
-
 export function writeUnsaved(form: string, typed: unknown): void {
-  if (typed === undefined || closed.has(keyOf(form))) forms.delete(keyOf(form));
+  if (typed === undefined) forms.delete(keyOf(form));
   else forms.set(keyOf(form), typed);
 }
 

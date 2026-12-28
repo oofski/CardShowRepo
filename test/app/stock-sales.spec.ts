@@ -443,6 +443,75 @@ test('a colleague was quicker while a card is taken down: the page says so, and 
   expect(await visibility()).toBe('private');
 });
 
+test('whoever leaves the page of a card before the answer hears what did not work', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const staff = await people.addStaff(seller);
+  const card = await people.addItem(seller);
+  const path = { itemId: card.id };
+  const url = `**/v1/items/${card.id}`;
+  const page = await seller.open('/inventory');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const openIt = async () => {
+    await page.locator(`a[href="/inventory/${card.id}"]`).click();
+    await expect(page.getByRole('button', { name: /^Photos/ })).toBeVisible();
+  };
+  const leave = async () => {
+    await button('Back').click();
+    await page.getByRole('link', { name: 'Booths' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  };
+  const goBack = () => page.getByRole('link', { name: 'Sell', exact: true }).click();
+  const takeDown = async () => {
+    await button('More').click();
+    await button('Take it down').click();
+  };
+  const read = async (title: string, text: string) => {
+    const told = page.getByRole('dialog', { name: title });
+    await expect(told).toContainText(card.player);
+    await expect(told).toContainText(text);
+    await check(page);
+    await told.getByRole('button', { name: 'All right' }).click();
+    await expect(told).toBeHidden();
+  };
+
+  await openIt();
+  await refuse(page, 'PATCH /v1/items/{itemId}', { status: 500, code: 'internal' });
+  const first = await holdBack(page, 'PATCH', url);
+  await takeDown();
+  await first.isOut;
+  await leave();
+  first.arrive();
+  await read('It was not taken down', 'Refused by the test');
+
+  await goBack();
+  await page.goto('/inventory');
+  await openIt();
+  const second = await holdBack(page, 'PATCH', url);
+  await takeDown();
+  await second.isOut;
+  await leave();
+  const { version } = await staff.ask('GET /v1/items/{itemId}', { path });
+  await staff.ask('PATCH /v1/items/{itemId}', { path, body: { version, priceCents: 40_000 } });
+  second.arrive();
+  await read('It was not taken down', 'Somebody on your team changed');
+
+  // The same for "Save", which can stand for "only my shop" as well.
+  await page.goto('/inventory');
+  await openIt();
+  await page.getByRole('radio', { name: /^Only my shop/ }).check();
+  await refuse(page, 'PATCH /v1/items/{itemId}', { status: 500, code: 'internal' });
+  const third = await holdBack(page, 'PATCH', url);
+  await button('Save').click();
+  await third.isOut;
+  await leave();
+  third.arrive();
+  await read('It was not saved', 'Refused by the test');
+  const item = await seller.ask('GET /v1/items/{itemId}', { path });
+  expect(item).toMatchObject({ visibility: 'live', priceCents: 40_000 });
+});
+
 test('whoever leaves the inventory while many cards are shown or taken down hears what did not work', async ({
   people,
 }) => {

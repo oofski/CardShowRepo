@@ -13,10 +13,11 @@ interface ItemMenuProps {
   /** The page shows that it goes on. */
   remove: Send<'DELETE /v1/items/{itemId}'>;
   onTakeDown: () => Promise<void>;
+  onGone: () => void;
 }
 
 /** What somebody seldom does with an own card. */
-export function ItemMenu({ item, remove, onTakeDown }: ItemMenuProps) {
+export function ItemMenu({ item, remove, onTakeDown, onGone }: ItemMenuProps) {
   const { id: itemId, visibility } = item;
   const name = cardName(item).line1;
   async function drop(): Promise<void> {
@@ -38,6 +39,7 @@ export function ItemMenu({ item, remove, onTakeDown }: ItemMenuProps) {
       });
       return;
     }
+    onGone();
     await dropItem(itemId);
     toast(`${name} is deleted.`);
     if (location.pathname === `/inventory/${itemId}`) replace('/inventory');

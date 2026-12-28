@@ -86,12 +86,16 @@ export default function Inventory() {
   const known = useMemo(() => new Set(items.map(({ id }) => id)), [items]);
   const ids = [...(chosen ?? [])].filter((id) => known.has(id));
 
+  /** With undefined its sheet closes. */
+  function tell(next: Outcome | undefined): void {
+    if (next === undefined || isHere.current) setOutcome(next);
+    else run(() => tellLate(next.way, `${titleOf(next)}.`));
+  }
   function say(next: Outcome): void {
     setShowing(false);
     setChosen(undefined);
     if (next.refused.length === 0) toast(outcomeText(next));
-    else if (isHere.current) setOutcome(next);
-    else run(() => tellLate(next.way, `${titleOf(next)}.`));
+    else tell(next);
     if (next.refused.some(({ reason }) => reason === 'not_found')) mustReload();
   }
   async function takeDown() {
@@ -214,7 +218,7 @@ export default function Inventory() {
         onClose={() => setShowing(false)}
         onOutcome={say}
       />
-      <OutcomeSheet outcome={outcome} sellerId={sellerId} onOutcome={setOutcome} />
+      <OutcomeSheet outcome={outcome} sellerId={sellerId} onOutcome={tell} />
     </Frame>
   );
 }

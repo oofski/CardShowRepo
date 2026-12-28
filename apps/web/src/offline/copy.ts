@@ -9,7 +9,7 @@ import { readCopied, writeCopied } from '../kept.ts';
 import { useMe, useShop } from '../person.tsx';
 import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
-import { closeForm } from '../unsaved.ts';
+import { formOf, writeUnsaved } from '../unsaved.ts';
 import { keepOpen, readAll, write } from './database.ts';
 import { noticing } from './noticing.ts';
 
@@ -98,7 +98,13 @@ type Changes = Map<string, Item | undefined>;
 let meanwhile: Changes = new Map();
 
 function set(next: Partial<State>): void {
+  const { items: before } = state;
   state = { ...state, ...next };
+  // What somebody has typed about a card and not saved goes with it. Otherwise it would hold up a new version of the app.
+  if (state.items !== before && state.isWhole) {
+    const present = new Set(state.items.map(({ id }) => id));
+    for (const { id } of before) if (!present.has(id)) writeUnsaved(formOf(id), undefined);
+  }
   for (const listener of listeners) listener();
 }
 
@@ -143,10 +149,7 @@ function withChanges(found: Iterable<Item>): Item[] {
   return newestFirst([...items.values()].filter((item) => item !== undefined));
 }
 function apply(changes: Changes): void {
-  for (const [id, item] of changes) {
-    meanwhile.set(id, item);
-    closeForm(`item ${id}`, item === undefined); // see ItemForm.tsx
-  }
+  for (const [id, item] of changes) meanwhile.set(id, item);
   set({ items: withChanges(state.items) });
 }
 

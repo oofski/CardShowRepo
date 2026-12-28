@@ -345,6 +345,11 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 
 **The load test once more after the corrections,** 2026-12-28: all targets met again. The first show had 95 of 100 answers within 66 ms, and the weekend within 98 ms.
 
-**The gate:** the project manager agent said no at first (0779b75). All tests passed, but three rare gaps that the builders had named were in no document, three sentences of this page were not true, and three small differences from the prototype were missing in D45. A new reviewer found nothing that holds up the milestone, and five rare things. What can mislead a seller is corrected, each with a test: many cards that were not taken down after somebody has left the inventory, a wrong "Somebody on your team changed this", another card that was chosen and forgotten, and a code that a full phone used up. The rest stands as known limits in D40 and D44.
+**The gate:** the project manager agent said no twice, each time a new one, and each time with a new reviewer. All tests passed both times.
+
+- First (0779b75): three rare gaps that the builders had named were in no document, three sentences of this page were not true, and three small differences from the prototype were missing in D45.
+- Second (adea90e): the corrections had neighbours. "Take it down" for one card said nothing when it failed after its page was left, a seller who works alone could still read "Somebody on your team changed this", and the cost that an owner types about a sold card was forgotten. That one was new.
+
+So both causes were corrected and not only the cases: the app now remembers which changes were its own (`own-changes.ts`), and what fails about an own card after somebody has left its page is said on the next one. A new test, `typed-random.spec.ts`, lets sellers type, choose another card, save, take down, leave and come back in any order, while answers come late or get lost, the reception goes away and a colleague changes the same card. The version before failed it in four of five runs. While these corrections were built it found six more mistakes in them, all with several requests on their way at once. Of about 180 sellers with the last version none ended wrong. What is left stands as known limits in D40 and D44.
 
 **Next:** the project manager agent looks at these corrections.

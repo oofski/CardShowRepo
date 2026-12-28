@@ -9,6 +9,7 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { replace } from '../../router.tsx';
 import { run } from '../../run.ts';
+import { formOf, writeUnsaved } from '../../unsaved.ts';
 import { ItemForm, shortOf } from './ItemForm.tsx';
 import { UnsentCard } from './UnsentCard.tsx';
 
@@ -74,6 +75,9 @@ function Known({ itemId, sale }: { itemId: string; sale: SaleEntry | undefined }
   // Without a connection it is as this phone knows it. A card that is gone for the API is gone.
   const isGone = error !== null && error.status > 0 && error.status < 500;
   const item = data ? shortOf(data) : isGone ? undefined : kept;
+  useEffect(() => {
+    if (item === undefined && isGone) writeUnsaved(formOf(itemId), undefined);
+  }, [item, isGone, itemId]);
   if (item === undefined) {
     return (
       <Frame title="My card" back="/inventory">

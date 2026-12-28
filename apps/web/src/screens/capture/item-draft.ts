@@ -135,14 +135,14 @@ export function idsOf(
   return which.cardId === undefined ? { card: which.card } : { cardId: which.cardId };
 }
 
-/** Who can see it and how it is sold, when somebody wants that to be different. */
+/** Who can see it and how it is sold, when somebody wants that to be different. Without `item`: all that is given. */
 export function showingOf(
   { visibility, ships }: Partial<Fields>,
-  item: Known,
+  item?: Known,
 ): Partial<Pick<Fields, 'visibility' | 'ships'>> | undefined {
   const change = {
-    ...(visibility !== undefined && visibility !== item.visibility && { visibility }),
-    ...(ships !== undefined && ships !== item.ships && { ships }),
+    ...(visibility !== undefined && visibility !== item?.visibility && { visibility }),
+    ...(ships !== undefined && ships !== item?.ships && { ships }),
   };
   return Object.keys(change).length === 0 ? undefined : change;
 }

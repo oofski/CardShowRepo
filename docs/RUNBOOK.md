@@ -371,6 +371,7 @@ Not tried on a real phone or with real slabs.
 | "We cannot send text messages right now." | The limit of the hour or of the day is used up, or the number is not from the United States | Sign in by email |
 | "Too many tries. Go on in 5 minutes." | Too many tries from their network | Mobile data, or wait |
 | "This code is not right, too old, or used already. Take the newest one, or ask for another." | A code by email works for an hour, and one by text message for 5 minutes. Each new one ends the one before, and each works once. When the first answer got lost on bad Wi-Fi, the right code is used up too | Take the newest one, or ask for another after a minute |
+| "This phone has no room to keep your sign-in. ..." | The browser of the phone cannot store anything more. The code was not sent, so it is still good | Delete old videos or the data of other websites, and tap again |
 | "We could not check that you are a person. Try again." | [The check against bots](#the-check-against-bots) is on at Supabase, and this phone has an older version of the app | Try again. The new version loads by itself. When everybody has it, `TURNSTILE_SITE_KEY` is missing or wrong |
 | "The check that you are a person did not load." | Cloudflare is away, or blocked in this network | Mobile data. When everybody has it, switch the check off |
 | "This number belongs to another account.", or "This email address ..." | They have a second account. We cannot join the two | Sign in with the other one |
@@ -1510,14 +1511,15 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 
 - **The database `waiting` in the browser holds what nobody else knows.** Never raise its version, never delete it, never rename a field in it, and only add fields that can be missing (`apps/web/src/offline/store.ts` and `entries.ts`; `verdicts.ts` says what goes out next and what an answer means). Otherwise sales are lost, on the way back to a former version too.
 - **The copy of the inventory can be loaded again.** When something in it changes, raise `SHAPE` in `apps/web/src/offline/copy.ts`, and each phone loads its copy anew.
-- **Before a change of `apps/web/src/offline` goes out,** let the random test run for longer than CI does. It needs the containers of `npm run dev`:
+- **Before a change of `apps/web/src/offline` or of the page of a card (`apps/web/src/screens/capture/ItemForm.tsx`) goes out,** let the random tests run for longer than CI does. They need the containers of `npm run dev`:
 
   ```bash
   npm run app:build
   RANDOM_TIMES=3 npx playwright test waiting-random.spec.ts
+  RANDOM_TIMES=3 npx playwright test typed-random.spec.ts
   ```
 
-  Two people share a phone, answers get lost, the phone is switched off 15 times, and in the end each card, photo and sale has to be there once. It takes a few minutes and prints its seed. `RANDOM_SEED=<number>` in front of it throws the same dice again, though the order can differ a little.
+  Two people share a phone, answers get lost, the phone is switched off 15 times, and in the end each card, photo and sale has to be there once. In the second one sellers change a card in any order while answers are late or lost, and it has to end as they wanted it. Each takes a few minutes, and a failure names its seed. `RANDOM_SEED=<number>` in front of it throws the same dice again, though the order can differ a little.
 - **After a change of the API** run `npm run openapi` and `npm run client`. A new code for a refusal needs a sentence in `apps/web/src/text/refusals.json`, one for a field, a list or a photo in `apps/web/src/text/problems.json`, and a new state one in `apps/web/src/text/states.ts`. Tests name what is missing.
 - **The sentences of the sign-in have numbers in them,** such as "Go on in 5 minutes". They belong to the limits in `supabase/config.toml`, and to those that a person has set at Supabase. Whoever changes one changes the other: `apps/web/src/auth/texts.ts`, and the mails in `supabase/templates`, which say how long a code works.
 - **A new page** needs a line in `apps/web/src/screens.ts`. Printed codes and installed apps keep the old addresses, so never take one away.

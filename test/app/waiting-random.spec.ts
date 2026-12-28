@@ -11,6 +11,7 @@ import {
   takePhoto,
 } from '../../apps/web/test/stock-waiting.ts';
 import type { AddEntry, Entry, SaleEntry } from '../../apps/web/src/offline/entries.ts';
+import { throwDice } from './dice.ts';
 import { expect, type Person, reopen, test } from './person.ts';
 
 /**
@@ -25,17 +26,6 @@ const SEED = Number(process.env['RANDOM_SEED'] ?? 20_261_227);
 const TIMES = Number(process.env['RANDOM_TIMES'] ?? 1);
 const CARDS = 8 * TIMES;
 const SWITCHED_OFF = 5 * TIMES;
-
-/** Mulberry32: small, and the same numbers for the same seed. */
-function throwDice(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d_2b_79_f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
 
 type Luck = 'good' | 'lost' | 'busy' | 'not now' | 'broken' | 'no way';
 const LUCK: [Luck, number][] = [

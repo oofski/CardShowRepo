@@ -3,15 +3,17 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 import { ABOUT_ITEMS } from '../../api/about-items.ts';
-import type { Answer } from '../../api/call.ts';
+import type { Answer, ApiError } from '../../api/call.ts';
 import { now } from '../../api/clock.ts';
-import { problemsOf } from '../../api/refusals.ts';
+import { problemsOf, refusalText } from '../../api/refusals.ts';
+import { mayPass } from '../../api/repeat.ts';
 import { useSend } from '../../api/use-send.ts';
 import { useIsHere } from '../../here.ts';
 import { useOwn } from '../../kept.ts';
 import { type Item, putItem, useCopy } from '../../offline/copy.ts';
 import type { SaleEntry } from '../../offline/entries.ts';
 import { useWaiting } from '../../offline/waiting.ts';
+import { choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { MoneyField } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
@@ -25,7 +27,7 @@ import { useMe } from '../../person.tsx';
 import { replace } from '../../router.tsx';
 import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
-import { readUnsaved, writeUnsaved } from '../../unsaved.ts';
+import { formOf, readUnsaved, writeUnsaved } from '../../unsaved.ts';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { linesOf } from '../stock/stock.ts';
 import './capture.css';
@@ -38,6 +40,7 @@ import {
   costOf,
   type Fields,
   fieldsOf,
+  idsOf,
   isAllSaved,
   isSaved,
   readable,
@@ -49,6 +52,14 @@ import { ItemNotes } from './ItemNotes.tsx';
 import { ItemPhotos, PHOTOS } from './ItemPhotos.tsx';
 import { useStockParts } from './later-parts.ts';
 import { useOpenOffers } from './open-offers.ts';
+import {
+  isAllOurs,
+  noteMade,
+  noteRefused,
+  noteSent,
+  partsOnTheWay,
+  withoutLater,
+} from './own-changes.ts';
 import { ShowRefused } from './ShowRefused.tsx';
 import { SlabFields } from './SlabFields.tsx';
 import { type Begun, conflictOf, useWhich } from './use-which.ts';
@@ -80,6 +91,8 @@ interface ItemFormProps {
   sale: SaleEntry | undefined;
 }
 
+type Outcome = { answer: FullItem; error?: undefined } | { answer?: undefined; error: ApiError };
+
 /** What somebody has typed and not saved. */
 interface Left {
   start: Item;
@@ -92,7 +105,7 @@ interface Left {
 /** Everything about one own card. */
 export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const { id: itemId, sellerId } = item;
-  const form = `item ${itemId}`;
+  const form = formOf(itemId);
   const [left, setLeft] = useState(() => readUnsaved<Left>(form));
   const path = { itemId };
   const queries = useQueryClient();
@@ -107,8 +120,8 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   /** As it was when this person began to change something. What others save meanwhile must not get lost silently. */
   const [start, setStart] = useState(left?.start);
   const [allTyped, setTyped] = useState(left?.typed ?? {});
-  /** They can go on typing while an answer is on its way. */
-  const latest = useRef(allTyped);
+  /** They can go on while an answer is on its way. */
+  const latest = useRef<Pick<Left, 'typed' | 'which'>>({ typed: allTyped });
   const [news, setNews] = useState<ReadonlySet<keyof Fields>>(left?.news ?? new Set());
   /** Somebody else has given it another name meanwhile. */
   const [cardNow, setCardNow] = useState(left?.cardNow);
@@ -122,6 +135,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   /** Somebody else was quicker, and nothing was saved here since. */
   const [hasMet, setMet] = useState(false);
   const goesOn = useRef(false);
+  const isGone = useRef(false);
   const isHere = useIsHere();
   const number = useRef<HTMLDivElement>(null);
   const copy = useCopy();
@@ -142,12 +156,23 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const isNew = isNaming && base.visibility === 'private';
   const visibility = typed.visibility ?? (isNew ? lastSeenBy : base.visibility);
   const value: Fields = { ...saved, ...typed, visibility };
-  const changed = without({ ...typed, visibility }, saved);
+  /** What a request without an answer can still change. Until then the old value typed back is something new as well. */
+  const onTheWay = partsOnTheWay(itemId, item.version);
+  const unlike = (some: Partial<Fields>, other: Fields): Partial<Fields> =>
+    Object.fromEntries(
+      Object.entries(some).filter(
+        ([name, value]) =>
+          onTheWay.has(name as keyof Fields) || other[name as keyof Fields] !== value,
+      ),
+    );
+  const changed = { ...without({ visibility }, saved), ...unlike(typed, saved) };
   const isDirty = Object.keys(changed).length > 0 || which !== undefined || isMissing;
   const keep = (unsaved: Left | undefined) => writeUnsaved(form, unsaved);
   useEffect(() => {
-    latest.current = allTyped;
-    if (start === undefined && naming.begun === undefined) return keep(undefined);
+    latest.current = { typed: allTyped, which: naming.begun };
+    if (isGone.current) return keep(undefined);
+    const isUntouched = naming.begun === undefined && Object.keys(allTyped).length === 0;
+    if (start === undefined && isUntouched) return keep(undefined);
     const from = start ?? item;
     // They sent something, left and came back, and now it has its answer, see accept(). Nobody else has changed the card.
     const own = readUnsaved<Left>(form);
@@ -156,17 +181,37 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
       if (naming.begun && !own.which) naming.reset();
       return;
     }
-    // The card has all of it already, for example because an answer got lost. Then nothing is unsaved any more.
+    // An older one is no answer: the page has it for a moment longer after meet().
+    const isNewer = item.version > from.version;
+    // What this phone has sent has arrived without its answer. Then what is typed begins from there.
+    const isOurs = isNewer && isAllOurs(itemId, from.version, item);
+    // The card has all of it already, so nothing is unsaved any more.
     const isWhole = naming.begun === undefined || naming.which !== undefined;
     const wanted = isNew ? { visibility: lastSeenBy, ...allTyped } : allTyped;
-    // An older one is no answer: the page has it for a moment longer after meet().
-    if (item.version > from.version && isWhole && isAllSaved(wanted, naming.which, from, item)) {
+    const since = isOurs ? item : from;
+    const isSettled = !Object.keys(wanted).some((name) => onTheWay.has(name as keyof Fields));
+    const isNameSettled = !onTheWay.has('card');
+    if (
+      isNewer &&
+      isWhole &&
+      isSettled &&
+      isNameSettled &&
+      isAllSaved(wanted, naming.which, since, item)
+    ) {
       if ((change.error ?? show.error)?.status === 0) toast('Saved.');
       goOnWith();
       if (naming.begun) naming.reset();
       return;
     }
-    const [which, typed] = [naming.begun, without(readable(allTyped), fieldsOf(from))];
+    if (isOurs) {
+      goOnWith({ start: item, typed: wanted }, left !== undefined);
+      if (naming.which && isNameSettled && isSaved(idsOf(naming.which), item)) naming.reset();
+      return;
+    }
+    // Nobody can do anything about a sold card but fill in its cost.
+    const rest = readable(isOver ? costOf(allTyped) : allTyped);
+    const which = isOver ? undefined : naming.begun;
+    const typed = unlike(rest, fieldsOf(from));
     const isBegun = which !== undefined || Object.keys(typed).length > 0;
     keep(isBegun ? { start: from, typed, which, news, cardNow } : undefined);
   });
@@ -174,42 +219,57 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   function update(fields: Partial<Fields>): void {
     begin();
     setJustSaved(false);
-    setTyped({ ...allTyped, ...fields });
+    setTyped((now) => ({ ...now, ...fields }));
     setNews(new Set([...news].filter((name) => !(name in fields))));
   }
-  /** `next`: what stays typed. Otherwise nothing is any more. `isBack`: they have come back to it, so the page says so. */
-  function goOnWith(next?: Left, isBack = false): void {
+  /**
+   * `next`: what stays typed. Otherwise nothing is any more. `isBack`: they have come back to it, so the page says so.
+   * `seen`: what was typed when this was decided. A key that was hit in this very moment counts as well.
+   */
+  function goOnWith(next?: Left, isBack = false, seen = allTyped): void {
     setLeft(isBack ? next : undefined);
     setStart(next?.start);
-    setTyped(next?.typed ?? {});
+    setTyped((now) => ({ ...next?.typed, ...without(now, seen) }));
     setNews(new Set());
     setCardNow(undefined);
     setMet(false);
     keep(next); // they may have left the page meanwhile
   }
+  /** false: they have chosen another card since. */
+  const isAsSent = (begun: Begun | undefined) =>
+    JSON.stringify(begun) === JSON.stringify(naming.begun);
   /**
-   * The page shows the answer of the API now. `left` stays typed, and so does what they have typed meanwhile. The card
-   * that they have chosen, too, unless it `isNamed` now.
+   * The page shows the answer of the API now. Only what was `sent` is done, unless they have typed something else there
+   * since, or another request can still change it. All the rest stays typed, and so does what is `next`. The card that
+   * they have chosen, too, unless it `isNamed`.
    */
   async function accept(
     answer: FullItem,
-    left: Partial<Fields> = {},
-    isNamed = false,
+    sent: Partial<Fields>,
+    { next = {}, isNamed = false }: { next?: Partial<Fields> | undefined; isNamed?: boolean } = {},
   ): Promise<void> {
     const start = shortOf(answer);
     queries.setQueryData([ITEM, { path }], answer);
     // They may have left the page, come back and typed more there.
-    const meanwhile = isHere.current
-      ? { typed: latest.current, which: isNamed ? undefined : naming.begun }
-      : readUnsaved<Left>(form);
-    const typed = without(
-      { ...left, ...without(meanwhile?.typed ?? {}, allTyped) },
-      fieldsOf(start),
+    const meanwhile = isHere.current ? latest.current : readUnsaved<Left>(form);
+    const now = meanwhile?.typed ?? {};
+    const open = partsOnTheWay(itemId, answer.version);
+    const isOpen = (name: string) => open.has(name as keyof Fields);
+    const isDone = (name: string) =>
+      name in sent && !isOpen(name) && now[name as keyof Fields] === allTyped[name as keyof Fields];
+    // What they have thrown away there does not come back.
+    const isWanted = (name: string) => isHere.current || name in now || !(name in allTyped);
+    const has = fieldsOf(start);
+    const typed: Partial<Fields> = Object.fromEntries(
+      [
+        ...Object.entries(next).filter(([name]) => isWanted(name)),
+        ...Object.entries(now).filter(([name]) => !isDone(name)),
+      ].filter(([name, value]) => isOpen(name) || has[name as keyof Fields] !== value),
     );
-    const isSame = JSON.stringify(meanwhile?.which) === JSON.stringify(naming.begun);
-    const begun = isNamed && isSame ? undefined : meanwhile?.which;
+    const isCardDone = isNamed && !open.has('card') && isAsSent(meanwhile?.which);
+    const begun = isCardDone ? undefined : meanwhile?.which;
     const isMore = begun !== undefined || Object.keys(typed).length > 0;
-    goOnWith(isMore ? { start, typed, which: begun } : undefined);
+    goOnWith(isMore ? { start, typed, which: begun } : undefined, false, latest.current.typed);
     await putItem(answer);
   }
   /** Somebody else was quicker. What was typed stays, and the person sees both. */
@@ -227,38 +287,68 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     by: typeof change,
     body: NonNullable<ReturnType<typeof changeOf>>,
     version: number,
-  ): Promise<FullItem | undefined> {
+    before?: number,
+  ): Promise<Outcome> {
     setSent(body);
+    const sent = noteSent(itemId, version, body, before);
     const { answer, error } = await by.send({ path, body: { ...body, version } });
-    if (error?.code !== 'version_conflict') return answer;
-    const { answer: latest } = await look.send({ path });
-    if (latest === undefined) return undefined;
+    if (answer !== undefined) {
+      sent.state = 'over';
+      noteMade(itemId, answer.version);
+      return { answer };
+    }
+    if (error.code !== 'version_conflict') {
+      if (mayPass(error)) sent.state = 'lost';
+      else noteRefused(itemId, sent);
+      return { error };
+    }
+    const { answer: latest, error: unknown } = await look.send({ path });
+    sent.state = 'over'; // what follows is a request of its own
+    if (latest === undefined) return { error: unknown };
     // The answer to an earlier try got lost, and the one who was quicker was this phone.
-    if (isSaved(body, shortOf(latest))) return latest;
+    if (isSaved(body, shortOf(latest))) return { answer: latest };
+    if (isAllOurs(itemId, version, shortOf(latest))) {
+      const rest = withoutLater(itemId, sent);
+      if (Object.keys(rest).length === 0) return { answer: latest };
+      return send(by, rest, latest.version, sent.order);
+    }
     meet(latest);
-    return undefined;
+    return { error };
   }
-  /** false: the API has refused it, and the page says why. */
+  /** On the page: why the API has refused it stands there. */
   async function showIt(
     { version }: Pick<Item, 'version'>,
     wanted: Partial<Fields>,
-    left?: Partial<Fields>,
     isNamed = false,
-  ): Promise<boolean> {
-    const answer = await send(show, wanted, version);
-    if (answer !== undefined) await accept(answer, left, isNamed);
-    return answer !== undefined;
+  ): Promise<ApiError | undefined> {
+    const { answer, error } = await send(show, wanted, version);
+    if (answer !== undefined) await accept(answer, wanted, { isNamed });
+    return error;
+  }
+  /** For whoever is on another page by now. They believe that it worked. */
+  async function tellLate(title: string, error: ApiError): Promise<void> {
+    if (isHere.current) return;
+    const { line1 } = cardName(item);
+    const isMet = error.code === 'version_conflict';
+    await choose({
+      title,
+      text: isMet
+        ? `Somebody on your team changed ${line1} at the same moment. Open the card and look at it.`
+        : `${line1}: ${refusalText(CHANGE, error).text}`,
+      options: [{ value: 'ok', label: 'All right' }],
+    });
   }
   /** On the page of another card "it" would be that one. `one`: the card with the name that it has by now. */
   const it = (one: Item | FullItem) => (isHere.current ? 'it' : cardName(one).line1);
   /** What else somebody has typed is not saved with it, and stays. */
   async function takeDown(): Promise<void> {
     const down = { visibility: 'private' } as const;
-    const { visibility: _visibility, ...left } = typed;
     setTakingDown(true);
     try {
       if (!(await offers.mayEnd(base, down, 'Take it down'))) return;
-      if (await showIt(base, down, left)) toast(`Only your shop sees ${it(item)} now.`);
+      const error = await showIt(base, down);
+      if (error) await tellLate('It was not taken down', error);
+      else toast(`Only your shop sees ${it(item)} now.`);
     } finally {
       setTakingDown(false);
     }
@@ -270,24 +360,24 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     goesOn.current = false;
     setTries(tries + 1);
     const isUnreadable = value.priceCents === undefined || value.costCents === undefined;
-    if (isBusy || offers.isLooking || isUnreadable || isMissing) return;
+    if (isBusy || isTakingDown || offers.isLooking || isUnreadable || isMissing) return;
     if ('priceCents' in changed && value.priceCents === 0 && !(await isFree())) return;
-    const showing = showingOf(changed, base);
+    const showing = showingOf(changed);
     if (showing && !(await offers.mayEnd(base, showing, 'Save it'))) return;
     setBusy(true);
     try {
       const body = changeOf(changed, which, base);
       let present: Item | FullItem = base;
       if (body !== undefined) {
-        const answer = await send(change, body, base.version);
-        if (answer === undefined) return;
-        // Of a card on hold only the cost was saved.
-        const { costCents: _costCents, ...others } = allTyped;
-        if (!isLocked) naming.reset();
-        await accept(answer, isLocked ? others : showing, isNamed);
+        const { answer, error } = await send(change, body, base.version);
+        if (error) return await tellLate('It was not saved', error);
+        const isOpenStill = partsOnTheWay(itemId, answer.version).has('card');
+        if (!isLocked && !isOpenStill && isAsSent(latest.current.which)) naming.reset();
+        await accept(answer, without(changed, showing ?? {}), { next: showing, isNamed });
         present = answer;
       }
-      if (showing && !(await showIt(present, showing, {}, isNamed))) return;
+      const error = showing && (await showIt(present, showing, isNamed));
+      if (error) return await tellLate('It was not saved', error);
       // For the next new card.
       if (showing?.visibility !== undefined) setLastSeenBy(showing.visibility);
       toast(
@@ -332,7 +422,16 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     <Frame
       title="My card"
       back="/inventory"
-      icons={!isLocked && <ItemMenu item={item} remove={remove} onTakeDown={takeDown} />}
+      icons={
+        !isLocked && (
+          <ItemMenu
+            item={item}
+            remove={remove}
+            onTakeDown={takeDown}
+            onGone={() => (isGone.current = true)}
+          />
+        )
+      }
       bar={
         isTakingDown || remove.isSending ? (
           // The menu is closed by now, and here everybody sees that it goes on.

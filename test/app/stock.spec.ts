@@ -1377,4 +1377,52 @@ test.describe('with payments', () => {
     const [item] = (await seller.ask('GET /v1/items')).items;
     expect(item).toMatchObject({ id: card.id, visibility: 'live', ships: false });
   });
+
+  for (const how of ['nothing can be changed', 'nobody may see them'] as const)
+    test(`the same when the seller is on another page by then, and ${how}`, async ({ people }) => {
+      const seller = await people.addSeller();
+      const card = await people.addItem(seller, { ships: true, visibility: 'private' });
+      const page = await seller.open('/inventory');
+      await expect(rowOf(page, card.player)).toBeVisible();
+      await page.getByRole('button', { name: 'Select', exact: true }).click();
+      await page.getByRole('button', { name: 'Select all 1' }).click();
+      await page.getByRole('button', { name: 'Show 1', exact: true }).click();
+      await page.getByRole('button', { name: 'Show 1 card', exact: true }).click();
+      const outcome = page.getByRole('dialog', { name: 'Not shown' });
+      await expect(outcome.getByText('1 card not shown')).toBeVisible();
+      const { promise, resolve: answer } = Promise.withResolvers<void>();
+      const { promise: isOut, resolve: leave } = Promise.withResolvers<void>();
+      const [url, status, json] =
+        how === 'nothing can be changed'
+          ? ([
+              '**/v1/items/*',
+              500,
+              { error: { code: 'internal', message: 'Oh', requestId: 'r' } },
+            ] as const)
+          : ([
+              '**/v1/items/bulk',
+              200,
+              { done: [], refused: [{ itemId: card.id, reason: 'plan_limit' }] },
+            ] as const);
+      await page.route(url, async (route) => {
+        if (!['PATCH', 'POST'].includes(route.request().method())) return route.fallback();
+        leave();
+        await promise;
+        const origin = new URL(page.url()).origin;
+        const headers = { 'access-control-allow-origin': origin };
+        return route.fulfill({ status, headers, json });
+      });
+      await outcome.getByRole('button', { name: 'For the table only' }).click();
+      await page.getByRole('button', { name: 'Yes, for the table only' }).click();
+      await isOut;
+      await outcome.getByRole('button', { name: 'Close' }).click();
+      await page.getByRole('link', { name: 'News', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('News');
+      answer();
+      const told = page.getByRole('dialog', { name: 'Not all cards are shown' });
+      await expect(told).toContainText('The inventory says how each card is.');
+      await told.getByRole('button', { name: 'All right' }).click();
+      const [item] = (await seller.ask('GET /v1/items')).items;
+      expect(item?.visibility).toBe('private');
+    });
 });

@@ -244,14 +244,16 @@ test('a card that was named and shown holds up no new version, also when its sel
   await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Two');
 });
 
-for (const how of ['sold', 'deleted'] as const)
+for (const how of ['sold', 'deleted', 'sold by a colleague', 'deleted by a colleague'] as const)
   test(`what was typed about a card that is ${how} holds up no new version`, async ({
     host,
     people,
   }) => {
     await host.deploy({ settings: { APP_NAME: 'One' } });
     const seller = await people.addSeller();
+    const staff = await people.addStaff(seller);
     const card = await people.addItem(seller);
+    const path = { itemId: card.id };
     const page = await seller.open('about:blank');
     await install(page);
     await page.goto(`/inventory/${card.id}`);
@@ -261,6 +263,15 @@ for (const how of ['sold', 'deleted'] as const)
       await page.getByRole('button', { name: 'Delete', exact: true }).click();
       await page.getByRole('button', { name: 'Delete it' }).click();
       await expect(page.getByText(`${card.player} is deleted.`)).toBeVisible();
+    } else if (how !== 'sold') {
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      if (how.startsWith('deleted')) await staff.ask('DELETE /v1/items/{itemId}', { path });
+      else {
+        const body = { clientId: crypto.randomUUID(), priceCents: 42_000, showId: null };
+        await staff.ask('POST /v1/items/{itemId}/mark-sold', { path, body });
+      }
+      await page.getByRole('button', { name: 'Load again' }).click();
+      await expect(page.getByRole('listitem').filter({ hasText: card.player })).toHaveCount(0);
     } else {
       await page.getByRole('button', { name: 'Back', exact: true }).click();
       await page

@@ -7,7 +7,7 @@ import { now } from '../../api/clock.ts';
 import { type Refusal, refusalText } from '../../api/refusals.ts';
 import type { Answer } from '../../api/call.ts';
 import { useSend } from '../../api/use-send.ts';
-import { type Item, putItem, putVisibility, useCopy } from '../../offline/copy.ts';
+import { type Item, presentCopy, putItem, putVisibility, useCopy } from '../../offline/copy.ts';
 import { useIsHere } from '../../here.ts';
 import { ask, choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
@@ -19,6 +19,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { usePayments, useShop } from '../../person.tsx';
 import { tableText } from '../../text/place.ts';
+import { noteMade, noteSent } from '../capture/own-changes.ts';
 import { placesOf } from './stock.ts';
 
 const BULK = 'POST /v1/items/bulk';
@@ -68,6 +69,10 @@ export function useShowMany(sellerId: string) {
       }
       outcome.done += answer.done.length;
       outcome.refused.push(...answer.refused);
+      const shown = new Set(answer.done);
+      for (const { id, version } of presentCopy().items) {
+        if (shown.has(id)) noteSent(id, version, { visibility }).state = 'over';
+      }
       await putVisibility(answer.done, visibility);
     }
     return outcome;
@@ -179,6 +184,7 @@ function Reasons({ outcome, sellerId, onOutcome }: OutcomeProps<Outcome>) {
   const { bulk, show } = useShowMany(sellerId);
   const look = useSend('GET /v1/items/{itemId}');
   const change = useSend('PATCH /v1/items/{itemId}'); // show() loads the pages again afterwards
+  const isHere = useIsHere();
   const { way, done, refused } = outcome;
   const isDown = way === 'private';
   const reasons = [...new Set(refused.map(({ reason }) => reason))];
@@ -195,17 +201,29 @@ function Reasons({ outcome, sellerId, onOutcome }: OutcomeProps<Outcome>) {
     });
     if (!isSure) return;
     const ready: string[] = [];
+    let problem: ApiError | undefined;
     for (const { itemId } of same) {
       const path = { itemId };
       // A colleague can have changed it since this phone has loaded its cards.
-      const { answer: item } = await look.send({ path });
-      if (item === undefined) break;
-      const { answer } = await change.send({ path, body: { version: item.version, ships: false } });
-      if (answer === undefined) break;
+      const { answer: item, error: unknown } = await look.send({ path });
+      if (item === undefined) {
+        problem = unknown;
+        break;
+      }
+      const body = { version: item.version, ships: false };
+      const { answer, error } = await change.send({ path, body });
+      if (answer === undefined) {
+        problem = error;
+        break;
+      }
+      noteMade(itemId, answer.version);
       await putItem(answer);
       ready.push(itemId);
     }
-    if (ready.length === 0) return;
+    if (ready.length === 0) {
+      if (problem && !isHere.current) await tellLate(way, refusalText(problem.route, problem).text);
+      return;
+    }
     const next = await show(ready, way);
     if (next === undefined) return;
     const others = refused.filter(({ itemId }) => !ready.includes(itemId));
