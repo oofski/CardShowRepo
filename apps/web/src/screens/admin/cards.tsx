@@ -44,7 +44,11 @@ export default function Cards() {
           {() =>
             cards.length === 0 ? (
               <Empty
-                text={q === '' ? 'Every card is checked.' : 'No card fits. Try fewer words.'}
+                text={
+                  q === ''
+                    ? 'Every card is checked.'
+                    : 'No card fits. Try whole words, or fewer words.'
+                }
               />
             ) : (
               <>

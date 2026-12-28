@@ -49,12 +49,17 @@ function useNewsSwitch() {
 export function PhoneNews({ isShort = false }: { isShort?: boolean }) {
   const { push, isBusy, problem, change } = useNewsSwitch();
   const { appName } = useServices().app;
+  // Only then the settings of the phone know the app. Before that the browser decides.
+  const isInstalled = useInstall().state === 'installed';
   if (push.state === 'missing' || (isShort && push.state === 'on')) return null;
   if (push.state === 'refused') {
+    const way = isInstalled
+      ? `Switch it on in the settings of the phone: Notifications, ${appName}.`
+      : 'Allow notifications for this page in the settings of your browser.';
     return (
       <Note
         kind="info"
-        text={`This phone does not tell you about news while the app is closed. Switch it on in the settings of the phone: Notifications, ${appName}.`}
+        text={`This phone does not tell you about news while the app is closed. ${way}`}
       />
     );
   }

@@ -7,7 +7,10 @@ const textOf = (code: string, isAdding?: boolean) => authText({ code }, isAdding
 
 /** Each refusal that the contract names, and the one that we make of two of them. */
 test.each([
-  ['otp_expired', 'This code is not right, or too old. The newest one counts.'],
+  [
+    'otp_expired',
+    'This code is not right, too old, or used already. Take the newest one, or ask for another.',
+  ],
   ['over_request_rate_limit', 'Too many tries. Go on in 5 minutes.'],
   ['over_email_send_rate_limit', 'We cannot send another mail right now. Try again in a minute.'],
   ['over_sms_send_rate_limit', 'We cannot send text messages right now. Use your email.'],

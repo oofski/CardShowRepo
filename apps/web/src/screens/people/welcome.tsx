@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { problemsOf, refusalText } from '../../api/refusals.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
+import { safePath } from '../../auth/steps.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Tick } from '../../parts/Choice.tsx';
 import { Field } from '../../parts/Field.tsx';
@@ -11,8 +12,10 @@ import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { Refused } from '../../parts/Refused.tsx';
+import { useAddress } from '../../router.tsx';
 import { Legal } from './Legal.tsx';
 import { SignOut } from './SignOut.tsx';
+import { WishNote } from './WishNote.tsx';
 import './people.css';
 
 /** The first time only. The app goes on by itself as soon as the API knows them. */
@@ -21,6 +24,7 @@ export default function Welcome() {
   const [displayName, setDisplayName] = useState('');
   /** The age and not a yes: the API can want another one by the time that they send it. */
   const [tickedAge, setTickedAge] = useState<number>();
+  const next = safePath(useAddress().query.get('next'));
   const settings = useAnswer('GET /v1/settings', {});
   const age = settings.data?.minimumAge;
   const isOldEnough = age !== undefined && tickedAge === age;
@@ -31,7 +35,8 @@ export default function Welcome() {
 
   return (
     <Frame title="Choose your name" back="/cards">
-      <div className="narrow">
+      <div className="narrow stack">
+        <WishNote next={next} />
         <Form
           error={error}
           onSend={() =>
@@ -65,6 +70,7 @@ export default function Welcome() {
           ) : (
             <Tick
               label={`I am ${age} or older`}
+              hint="You have to confirm this to go on."
               isOn={isOldEnough}
               onChange={(isOn) => setTickedAge(isOn ? age : undefined)}
               problem={problems('/confirmedAge')}

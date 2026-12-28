@@ -12,6 +12,7 @@ import { ByCode, type CodeStep } from './ByCode.tsx';
 import { type ContactKind, kindOf } from './contact.ts';
 import { HowToInstall } from './HowToInstall.tsx';
 import { Legal } from './Legal.tsx';
+import { wishFor, WishNote } from './WishNote.tsx';
 
 /** The same for somebody new and for somebody we know, so it never says which of the two they are. */
 export default function SignIn() {
@@ -23,7 +24,7 @@ export default function SignIn() {
   const [hasSwitched, setSwitched] = useState(false);
 
   const keep = ({ to, sentAt }: CodeStep) => {
-    const { wish } = readSignIn() ?? {};
+    const wish = wishFor(next);
     saveSignIn({ next, ...(wish && { wish }), ...(to && { to }), ...(sentAt && { sentAt }) });
     setStep({ ...(to && { to }), ...(sentAt && { sentAt }) });
   };
@@ -35,6 +36,7 @@ export default function SignIn() {
   return (
     <Frame title="Sign in or sign up" back="/cards">
       <div className="narrow stack">
+        <WishNote next={next} />
         {isFirst && <p>We send you a code. There is no password.</p>}
         <ByCode
           key={kind}

@@ -6,7 +6,9 @@ const WRONG_CODE = 'This code is not right. Type the one that your app shows now
 /** Why the sign-in server said no. Its own words are for developers. */
 const TEXTS = new Map(
   Object.entries({
-    otp_expired: 'This code is not right, or too old. The newest one counts.',
+    // Also when it was the right one, and the first answer got lost.
+    otp_expired:
+      'This code is not right, too old, or used already. Take the newest one, or ask for another.',
     over_request_rate_limit: 'Too many tries. Go on in 5 minutes.', // supabase/config.toml
     over_email_send_rate_limit: 'We cannot send another mail right now. Try again in a minute.',
     over_sms_send_rate_limit: `${NO_TEXTS} Use your email.`,

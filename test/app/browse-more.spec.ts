@@ -234,7 +234,9 @@ test('hearts for cards, sellers and shows are on one page', async ({ people, wor
   const heart = page.getByRole('button', { name: /^Follow Card Show/ });
   await expect(heart).toHaveAttribute('aria-pressed', 'true');
   await heart.click();
-  await expect(page.getByText('Follow a show, and we tell you when it moves.')).toBeVisible();
+  await expect(
+    page.getByText('Follow a show, and we tell you when it has a new day or is cancelled.'),
+  ).toBeVisible();
 });
 
 test('the page says what somebody can do with their own card, one on hold and one with an offer', async ({

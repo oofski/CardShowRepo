@@ -77,6 +77,8 @@ const goOn = (page: Page) => page.getByRole('button', { name: 'Go on' });
 const codeField = (page: Page) => page.getByLabel('Code', { exact: true });
 /** What the page says is wrong. Next has one of its own, which is always empty. */
 const problem = (page: Page) => page.locator('.note.bad');
+const CODE_IS_NO_GOOD =
+  'This code is not right, too old, or used already. Take the newest one, or ask for another.';
 /** For a step that has to wait for several servers, one after the other. The app gives each of them as long. */
 const SEVERAL = { timeout: 15_000 };
 /** What stands anywhere on this phone. */
@@ -195,7 +197,7 @@ test('somebody signs up with a phone number and confirms an email address, which
   await note.getByRole('button', { name: 'Confirm it' }).click();
   const sheet = page.getByRole('dialog', { name: 'Confirm it is you' });
   await expect(sheet).toContainText(
-    'To make offers and write messages, confirm an email address too. It keeps out fake offers. Nobody else sees it.',
+    'To make offers, write messages and sell, confirm an email address too. It keeps out fake offers and shops. Nobody else sees it.',
   );
   await sheet.getByLabel('Email').fill(other.email);
   await sheet.getByRole('button', { name: 'Send the code' }).click();
@@ -253,9 +255,7 @@ test('somebody who came with an email address confirms a phone number, and a sec
   );
   await page.getByRole('button', { name: 'Send the code' }).click();
   await typeCode(page, '000000');
-  await expect(codeField(page)).toHaveAccessibleDescription(
-    'This code is not right, or too old. The newest one counts.',
-  );
+  await expect(codeField(page)).toHaveAccessibleDescription(CODE_IS_NO_GOOD);
   await expect(codeField(page)).toHaveValue('000000');
   // The code is used, and the API does not hear of it at once.
   await refuse(page, 'GET /v1/me', { status: 503, times: 1 });
@@ -446,6 +446,81 @@ test('the first code is good while the next one is asked for, and nobody forgets
     wish,
     savedAt: expect.any(Number),
   });
+});
+
+test('nobody reads that the right code is wrong when the answer to it got lost', async ({
+  page,
+  people,
+  world,
+}) => {
+  const person = await people.addPerson();
+  await page.goto('/sign-in');
+  await askForCode(page, person.email);
+  const { comeBack } = await loseYes(page, world.authUrl);
+  await typeCode(page, await readCode(person.email));
+  await expect(problem(page)).toContainText('No connection.');
+  comeBack();
+  await goOn(page).click(); // the server has used it up
+  await expect(codeField(page)).toHaveAccessibleDescription(CODE_IS_NO_GOOD);
+});
+
+test('says what becomes of what somebody wanted to do, until they have a name', async ({
+  stranger: page,
+}) => {
+  const itemId = randomUUID();
+  const next = `/items/${itemId}`;
+  const wishes = [
+    [
+      { what: 'offer', itemId, amountCents: 38_000 },
+      'Your offer is not sent yet. It is filled in again after this.',
+    ],
+    [
+      { what: 'message', itemId, text: 'Hello' },
+      'Your message is not sent yet. It is filled in again after this.',
+    ],
+    [{ what: 'want', itemId }, 'After this you say which card you look for.'],
+    [{ what: 'follow', itemId }, 'The heart is set after this.'],
+  ] as const;
+  const note = page.locator('main .note');
+  for (const [wish, text] of wishes) {
+    await page.goto('/health');
+    await page.evaluate(
+      (step) => localStorage.setItem('signin', JSON.stringify({ ...step, savedAt: Date.now() })),
+      { next, wish },
+    );
+    await page.goto('/sign-in?next=/account');
+    await expect(page.getByLabel('Email')).toBeVisible();
+    await expect(note).toHaveCount(0); // it was about another page
+    await page.goto(`/sign-in?next=${next}`);
+    await expect(note).toHaveText(text);
+  }
+  await check(page);
+  const email = newAddress();
+  await askForCode(page, email);
+  await expect(note).toHaveText('The heart is set after this.');
+  await typeCode(page, await readCode(email));
+  await expect(heading(page)).toHaveText('Choose your name');
+  await expect(note).toHaveText('The heart is set after this.');
+  await expect(page.getByText('You have to confirm this to go on.')).toBeVisible();
+  await check(page);
+});
+
+test('the heart of a stranger is not set for whoever signs in next on this phone', async ({
+  page,
+  people,
+}) => {
+  const [seller, owner] = [await people.addSeller(), await people.addPerson()];
+  const card = await people.addItem(seller);
+  await page.goto(`/items/${card.id}`);
+  await page.getByRole('button', { name: `Follow ${card.player}` }).click();
+  await expect(heading(page)).toHaveText('Sign in or sign up');
+  await page.goto('/cards');
+  await page.getByRole('link', { name: 'Sign in, or your account' }).click();
+  await askForCode(page, owner.email);
+  expect(await isKept(page, card.id)).toBe(false);
+  await typeCode(page, await readCode(owner.email));
+  await expect(page.getByText(`@${owner.handle}`)).toBeVisible();
+  expect((await owner.ask('GET /v1/follows/ids')).follows).toEqual([]);
 });
 
 test('a code to the wrong address comes too late to take away what somebody types now', async ({

@@ -75,4 +75,4 @@ export function countText(
   return `${count.toLocaleString('en-US')}${isMore ? '+' : ''} ${count === 1 && !isMore ? one : many}`;
 }
 
-export const NOTHING_FITS = 'No card fits. Try fewer words, or clear the filters.';
+export const NOTHING_FITS = 'No card fits. Try whole words, fewer words, or clear the filters.';
