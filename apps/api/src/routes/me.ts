@@ -71,9 +71,6 @@ const termsVersionSchema = z.iso
   .date({ abort: true })
   .refine((day) => day <= tomorrow())
   .describe('The day from which this version holds, such as 2027-03-01. Not later than tomorrow');
-const NO_LIST =
-  'The API does not know which versions there are, and takes every day until tomorrow in UTC: send the one that ' +
-  'the person has seen.';
 
 const RESERVED =
   'The issue reserved_name in details means that a name looks like one of ours, such as "Card Support", has a ' +
@@ -200,7 +197,8 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
         description:
           'After the person has said yes to a version that they could read. Without an answer, send it again: ' +
           'the same version, or an older one than termsAgreed of GET /me, changes nothing. Whoever has not agreed ' +
-          `can use everything all the same. ${NO_LIST}`,
+          'can use everything all the same. The API does not know which versions there are, and takes every day ' +
+          'until tomorrow in UTC: send the one that the person has seen.',
         tags,
         body: z.strictObject({ version: termsVersionSchema }),
         response: { 200: meSchema },
