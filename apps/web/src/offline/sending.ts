@@ -18,6 +18,7 @@ import {
   readEntries,
   readFile,
   remember,
+  saveRemembered,
   subscribe,
 } from './store.ts';
 import { NotUploaded, upload } from './upload.ts';
@@ -142,7 +143,7 @@ export function startSending(
   const wake = () => {
     if (document.visibilityState !== 'visible') return;
     // Perhaps there is room again for what this page only remembers.
-    if (isFull()) change(() => undefined).catch(() => {});
+    if (isFull()) saveRemembered().catch(() => {});
     run(send);
   };
   const connected = () => {

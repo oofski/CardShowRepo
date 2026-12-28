@@ -62,14 +62,19 @@ export const fakeDatabase = {
     if (!isOn()) return never;
     phone.writesLeft -= 1;
     const run = async () => {
-      if (phone.isFull) throw new DOMException('No room', 'QuotaExceededError');
+      const steps: (() => unknown)[] = [];
       await work({
         objectStore: (store: string) => ({
-          put: (row: { id: string }) => tableOf(store).set(row.id, structuredClone(row)),
-          delete: (id: string) => tableOf(store).delete(id),
-          clear: () => tableOf(store).clear(),
+          put: (row: { id: string }) => {
+            if (phone.isFull) throw new DOMException('No room', 'QuotaExceededError');
+            const copy = structuredClone(row);
+            steps.push(() => tableOf(store).set(copy.id, copy));
+          },
+          delete: (id: string) => steps.push(() => tableOf(store).delete(id)),
+          clear: () => steps.push(() => tableOf(store).clear()),
         }),
       });
+      for (const step of steps) step(); // all of them, or none
     };
     const mine = queue.then(run);
     queue = mine.catch(() => {});
@@ -119,13 +124,14 @@ export function newPhone(userId: string): void {
 
 /**
  * The storage of photos, which gets a file with XMLHttpRequest. Gives the addresses that it was asked for. `move` says how
- * many bytes are on their way, and without an answer from `answer` the file hangs until the phone gives up.
+ * many bytes are on their way, and `ended` calls back when the file is, also because the phone gives up what hangs.
  */
 export function pretendStorage(
   answer: (
     url: string,
     count: number,
     move: (loaded: number) => void,
+    ended: (hear: () => void) => void,
   ) => Response | 'nothing' | 'hangs' | Promise<Response | 'nothing' | 'hangs'>,
 ): string[] {
   const puts: string[] = [];
@@ -146,7 +152,8 @@ export function pretendStorage(
         const move = (loaded: number) =>
           this.upload.dispatchEvent(Object.assign(new Event('progress'), { loaded }));
         const wait = async () => {
-          const result = await answer(this.#url, puts.length, move);
+          const ended = (hear: () => void) => this.addEventListener('loadend', hear);
+          const result = await answer(this.#url, puts.length, move, ended);
           if (result === 'hangs' || this.#isOver) return;
           if (result !== 'nothing') {
             this.responseText = await result.text();
@@ -184,7 +191,7 @@ export function pretendApi(answers: Answers) {
       message: 'Words',
       requestId: 'r',
     };
-    throw new OwnError(route, result.status, body || {}, result.waitMs);
+    throw new OwnError(route, result.status, body || {}, result.waitMs, result.isUndone);
   }) as Call;
   return { call, asked, routes: () => asked.map(({ route }) => route) };
 }
@@ -193,11 +200,13 @@ class Refusal {
   readonly status: number;
   readonly code: string | undefined;
   readonly waitMs: number | undefined;
+  readonly isUndone: boolean;
 
-  constructor(status: number, code?: string, waitMs?: number) {
+  constructor(status: number, code?: string, waitMs?: number, isUndone = false) {
     this.status = status;
     this.code = code;
     this.waitMs = waitMs;
+    this.isUndone = isUndone;
   }
 }
 /** 0 = no answer at all. */
