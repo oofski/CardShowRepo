@@ -14,7 +14,7 @@ import { useMe, usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
 import { HowToInstall } from './HowToInstall.tsx';
-import { Legal } from './Legal.tsx';
+import { Legal, NewTerms } from './Legal.tsx';
 import { PhoneNews } from './PhoneNews.tsx';
 import { SignOut } from './SignOut.tsx';
 import { Unconfirmed } from './Unconfirmed.tsx';
@@ -32,6 +32,7 @@ export default function Account() {
       <div className="narrow stack">
         <PersonLine person={me} />
         <Unconfirmed me={me} />
+        <NewTerms />
         {isOtherWaiting && (
           <Note
             kind="info"
@@ -80,6 +81,15 @@ export default function Account() {
           <p>
             Write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
           </p>
+          {/* Pages of the website, and no screens. */}
+          <div className="line start">
+            <a className="out" href="/for-sellers">
+              For sellers
+            </a>
+            <a className="out" href="/pricing">
+              Prices
+            </a>
+          </div>
           <Legal />
         </section>
         <section className="stack tight">

@@ -83,6 +83,7 @@ export const SCREENS: readonly ScreenEntry[] = [
     'Messages from us',
     () => import('./screens/people/notices.tsx'),
   ),
+  at('/account/terms', 'account', 'Terms', () => import('./screens/people/terms.tsx')),
   at('/admin/code', 'admin', 'Second step', () => import('./screens/people/admin-code.tsx')),
 
   // Selling

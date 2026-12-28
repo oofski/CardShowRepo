@@ -78,6 +78,27 @@ describe('the texts of a lawyer', () => {
     expect(problemsWith({ 'terms/2027-03-01.md': typed })).toEqual([]);
   });
 
+  it('may have all that a lawyer types, as long as the page shows it as it was meant', () => {
+    const typed = [
+      '1.\tWho we are',
+      '(a)   You buy.\n(b)   You sell.\niii)   You look.',
+      '1.1    “Card” means what’s on the table — a single or a box.  A box is sealed.',
+      '-   A point with some room\n\n-\tAnother one, for 1–2 people',
+      'Dealt Cards\u00A0LLC\n1 Main St\nDallas, TX 75201\nfirst_last@example.com',
+      'AT&T; 4%* of 5%*, 2 * 3, © 2027, § 5, Café, naïve, São, £5\n*Without tax',
+      '**1. Bold** and **2.** also at the end: **https://example.com/a_b_c**',
+      'You can do one of these:\nlook, buy, sell.',
+    ].join('\n\n');
+    expect(problemsWith({ 'terms/2027-03-01.md': text(`${BODY}\n\n${typed}`) })).toEqual([]);
+  });
+
+  it('are refused with the line in which something is wrong, also with the line ends of Word', () => {
+    const typed = `${text('## One\n\nTwo\u000Bthree\rFOUR\r\nTODO')}${'x'.repeat(1_000)}`;
+    expect(problemsWith({ 'terms/2027-03-01.md': typed })).toEqual([
+      'legal/terms/2027-03-01.md: line 8: there is “TODO”',
+    ]);
+  });
+
   it.each([
     'terms/2027-02-30.md',
     'terms/2027-3-1.md',
@@ -142,7 +163,37 @@ describe('the texts of a lawyer', () => {
     ['a heading that is not ## or ###', `${BODY}\n\n##Two`],
     ['a table', `${BODY}\n\n| Fee | 4% |`],
     ['a letter that nobody can read', `${BODY}\n\nIt\uFFFDs ours`],
-  ])('are refused with %s', (what, body) => {
+    ['a letter that nobody can read', `${BODY}\n\nItâ€™s ours`], // saved with the letters of an old Windows
+    ['a letter that nobody can read', `${BODY}\n\nCafÃ© Texas`],
+    ['a letter that nobody can read', `${BODY}\n\n\uF0B7 a card`], // a point of an old Word
+    ['a letter that nobody can read', `${BODY}\n\nYou pay \u202Eno fee`], // the rest reads backwards
+    ['a letter that nobody can read', `${BODY}\n\nhelp\u200B@example.com`],
+    ['code for web pages', `${BODY}\n\nCards &amp; boxes`],
+    ['code for web pages', `${BODY}\n\nIt&#8217;s ours`],
+    ['a list in a list', `${BODY}\n\n- One\n  - Two`],
+    ['a list in a list', `${BODY}\n\n- One\n\t- Two`],
+    ['a point that does not begin with “- ”', `${BODY}\n\n* One\n* Two`],
+    ['a point that does not begin with “- ”', `${BODY}\n\n•\tOne\n•\tTwo`],
+    ['a point that does not begin with “- ”', `${BODY}\n\n– One\n– Two`],
+    ['a point that does not begin with “- ”', `${BODY}\n\n-One`],
+    ['a line of signs', `${BODY}\n\n---\n\nThe end`],
+    ['a line of signs', `${BODY}\n\nThe end\n=======`],
+    ['a table', `${BODY}\n\nFree plan      4%\nOthers         0%`],
+    ['a table', `${BODY}\n\nFree plan\t4%`],
+    ['a line that ends in the middle', `${BODY}\n\nYou pay the seller at\nthe table, and`],
+    ['a line that ends in the middle', `${BODY}\n\n- A card that is dam-\r\n  aged in the mail`],
+    ['bold that does not end', `${BODY}\n\n**You pay the seller.`],
+    ['bold that does not end', `${BODY}\n\n**You pay the seller.\nAt the table.**`],
+    ['“*” or “_” around words', `${BODY}\n\nThis is *not* a shop.`],
+    ['“*” or “_” around words', `${BODY}\n\nThis is _not_ a shop.`],
+    ['“\\”', `${BODY}\n\n1\\. Who we are`],
+    ['“`”', `${BODY}\n\nWe call it \`x\`.`],
+    ['a line that begins with “>”', `${BODY}\n\n> as the law says`],
+    ['a heading that is not ## or ###', `${BODY}\n\n  ## Two`],
+    ['a heading that is not ## or ###', `${BODY}\n\n## `],
+    ['a small heading (###) before', `### Small\n\n${BODY}`],
+    ['the first line twice', `Reviewed by a lawyer: 2027-02-21\n\n${BODY}`],
+  ])('are refused with %s: %#', (what, body) => {
     const problems = problemsWith({ 'privacy/2027-03-01.md': text(body) });
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/^legal\/privacy\/2027-03-01\.md: /);
