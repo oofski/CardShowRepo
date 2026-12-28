@@ -1433,7 +1433,13 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 
 ## Accounts
 
-- **Somebody has lost their phone.** They tap "Sign out on all my phones" under Your account on any other phone or computer. It counts at once. When they cannot sign in, a person does it on the database: `update app.users set signed_out_at = now() where handle = '<handle>';`. Our API then refuses every sign-in from before.
+- **Somebody has lost their phone.** They tap "Sign out on all my phones" under Your account on any other phone or computer. It counts at once. When they cannot sign in, a person does it on the database, both lines together. The second one ends the sign-ins at Supabase. Without it the lost phone would keep the inventory with its costs:
+
+  ```sql
+  update app.users set signed_out_at = now() where handle = '<handle>';
+  delete from auth.sessions where user_id = (select id from app.users where handle = '<handle>');
+  ```
+
 - **Make someone an admin.** There is no other way on purpose. **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
 
   Do all of it in one go, while you talk to them. The rights only count with the second step, but until that is set up, whoever is in the account too could set it up first.
