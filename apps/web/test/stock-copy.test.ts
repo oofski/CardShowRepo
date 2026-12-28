@@ -375,6 +375,7 @@ test('the connection breaks in the middle of the first copy: what has arrived is
   const part = ['item-1', 'item-2', 'item-3'];
   await expect(open(app)).resolves.toEqual({ ids: part, isWhole: false, code: 'offline' });
   expect(onDisk()).toEqual(part);
+  expect(app.presentCopy().loadedAt).toBeGreaterThan(0); // the page says from when it is
 
   // Less than before takes nothing away.
   most = 1;
@@ -448,18 +449,41 @@ test('a large inventory is written twice at most while it is loaded, and never o
   expect(phone.rows).toBeLessThanOrEqual(600);
 });
 
-test('a phone that has no room says nothing about cards that are on it', async () => {
+test.each([1, 2, 3, 4])(
+  'a phone that is full from page %i on says only how many of the newest it has',
+  async (from) => {
+    const app = await openApp();
+    const api = apiWith([], {
+      [ITEMS]: (_, count) => {
+        phone.isFull = count >= from;
+        return count < 5 ? { items: [itemOf(count)], next: String(count) } : new Promise(() => {});
+      },
+    });
+    run(() => app.openCopy(api.call, 'shop'));
+    await vi.waitUntil(() => app.presentCopy().items.length === 4);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const { kept, items } = app.presentCopy();
+    expect(kept).toBeLessThan(4);
+    expect(onDisk()).toEqual(idsOf(items).slice(0, kept));
+  },
+);
+
+test('a page of the first copy that the phone did not take is not left out in the middle', async () => {
   const app = await openApp();
   phone.isFull = true;
   const api = apiWith([], {
-    [ITEMS]: (_, count) =>
-      count < 3 ? { items: [itemOf(count)], next: String(count) } : new Promise(() => {}),
+    [ITEMS]: async (_, count) => {
+      if (count === 2) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        phone.isFull = false;
+      }
+      return count < 3 ? { items: [itemOf(count)], next: String(count) } : new Promise(() => {});
+    },
   });
   run(() => app.openCopy(api.call, 'shop'));
-  await vi.waitUntil(() => app.presentCopy().items.length === 2);
-  phone.isFull = false; // the first of them is missing on the disk by now
-  await vi.advanceTimersByTimeAsync(1_000);
-  expect(app.presentCopy()).toMatchObject({ isWhole: false, kept: 0 });
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(app.presentCopy()).toMatchObject({ items: [{ id: 'item-1' }, { id: 'item-2' }], kept: 0 });
+  expect(onDisk()).toEqual([]);
 });
 
 test('one that is whole stays until the next one is whole, also when that one begins with more cards', async () => {

@@ -212,8 +212,8 @@ test.each([
 );
 
 test.each([
-  ['the API is away', away, 60],
-  ['too many people ask', busy, 60],
+  ['the API is away', away, 30],
+  ['too many people ask', busy, 30],
   ['nothing gets through', lost, 100],
 ])(
   '%s for three hours: a page never asks more than on a good day, and at least every six minutes',
@@ -236,6 +236,13 @@ test.each([
     const before = bad.length;
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(bad.length - before).toBeGreaterThan(20);
+    // It is over, so the next failure is a first one again.
+    isAway = true;
+    await vi.advanceTimersByTimeAsync(20_000);
+    isAway = false;
+    const again = bad.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(bad.length - again).toBeGreaterThan(2);
   },
 );
 

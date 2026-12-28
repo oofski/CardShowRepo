@@ -395,6 +395,7 @@ test('"Try again" works on a full phone, too: it is the same request, and it mak
   await wait(tab.connect(pretendApi(takesPhotos).call), 5_000);
   expect(tab.presentEntries()).toMatchObject([{ state: 'done' }]);
   expect(disk.get('files')?.size).toBe(0);
+  expect(tab.presentRefused()).toBeUndefined(); // no tap was in vain
 });
 
 test('an answer of the person that a full phone does not take changes nothing, and the page knows why', async () => {
@@ -520,7 +521,8 @@ test('without a connection the next start counts with the last difference that t
 
 test('a clock that is set back while the app is open holds up nothing', async () => {
   const tab = await openTab();
-  const [sale, broken] = [saleOf({ itemId: 'a' }), saleOf({ itemId: 'b' })];
+  const [sale, broken, last] = ['a', 'b', 'c'].map((itemId) => saleOf({ itemId }));
+  if (!sale || !broken || !last) throw new Error('Three sales');
   await tab.keep(sale);
   let isThere = false;
   const api = pretendApi({
@@ -536,7 +538,9 @@ test('a clock that is set back while the app is open holds up nothing', async ()
   expect(kept(sale.id)).toMatchObject({ state: 'done' });
 
   await tab.keep(broken);
+  await tab.keep(last);
   await sender.send();
+  expect(kept(last.id)).toMatchObject({ state: 'done' });
   vi.setSystemTime(START - 6 * HOUR);
   const asked = api.routes().filter((route) => route === SETTINGS).length;
   isThere = false; // what was heard "in three hours" says nothing about now

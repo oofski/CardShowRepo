@@ -226,9 +226,9 @@ async function load(): Promise<void> {
     // They do not work there any more, and its prices do not belong on this phone. 404: they work for another shop.
     if (error.status === 403 || error.status === 404) await forgetCopy(undefined);
     set({ error });
-    if (state.isWhole) return;
-    // With a part of it they can look up and sell most of their cards without a connection.
-    set({ loadedAt: state.loadedAt || Date.now() });
+    // With a part of it, which is on the disk by now, they can look up and sell most of their cards all the same.
+    if (!state.isWhole) set({ loadedAt: state.loadedAt || Date.now() });
+    return;
   } finally {
     if (source === mine) set({ isLoading: false });
   }
