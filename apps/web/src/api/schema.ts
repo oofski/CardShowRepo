@@ -2005,6 +2005,49 @@ grantedPlan: 'seller' | 'team' | 'corporate' | null;
 subscription: Subscription | null;
 };
 };
+/** Hear when the app opens */
+'POST /v1/waitlist': {
+input: {body: {
+email: string;
+/** Sells cards */
+sells: boolean;
+/** Buys cards */
+buys: boolean;
+/** Runs card shows */
+runsShows: boolean;
+/** A city or a show. Leave it out when they typed none */
+place?: string | undefined;
+};};
+answer: null;
+};
+/** Count who is on the waitlist */
+'GET /v1/admin/waitlist': {
+input: {};
+answer: {
+all: number;
+sells: number;
+buys: number;
+runsShows: number;
+};
+};
+/** Take the whole waitlist */
+'POST /v1/admin/waitlist/file': {
+input: {};
+answer: {
+people: number;
+csv: string;
+};
+};
+/** Take somebody off the waitlist */
+'POST /v1/admin/waitlist/removal': {
+input: {body: {
+email: string;
+};};
+answer: {
+/** false: nobody with this email is on it */
+wasThere: boolean;
+};
+};
 /** Take an event of the payment provider */
 'POST /v1/webhooks/stripe': {
 input: {};
@@ -3597,6 +3640,8 @@ disputeAnswerMinutes: number;
 /** To rate the other side */
 ratingMinutes: number;
 };
+/** So long an email stays on the waitlist */
+waitlistDays: number;
 /** applicationServerKey for PushManager.subscribe(), see POST /me/devices. null = do not offer news while the app is closed */
 pushKey: string | null;
 };

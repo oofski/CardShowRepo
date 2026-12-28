@@ -11,6 +11,7 @@ import { rows as marketRows } from './permission-rows/market.ts';
 import { rows as moneyRows } from './permission-rows/money.ts';
 import { rows as newsRows } from './permission-rows/news.ts';
 import { rows as planRows } from './permission-rows/plans.ts';
+import { rows as waitlistRows } from './permission-rows/waitlist.ts';
 import { rows as webhookRows } from './permission-rows/webhooks.ts';
 import {
   accounts,
@@ -204,6 +205,7 @@ export const ROUTES: Record<string, Route> = {
   ...marketRows,
   ...newsRows,
   ...adminRows,
+  ...waitlistRows,
   'POST /v1/me': {
     body: { handle: 'new_handle', displayName: 'New', confirmedAge: businessConfig.minimumAge },
     expected: { ...everyone('409 account_exists'), ...LOCKED_OUT, ...ASKS_SUPABASE, newcomer: 201 },

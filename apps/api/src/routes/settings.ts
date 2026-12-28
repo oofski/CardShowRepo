@@ -56,6 +56,7 @@ const settingsSchema = z
       .describe(
         'How long something lasts, for a sentence before there is one. What has begun has its own end',
       ),
+    waitlistDays: z.int().describe('So long an email stays on the waitlist'),
     pushKey: z
       .string()
       .nullable()
@@ -71,7 +72,7 @@ export const settingsRoutes: FastifyPluginAsyncZod<{
   payments: Pick<PaymentProvider, 'isOn'>;
   pushKey: string | undefined;
 }> = async (app, { payments, pushKey = null }) => {
-  const { minimumAge, plans, processing, windows } = businessConfig;
+  const { minimumAge, plans, processing, windows, waitlist } = businessConfig;
 
   app.get(
     '/settings',
@@ -92,6 +93,7 @@ export const settingsRoutes: FastifyPluginAsyncZod<{
       plans: PLANS.map((plan) => ({ plan, ...plans[plan] })),
       processing,
       times: windows, // the answer has only what the schema names
+      waitlistDays: waitlist.keepDays,
       pushKey,
     }),
   );

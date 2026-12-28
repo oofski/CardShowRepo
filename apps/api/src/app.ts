@@ -61,6 +61,7 @@ import { settingsRoutes } from './routes/settings.ts';
 import { showRoutes } from './routes/shows.ts';
 import { sitemapRoutes } from './routes/sitemap.ts';
 import { subscriptionRoutes } from './routes/subscriptions.ts';
+import { waitlistRoutes } from './routes/waitlist.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 
 /** Behind so many others whoever reads is better served by coming again. */
@@ -172,11 +173,12 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   const money = { ...photos, payments };
   const db = createDatabase(pool);
   const networkFor = createNetworkReader(deps);
+  const limiter = deps.limiter ?? createLimiter();
   requireAccess(app, {
     auth,
     loadAccount: (userId) => loadAccount(db, userId),
     adminsNeedSecondFactor,
-    limiter: deps.limiter ?? createLimiter(),
+    limiter,
     limits: deps.limits,
     networkFor,
     payments,
@@ -221,6 +223,8 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(adminCardRoutes, { pool, jobs });
   await app.register(adminDisputeRoutes, money);
   await app.register(adminSellerRoutes, money);
+  const { waitlist: limits } = deps.limits;
+  await app.register(waitlistRoutes, { pool, limiter, limits, networkFor, reportError });
   await app.register(webhookRoutes, money);
 }
 

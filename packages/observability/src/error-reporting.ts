@@ -38,6 +38,7 @@ const FOR_A_PERSON = new Set([
   'PlanProblem',
   'SaleProblem',
   'PhotoProcessNotLocked',
+  'WaitlistFull',
 ]);
 
 const TAGS = ['service', 'requestId', 'method', 'route', 'queue', 'jobId'] as const;

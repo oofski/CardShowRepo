@@ -157,6 +157,7 @@ export const SCREENS: readonly ScreenEntry[] = [
   at('/admin/items/{id}', 'admin', 'Card of a seller', () => import('./screens/admin/item.tsx')),
   at('/admin/cards', 'admin', 'Cards of the catalog', () => import('./screens/admin/cards.tsx')),
   at('/admin/cards/{id}', 'admin', 'Card of the catalog', () => import('./screens/admin/card.tsx')),
+  at('/admin/waitlist', 'admin', 'Waitlist', () => import('./screens/admin/waitlist.tsx')),
   at('/admin/shows/new', 'admin', 'New show', () => import('./screens/admin/new-show.tsx')),
 ];
 

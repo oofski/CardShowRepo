@@ -64,6 +64,8 @@ const ROUTES_OF: Record<LimitedRoute, string[]> = {
     'POST /v1/admin/reports/{reportId}/decision',
     'POST /v1/admin/notices/{noticeId}/decision',
     'POST /v1/admin/disputes/{disputeId}/decision',
+    'POST /v1/admin/waitlist/file',
+    'POST /v1/admin/waitlist/removal',
   ],
 };
 

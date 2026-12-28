@@ -99,6 +99,13 @@
       "when": 1798479793935,
       "tag": "0013_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798489884052,
+      "tag": "0014_waitlist",
+      "breakpoints": true
     }
   ]
 }
