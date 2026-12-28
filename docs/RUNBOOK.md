@@ -70,7 +70,8 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 | Somebody holds a lock in the database | Whoever needs the same rows gets "try again" after some seconds. The rest goes on | Nothing |
 | Stripe is slow or away | No new cards, bids or online offers. What was accepted is charged later | Nothing |
 | More people than we can serve | Whoever looks gets "try again". Sales, offers and messages go first and take some seconds | Nothing |
-| The web app is away | Phones that have the app go on. Nobody new can open it | Nothing |
+| The web app is away | Phones that have the app go on. Nobody new can open it, and the website is away | Nothing |
+| The API is away, the web app is not | The website is there without prices, times and cards. A link to a card opens the app, which says "Try again". Search engines get an error and come again | Whoever wants to join the waitlist has to send it again. The form keeps what they typed |
 | A phone has no reception | "No connection." The app opens, and sellers go on selling. Everything else waits for a connection | Nothing. What sellers do waits on their phone |
 
 `test/restart.test.ts` and `npm run load:quick` try the first three on each pull request.
@@ -137,6 +138,11 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 | `55P03` | [Somebody holds a lock](#somebody-holds-a-lock) |
 | `25006`, `53100` | [The database is full](#the-database-is-full) |
 | `28P01` | The password in `DATABASE_URL` is wrong |
+| `The API did not answer in time` in the log of the web app | Three answers in a row did not come within 0.6 seconds. The website leaves the API alone for 5 seconds each time, and shows no numbers meanwhile. Look at the API |
+| `There is no answer of the API for a robot` there | A search engine or a chat asked for a public page while the API was away. It got a 500 on purpose and comes again |
+| `the sitemap is cut` in the log of the API | More cards than one sitemap may have (50,000 addresses). The newest are in it. Nothing breaks |
+| Many 503 for reads, none for sales | Somebody asks for a lot and does not read the answers: [Someone floods us](#someone-floods-us), step 3 |
+| `too many people join the waitlist` | [The waitlist](#the-waitlist) |
 | `53300`, or `XX000` many times | The database, or the pooler in front of it, has no connection left: [Connections](#connections) |
 
 ## Someone floods us
@@ -213,7 +219,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
    `ready` = let the proxy of the host send the traffic to this port, and stop the old one: `docker stop --timeout=10 api-$former`. `migration` = step 4 is missing. It goes away by itself after the migration.
 6. **Start the new worker** with the last two lines there, and stop the old one: `docker stop --timeout=10 worker-$former`. Two at the same time do no harm: each job is done by one of them.
 7. **Look:** `/status` is 200 within two minutes. Sign in, search, open a photo. No new problem in Sentry. The API and the worker report at their start what is not set up right.
-8. **Start the new web app** with the last lines in [Host](#host), and only now: it can need a route that only the new API has. When `/health` answers, let the proxy send the traffic to its port, and stop the old one: `docker stop web-$former`. For a way back it is the other way around. Phones take the new version when the app is put away, or when somebody taps "Load it". What somebody has typed stays.
+8. **Start the new web app** with the last lines in [Host](#host), and only now: it can need a route that only the new API has. When `/health` answers, let the proxy send the traffic to its port, and stop the old one: `docker stop web-$former`. For a way back it is the other way around. Phones take the new version when the app is put away, or when somebody taps "Load it". What somebody has typed stays. Then look whether the website reads the API: `curl -s https://<our address>/shows | grep -c '<h1'` has to say 1.
 
 **The very first time** there is nothing to back up, so leave out step 3. After step 4 come two steps that are never needed again: the password of the app and the bucket for the photos (steps 4 and 5 of [Set up the Supabase project](#set-up-the-supabase-project)).
 
@@ -401,7 +407,7 @@ docker build --tag card-show-backup backup   # once for each version
 docker run --rm --env-file ../backup.env card-show-backup
 ```
 
-It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 44 tables`. Any other end is an error, and the exit code is not 0. It does not disturb anybody. The host starts it by a schedule, for example at 09:47 UTC, before the shows open in the United States.
+It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 45 tables`. Any other end is an error, and the exit code is not 0. It does not disturb anybody. The host starts it by a schedule, for example at 09:47 UTC, before the shows open in the United States.
 
 | In it | Not in it |
 | --- | --- |
@@ -698,6 +704,47 @@ docker ps --all --quiet --filter status=exited --filter name=^api- --filter name
 4. Set the new address in Supabase too (Authentication, URL Configuration).
 5. Look: `curl -sI https://<old address>/shows | grep -i -E '^HTTP|^location'` has to say 308 and the new address. Scan a printed code.
 6. Everybody signs in once more and puts the new app on their home screen. The old one opens the new address in the browser after a start or two, and can be removed.
+
+## The website
+
+- **Before it goes online:** a lawyer has looked at the waitlist and at the first picture (Q109, Q113), somebody reads the help address every day, and `APP_URL` is the address that stays.
+- **The day of the opening:** try the sign-up once with a new email. Admin, Waitlist, "Download the list", on a computer. Set `WEBSITE=open` for the web app and start it anew. Write to everybody on the list once, say how the address got there and how to leave, and delete the file. The rows go by themselves.
+- **Search engines** come only with `SEARCH_ENGINES=on` and `WEBSITE=open`. Then `/sitemap.xml` has every card, box and show that may be found. It is made once in ten minutes. A 503 there means that the API did not answer, and the next request tries again.
+- **Take a card down before you do anything else about it.** Its page is gone after about 5 seconds. The sitemap can have the address for up to 20 minutes more.
+- **Another picture:** put its files into `apps/web/public/site` under the same names, change its lines in `apps/web/src/site/Picture.tsx`, read what the foot says about the pictures (`apps/web/src/site/Site.tsx`), run `npx vitest run apps/web/test/site.test.ts`, and deploy. Some visitors see the old one for up to an hour.
+
+### New terms
+
+A text of the lawyer needs a new version of the web app only, no migration and no new API. [How to put it in](../apps/web/legal/README.md). On its day the app tells everybody who has an account that there are new terms. The web app stops at its start with a line such as `legal/terms/2027-03-01.md: lines 14, 16: there is ...` when the text is not finished. The version before goes on.
+
+How many have agreed, and what one person has agreed to:
+
+```sql
+select coalesce(terms_agreed, 'none') as version, count(*) from app.users group by 1 order by 1;
+
+select created_at, after->>'termsAgreed' as version from app.audit_log
+where entity_id = '<userId>' and action in ('user.created', 'user.terms_agreed') order by 1;
+```
+
+### The waitlist
+
+- **Somebody wants to leave it:** only when the mail came from that very address, or a stranger could take others off. Admin, Waitlist, "Take somebody off". The history keeps that it was done, without the email. Is it in a file that you have downloaded? Take it out there too.
+- **After a restore** people are back who left after the backup was made. Look through the help mailbox since that day, and take them off again.
+- **`WaitlistFull`:** so many joined that we take no more for now: 2,000 at once and then one every two seconds, or 10,000 on one day. The report comes once an hour while it goes on. Look whether they are people:
+
+  ```sql
+  select date_trunc('hour', created_at at time zone 'UTC') as hour_utc, split_part(email, '@', 2) as at,
+    count(*), min(email) as one_of_them
+  from app.waitlist where created_at > now() - interval '3 days'
+  group by 1, 2 order by 3 desc limit 30;
+  ```
+
+  A robot: delete its rows, after a second person has looked at the hours and the domain. Real people: raise `limits.waitlist.everybody` in `packages/config/src/business.ts`, and deploy.
+
+  ```sql
+  delete from app.waitlist
+  where created_at >= '<from, such as 2027-03-01 14:00+00>' and created_at < '<to>' and email like '%@<domain>';
+  ```
 
 ## The check against bots
 

@@ -134,7 +134,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q91 | Which address do people write to for help? A full free plan, a new email address, deleting an account and blocked payouts all end there | A setting. The app does not start in production without it |
 | Q92 | Is news on the phone (push) enough for an offer that lasts 30 minutes, or do text messages come on top (with Q41)? On an iPhone push only works from the home screen | Push only. It is free. While the show of a seller is on, the page Deals says when this phone stays silent |
 | Q93 | Who tries the app with real phones and real slabs before the first show? It takes about four hours. Camera, reading of codes, storage and push were only tried in a browser on a computer, with drawn slabs | Everything has a second way: type the number, the phone's own camera, a photo from the library |
-| Q94 | What do people agree to when they sign up, before a lawyer has written the terms (with Q12)? | Only that they are 18 or older. As soon as there is a text (D49), nobody can make an account without a yes to it |
+| Q94 | What do people agree to when they sign up, before a lawyer has written the terms (with Q12)? | Only that they are 18 or older. As soon as there is a text (D49), the app shows a second box that asks for a yes, and we keep which text it was and when |
 | Q95 | Somebody signs out while sales or new cards wait on the phone. Do they stay there? Deleting them loses a sale, and the card would be sold twice. Keeping them leaves prices, and what a new card has cost, on a phone that others use | They stay, after a question, and are sent only when the same person signs in there |
 | Q96 | May the phone of the owner keep what each card has cost? Sellers need it when somebody bargains and there is no Wi-Fi | Yes, only for the owner, never in a list, behind a tap, and deleted at the sign-out, except for new cards that are not sent yet (Q95) |
 | Q97 | How does each slab get the name of its card, as long as there is no grader (Q3) and no checklist (Q6)? 100 slabs are scanned in ten minutes and then need about an hour to be named | By hand, one after the other, with a search and "Same card as the last one", or with a spreadsheet |
@@ -144,6 +144,18 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q101 | May somebody leave a team by themselves? Today they have to ask the owner, and until then they get the news of the shop. A button for it needs a new route | No. Only the owner can take them out, on the page Team |
 | Q102 | Should one caller have only so many answers that they have not read yet? Today the limit is for all together (D35) | No. A host whose proxy takes in a whole answer first probably hides it. Not tried |
 | Q103 | Bulk scan and comps are in the founder's $30 plan, and everybody has them for free. Do they become paid when the plans start, or does the list change? | The software stays as it is. The website shows the list as planned prices while it is coming soon, and what the software does when it is open |
+| Q104 | When may search engines come (with Q15, Q90)? A wrong name or address stays in an index for a long time | Not yet. Every page asks them to leave it out until somebody sets `SEARCH_ENGINES=on` |
+| Q105 | May the shop of a seller, and at which table they stand, be found in a search engine? It would say in public where somebody is with valuable cards. Many sellers may want it: then it should be their own switch | No. The page of a show only says how many tables there are, and the names come with the app |
+| Q106 | May a single copy be found in a search engine, and may the preview of a sent link show its price? A copy lives for days, its page has the number of the slab, and a chat keeps the old price | No to both. The page of the card with all its copies can be found |
+| Q107 | May the home page show cards of sellers whom nobody has checked? A bad photo weighs more there than far down in a list | Yes. Cards at a confirmed table come first, and two of one seller while others have some. An admin can take a card down |
+| Q108 | Does sales tax come on top of $30 and $100 a month (with Q9, Q12)? A public price has to be what somebody pays | The prices stand there without a word about tax |
+| Q109 | For the lawyer: may the waitlist go online before there is a privacy notice, and may an address be on it that nobody has confirmed? A mail to confirm would need a mail service | The form is built and not online. It says what we keep, why and for how long, and nobody confirms anything |
+| Q110 | How long may an email stay on the waitlist, and who may download the list? When the app opens later than in a year, the first people are gone before they hear of it | 365 days from the first time. Every admin with a second factor, and each download is in the history |
+| Q111 | For the lawyer: should our server refuse a new account without a yes to the terms? | No. The app asks, and an account without a yes sees the note (D49) |
+| Q112 | Should the search leave out sellers whom somebody has blocked? They may expect that | No. Blocked sellers are left out of news and wants, and stand in every list of cards (D33) |
+| Q113 | The first picture is a Mickey Mantle card of 1952. The founder owns the card and took the photo, which does not answer who has rights to its drawing, to the name and face of the player, and to the logos of the team and the grader. Nobody has looked | It is on the website, and the foot says that nobody on a card is a partner of ours. A lawyer looks at it before the website goes online |
+| Q114 | Do the invented players, teams, sets and shops in our pictures belong to somebody by chance? Nobody has looked them up | They stay, and the foot says that they are made up |
+| Q115 | May companies that train AI read the public pages? robots.txt is only a request, and the public API is open to them too | They are treated like every other robot |
 
 ### Any time
 
@@ -781,10 +793,13 @@ What the prototype does not show:
   | Corporate: contact us | Nothing of its own. An admin can give the plan |
   | $30: unlimited publishing, profit tracking. $100: team logins, profit by show. All fees | The same |
 
-- Every price, limit and time on a page comes from the API, and every fee from the same function that charges it. When the API has never answered, a page names no number and does not say that nobody can pay.
+- Every price, limit and time on a page comes from the API, and every fee from the same function that charges it. When the API has never answered, a page names no number and does not say that nobody can pay. A sentence that depends on a number, such as "It is more than 4%", is only there when it is true. Without payments the open website names no price and no plan.
 - No page says that cards are checked in any way, or names users, reviews, partners, graders or prices of other sites. A test looks for such words in all texts, titles and descriptions.
 - It has no script of its own except the form of the waitlist, no cookie and no storage. The policy is the one of the app.
-- **The pictures:** the baseball cards of 1888 are public domain pictures of The Metropolitan Museum of Art (CC0). The name and face of a player can be protected longer than a picture, so only cards of long ago are used, without a brand on the front and without a grade on our label. Everything else in our pictures is made up, and the foot says so. A card that is still protected by its maker is not used without a permission.
+- The home page shows at most eight cards, those at a confirmed table first. It never says who sells them, and asks search engines not to quote them. While a show is on, the tile names it behind the table, because two shows can be on.
+- **The pictures:** the cards of 1888 are public domain pictures of The Metropolitan Museum of Art (CC0), without a brand on the front and without a grade on our label. The first picture is a photo that the founder took of their own card, a Mickey Mantle of 1952 (the founder, 2026-12-28). Its bar code and certificate number are covered, because fakes copy them. Who has rights to what is printed on it is open (Q113). Everything else is made up. The foot of every page says all of this, and that no player, team or company on a card is a partner of ours. No photo of somebody else is used without a permission.
+- The pictures have no version in their name, so a browser keeps them for an hour. An exchanged one is new for everybody after that. An address with a query is not used, because robots.txt keeps robots away from those.
+- **Known limits:** phones without Arial show their own letters until ours have come, and on a slow connection a line can then break somewhere else. A picture with a new name can stay "not found" for an hour for somebody who asked the old server during a deploy.
 
 ### D48. Public pages that a search engine can read (2026-12-28)
 
@@ -798,5 +813,18 @@ What the prototype does not show:
 ### D49. Terms and privacy (2026-12-28)
 
 - **A legal text is a file in `apps/web/legal`, whose name is the day from which it holds** (noon UTC). Its first line says when a lawyer has looked at it. The web server does not start with a text that is not finished or calls itself a draft, and CI refuses a change of one whose day has come: a new text is a new file.
+- **The phone sends the version whose link the person had in front of them.** When new terms begin while the form is open, the tick is empty again. Nobody is locked out for not agreeing, and nobody agrees to the privacy notice, which is only linked.
+- **The app asks for the yes, and the API does not insist on it** (Q111). An account that somebody makes with the app from before the text gets the note like everybody from before.
+- A text can have headings, lists, bold and links, and everything else in it is text. What the page would show wrong is refused with the file and the lines, and never with the words. [LAW.md](LAW.md) says for the lawyer what we keep and which rules the software has, and a test compares it with the tables, the numbers and the files.
 - The API keeps which version somebody has agreed to and when (`users.terms_agreed`, `terms_agreed_at`). Every new yes is also in `audit_log`, which the app cannot erase. It never goes back to an older one, refuses nobody who has not agreed, and does not know which versions exist. Only the person sees it in the app.
-- **Known limits:** a text that says in the middle of a sentence and in small letters that it is a draft is not refused. A new text whose day is already over is not refused either, and the page would say that it held since then.
+- **Known limits:** a text that says in the middle of a sentence and in small letters that it is a draft is not refused. A new text whose day is already over is not refused either, and the page would say that it held since then. Whether a line ends in the middle of a sentence is a guess, and short lines in small letters below each other are refused too. A phone hears of a new text only with the new version of the app.
+
+### D50. The waitlist (2026-12-28)
+
+- **A table of its own with one row for each email:** whether somebody sells, buys or runs shows, a city or show, and when. No name, no network address, no browser. A second time only adds, and the answer is always the same, so nobody can find out who is on it or change what somebody else has said.
+- 1,000 a day from one address, because a whole hall shares one, and 2,000 an hour or 10,000 a day from everybody. The website asks from the phone and not from our web server, so that the API counts people. When the last limit is reached, somebody hears of it (`WaitlistFull`).
+- An email goes 365 days after the first time (Q110). An admin sees four numbers. Who the people are is only in a file, and each download and each removal is in `audit_log`, without the email.
+- A city that begins like a formula is written into the file as a text, so that a spreadsheet calculates nothing.
+- The API does not know whether the website is open, and goes on taking emails. A form that is still open on a phone keeps working, the limits hold, and the rows go by themselves.
+- **We send no mail by software.** The founder writes once, when the app opens.
+- **Known limits:** anybody can type the email of somebody else. A robot with many addresses can fill the list for others, and the form then names the help address. The limits are counted in one process, so a restart begins anew. When the answer to a download gets lost, the app asks again, and the history has two entries. When the script of the form never arrives, the button stays off and nothing next to it says why.

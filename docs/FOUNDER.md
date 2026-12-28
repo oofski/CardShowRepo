@@ -1,6 +1,6 @@
 # What only the founder can do
 
-As of 2026-12-28, for M0 to M9. The builder keeps this list up to date. The numbers Q1 to Q103 lead to the full question in [DECISIONS.md](DECISIONS.md).
+As of 2026-12-28, for M0 to M9. The builder keeps this list up to date. The numbers Q1 to Q115 lead to the full question in [DECISIONS.md](DECISIONS.md).
 
 ## 1. To do
 
@@ -23,6 +23,11 @@ As of 2026-12-28, for M0 to M9. The builder keeps this list up to date. The numb
 | After the start, every 3 months | [ ] Somebody tries whether a backup can be brought back: [Restore drill](RUNBOOK.md#restore-drill). It holds the data of real people, so it is deleted the same day | M7 | A second Supabase project for a day |
 | After the start, once a month and before a large show | [ ] Look at the size of the database: [the RUNBOOK](RUNBOOK.md#the-database-is-full) says where | M7 | |
 | Before the website goes online | [ ] Look whether the name Dealt Cards is free, as a name of a company and as a domain. Budget and launch date (Q15) | M9 | A little |
+| Before the website goes online | [ ] Give [LAW.md](LAW.md) to the lawyer, with the blanks filled in: name and address of the company, host, mail service, text messages, backups. It says what the software keeps about people and which rules it has. Ask for two texts: the terms, and what we do with data. When they are there, [this page](../apps/web/legal/README.md) says how to put them in on GitHub. You need no programmer for that (Q94, Q111) | M9 | Yes |
+| Before the website goes online | [ ] Ask the lawyer about the waitlist: may it start before there is a privacy notice (Q109)? Then try it: join with your own email, download the list as an admin, and take yourself off | M9 | Yes |
+| Before the website goes online | [ ] Ask the lawyer about the first picture. The card is yours and you took the photo, but the drawing on it, the name and face of Mickey Mantle, the Yankees logo and the PSA label belong to others. May we use it to advertise (Q113)? If not, the picture of a card from 1888 is ready to take its place | M9 | Yes |
+| Before the website goes online | [ ] Look up whether the names that we made up for our pictures belong to somebody: Jory Vantine, Oren Castlebay, Nils Arkenberg, Second Row Cards, Lakeport Card Show, First Light, Split Second, Golden Hour, Sunday Paper, Cold Front, Larkfield (Q114) | M9 | Nothing |
+| Before the website goes online | [ ] Every admin can download the whole waitlist. Decide who is one, and with which service you write to these people on the day of the opening (Q110) | M9 | Little or nothing |
 | When you are ready for payments | [ ] Set up Stripe for tests. The account exists since 2026-12-26. Steps 2 to 5 in the [RUNBOOK](RUNBOOK.md#set-it-up-once) are left, above all Connect, which pays the sellers. Then say so, and a secure form for the test key opens. Never paste a key into a chat. Until then nobody has tried to buy something in the app with the real Stripe | M5, M8 | Nothing |
 | When you are ready for payments | [ ] Answer the five questions in part 2 | M5 | Nothing |
 | Before real money | [ ] Confirm the fees with Stripe (Q9), and allow real payments in writing. Until then the app refuses a live key | M5 | |
@@ -128,7 +133,7 @@ Only say something when you want it to be different.
 | Q91 | Where do people write to for help? | To the address that you choose, see part 1. The app sends them there when they need more than 50 cards, have a new email address, or want to delete their account |
 | Q92 | Is news on the phone enough, or do text messages come on top? They cost money | News only. On an iPhone it needs the app on the home screen. When the phone of a seller stays silent, the app says so during the show |
 | Q93 | Who tries the app with real phones and real slabs? | Nobody yet, see part 1 |
-| Q94 | What do people agree to when they sign up? | Only that they are 18 or older. Links to the terms show as soon as there are any, with the words "Please read our terms and what we do with your data". Ask the lawyer whether that is enough |
+| Q94 | What do people agree to when they sign up? | Only that they are 18 or older. As soon as there are terms, the app shows a second box that asks for a yes, and keeps which text it was and when |
 | Q95 | Somebody signs out while sales or new cards wait on their phone, because there was no reception. What happens to them? | They stay there, after a question, and are sent when the same person signs in on that phone again |
 | Q96 | May the phone of the owner remember what each card has cost? | Yes, but never in a list, so that a buyer does not see it. It goes with the sign-out, except for new cards that are not sent yet (Q95) |
 | Q97 | How does each slab get the name of its card? The scan only gives its number | The seller types it, or brings a spreadsheet. 100 slabs take about an hour, as long as we have no list of cards (Q6) and no grader (Q3) |
@@ -136,6 +141,14 @@ Only say something when you want it to be different.
 | Q99 | How long do people stay signed in? | Until they sign out. Whoever has lost a phone can sign out everywhere at once |
 | Q100 | Does the app report its errors to a place of its own? | Yes, see part 1. It never sends a name, an address or what somebody has typed |
 | Q101 | Can somebody leave a team by themselves? | No, only the owner can take them out |
+| **M9** | **The website** | |
+| Q104 | When may Google and others find us? | Not yet. One setting switches it on, best after the address is final |
+| Q105 | May people find in Google at which table a seller stands? | No. The names of sellers only show in the app |
+| Q106 | Should a link that somebody sends show the price in the chat? | No, only the card. The price can change |
+| Q107 | May the home page show cards of sellers whom nobody has checked? | Yes, those at a confirmed table first, and you can take a card down |
+| Q110 | How long do emails stay on the waitlist? | A year, then they go by themselves |
+| Q112 | Somebody blocks a seller. Do they still see that seller's cards in the search? | Yes, as today |
+| Q115 | May companies that train AI read the public pages? | As every other robot |
 
 ## 5. Before launch, from M6 and M7
 
@@ -146,3 +159,4 @@ Only say something when you want it to be different.
 | Q68 | Ask the lawyer about the INFORM Consumers Act: must we collect and show more about sellers with many sales? |
 | Q18 | Admins need a second factor to sign in, and there have to be two admins, because nobody decides about their own case. Please look in the dashboard of Supabase whether the second factor is free in your plan: nobody has confirmed it |
 | Q88 | Ask the lawyer how people can delete their account, and what we have to keep. The app tells them to write to your address for help. There are no steps for it yet |
+| Q108 | Does sales tax come on top of $30 and $100 a month? The website will have to say it |
