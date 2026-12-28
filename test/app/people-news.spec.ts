@@ -208,6 +208,27 @@ test('news about something that has gone is only a text, and nobody has news at 
   await expect(links).toHaveAttribute('href', '/watching?tab=wants');
 });
 
+test('whoever follows a card that is coming soon hears that it is for sale, also when it has no price', async ({
+  people,
+}) => {
+  const [seller, buyer] = [await people.addSeller(), await people.addPerson()];
+  const card = await people.addItem(seller, { visibility: 'teaser', priceCents: null });
+  const page = await buyer.open(`/items/${card.id}`);
+  await expect(page.getByText('Not for sale yet. Follow it, and we tell you.')).toBeVisible();
+  await page.getByRole('button', { name: `Follow ${card.player}` }).click();
+  await expect
+    .poll(async () => (await buyer.ask('GET /v1/follows/ids')).follows.map((one) => one.itemId))
+    .toEqual([card.id]);
+  await seller.ask('POST /v1/items/bulk', {
+    body: { sellerId: seller.sellerId, itemIds: [card.id], visibility: 'live' },
+  });
+  await expect.poll(() => unreadOf(buyer)).toHaveLength(1);
+  await page.goto('/news');
+  await page.getByRole('link', { name: /^A card that you follow is for sale now/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/items/${card.id}$`));
+  await expect(page.getByText('Ask me').first()).toBeVisible();
+});
+
 test('somebody who works for two shops gets to the shop that the news is about', async ({
   people,
   world,
