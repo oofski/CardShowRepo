@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { Agent, createServer, get, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { promisify } from 'node:util';
 
 import { hashKey, InfiniteQueryObserver, QueryObserver } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -310,4 +312,28 @@ describe('the sitemap', () => {
     expect(Math.max(...parts.map(({ length }) => length))).toBe(65_536);
     expect(Buffer.concat(parts).equals(all)).toBe(true);
   });
+});
+
+it('title and page see the same answer, also when the first one was none and the next would be good', async () => {
+  let asked = 0;
+  const api = createServer((_, response) => {
+    asked += 1;
+    response.writeHead(asked === 1 ? 500 : 200).end('{"shows":[],"next":null}');
+  }).listen(0, '127.0.0.1');
+  await once(api, 'listening');
+  const script = new URL('ask-twice.ts', import.meta.url).pathname;
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    ['--conditions=react-server', script],
+    {
+      env: {
+        NODE_ENV: 'production',
+        APP_ENV: 'local',
+        API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+      },
+    },
+  );
+  api.close();
+  expect(stdout).toContain('"title unknown, page unknown"');
+  expect(asked).toBe(1);
 });

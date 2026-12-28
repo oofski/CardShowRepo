@@ -84,7 +84,7 @@ export function App({ settings, first = <EmptyPage name={settings.appName} />, p
     <ServicesContext value={services}>
       {/* The web server has asked as a stranger. What somebody sees who is signed in is for the API to say. */}
       <Person key={userId ?? 'nobody'} loadedAt={loadedAt} page={userId ? undefined : page}>
-        <Page {...shown} first={page} />
+        <Page {...shown} page={page} />
       </Person>
       <Questions />
       <Toasts />
@@ -266,7 +266,7 @@ function Person({ page, loadedAt, children }: PersonProps) {
   );
 }
 
-function Page({ address, id, screen, Content, first }: Shown & { first: FirstPage | undefined }) {
+function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage | undefined }) {
   const { path, query } = address;
   const { app } = useServices();
   const who = useWho();
@@ -292,7 +292,7 @@ function Page({ address, id, screen, Content, first }: Shown & { first: FirstPag
 
   const title = admission === 'not_here' ? 'This is not here.' : (screen?.title ?? '');
   // A search engine reads the title when the app is there, and it would be the same for every card.
-  useTitle(first?.path === path ? first.title : `${title} · ${app.appName}`);
+  useTitle(page?.path === path ? page.title : `${title} · ${app.appName}`);
   const isIn = admission === 'in' && elsewhere === undefined;
   useArrival(path, here);
 

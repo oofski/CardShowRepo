@@ -840,17 +840,24 @@ hosted(
   'only what may be found is in the sitemap, and only that says so',
   async ({ host, people, request, world }) => {
     const { cardId, boxId, itemId, showId, seller } = await fillHall(people);
-    // A card whose only copy is on nobody's page any more, and a show that is over.
+    // A show that is over, and a card whose last copy was sold.
     const over = await people.addShow({
       startsAt: new Date(Date.now() - 9 * 86_400_000),
       endsAt: new Date(Date.now() - 8 * 86_400_000),
     });
-    const gone = await people.addItem(seller, { visibility: 'private' });
+    const hidden = await people.addItem(seller, { visibility: 'private' });
+    const sold = await people.addItem(seller);
+    const soldCard = (await find(seller, sold.id)).card?.id;
+    await seller.ask('POST /v1/items/{itemId}/mark-sold', {
+      path: { itemId: sold.id },
+      body: { clientId: crypto.randomUUID(), priceCents: 40_000, showId },
+    });
     const all = [`/cards/${cardId}`, `/boxes/${boxId}`, `/shows/${showId}`, '/shows'];
     const never = [
       `/items/${itemId}`,
       `/shows/${over}`,
       '/cards',
+      `/cards/${soldCard}`,
       `/sellers/${seller.handle}`,
       '/sold',
     ];
@@ -894,7 +901,7 @@ hosted(
           ...list.cards.map((id) => `/cards/${id}`),
           ...list.boxes.map((id) => `/boxes/${id}`),
         ]);
-        expect(others.join()).not.toContain(gone.id);
+        expect(others.join()).not.toContain(hidden.id);
         // Whoever only wants to know whether it is there.
         const head = await request.head(`${url}/sitemap.xml`);
         expect([head.status(), await head.text()]).toEqual([200, '']);
