@@ -454,6 +454,74 @@ for (const way of ['stays on the page', 'comes back to it'] as const)
     expect((await seller.ask('GET /v1/items/{itemId}', { path })).priceCents).toBe(45_000);
   });
 
+for (const how of ['wanted the same', 'was quicker than the next try'] as const)
+  test(`a colleague ${how} and has set another price: that is not overwritten without a word`, async ({
+    people,
+  }) => {
+    const seller = await people.addSeller();
+    const staff = await people.addStaff(seller);
+    const { id } = await people.addItem(seller);
+    const path = { itemId: id };
+    const page = await seller.open(`/inventory/${id}`);
+    await expect(button(page, /^Photos/)).toBeVisible();
+    await price(page).fill('395');
+    const change = async (body: { priceCents: number } | { visibility: 'private' }) => {
+      const { version } = await staff.ask('GET /v1/items/{itemId}', { path });
+      await staff.ask('PATCH /v1/items/{itemId}', { path, body: { version, ...body } });
+    };
+    if (how === 'wanted the same') {
+      await change({ priceCents: 45_000 });
+      await change({ visibility: 'private' });
+    } else {
+      let isFirst = true;
+      await page.route(`**/v1/items/${id}`, async (route) => {
+        if (route.request().method() !== 'PATCH' || !isFirst) return route.fallback();
+        isFirst = false;
+        await route.fetch();
+        await change({ priceCents: 45_000 });
+        return route.abort('connectionreset');
+      });
+    }
+    await button(page, 'More').click();
+    await button(page, 'Take it down').click();
+    await expect(page.getByText('Somebody on your team changed this')).toBeVisible();
+    await expect(page.getByText('Now: $450')).toBeVisible();
+    await expect(price(page)).toHaveValue('395');
+    const get = () => seller.ask('GET /v1/items/{itemId}', { path });
+    expect(await get()).toMatchObject({ priceCents: 45_000, visibility: 'private' });
+    // Now they know it, and it is their choice.
+    await button(page, 'Save').click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+    expect(await get()).toMatchObject({ priceCents: 39_500, visibility: 'private' });
+  });
+
+test('two things are saved at once, and a colleague changes the second one in between: both are asked', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const staff = await people.addStaff(seller);
+  const { id } = await people.addItem(seller);
+  const path = { itemId: id };
+  const page = await seller.open(`/inventory/${id}`);
+  await expect(button(page, /^Photos/)).toBeVisible();
+  await price(page).fill('395');
+  await page.getByRole('radio', { name: /^At my next show/ }).check();
+  let isFirst = true;
+  await page.route(`**/v1/items/${id}`, async (route) => {
+    if (route.request().method() !== 'PATCH' || !isFirst) return route.fallback();
+    isFirst = false;
+    await route.fetch();
+    const { version } = await staff.ask('GET /v1/items/{itemId}', { path });
+    const body = { version, visibility: 'private' } as const;
+    await staff.ask('PATCH /v1/items/{itemId}', { path, body });
+    return route.abort('connectionreset');
+  });
+  await button(page, 'Save').click();
+  await expect(page.getByText('Now: Only my shop')).toBeVisible();
+  const item = await seller.ask('GET /v1/items/{itemId}', { path });
+  expect(item).toMatchObject({ priceCents: 39_500, visibility: 'private' });
+});
+
 test('the API says "not now" when they come back: what was typed is still there after that', async ({
   people,
   errors,

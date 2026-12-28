@@ -11,7 +11,7 @@
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
 | M7 Harden | Passed, signed off by the founder on 2026-12-28. What needs a real server is still to do before the first show ([list](SIGN_OFF.md)). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
 | M8 The app | Passed on 2026-12-28. Payments in the app only ran against our stand-in for Stripe, and nobody has tried it on a real phone yet. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
-| M9 Website | Not started |
+| M9 Website | In progress since 2026-12-28. Branch `m9-website` |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
 
@@ -355,3 +355,11 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 `typed-random.spec.ts` is new: sellers type, choose another card, save, take down, leave and come back in any order, while answers come late or get lost, the reception goes away and a colleague changes the same card. The version of the second check failed it in most runs, and while the corrections were built it found six more mistakes in them. What is left stands as known limits in D40 and D44.
 
 **Next:** M9, the website. Its first small task is the rare way that is left in D44.
+
+## M9 The website (in progress since 2026-12-28)
+
+**Requirements:** the M9 row of AGENTS.md section 12, and "Website: public pages, plans and sign-up" in the build order of the PRD.
+
+**Finished so far:** the rare way that was left in M8. When a colleague had made the same change as this person, or changed the card between a lost answer and the next try, another change of theirs could be overwritten without a word. The app now shows both first. Three new tests in `typed.spec.ts` fail without it.
+
+**Next:** the design of the website.
