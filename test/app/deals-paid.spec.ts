@@ -186,9 +186,9 @@ test('buys online, from the first card to the last star', async ({ people, world
   const shop = await seller.open('/deals');
   await shop.getByRole('link', { name: card.player }).click();
   // What the API says, and not what the app has worked out.
-  await expect(shop.getByText(/you send the card\. You get \$389 after fees\.$/)).toBeVisible(
-    OPENS,
-  );
+  await expect(
+    shop.getByText(/you send the card\. You get \$389 after fees, before the postage\.$/),
+  ).toBeVisible(OPENS);
   await button(shop, 'Accept $400').click();
   await shop.getByRole('link', { name: 'See the sale' }).click(SOON);
   await expect(shop.getByText(/^Paid\. Send it by /)).toBeVisible(SOON);
@@ -260,6 +260,9 @@ test('buys online, from the first card to the last star', async ({ people, world
   expect(payments.filter((one) => one.saleId === saleId)).toMatchObject([
     { amountCents: 40_500, status: 'paid' },
   ]);
+  // As the bank has it, and not only the price of the card.
+  await page.goto('/deals?tab=purchases');
+  await expect(page.getByText(/^\$405, /)).toBeVisible(OPENS);
 });
 
 test('a card that is refused, once, twice, and then another one', async ({ people, world }) => {
@@ -819,6 +822,29 @@ test('the payment card that somebody chooses is the one that is charged', async 
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('This bid is over.');
 });
 
+test('an online offer comes back after the sign-in as it was typed', async ({ page, people }) => {
+  const { card } = await addShop(people); // at a show that is on, so it could also be an offer at the table
+  const buyer = await people.addBuyer();
+  await page.goto(`/items/${card.id}`);
+  await button(page, 'Make offer').click();
+  await page.getByText('Send it to me').click();
+  await page.getByLabel('Your offer').fill('400');
+  await page.getByRole('dialog').getByText('I do', { exact: true }).click();
+  await page.getByLabel('Shipping').fill('5');
+  await button(page, 'Send offer: $400').click();
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in or sign up');
+  const session = JSON.stringify(await buyer.signIn());
+  await page.evaluate((text) => localStorage.setItem('session', text), session);
+  await page.reload();
+
+  await expect(page.getByLabel('Your offer')).toHaveValue('400', OPENS);
+  await expect(page.getByLabel(/^Send it to me/)).toBeChecked();
+  await expect(page.getByLabel('Shipping')).toHaveValue('5');
+  await button(page, 'Send offer: $400').click();
+  await expect(page.getByText(/^Offer sent: \$400 and \$5 for shipping\./)).toBeVisible(OPENS);
+});
+
 test('an offer at the table after a look at what sending it costs', async ({ people }) => {
   const { card } = await addShop(people);
   const buyer = await people.addPerson();
@@ -904,17 +930,21 @@ test('a seller takes a bid, and reads before what counts against them', async ({
   const { card: product } = await seller.ask('GET /v1/items/{itemId}', {
     path: { itemId: card.id },
   });
-  const addCopy = (certNumber: string) =>
+  const addCopy = (certNumber: string, priceCents: number | null = 43_000) =>
     seller.ask('POST /v1/items', {
       body: {
         sellerId: seller.sellerId,
         cardId: product?.id ?? '',
         slab: { grader: 'PSA', certNumber, grade: '10' },
-        priceCents: 43_000,
+        priceCents,
         ships: true,
       },
     });
-  const [copy] = [await addCopy('70000001'), await addCopy('70000002')];
+  const [copy] = [
+    await addCopy('70000001'),
+    await addCopy('70000002'),
+    await addCopy('70000003', null),
+  ];
   await people.addPhoto(copy.id); // or nobody can buy it online
   await seller.ask('POST /v1/items/bulk', {
     body: { sellerId: seller.sellerId, itemIds: [copy.id], visibility: 'live' },
@@ -929,6 +959,9 @@ test('a seller takes a bid, and reads before what counts against them', async ({
   await takePicture(shop, 'bids-for-me');
   await expect(
     shop.getByText('No. 70000002 · you ask $430 It is not for sale online yet.'),
+  ).toBeVisible();
+  await expect(
+    shop.getByText('No. 70000003 · no price It is not for sale online yet.'),
   ).toBeVisible();
   await button(shop, 'Sell for $410').click();
   const copies = shop.getByRole('dialog', { name: 'Which one do you sell?' });
@@ -1011,6 +1044,9 @@ test('payment cards are saved in the form of Stripe, which only loads when it op
 test('half an address is still there after a look into another app', async ({ people }) => {
   const buyer = await people.addPerson();
   const page = await buyer.open('/account/address');
+  await expect(
+    page.getByText(/ When there is a problem with a sale, we see the city and the ZIP code\. /),
+  ).toBeVisible(OPENS);
   await page.getByLabel('Name', { exact: true }).fill('Jordan Lee');
   await page.getByLabel('Street and number').fill('1 Main St');
   // The app asks once more what is saved, and the answer is again that there is nothing.
@@ -1041,6 +1077,7 @@ test('what has begun goes on when payments are switched off', async ({ people })
     path: { itemId: next.id },
     body: { channel: 'online', amountCents: 30_000, paymentMethodId: paymentMethods[0]?.id ?? '' },
   });
+  await placeBid(buyer, seller, next, 250);
   const shop = await seller.open('/health');
   await switchOff(shop, seller);
   await shop.goto('/deals');
@@ -1051,7 +1088,21 @@ test('what has begun goes on when payments are switched off', async ({ people })
   await button(shop, 'Save the number').click();
   await expect(shop.getByText(/^On its way\./)).toBeVisible();
 
-  // An open offer can only end.
+  // An open offer or bid can only end, so nobody reads that their card will be charged.
+  const page = await buyer.open('/health');
+  await switchOff(page, buyer);
+  await page.goto(`/deals/offers/${offer.id}`);
+  await expect(
+    page.getByText(/^Offer sent: \$300, shipping included\. They have until /),
+  ).toBeVisible(OPENS);
+  await expect(page.locator('main')).not.toContainText('is charged');
+  await page.goto('/deals');
+  await button(page, /PSA 10.*\$250/).click();
+  const bid = page.getByRole('dialog', { name: 'Your bid' });
+  await expect(bid).toContainText('Nobody can pay online at the moment, so no seller can say yes.');
+  await expect(bid).not.toContainText('is charged');
+  await button(bid, 'Take it back').click();
+  await expect(bid).toBeHidden();
   await shop.goto(`/deals/offers/${offer.id}`);
   await expect(
     shop.getByText('Nobody can pay online at the moment, so this offer can only end.'),
@@ -1066,8 +1117,6 @@ test('what has begun goes on when payments are switched off', async ({ people })
   );
 
   // What Stripe still has of somebody can go. The offer has ended, so nothing needs it.
-  const page = await buyer.open('/health');
-  await switchOff(page, buyer);
   await page.goto('/account/cards');
   await expect(page.getByText(/^Visa \d{4}$/)).toBeVisible(OPENS);
   await expect(button(page, /payment card$/)).toHaveCount(0);

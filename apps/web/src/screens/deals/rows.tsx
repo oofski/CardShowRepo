@@ -42,7 +42,7 @@ export function OfferRow({ offer, onEnd }: { offer: Offer; onEnd: () => void }) 
 }
 
 export function SaleRow({ sale }: { sale: Sale }) {
-  const { id, item, other, priceCents, soldAt } = sale;
+  const { id, you, item, other, priceCents, chargedCents, soldAt } = sale;
   return (
     <CardRow
       item={item.title ?? 'A slab without a name'}
@@ -51,7 +51,8 @@ export function SaleRow({ sale }: { sale: Sale }) {
     >
       {other !== null && <Person person={other} />}
       <span className="muted">
-        {money(priceCents)}, {dayText(soldAt, now())}
+        {/* A buyer compares it with their bank, so with the shipping that they paid. */}
+        {money(you === 'buyer' ? chargedCents : priceCents)}, {dayText(soldAt, now())}
       </span>
       <span>{whole(saleState(sale, now()))}</span>
     </CardRow>

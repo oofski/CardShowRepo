@@ -86,6 +86,7 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
   const state = offerState(offer, now(), {
     table: tableOf(listing),
     paidCents: bought?.priceCents,
+    isStuck,
   });
   const steps = isOnline
     ? ['Sent', 'Accepted', 'Paid', 'Shipped', 'Complete']
@@ -131,7 +132,8 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
                 {offer.isYourTurn
                   ? 'When you agree, the buyer pays at once, and you send the card.'
                   : 'When the buyer says yes, they pay at once, and you send the card.'}
-                {offer.youGetCents !== null && ` You get ${money(offer.youGetCents)} after fees.`}
+                {offer.youGetCents !== null &&
+                  ` You get ${money(offer.youGetCents)} after fees, before the postage.`}
               </p>
             )}
             <ul className="rows">

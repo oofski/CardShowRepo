@@ -101,6 +101,8 @@ interface AboutOffer {
   table?: string | undefined;
   /** What was paid at the table. It can be less than the offer, which does not say so. */
   paidCents?: number | undefined;
+  /** It began online, and nobody can pay online any more. */
+  isStuck?: boolean;
 }
 
 export function offerState(offer: Offer, now: number, about: AboutOffer = {}): State {
@@ -109,7 +111,7 @@ export function offerState(offer: Offer, now: number, about: AboutOffer = {}): S
   switch (status) {
     case 'open': {
       const until = timeText(offer.expiresAt, now);
-      if (!isYourTurn) return sentOffer(offer, until);
+      if (!isYourTurn) return sentOffer(offer, until, about.isStuck);
       const theirs = `${you === 'buyer' ? 'The seller asks' : `${name} offers`} ${amountText(offer)}.`;
       const yours = askingPriceCents === null ? '' : ` You ask ${money(askingPriceCents)}.`;
       return { text: theirs + yours, next: `You have until ${until}.` };
@@ -133,7 +135,7 @@ export function offerState(offer: Offer, now: number, about: AboutOffer = {}): S
   }
 }
 
-function sentOffer(offer: Offer, until: string): State {
+function sentOffer(offer: Offer, until: string, isStuck = false): State {
   if (offer.you === 'seller') {
     return {
       text: `You asked for ${amountText(offer)}.`,
@@ -144,7 +146,10 @@ function sentOffer(offer: Offer, until: string): State {
   const next = isOnline
     ? `When they say yes, your card is charged ${money(totalOf(offer))} at once.`
     : 'Nothing is held yet.';
-  return { text: `Offer sent: ${amountText(offer)}.`, next: `They have until ${until}. ${next}` };
+  return {
+    text: `Offer sent: ${amountText(offer)}.`,
+    next: `They have until ${until}.${isStuck ? '' : ` ${next}`}`,
+  };
 }
 
 function heldOffer(
@@ -499,13 +504,20 @@ const BID_OVER: Record<NonNullable<Bid['endedBecause']>, string> = {
   card_corrected: 'The card was written down wrongly and is another one. Look at it and bid again.',
   suspended: 'It ended because your account was locked.',
 };
-export function bidState({ status, endedBecause, expiresAt, shownFrom }: Bid, now: number): State {
+/** `payments`: whether somebody can pay online. A bid that is open when that ends stays there until its time is over. */
+export function bidState(
+  { status, endedBecause, expiresAt, shownFrom }: Bid,
+  now: number,
+  payments: boolean,
+): State {
   switch (status) {
     case 'open': {
       const seen = shownFrom === null ? '' : ` Others see it from ${timeText(shownFrom, now)} on.`;
       return {
         text: `Open until ${timeText(expiresAt, now)}.`,
-        next: `When a seller says yes, your card is charged at once.${seen}`,
+        next: payments
+          ? `When a seller says yes, your card is charged at once.${seen}`
+          : 'Nobody can pay online at the moment, so no seller can say yes.',
       };
     }
     case 'accepted':

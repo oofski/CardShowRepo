@@ -12,12 +12,11 @@ import { Empty } from '../../parts/Empty.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
-import { askingPrice } from '../../parts/Price.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { usePayments, useShop } from '../../person.tsx';
 import { go, Link } from '../../router.tsx';
-import { money, priceText } from '../../text/money.ts';
+import { money } from '../../text/money.ts';
 import { copyProblem } from '../../text/states.ts';
 import { useIsHere } from '../../here.ts';
 import { PaymentsOff } from './PaymentsOff.tsx';
@@ -32,7 +31,11 @@ type Copy = BidForSeller['items'][number];
 
 /** What tells one copy from the next one. */
 const copyName = ({ certNumber, serial, priceCents }: Copy): string =>
-  [certNumber && `No. ${certNumber}`, serial, `you ask ${priceText(askingPrice(priceCents))}`]
+  [
+    certNumber && `No. ${certNumber}`,
+    serial,
+    priceCents === null ? 'no price' : `you ask ${money(priceCents)}`,
+  ]
     .filter(Boolean)
     .join(' · ');
 
@@ -103,7 +106,8 @@ function Bids({ sellerId }: { sellerId: string }) {
                     {bid.items.some(({ refusal }) => refusal === null) && (
                       <Button
                         kind="second"
-                        isDisabled={accept.isSending}
+                        isBusy={accept.isSending && bid.id === tapped?.id}
+                        isDisabled={accept.isSending && bid.id !== tapped?.id}
                         onTap={() => sell(bid)}
                         needsConnection
                       >

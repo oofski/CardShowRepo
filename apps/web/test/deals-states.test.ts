@@ -137,7 +137,8 @@ const ofOffer = (you: Side, change: Partial<Offer>) =>
   say(offerState({ ...offer, you, ...change }, NOW));
 const ofSale = (you: Side, change: Partial<SaleDetail>) =>
   say(saleState({ ...sale, ...parties(you), ...change }, NOW));
-const ofBid = (change: Partial<Bid>) => say(bidState({ ...bid, ...change }, NOW));
+const ofBid = (change: Partial<Bid>, payments = true) =>
+  say(bidState({ ...bid, ...change }, NOW, payments));
 
 /** The type of a value that comes out of openapi.json. A new one is meant to come through here. */
 const as = <T>(value: string) => value as T;
@@ -501,8 +502,20 @@ test('a bid says until when, what a yes means, and when others see it', () => {
   expect(ofBid({})).toBe(
     'Open until 2:47 PM. When a seller says yes, your card is charged at once.',
   );
-  expect(ofBid({ shownFrom: new Date(2026, 0, 3, 15, 0).toISOString() })).toBe(
+  const shownFrom = new Date(2026, 0, 3, 15, 0).toISOString();
+  expect(ofBid({ shownFrom })).toBe(
     'Open until 2:47 PM. When a seller says yes, your card is charged at once. Others see it from 3:00 PM on.',
+  );
+});
+
+test('nobody reads that their card will be charged while nobody can pay online', () => {
+  const shownFrom = new Date(2026, 0, 3, 15, 0).toISOString();
+  expect(ofBid({ shownFrom }, false)).toBe(
+    'Open until 2:47 PM. Nobody can pay online at the moment, so no seller can say yes.',
+  );
+  const sent = { ...offer, channel: 'online', shippingPaidBy: 'seller' } as const;
+  expect(say(offerState(sent, NOW, { isStuck: true }))).toBe(
+    'Offer sent: $380, shipping included. They have until 2:47 PM.',
   );
 });
 
