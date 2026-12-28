@@ -19,6 +19,10 @@ const config: NextConfig = {
   images: { unoptimized: true },
   // CI has checked the types. The image is built without the tools for it.
   typescript: { ignoreBuildErrors: process.env['SKIP_TYPES'] === '1' },
+  // For everybody and not only for bots: what describes the page is in its head from the first byte on. Next would send it
+  // behind the page when it is not ready at once, as after a start, and no browser looks for the manifest there. It costs
+  // nothing: only the first request has to wait for version.ts.
+  htmlLimitedBots: /.*/,
   // For version.ts. Once a file of the server imports screens.ts, Next puts all screens into the first page.
   env: { SCREENS: [...firstParts].join(' ') },
   // Next would write instructions of its own next to ours.
