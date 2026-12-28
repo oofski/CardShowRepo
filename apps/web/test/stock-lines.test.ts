@@ -190,6 +190,16 @@ test('the show that is on comes by itself, and one of next month is no choice', 
   expect(placesOf([], START).present).toBeUndefined();
 });
 
+test('after a show has closed it can still be chosen, and nothing comes by itself', () => {
+  const show = { startsAt: '2026-12-27T15:00:00Z', endsAt: '2026-12-27T17:55:00Z' };
+  const over = { status: 'confirmed', show: { id: 'over', ...show, isCancelled: false } } as Table;
+  expect(placesOf([over], START)).toMatchObject({ shows: [{ id: 'over' }], isOneOver: true });
+  expect(placesOf([over], START).present).toBeUndefined();
+  const next = { ...over, show: { ...over.show, id: 'next', endsAt: '2026-12-28T17:55:00Z' } };
+  expect(placesOf([over, next], START).present?.id).toBe('next');
+  expect(placesOf([next], START).isOneOver).toBe(false);
+});
+
 test('"Copy as text" has all that somebody needs, and never what the card has cost', () => {
   const card = addOf({
     title: 'PSA 12345678',

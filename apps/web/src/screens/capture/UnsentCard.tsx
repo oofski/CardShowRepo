@@ -52,7 +52,7 @@ export function UnsentCard({ entry, sale }: { entry: AddEntry; sale: SaleEntry |
           text={
             sale
               ? `You have sold it for ${money(sale.body.priceCents)}. That is not sent yet.`
-              : 'It is saved on this phone, and only you see it. As soon as it is sent, you can show it to others here.'
+              : 'It is saved on this phone, and nobody else sees it yet. As soon as it is sent, you can show it to others here.'
           }
           action={{ label: 'See what waits', href: '/waiting' }}
         />

@@ -31,7 +31,14 @@ vi.mock(import('../src/offline/copy.ts'), async () => ({
 vi.mock(import('../src/offline/start.tsx'), async () => ({ loadNewVersion }));
 
 /** What the pages know from the API. */
-const KNOWN = ['GET /v1/deals', 'GET /v1/listings', 'GET /v1/me', 'GET /v1/subscriptions'];
+const KNOWN = [
+  'GET /v1/deals',
+  'GET /v1/listings',
+  'GET /v1/me',
+  'GET /v1/seller/bids',
+  'GET /v1/seller/pnl/items',
+  'GET /v1/subscriptions',
+];
 let queries: QueryClient;
 /** Which of it the pages have to load again. */
 async function outOfDate(): Promise<string[]> {
@@ -350,7 +357,14 @@ test('after a sale the numbers on the pages are loaded again', async () => {
   const tab = await openTab();
   await tab.keep(saleOf({ itemId: 'a' }));
   await tab.createSender('sam', pretendApi({ [SOLD]: () => yes(1) }).call).send();
-  expect(await outOfDate()).toEqual(['GET /v1/deals', 'GET /v1/subscriptions']);
+  expect(await outOfDate()).toEqual(KNOWN.filter((route) => route !== 'GET /v1/me'));
+});
+
+test('a new card can have a bid already, and changes nothing that others see', async () => {
+  const tab = await openTab();
+  await tab.keep(addOf());
+  await tab.createSender('sam', pretendApi({ 'POST /v1/items': () => ({ id: 'a' }) }).call).send();
+  expect(await outOfDate()).toEqual(['GET /v1/seller/bids']);
 });
 
 test('a phone that cannot read what waits says so, and keeps nobody from signing out', async () => {

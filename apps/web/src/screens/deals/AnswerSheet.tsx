@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 
+import { ABOUT_SALES } from '../../api/about-items.ts';
 import type { Input } from '../../api/call.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import type { SaleDetail } from '../../api/schema.ts';
@@ -77,9 +78,7 @@ function AnswerForm({
   const [note, setNote] = useState('');
   const { text, button } = ANSWERS[answer];
   const isContest = answer === 'contest';
-  const reply = useSend('POST /v1/disputes/{disputeId}/answer', {
-    refresh: ['GET /v1/sales/{saleId}', 'GET /v1/sales', 'GET /v1/deals'],
-  });
+  const reply = useSend('POST /v1/disputes/{disputeId}/answer', { refresh: ABOUT_SALES });
   const isHere = useIsHere();
   // It goes to the address of the owner, who is the only one that reads the fees. Nobody else can help with theirs.
   const needsAddress = reply.error?.code === 'address_required' && sale.fees !== null;

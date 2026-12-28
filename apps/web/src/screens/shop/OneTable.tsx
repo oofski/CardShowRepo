@@ -17,8 +17,12 @@ import { tableText } from '../../text/place.ts';
 import { showDay, showDays, showHours } from '../../text/times.ts';
 import { useReadNews } from '../browse/use-read-news.ts';
 
-/** What shows where a shop is. */
+/** What shows where a shop is, and with it where its cards are. */
 export const ABOUT_TABLES = [
+  'GET /v1/booths/{boothId}',
+  'GET /v1/items',
+  'GET /v1/listings',
+  'GET /v1/listings/{itemId}',
   'GET /v1/seller/booths',
   'GET /v1/shows',
   'GET /v1/shows/{showId}/booths',

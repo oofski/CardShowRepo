@@ -19,7 +19,8 @@ import { cameBack, replace, useAddress } from '../../router.tsx';
 import { About, Elsewhere, Filters, Nothing, Unreadable } from './Around.tsx';
 import { ChooseRow, Row } from './Rows.tsx';
 import { type Outcome, OutcomeSheet, outcomeText, ShowSheet, useShowMany } from './ShowSheet.tsx';
-import { type Sellable, SoldSheet } from './SoldSheet.tsx';
+import type { Sellable } from './SoldForm.tsx';
+import { SoldSheet } from './SoldSheet.tsx';
 import { type Filter, fits, type Line, linesOf, readFilter, search } from './stock.ts';
 import './stock.css';
 
@@ -83,7 +84,7 @@ export default function Inventory() {
   async function takeDown() {
     const isSure = await ask({
       title: `Take down ${ids.length} ${ids.length === 1 ? 'card' : 'cards'}?`,
-      text: 'Only you see them then. They stay in your inventory.',
+      text: 'Only your shop sees them then. They stay in your inventory. Open offers for them end.',
       yes: 'Take them down',
       no: 'No',
     });
@@ -145,7 +146,7 @@ export default function Inventory() {
         <div className="line">
           {chosen === undefined ? (
             <>
-              {isKnown ? <About copy={copy} count={lines.length} /> : <p />}
+              {isKnown ? <About copy={copy} lines={lines} /> : <p />}
               <span className="row-buttons">
                 {isKnown && <IconButton icon="turn" label="Load again" onTap={copy.reload} />}
                 {all.length > 0 && <Button onTap={() => setChosen(new Set())}>Select</Button>}

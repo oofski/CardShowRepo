@@ -26,7 +26,7 @@ export const SEEN_BY: Record<Visibility, string> = {
   live: 'Everyone, for sale now',
   next_show: 'At my next show',
   teaser: 'Coming soon',
-  private: 'Only me',
+  private: 'Only my shop',
 };
 
 /** The tables of a shop. The phone has only those of the shop that somebody has chosen. Undefined: not known yet. */

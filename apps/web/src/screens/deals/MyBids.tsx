@@ -71,7 +71,12 @@ function OneBid({ bid, onChange, onDone }: { bid: Bid; onChange: () => void; onD
   const payments = usePayments();
   // A seller can have taken it at the same moment, and then it is a purchase.
   const takeBack = useSend('POST /v1/bids/{bidId}/withdraw', {
-    refresh: ['GET /v1/bids', 'GET /v1/deals'],
+    refresh: [
+      'GET /v1/bids',
+      'GET /v1/boxes/{boxId}/market',
+      'GET /v1/cards/{cardId}/market',
+      'GET /v1/deals',
+    ],
   });
   const isHere = useIsHere();
   const { text, next } = bidState(bid, now());

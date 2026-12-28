@@ -243,7 +243,7 @@ export function SellPage() {
       }
     >
       <div className="stack narrow">
-        <Note kind="good" text="PSA 12345678 is saved, and only you can see it." />
+        <Note kind="good" text="PSA 12345678 is saved. Buyers do not see it yet." />
         <section className="panel stack tight">
           <p className="legend">Is this your card?</p>
           <ul>
@@ -289,7 +289,7 @@ export function SellPage() {
               hint: 'Everyone sees it, with your next table',
             },
             { value: 'teaser', label: 'Coming soon', hint: 'Everyone sees it, without a price' },
-            { value: 'private', label: 'Only me', hint: 'You can change this at any time' },
+            { value: 'private', label: 'Only my shop', hint: 'You can change this at any time' },
           ]}
         />
         <p className="muted">At the table the buyer pays you directly. There is no fee.</p>

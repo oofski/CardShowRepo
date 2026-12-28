@@ -250,7 +250,13 @@ function Menu({ thread, isOpen, onClose, onReport }: MenuProps) {
   const { id, itemId, you, other, isBlockedByYou } = thread;
   const isAdmin = useMe()?.isAdmin;
   const block = useSend('POST /v1/blocks', {
-    refresh: ['GET /v1/threads/{threadId}/messages', 'GET /v1/threads', 'GET /v1/deals'],
+    refresh: [
+      'GET /v1/blocks',
+      'GET /v1/deals',
+      'GET /v1/offers/{offerId}',
+      'GET /v1/threads',
+      'GET /v1/threads/{threadId}/messages',
+    ],
   });
 
   async function stop() {

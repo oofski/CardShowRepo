@@ -127,7 +127,9 @@ function OneNotice({ notice, onAnswer }: { notice: Notice; onAnswer: () => void 
 
 function AnswerForm({ notice, onDone }: { notice: Notice; onDone: () => void }) {
   const [text, setText] = useState('');
-  const answer = useSend('POST /v1/me/notices/{noticeId}/answer', { refresh: [ROUTE] });
+  const answer = useSend('POST /v1/me/notices/{noticeId}/answer', {
+    refresh: [ROUTE, 'GET /v1/items/{itemId}'],
+  });
   async function send() {
     const isSure = await ask({
       title: 'You can send this once.',

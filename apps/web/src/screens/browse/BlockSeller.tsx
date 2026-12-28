@@ -15,7 +15,13 @@ export function BlockSeller({ itemId }: { itemId: string }) {
     isIn ? { query: { side: 'buying', itemId, limit: 1 } } : 'skip',
   );
   const block = useSend('POST /v1/blocks', {
-    refresh: ['GET /v1/blocks', 'GET /v1/threads', 'GET /v1/deals'],
+    refresh: [
+      'GET /v1/blocks',
+      'GET /v1/deals',
+      'GET /v1/offers/{offerId}',
+      'GET /v1/threads',
+      'GET /v1/threads/{threadId}/messages',
+    ],
   });
   const thread = data?.threads[0];
   if (thread === undefined || thread.isBlockedByYou) return null;

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 
+import { ABOUT_ITEMS } from '../../api/about-items.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import { useSend } from '../../api/use-send.ts';
 import { keepItem } from '../../capture/keep.ts';
@@ -85,7 +86,7 @@ function NewCard({ shop: { sellerId, role }, onAnew }: { shop: Shop; onAnew: () 
   const [left] = useState(() => readUnsaved<Left>(form));
   const isOffline = useIsOffline();
   const payments = usePayments();
-  const show = useSend(CHANGE, { refresh: ['GET /v1/items/{itemId}', 'GET /v1/subscriptions'] });
+  const show = useSend(CHANGE, { refresh: ABOUT_ITEMS });
   const look = useSend('GET /v1/items/{itemId}');
   const [lastSeenBy, setLastSeenBy] = useOwn<Item['visibility']>('seen-by', 'private');
   const [lastShips, setLastShips] = useOwn('ships', false);
@@ -240,7 +241,9 @@ function NewCard({ shop: { sellerId, role }, onAnew }: { shop: Shop; onAnew: () 
                 />
               )}
               {isOffline ? (
-                <p>Only you see it. You can show it to others when there is a connection.</p>
+                <p>
+                  Buyers do not see it yet. You can show it to others when there is a connection.
+                </p>
               ) : (
                 <WhoCanSee
                   sellerId={sellerId}

@@ -112,7 +112,7 @@ test('a list with mistakes says the row and the column, and is added once it is 
   expect(sent).toEqual(['look', 'look', 'look']);
 
   await page.getByRole('button', { name: 'Add 2 cards' }).click();
-  await expect(page.getByText('2 cards added. Nobody else sees them')).toBeVisible();
+  await expect(page.getByText('2 cards added. Buyers do not see them')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open my inventory' })).toHaveAttribute(
     'href',
     '/inventory',
@@ -198,7 +198,7 @@ test('pasted cells with Ships = yes say what that means while nobody can pay onl
     page.getByText('Cards with yes in the column Ships cannot be shown for sale while nobody'),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Add 1 card' }).click();
-  await expect(page.getByText('1 card added. Nobody else sees it')).toBeVisible();
+  await expect(page.getByText('1 card added. Buyers do not see it')).toBeVisible();
   expect((await itemsOf(seller))[0]).toMatchObject({ ships: true, visibility: 'private' });
 });
 

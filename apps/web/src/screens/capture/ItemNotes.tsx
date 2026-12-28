@@ -37,7 +37,7 @@ export function ItemNotes({
           kind="bad"
           text={
             <>
-              We have taken this card down, and only you see it. {REASONS[removal.reason]}
+              We have taken this card down, and only your shop sees it. {REASONS[removal.reason]}
               {removal.note !== '' && <span className="as-written"> {removal.note}</span>}
             </>
           }

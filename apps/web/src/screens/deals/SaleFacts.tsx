@@ -59,7 +59,9 @@ export function SaleFacts({ sale }: { sale: SaleDetail }) {
 
 /** Whether everybody reads who has bought it. */
 function ShowName({ sale: { id, isAnonymous } }: { sale: SaleDetail }) {
-  const change = useSend('PATCH /v1/sales/{saleId}', { refresh: ['GET /v1/sales/{saleId}'] });
+  const change = useSend('PATCH /v1/sales/{saleId}', {
+    refresh: ['GET /v1/sales/{saleId}', 'GET /v1/feed'],
+  });
   const [wanted, setWanted] = useState<boolean>();
   const [wasShown, setWasShown] = useState(!isAnonymous);
   const isShown = wanted ?? !isAnonymous;

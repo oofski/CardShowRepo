@@ -6,21 +6,24 @@ import { dropItem } from '../../offline/copy.ts';
 import { again, type SaleEntry } from '../../offline/entries.ts';
 import { addAgain, changeEntry } from '../../offline/waiting.ts';
 import { Button } from '../../parts/Button.tsx';
+import { Sheet } from '../../parts/Sheet.tsx';
 import { go } from '../../router.tsx';
-import { run } from '../../run.ts';
-import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { timeText } from '../../text/times.ts';
 import { problemText } from './entry-text.ts';
 import { PickCard } from './PickCard.tsx';
 import { Other, Question, type TroubleProps } from './Question.tsx';
+import { SoldForm } from './SoldForm.tsx';
 import type { Line } from './stock.ts';
 
-/** Somebody else had the card on hold, and nobody has told them. */
+/** Somebody else had the card on hold or had paid for it online, and nobody has told them. */
 export function Held({ entry, onDone }: TroubleProps<SaleEntry>) {
   const { heldFor } = entry;
   if (!heldFor) return null;
   const { displayName, handle, threadId } = heldFor;
+  const what = entry.body.cancelsOnlineSale
+    ? 'had paid for it online, and gets all the money back.'
+    : 'had it on hold.';
   async function end() {
     await changeEntry(entry.id, (one) => {
       const next = { ...one };
@@ -32,7 +35,7 @@ export function Held({ entry, onDone }: TroubleProps<SaleEntry>) {
   return (
     <div className="stack tight">
       <p role="status">
-        {displayName} had it on hold. <span className="muted">@{handle}</span>
+        {displayName} {what} <span className="muted">@{handle}</span>
       </p>
       <div className="row-buttons">
         {threadId !== null && (
@@ -125,35 +128,43 @@ function SoldBefore({ entry, onDone }: TroubleProps<SaleEntry>) {
   );
 }
 
-/** The same sale of another card: a new entry, because the API knows this one by its id. */
+/** The same sale of another card, after the same question as before every sale. */
 function OtherCard({
   entry,
   label,
   kind = 'second',
   onDone,
 }: TroubleProps<SaleEntry> & { label: string; kind?: 'main' | 'second' }) {
-  const [isOpen, setOpen] = useState(false);
-  async function pick({ ref, name }: Line) {
-    setOpen(false);
-    await changeEntry(entry.id, () => {
-      const { offerId: _offerId, cancelsOnlineSale: _cancels, ...body } = entry.body;
-      const { again: _again, ...rest } = again(entry);
-      const title = typeof name === 'string' ? name : cardName(name).spoken;
-      return { ...rest, id: crypto.randomUUID(), item: ref, title, body, isUnclear: false };
-    });
-    onDone?.();
-  }
+  const [isPicking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Line>();
+  const close = () => setPicked(undefined);
   return (
     <>
-      <Button kind={kind} onTap={() => setOpen(true)}>
+      <Button kind={kind} onTap={() => setPicking(true)}>
         {label}
       </Button>
       <PickCard
         sellerId={entry.sellerId}
-        isOpen={isOpen}
-        onClose={() => setOpen(false)}
-        onPick={(line) => run(() => pick(line))}
+        isOpen={isPicking}
+        onClose={() => setPicking(false)}
+        onPick={(line) => {
+          setPicking(false);
+          setPicked(line);
+        }}
       />
+      <Sheet title="Sold" isOpen={picked !== undefined} onClose={close}>
+        {picked && (
+          <SoldForm
+            sold={{ ...picked, item: picked.ref }}
+            instead={entry}
+            onClose={close}
+            onDone={(next) => {
+              close();
+              onDone?.(next);
+            }}
+          />
+        )}
+      </Sheet>
     </>
   );
 }

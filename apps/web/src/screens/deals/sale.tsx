@@ -4,6 +4,7 @@ import './deals.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { ABOUT_SALES } from '../../api/about-items.ts';
 import { now } from '../../api/clock.ts';
 import type { Offer, SaleDetail } from '../../api/schema.ts';
 import { useSend } from '../../api/use-send.ts';
@@ -84,7 +85,7 @@ function OneSale({
   const queries = useQueryClient();
   const [sheet, setSheet] = useState<OpenSheet>();
   const close = () => setSheet(undefined);
-  const refresh = [ROUTE, 'GET /v1/sales', 'GET /v1/deals'] as const;
+  const refresh = [...ABOUT_SALES, 'GET /v1/items'] as const; // a card can come back to the inventory
   const cancel = useSend('POST /v1/sales/{saleId}/cancel', { refresh });
   const receive = useSend('POST /v1/sales/{saleId}/received', { refresh });
   const withdraw = useSend('POST /v1/disputes/{disputeId}/withdraw', { refresh });
@@ -121,7 +122,7 @@ function OneSale({
     const back = isBuyer
       ? 'Nothing is charged. What was paid already comes back to you.'
       : state === 'sold'
-        ? 'The buyer gets all the money back. The card is in your inventory again, and only you see it.'
+        ? 'The buyer gets all the money back. The card is in your inventory again, and only your shop sees it.'
         : 'The buyer does not get the card.';
     const isSure = await ask({
       title: isBuyer ? 'Cancel the purchase?' : 'Cancel the sale?',

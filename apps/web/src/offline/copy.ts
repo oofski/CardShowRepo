@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import { type Answer, ApiError, type Call } from '../api/call.ts';
+import { now } from '../api/clock.ts';
 import { repeat } from '../api/repeat.ts';
 import { signedInId } from '../auth/session.ts';
 import { readCopied, writeCopied } from '../kept.ts';
@@ -20,11 +21,9 @@ export type Item = Omit<FullItem, 'photos'> & {
     thumbnail: string | null;
   })[];
 };
+type Deal = Answer<'GET /v1/deals'>['deals'][number];
 /** Of an offer that the seller has accepted. */
-export type Hold = Pick<
-  Answer<'GET /v1/deals'>['deals'][number],
-  'id' | 'itemId' | 'other' | 'amountCents' | 'channel' | 'hold'
->;
+export type Hold = Pick<Deal, 'id' | 'itemId' | 'other' | 'amountCents' | 'channel' | 'hold'>;
 export type Table = Answer<'GET /v1/seller/booths'>['booths'][number];
 
 /** What an owner paid is on their phone too, because they need it at the table. false leaves it out. */
@@ -34,6 +33,8 @@ const SHAPE = 1;
 const PAGE = 100;
 const MOST_PAGES = 50;
 const OLD_MS = 10 * 60_000;
+/** A week: whoever has written their sales on paper at a show on the weekend types them in on one of the days after it. */
+const SHOWS_OVER_MS = 7 * 86_400_000;
 
 /** All about the copy but its items, which are too many for localStorage. */
 interface About {
@@ -222,6 +223,8 @@ async function load(): Promise<void> {
   } finally {
     if (source === mine) set({ isLoading: false });
   }
+  // Something has changed while this copy was on its way, so it can be from before that.
+  if (isOutdated && state.error === null) run(load);
   // Not a part of the loading: whoever wants a newer one gets it, also while the disk is slow.
   await save(mine);
 }
@@ -231,11 +234,13 @@ async function ask(
   onPage: (first: Pick<State, 'items' | 'holds' | 'tables'>) => void,
 ): Promise<Omit<State, 'isLoading' | 'error'>> {
   // They are few, and come first: a card can only be sold to the right person when it is known who holds it.
-  const pending = { tab: 'pending', as: 'seller', sellerId, limit: PAGE } as const;
-  const [{ booths: tables }, { deals }] = await Promise.all([
+  const [next, past, deals] = await Promise.all([
     repeat(() => call('GET /v1/seller/booths', { query: { sellerId } })),
-    repeat(() => call('GET /v1/deals', { query: pending })),
+    repeat(() => call('GET /v1/seller/booths', { query: { sellerId, isOver: 'true' } })),
+    askPending(call, sellerId),
   ]);
+  const isLately = ({ show }: Table) => now() - Date.parse(show.endsAt) < SHOWS_OVER_MS;
+  const tables = [...next.booths, ...past.booths.filter(isLately)];
   const holds = holdsOf(deals);
   const items = new Map<string, Item>();
   let after: string | undefined;
@@ -251,8 +256,21 @@ async function ask(
   return { items: withChanges(items.values()), holds, tables, isWhole, loadedAt: Date.now() };
 }
 
+/** Every offer to a shop that is not over. A hold can stand behind more open ones than a page has. */
+export async function askPending(call: Call, sellerId: string): Promise<Deal[]> {
+  const deals: Deal[] = [];
+  let after: string | undefined;
+  do {
+    const query = { tab: 'pending', as: 'seller', sellerId, limit: PAGE, after } as const;
+    const found = await repeat(() => call('GET /v1/deals', { query }));
+    deals.push(...found.deals);
+    after = found.next ?? undefined;
+  } while (after !== undefined);
+  return deals;
+}
+
 /** The offers that hold a card now. */
-export const holdsOf = (deals: Answer<'GET /v1/deals'>['deals']): Hold[] =>
+export const holdsOf = (deals: readonly Deal[]): Hold[] =>
   deals.flatMap(({ id, itemId, other, amountCents, channel: way, hold, status }) =>
     status === 'accepted' && hold?.isActive
       ? [{ id, itemId, other, amountCents, channel: way, hold }]
@@ -368,7 +386,7 @@ export async function putVisibility(
 /** It is sold or deleted. */
 export const dropItem = (itemId: string): Promise<void> => change(new Map([[itemId, undefined]]));
 
-/** The API has said that something in it is wrong. */
+/** The API has said that something in it is wrong, or this person has just done something that changes it. */
 export function mustReload(): void {
   noteWrong();
   run(load);

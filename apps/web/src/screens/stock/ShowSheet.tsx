@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 
+import { ABOUT_ITEMS } from '../../api/about-items.ts';
 import { ApiError } from '../../api/call.ts';
 import { now } from '../../api/clock.ts';
 import { type Refusal, refusalText } from '../../api/refusals.ts';
@@ -15,7 +16,7 @@ import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
-import { useShop } from '../../person.tsx';
+import { usePayments, useShop } from '../../person.tsx';
 import { tableText } from '../../text/place.ts';
 import { placesOf } from './stock.ts';
 
@@ -41,7 +42,7 @@ const AT_ONCE = 500;
 
 /** Shows or takes down many cards. The API decides about each of them on its own. */
 export function useShowMany(sellerId: string) {
-  const bulk = useSend(BULK, { refresh: ['GET /v1/subscriptions', 'GET /v1/items/{itemId}'] });
+  const bulk = useSend(BULK, { refresh: ABOUT_ITEMS });
   async function show(
     ids: readonly string[],
     visibility: Item['visibility'],
@@ -82,6 +83,7 @@ export function ShowSheet({ isOpen, onClose, ids, ...props }: ShowSheetProps) {
 function Ways({ ids, sellerId, onOutcome }: Omit<ShowSheetProps, 'isOpen' | 'onClose'>) {
   const [way, setWay] = useState<Way>('live');
   const { bulk, show } = useShowMany(sellerId);
+  const payments = usePayments();
   const { tables } = useCopy();
   const { present } = placesOf(tables, now());
   const table = tables.find((one) => one.show.id === present?.id)?.tableNumber;
@@ -110,6 +112,8 @@ function Ways({ ids, sellerId, onOutcome }: Omit<ShowSheetProps, 'isOpen' | 'onC
           { value: 'teaser', label: 'Coming soon', hint: 'Everyone sees it, without a price' },
         ]}
       />
+      {way === 'teaser' && <p>Open offers for them end.</p>}
+      {way === 'next_show' && payments && <p>Open offers to buy them online end.</p>}
       <Refused by={bulk} onAgain={send} />
       <Button kind="main" needsConnection isBusy={bulk.isSending} onTap={send}>
         Show {count(ids.length)}
@@ -160,7 +164,7 @@ function Reasons({ outcome, sellerId, onOutcome }: OutcomeProps<Outcome>) {
   const isOwner = useShop()?.role === 'owner';
   const { bulk, show } = useShowMany(sellerId);
   const look = useSend('GET /v1/items/{itemId}');
-  const change = useSend('PATCH /v1/items/{itemId}');
+  const change = useSend('PATCH /v1/items/{itemId}'); // show() loads the pages again afterwards
   const { way, done, refused } = outcome;
   const isDown = way === 'private';
   const reasons = [...new Set(refused.map(({ reason }) => reason))];

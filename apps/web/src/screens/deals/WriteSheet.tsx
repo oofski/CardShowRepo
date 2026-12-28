@@ -49,7 +49,7 @@ function WriteForm({ itemId, text: typedBefore = '' }: Pick<WriteSheetProps, 'it
     who.state === 'account' ? { query: { side: 'buying', itemId } } : 'skip',
   );
   const threadId = known.data?.threads[0]?.id;
-  const refresh = ['GET /v1/threads'] as const;
+  const refresh = ['GET /v1/threads', 'GET /v1/threads/{threadId}/messages'] as const;
   const first = useSend('POST /v1/threads', { refresh });
   // Each new conversation counts, and somebody can only begin so many of them in an hour.
   const next = useSend('POST /v1/threads/{threadId}/messages', { refresh });
