@@ -27,4 +27,4 @@ export function proxy(request: NextRequest): NextResponse {
 }
 
 // Read while it is built, so it has to be a plain text.
-export const config = { matcher: '/((?!_next/static/|icons/|sw\\.js$|health$).*)' };
+export const config = { matcher: '/((?!_next/static/|icons/|site/|sw\\.js$|health$).*)' };

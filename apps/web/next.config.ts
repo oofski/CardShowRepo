@@ -51,6 +51,8 @@ const config: NextConfig = {
         'permissions-policy': 'camera=(self), microphone=(), geolocation=(), usb=()',
       }),
     },
+    // The pictures of the website have no hash in their name. When one is exchanged, the old one is gone within an hour.
+    { source: '/site/:file', headers: headersOf({ 'cache-control': 'public, max-age=3600' }) },
     ...(process.env.NODE_ENV === 'production'
       ? [
           {
