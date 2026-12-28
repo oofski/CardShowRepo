@@ -8,12 +8,14 @@ import { pretendBrowser } from './browser.ts';
 export const disk = new Map<string, Map<string, { id: string }>>();
 /**
  * `isFull`: nothing can be saved any more. `isAsleep`: nothing can be read yet. `writesLeft`: then the battery is empty.
- * `afterRead`: happens once, after the next time that everything is read. `ApiError`: that of the tab that was opened last.
+ * `rows`: so many were put on the disk. `afterRead`: happens once, after the next time that everything is read.
+ * `ApiError`: that of the tab that was opened last.
  */
 export const phone = {
   isFull: false,
   isAsleep: false,
   writesLeft: Infinity,
+  rows: 0,
   afterRead: undefined as (() => void) | undefined,
   ApiError,
 };
@@ -69,6 +71,7 @@ export const fakeDatabase = {
             if (phone.isFull) throw new DOMException('No room', 'QuotaExceededError');
             const copy = structuredClone(row);
             steps.push(() => tableOf(store).set(copy.id, copy));
+            phone.rows += 1;
           },
           delete: (id: string) => steps.push(() => tableOf(store).delete(id)),
           clear: () => steps.push(() => tableOf(store).clear()),
@@ -86,8 +89,14 @@ export const fakeDatabase = {
 export function newPhone(userId: string): void {
   disk.clear();
   switchOn();
-  Object.assign(phone, { isFull: false, isAsleep: false, afterRead: undefined });
-  pretendBrowser({ session: JSON.stringify({ userId }) });
+  Object.assign(phone, { isFull: false, isAsleep: false, rows: 0, afterRead: undefined });
+  const kept = pretendBrowser({ session: JSON.stringify({ userId }) });
+  const { setItem } = Object.getPrototypeOf(kept) as Pick<Storage, 'setItem'>; // as browser.ts makes it
+  Object.defineProperty(kept, 'setItem', {
+    value: (key: string, value: string) => {
+      if (phone.writesLeft > 0) setItem.call(kept, key, value); // or it is off
+    },
+  });
   type Hear = (event: { data: unknown }) => void;
   const channels: { name: string; hears: Set<Hear> }[] = [];
   vi.stubGlobal(

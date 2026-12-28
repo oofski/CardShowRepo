@@ -51,6 +51,8 @@ interface About {
 export interface Copy extends Pick<About, 'holds' | 'tables' | 'isWhole'> {
   /** Unsold items of the chosen shop, the newest first. What waits on this phone is not laid over them. */
   items: readonly Item[];
+  /** So many of the newest are on the disk, for a start without a connection. The page can know more. */
+  kept: number;
   /** Milliseconds since 1970. 0 = nothing was ever loaded on this phone. */
   loadedAt: number;
   isLoading: boolean;
@@ -66,6 +68,7 @@ const NOTHING: State = {
   holds: [],
   tables: [],
   isWhole: true,
+  kept: 0,
   loadedAt: 0,
   isLoading: false,
   error: null,
@@ -152,7 +155,7 @@ async function readKeptCopy(): Promise<void> {
   const { holds, tables, isWhole, loadedAt } = about;
   if (source !== mine) return;
   isOutdated = about.isOutdated ?? false;
-  set({ items: withChanges(items), holds, tables, isWhole, loadedAt });
+  set({ items: withChanges(items), holds, tables, isWhole, kept: items.length, loadedAt });
 }
 
 /** Shows what is on the phone, and loads a new copy when that is old. */
@@ -186,7 +189,7 @@ export async function openCopy(call: Call, sellerId: string): Promise<void> {
 }
 
 /** Later each time while the API is away, and as late as it wants. By then a copy is old anyway. */
-const isTooEarly = (): boolean => {
+export const isTooEarly = (): boolean => {
   const waitMs = Math.max(Math.min(60_000 * 2 ** failures, OLD_MS), state.error?.waitMs ?? 0);
   return failures > 0 && Math.abs(Date.now() - failedAt) < waitMs;
 };
@@ -197,12 +200,18 @@ async function load(): Promise<void> {
   set({ isLoading: true });
   meanwhile = new Map();
   isOutdated = false; // whatever is said from now on is about the new one, too
+  /** Each page of the first copy goes to the disk at once: the next one can hang, and then somebody closes the app. */
+  let writing: Promise<void> | undefined;
   try {
-    const next = await ask(mine, (first) => {
+    const next = await ask(mine, (first, page) => {
       // Somebody with a new phone and thousands of cards sees the first ones at once. One that is whole stays until then.
       if (source !== mine || (state.loadedAt > 0 && state.isWhole)) return;
       const items = withChanges(first.items);
-      if (items.length >= state.items.length) set({ ...first, items, isWhole: false });
+      if (items.length < state.items.length) return;
+      set({ ...first, items, isWhole: false });
+      const only = writing && page;
+      writing = (writing ?? Promise.resolve()).then(() => save(mine, { only }));
+      writing.catch(() => {}); // the phone is full. Without this page the next ones are not "the newest" any more
     });
     if (source !== mine) return;
     isRead = true;
@@ -226,13 +235,14 @@ async function load(): Promise<void> {
   // Something has changed while this copy was on its way, so it can be from before that.
   if (isOutdated && state.error === null) run(load);
   // Not a part of the loading: whoever wants a newer one gets it, also while the disk is slow.
+  await writing?.catch(() => {});
   await save(mine);
 }
 
 async function ask(
   { call, sellerId }: NonNullable<typeof source>,
-  onPage: (first: Pick<State, 'items' | 'holds' | 'tables'>) => void,
-): Promise<Omit<State, 'isLoading' | 'error'>> {
+  onPage: (first: Pick<State, 'items' | 'holds' | 'tables'>, page: Set<string>) => void,
+): Promise<Omit<State, 'isLoading' | 'error' | 'kept'>> {
   // They are few, and come first: a card can only be sold to the right person when it is known who holds it.
   const [next, past, deals] = await Promise.all([
     repeat(() => call('GET /v1/seller/booths', { query: { sellerId } })),
@@ -248,9 +258,9 @@ async function ask(
     const query = { sellerId, isSold: 'false', limit: PAGE, after } as const;
     const found = await repeat(() => call('GET /v1/items', { query }));
     for (const item of found.items) items.set(item.id, short(item));
-    onPage({ items: [...items.values()], holds, tables });
     after = found.next ?? undefined;
     if (after === undefined) break;
+    onPage({ items: [...items.values()], holds, tables }, new Set(found.items.map(({ id }) => id)));
   }
   const isWhole = after === undefined;
   return { items: withChanges(items.values()), holds, tables, isWhole, loadedAt: Date.now() };
@@ -277,27 +287,46 @@ export const holdsOf = (deals: readonly Deal[]): Hold[] =>
       : [],
   );
 
-/** What the page knows by now, with every own change until this moment. */
-async function save(mine: NonNullable<typeof source>): Promise<void> {
+/**
+ * What the page knows by now, with every own change until this moment. `part`: the rest of the first copy is still on its
+ * way. `only`: the cards before these are on the disk already.
+ */
+async function save(
+  mine: NonNullable<typeof source>,
+  part?: { only: ReadonlySet<string> | undefined },
+): Promise<void> {
   // Somebody can sign out while it is loaded, and then it must not stay for the next person.
   const isTheirs = () => source === mine && signedInId() === mine.userId;
   if (!isTheirs()) return;
   const { sellerId } = mine;
   // Those of another shop go first. Of the same shop the old ones stay when the phone has no room for the new ones.
   if (readCopied<About>()?.sellerId !== sellerId) writeCopied(undefined);
+  const only = part?.only;
+  let kept = 0;
   await withDatabase((database) =>
     write(database, 'items', (transaction) => {
       if (!isTheirs()) return;
       const store = transaction.objectStore('items');
-      store.clear();
-      for (const item of state.items) store.put(item);
+      if (only === undefined) store.clear();
+      const items = state.items.filter(({ id }) => only?.has(id) ?? true);
+      for (const item of items) store.put(item);
+      kept = items.length + (only === undefined ? 0 : state.kept);
     }),
   );
   if (!isTheirs()) return;
+  set({ kept });
   const { holds, tables, isWhole, loadedAt } = state;
-  const about: About = { shape: SHAPE, sellerId, holds, tables, isWhole, loadedAt };
-  writeCopied(isOutdated ? { ...about, isOutdated } : about);
-  channel?.postMessage('all' satisfies Message);
+  const about: About = {
+    shape: SHAPE,
+    sellerId,
+    holds,
+    tables,
+    isWhole,
+    loadedAt: loadedAt || Date.now(),
+  };
+  writeCopied(isOutdated || part ? { ...about, isOutdated: true } : about);
+  // The other tabs read all of it each time, so they hear of it once.
+  if (part === undefined) channel?.postMessage('all' satisfies Message);
 }
 
 /** As the page knows it. */
@@ -343,14 +372,14 @@ async function change(changes: Changes): Promise<void> {
   if (source === undefined) return;
   const { sellerId } = source;
   apply(changes);
-  // What is on the disk can still be the list of another shop. The new one takes this along.
-  if ((readCopied<About>() ?? source).sellerId !== sellerId) return;
+  // The list on the disk can still be that of another shop. Only what is gone is gone there, too.
+  const isTheirs = (readCopied<About>() ?? source).sellerId === sellerId;
   await withDatabase((database) =>
     write(database, 'items', (transaction) => {
       const store = transaction.objectStore('items');
       for (const [id, item] of changes) {
         if (item === undefined) store.delete(id);
-        else store.put(item);
+        else if (isTheirs) store.put(item);
       }
     }),
   ).catch(noteWrong); // the phone is full, for example
@@ -361,9 +390,7 @@ async function change(changes: Changes): Promise<void> {
 function noteWrong(): void {
   isOutdated = true;
   const about = readCopied<About>();
-  if (about !== undefined && about.sellerId === source?.sellerId) {
-    writeCopied({ ...about, isOutdated } satisfies About);
-  }
+  if (about !== undefined) writeCopied({ ...about, isOutdated } satisfies About);
 }
 
 /** Puts the answer to an own change into the copy, so that nobody sees the old price. */

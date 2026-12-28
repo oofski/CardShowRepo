@@ -11,6 +11,7 @@ import { go } from '../../router.tsx';
 import { money } from '../../text/money.ts';
 import { timeText } from '../../text/times.ts';
 import { problemText } from './entry-text.ts';
+import { NotKept } from './PhoneFull.tsx';
 import { PickCard } from './PickCard.tsx';
 import { Other, Question, type TroubleProps } from './Question.tsx';
 import { SoldForm } from './SoldForm.tsx';
@@ -51,6 +52,7 @@ export function Held({ entry, onDone }: TroubleProps<SaleEntry>) {
         )}
         <Button onTap={end}>All right</Button>
       </div>
+      <NotKept id={entry.id} />
     </div>
   );
 }

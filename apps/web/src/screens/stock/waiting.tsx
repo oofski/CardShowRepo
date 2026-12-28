@@ -15,7 +15,7 @@ import { useServices } from '../../services.tsx';
 import { timeText } from '../../text/times.ts';
 import { Unreadable } from './Around.tsx';
 import { entryText, noteText, problemText } from './entry-text.ts';
-import { PhoneFull } from './PhoneFull.tsx';
+import { PhoneFull, useRefused } from './PhoneFull.tsx';
 import { Change, Delete } from './Question.tsx';
 import './stock.css';
 import { Trouble } from './Trouble.tsx';
@@ -25,13 +25,14 @@ export default function Waiting() {
   const all = useWaiting();
   const reading = useReading();
   const isOthers = useOthersWait();
+  const refused = useRefused();
   const needy = all.filter(needsYou);
   const waiting = all.filter((entry) => entry.state === 'waiting');
   const sent = all.filter((entry) => entry.state === 'done' && !needsYou(entry));
   return (
     <Frame title="Waiting" back="/inventory">
       <div className="stack narrow">
-        <PhoneFull />
+        {!needy.some(({ id }) => refused?.has(id)) && <PhoneFull />}
         <Paused waiting={waiting} />
         {isOthers && (
           <Note

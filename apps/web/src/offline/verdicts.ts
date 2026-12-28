@@ -29,11 +29,21 @@ const isBefore = (one: Entry, photo: PhotoEntry, all: readonly Entry[]): boolean
  * What goes out next in this lane. Sales first, because reception can be back for ten seconds only, then new items.
  * Of the photos first those that have failed least, then the fronts. Everything else in the order in which it was made.
  * Of two fronts the API keeps the one that it hears of last, so a photo waits for the one that it replaces.
- * `sending`: the ids that are on their way already.
+ * `sending`: the ids that are on their way already. `cutOffs`: how often a photo broke off on its way.
  */
 export function nextEntry(
   all: readonly Entry[],
-  { userId, lane, sending }: { userId: string; lane: Lane; sending: ReadonlySet<string> },
+  {
+    userId,
+    lane,
+    sending,
+    cutOffs,
+  }: {
+    userId: string;
+    lane: Lane;
+    sending: ReadonlySet<string>;
+    cutOffs?: ReadonlyMap<string, number>;
+  },
 ): Entry | undefined {
   const sales = all.filter((entry) => entry.kind === 'sale' && entry.state !== 'done');
   const canGo = all.filter(
@@ -47,7 +57,10 @@ export function nextEntry(
       (entry.kind !== 'photo' || !sales.some((sale) => isSameItem(sale, entry, all))),
   );
   const rank = (entry: Entry) => {
-    if (entry.kind === 'photo') return entry.tries * 3 + SIDES.indexOf(entry.side);
+    if (entry.kind === 'photo') {
+      const failed = entry.tries + (cutOffs?.get(entry.id) ?? 0);
+      return failed * SIDES.length + SIDES.indexOf(entry.side);
+    }
     return entry.kind === 'sale' ? 0 : 1;
   };
   return canGo

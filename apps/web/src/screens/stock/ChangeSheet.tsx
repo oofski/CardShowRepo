@@ -21,6 +21,7 @@ import { cardName } from '../../text/card-name.ts';
 import { BoxFields, EMPTY_BOX, toBox } from './BoxFields.tsx';
 import { errorOf } from './entry-text.ts';
 import { tellWhatHappened } from './late.ts';
+import { NotKept } from './PhoneFull.tsx';
 import { nameOf } from './stock.ts';
 import { placeOf, Where } from './Where.tsx';
 import { YesSold } from './YesSold.tsx';
@@ -47,7 +48,10 @@ export function ChangeSheet({ entry, isOpen, onClose }: ChangeSheetProps<AddEntr
   );
   async function save(how: (entry: Entry) => Entry): Promise<void> {
     isTyping.current = false;
-    const isSaved = await changeEntry(id, how);
+    const isSaved = await changeEntry(id, how).catch((error: unknown) => {
+      isTyping.current = true; // the phone is full, and the sheet stays
+      throw error;
+    });
     onClose();
     if (!isSaved) await tellWhatHappened(id);
   }
@@ -94,6 +98,7 @@ function SaleFields({ entry, onSave }: FieldsProps<SaleEntry>) {
       <p>{entry.title}</p>
       <MoneyField label="Sold for" isRequired cents={cents} onCents={setCents} />
       <Where value={place} onValue={setPlace} />
+      <NotKept id={entry.id} />
       <YesSold cents={cents} />
     </Form>
   );
@@ -184,6 +189,7 @@ function AddFields({ entry, onSave }: FieldsProps<AddEntry>) {
       {box && (
         <BoxFields value={box} onChange={setBox} problems={problemsIn('sealedProduct', box)} />
       )}
+      <NotKept id={entry.id} />
       <Button kind="main" isSubmit>
         Save
       </Button>

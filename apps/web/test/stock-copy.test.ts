@@ -9,6 +9,7 @@ vi.mock(import('../src/offline/database.ts'), async () => fakeDatabase as never)
 
 type FullItem = Answer<'GET /v1/items/{itemId}'>;
 const START = Date.parse('2026-12-27T18:00:00Z');
+const HOUR = 3_600_000;
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
   newPhone('sam');
@@ -214,6 +215,16 @@ test('a card for the shop that was just chosen does not get into the list of the
   expect(idsOf(app.presentCopy().items)).toEqual(['item-1']);
 });
 
+test('a card of the shop before that is sold or deleted is gone from its list, too', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1), itemOf(2)]]).call, 'shop');
+  const refused = apiWith([], { [ITEMS]: () => refusal(400, 'invalid_request') });
+  await app.openCopy(refused.call, 'other');
+  await app.dropItem('item-1');
+  await app.openCopy(refused.call, 'shop');
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-2']);
+});
+
 test('a card that was added while the phone reads its copy is there', async () => {
   const app = await openApp();
   await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
@@ -384,6 +395,115 @@ test('the connection breaks in the middle of the first copy: what has arrived is
   vi.setSystemTime(START + 3_600_000);
   await expect(open(next)).resolves.toEqual({ ids: all, isWhole: true, code: 'offline' });
   expect(onDisk()).toEqual(all);
+});
+
+test('the network hangs in the middle of the first copy: what has arrived is on the phone at once', async () => {
+  const app = await openApp();
+  const pages = [
+    [itemOf(1), itemOf(2)],
+    [itemOf(3), itemOf(4)],
+  ];
+  const second = Promise.withResolvers<void>();
+  const api = apiWith([], {
+    [ITEMS]: async (_, count) => {
+      if (count === 2) await second.promise;
+      if (count === 3) await new Promise(() => {});
+      return { items: pages[count - 1], next: String(count) };
+    },
+  });
+  run(() => app.openCopy(api.call, 'shop'));
+  await vi.waitUntil(() => app.presentCopy().kept > 0);
+  expect(app.presentCopy()).toMatchObject({ isWhole: false, kept: 2, loadedAt: 0 });
+  expect(onDisk()).toEqual(['item-1', 'item-2']);
+  // Asked for before these, and it comes after them.
+  await app.dropItem('item-1');
+  await app.dropItem('item-3');
+  await app.putItem(itemOf(9));
+  second.resolve();
+  await vi.waitUntil(() => app.presentCopy().kept === 3);
+  const there = ['item-2', 'item-4', 'item-9'];
+  expect(idsOf(app.presentCopy().items)).toEqual(there);
+  expect(onDisk()).toEqual(there);
+
+  // Somebody closes the app, and opens it again in the hall.
+  const next = await openApp();
+  vi.stubGlobal('navigator', { onLine: false });
+  await next.openCopy(apiWith([], { [ITEMS]: () => refusal(0) }).call, 'shop');
+  expect(idsOf(next.presentCopy().items)).toEqual(there);
+  expect(next.presentCopy()).toMatchObject({ isWhole: false, kept: 3 });
+  expect(next.presentCopy().loadedAt).toBeGreaterThanOrEqual(START);
+  // It is not old, and it is loaded again as soon as there is a connection.
+  vi.stubGlobal('navigator', { onLine: true });
+  await (await openApp()).openCopy(apiWith([[itemOf(5)]]).call, 'shop');
+  expect(onDisk()).toEqual(['item-5']);
+});
+
+test('a large inventory is written twice at most while it is loaded, and never once more for each page', async () => {
+  const app = await openApp();
+  const pages = Array.from({ length: 30 }, (_, page) =>
+    Array.from({ length: 10 }, (_item, index) => itemOf(page * 10 + index)),
+  );
+  await app.openCopy(apiWith(pages).call, 'shop');
+  expect(onDisk()).toHaveLength(300);
+  expect(phone.rows).toBeLessThanOrEqual(600);
+});
+
+test('a phone that has no room says nothing about cards that are on it', async () => {
+  const app = await openApp();
+  phone.isFull = true;
+  const api = apiWith([], {
+    [ITEMS]: (_, count) =>
+      count < 3 ? { items: [itemOf(count)], next: String(count) } : new Promise(() => {}),
+  });
+  run(() => app.openCopy(api.call, 'shop'));
+  await vi.waitUntil(() => app.presentCopy().items.length === 2);
+  phone.isFull = false; // the first of them is missing on the disk by now
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(app.presentCopy()).toMatchObject({ isWhole: false, kept: 0 });
+});
+
+test('one that is whole stays until the next one is whole, also when that one begins with more cards', async () => {
+  await (await openApp()).openCopy(apiWith([[itemOf(1), itemOf(2)]]).call, 'shop');
+  const app = await openApp();
+  vi.setSystemTime(START + HOUR);
+  const api = apiWith([], {
+    [ITEMS]: (_, count) =>
+      count === 1 ? { items: [itemOf(7), itemOf(8), itemOf(9)], next: '1' } : new Promise(() => {}),
+  });
+  run(() => app.openCopy(api.call, 'shop'));
+  await vi.waitUntil(() => api.routes().filter((route) => route === ITEMS).length === 2);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(app.presentCopy()).toMatchObject({ isWhole: true });
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2']);
+  expect(onDisk()).toEqual(['item-1', 'item-2']);
+});
+
+test('while the API is away the inventory is asked for more seldom than on a good day', async () => {
+  const app = await openApp();
+  let isAway = false;
+  const api = apiWith([[itemOf(1)]], {
+    [ITEMS]: () => (isAway ? refusal(400, 'invalid_request') : { items: [itemOf(1)], next: null }),
+  });
+  const tables = () => api.routes().filter((route) => route === ITEMS).length;
+  /** The page looks every minute. */
+  const passHours = async (hours: number) => {
+    const before = tables();
+    for (let minute = 0; minute < hours * 60; minute += 1) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      if (!app.isTooEarly()) await app.openCopy(api.call, 'shop');
+    }
+    return tables() - before;
+  };
+  await app.openCopy(api.call, 'shop');
+  const good = await passHours(3);
+  isAway = true;
+  const bad = await passHours(3);
+  expect(good).toBeGreaterThan(10);
+  expect(bad).toBeGreaterThan(5);
+  expect(bad).toBeLessThan(good + 5); // the first tries come a little sooner
+  isAway = false;
+  await passHours(0.2);
+  expect(app.presentCopy().error).toBeNull();
 });
 
 test('something in it is known to be wrong: it is loaded again after the next start, too', async () => {

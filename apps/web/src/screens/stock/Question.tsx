@@ -8,6 +8,7 @@ import { Button } from '../../parts/Button.tsx';
 import { ChangeSheet } from './ChangeSheet.tsx';
 import { asText, problemText } from './entry-text.ts';
 import { tellWhatHappened } from './late.ts';
+import { NotKept } from './PhoneFull.tsx';
 
 export interface TroubleProps<E extends Entry = Entry> {
   entry: E;
@@ -34,6 +35,7 @@ export function Question({
         </Button>
         <Delete entry={entry} onDone={onDone} />
       </div>
+      <NotKept id={entry.id} />
     </div>
   );
 }
@@ -73,8 +75,12 @@ export function Delete({ entry, onDone }: TroubleProps) {
       no: 'Keep it',
       careful: true,
     });
-    const isDeleted = isSure && (await changeEntry(entry.id, 'delete'));
-    release();
+    let isDeleted = false;
+    try {
+      isDeleted = isSure && (await changeEntry(entry.id, 'delete'));
+    } finally {
+      release(); // also when the phone does not do it, or this one would never go out
+    }
     if (isDeleted) onDone?.();
     else if (isSure) await tellWhatHappened(entry.id);
   }

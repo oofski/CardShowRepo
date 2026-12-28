@@ -9,16 +9,16 @@ import { report } from '../report.ts';
 import { run } from '../run.ts';
 import type { Services } from '../services.tsx';
 import { dropItem, mustReload, putItem } from './copy.ts';
-import { type Change, type Entry, itemIdOf, type PhotoEntry, type Problem } from './entries.ts';
+import { type Entry, itemIdOf, type PhotoEntry, type Problem } from './entries.ts';
 import { noticing } from './noticing.ts';
 import { presentHeld, setSender } from './sender.ts';
 import {
   change,
+  changeAnyway,
   isFull,
   presentEntries,
   readEntries,
   readFile,
-  remember,
   saveRemembered,
   subscribe,
 } from './store.ts';
@@ -167,22 +167,6 @@ export function startSending(
   };
 }
 
-/**
- * change() for what the sender finds out. A phone that is full must not keep anything from going out: it is the same
- * request again when nobody has written down that it was sent, and the photos that arrive make the room that is missing.
- */
-async function note<T extends Change>(
-  work: (all: readonly Entry[]) => T | undefined,
-): Promise<T | undefined> {
-  try {
-    return await change(work);
-  } catch {
-    const made = work(presentEntries());
-    if (made !== undefined) await remember(made);
-    return made;
-  }
-}
-
 /** What is different on the pages after a new card, which only its shop sees. */
 const ABOUT_NEW: ReadRoute[] = ['GET /v1/seller/bids', 'GET /v1/seller/pnl'];
 
@@ -200,6 +184,8 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
   const failures: Record<Lane, number> = { small: 0, photos: 0 };
   /** What broke by itself lets the others go first. */
   const resting = new Map<string, Wait>();
+  /** How often a photo broke off on its way. A smaller one may get through, so the others go first. */
+  const cutOffs = new Map<string, number>();
   const running: Partial<Record<Lane, Promise<void> | undefined>> = {};
   /** Since the last look at them began. */
   const asked = new Set<Lane>();
@@ -252,7 +238,7 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
   const nextOf = (all: readonly Entry[], lane: Lane) => {
     for (const [id, wait] of resting) if (isOver(wait)) resting.delete(id);
     const notNow = new Set([...resting.keys(), ...presentHeld()]);
-    return nextEntry(all, { userId, lane, sending: notNow });
+    return nextEntry(all, { userId, lane, sending: notNow, cutOffs });
   };
   /** Whether something of this lane can go out now. */
   const canGo = (lane: Lane): boolean =>
@@ -280,7 +266,7 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
 
   /** Changes it, unless another tab or the person has done something about it meanwhile. */
   const save = (id: string, how: (entry: Entry) => Entry) =>
-    note((all) => {
+    changeAnyway((all) => {
       const entry = all.find((one) => one.id === id && one.state === 'waiting');
       return entry && { put: [how(entry)], before: entry };
     });
@@ -304,8 +290,9 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
       result = error instanceof ApiError ? error : new ApiError('POST /v1/items', 0);
     }
     const verdict = verdictOf(entry, result);
-    // Every no of the API is a sign of life too.
-    if (verdict.what !== 'later') noteHeard();
+    // Every no of the API is a sign of life too. Without one the next thing begins with the question.
+    if (verdict.what === 'later') heardAt = 0;
+    else noteHeard();
     await settle(entry, itemId, verdict, result);
   }
 
@@ -376,6 +363,7 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
     }));
     if (isTheirs) resting.set(id, waitFor(AGAIN_MS));
     if (reason === 'cut_off') {
+      cutOffs.set(id, (cutOffs.get(id) ?? 0) + 1);
       pause('photos', waitFor(longer(failures.photos, CUT_OFF_MS)));
       failures.photos += 1;
     }
@@ -404,7 +392,7 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
           for (const route of ABOUT_SALES) changed.add(route);
           await dropItem(itemId);
         }
-        await note((all) => {
+        await changeAnyway((all) => {
           const waiting = all.find((one) => one.id === id && one.state === 'waiting');
           return waiting && finished(all, waiting, result, now);
         });

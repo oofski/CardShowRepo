@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import type { Call } from '../src/api/call.ts';
-import type { Entry } from '../src/offline/entries.ts';
+import { again, type Entry } from '../src/offline/entries.ts';
 import {
   addOf,
   disk,
@@ -123,6 +123,33 @@ test('a photo that stands still is given up, begins anew ever more seldom, and n
   expect(kept(photo.id)).toMatchObject({ state: 'done' });
 });
 
+test('photos that are too large for the connection let all the others go first', async () => {
+  const tab = await openTab();
+  const large = [photoOf({ itemId: 'large 1' }), photoOf({ itemId: 'large 2' })];
+  const small = [photoOf({ itemId: 'small 1' }), photoOf({ itemId: 'small 2' })];
+  for (const photo of [...large, ...small]) await tab.keep(photo, bytes);
+  const api = pretendApi({
+    ...takesPhotos,
+    [PHOTOS]: ({ path }: { path: { itemId: string } }) => place(path.itemId),
+  });
+  // The hall ends each connection after a while. Until then a small one is through.
+  const puts = pretendStorage(async (url, _count, move) => {
+    await sleep(20_000);
+    move(1);
+    return url.includes('large') ? 'nothing' : new Response();
+  });
+  const sender = tab.connect(api.call);
+  await wait(sender, 3 * 60_000);
+  for (const { id } of small) expect(kept(id)).toMatchObject({ state: 'done' });
+  for (const { id } of large) expect(kept(id)).toMatchObject({ state: 'waiting', tries: 0 });
+  // Both of them get their turn again and again.
+  const { length } = puts;
+  await wait(sender, HOUR);
+  const later = puts.slice(length).map((url) => url.at(-1));
+  expect(new Set(later.slice(0, 2))).toEqual(new Set(['1', '2']));
+  expect(later.length).toBeLessThan(25);
+});
+
 /** The locks of the browser: whoever steals one gets it at once, and the other one hears of it. */
 function pretendLocks(): void {
   const waiting = new Map<string, { begin: () => void; lose: () => void }[]>();
@@ -236,6 +263,36 @@ test('a sale does not wait for a photo that fills the connection, and the photo 
   expect(kept(photo.id)).toMatchObject({ state: 'done', tries: 0 });
 });
 
+test('a sale that nobody has answered yet goes out before the next photo begins', async () => {
+  const tab = await openTab();
+  for (const itemId of ['a', 'b']) await tab.keep(photoOf({ itemId }), bytes);
+  const happened: string[] = [];
+  const first = Promise.withResolvers<Response>();
+  pretendStorage(() => {
+    happened.push('photo');
+    return happened.length === 1 ? first.promise : new Response();
+  });
+  const api = pretendApi({
+    ...takesPhotos,
+    [SETTINGS]: async () => {
+      if (happened.length > 0) await sleep(3_000); // slow, and good enough
+      return HERE;
+    },
+    [SOLD]: () => {
+      happened.push('sale');
+      return yes;
+    },
+  });
+  const sender = tab.connect(api.call);
+  await wait(sender, 10_000);
+  await tab.keep(saleOf({ itemId: 'c' }));
+  sender.send().catch(() => {});
+  await vi.advanceTimersByTimeAsync(1_000);
+  first.resolve(new Response()); // while the app still asks whether somebody is there
+  await wait(sender, 10_000);
+  expect(happened).toEqual(['photo', 'sale', 'photo']);
+});
+
 test('on a good connection a sale goes out beside the photo, which is not begun anew', async () => {
   const tab = await openTab();
   const [photo, sale] = [photoOf({ itemId: 'a' }), saleOf({ itemId: 'b' })];
@@ -307,19 +364,112 @@ test('on a full phone nobody deletes what has no answer yet, and everybody what 
   expect(tab.presentEntries().map(({ id }) => id)).toEqual([lost.id]);
 });
 
+test('room comes back while an answer is on its way: what the page remembered is over', async () => {
+  const tab = await openTab();
+  const sale = saleOf({ itemId: 'a' });
+  await tab.keep(sale);
+  phone.isFull = true;
+  const api = pretendApi({
+    [SOLD]: () => {
+      phone.isFull = false;
+      return yes;
+    },
+  });
+  await wait(tab.connect(api.call), 60_000);
+  expect(api.routes().filter((route) => route === SOLD)).toHaveLength(1);
+  expect(tab.presentEntries()).toMatchObject([{ state: 'done' }]);
+  expect(kept(sale.id)).toMatchObject({ state: 'done' });
+});
+
+const problem = { status: 0, code: 'not_uploaded', message: '' };
+
+test('"Try again" works on a full phone, too: it is the same request, and it makes room', async () => {
+  const tab = await openTab();
+  const photo = photoOf({ itemId: 'a' }, { state: 'stuck', tries: 10, problem });
+  await tab.keep(photo, bytes);
+  phone.isFull = true;
+  pretendStorage(() => new Response());
+  await tab.tryAgain(photo.id);
+  expect(tab.isFull()).toBe(true);
+  await wait(tab.connect(pretendApi(takesPhotos).call), 5_000);
+  expect(tab.presentEntries()).toMatchObject([{ state: 'done' }]);
+  expect(disk.get('files')?.size).toBe(0);
+});
+
+test('an answer of the person that a full phone does not take changes nothing, and the page knows why', async () => {
+  const tab = await openTab();
+  const body = { slab: { grader: 'PSA', certNumber: '12345678' } } as const;
+  const deleted = saleOf({ itemId: 'a' }, { state: 'stuck', problem, again: body });
+  const refused = saleOf({ itemId: 'b' }, { state: 'stuck', problem });
+  for (const sale of [deleted, refused]) await tab.keep(sale);
+  const before = tab.presentEntries();
+  phone.isFull = true;
+  await expect(tab.addAgain(deleted.id)).rejects.toThrow('No room');
+  expect(tab.isFull()).toBe(true);
+  expect(tab.presentRefused()?.has(deleted.id)).toBe(true);
+  await expect(tab.changeEntry(refused.id, again)).rejects.toThrow('No room');
+  expect(tab.presentRefused()).toEqual(new Set([refused.id]));
+  expect(tab.presentEntries()).toEqual(before);
+
+  // It is no longer true as soon as there is room, also when nobody taps again.
+  await expect(tab.saveRemembered()).rejects.toThrow('No room');
+  expect(tab.isFull()).toBe(true);
+  phone.isFull = false;
+  await tab.saveRemembered();
+  expect(tab.isFull()).toBe(false);
+  expect(tab.presentRefused()).toBeUndefined();
+  expect(tab.presentEntries()).toEqual(before);
+  await expect(tab.readEntries()).resolves.toEqual(before);
+});
+
 // ---- A clear no
 
 test('the API did not take the sign-in and it cannot be renewed now: nothing was done, so it can be changed', async () => {
   const tab = await openTab();
-  const [fresh, lost] = [saleOf({ itemId: 'a' }), saleOf({ itemId: 'b' }, { isUnclear: true })];
-  for (const sale of [fresh, lost]) await tab.keep(sale);
+  const sale = saleOf({ itemId: 'a' });
+  await tab.keep(sale);
   const api = pretendApi({ [SOLD]: () => refusal(503, undefined, undefined, true) });
+  await wait(tab.connect(api.call), 60_000);
+  expect(api.routes()).toContain(SOLD);
+  expect(kept(sale.id)).toMatchObject({ state: 'waiting', isUnclear: false, tries: 0 });
+  await expect(tab.changeEntry(sale.id, 'delete')).resolves.toBe(true);
+});
+
+test.each([
+  ['the sign-in cannot be renewed now', () => refusal(503, undefined, undefined, true)],
+  ['too many people send at once', () => refusal(429, 'too_many_requests', 5_000)],
+])('%s: that says nothing about an earlier try whose answer got lost', async (_, answer) => {
+  const tab = await openTab();
+  const sale = saleOf({ itemId: 'a' });
+  await tab.keep(sale);
+  const api = pretendApi({ [SOLD]: (_input, count) => (count === 1 ? refusal(0) : answer()) });
+  await wait(tab.connect(api.call), 60_000);
+  expect(api.routes().filter((route) => route === SOLD).length).toBeGreaterThan(1);
+  expect(kept(sale.id)).toMatchObject({ state: 'waiting', isUnclear: true });
+  await expect(tab.changeEntry(sale.id, 'delete')).resolves.toBe(false);
+});
+
+test('a request that nobody has answered is no sign that somebody is there', async () => {
+  const tab = await openTab();
+  const [first, second] = [saleOf({ itemId: 'a' }), saleOf({ itemId: 'b' })];
+  await tab.keep(first);
+  let isAway = false;
+  const api = pretendApi({
+    [SETTINGS]: () => (isAway ? refusal(0) : HERE),
+    [SOLD]: () => {
+      isAway = true;
+      return refusal(0);
+    },
+  });
   const sender = tab.connect(api.call);
-  await wait(sender, 60_000);
-  expect(kept(fresh.id)).toMatchObject({ state: 'waiting', isUnclear: false, tries: 0 });
-  await expect(tab.changeEntry(fresh.id, 'delete')).resolves.toBe(true);
-  // An earlier try got no answer, and this one says nothing about it.
-  expect(kept(lost.id)).toMatchObject({ state: 'waiting', isUnclear: true });
+  await sender.send();
+  expect(kept(first.id)).toMatchObject({ isUnclear: true });
+  // The next card is sold a second later. Its price can still be corrected.
+  await tab.keep(second);
+  sender.forgetConnection();
+  await sender.send();
+  expect(kept(second.id)).toMatchObject({ isUnclear: false });
+  expect(api.routes().filter((route) => route === SOLD)).toHaveLength(1);
 });
 
 // ---- The clock
