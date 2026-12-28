@@ -1,6 +1,5 @@
 import type { Answer } from '../api/call.ts';
 import { Icon } from '../parts/icons.tsx';
-import { Note } from '../parts/Note.tsx';
 import { openText, showDay, showHours } from '../text/times.ts';
 
 /**
@@ -11,10 +10,12 @@ export function ShowFacts({ show, now }: { show: Answer<'GET /v1/shows/{showId}'
   const { days, venue, city, region, website, isCancelled, isOver } = show;
   return (
     <div className="stack tight">
-      {isCancelled ? (
-        <Note kind="warn" text="This show is cancelled." />
-      ) : isOver ? (
-        <Note kind="info" text="This show is over." />
+      {isCancelled || isOver ? (
+        // As <Note>, which would bring its button along (Shell.tsx).
+        <div className={`note ${isCancelled ? 'warn' : 'info'}`} role="status">
+          <Icon name={isCancelled ? 'warning' : 'info'} />
+          <p>{isCancelled ? 'This show is cancelled.' : 'This show is over.'}</p>
+        </div>
       ) : (
         <p className="place">
           <Icon name="clock" />

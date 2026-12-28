@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { Agent, createServer, get, type IncomingMessage } from 'node:http';
+import { Agent, createServer, get, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { hashKey, InfiniteQueryObserver, QueryObserver } from '@tanstack/react-query';
@@ -12,6 +12,9 @@ import { endSilentConnections, SILENT_MS } from '../src/server/connections.ts';
 import { handOver } from '../src/server/hand-over.ts';
 import type { Found } from '../src/server/reader.ts';
 import { pretendBrowser } from './browser.ts';
+
+const legal = { terms: [] as string[], privacy: [] as string[] };
+vi.mock('../src/server/legal.ts', () => ({ readLegal: () => legal, legalFolder: () => '' }));
 
 const found = <T>(data: T, age = 0): Found<T> => ({
   state: 'found',
@@ -194,4 +197,117 @@ it('a connection on which nothing moves ends after a minute, also one that is us
   expect(limits).toEqual([SILENT_MS, SILENT_MS]);
   agent.destroy();
   server.close();
+});
+
+describe('the sitemap', () => {
+  const appUrl = 'https://cards.example.com';
+  let api: Server;
+  let asked: string[];
+  /** What the API says, by its address. Everything else hangs. */
+  let answers: Record<string, unknown>;
+  const show = (id: string) => ({ id, name: 'Dallas Card Show' });
+
+  beforeEach(async () => {
+    vi.resetModules(); // it is kept for as long as the server runs
+    asked = [];
+    answers = {
+      '/v1/shows': { shows: [show('s-1'), show('s-2')], next: 'a b' },
+      '/v1/shows?after=a%20b': { shows: [show('s-3')], next: null },
+      '/v1/sitemap': { cards: ['c-1', 'c-2'], boxes: ['b-1'] },
+    };
+    api = createServer(({ url = '' }, response) => {
+      asked.push(url);
+      const answer = answers[url];
+      if (answer === undefined) return;
+      response.writeHead(answer === null ? 503 : 200).end(JSON.stringify(answer));
+    }).listen(0, '127.0.0.1');
+    await once(api, 'listening');
+    vi.stubEnv('APP_ENV', 'local');
+    vi.stubEnv('APP_URL', appUrl);
+    vi.stubEnv('API_URL', `http://127.0.0.1:${(api.address() as AddressInfo).port}`);
+    vi.stubEnv('WEBSITE', 'open');
+    return () => {
+      Object.assign(legal, { terms: [], privacy: [] });
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+      api.closeAllConnections();
+      api.close();
+    };
+  });
+  const open = async () => (await import('../src/public/sitemap.ts')).sitemap;
+  const read = async (sitemap: Awaited<ReturnType<typeof open>>) =>
+    Array.from(
+      new TextDecoder().decode(await sitemap()).matchAll(/<loc>(.*?)<\/loc>/g),
+      ([, loc]) => loc?.replace(appUrl, ''),
+    );
+
+  it('has the website, then all shows, cards and boxes, and the texts of the lawyer once they hold', async () => {
+    const website = ['/', '/for-sellers', '/for-buyers', '/pricing', '/sign-up'];
+    const app = ['/shows', '/shows/s-1', '/shows/s-2', '/shows/s-3', '/cards/c-1', '/cards/c-2'];
+    expect(await read(await open())).toEqual([...website, ...app, '/boxes/b-1']);
+    vi.resetModules();
+    Object.assign(legal, { terms: ['2026-01-01'], privacy: ['2999-01-01'] });
+    expect(await read(await open())).toEqual([...website, '/terms', ...app, '/boxes/b-1']);
+  });
+
+  it('has only the website while the app is coming soon, and then nobody asks the API', async () => {
+    vi.stubEnv('WEBSITE', 'coming-soon');
+    expect(await read(await open())).toEqual([
+      '/',
+      '/for-sellers',
+      '/for-buyers',
+      '/pricing',
+      '/waitlist',
+    ]);
+    expect(asked).toEqual([]);
+  });
+
+  it('is made once in ten minutes for all who ask, and not kept when it did not work', async () => {
+    const sitemap = await open();
+    const start = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(start);
+    answers['/v1/sitemap'] = null;
+    await expect(sitemap()).rejects.toThrow('The API answered 503');
+    await vi.waitFor(() => expect(asked).toHaveLength(3)); // the list of shows still goes on
+
+    asked = [];
+    answers['/v1/sitemap'] = { cards: ['c-1'], boxes: [] };
+    const all = await Promise.all(Array.from({ length: 50 }, sitemap));
+    expect(new Set(all).size).toBe(1);
+    expect(asked.toSorted()).toEqual(['/v1/shows', '/v1/shows?after=a%20b', '/v1/sitemap']);
+    clock.mockReturnValue(start + 600_000);
+    expect(await sitemap()).toBe(all[0]);
+    clock.mockReturnValue(start + 600_001);
+    expect(await sitemap()).not.toBe(all[0]);
+  });
+
+  it('waits ten seconds for the API, and no longer', async () => {
+    const end = new AbortController();
+    const patience = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(end.signal);
+    delete answers['/v1/sitemap'];
+    const sitemap = await open();
+    const waiting = sitemap();
+    end.abort(new Error('Too long'));
+    await expect(waiting).rejects.toThrow('Too long');
+    expect(patience).toHaveBeenCalledExactlyOnceWith(10_000);
+  });
+
+  it('is never longer than what a search engine reads', async () => {
+    answers['/v1/sitemap'] = {
+      cards: Array.from({ length: 50_000 }, (_, n) => `c-${n}`),
+      boxes: [],
+    };
+    expect(await read(await open())).toHaveLength(50_000);
+  });
+
+  it('is the same bytes for everybody, and only a small part of them for whoever does not read', async () => {
+    const { streamOf } = await import('../src/public/sitemap.ts');
+    const bytes = crypto.getRandomValues(new Uint8Array(65_536)).toString();
+    const all = new TextEncoder().encode(bytes);
+    const parts: Uint8Array[] = [];
+    for await (const part of streamOf(all)) parts.push(part);
+    expect(new Set(parts.map(({ buffer }) => buffer))).toEqual(new Set([all.buffer]));
+    expect(Math.max(...parts.map(({ length }) => length))).toBe(65_536);
+    expect(Buffer.concat(parts).equals(all)).toBe(true);
+  });
 });

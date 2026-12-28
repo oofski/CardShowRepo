@@ -1,12 +1,10 @@
 import type { ReactNode } from 'react';
 
 import type { Answer } from '../api/call.ts';
-import { Button } from '../parts/Button.tsx';
-import { CardRow } from '../parts/CardRow.tsx';
 import { Empty } from '../parts/Empty.tsx';
-import { Loading } from '../parts/Loaded.tsx';
 import { countText } from '../screens/browse/filters.ts';
 import { openText, showDay, showDays, showHours } from '../text/times.ts';
+import { MainLink } from './Shell.tsx';
 import { ShowFacts } from './ShowFacts.tsx';
 
 export type Show = Answer<'GET /v1/shows/{showId}'>;
@@ -54,11 +52,7 @@ export function ShowPage({ show, shows, now, children }: ShowPageProps) {
       {children}
       <section className="panel stack">
         <ShowFacts show={show} now={now} />
-        {!isClosed && (
-          <Button kind="main" href={`/cards?showId=${show.id}`}>
-            Open its cards
-          </Button>
-        )}
+        {!isClosed && <MainLink href={`/cards?showId=${show.id}`}>Open its cards</MainLink>}
       </section>
       {!isClosed && (
         <section className="stack tight">
@@ -70,7 +64,12 @@ export function ShowPage({ show, shows, now, children }: ShowPageProps) {
               <p className="muted">
                 {countText({ count: show.boothCount, isMore: false }, ['table', 'tables'])}
               </p>
-              <Loading />
+              {/* The room for them, or the shows below would jump. */}
+              <div className="shapes stack" aria-hidden="true">
+                {Array.from({ length: 5 }, (_, index) => (
+                  <div key={index} className="shape rows" />
+                ))}
+              </div>
             </>
           )}
         </section>
@@ -80,12 +79,20 @@ export function ShowPage({ show, shows, now, children }: ShowPageProps) {
           <h2>Other shows</h2>
           <ul className="rows">
             {others.map((other) => (
-              <CardRow key={other.id} item={other.name} href={`/shows/${other.id}`}>
-                <span className="muted">
-                  {other.city}, {other.region} · {showDays(other.days)}
-                </span>
-                <span>{other.isCancelled ? 'Cancelled' : other.isOn && openText(other, now)}</span>
-              </CardRow>
+              <li key={other.id} className="row">
+                {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- its text is deeper than the rule looks */}
+                <a className="row-main" href={`/shows/${other.id}`}>
+                  <span className="row-text">
+                    <b>{other.name}</b>
+                    <span className="muted">
+                      {other.city}, {other.region} · {showDays(other.days)}
+                    </span>
+                    <span>
+                      {other.isCancelled ? 'Cancelled' : other.isOn && openText(other, now)}
+                    </span>
+                  </span>
+                </a>
+              </li>
             ))}
           </ul>
         </section>

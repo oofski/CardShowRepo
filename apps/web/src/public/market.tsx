@@ -6,7 +6,6 @@ import type { Answer } from '../api/call.ts';
 import { App } from '../app.tsx';
 import { stepFor } from '../auth/steps.ts';
 import { Badge } from '../parts/Badge.tsx';
-import { Button } from '../parts/Button.tsx';
 import { Empty } from '../parts/Empty.tsx';
 import { countText, TILES } from '../screens/browse/filters.ts';
 import { describe, type Description } from '../server/describe.ts';
@@ -15,7 +14,7 @@ import { lookUp, presentSettings, sendRobotsAway } from '../server/public-api.ts
 import { webConfig } from '../server/settings.ts';
 import { cardName, gradeText } from '../text/card-name.ts';
 import { goToOnlyAddress, hasQuery, isId, type Query } from './address.ts';
-import { Shell } from './Shell.tsx';
+import { MainLink, Shell } from './Shell.tsx';
 import { Tiles } from './Tiles.tsx';
 
 type Market = Answer<'GET /v1/cards/{cardId}/market'>;
@@ -114,11 +113,7 @@ function Copies({ market, list, path, payments, now }: CopiesProps) {
       tab="cards"
       back="/cards"
       bar={
-        card && (
-          <Button kind="main" href={stepFor('/sign-in', path)}>
-            Tell me when one is for sale
-          </Button>
-        )
+        card && <MainLink href={stepFor('/sign-in', path)}>Tell me when one is for sale</MainLink>
       }
     >
       <div className="stack">

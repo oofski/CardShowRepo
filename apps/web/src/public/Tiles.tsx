@@ -1,9 +1,7 @@
 import type { Answer } from '../api/call.ts';
 import { Badge, CardBadges } from '../parts/Badge.tsx';
 import { Icon } from '../parts/icons.tsx';
-import { Picture } from '../parts/Picture.tsx';
 import { Price } from '../parts/Price.tsx';
-import { Link } from '../router.tsx';
 import { cardName } from '../text/card-name.ts';
 import { placeText } from '../text/place.ts';
 import { StillHeart } from './Shell.tsx';
@@ -22,9 +20,13 @@ export function Tiles({ listings, now, payments }: TilesProps) {
         const { line1, line2, line3 } = cardName(listing);
         return (
           <li key={listing.id} className="tile">
-            <Link href={`/items/${listing.id}`}>
+            <a href={`/items/${listing.id}`}>
               <div className="photo">
-                <Picture src={listing.photo?.thumbnail} />
+                {listing.photo ? (
+                  <img src={listing.photo.thumbnail} alt="" loading="lazy" decoding="async" />
+                ) : (
+                  <div className="none">No photo yet</div>
+                )}
                 {listing.isOnHold && <Badge kind="warn">On hold</Badge>}
               </div>
               <div className="body">
@@ -38,7 +40,7 @@ export function Tiles({ listings, now, payments }: TilesProps) {
                   {placeText(listing, now, payments)}
                 </p>
               </div>
-            </Link>
+            </a>
             <StillHeart />
           </li>
         );

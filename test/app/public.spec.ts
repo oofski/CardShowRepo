@@ -116,7 +116,7 @@ async function lookAt(page: Page): Promise<string[]> {
       const range = document.createRange();
       range.selectNode(node);
       const { x, y, width, height } = range.getBoundingClientRect();
-      if (width <= 1 || !element.checkVisibility()) continue; // only for a screen reader
+      if (width === 0 || !element.checkVisibility() || element.closest('.sr') !== null) continue;
       const { color, fontSize, fontWeight, backgroundColor } = getComputedStyle(element);
       const what = isText ? node.textContent : (element.getAttribute('src') ?? element.innerHTML);
       const place = [x, y + scrollY, width, height].map(Math.round).join(' ');
@@ -812,6 +812,8 @@ async function readSitemap(request: APIRequestContext, url: string, appUrl: stri
   const text = await answer.text();
   if (answer.status() !== 200) return answer.status();
   expect(answer.headers()['content-type']).toBe('application/xml; charset=utf-8');
+  // Whoever packs it does that for each reader anew. This phone would take it packed.
+  expect(answer.headers()['content-encoding']).toBeUndefined();
   expect(text).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="[^"]+">\n/);
   const found = Array.from(
     text.matchAll(/<url><loc>([^<]*)<\/loc><\/url>\n/g),

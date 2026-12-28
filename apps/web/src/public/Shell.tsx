@@ -1,7 +1,6 @@
 import '../screens/browse/browse.css';
 import type { ReactNode } from 'react';
 
-import { IconButton } from '../parts/Button.tsx';
 import { Icon, type IconName } from '../parts/icons.tsx';
 import type { Tab } from '../screens.ts';
 
@@ -27,6 +26,9 @@ interface ShellProps {
 /**
  * What the web server draws around a public page, until the app takes over. It looks like <Frame>, or the page would jump
  * then. A test compares the two.
+ *
+ * Nothing in this folder uses a part of the app that has 'use client', but only <App> itself. Else the build cuts the app
+ * into other pieces, and every phone loads a hundred kilobytes more.
  */
 export function Shell({ title, tab, back, icons, bar, children }: ShellProps) {
   return (
@@ -45,11 +47,17 @@ export function Shell({ title, tab, back, icons, bar, children }: ShellProps) {
       </nav>
       <header className="top">
         <div className="top-row">
-          {back !== undefined && <IconButton icon="back" label="Back" href={back} />}
+          {back !== undefined && (
+            <a className="icon-button" href={back} aria-label="Back">
+              <Icon name="back" />
+            </a>
+          )}
           <h1 className="title">{title}</h1>
           <div className="top-end">
             {back === undefined && (
-              <IconButton icon="person" label="Sign in, or your account" href="/account" />
+              <a className="icon-button" href="/account" aria-label="Sign in, or your account">
+                <Icon name="person" />
+              </a>
             )}
             {icons}
           </div>
@@ -73,5 +81,14 @@ export function StillHeart({ isInTop = false }: { isInTop?: boolean }) {
         <Icon name="heart" />
       </span>
     </span>
+  );
+}
+
+/** The one thing to do on a page. */
+export function MainLink({ href, children }: { href: string; children: string }) {
+  return (
+    <a className="button main" href={href}>
+      <span>{children}</span>
+    </a>
   );
 }
