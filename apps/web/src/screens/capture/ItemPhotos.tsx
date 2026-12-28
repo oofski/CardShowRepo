@@ -2,11 +2,13 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 
 import type { ApiError } from '../../api/call.ts';
+import { refusalText } from '../../api/refusals.ts';
 import { useSend } from '../../api/use-send.ts';
+import { useIsHere } from '../../here.ts';
 import type { Item } from '../../offline/copy.ts';
 import type { PhotoEntry } from '../../offline/entries.ts';
 import { useWaiting } from '../../offline/waiting.ts';
-import { ask } from '../../parts/ask.tsx';
+import { ask, choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Photos } from '../../parts/Photos.tsx';
 import { Refused } from '../../parts/Refused.tsx';
@@ -50,6 +52,7 @@ export function ItemPhotos({
   const { id, sellerId, slab, sealedProduct } = item;
   const name = cardName(item);
   const waiting = useWaiting();
+  const isHere = useIsHere();
   const parts = usePhotoParts();
   const stockParts = useStockParts();
   const confirm = useSend('POST /v1/items/{itemId}/photos/{photoId}/confirm', REFRESH);
@@ -110,7 +113,15 @@ export function ItemPhotos({
       no: 'Keep it',
       careful: true,
     });
-    if (isSure) await remove.send({ path: { itemId: id, photoId } });
+    if (!isSure) return;
+    const { error } = await remove.send({ path: { itemId: id, photoId } });
+    if (error === undefined || error.code === 'not_found' || isHere.current) return;
+    // They are on another page by now, and believe that others do not see it any more.
+    await choose({
+      title: 'The photo was not deleted',
+      text: `${name.line1}: ${refusalText(remove.route, error).text}`,
+      options: [{ value: 'ok', label: 'All right' }],
+    });
   }
 
   return (

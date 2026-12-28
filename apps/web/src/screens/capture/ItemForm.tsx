@@ -184,7 +184,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     // An older one is no answer: the page has it for a moment longer after meet().
     const isNewer = item.version > from.version;
     // What this phone has sent has arrived without its answer. Then what is typed begins from there.
-    const isOurs = isNewer && isAllOurs(itemId, from.version, item);
+    const isOurs = isNewer && isAllOurs(itemId, from, item);
     // The card has all of it already, so nothing is unsaved any more.
     const isWhole = naming.begun === undefined || naming.which !== undefined;
     const wanted = isNew ? { visibility: lastSeenBy, ...allTyped } : allTyped;
@@ -286,9 +286,10 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   async function send(
     by: typeof change,
     body: NonNullable<ReturnType<typeof changeOf>>,
-    version: number,
+    from: Item | FullItem,
     before?: number,
   ): Promise<Outcome> {
+    const { version } = from;
     setSent(body);
     const sent = noteSent(itemId, version, body, before);
     const { answer, error } = await by.send({ path, body: { ...body, version } });
@@ -307,21 +308,21 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     if (latest === undefined) return { error: unknown };
     // The answer to an earlier try got lost, and the one who was quicker was this phone.
     if (isSaved(body, shortOf(latest))) return { answer: latest };
-    if (isAllOurs(itemId, version, shortOf(latest))) {
+    if (isAllOurs(itemId, from, latest)) {
       const rest = withoutLater(itemId, sent);
       if (Object.keys(rest).length === 0) return { answer: latest };
-      return send(by, rest, latest.version, sent.order);
+      return send(by, rest, latest, sent.order);
     }
     meet(latest);
     return { error };
   }
   /** On the page: why the API has refused it stands there. */
   async function showIt(
-    { version }: Pick<Item, 'version'>,
+    from: Item | FullItem,
     wanted: Partial<Fields>,
     isNamed = false,
   ): Promise<ApiError | undefined> {
-    const { answer, error } = await send(show, wanted, version);
+    const { answer, error } = await send(show, wanted, from);
     if (answer !== undefined) await accept(answer, wanted, { isNamed });
     return error;
   }
@@ -369,7 +370,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
       const body = changeOf(changed, which, base);
       let present: Item | FullItem = base;
       if (body !== undefined) {
-        const { answer, error } = await send(change, body, base.version);
+        const { answer, error } = await send(change, body, base);
         if (error) return await tellLate('It was not saved', error);
         const isOpenStill = partsOnTheWay(itemId, answer.version).has('card');
         if (!isLocked && !isOpenStill && isAsSent(latest.current.which)) naming.reset();
@@ -551,7 +552,10 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             <ShowRefused
               by={show}
               isOwner={isOwner}
-              onAlone={() => showIt(base, { visibility, ships: false })}
+              onAlone={async () => {
+                const error = await showIt(base, { visibility, ships: false });
+                if (error) await tellLate('It is not shown', error);
+              }}
             />
           )}
         </Form>

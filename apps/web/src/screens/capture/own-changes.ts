@@ -1,4 +1,4 @@
-import { type Fields, isSaved } from './item-draft.ts';
+import { type Fields, fieldsOf, isSaved } from './item-draft.ts';
 
 // What this page has sent about each card. The API only says that somebody was quicker, and that can be the same person:
 // an answer got lost, or two of their changes were on their way at once.
@@ -49,19 +49,6 @@ export function noteRefused(itemId: string, sent: Sent): void {
   ours.sent = ours.sent.filter((one) => one !== sent);
 }
 
-/** Whether the card is only newer than `version` because of what was sent from here. */
-export function isAllOurs(itemId: string, version: number, latest: Known): boolean {
-  const { made, sent } = oursOf(itemId);
-  for (let next = version + 1; next <= latest.version; next += 1) {
-    if (made.has(next)) continue;
-    // Without an answer the card itself has to show it, and it only shows the last one.
-    const isIt = sent.some((one) => one.version === next - 1 && isSaved(one.change, latest));
-    if (next < latest.version || !isIt) return false;
-    made.add(next);
-  }
-  return latest.version > version;
-}
-
 /** Which card it is can be said in four ways, and all of them are about the same thing. */
 type Part = keyof Fields | 'card';
 const partsOf = (change: Change): Part[] =>
@@ -70,6 +57,44 @@ const partsOf = (change: Change): Part[] =>
     if (name === 'slab') return ['grader', 'certNumber', 'grade'];
     return [name as Part]; // the others have the same name
   });
+
+/** Whether nothing is different between the two but `parts`. */
+function isElseSame(before: Known, after: Known, parts: ReadonlySet<Part>): boolean {
+  const [old, now] = [fieldsOf(before), fieldsOf(after)];
+  const idOf = (one: Known) => one.card?.id ?? one.sealedProduct?.id;
+  return (
+    before.saleState === after.saleState &&
+    (parts.has('card') || idOf(before) === idOf(after)) &&
+    (Object.keys(old) as (keyof Fields)[]).every(
+      (name) => parts.has(name) || old[name] === now[name],
+    )
+  );
+}
+/** Whether the card is only newer than `from` because of what was sent from here. */
+export function isAllOurs(itemId: string, from: Known, latest: Known): boolean {
+  const { made, sent } = oursOf(itemId);
+  const since = sent.filter(({ version }) => version >= from.version);
+  for (let next = from.version + 1; next <= latest.version; next += 1) {
+    if (made.has(next)) continue;
+    if (next < latest.version) return false;
+    // Without an answer the card itself has to show it, and nothing else. Or it was a colleague: a card can also have been
+    // as this person wanted it before.
+    const earlier = since.filter(({ version }) => version < next - 1);
+    const isIt = since.some(
+      (one) =>
+        one.version === next - 1 &&
+        isSaved(one.change, latest) &&
+        isElseSame(
+          from,
+          latest,
+          new Set([one, ...earlier].flatMap(({ change }) => partsOf(change))),
+        ),
+    );
+    if (!isIt) return false;
+    made.add(next);
+  }
+  return latest.version > from.version;
+}
 
 /** What nobody has changed again after this one. The rest must not come back. */
 export function withoutLater(itemId: string, { order, change }: Sent): Change {

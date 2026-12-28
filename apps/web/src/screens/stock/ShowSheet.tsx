@@ -70,8 +70,10 @@ export function useShowMany(sellerId: string) {
       outcome.done += answer.done.length;
       outcome.refused.push(...answer.refused);
       const shown = new Set(answer.done);
-      for (const { id, version } of presentCopy().items) {
-        if (shown.has(id)) noteSent(id, version, { visibility }).state = 'over';
+      for (const { id, version, visibility: before } of presentCopy().items) {
+        // The API changes nothing about a card that is like that already.
+        if (!shown.has(id) || before === visibility) continue;
+        noteSent(id, version, { visibility }).state = 'over';
       }
       await putVisibility(answer.done, visibility);
     }
@@ -216,6 +218,7 @@ function Reasons({ outcome, sellerId, onOutcome }: OutcomeProps<Outcome>) {
         problem = error;
         break;
       }
+      noteSent(itemId, item.version, { ships: false }).state = 'over';
       noteMade(itemId, answer.version);
       await putItem(answer);
       ready.push(itemId);

@@ -76,8 +76,9 @@ function Known({ itemId, sale }: { itemId: string; sale: SaleEntry | undefined }
   const isGone = error !== null && error.status > 0 && error.status < 500;
   const item = data ? shortOf(data) : isGone ? undefined : kept;
   useEffect(() => {
-    if (item === undefined && isGone) writeUnsaved(formOf(itemId), undefined);
-  }, [item, isGone, itemId]);
+    // Any other no ends, and then they want what they have typed.
+    if (error?.code === 'not_found') writeUnsaved(formOf(itemId), undefined);
+  }, [error, itemId]);
   if (item === undefined) {
     return (
       <Frame title="My card" back="/inventory">

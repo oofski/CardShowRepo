@@ -17,11 +17,16 @@ const STEPS = 16;
 const LANES = 2;
 test.describe.configure({ mode: 'parallel' });
 
-const button = (page: Page, name: string | RegExp) =>
+const button = (page: Page | Locator, name: string | RegExp) =>
   page.getByRole('button', typeof name === 'string' ? { name, exact: true } : { name });
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 
-async function play(people: People, others: readonly Item[], seed: number): Promise<void> {
+async function play(
+  people: People,
+  others: readonly Item[],
+  seed: number,
+  say: (what: string) => void,
+): Promise<void> {
   const seller = await people.addSeller();
   const staff = await people.addStaff(seller);
   const card = await people.addItem(seller);
@@ -31,8 +36,6 @@ async function play(people: People, others: readonly Item[], seed: number): Prom
   page.setDefaultTimeout(15_000);
   const random = throwDice(seed);
   const pick = <T>(...all: [T, ...T[]]): T => all[Math.floor(random() * all.length)] ?? all[0];
-  const done: string[] = [];
-  const say = (what: string) => done.push(what);
 
   // What did not work is said over the page where they are by then. One message can follow the other.
   const read = async (one: Locator) => {
@@ -111,6 +114,9 @@ async function play(people: People, others: readonly Item[], seed: number): Prom
       const save = button(page, 'Save');
       // It can go in this moment, with an answer or with the reception.
       if (await save.isVisible()) await save.click({ timeout: 2_000 }).catch(() => {});
+      // Or it has become "Sold" by then, which only asks.
+      const sold = page.getByRole('dialog', { name: 'Sold', exact: true });
+      if (await sold.isVisible()) await button(sold, 'No').click();
       await page.waitForTimeout(150);
     },
     'take down': async () => {
@@ -141,9 +147,7 @@ async function play(people: People, others: readonly Item[], seed: number): Prom
       ...(isAlone ? [] : (['colleague'] as const)),
     );
     say(what);
-    await steps[what]().catch((cause: unknown) => {
-      throw new Error(`seed ${seed}: ${done.join(', ')}`, { cause });
-    });
+    await steps[what]();
   }
 
   // Everything has its answer. The app tries again by itself for some seconds.
@@ -159,11 +163,12 @@ async function play(people: People, others: readonly Item[], seed: number): Prom
       { timeout: 20_000 },
     )
     .toBe(0);
-  const story = `seed ${seed}: ${done.join(', ')}`;
   const blame = page.getByText('Somebody on your team changed this');
   const look = async () => {
     if (!(await isOpen())) await open();
     await expect(page.locator('.bar [aria-busy="true"]')).toHaveCount(0);
+    await expect(button(page, /^Photos/)).toBeVisible(); // the API has said how the card is
+    await page.waitForLoadState('networkidle');
     return {
       price: await page.getByLabel('Asking price').inputValue(),
       isNamed: await page.getByRole('main').getByText(wanted.name).first().isVisible(),
@@ -180,20 +185,20 @@ async function play(people: People, others: readonly Item[], seed: number): Prom
     (visibility === 'live') === shown.isLive;
   // Whoever chooses the card that it is already can save that, too.
   const hasSave = !isSame || shown.isChosen;
-  expect(shown, story).toMatchObject({ price: wanted.price, isNamed: true, hasSave });
-  if (!hasColleague) await expect(blame, story).toHaveCount(0);
+  expect(shown).toMatchObject({ price: wanted.price, isNamed: true, hasSave });
+  if (!hasColleague) await expect(blame).toHaveCount(0);
   await leave();
   await open();
-  expect(await look(), story).toEqual(shown);
+  expect(await look()).toEqual(shown);
 
   // With "Save" the API has it. After a colleague was quicker they look at it once and save again.
   for (let taps = 0; taps < 2 && (await button(page, 'Save').isVisible()); taps += 1) {
     await button(page, 'Save').click();
     await expect(page.locator('.bar [aria-busy="true"]')).toHaveCount(0);
   }
-  await expect(button(page, 'Sold'), story).toBeVisible();
+  await expect(button(page, 'Sold')).toBeVisible();
   const saved = { priceCents: Number(wanted.price) * 100, card: { player: wanted.name } };
-  expect(await get(), story).toMatchObject(saved);
+  expect(await get()).toMatchObject(saved);
   await page.unrouteAll({ behavior: 'wait' });
   await page.context().close();
 }
@@ -206,6 +211,10 @@ for (let lane = 0; lane < LANES; lane += 1)
     const shop = await people.addSeller();
     const others = [await people.addItem(shop), await people.addItem(shop)];
     for (let seed = SEED + lane; seed < SEED + SELLERS; seed += LANES) {
-      await play(people, others, seed);
+      const story: string[] = [];
+      await play(people, others, seed, (what) => story.push(what)).catch((error: unknown) => {
+        const why = error instanceof Error ? error.message : String(error);
+        throw new Error(`RANDOM_SEED=${seed}: ${story.join(', ')}\n${why}`, { cause: error });
+      });
     }
   });

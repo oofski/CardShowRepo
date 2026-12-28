@@ -1286,4 +1286,34 @@ test.describe('while people can pay online', () => {
       page.getByText('This card is sold online, so it needs a photo of the front.'),
     ).toBeVisible();
   });
+
+  test('"for the table only" that fails after its seller has left the page is said on the next one', async ({
+    people,
+  }) => {
+    const seller = await people.addSeller();
+    const item = await people.addItem(seller, { visibility: 'private', ships: true });
+    const page = await seller.open(`/inventory/${item.id}`);
+    await seenBy(page, /^Everyone/).check();
+    await save(page).click();
+    await expect(page.getByText('To sell online, add a photo of the front.')).toBeVisible();
+    const { promise, resolve: answer } = Promise.withResolvers<void>();
+    const { promise: isOut, resolve: leave } = Promise.withResolvers<void>();
+    await page.route(`**/v1/items/${item.id}`, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      leave();
+      await promise;
+      const headers = { 'access-control-allow-origin': new URL(page.url()).origin };
+      const error = { code: 'internal', message: 'Refused by the test', requestId: 'r' };
+      return route.fulfill({ status: 500, headers, json: { error } });
+    });
+    await button(page, 'Yes, for the table only').click();
+    await isOut;
+    await button(page, 'Back').click();
+    await page.getByRole('link', { name: 'Booths' }).click();
+    answer();
+    const told = page.getByRole('dialog', { name: 'It is not shown' });
+    await expect(told).toContainText(item.player);
+    await button(told, 'All right').click();
+    expect((await get(seller, item.id)).visibility).toBe('private');
+  });
 });

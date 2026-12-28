@@ -31,26 +31,48 @@ test('what has an answer is ours, and one version of somebody else in between is
   const id = newCard();
   noteMade(id, 2);
   noteMade(id, 3);
-  expect(isAllOurs(id, 1, cardOf(3))).toBe(true);
-  expect(isAllOurs(id, 1, cardOf(4))).toBe(false);
+  expect(isAllOurs(id, cardOf(1), cardOf(3))).toBe(true);
+  expect(isAllOurs(id, cardOf(1), cardOf(4))).toBe(false);
   noteMade(id, 5);
-  expect(isAllOurs(id, 3, cardOf(5))).toBe(false); // the fourth is of a colleague
-  expect(isAllOurs(id, 4, cardOf(5))).toBe(true);
-  expect(isAllOurs(id, 5, cardOf(5))).toBe(false); // nothing is new
-  expect(isAllOurs(newCard(), 1, cardOf(2))).toBe(false);
+  expect(isAllOurs(id, cardOf(3), cardOf(5))).toBe(false); // the fourth is of a colleague
+  expect(isAllOurs(id, cardOf(4), cardOf(5))).toBe(true);
+  expect(isAllOurs(id, cardOf(5), cardOf(5))).toBe(false); // nothing is new
+  expect(isAllOurs(newCard(), cardOf(1), cardOf(2))).toBe(false);
 });
 
 test('without an answer the card has to show it', () => {
   const id = newCard();
   noteSent(id, 1, { priceCents: 39_500 });
   noteSent(id, 1, { visibility: 'private' });
-  expect(isAllOurs(id, 1, cardOf(2, { serial: '12/99' }))).toBe(false);
+  expect(isAllOurs(id, cardOf(1), cardOf(2, { serial: '12/99' }))).toBe(false);
   // Two versions further nobody knows any more what the first one was.
-  expect(isAllOurs(id, 1, cardOf(3, { priceCents: 39_500 }))).toBe(false);
-  expect(isAllOurs(id, 1, cardOf(2, { visibility: 'private' }))).toBe(true);
+  expect(isAllOurs(id, cardOf(1), cardOf(3, { priceCents: 39_500 }))).toBe(false);
+  expect(isAllOurs(id, cardOf(1), cardOf(2, { visibility: 'private' }))).toBe(true);
   // From now on it is known, whatever comes next.
   noteMade(id, 3);
-  expect(isAllOurs(id, 1, cardOf(3))).toBe(true);
+  expect(isAllOurs(id, cardOf(1), cardOf(3))).toBe(true);
+});
+
+test('a colleague who changes something else is never taken for this phone', () => {
+  // The card was for sale already, or their change was as this person wanted it, too.
+  const id = newCard();
+  noteSent(id, 1, { visibility: 'live' });
+  noteSent(id, 1, { priceCents: 39_500 });
+  expect(isAllOurs(id, cardOf(1), cardOf(2, { priceCents: 45_000 }))).toBe(false);
+  expect(isAllOurs(id, cardOf(1), cardOf(2, { priceCents: 39_500, serial: '1/99' }))).toBe(false);
+  expect(isAllOurs(id, cardOf(1), cardOf(2, { saleState: 'reserved' }))).toBe(false);
+  const card = { id: 'other', player: 'Sam' } as never;
+  expect(isAllOurs(id, cardOf(1), cardOf(2, { card, priceCents: 39_500 }))).toBe(false);
+  expect(isAllOurs(id, cardOf(1), cardOf(2, { priceCents: 39_500 }))).toBe(true);
+
+  // What was changed from here before that may be different, and nothing else.
+  const next = newCard();
+  noteSent(next, 1, { priceCents: 39_500 });
+  noteMade(next, 2);
+  noteSent(next, 2, { visibility: 'private' });
+  const both = { priceCents: 39_500, visibility: 'private' } as const;
+  expect(isAllOurs(next, cardOf(1), cardOf(3, { ...both, serial: '1/99' }))).toBe(false);
+  expect(isAllOurs(next, cardOf(1), cardOf(3, both))).toBe(true);
 });
 
 test('after a no of the API the same change is one of somebody else', () => {
@@ -59,8 +81,8 @@ test('after a no of the API the same change is one of somebody else', () => {
   const refused = noteSent(id, 1, change);
   noteSent(id, 1, { serial: '12/99' });
   noteRefused(id, refused);
-  expect(isAllOurs(id, 1, cardOf(2, change))).toBe(false);
-  expect(isAllOurs(id, 1, cardOf(2, { serial: '12/99' }))).toBe(true);
+  expect(isAllOurs(id, cardOf(1), cardOf(2, change))).toBe(false);
+  expect(isAllOurs(id, cardOf(1), cardOf(2, { serial: '12/99' }))).toBe(true);
 });
 
 test('what is on its way can still change, and what got lost only the version that it was for', () => {

@@ -508,8 +508,48 @@ test('whoever leaves the page of a card before the answer hears what did not wor
   await leave();
   third.arrive();
   await read('It was not saved', 'Refused by the test');
+
+  // And for a price, which is a request of its own.
+  await page.goto('/inventory');
+  await openIt();
+  await page.getByLabel('Asking price').fill('300');
+  await refuse(page, 'PATCH /v1/items/{itemId}', { status: 500, code: 'internal' });
+  const fourth = await holdBack(page, 'PATCH', url);
+  await button('Save').click();
+  await fourth.isOut;
+  await leave();
+  fourth.arrive();
+  await read('It was not saved', 'Refused by the test');
   const item = await seller.ask('GET /v1/items/{itemId}', { path });
   expect(item).toMatchObject({ visibility: 'live', priceCents: 40_000 });
+});
+
+test('a photo that was not deleted is named on the next page', async ({ people }) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  await people.addPhoto(card.id);
+  const page = await seller.open(`/inventory/${card.id}`);
+  const photos = page.getByRole('region', { name: 'Photos' });
+  await photos.getByRole('button', { name: /^Delete/ }).click();
+  await refuse(page, 'DELETE /v1/items/{itemId}/photos/{photoId}', {
+    status: 500,
+    code: 'internal',
+  });
+  const { isOut, arrive } = await holdBack(page, 'DELETE', '**/photos/*');
+  await page.getByRole('button', { name: 'Delete it' }).click();
+  await isOut;
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'Booths' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  arrive();
+  const told = page.getByRole('dialog', { name: 'The photo was not deleted' });
+  await expect(told).toContainText(card.player);
+  await check(page);
+  await told.getByRole('button', { name: 'All right' }).click();
+  const { photos: left } = await seller.ask('GET /v1/items/{itemId}', {
+    path: { itemId: card.id },
+  });
+  expect(left).toHaveLength(1);
 });
 
 test('whoever leaves the inventory while many cards are shown or taken down hears what did not work', async ({

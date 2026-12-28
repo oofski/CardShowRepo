@@ -416,6 +416,69 @@ test('a card is taken down in the inventory: what is typed about it is saved aft
   expect(item).toMatchObject({ priceCents: 39_500, visibility: 'private' });
 });
 
+for (const way of ['stays on the page', 'comes back to it'] as const)
+  test(`the seller has shown all cards and ${way}: a new price of a colleague is still not overwritten`, async ({
+    people,
+  }) => {
+    const seller = await people.addSeller();
+    const staff = await people.addStaff(seller);
+    const { id } = await people.addItem(seller); // for sale already, so "Show" changes nothing about it
+    await people.addItem(seller, { visibility: 'private' });
+    const path = { itemId: id };
+    const page = await seller.open('/inventory');
+    const openIt = () => page.locator(`a[href="/inventory/${id}"]`).click();
+    if (way === 'comes back to it') {
+      await openIt();
+      await price(page).fill('395');
+      await lookElsewhere(page);
+    }
+    await button(page, 'Select').click();
+    await button(page, 'Select all 2').click();
+    await button(page, 'Show 2').click();
+    await button(page, 'Show 2 cards').click();
+    await expect(page.getByText('2 are shown now.')).toBeVisible();
+    if (way === 'stays on the page') {
+      await openIt();
+      await price(page).fill('395');
+    }
+    const { version } = await staff.ask('GET /v1/items/{itemId}', { path });
+    await staff.ask('PATCH /v1/items/{itemId}', { path, body: { version, priceCents: 45_000 } });
+    if (way === 'comes back to it') {
+      await openIt();
+      await expect(notSaved(page)).toBeVisible();
+    }
+    await button(page, 'Save').click();
+    await expect(page.getByText('Somebody on your team changed this')).toBeVisible();
+    await expect(page.getByText('Now: $450')).toBeVisible();
+    await expect(price(page)).toHaveValue('395');
+    expect((await seller.ask('GET /v1/items/{itemId}', { path })).priceCents).toBe(45_000);
+  });
+
+test('the API says "not now" when they come back: what was typed is still there after that', async ({
+  people,
+  errors,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  let isBusy = true;
+  await page.route(`**/v1/items/${id}`, (route) => {
+    if (route.request().method() !== 'GET' || !isBusy) return route.fallback();
+    const headers = { 'access-control-allow-origin': new URL(page.url()).origin };
+    const error = { code: 'too_many_requests', message: 'Too many', requestId: 'r' };
+    return route.fulfill({ status: 429, headers, json: { error } });
+  });
+  // The list knows the card, so it is there before the API has answered.
+  await page.locator(`a[href="/inventory/${id}"]`).click();
+  await price(page).fill('395');
+  await expect(price(page)).toHaveCount(0, { timeout: 30_000 });
+  isBusy = false;
+  await button(page, 'Try again').click();
+  await expect(notSaved(page)).toBeVisible();
+  await expect(price(page)).toHaveValue('395');
+  errors.splice(0); // the browser names each 429
+});
+
 for (const how of ['Save', 'Take it down'] as const)
   test(`the old price is typed again while "${how}" is on its way: that is what they want`, async ({
     people,
