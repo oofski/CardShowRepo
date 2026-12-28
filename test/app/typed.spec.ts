@@ -115,6 +115,31 @@ test('somebody has changed the card meanwhile: that is not overwritten without a
   expect((await get()).priceCents).toBe(41_000);
 });
 
+test('what somebody has typed long ago still counts from the card as it was then', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const staff = await people.addStaff(seller);
+  const { id, player } = await people.addItem(seller);
+  const path = { itemId: id };
+  const page = await seller.open('/inventory');
+  const openIt = () => page.getByRole('link', { name: new RegExp(player) }).click();
+  await page.clock.install();
+  await openIt();
+  await price(page).fill('410');
+  await lookElsewhere(page);
+  const { version } = await staff.ask('GET /v1/items/{itemId}', { path });
+  await staff.ask('PATCH /v1/items/{itemId}', { path, body: { version, priceCents: 40_000 } });
+  await page.clock.fastForward(11 * 60_000); // the page has forgotten by now how the card was
+  await openIt();
+  await expect(notSaved(page)).toBeVisible();
+  await expect(button(page, /^Photos/)).toBeVisible(); // and has heard how it is
+  await button(page, 'Save').click();
+  await expect(page.getByText('Now: $400')).toBeVisible();
+  await expect(price(page)).toHaveValue('410');
+  expect((await seller.ask('GET /v1/items/{itemId}', { path })).priceCents).toBe(40_000);
+});
+
 test('nothing is unsaved any more when the answer comes after they have opened the card again', async ({
   people,
 }) => {

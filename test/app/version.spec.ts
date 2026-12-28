@@ -602,6 +602,26 @@ test('a scanned slab, and what somebody has typed about a card, hold up a new ve
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
   await putAway(page);
   await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Three');
+
+  // And nothing is unsaved any more when the answer has come after they had left.
+  await page.goto(`/inventory/${id}`);
+  const { promise: mayArrive, resolve: arrive } = Promise.withResolvers<void>();
+  await page.route(`**/v1/items/${id}`, async (route) => {
+    if (route.request().method() === 'PATCH') await mayArrive;
+    await route.fallback();
+  });
+  await page.getByLabel('Asking price').fill('385');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'Booths' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  arrive();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await host.deploy({ settings: { APP_NAME: 'Four' } });
+  await look(page);
+  await nextIsHere(page);
+  await putAway(page);
+  await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Four');
 });
 
 test('and so does a list of cards that the app has looked through', async ({ host, people }) => {

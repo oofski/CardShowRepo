@@ -778,6 +778,40 @@ test('the page of the second step goes on after an error of the server, and ends
   await expect(page.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
 });
 
+test('the time that somebody needs for the code is not called slow afterwards', async ({
+  people,
+}) => {
+  const admin = await people.addAdmin();
+  const page = await admin.open('/account/profile');
+  const words = page.locator('small', { hasText: 'This takes longer than usual.' });
+  const save = page.getByRole('button', { name: 'Save' });
+  const { wait, letGo } = hold();
+  await page.context().route('**/v1/me', async (route) => {
+    if (route.request().method() === 'PATCH') await wait(route);
+    else await route.fallback();
+  });
+  await refuse(page, 'PATCH /v1/me', { status: 403, code: 'second_factor_required' });
+  await page.getByLabel('Your name or the name of your shop').fill('Northside Cards');
+  await page.clock.install();
+  await save.click();
+  await expect(codeField(page)).toBeVisible();
+  // They have to look for their phone for codes. From here on only this test lets the time go on.
+  await page.clock.fastForward(9_000);
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+  await expect(words).toHaveCount(1);
+  const sent = page.waitForRequest((request) => request.method() === 'PATCH');
+  await typeCode(page, admin.secondCode());
+  await sent;
+  await expect(codeField(page)).toBeHidden();
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await expect(words).toHaveCount(0);
+  await page.clock.runFor(8_000);
+  await expect(words).toHaveCount(1);
+  await page.clock.resume();
+  letGo();
+  await expect(page.getByText('Saved.')).toBeVisible();
+});
+
 test('an admin without an authenticator app is led to where they get one', async ({
   people,
   world,

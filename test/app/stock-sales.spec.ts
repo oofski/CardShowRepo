@@ -585,6 +585,21 @@ test.describe('with payments on', () => {
     );
   });
 
+  test('whoever shows many cards reads which open offers end with that', async ({ people }) => {
+    const { seller, card } = await addShop(people);
+    const page = await seller.open('/inventory');
+    await button(page, 'Select').click();
+    await rowOf(page, card.player).getByRole('checkbox').check();
+    await button(page, 'Show 1').click();
+    const ways = page.getByRole('dialog', { name: 'Show 1 card' });
+    const theyEnd = ways.getByText(/^Open offers .+ end\.$/);
+    await expect(theyEnd).toHaveCount(0);
+    await ways.getByRole('radio', { name: /^At my next show/ }).check();
+    await expect(theyEnd).toHaveText('Open offers to buy them online end.');
+    await ways.getByRole('radio', { name: /^Coming soon/ }).check();
+    await expect(theyEnd).toHaveText('Open offers for them end.');
+  });
+
   test('a card that was paid for online and is sold at the table: the seller reads that the money goes back', async ({
     people,
   }) => {

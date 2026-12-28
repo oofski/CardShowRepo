@@ -1070,6 +1070,26 @@ test('payment cards are saved in the form of Stripe, which only loads when it op
   await expect(page.getByText(/^Good until /)).toHaveCount(2, SOON);
   expect(loaded).toBe(1);
 
+  // One of them is gone already, from another phone, and the page hears of that only later.
+  const { paymentMethods } = await buyer.ask('GET /v1/me/payment-methods');
+  await buyer.ask('DELETE /v1/me/payment-methods/{paymentMethodId}', {
+    path: { paymentMethodId: paymentMethods[0]?.id ?? '' },
+  });
+  const { promise: mayAnswer, resolve: answer } = Promise.withResolvers<void>();
+  await page.route('**/v1/me/payment-methods', async (route) => {
+    await mayAnswer;
+    await route.fallback();
+  });
+  await button(page, 'Remove').first().click();
+  await button(page, 'Remove it').click();
+  await expect(page.getByText(/^\w+ \d{4} is removed\.$/)).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  answer();
+  await expect(page.getByText(/^Good until /)).toHaveCount(1);
+  await button(page, 'Use another payment card').click();
+  await payWith(page, 'works', 'Save this card');
+  await expect(page.getByText(/^Good until /)).toHaveCount(2, SOON);
+
   // Without a connection it says so, and works again afterwards.
   const other = await buyer.open('/account/cards');
   await expect(other.getByText(/^Good until /)).toHaveCount(2, OPENS);
