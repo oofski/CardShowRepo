@@ -111,7 +111,7 @@ function Forget({ followId }: { followId: string }) {
       >
         Take it off
       </Button>
-      <Refused by={unfollow} />
+      {unfollow.error?.code !== 'not_found' && <Refused by={unfollow} />}
     </>
   );
 }

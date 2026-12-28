@@ -81,6 +81,9 @@
     "already_member": {
       "text": "You are on this team already."
     },
+    "POST /v1/invites/{inviteId}/accept not_found": {
+      "text": "This invite is used or over. If you are not on the team, ask for a new one."
+    },
     "POST /v1/invites/{inviteId}/accept plan_required": {
       "text": "This shop cannot add people at the moment. Ask its owner."
     },

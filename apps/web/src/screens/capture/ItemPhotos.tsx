@@ -129,7 +129,7 @@ export function ItemPhotos({
         />
       ))}
       <Refused by={confirm} />
-      <Refused by={remove} />
+      {remove.error?.code !== 'not_found' && <Refused by={remove} />}
       {stuck.map((entry) => (
         <div
           key={entry.id}

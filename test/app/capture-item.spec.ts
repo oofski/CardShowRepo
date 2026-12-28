@@ -760,6 +760,24 @@ test('a photo that the API does not take: why, and what to do, and nothing about
     .toEqual(['front ready', 'other ready']);
 });
 
+test('a photo that was deleted is gone without a word, also when the answer got lost', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller, { hasPhoto: true });
+  await people.addPhoto(id, 'back');
+  const page = await seller.open(`/inventory/${id}`);
+  const back = page.getByRole('group', { name: 'Back' });
+  await button(back, /^Delete/).click();
+  const { done } = await loseAnswer(page, 'DELETE /v1/items/{itemId}/photos/{photoId}');
+  await button(page, 'Delete it').click();
+  await done;
+  await expect(back).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Front' })).toBeVisible();
+  await expect(page.locator('.note.bad')).toHaveCount(0);
+  expect((await get(seller, id)).photos.map(({ kind }) => kind)).toEqual(['front']);
+});
+
 test('a photo that cannot go out by itself says why, and one that the phone cannot keep, too', async ({
   people,
 }) => {

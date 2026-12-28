@@ -847,6 +847,37 @@ test('somebody who is wanted on a team joins it', async ({ people, world }) => {
   expect(shop).toMatchObject({ sellerId: seller.sellerId, role: 'staff' });
 });
 
+test('an invite says what is true: they are on the team, also after a lost answer, or it is over', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller({ displayName: 'Northside Cards' });
+  await world.query("update app.seller_accounts set plan = 'team' where id = $1", [
+    seller.sellerId,
+  ]);
+  const [friend, late] = [await people.addPerson(), await people.addPerson()];
+  const invites = [];
+  for (const { email } of [friend, late]) {
+    invites.push(await seller.ask('POST /v1/seller/invites', { body: { email } }));
+  }
+  const page = await friend.open('/sell');
+  const { done } = await loseAnswer(page, 'POST /v1/invites/{inviteId}/accept');
+  await button(page, 'Join').click();
+  await done;
+  await expect(page.getByRole('link', { name: 'Scan a slab' })).toBeVisible();
+  await expect(button(page, 'Join')).toHaveCount(0);
+  await expect(page.locator('.note.bad')).toHaveCount(0);
+
+  const other = await late.open('/sell');
+  await expect(button(other, 'Join')).toBeVisible();
+  await seller.ask('DELETE /v1/seller/invites/{inviteId}', {
+    path: { inviteId: invites[1]?.id ?? '' },
+  });
+  await button(other, 'Join').click();
+  await expect(other.getByText('This invite is used or over.')).toBeVisible();
+  await expect(button(other, 'Join')).toHaveCount(0);
+});
+
 for (const [width, height, text] of [
   [320, 640, 100],
   [390, 844, 200],
