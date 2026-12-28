@@ -14,9 +14,10 @@ import {
   it,
   onTestFinished,
 } from 'vitest';
+import { z } from 'zod';
 
 import { createLimiter } from '../src/limits.ts';
-import { csvCell } from '../src/waitlist.ts';
+import { csvCell, waitlistInputSchema } from '../src/waitlist.ts';
 import { outcomeOf } from './permission-table.ts';
 import { LOCAL, type Person, startTestApi, type TestApi } from './test-api.ts';
 
@@ -80,6 +81,13 @@ describe('who joins the waitlist', () => {
       expect(outcomeOf(await join({ email, sells: true }))).toBe(204);
     }
     expect(await everybody()).toMatchObject([{ email: 'mike@bigd.example', sells: true }]);
+  });
+
+  it('may be typed with capitals for whoever follows our API document too', () => {
+    const { properties } = z.toJSONSchema(waitlistInputSchema, { io: 'input' });
+    const { allOf } = properties?.['email'] as { allOf: { pattern: string }[] };
+    const isAllowed = (email: string) => allOf.every((one) => new RegExp(one.pattern).test(email));
+    expect(['Mike@BigD.example', '+x@example.com'].map(isAllowed)).toEqual([true, false]);
   });
 
   it('may say nothing else', async () => {
@@ -226,6 +234,20 @@ describe('how many can join', () => {
     expect(alarms()).toEqual(Array(3).fill('WaitlistFull'));
   });
 
+  it('has an end for everybody on one day too', async () => {
+    const [hour, day] = all;
+    if (hour === undefined || day === undefined) throw new Error('No limits');
+    const inHour = (n: number) =>
+      joinMany(hour.max, (one) => from(`198.${n}.${one >> 8}.${one & 255}`));
+    for (let n = 0; n < 6; n += 1) {
+      expect(statusesOf(await inHour(n))).toEqual({ 204: hour.max });
+      now += HOUR;
+    }
+    // What the limit of the day allows at once, and what it has given back in 6 hours of 24.
+    const left = day.max * 1.25 - 6 * hour.max;
+    expect(statusesOf(await inHour(6))).toEqual({ 204: left, 429: hour.max - left });
+  });
+
   it('is not used up for the others by one who is refused', async () => {
     const { max } = oneOf(address);
     await joinMany(max + 1_500, () => from('203.0.113.7'));
@@ -327,6 +349,8 @@ describe('what an admin gets', () => {
     ['\uff0d1+1', `'\uff0d1+1`],
     ['\uff20SUM(1+1)', `'\uff20SUM(1+1)`],
     ['\ufe661+1', `'\ufe661+1`],
+    // Together with the stroke behind it, it can also be written as one sign, which is no formula.
+    ['=\u03381+1', `'=\u03381+1`],
     // Signs that nobody sees are gone before.
     ['\u200b=1+1', `'=1+1`],
     ['\u3000 =1+1', `'=1+1`],
@@ -412,7 +436,11 @@ describe('an email and a city', () => {
     expect(await send({ place: PLACE.repeat(5_000) })).toMatch(/^413/);
     expect(await send({}, { url: `/v1/waitlist?email=${EMAIL}` })).toBe(204);
     expect(await send({}, { url: `/v1/waitlist/${EMAIL}` })).toMatch(/^404/);
-    await joinMany(2_000, (n) => from(`198.18.${n >> 8}.${n & 255}`));
+    // The first one who is refused is this one, so the alarm is about their request.
+    now += 2 * DAY;
+    const { max } = oneOf(businessConfig.limits.waitlist.everybody);
+    const others = await joinMany(max, (n) => from(`198.18.${n >> 8}.${n & 255}`));
+    expect(statusesOf(others)).toEqual({ 204: max });
     expect(await send({})).toMatch(/^429/);
     now += 2 * DAY;
 
@@ -444,6 +472,7 @@ describe('an email and a city', () => {
     const lines = logs.slice(start);
     expect(lines.length).toBeGreaterThan(2_000);
     expect(lines.some((line) => line.includes('23514'))).toBe(true); // the row that was refused
+    expect(lines.filter((line) => line.includes('too many people'))).toHaveLength(1);
     const places = {
       logs: lines.join('\n'),
       reports: JSON.stringify(reports),

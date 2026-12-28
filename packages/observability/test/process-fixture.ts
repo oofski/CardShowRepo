@@ -44,6 +44,7 @@ const actions: Record<string, () => void> = {
       ['PlanProblem', 'unknown_price.sub_1'],
       ['PhotoProcessNotLocked', 'no_landlock'],
       ['SaleProblem', secret + ' at home'],
+      ['WaitlistFull', undefined],
       ['TypeError', 'refunds.2'],
     ] as const) {
       reportError(Object.assign(new Error(secret), { name, code }));

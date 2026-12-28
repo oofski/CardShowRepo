@@ -78,6 +78,7 @@ interface FormProps {
 /** The only part of the website with a script of its own. It keeps nothing on the phone, and reports nothing. */
 export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
   const form = useRef<HTMLFormElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   // Until the script is there the button is off, and then the key Enter does nothing either. Otherwise the browser would
   // send the form itself. The fields have no name, so that even then no email gets into an address and so into a log.
@@ -88,6 +89,8 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
   );
   const [isSending, setSending] = useState(false);
   const [problems, setProblems] = useState<Problems>({});
+  /** A screen reader only says what is new, so a mistake that is still there has to be new each time. */
+  const [tries, setTries] = useState(0);
   const [failure, setFailure] = useState('');
   const [joined, setJoined] = useState('');
 
@@ -98,8 +101,20 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
   useEffect(() => {
     const kind = KINDS.find(({ hash }) => hash === location.hash);
     const box = kind && form.current?.querySelector<HTMLInputElement>(`#${kind.id}`);
-    if (box) box.checked = true;
+    if (!box) return;
+    box.checked = true;
+    // Only once. Whoever takes the tick away, looks at another page and comes back does not want it again.
+    history.replaceState(history.state, '', location.pathname + location.search);
   }, []);
+  // The key "Go" of a phone sends it from the first field too, with the button far below, under the keyboard. The focus
+  // closes the keyboard, and brings the button into view.
+  useEffect(() => {
+    if (isSending) button.current?.focus();
+  }, [isSending]);
+  // What went wrong stands above the button and has moved it down.
+  useEffect(() => {
+    if (failure !== '') button.current?.scrollIntoView({ block: 'nearest' });
+  }, [failure]);
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [problems]);
@@ -111,6 +126,7 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
     const email = field('email')?.value.trim() ?? '';
     const place = field('place')?.value.trim() ?? '';
     const isWhole = email !== '' && (field('email')?.validity.valid ?? false);
+    setTries((before) => before + 1);
     setFailure('');
     setProblems(isWhole ? {} : { email: email === '' ? EMAIL_EMPTY : EMAIL_WRONG });
     if (!isWhole) return;
@@ -177,7 +193,7 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
             aria-describedby={problems.email && 'email-problem'}
           />
           {problems.email && (
-            <p className="problem" id="email-problem">
+            <p key={tries} className="problem" id="email-problem" role="alert">
               {problems.email}
             </p>
           )}
@@ -208,7 +224,7 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
             aria-describedby={problems.place && 'place-problem'}
           />
           {problems.place && (
-            <p className="problem" id="place-problem">
+            <p className="problem" id="place-problem" role="alert">
               {problems.place}
             </p>
           )}
@@ -219,6 +235,7 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
           </p>
         )}
         <button
+          ref={button}
           type="submit"
           className="button main"
           disabled={!isReady}

@@ -6,7 +6,7 @@ import { emailSchema, lineSchema } from './fields.ts';
 
 export const waitlistInputSchema = z.strictObject({
   // Never one that begins with + or -, which a spreadsheet reads as a formula: in the file an email has to stay as it is.
-  email: emailSchema.regex(/^[a-z0-9_]/),
+  email: emailSchema.regex(/^\w/),
   sells: z.boolean().describe('Sells cards'),
   buys: z.boolean().describe('Buys cards'),
   runsShows: z.boolean().describe('Runs card shows'),
@@ -62,7 +62,8 @@ export async function countWaitlist(
  */
 export function csvCell(text: string): string {
   const plain = text.replaceAll(';', ',');
-  const safe = /^\s*[=+\-@]/.test(plain.normalize('NFKC')) ? `'${plain}` : plain;
+  // NFKD and not NFKC, which would make one sign of a = with a stroke behind it.
+  const safe = /^\s*[=+\-@]/.test(plain.normalize('NFKD')) ? `'${plain}` : plain;
   return `"${safe.replaceAll('"', '""')}"`;
 }
 

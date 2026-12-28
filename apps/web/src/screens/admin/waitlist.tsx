@@ -134,9 +134,9 @@ function TakeOff() {
         <Note
           kind={done.wasThere ? 'good' : 'info'}
           text={
-            done.wasThere
-              ? `${done.email} is off the list. Is it in a file that you have downloaded? Take it out there too.`
-              : `${done.email} is not on the list.`
+            // "Not any more" can be this very tap, when its first answer got lost.
+            `${done.email} is ${done.wasThere ? 'off the list' : 'not on the list, or not any more'}. ` +
+            'Is it in a file that you have downloaded? Take it out there too.'
           }
         />
       )}

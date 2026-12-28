@@ -98,7 +98,7 @@ describe('a process that is told to stop', () => {
     const events = reports.map((report) => JSON.parse(report.split('\n')[2] ?? '') as SentEvent);
     const sent = events.map((event) => [event.exception.values[0]?.type, event.fingerprint]);
     const day = new Date((events[0]?.timestamp ?? 0) * 1_000).toISOString().slice(0, 10);
-    expect(sent).toHaveLength(7);
+    expect(sent).toHaveLength(8);
     expect(Object.fromEntries(sent)).toEqual({
       MoneyAlarm: ['MoneyAlarm', 'refunds.2', day],
       AdminAlarm: ['AdminAlarm', 'reports.4', day],
@@ -106,6 +106,7 @@ describe('a process that is told to stop', () => {
       PlanProblem: ['PlanProblem', 'unknown_price.sub_1', day],
       PhotoProcessNotLocked: ['PhotoProcessNotLocked', 'no_landlock', day],
       SaleProblem: ['SaleProblem', '', day], // the code is not a word, so it stays here
+      WaitlistFull: ['WaitlistFull', '', day],
       TypeError: undefined,
     });
     expect(reports.join('')).not.toContain('SECRET');

@@ -699,7 +699,7 @@ h2 + .steps-large {
     font-size: 3.5rem;
   }
   /* The form is taller than the picture. */
-  .case.form .pic {
+  .case.beside.form .pic:not(.pic-field) {
     align-self: start;
     aspect-ratio: 35 / 36;
     min-height: 0;

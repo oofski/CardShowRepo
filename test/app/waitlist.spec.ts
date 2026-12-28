@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
 import type { Page, Request } from '@playwright/test';
+import sharp from 'sharp';
 
 import { LAWYERS_TEXT, test as hosted } from './front.ts';
 import {
@@ -21,6 +22,13 @@ import {
 
 const JOIN = 'POST /v1/waitlist';
 const HELP = 'help@example.com';
+
+const WRONG = 'This is not a whole email address. Look for a typing mistake.';
+const PLACE_WRONG = 'We cannot save this. Type only the name of the city or the show.';
+const SILENT = `No answer came. Are you online? You can send it again: nobody is on the list twice. Or write to ${HELP}.`;
+const OURS = `This did not work, and it is not your fault. Try again in a minute, or write to ${HELP}.`;
+const FULL = (time: string) =>
+  `Too many people are joining at this moment. Try again in ${time}, or write to ${HELP}.`;
 
 const newEmail = () => `${letters()}@example.com`;
 const emailField = (page: Page) => page.getByLabel('Your email');
@@ -101,13 +109,8 @@ test('somebody joins, and their email is in our list and nowhere else @iphone', 
   await page.getByRole('link', { name: 'Dealt Cards' }).click();
   await expect(page).toHaveURL('/');
   await page.goBack();
-  await expect(page).toHaveURL('/waitlist#selling');
-  await expect(heading(page)).toBeVisible();
-  // The next one at this table can join.
-  await page.getByRole('contentinfo').getByRole('link', { name: 'Join the waitlist' }).click();
   await expect(page).toHaveURL('/waitlist');
-  await expect(emailField(page)).toHaveValue('');
-  await expect(button(page)).toBeEnabled();
+  await expect(heading(page)).toBeVisible();
   expect(joins).toHaveLength(1);
 });
 
@@ -122,6 +125,11 @@ test('the same email a second time gets the same words, and only adds', async ({
       `We write to ${email} when Dealt Cards opens.`,
     );
   }
+  // The next one at this table can join.
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Join the waitlist' }).click();
+  await expect(emailField(page)).toHaveValue('');
+  await expect(page.getByLabel('I run shows')).not.toBeChecked();
+  await expect(button(page)).toBeEnabled();
   expect(await rowsOf(world, email)).toEqual([
     { sells: false, buys: true, runs_shows: true, place: null },
   ]);
@@ -158,7 +166,6 @@ test('a wrong field says what is wrong, and gets the focus', async ({ page, worl
     await expect(field(page)).toHaveAttribute('aria-invalid', 'true');
     await expect(field(page)).toHaveAccessibleDescription(text);
   };
-  const WRONG = 'This is not a whole email address. Look for a typing mistake.';
   await button(page).click();
   await says(emailField, 'Type your email address.');
   await fill(page, 'sam.example.com');
@@ -180,7 +187,7 @@ test('a wrong field says what is wrong, and gets the focus', async ({ page, worl
   await emailField(page).fill(email);
   await placeField(page).fill('\u202eonalP');
   await button(page).click();
-  await says(placeField, 'We cannot save this. Type only the name of the city or the show.');
+  await says(placeField, PLACE_WRONG);
   await expect(emailField(page)).toHaveAttribute('aria-invalid', 'false');
   await check(page);
   expect(await rowsOf(world, email)).toEqual([]);
@@ -189,10 +196,80 @@ test('a wrong field says what is wrong, and gets the focus', async ({ page, worl
   await expect(heading(page)).toHaveText('You are on the list.');
 });
 
-const SILENT = `No answer came. Are you online? You can send it again: nobody is on the list twice. Or write to ${HELP}.`;
-const OURS = `This did not work, and it is not your fault. Try again in a minute, or write to ${HELP}.`;
-const FULL = (time: string) =>
-  `Too many people are joining at this moment. Try again in ${time}, or write to ${HELP}.`;
+test('whoever sends it from the first field, far above the button, sees what happens', async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [375, 667],
+    [390, 508], // what is left above the keyboard
+    [1_366, 650],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/waitlist');
+    const { promise: isOver, resolve: end } = Promise.withResolvers<void>();
+    await page.route('**/v1/waitlist', async (route) => {
+      await isOver;
+      await route.abort();
+    });
+    await emailField(page).fill(newEmail());
+    await emailField(page).press('Enter');
+    await expect(button(page)).toHaveAttribute('aria-busy', 'true');
+    await expect(button(page)).toBeInViewport({ ratio: 1 });
+    await expect(button(page)).toBeFocused(); // which closes the keyboard of a phone
+    end();
+    await expect(alert(page)).toHaveText(SILENT);
+    await expect(alert(page)).toBeInViewport({ ratio: 1 });
+    await expect(button(page)).toBeInViewport({ ratio: 1 });
+    await takePicture(page, `waitlist-low-window-${width}`);
+    await page.unrouteAll();
+  }
+});
+
+test('a wrong field that has the focus already is read out, each time', async ({ page }) => {
+  await page.goto('/waitlist');
+  await emailField(page).fill('sam.example.com');
+  await emailField(page).press('Enter');
+  await expect(alert(page)).toHaveText(WRONG);
+  // A screen reader only says what is new. The same words again have to be new too.
+  const said = await alert(page).elementHandle();
+  await emailField(page).fill('sam.example');
+  await emailField(page).press('Enter');
+  await expect.poll(() => said?.evaluate((node) => node.isConnected)).toBe(false);
+  await expect(alert(page)).toHaveText(WRONG);
+  await expect(emailField(page)).toBeFocused();
+
+  // The API finds these two.
+  await emailField(page).fill('sam@example');
+  await emailField(page).press('Enter');
+  await expect(emailField(page)).toBeFocused();
+  await expect(alert(page)).toHaveText(WRONG);
+  await emailField(page).fill(newEmail());
+  await placeField(page).fill('\u202eonalP');
+  await placeField(page).press('Enter');
+  await expect(alert(page)).toHaveText(PLACE_WRONG);
+  await expect(placeField(page)).toBeFocused();
+});
+
+test('a tick from the address is set once, and not again after going back', async ({
+  page,
+  world,
+}) => {
+  const email = newEmail();
+  await page.goto('/waitlist#selling');
+  await page.getByLabel('I sell at shows').uncheck();
+  await page.getByLabel('I buy').check();
+  await emailField(page).fill(email);
+  await page.getByRole('link', { name: 'Dealt Cards' }).click();
+  await expect(page).toHaveURL('/');
+  await page.goBack();
+  await expect(emailField(page)).toHaveValue(email);
+  await expect(button(page)).toBeEnabled();
+  await button(page).click();
+  await expect(heading(page)).toHaveText('You are on the list.');
+  expect(await rowsOf(world, email)).toEqual([
+    { sells: false, buys: true, runs_shows: false, place: null },
+  ]);
+});
 
 /** What a Wi-Fi answers that wants somebody to sign in first. */
 const signInFirst = (page: Page) =>
@@ -352,6 +429,26 @@ hosted(
   },
 );
 
+test('the picture ends in the colour of the page and not in an edge', async ({ page }) => {
+  for (const width of [900, 1_440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/waitlist');
+    const picture = page.locator('.pic');
+    await picture.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => picture.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+    const box = await picture.boundingBox();
+    if (box === null) throw new Error('No picture');
+    const lowestLine = await page.screenshot({
+      clip: { x: box.x, y: box.y + box.height - 2, width: box.width, height: 1 },
+    });
+    // Of 255. The picture itself has light and shadow there, about 20.
+    const { channels } = await sharp(lowestLine).stats();
+    expect(Math.max(...channels.map(({ min, max }) => max - min)), `${width}`).toBeLessThan(5);
+  }
+});
+
 hosted('it leaves out the numbers of an API that has never answered', async ({ host, page }) => {
   host.front.detour = (path) => (path.startsWith('/v1/') ? null : undefined);
   await host.deploy({});
@@ -423,9 +520,23 @@ test('an admin counts them, downloads the list, and takes somebody off', async (
   await check(phone);
   await takePicture(phone, 'admin-waitlist-off');
   expect(await rowsOf(world, email)).toEqual([]);
-  await field.fill(email);
-  await field.press('Enter');
-  await expect(off.getByRole('status')).toHaveText(`${email} is not on the list.`);
+});
+
+test('an admin whose answer got lost still hears about the files', async ({ people, world }) => {
+  const admin = await people.addAdmin();
+  const email = newEmail();
+  await admin.ask(JOIN, { body: { email, sells: false, buys: false, runsShows: false } });
+  const phone = await admin.open('/admin/waitlist');
+  await phone.getByRole('button', { name: 'Take somebody off' }).click();
+  const off = dialog(phone, 'Take somebody off');
+  await off.getByLabel('Their whole address').fill(email);
+  // The app sends it once more by itself, and then the row has gone already.
+  await loseAnswer(phone, 'POST /v1/admin/waitlist/removal');
+  await off.getByRole('button', { name: 'Take them off' }).click();
+  await expect(off.getByRole('status')).toHaveText(
+    `${email} is not on the list, or not any more. Is it in a file that you have downloaded? Take it out there too.`,
+  );
+  expect(await rowsOf(world, email)).toEqual([]);
 });
 
 test('an iPhone with the app on its home screen saves the list with its list of apps', async ({
