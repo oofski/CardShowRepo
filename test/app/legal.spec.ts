@@ -102,6 +102,7 @@ test('without a text the pages say so, and nobody is asked for anything', async 
   people,
   world,
 }) => {
+  test.slow(); // about 20 pages, one after the other
   await host.deploy({ settings: { SEARCH_ENGINES: 'on', SUPPORT_EMAIL: 'ask@example.com' } });
   const seen: string[] = [];
   /** Once all has come. */
@@ -359,6 +360,7 @@ test.describe('in the app', () => {
     people,
     world,
   }) => {
+    test.slow(); // it looks 12 times for what breaks a rule
     await host.deploy({ legal: { ...terms(HOLDS), ...PRIVACY } });
     const seller = await people.addSeller();
     const card = await people.addItem(seller);
