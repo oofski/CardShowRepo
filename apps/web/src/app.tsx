@@ -14,6 +14,7 @@ import { type Need, useNeed } from './api/needs.ts';
 import { createQueries, loadChanged } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
 import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
+import { fill, type FirstPage } from './first-page.ts';
 import { NEXT_AFTER_MS } from './later.ts';
 import { tidy, watchPerson } from './leave.ts';
 import { useCopy } from './offline/copy.ts';
@@ -46,11 +47,17 @@ interface AppProps {
   settings: AppSettings;
   /** What the web server has drawn, until the app is ready. */
   first?: ReactNode;
+  /** What it knew when it drew that. Missing where it has drawn only the frame. */
+  page?: FirstPage | undefined;
 }
 
-/** The whole app, on one page. The server knows neither the address nor the person, so it only draws an empty frame. */
-export function App({ settings, first = <EmptyPage name={settings.appName} /> }: AppProps) {
+/**
+ * The whole app, on one page. The server does not know the person, and for most addresses it only draws an empty frame. A
+ * public page has its text from the start, and stays until its screen is there.
+ */
+export function App({ settings, first = <EmptyPage name={settings.appName} />, page }: AppProps) {
   const [services] = useState(() => createServices(settings));
+  const [loadedAt] = useState(() => Date.now());
   const [isTidy, setTidy] = useState(false);
   const shown = useShown();
   const { auth } = services;
@@ -71,11 +78,13 @@ export function App({ settings, first = <EmptyPage name={settings.appName} /> }:
     return watchPerson(auth);
   }, [settings, auth]);
 
-  if (shown === undefined || !isTidy) return first;
+  const isLoading = shown?.address.path === page?.path && shown?.Content === undefined;
+  if (shown === undefined || !isTidy || isLoading) return first;
   return (
     <ServicesContext value={services}>
-      <Person key={userId ?? 'nobody'}>
-        <Page {...shown} />
+      {/* The server has asked as a stranger. Somebody who is signed in can have blocked a seller. */}
+      <Person key={userId ?? 'nobody'} loadedAt={loadedAt} page={userId ? undefined : page}>
+        <Page {...shown} first={page} />
       </Person>
       <Questions />
       <Toasts />
@@ -234,9 +243,18 @@ async function loadAll(): Promise<void> {
   }
 }
 
+interface PersonProps {
+  page: FirstPage | undefined;
+  loadedAt: number;
+  children: ReactNode;
+}
 /** Everything that is known about one person. With somebody else it begins anew. */
-function Person({ children }: { children: ReactNode }) {
-  const [queries] = useState(createQueries);
+function Person({ page, loadedAt, children }: PersonProps) {
+  const [queries] = useState(() => {
+    const made = createQueries();
+    if (page !== undefined) fill(made, page, loadedAt);
+    return made;
+  });
   return (
     <QueryClientProvider client={queries}>
       <WhoIsHere>
@@ -248,7 +266,7 @@ function Person({ children }: { children: ReactNode }) {
   );
 }
 
-function Page({ address, id, screen, Content }: Shown) {
+function Page({ address, id, screen, Content, first }: Shown & { first: FirstPage | undefined }) {
   const { path, query } = address;
   const { app } = useServices();
   const who = useWho();
@@ -273,7 +291,8 @@ function Page({ address, id, screen, Content }: Shown) {
   }, [elsewhere, path]);
 
   const title = admission === 'not_here' ? 'This is not here.' : (screen?.title ?? '');
-  useTitle(`${title} · ${app.appName}`);
+  // A search engine reads the title when the app is there, and it would be the same for every card.
+  useTitle(first?.path === path ? first.title : `${title} · ${app.appName}`);
   const isIn = admission === 'in' && elsewhere === undefined;
   useArrival(path, here);
 

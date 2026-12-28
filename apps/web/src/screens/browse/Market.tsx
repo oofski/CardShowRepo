@@ -106,7 +106,8 @@ function Copies({ market }: { market: Data }) {
           !page || page.total.count === 0 ? (
             <Empty text="Nobody has one for sale at the moment." />
           ) : (
-            <div className="stack tight">
+            // The prices of today are no text for a search engine: it would show them for weeks.
+            <section className="stack tight" data-nosnippet="">
               <p role="status">
                 {/* Not "for sale": one that is "Coming soon" counts too. */}
                 <b>{countText(page.total, ['copy', 'copies'])}</b>
@@ -115,7 +116,7 @@ function Copies({ market }: { market: Data }) {
                 )}
               </p>
               <FoundCards list={list} />
-            </div>
+            </section>
           )
         }
       </Loaded>
