@@ -21,10 +21,27 @@ test.describe.configure({ timeout: 120_000 });
 const SOON = { timeout: 30_000 };
 const statesOf = async (page: Page) => (await readEntries(page)).map(({ state }) => state);
 
-/** From now on the browser refuses whatever this phone wants to keep. Gives what ends that. */
-async function fillUp(page: Page): Promise<() => Promise<unknown>> {
+test('a phone that is full: all that waits goes out, and the page says what is wrong', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller();
+  const [card, sold] = [await people.addItem(seller), await people.addItem(seller)];
+  const page = await seller.open('/waiting');
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await cutConnection(page);
+  const photo = await takePhoto();
+  await keepOn(
+    page,
+    [
+      saleOf(seller, { itemId: sold.id }),
+      photoOf(seller, { itemId: card.id }, 'front', photo.length),
+      photoOf(seller, { itemId: card.id }, 'back', photo.length),
+    ],
+    photo,
+  );
   const devtools = await page.context().newCDPSession(page);
-  const { origin } = new URL(page.url());
+  const { origin } = new URL(world.appUrl);
   await devtools.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: 1_000 });
   // The browser remembers for a while that there was room.
   const isRefused = () =>
@@ -45,30 +62,6 @@ async function fillUp(page: Page): Promise<() => Promise<unknown>> {
       return !isKept;
     });
   await expect.poll(isRefused, { timeout: 60_000, intervals: [1_000] }).toBe(true);
-  return () => devtools.send('Storage.overrideQuotaForOrigin', { origin });
-}
-const FULL = 'This phone cannot keep anything new.';
-
-test('a phone that is full: all that waits goes out, and the page says what is wrong', async ({
-  people,
-  world,
-}) => {
-  const seller = await people.addSeller();
-  const [card, sold] = [await people.addItem(seller), await people.addItem(seller)];
-  const page = await seller.open('/waiting');
-  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
-  await cutConnection(page);
-  const photo = await takePhoto();
-  await keepOn(
-    page,
-    [
-      saleOf(seller, { itemId: sold.id }),
-      photoOf(seller, { itemId: card.id }, 'front', photo.length),
-      photoOf(seller, { itemId: card.id }, 'back', photo.length),
-    ],
-    photo,
-  );
-  const makeRoom = await fillUp(page);
 
   await restoreConnection(page);
   const inApi = () =>
@@ -81,17 +74,17 @@ test('a phone that is full: all that waits goes out, and the page says what is w
   await expect.poll(async () => (await photos()).toSorted(), SOON).toEqual(['back', 'front']);
   await expect(page.getByRole('heading', { name: 'Sent today' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Waiting', level: 2 })).toBeHidden();
-  await expect(page.getByText(FULL)).toBeVisible();
+  await expect(page.getByText('This phone cannot keep anything new.')).toBeVisible();
   await check(page);
   // The photos are gone from the disk, and with them the room that they took.
   expect(await readStore(page, 'waiting', 'files')).toEqual([]);
   // Before somebody scans twenty slabs that the phone cannot keep.
   await page.getByRole('link', { name: 'Sell', exact: true }).click();
   await page.getByRole('link', { name: 'Scan a slab' }).click();
-  await expect(page.getByText(FULL)).toBeVisible();
+  await expect(page.getByText('This phone cannot keep anything new.')).toBeVisible();
 
-  await makeRoom();
-  await expect(page.getByText(FULL)).toBeHidden(SOON);
+  await devtools.send('Storage.overrideQuotaForOrigin', { origin });
+  await expect(page.getByText('This phone cannot keep anything new.')).toBeHidden(SOON);
   expect(await statesOf(page)).toEqual(['done', 'done', 'done']);
   expect(await inApi()).toHaveLength(1);
 });
@@ -100,6 +93,7 @@ test('a phone that is full says so where somebody taps, and "Try again" works al
   people,
   world,
 }) => {
+  const full = 'This phone cannot keep anything new.';
   const seller = await people.addSeller();
   const [card, gone] = [await people.addItem(seller), await people.addItem(seller)];
   await seller.ask('DELETE /v1/items/{itemId}', { path: { itemId: gone.id } });
@@ -110,44 +104,59 @@ test('a phone that is full says so where somebody taps, and "Try again" works al
     problem: { status: code === 'not_uploaded' ? 0 : 400, code, message: '' },
   });
   const slab = slabOf(seller);
+  const heldFor = { userId: 'jordan', displayName: 'Jordan', handle: 'jordan', threadId: null };
   await keepOn(
     page,
     [
       { ...photoOf(seller, { itemId: card.id }, 'front', photo.length), ...stuck('not_uploaded') },
       { ...saleOf(seller, { itemId: gone.id }), ...stuck('not_found'), again: slabOf(seller).body },
       { ...slab, ...stuck('invalid_request') },
+      { ...saleOf(seller, { itemId: card.id }), state: 'done', heldFor },
     ],
     photo,
   );
   const row = (text: string) => page.getByRole('listitem').filter({ hasText: text });
   const deleted = row('This card was deleted.');
   await expect(deleted).toBeVisible();
-  const makeRoom = await fillUp(page);
+  await page.evaluate(() => {
+    const put = Reflect.get(IDBObjectStore.prototype, 'put') as (...how: unknown[]) => unknown;
+    Object.assign(IDBObjectStore.prototype, {
+      put(this: IDBObjectStore, ...how: unknown[]) {
+        if ('hasRoom' in globalThis || this.name !== 'entries')
+          return Reflect.apply(put, this, how);
+        throw new DOMException('No room', 'QuotaExceededError');
+      },
+    });
+  });
 
   await deleted.getByRole('button', { name: 'Add it again' }).click();
-  await expect(deleted.getByText(FULL)).toBeVisible();
-  await expect(page.getByText(FULL)).toHaveCount(1);
+  await expect(deleted.getByText(full)).toBeVisible();
+  await expect(page.getByText(full)).toHaveCount(1);
   await check(page);
   const wrong = row(slab.title);
   await wrong.getByRole('button', { name: 'Change it' }).click();
   const sheet = page.getByRole('dialog', { name: 'Change the card' });
   await sheet.getByLabel('Asking price').fill('50');
   await sheet.getByRole('button', { name: 'Save' }).click();
-  await expect(sheet.getByText(FULL)).toBeVisible();
+  await expect(sheet.getByText(full)).toBeVisible();
   await check(page);
   await sheet.getByRole('button', { name: 'Close' }).click();
   // Both are as they were.
   await expect(deleted).toBeVisible();
   await expect(wrong.getByRole('button', { name: 'Change it' })).toBeVisible();
 
+  // What needs no answer from the API works all the same, and so does the same request once more.
+  const held = row('Jordan had it on hold.');
+  await held.getByRole('button', { name: 'All right' }).click();
+  await expect(held).toBeHidden();
   await row('This photo did not get through.').getByRole('button', { name: 'Try again' }).click();
   const path = { itemId: card.id };
   const photos = async () => (await seller.ask('GET /v1/items/{itemId}', { path })).photos;
   await expect.poll(photos, SOON).toHaveLength(1);
   await expect(page.getByText('This photo did not get through.')).toBeHidden();
 
-  await makeRoom();
-  await expect(page.getByText(FULL)).toBeHidden(SOON);
+  await page.evaluate(() => Object.assign(globalThis, { hasRoom: true }));
+  await expect(page.getByText(full)).toBeHidden(SOON);
   await deleted.getByRole('button', { name: 'Add it again' }).click();
   const sales = () =>
     world.query('select id from app.sales where seller_id = $1', [seller.sellerId]);
@@ -178,7 +187,10 @@ test('the network hangs while a new phone loads the inventory: what has arrived 
   });
   let pages = 0;
   await page.context().route(
-    ({ href, pathname }) => href.startsWith(world.apiUrl) && pathname === '/v1/items',
+    ({ href, pathname, searchParams }) =>
+      href.startsWith(world.apiUrl) &&
+      pathname === '/v1/items' &&
+      searchParams.get('isSold') === 'false',
     async (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
       pages += 1;

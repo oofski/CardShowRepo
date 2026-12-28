@@ -3,7 +3,8 @@ import { useState } from 'react';
 
 import { useAnswer } from '../../api/use-answer.ts';
 import { dropItem } from '../../offline/copy.ts';
-import { again, type SaleEntry } from '../../offline/entries.ts';
+import { again, changed, type Entry, type SaleEntry } from '../../offline/entries.ts';
+import { changeAnyway } from '../../offline/store.ts';
 import { addAgain, changeEntry } from '../../offline/waiting.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
@@ -11,7 +12,6 @@ import { go } from '../../router.tsx';
 import { money } from '../../text/money.ts';
 import { timeText } from '../../text/times.ts';
 import { problemText } from './entry-text.ts';
-import { NotKept } from './PhoneFull.tsx';
 import { PickCard } from './PickCard.tsx';
 import { Other, Question, type TroubleProps } from './Question.tsx';
 import { SoldForm } from './SoldForm.tsx';
@@ -26,11 +26,13 @@ export function Held({ entry, onDone }: TroubleProps<SaleEntry>) {
     ? 'had paid for it online, and gets all the money back.'
     : 'had it on hold.';
   async function end() {
-    await changeEntry(entry.id, (one) => {
+    const seen = (one: Entry) => {
       const next = { ...one };
       if (next.kind === 'sale') delete next.heldFor;
       return next;
-    });
+    };
+    // On a full phone the next start says it once more, and that is all.
+    await changeAnyway((all) => changed(all, entry.id, seen));
     onDone?.();
   }
   return (
@@ -52,7 +54,6 @@ export function Held({ entry, onDone }: TroubleProps<SaleEntry>) {
         )}
         <Button onTap={end}>All right</Button>
       </div>
-      <NotKept id={entry.id} />
     </div>
   );
 }
