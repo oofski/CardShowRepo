@@ -28,8 +28,8 @@ let asked: string[];
 let requests: IncomingMessage[];
 /** What the API does with the next request. */
 let reply: (response: ServerResponse, path: string) => void;
-/** The end of each request that has gone out. It never comes, unless a test wants the real one. */
-let ends: AbortSignal[];
+/** How long each request that has gone out may take. That time is never over, unless a test wants it to be. */
+let ends: number[];
 let time: number;
 let log: string;
 
@@ -44,10 +44,9 @@ beforeEach(async () => {
   await once(api, 'listening');
   apiUrl = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
-    const { signal } = new AbortController();
-    ends.push(signal);
-    return signal;
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    ends.push(ms);
+    return new AbortController().signal;
   });
   vi.spyOn(process.stderr, 'write').mockImplementation((text) => {
     log += String(text);
@@ -315,7 +314,7 @@ describe('a crowd', () => {
     vi.advanceTimersByTime(1);
     expect(await second).toEqual({ state: 'unknown' });
     // Its own time begins when it goes out. Else three of these would look like an API that is away.
-    expect(ends).toHaveLength(2);
+    expect(ends).toEqual([600, 600]);
     expect(log).toBe('');
   });
 
