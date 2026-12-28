@@ -164,7 +164,7 @@ test('a card that somebody types in waits too, until it is saved or thrown away,
     page.evaluate((text) => {
       if (text === null) localStorage.removeItem('session');
       else localStorage.setItem('session', text);
-      document.dispatchEvent(new Event('visibilitychange'));
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
     }, next);
   await become(null);
   await expect(page).toHaveURL(/\/cards$/);

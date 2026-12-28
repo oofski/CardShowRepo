@@ -216,7 +216,10 @@ for (const [how, tell] of [
     'comes back with the back button',
     () => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })),
   ],
-  ['is looked at again', () => document.dispatchEvent(new Event('visibilitychange'))],
+  [
+    'is looked at again',
+    () => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  ],
 ] as const) {
   test(`a page that ${how} shows nothing of somebody who has signed out elsewhere`, async ({
     people,
