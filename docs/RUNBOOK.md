@@ -390,7 +390,7 @@ After the sign-in an admin can also be asked for the code of their authenticator
 - **"This takes long. The Wi-Fi may be full." on an otherwise empty page:** a file of the app did not arrive, or the network is slow. "Load again" repairs it. When many people read it with good reception, look whether the web server sends the files under `/_next/static`.
 - **The app does not even show that page:** put `SERVICE_WORKER=off` into `web.env` and start the web app anew, as in [Host](#host). Every phone then forgets the files that it has kept and loads the app from the server again. What waits on a phone to be sent stays there. An app that does not start at all is still broken the first time that somebody opens it, because the phone only hears of the change then: leave it open for a moment, close it, and open it again. Take the line out with the next version that works.
 - Phones look for a new version at each start, and an open app once an hour when somebody comes back to it. Nobody has to install anything again. **Never tell people to delete the app or its data:** what waits there would be lost.
-- **Which version does a phone run?** The last line of Your account says it, such as `Show Floor, version 41b1cc9`: the first 7 letters of the commit. In a browser on a computer there is also the element `<meta name="version">` of the page. That number changes with a setting too. The phone also has the files of the version before, in a cache `app-<version>` with `/replaced` in it. The cache without that is the one that opens next.
+- **Which version does a phone run?** The last line of Your account says it, such as `Dealt Cards, version 41b1cc9`: the first 7 letters of the commit. In a browser on a computer there is also the element `<meta name="version">` of the page. That number changes with a setting too. The phone also has the files of the version before, in a cache `app-<version>` with `/replaced` in it. The cache without that is the one that opens next.
 
 ## Backup
 
@@ -669,8 +669,11 @@ Two files with secrets, both only in the secret store of the host and in a passw
 | --- | --- |
 | `APP_ENV` *, `API_URL` *, `AUTH_URL` *, `AUTH_PUBLISHABLE_KEY` *, `STORAGE_URL` *, `SENTRY_DSN` * | As above. `API_URL` is where phones reach the API. The app should have its own project at Sentry |
 | `SUPPORT_EMAIL` * | Where people write to when they need help |
-| `APP_NAME` | The name under the icon, at most 30 characters. "Show Floor" when it is missing (Q15) |
-| `TERMS_URL`, `PRIVACY_URL` | The pages for them, once a lawyer has written them. With them a line with both links stands on the sign-in, on the page for a new name and under Your account |
+| `APP_NAME` | The name under the icon, at most 30 characters. "Dealt Cards" when it is missing |
+| `APP_URL` * | The address of the site, the same value as for the API. **Put it into `web.env` before the first deploy of M9,** or the web app does not start |
+| `FORMER_APP_URLS` | Addresses that the site had before, such as `https://<name>.onrender.com`, with a space between them. They lead to `APP_URL`: [A new address](#a-new-address) |
+| `WEBSITE` | `coming-soon` when it is missing: a waitlist, and no way into the app. `open`: everybody may come |
+| `SEARCH_ENGINES` | `off` when it is missing: every page asks search engines to leave it out. `on`: the pages that may be found say nothing against it |
 | `TURNSTILE_SITE_KEY` | [The check against bots](#the-check-against-bots) at the sign-in (Q77) |
 | `STRIPE_PUBLISHABLE_KEY` | Begins with `pk_test_`. Only in staging, for the form of a payment card |
 | `SERVICE_WORKER=off` | [The app is broken on phones](#the-app-is-broken-on-phones) |
@@ -683,7 +686,18 @@ An empty value counts as missing. After a change start the API and then the work
 docker ps --all --quiet --filter status=exited --filter name=^api- --filter name=^worker- --filter name=^web- | xargs -r docker rm
 ```
 
-**A change in `web.env` reaches every phone** as a new version, when it looks for one the next time. A setting that is wrong stops the web app at its start, and it names it.
+**A change in `web.env` reaches every phone** as a new version, when it looks for one the next time. All but `APP_URL`, `FORMER_APP_URLS`, `WEBSITE` and `SEARCH_ENGINES`, which only the web server uses. A setting that is wrong stops the web app at its start, and it names it.
+
+## A new address
+
+**For the move from the address of the pilot to our own domain.** Printed codes and installed apps keep the old address, so it has to stay switched on for as long as somebody has one of them. Not on the day of a show.
+
+1. **A day before,** ask everybody who sells to open the app with reception once and to look whether anything "waits to be sent". What still waits on a phone at the old address stays behind there.
+2. Point the domain to the web app, also `www.<domain>`, and wait until it answers with https.
+3. Set `APP_URL` to the new address, for the API, the worker and the web app. Set `FORMER_APP_URLS` of the web app to the old one. Start all three anew, the API first.
+4. Set the new address in Supabase too (Authentication, URL Configuration).
+5. Look: `curl -sI https://<old address>/shows | grep -i -E '^HTTP|^location'` has to say 308 and the new address. Scan a printed code.
+6. Everybody signs in once more and puts the new app on their home screen. The old one opens the new address in the browser after a start or two, and can be removed.
 
 ## The check against bots
 
@@ -728,6 +742,8 @@ Then try it:
 3. While the first one runs again, open the app on a phone with mobile data a few times. If it is refused too, everybody shares one address.
 
 Tried here with answers that take 5 to 600 ms, and not on a real host.
+
+Our own web server calls itself `card-show-web`. When it reaches the API from a private address, that raises no alarm and it is not counted. Every other private address still does.
 
 ## Connections
 
@@ -823,6 +839,8 @@ docker run --detach --restart=unless-stopped --env-file ../web.env --read-only -
 curl http://127.0.0.1:$webport/health
 ```
 
+- **The proxy has to pass on the `Host` header,** and `www.<domain>` and each former address have to lead to the web app too: it sends them on to `APP_URL`.
+- The API ends a connection after a minute in which nothing moves, and a kept one after 72 seconds without a request.
 - **One address for the app and the API** is the easiest (D46): the proxy sends `/v1`, `/ready` and `/status` to the API, and everything else to the web app. With two addresses it works too, and each page asks twice as often.
 - Wait for `/health` of the web app and not for its port: Next opens the port before it has looked at the settings. No cache may keep this answer. After `docker stop` it ends with 143, and that is fine.
 - **The worker must reach** `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com` over https, for news on phones.

@@ -362,4 +362,13 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 
 **Finished so far:** the rare way that was left in M8. When a colleague had made the same change as this person, or changed the card between a lost answer and the next try, another change of theirs could be overwritten without a word. The app now shows both first. Three new tests in `typed.spec.ts` fail without it.
 
-**Next:** the design of the website.
+**The founder's brief of 2026-12-28:** the name is Dealt Cards, the pages are home, for sellers, for buyers, pricing and the waitlist, and nothing is launched yet. The founder chose one of two looks from pictures, and real card pictures in place of drawn ones. What was decided from it stands in D47.
+
+**The base is finished** (D46 to D49):
+
+- API 1.2.0: `POST /v1/me/terms`, `termsAgreed`, what card processing costs in the settings, `GET /v1/sitemap`, and a robots.txt. Migration 0013 adds two empty columns.
+- The web server has the frame of the website and its two states, reads the public API with limits, checks the texts of a lawyer at its start and in CI, and leads from www and from an address of before to the present one.
+- Two reviewers who had not built it found five points, and all are corrected with a test. The serious one was older than M9: answers that nobody reads could fill the memory of the API and stop it.
+- 8,292 tests passed with the server half, and 1,206 unit tests and 228 in a browser with the web half.
+
+**Next:** the pages, the waitlist, public card pages, terms and privacy.

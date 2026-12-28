@@ -80,7 +80,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q55 | How long do we keep addresses, tracking numbers and photos of disputes? | They are hidden once the sale is over, and not deleted. Banks take disputes for about 120 days |
 | Q56 | Should Stripe pay sellers each day or each week? Every payout costs us 25 cents and 0.25% | Weekly, set in the Stripe Dashboard |
 | Q57 | A part of the money went back by hand, for example $20 for a soft corner. What does the seller get? | When they are not paid yet: nothing until a person pays them by hand or gives back the rest. When they are paid already they keep all of it, and the part is our loss. The app has no refund of a part, and the RUNBOOK advises against it |
-| Q58 | The $30 plan lists a "booth page", and the $100 plan "export". Every seller has a booth page today, and there is no export. Corporate lists several locations, access to the API and support: nothing of it is built, and only an admin can give that plan | As it is. Do not sell the $100 plan with "export" before it exists |
+| Q58 | The $100 plan lists an "export", and there is none. Corporate lists several locations, access to the API and support: nothing of it is built, and only an admin can give that plan | The website names both as planned while it is coming soon, and neither when it is open. Do not sell the $100 plan with "export" before it exists |
 | Q19 | A seller with staff goes back to a plan without staff logins. Do the staff lose access, and when? | They stay. New staff cannot be invited or join |
 
 ### Needed before M6 (market view)
@@ -108,7 +108,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 
 | # | Question | What the code does until then |
 | --- | --- | --- |
-| Q16 | Where do the API and the worker run? It costs money. It also decides how we see the address of a caller, whether the process that decodes photos can be locked in, and how fast a sale is: a write asks the database up to 29 times, so both belong in one region | One image that runs on any host for containers. `CLIENT_ADDRESS` has no default when deployed, so nothing starts before somebody has chosen it |
+| Q16 | Where do the API, the worker and the web app run? The founder has chosen Render for the pilot (2026-12-28), later with a domain of our own. Left: which plans there, in which region, how it names the address of a caller, and whether the process that decodes photos can be locked in. A write asks the database up to 29 times, so all of it belongs in the region of the database | One image that runs on any host for containers. `CLIENT_ADDRESS` has no default when deployed, so nothing starts before somebody has chosen it |
 | Q74 | Which plan of Supabase for the pilot? Free is paused after 7 quiet days, has no backups, and its 1 GB holds the photos of about 1,150 slabs. Its database may have 500 MB: a market with 320,000 items and 21,000 people has 600 | Both work. Pro is recommended before the first real seller |
 | Q75 | Where do the backups go, and which two people have their password? It should be another company than Supabase. Without the password nobody can read a backup | The script writes encrypted files to a place that must be named, and does not run without a password |
 | Q76 | Which service sends the codes by text message and email, and how much may they cost a day? Every sign-in needs a code (Q89), and the mail that Supabase brings along sends 2 an hour | At most 1,000 emails and 300 text messages an hour, text messages only to US numbers. 300 visitors (Q79) can come in one hour, and some need two mails. A code by text message works for 5 minutes, because in a hall one minute is too short. A person sets the emails and the 5 minutes at Supabase by hand |
@@ -130,11 +130,11 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | # | Question | What the app does until then |
 | --- | --- | --- |
 | Q89 | May people sign in with a code only, without a password? Nothing to forget and four screens less, but each sign-in needs a mail in the hall | Yes. A code by email first, by text message second. Admins also type the code of their authenticator app |
-| Q90 | Which address (domain) does the app get, and can the host send one part of it to the API? The printed QR codes for tables and every installed app keep this address, so it cannot be changed afterwards (with Q15, Q16) | A setting. One address for both is recommended, two also work and are slower |
+| Q90 | Which address (domain) does the app get, and can the host send one part of it to the API? Printed QR codes and installed apps keep the address that they were made with (with Q15, Q16) | A setting. One address for both is recommended, two also work and are slower. An address that we had before leads to the present one as long as it stays switched on (D46) |
 | Q91 | Which address do people write to for help? A full free plan, a new email address, deleting an account and blocked payouts all end there | A setting. The app does not start in production without it |
 | Q92 | Is news on the phone (push) enough for an offer that lasts 30 minutes, or do text messages come on top (with Q41)? On an iPhone push only works from the home screen | Push only. It is free. While the show of a seller is on, the page Deals says when this phone stays silent |
 | Q93 | Who tries the app with real phones and real slabs before the first show? It takes about four hours. Camera, reading of codes, storage and push were only tried in a browser on a computer, with drawn slabs | Everything has a second way: type the number, the phone's own camera, a photo from the library |
-| Q94 | What do people agree to when they sign up, before a lawyer has written the terms (with Q12)? | Only that they are 18 or older. Two settings hold the links to the terms and are empty |
+| Q94 | What do people agree to when they sign up, before a lawyer has written the terms (with Q12)? | Only that they are 18 or older. As soon as there is a text (D49), nobody can make an account without a yes to it |
 | Q95 | Somebody signs out while sales or new cards wait on the phone. Do they stay there? Deleting them loses a sale, and the card would be sold twice. Keeping them leaves prices, and what a new card has cost, on a phone that others use | They stay, after a question, and are sent only when the same person signs in there |
 | Q96 | May the phone of the owner keep what each card has cost? Sellers need it when somebody bargains and there is no Wi-Fi | Yes, only for the owner, never in a list, behind a tap, and deleted at the sign-out, except for new cards that are not sent yet (Q95) |
 | Q97 | How does each slab get the name of its card, as long as there is no grader (Q3) and no checklist (Q6)? 100 slabs are scanned in ten minutes and then need about an hour to be named | By hand, one after the other, with a search and "Same card as the last one", or with a spreadsheet |
@@ -142,12 +142,14 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q99 | How long does somebody stay signed in? Shorter is safer, but sellers would wait for a code on the morning of a show | Without an end. "Sign out on all my phones" ends it everywhere |
 | Q100 | Does the app get a project of its own at Sentry for its errors? Otherwise nobody learns that a page is broken on a certain phone. It is free at first | A setting that production asks for. The app sends only facts about the code, never a text, a name or an address |
 | Q101 | May somebody leave a team by themselves? Today they have to ask the owner, and until then they get the news of the shop. A button for it needs a new route | No. Only the owner can take them out, on the page Team |
+| Q102 | Should one caller have only so many answers that they have not read yet? Today the limit is for all together (D35) | No. A host whose proxy takes in a whole answer first probably hides it. Not tried |
+| Q103 | Bulk scan and comps are in the founder's $30 plan, and everybody has them for free. Do they become paid when the plans start, or does the list change? | The software stays as it is. The website shows the list as planned prices while it is coming soon, and what the software does when it is open |
 
 ### Any time
 
 | # | Question |
 | --- | --- |
-| Q15 | Product name, budget, team size, launch date (PRD section 11). The code uses the neutral name `@app` |
+| Q15 | Budget, team size, launch date (PRD section 11). The name is Dealt Cards (founder, 2026-12-28). Is it free to use as a name and as a domain? Nobody has looked |
 | Q59 | TRUST-5 asks for more than ratings: response time and no-show history. Neither is built. In which milestone, or not at all? A no-show is a hold that nobody picked up, and the seller can end one too, so it needs a rule for who is to blame |
 | Q18 | Must admins sign in with a second factor? Supabase supports it. Built as yes, outside a developer's machine (D34) |
 
@@ -535,12 +537,14 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 - A refusal says in words how long to wait, such as 72 minutes after too many reports in a day.
 - When somebody who is signed in asks too much, the log has their id, so that an admin can find and suspend them. No other line says who it was, and a stranger is never named.
 - Searches take turns: only four run at once, and only two for one caller. Without that, a few people with many searches take every connection to the database, and nobody can sell.
-- When too many people wait for the database, reads are refused and writes are not. The answer says when to ask again. The app can send nearly every write again, because of its `clientId` (D40).
+- **When too many people wait for the database, or answers that nobody has read yet take more than 300 MB, reads are refused and writes are not.** The answer says when to ask again. The app can send nearly every write again, because of its `clientId` (D40).
+- A connection on which nothing moves for a minute is ended, so an answer that nobody reads is gone after one to two minutes. It used to stay in memory for ever, and one stranger could stop the API with it in half a minute.
 - Wrong passwords and codes are counted by Supabase and not by us, for each address. Their defaults would lock a full hall out, so we set our own (`supabase/config.toml`).
 - **Photos have no limit for a day**, because LIST-1 says that uploads are unlimited. A seller can have 200 under way at once. The first ten of everybody are made before the eleventh of anybody.
 - **A link to a photo is the same for half an hour**, so a phone loads each picture once and the storage is asked half as often. Who may see a photo is still looked up each time. When the storage is away, pages come without the new pictures.
 - Three queries that run most often are planned once for each connection. That was the difference between a database that is full on a busy weekend and one that is not. It also holds behind the session pooler of Supabase, which clears a connection before somebody else gets it. Tried with its program (Supavisor), not on a hosted project.
 - **Known limit:** one person with bad intentions can stop searches for people in the same hall who are not signed in.
+- **Known limit:** a stranger who asks for a lot and never reads it can keep everybody from reading while they go on, but not from selling (Q102).
 
 ### D36. Without payments (founder, 2026-12-26)
 
@@ -585,7 +589,8 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 
 **How it is built**
 
-- The app is one page of Next.js that holds all screens. What the server sends is the same for everybody, so it can stay on the phone and opens without reception. The public website of M9 will be other pages of the same Next app.
+- The app is one page of Next.js that holds all screens. What the server sends is the same for everybody, so it can stay on the phone and opens without reception. The website is other pages of the same Next app (D47).
+- **"/" is the website, and the app begins at /cards.** The service worker answers only for addresses whose first part is a screen of the app, and a test holds that no page of the website begins like one. **Known limit:** a phone that had the app before M9 shows it at "/" until its next version is there.
 - Nothing that runs on the web server may import `screens.ts`, or Next puts all screens into the first page. Lint refuses it, and also a few newer functions that iPhones before iOS 17.4 do not have. The app is made for iPhones from iOS 16.4 on.
 - **A phone loads little:** at most 200 kB of code for the first page, and 40 kB for each screen on top. The pages for admins come only when somebody opens one. A browser test holds the numbers, and `npm run app:size` shows them.
 - An address that the app does not have, and a file that is missing, gives 404. Otherwise a phone would keep a page in the place of a script.
@@ -757,6 +762,41 @@ What the prototype does not show:
 - The browser tests (`test/app`) start the real API, worker, sign-in and photo servers. Stand-ins are Stripe, the services for news and the check against bots, and the app has no code for tests. Tests with `@iphone` in their name also run in the browser engine of iPhones, only on GitHub.
 - Errors of the web server itself are only in its log, and not at Sentry.
 - Next also makes small files, from 3 kB on (`minChunkSize`). Otherwise it copies what a few screens share into each of them, and a phone loads all screens in advance. The setting is experimental, so measure again with `npm run app:size` after an update of Next.
-- Its settings are read when it starts and not when it is built, so staging and production run the same image. A changed setting reaches every phone as a new version.
+- Its settings are read when it starts and not when it is built, so staging and production run the same image. A changed setting reaches every phone as a new version, except `APP_URL`, `FORMER_APP_URLS`, `SEARCH_ENGINES` and `WEBSITE`, which only the web server uses. A new text of a lawyer (D49) is a new version too.
+- **Our own address never comes from a request,** because anybody can write one there. `APP_URL` stands in canonical addresses, previews, robots.txt and the way from www.
+- **An address that we had before leads to the present one** (`FORMER_APP_URLS`), for example from the address of the pilot to our own domain. Printed codes for tables keep their address for ever. A phone that has the app from there forgets its files, asks us, and is led on. **Known limits:** the old address has to stay switched on. Whoever has the app from there signs in and installs it once more, and what still waited on that phone stays behind.
 - One address for the app and the API is recommended: with two, each page asks twice as often. The host sends `/v1`, `/ready` and `/status` to the API.
 - The API goes out first and the web app second, and back the other way round.
+
+### D47. The website (founder's brief, 2026-12-28)
+
+- The name is Dealt Cards, a setting. The pages are home, for sellers, for buyers, pricing and the waitlist. They take the place of "how it works" and "plans" in AGENTS.md section 12. Sellers with a booth come first.
+- **It has two states, `WEBSITE`:** `coming-soon` (the default) has the waitlist, and no page leads into the app, except one quiet link in the foot for those who test it. `open` has the search, cards of sellers and the sign-up. The app itself works in both.
+- **Coming soon it shows the price list of the founder as planned prices that can change.** Open it shows only what the plans of the software do. The two differ, and somebody has to decide before a plan is sold (Q58, Q70, Q103):
+
+  | In the founder's list | In the software |
+  | --- | --- |
+  | $30: bulk scan, comps | Everybody has them, also for free |
+  | $100: export | Not built |
+  | Corporate: contact us | Nothing of its own. An admin can give the plan |
+  | $30: unlimited publishing, profit tracking. $100: team logins, profit by show. All fees | The same |
+
+- Every price, limit and time on a page comes from the API, and every fee from the same function that charges it. When the API has never answered, a page names no number and does not say that nobody can pay.
+- No page says that cards are checked in any way, or names users, reviews, partners, graders or prices of other sites. A test looks for such words in all texts, titles and descriptions.
+- It has no script of its own except the form of the waitlist, no cookie and no storage. The policy is the one of the app.
+- **The pictures:** the baseball cards of 1888 are public domain pictures of The Metropolitan Museum of Art (CC0). The name and face of a player can be protected longer than a picture, so only cards of long ago are used, without a brand on the front and without a grade on our label. Everything else in our pictures is made up, and the foot says so. A card that is still protected by its maker is not used without a permission.
+
+### D48. Public pages that a search engine can read (2026-12-28)
+
+- **The web server asks the API as a stranger and sends nothing about the visitor.** It keeps an answer for 5 seconds, so what was taken down is gone within 5 seconds. It makes at most 100 requests in 5 seconds, counted when they go out, and one search at a time. After three failures in a row it leaves the API alone for 5 seconds.
+- A page whose answer does not come is the empty page of the app for people, and an error for robots. Otherwise a good page would drop out of a search engine because of one slow answer.
+- A 404 counts as gone only when it comes from our API and not from the host.
+- **Search engines stay out until somebody says otherwise** (`SEARCH_ENGINES=on`). They may read that a page does not want to be found, or they would never learn of it. While the website is coming soon, no card, box or show can be found, whatever the setting says. One place decides it (`describe.ts`).
+- `GET /v1/sitemap` has exactly the cards and boxes whose page has a copy or a public sale of the last 365 days, by the same SQL as the page. It has only ids. It is made once in 10 minutes and sent as the same bytes to everybody.
+- **Known limits:** a card that is taken down can stay in the sitemap for 10 to 20 minutes, while its page is gone at once. A crawler that opens many cards at the same moment can get some without their tiles.
+
+### D49. Terms and privacy (2026-12-28)
+
+- **A legal text is a file in `apps/web/legal`, whose name is the day from which it holds** (noon UTC). Its first line says when a lawyer has looked at it. The web server does not start with a text that is not finished or calls itself a draft, and CI refuses a change of one whose day has come: a new text is a new file.
+- The API keeps which version somebody has agreed to and when (`users.terms_agreed`, `terms_agreed_at`). Every new yes is also in `audit_log`, which the app cannot erase. It never goes back to an older one, refuses nobody who has not agreed, and does not know which versions exist. Only the person sees it in the app.
+- **Known limits:** a text that says in the middle of a sentence and in small letters that it is a draft is not refused. A new text whose day is already over is not refused either, and the page would say that it held since then.

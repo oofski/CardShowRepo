@@ -17,7 +17,7 @@ You need [Node 26](https://nodejs.org) and [Docker](https://docs.docker.com/get-
 npm run dev
 ```
 
-This installs the packages, starts Postgres and Supabase's servers for sign-in and photos, migrates the database, and runs the API, the worker and the app. They follow when you save a file. **The app is at <http://127.0.0.1:3001>.** To sign in, type any email address: the code for it is at <http://127.0.0.1:54331>, where all mail of this computer is caught. The API documentation is at <http://127.0.0.1:3000/documentation>. Ctrl-C stops the services; the containers keep running so the next start is quick.
+This installs the packages, starts Postgres and Supabase's servers for sign-in and photos, migrates the database, and runs the API, the worker and the app. They follow when you save a file. **The website is at <http://127.0.0.1:3001>, and the app at <http://127.0.0.1:3001/cards>.** To sign in, type any email address: the code for it is at <http://127.0.0.1:54331>, where all mail of this computer is caught. The API documentation is at <http://127.0.0.1:3000/documentation>. Ctrl-C stops the services; the containers keep running so the next start is quick.
 
 It has been run on Linux only. macOS and Windows are untested.
 
