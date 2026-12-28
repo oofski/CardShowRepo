@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { gunzipSync } from 'node:zlib';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderOpenApi } from '../src/openapi.ts';
 import { buildBareApp } from './bare-app.ts';
@@ -86,9 +86,22 @@ describe('every answer', () => {
   });
 });
 
-it('gives nobody minutes to send a request', () => {
-  const { headersTimeout, requestTimeout } = app.server;
-  expect([headersTimeout, requestTimeout]).toEqual([10_000, 30_000]);
+it('gives nobody minutes to send a request, or to read an answer', () => {
+  const { headersTimeout, requestTimeout, timeout } = app.server;
+  expect([headersTimeout, requestTimeout, timeout]).toEqual([10_000, 30_000, 60_000]);
+});
+
+it('refuses reading while unread answers take too much memory, and never a write', async () => {
+  const statusOf = async (method: 'GET' | 'POST', url: string) =>
+    (await app.inject({ method, url })).statusCode;
+  const memory = vi.spyOn(process, 'memoryUsage');
+  memory.mockReturnValue({ ...process.memoryUsage(), arrayBuffers: 300 * 1024 * 1024 });
+  // Without a token this write gets to the next question, which is who asks.
+  expect([await statusOf('GET', '/v1/settings'), await statusOf('POST', '/v1/me/terms')]).toEqual([
+    503, 401,
+  ]);
+  memory.mockRestore();
+  expect(await statusOf('GET', '/v1/settings')).toBe(200);
 });
 
 describe('a page that calls the API from a browser', () => {

@@ -65,6 +65,8 @@ import { webhookRoutes } from './routes/webhooks.ts';
 
 /** Behind so many others whoever reads is better served by coming again. */
 const MOST_WAITING = 100;
+/** An answer stays in memory until it is read. The process has 1 GB, and needs up to half of it for its work. */
+const MOST_UNREAD_BYTES = 300 * 1024 * 1024;
 /** The largest that the app sends, 1,000 ids of reports, has 40 kB. A long one keeps everyone else waiting. */
 const MOST_BYTES = 64 * 1024;
 
@@ -101,6 +103,9 @@ export async function buildApp(deps: AppDependencies) {
     logController: new RequestLog(),
     genReqId: () => randomUUID(), // a request id from the client is never trusted
     requestTimeout: 30_000,
+    // Without a byte in either direction, or whoever does not read an answer would keep it in our memory for ever. An
+    // import, our longest work, takes less.
+    connectionTimeout: 60_000,
     // Whoever sends a byte a second must not keep a connection for minutes.
     http: { headersTimeout: 10_000, connectionsCheckingInterval: 5_000 },
     bodyLimit: MOST_BYTES,
@@ -175,7 +180,8 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
     limits: deps.limits,
     networkFor,
     payments,
-    isBusy: () => pool.waitingCount >= MOST_WAITING,
+    isBusy: () =>
+      pool.waitingCount >= MOST_WAITING || process.memoryUsage().arrayBuffers >= MOST_UNREAD_BYTES,
   });
   const searches = gateFor(deps.limits.searchesAtOnce);
   const imports = gateFor(deps.limits.importsAtOnce);
