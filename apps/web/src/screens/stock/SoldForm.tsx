@@ -104,9 +104,9 @@ export function SoldForm({ sold, offer, instead, onClose, onDone }: SoldFormProp
   // This hold came up while they typed what somebody has paid. Only they know who that was.
   const isNews = isEarly && hold !== undefined && hold.id !== firstHold?.id;
   // Whoever buys it online is at home. And what was paid for another card says nothing about the hold of this one.
-  const isOpenWho = isNews || hold?.channel === 'online' || instead !== undefined;
+  const mustSayWho = isNews || hold?.channel === 'online' || instead !== undefined;
   const isThere = buyer === SOMEBODY || buyer === hold?.id;
-  const chosenBuyer = buyer !== undefined && isThere ? buyer : isOpenWho ? undefined : hold?.id;
+  const chosenBuyer = buyer !== undefined && isThere ? buyer : mustSayWho ? undefined : hold?.id;
   const taken = hold?.id === chosenBuyer ? hold : undefined;
   const cents = typed === undefined ? (taken?.amountCents ?? sold.priceCents) : typed.cents;
   const place = chosen ?? present;

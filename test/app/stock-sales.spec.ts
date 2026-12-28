@@ -8,13 +8,13 @@ import {
   type Person,
   reopen,
   restoreConnection,
-  test as base,
+  takePicture,
+  test,
   type World,
 } from './person.ts';
 
 // A sale at a table on a day on which something goes wrong, and what the other pages say after a change. stock.spec.ts has
 // the inventory itself.
-const test = base;
 test.describe.configure({ mode: 'parallel', timeout: 120_000 });
 /** A page asks several things one after the other before it shows something. */
 const expect = hasty.configure({ timeout: 15_000 });
@@ -90,6 +90,7 @@ test('"It was another card" asks like every sale: the card, its price, and who h
   await expect(sheet(page).getByRole('radio', { name: /Jordan Lee/ })).not.toBeChecked();
   await expect(yes(page, 'Yes, sold for $25')).toBeDisabled();
   await check(page);
+  await takePicture(page, 'another-card');
   expect(await salesOf(world, other.id)).toEqual([]);
 
   await yes(page, 'No').click();
@@ -262,7 +263,9 @@ test('before a card is taken down its seller reads that open offers end', async 
   const question = page.getByRole('dialog', {
     name: '2 people have an open offer. It ends for them.',
   });
+  await expect(question).toBeVisible();
   await check(page);
+  await takePicture(page, 'open-offers');
   await question.getByRole('button', { name: 'Leave it' }).click();
   expect(await openOffers()).toBe(3);
   await takeDown();
@@ -368,6 +371,7 @@ test('a sale that is changed says that it is final, and what became of it when a
   await expect(form.getByText('This cannot be taken back.')).toBeVisible();
   await expect(form.getByRole('button', { name: 'Yes, sold for $390' })).toBeEnabled();
   await check(page);
+  await takePicture(page, 'change-the-sale');
   // Another tab does not know that somebody types here.
   await page
     .context()
@@ -439,6 +443,7 @@ test.describe('with payments on', () => {
     await expect(sheet(page).getByText('buys it online for $380, not paid yet')).toBeVisible();
     await expect(yes(page, 'Yes, sold for $420')).toBeDisabled();
     await check(page);
+    await takePicture(page, 'bought-online');
     await theirs.check(); // they can come to the table after all
     await expect(yes(page, 'Yes, sold for $380')).toBeEnabled();
     await sheet(page).getByRole('radio', { name: 'Somebody else' }).check();

@@ -366,6 +366,7 @@ test('what has changed while a copy was on its way is asked for once more', asyn
   app.mustReload(); // somebody has accepted an offer
   slow.resolve({ items: [itemOf(1)], next: null });
   await opened;
+  await vi.waitUntil(() => !app.presentCopy().isLoading);
   expect(app.presentCopy().items[0]?.saleState).toBe('reserved');
   expect(api.routes().filter((route) => route === ITEMS)).toHaveLength(2);
 });

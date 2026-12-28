@@ -175,7 +175,7 @@ test('a number that belongs to another card is asked, and the answer counts', as
   await expect(page.getByText(`The catalog has ${known.player} under this number.`)).toBeVisible();
   await check(page);
   await button(page, 'Yes, that one').click();
-  await expect(page.getByText('Saved. Only your shop sees it.')).toBeVisible();
+  await expect(page.getByText('Saved. Buyers do not see it yet.')).toBeVisible();
   expect((await seller.ask('GET /v1/items')).items.map((one) => one.card?.id)).toEqual([
     card?.id,
     card?.id,

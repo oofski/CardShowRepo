@@ -164,7 +164,7 @@ function Reasons({ outcome, sellerId, onOutcome }: OutcomeProps<Outcome>) {
   const isOwner = useShop()?.role === 'owner';
   const { bulk, show } = useShowMany(sellerId);
   const look = useSend('GET /v1/items/{itemId}');
-  const change = useSend('PATCH /v1/items/{itemId}', { refresh: ABOUT_ITEMS });
+  const change = useSend('PATCH /v1/items/{itemId}'); // show() loads the pages again afterwards
   const { way, done, refused } = outcome;
   const isDown = way === 'private';
   const reasons = [...new Set(refused.map(({ reason }) => reason))];

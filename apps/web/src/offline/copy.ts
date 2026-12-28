@@ -203,10 +203,7 @@ async function load(): Promise<void> {
   } finally {
     if (source === mine) set({ isLoading: false });
   }
-  if (isLate) {
-    await load();
-    return;
-  }
+  if (isLate) run(load);
   // Not a part of the loading: whoever wants a newer one gets it, also while the disk is slow.
   await save(mine);
 }
@@ -354,7 +351,7 @@ export async function putVisibility(
 /** It is sold or deleted. */
 export const dropItem = (itemId: string): Promise<void> => change(new Map([[itemId, undefined]]));
 
-/** The API has said that something in it is wrong, or this person has just changed more than one card of it. */
+/** The API has said that something in it is wrong, or this person has just done something that changes it. */
 export function mustReload(): void {
   isLate = state.isLoading;
   run(load);
