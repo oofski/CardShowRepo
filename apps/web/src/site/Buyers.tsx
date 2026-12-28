@@ -23,6 +23,11 @@ export function Buyers({ known }: { known: Known }) {
   const { appName, supportEmail, isOpen, payments, minimumAge, times } = known;
   const isSoldOnline = isOpen && payments === true;
   const inspection = spanText(times?.inspectionMinutes);
+  const [offer, bid] = [spanText(times?.onlineOfferMinutes), spanText(times?.bidMinutes)];
+  const answer =
+    offer === bid
+      ? `${offer} to answer`
+      : `${offer} to answer an offer, and ${bid} to answer a bid`;
   const start = isOpen ? (
     <MainLink href="/cards">See all cards</MainLink>
   ) : (
@@ -104,7 +109,7 @@ export function Buyers({ known }: { known: Known }) {
               steps={[
                 {
                   title: 'Make an offer, or bid',
-                  text: `You can also bid on a graded card in one exact grade, or on a sealed box. Sellers have ${spanText(times?.onlineOfferMinutes)} to answer. Nothing is charged until the seller says yes.`,
+                  text: `You can also bid on a graded card in one exact grade, or on a sealed box. Sellers have ${answer}. Nothing is charged until the seller says yes.`,
                 },
                 {
                   title: 'Pay',

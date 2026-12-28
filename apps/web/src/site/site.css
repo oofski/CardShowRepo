@@ -809,9 +809,6 @@ h2 + .steps-large {
   color: var(--ink-2);
   max-width: 46rem;
 }
-.foot .brand {
-  min-height: var(--tap);
-}
 .foot a:hover,
 .head-links a:hover {
   text-decoration: underline;

@@ -104,9 +104,10 @@ export function Site({
             Questions? Write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
           </p>
           <p>
-            The pictures of the baseball cards from 1888 come from The Metropolitan Museum of Art
-            (public domain). The other cards, people, teams, shops and prices in our own pictures
-            are made up.
+            The photo of the Mickey Mantle card is our own. The pictures of the cards from 1888 come
+            from The Metropolitan Museum of Art (public domain). The other cards, people, teams,
+            shops and prices in our own pictures are made up. No player, team or company on a card
+            is a partner of ours.
           </p>
           {!isOpen && (
             <p>

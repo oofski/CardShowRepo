@@ -190,7 +190,9 @@ function whereText(listing: Listing, now: number, hasPayments: boolean): string 
   const text = placeText(listing, now, hasPayments);
   const [booth] = listing.booths;
   if (!booth || booth.tableNumber === null) return text;
-  return text.startsWith(tableText(booth.tableNumber)) ? `${text} · ${booth.show.name}` : text;
+  const [first, ...rest] = text.split(' · ');
+  const isTable = first === tableText(booth.tableNumber);
+  return isTable ? [first, booth.show.name, ...rest].join(' · ') : text;
 }
 
 /** As in the app, without the heart: that one needs to know who somebody is. */

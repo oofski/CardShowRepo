@@ -302,8 +302,14 @@ function Sums({
       words: isOnlyProcessing ? 'Card processing only' : `${percent(appFeeBps)} of the price`,
     };
   };
-  const [onFree, onPaid] = [feeOf(PRICE, free), feeOf(PRICE, seller)];
+  const online = [
+    { name: 'Free', ...feeOf(PRICE, free) },
+    ...(seller.appFeeBps === team.appFeeBps
+      ? [{ name: `${seller.price} and ${team.price}`, ...feeOf(PRICE, seller) }]
+      : [seller, team].map((plan) => ({ name: plan.price, ...feeOf(PRICE, plan) }))),
+  ];
   const low = feeOf(LOW_PRICE, free);
+  const isLowMore = low.isOnlyProcessing && low.cents * 10_000 > LOW_PRICE * free.appFeeBps;
   return (
     <section className="part">
       <div className="in fees">
@@ -317,31 +323,24 @@ function Sums({
               No fee<span>you get {exact(PRICE)}</span>
             </dd>
           </div>
-          <div>
-            <dt>
-              Online, Free plan<span>{onFree.words}</span>
-            </dt>
-            <dd>
-              {exact(onFree.cents)}
-              <span>you get {exact(PRICE - onFree.cents)}</span>
-            </dd>
-          </div>
-          <div>
-            <dt>
-              Online, {seller.price} and {team.price} plan<span>{onPaid.words}</span>
-            </dt>
-            <dd>
-              {exact(onPaid.cents)}
-              <span>you get {exact(PRICE - onPaid.cents)}</span>
-            </dd>
-          </div>
+          {online.map(({ name, cents, words }) => (
+            <div key={name}>
+              <dt>
+                Online, {name} plan<span>{words}</span>
+              </dt>
+              <dd>
+                {exact(cents)}
+                <span>you get {exact(PRICE - cents)}</span>
+              </dd>
+            </div>
+          ))}
         </dl>
         <div className="words">
           <p className="text">
             Card processing is the cost of a credit or debit card payment:{' '}
             {percent(processing.rateBps)} of what the buyer pays, plus{' '}
             {small(processing.fixedCents)}.
-            {low.isOnlyProcessing &&
+            {isLowMore &&
               ` On a ${money(LOW_PRICE)} card that is ${small(low.cents)}. It is more than ${percent(free.appFeeBps)}, so on the Free plan you also pay ${small(low.cents)}.`}
           </p>
           <p className="text muted">

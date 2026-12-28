@@ -37,27 +37,32 @@ vi.mock('next/server', () => ({ connection: async () => {} }));
 
 interface Numbers {
   limit: number;
-  freeBps: number;
+  /** Of the free plan and the two that cost something. */
+  feesBps: [number, number, number];
   prices: [number, number];
   processing: Settings['processing'];
   age: number;
   times: Pick<
     Settings['times'],
-    'boothHoldMinutes' | 'onlineOfferMinutes' | 'inspectionMinutes' | 'notReceivedAfterMinutes'
+    | 'boothHoldMinutes'
+    | 'onlineOfferMinutes'
+    | 'bidMinutes'
+    | 'inspectionMinutes'
+    | 'notReceivedAfterMinutes'
   >;
 }
-function settingsWith({ limit, freeBps, prices, processing, age, times }: Numbers): Settings {
+function settingsWith({ limit, feesBps, prices, processing, age, times }: Numbers): Settings {
   const free = {
     plan: 'free',
     monthlyPriceCents: 0,
     publishedItemLimit: limit,
-    appFeeBps: freeBps,
+    appFeeBps: feesBps[0],
     staffLogins: false,
     profitReport: false,
     profitByShow: false,
   } as const;
-  const paid = { ...free, publishedItemLimit: null, appFeeBps: 0, profitReport: true };
-  const large = { ...paid, staffLogins: true, profitByShow: true };
+  const paid = { ...free, publishedItemLimit: null, appFeeBps: feesBps[1], profitReport: true };
+  const large = { ...paid, appFeeBps: feesBps[2], staffLogins: true, profitByShow: true };
   return {
     onlinePayments: false,
     minimumAge: age,
@@ -70,7 +75,6 @@ function settingsWith({ limit, freeBps, prices, processing, age, times }: Number
     ],
     times: {
       boothOfferMinutes: 1,
-      bidMinutes: 1,
       disputeAnswerMinutes: 1,
       ratingMinutes: 1,
       ...times,
@@ -81,26 +85,28 @@ function settingsWith({ limit, freeBps, prices, processing, age, times }: Number
 /** As in packages/config/src/business.ts. */
 const REAL = settingsWith({
   limit: 50,
-  freeBps: 400,
+  feesBps: [400, 0, 0],
   prices: [3_000, 10_000],
   processing: { rateBps: 290, fixedCents: 30 },
   age: 18,
   times: {
     boothHoldMinutes: 30,
     onlineOfferMinutes: 2_880,
+    bidMinutes: 2_880,
     inspectionMinutes: 2_880,
     notReceivedAfterMinutes: 10_080,
   },
 });
 const OTHER = settingsWith({
   limit: 73,
-  freeBps: 550,
+  feesBps: [550, 500, 0],
   prices: [3_700, 11_250],
   processing: { rateBps: 310, fixedCents: 25 },
   age: 21,
   times: {
     boothHoldMinutes: 41,
     onlineOfferMinutes: 4_320,
+    bidMinutes: 7_200,
     inspectionMinutes: 2_160,
     notReceivedAfterMinutes: 14_400,
   },
@@ -257,9 +263,14 @@ function fillShow(): void {
   api.shows = [show()];
 }
 
+const PICTURES_ARE =
+  'The photo of the Mickey Mantle card is our own. The pictures of the cards from 1888 come from The Metropolitan Museum of Art (public domain). The other cards, people, teams, shops and prices in our own pictures are made up. No player, team or company on a card is a partner of ours.';
+
 it.each(EVERYWHERE)(`says nothing that we cannot stand behind: ${NAME}`, async (where) => {
   fillShow();
-  const { words } = await open(where);
+  const opened = await open(where);
+  expect(opened.blocks).toContain(PICTURES_ARE);
+  const words = opened.words.replace(PICTURES_ARE, ''); // the one place that speaks of partners
   const never =
     /verif|authentic|genuine|guarant|trusted|\bsafe|secure|\bbest\b|largest|biggest|\breviews?\b|partner|\busers?\b|market price|\bearly\b|for free for|undefined|\bnull\b|NaN|—/i;
   expect(never.exec(words)?.[0]).toBeUndefined();
@@ -314,6 +325,34 @@ it.each(EVERYWHERE.filter((one) => !isOpen(one) && one.path !== '/pricing'))(
     );
     expect(promised.length).toBeGreaterThan(0);
     expect(promised.filter((text) => !/later|when it starts/i.test(text))).toEqual([]);
+  },
+);
+
+it.each(EVERYWHERE.filter((one) => !isOpen(one)))(
+  `says that we are not open yet, and that the prices are planned: ${NAME}`,
+  async (where) => {
+    const { path } = where;
+    const { html, words, metadata } = await open(where);
+    if (path === '/pricing') {
+      const planned = [
+        'The planned prices for sellers.', // in a search engine
+        'These are our planned prices for sellers. They can change before we open.',
+        'Paying online comes later. We tell you when it starts.',
+      ];
+      // Without the API there are no prices.
+      expect(planned.filter((one) => words.includes(one))).toEqual(isKnown(where) ? planned : []);
+    } else {
+      const [, first] = /<main>(.*?)<\/section>/.exec(html) ?? [];
+      expect(first).toContain('<b>Coming soon.</b>');
+      expect(metadata.description).toContain('Coming soon.');
+    }
+    const toPrices = Array.from(
+      html.matchAll(/<a class="more-link" href="\/pricing">(.*?)<\/a>/g),
+      ([, text]) => text,
+    );
+    const isLed = path === '/' || path === '/for-sellers';
+    expect(toPrices).toEqual(isLed ? ['See the planned prices'] : []);
+    expect(words).toContain('Be there when it opens.');
   },
 );
 
@@ -378,6 +417,21 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
     expect(levels[0]).toBe(1);
     expect(levels.filter((level, index) => level > (levels[index - 1] ?? 1) + 1)).toEqual([]);
     expect(html).not.toMatch(/ style=|<script|<img(?![^>]* alt=")/);
+  });
+
+  it('loads only its first picture at once, and says what each of ours shows', async () => {
+    fillShow();
+    const { html } = await open(where);
+    const pictures = Array.from(html.matchAll(/<img src="([^"]*)"[^>]*>/g), ([tag, src = '']) => ({
+      src,
+      isLater: tag.includes(' loading="lazy"'),
+      alt: / alt="([^"]*)"/.exec(tag)?.[1],
+    }));
+    expect(pictures.length > 1).toBe(path !== '/sign-up');
+    expect(pictures.filter(({ isLater }) => !isLater)).toEqual(pictures.slice(0, 1));
+    // The row of cards has one name for all of them.
+    const silent = pictures.filter(({ src, alt }) => /^\/site\/(?!tile-)/.test(src) && !alt);
+    expect(silent).toEqual([]);
   });
 
   it('describes itself to a robot', async () => {
@@ -477,28 +531,24 @@ describe('the prices', () => {
     }
     const { words } = await pricing('open', true, OTHER);
     expect(words).toContain('Online, Free plan 5.5% of the price\n$5.50 you get $94.50');
-    expect(words).toContain(
-      'Online, $37 and $112.50 plan Card processing only\n$3.35 you get $96.65',
-    );
+    // The two plans that cost something need not have the same fee.
+    expect(words).toContain('Online, $37 plan 5% of the price\n$5.00 you get $95.00');
+    expect(words).toContain('Online, $112.50 plan Card processing only\n$3.35 you get $96.65');
     expect(words).toContain('On a $10 card that is 56 cents. It is more than 5.5%, so');
   });
 
   it('never say that processing costs more than our fee when it does not', async () => {
-    const { words } = await pricing('open', true, {
-      ...REAL,
-      processing: { rateBps: 290, fixedCents: 0 },
-    });
-    expect(words).toContain('payment: 2.9% of what the buyer pays, plus 0 cents.');
-    expect(words).not.toContain('It is more than');
+    // On a $10 card our fee is 40 cents. Processing costs less, or exactly the same.
+    for (const processing of [
+      { rateBps: 290, fixedCents: 0 },
+      { rateBps: 300, fixedCents: 10 },
+    ]) {
+      const { words } = await pricing('open', true, { ...REAL, processing });
+      expect(words).toContain(`of what the buyer pays, plus ${processing.fixedCents} cents.`);
+      expect(words).not.toContain('It is more than');
+    }
     // And the other way round, our fee can be so low that nobody ever pays it.
-    const low = settingsWith({
-      limit: 50,
-      freeBps: 100,
-      prices: [3_000, 10_000],
-      processing: { rateBps: 290, fixedCents: 30 },
-      age: 18,
-      times: REAL.times,
-    });
+    const low = { ...REAL, plans: REAL.plans.map((plan) => ({ ...plan, appFeeBps: 100 })) };
     expect((await pricing('open', true, low)).words).toContain(
       'Online, Free plan Card processing only\n$3.20 you get $96.80',
     );
@@ -519,7 +569,11 @@ describe('the numbers in the sentences', () => {
     if (website === 'coming-soon') return;
     expect(await said('/for-sellers')).toContain('and show 73 of them for free.');
     expect(await said('/for-sellers')).toContain('after the buyer has had 36 hours to look');
-    expect(await said('/for-buyers')).toContain('Sellers have 3 days to answer.');
+    expect(await said('/for-buyers')).toContain(
+      'Sellers have 3 days to answer an offer, and 5 days to answer a bid.',
+    );
+    const real = await open({ path: '/for-buyers', website, payments: true });
+    expect(real.words).toContain('Sellers have 48 hours to answer. Nothing');
     expect(await said('/for-buyers')).toContain('Tell us within 36 hours after it has arrived');
     expect(await said('/for-buyers')).toContain('from 10 days after it was sent.');
     expect(await said('/sign-up')).toContain('You have to be 21 or older.');
@@ -584,6 +638,21 @@ describe('the home page', () => {
     expect(await whereIn({ booths: unknown })).toBe('At Lakeport Card Show, table not known yet');
     expect(await whereIn({ booths: [] })).toBe('Ask the seller where to see it');
     expect(await whereIn({ booths: [] }, true)).toBe('Ships');
+    // The show stands next to its table, and not behind what comes after that.
+    expect(await whereIn({ booths: atTable(past) }, true)).toBe(
+      'Table 214 · Lakeport Card Show · Ships',
+    );
+    expect(await whereIn({ booths: atTable(future) }, true)).toBe(
+      'Lakeport Card Show, Jan 9 · Table 214 · Ships',
+    );
+    expect(await whereIn({ booths: unknown }, true)).toBe(
+      'At Lakeport Card Show, table not known yet · Ships',
+    );
+    // A place can have the name with which that of the show begins.
+    const lake = (startsAt: string) =>
+      atTable(startsAt).map((one) => ({ ...one, tableNumber: 'Lakeport' }));
+    expect(await whereIn({ booths: lake(past) })).toBe('Lakeport · Lakeport Card Show');
+    expect(await whereIn({ booths: lake(future) })).toBe('Lakeport Card Show, Jan 9 · Lakeport');
   });
 
   it('has a row for each of two shows that are on', async () => {
