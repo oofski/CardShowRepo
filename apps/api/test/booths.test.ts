@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { auditLog, booths, items, shows, users } from '@app/db';
+import { findSecrets } from '@app/db/testing';
 import type { BoothState, SaleState, Visibility } from '@app/domain';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -766,7 +767,7 @@ describe('what everyone can read', () => {
       'updatedAt',
       'isNext',
     ];
-    expect(secrets.filter((secret) => text.includes(secret))).toEqual([]);
+    expect(findSecrets(text, secrets)).toEqual([]);
     expect(boothOf(await lookAt(id)).itemCount).toBe(1);
   });
 });

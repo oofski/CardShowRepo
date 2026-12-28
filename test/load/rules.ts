@@ -1,3 +1,6 @@
+/** All new bids show at the full hour, and the job for it comes every five minutes. So between the two nobody is told yet. */
+const LAST_TOLD = `coalesce((select max(started_on) from pgboss.job where name = 'bids.tell' and state = 'completed'), now())`;
+
 /**
  * What must be true whenever nobody is in the middle of a change. Each finds the rows that break it. For
  * milestone-6-races.test.ts, which makes everything collide on a few cards, and for the load test, where many come.
@@ -46,7 +49,7 @@ export const RULES: Record<string, string> = {
       and not exists (select from app.want_items where product_key = l.before ->> 'identityKey')`,
   'the sellers were told of every open bid that shows': `
     select id from app.bids where status = 'open' and told_at is null and expires_at > now()
-      and created_at <= date_bin('1 hour', now(), 'epoch')`,
+      and created_at <= date_bin('1 hour', ${LAST_TOLD}, 'epoch')`,
   'an item that was sold has one sale, which is as far as the item': `
     select i.id from app.items i
       left join app.sales s on s.item_id = i.id and s.state not in ('refunded', 'cancelled')

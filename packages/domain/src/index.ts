@@ -28,8 +28,6 @@ export {
   cleanYear,
   compareKey,
   isSamePlayer,
-  type Sport,
-  SPORTS,
 } from './cards.ts';
 export {
   DISPUTE_ANSWERS,
@@ -100,6 +98,7 @@ export {
   type SlabNumber,
 } from './slab-numbers.ts';
 export { BOX_TYPES, type BoxType, cleanUpc, printedUpc } from './sealed.ts';
+export { type Sport, SPORTS } from './sports.ts';
 export { closeWords, correctSearch } from './correct-search.ts';
 export { type Need, readSearch, type Search, toBetterTsQuery, toTsQuery } from './read-search.ts';
 export {
@@ -195,6 +194,7 @@ export {
   type ReportReason,
   type ReportSubject,
 } from './reports.ts';
+export { isIdentifier, REMOVED_MESSAGE, safeMessage, safeType } from './safe-message.ts';
 export {
   DEAL_STATES,
   type DealState,

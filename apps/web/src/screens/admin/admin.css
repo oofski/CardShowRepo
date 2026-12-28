@@ -1,0 +1,20 @@
+/* Only what the parts do not have. */
+
+/* What somebody wrote, as they typed it. */
+.admin-typed {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+/* What the person will read, before it is sent. */
+.admin-preview {
+  padding: var(--s3) var(--s4);
+  border-left: 3px solid var(--ink);
+  background: var(--chip);
+}
+/* A link to another site in a line of its own, high enough for a finger. */
+.admin-out {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  overflow-wrap: anywhere;
+}

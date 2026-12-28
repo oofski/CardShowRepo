@@ -22,6 +22,7 @@ export const NEWS_KINDS = [
   'message_received',
   'want_offered',
   'item_cheaper',
+  'item_for_sale',
   'seller_listed',
   'show_changed',
   'booth_changed',
@@ -108,14 +109,19 @@ export const NEWS: Readonly<Record<NewsKind, NewsRule>> = {
     opens: 'want_matches',
     outside: 'alert',
     text: counted(
-      'A card on your want list is for sale',
-      (count) => `${count} cards on your want list are for sale`,
+      'We found a card on your want list', // it can be a teaser
+      (count) => `We found ${count} cards on your want list`,
     ),
   },
   item_cheaper: {
     opens: 'listing',
     outside: 'alert',
-    text: always('A card that you follow has a lower price'),
+    text: always('A card that you follow has a new price'), // the first one, or a lower one
+  },
+  item_for_sale: {
+    opens: 'listing',
+    outside: 'alert',
+    text: always('A card that you follow is for sale now'),
   },
   seller_listed: {
     opens: 'seller',

@@ -6,9 +6,22 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { accountOf, type SignedIn, signedInOf } from '../access.ts';
-import { createAccount, type LoadedAccount, renameUser, saveContacts } from '../accounts.ts';
+import {
+  createAccount,
+  endSignIns,
+  type LoadedAccount,
+  loadMemberships,
+  renameUser,
+  saveContacts,
+} from '../accounts.ts';
 import { errorBodySchema } from '../errors.ts';
-import { idSchema, isReservedName, newHandleSchema, newNameSchema } from '../fields.ts';
+import {
+  idSchema,
+  isReservedName,
+  newHandleSchema,
+  newNameSchema,
+  publicSellerSchema,
+} from '../fields.ts';
 import { refuse } from '../products.ts';
 
 export const membershipSchema = z
@@ -17,6 +30,7 @@ export const membershipSchema = z
     role: z.enum(['owner', 'staff']),
     plan: z.enum(['free', 'seller', 'team', 'corporate']),
     payoutsEnabled: z.boolean(),
+    seller: publicSellerSchema.describe('The owner, whose name the shop has'),
   })
   .meta({ id: 'SellerMembership' });
 
@@ -147,10 +161,34 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
       },
     },
     async (req) => {
-      const { id, memberships } = accountOf(req);
+      const { id } = accountOf(req);
       refuseReserved(req.body);
       const user = await renameUser(db, id, req.body.displayName);
-      return toMe(user, memberships, signedInOf(req).claims);
+      // Their own shop has the new name too.
+      return toMe(user, await loadMemberships(db, id), signedInOf(req).claims);
+    },
+  );
+
+  app.post(
+    '/me/sign-out',
+    {
+      // Without an account nothing would keep the time, and a lost phone would get into the one that they make next.
+      config: { access: { who: 'account', evenSuspended: true } },
+      schema: {
+        summary: 'Sign out on all phones',
+        description:
+          'Also on this one, and for a suspended person too. It ends every sign-in at Supabase Auth and here: each ' +
+          'of them gets 401 with signed_out from its next request on, and no phone gets news any more. Without an ' +
+          'answer, or after a 503, send it again. A 401 that says signed_out, or no new access token from Supabase ' +
+          'Auth because the session is over, says that it was done.',
+        tags,
+        response: { 204: z.null() },
+      },
+    },
+    async (req, reply) => {
+      await auth.endSessions(signedInOf(req).token);
+      await withTransaction(pool, (tx) => endSignIns(tx, accountOf(req).id));
+      return reply.code(204).send(null);
     },
   );
 };

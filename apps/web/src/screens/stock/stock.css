@@ -1,0 +1,49 @@
+/* The inventory and what waits on this phone */
+.section-name {
+  margin-bottom: var(--s2);
+}
+.entry {
+  padding: var(--s3) var(--s4) var(--s4);
+}
+.entry + .entry {
+  border-top: 1px solid var(--line);
+}
+.entry h3 {
+  font-size: var(--text-m);
+  font-weight: 600;
+}
+.row-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.reason {
+  font-size: var(--text-m);
+}
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s2);
+  margin-top: 2px;
+}
+.state .price {
+  font-size: var(--text-button);
+}
+/* A line of the list to tick, as large as the line. */
+.row-main.choice-row,
+.row-main.choice-row:has(input:checked) {
+  align-items: center;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  cursor: pointer;
+}
+.row-main.choice-row:has(:focus-visible) {
+  outline-offset: -3px;
+}
+.way-out {
+  margin-top: var(--s1);
+  color: var(--blue);
+  font-weight: 600;
+}

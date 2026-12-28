@@ -1,0 +1,190 @@
+/* The answers in the bar of a page: why one did not work, then the main one, and the others below it. */
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  width: 100%;
+}
+.answers > * {
+  flex: 1 1 8.5rem;
+}
+.answers > .main,
+.answers > .note {
+  flex-basis: 100%;
+}
+
+/* All four fit on a phone of the usual width, also with a number. */
+.deal-tabs .chips {
+  gap: var(--s1);
+  padding-inline: var(--s3);
+}
+.deal-tabs .chip {
+  padding: 0 var(--s2);
+  font-size: 0.875rem;
+}
+
+/* How a deal is now */
+.said b {
+  display: block;
+  font-size: var(--text-h1);
+  line-height: 1.3;
+}
+
+.address {
+  display: flex;
+  flex-direction: column;
+  font-style: normal;
+}
+
+/* The list of conversations */
+.last {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.when {
+  align-self: flex-start;
+  font-size: var(--text-s);
+}
+
+/* A conversation */
+.frame:has(.talk) {
+  overflow-anchor: none; /* place.ts does it, for all browsers in the same way */
+  padding-bottom: var(--keyboard, 0);
+}
+.frame:has(.talk) .bar {
+  bottom: var(--keyboard, 0);
+}
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: min(85%, 60ch);
+}
+.message.mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.message .muted {
+  font-size: var(--text-s);
+}
+.message-text {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mine .message-text {
+  background: var(--blue-tint);
+  border-color: transparent;
+}
+.behind {
+  position: sticky;
+  bottom: calc(var(--tap-main) + var(--s6) + var(--keyboard, 0px));
+  display: flex;
+  justify-content: center;
+}
+.write {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  width: 100%;
+}
+.write-line {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s2);
+}
+.write-line textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap-main);
+  max-height: 30dvh;
+  padding: 13px var(--s3);
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-field);
+  background: var(--surface);
+  font-size: var(--text-l);
+  resize: none;
+  field-sizing: content;
+}
+.bar .write-line .main {
+  flex: none;
+  max-width: 50%; /* with a second line, when it takes long */
+}
+
+/* What somebody has written, as they have typed it */
+.quote {
+  margin-top: var(--s1);
+  padding-left: var(--s3);
+  border-left: 3px solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The photos of a problem are small: a tap shows them large. */
+.evidence:empty {
+  display: none;
+}
+.evidence .sides {
+  justify-content: flex-start;
+  margin: 0;
+  padding: var(--s1);
+}
+.evidence .sides img {
+  height: 10rem;
+  min-width: 0;
+}
+
+/* The field for a photo, which looks like a button */
+.pick {
+  position: relative;
+  display: flex;
+}
+.pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: var(--tap);
+  opacity: 0;
+  cursor: pointer;
+}
+.pick .button {
+  flex: 1;
+}
+.pick input:focus-visible + .button {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.star-buttons {
+  display: flex;
+  justify-content: space-between;
+  max-width: 20rem;
+}
+.star {
+  display: grid;
+  place-items: center;
+  width: var(--tap-main);
+  height: var(--tap-main);
+  border: 0;
+  border-radius: var(--r-field);
+  background: none;
+}
+.star .icon {
+  width: 34px;
+  height: 34px;
+}
+.star.on .icon {
+  fill: currentColor;
+}

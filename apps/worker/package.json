@@ -10,6 +10,7 @@
     "@app/observability": "0.0.0",
     "@app/payments": "0.0.0",
     "@app/providers": "0.0.0",
+    "@app/slab": "0.0.0",
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1",
     "sharp": "0.35.6",

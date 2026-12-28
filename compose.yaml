@@ -59,6 +59,18 @@ services:
       GOTRUE_SMTP_ADMIN_EMAIL: auth@example.com
       GOTRUE_SMTP_MAX_FREQUENCY: 1s
       GOTRUE_RATE_LIMIT_EMAIL_SENT: 10000
+      # As in supabase/config.toml: a code to type and no link, because a link never opens the installed app.
+      GOTRUE_MAILER_OTP_LENGTH: 8
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://gateway:5001/templates/confirmation.html
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://gateway:5001/templates/magic_link.html
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://gateway:5001/templates/recovery.html
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: http://gateway:5001/templates/email_change.html
+      GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: http://gateway:5001/templates/reauthentication.html
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Your sign-in code
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Your sign-in code
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: Your sign-in code
+      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: Your code to confirm this email address
+      GOTRUE_MAILER_SUBJECTS_REAUTHENTICATION: Your code
       # The hosted service counts by address too. Here only `npm run auth:check` sends this header, and without
       # it nothing is counted.
       GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For
@@ -110,13 +122,30 @@ services:
       S3_PROTOCOL_ACCESS_KEY_SECRET: local-development-only
       SERVICE_KEY: >-
         eyJhbGciOiJFUzI1NiIsImtpZCI6ImxvY2FsLWRldmVsb3BtZW50LW9ubHkifQ.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoibG9jYWwtZGV2ZWxvcG1lbnQtb25seSIsImlhdCI6MTc5ODIxNDkyNywiZXhwIjo0MTAyNDQ0ODAwfQ.rMv1nH6ZsTKaCQSFYIsqM5jlvFMaYMpt6b6RHqDA4awNKVbF5AmRCHcBaWBaFdRy-mWFSN-ggP60eFdRgTCEwA
-    ports:
-      - '127.0.0.1:${STORAGE_PORT:-54332}:5000'
     volumes:
       - storage:/var/lib/storage
     healthcheck:
       # Not /health, which needs a token. The server listens only after its migrations are done.
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:5000/status']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
+      start_interval: 500ms
+
+  # Stands in front of the storage, on its port. The same image, so that nothing else has to be loaded.
+  gateway:
+    image: supabase/storage-api:v1.112.8
+    depends_on:
+      storage: { condition: service_healthy }
+    entrypoint: node /gateway.mjs
+    ports:
+      - '127.0.0.1:${STORAGE_PORT:-54332}:5001'
+    volumes:
+      - ./scripts/gateway.mjs:/gateway.mjs:ro
+      - ./supabase/templates:/templates:ro
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:5001/status']
       interval: 5s
       timeout: 3s
       retries: 10

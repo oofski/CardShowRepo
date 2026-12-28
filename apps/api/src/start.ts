@@ -8,7 +8,12 @@ import {
   withReserve,
 } from '@app/db';
 import type { ErrorContext, Logger } from '@app/observability';
-import { createSupabaseAuth, createSupabaseStorage, type PaymentProvider } from '@app/providers';
+import {
+  createSupabaseAuth,
+  createSupabaseStorage,
+  type PaymentProvider,
+  publicPushKey,
+} from '@app/providers';
 
 import { buildApp } from './app.ts';
 
@@ -37,6 +42,7 @@ export async function startApi(
     ...config.storage,
     maxBytes: businessConfig.photos.uploadBytes,
   });
+  const { pushPrivateKey } = config;
   const jobs = createJobSender(config.database, (code) => logger.error({ code }, 'queue error'));
   const app = await buildApp({
     logger,
@@ -49,6 +55,7 @@ export async function startApi(
     payments,
     storage,
     jobs,
+    pushKey: pushPrivateKey === undefined ? undefined : publicPushKey(pushPrivateKey),
     adminsNeedSecondFactor: config.adminsNeedSecondFactor,
     limits: businessConfig.limits,
     clientAddress: config.clientAddress,

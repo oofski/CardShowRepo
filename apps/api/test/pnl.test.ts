@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { auditLog, expenses, sales, sellerAccounts } from '@app/db';
+import { findSecrets } from '@app/db/testing';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
@@ -644,9 +645,9 @@ describe('costs, profit and expenses', () => {
     const text = seen.map((response) => response.body).join('\n');
     const secrets = [COST, SPENT, PRICE - COST, PRICE - COST - SPENT].map(String);
     expect(text).toContain(String(PRICE));
-    expect([...secrets, 'Hotel', added.id].filter((secret) => text.includes(secret))).toEqual([]);
+    expect(findSecrets(text, [...secrets, 'Hotel', added.id])).toEqual([]);
     const theirs = seen.slice(7).map((response) => response.body);
-    expect(theirs.filter((one) => one.includes(String(PRICE)) || one.includes(saleId))).toEqual([]);
+    expect(findSecrets(theirs.join('\n'), [String(PRICE), saleId])).toEqual([]);
     expect(await list(owner)).toEqual([added.id]);
   });
 

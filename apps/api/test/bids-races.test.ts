@@ -44,7 +44,7 @@ let admin: Person;
 /** The same API once more, over real HTTP and with more connections to the database. */
 beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
-  steps = createSteps(api, CONNECTIONS);
+  steps = createSteps(api, CONNECTIONS, { lockTimeoutMs: 14_000 });
   tools = bidTools(api);
   server = await buildApp({
     ...LOCAL,

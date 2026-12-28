@@ -56,7 +56,7 @@ describe('the disputes that wait for an admin', () => {
     }
     const [newest = '', oldest = '', ...both] = ids;
     expect(found).toEqual([oldest, ...both.toSorted(), newest]);
-    for (const secret of ['hidden', NUMBER, 'Main St', '75201']) {
+    for (const secret of ['hidden', NUMBER, 'Main St', '"75201"']) {
       expect(pages.join()).not.toContain(secret);
     }
     for (const id of ids) await decide(id, 'complete');

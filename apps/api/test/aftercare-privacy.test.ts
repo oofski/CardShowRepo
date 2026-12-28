@@ -1,4 +1,5 @@
 import { auditLog, createJobSender, createPool, sales } from '@app/db';
+import { findSecrets } from '@app/db/testing';
 import { createLogger } from '@app/observability';
 import { createSupabaseAuth } from '@app/providers';
 import { eq } from 'drizzle-orm';
@@ -93,7 +94,8 @@ it('an address, a number and a note are only where someone needs them', async ()
     const route = url.replace(/\?.*/, '').replaceAll(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'id');
     for (const [name, secret] of Object.entries(SECRETS)) {
       const text = response.body + JSON.stringify(response.headers);
-      if (text.includes(secret)) found.add(`${part}: ${who} reads ${name} in ${route}`);
+      if (findSecrets(text, [secret]).length > 0)
+        found.add(`${part}: ${who} reads ${name} in ${route}`);
     }
     return response;
   }
@@ -225,9 +227,13 @@ it('an address, a number and a note are only where someone needs them', async ()
   expect(history).toContain('dispute.changed');
   const places = { logs: logs.join('\n'), history, jobRows, reports: JSON.stringify(reports) };
   const leaks = Object.entries(places).flatMap(([place, text]) =>
-    [...Object.values(SECRETS), '9400111206206406260787', '75023', 'Plano', 'Waco']
-      .filter((secret) => text.includes(secret))
-      .map((secret) => `${secret} in ${place}`),
+    findSecrets(text, [
+      ...Object.values(SECRETS),
+      '9400111206206406260787',
+      '75023',
+      'Plano',
+      'Waco',
+    ]).map((secret) => `${secret} in ${place}`),
   );
   expect(leaks).toEqual([]);
 });

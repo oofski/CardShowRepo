@@ -38,7 +38,7 @@ export async function waitFor(what: string, isTrue: () => Promise<boolean>, seco
 }
 
 export type Settings = Record<string, string>;
-const asOptions = (settings: Settings) =>
+export const asOptions = (settings: Settings) =>
   Object.entries(settings).map(([name, value]) => `--env=${name}=${value}`);
 
 /** A database, a sign-in server and a photo storage of their own, all of them empty. */
@@ -75,7 +75,8 @@ export async function startServers(name: string, offset: number) {
 }
 export type Servers = Awaited<ReturnType<typeof startServers>>;
 
-const LOCKED_DOWN = [
+/** As a host runs an image of ours. */
+export const LOCKED_DOWN = [
   '--network=host',
   '--read-only',
   '--cap-drop=ALL',

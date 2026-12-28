@@ -40,3 +40,12 @@ paths = [
   '''^packages/providers/test/stripe-fixtures\.json$''',
   '''^packages/domain/test/search-listings\.json$''',
 ]
+
+[[allowlists]]
+description = "The keys of the example in RFC 8291, which everybody can read there, and a key that a test has made up"
+targetRules = ["generic-api-key"]
+regexes = [
+  '''^yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw$''',
+  '''^BTBZMqHH6r4Tts7J_aSIgg$''',
+  '''^pk_live_hunter2$''',
+]

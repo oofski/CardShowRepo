@@ -1,18 +1,22 @@
 import { businessConfig } from '@app/config';
 import { createDatabase } from '@app/db';
-import { DEAL_SIDES, NEWS_KINDS, NEWS_TARGETS } from '@app/domain';
+import { DEAL_SIDES, NEWS_TARGETS } from '@app/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { accountOf } from '../access.ts';
 import { idSchema } from '../fields.ts';
-import { countNews, listNews, readNews } from '../notifications.ts';
+import { countNews, KINDS_OF_API, listNews, readNews } from '../notifications.ts';
 
 const notificationSchema = z
   .object({
     id: idSchema,
-    kind: z.enum(NEWS_KINDS),
+    kind: z
+      .enum(KINDS_OF_API)
+      .describe(
+        'item_cheaper: something you follow is cheaper, or for sale now. The text says which',
+      ),
     text: z
       .string()
       .describe(
@@ -96,8 +100,8 @@ export const notificationRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (
       schema: {
         summary: 'Count your unread news',
         description:
-          'Cheap enough to ask every half minute while the app is open. Nothing else tells you about an offer ' +
-          `that lasts ${businessConfig.windows.boothOfferMinutes} minutes.`,
+          'Cheap enough to ask every half minute while the app is open, because an offer at the table lasts only ' +
+          `${businessConfig.windows.boothOfferMinutes} minutes. While it is closed, see POST /me/devices.`,
         tags,
         response: {
           200: z.object({

@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
 import type { StudioSettings } from '@app/domain';
+import type { Raster } from '@app/slab';
 import sharp from 'sharp';
-import type { Raster } from './geometry.ts';
 
 /** Every studio picture has the slab at the same place, so front and back never jump. */
 export const plateSize = { width: 1200, height: 1980 };

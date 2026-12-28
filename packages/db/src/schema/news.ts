@@ -1,6 +1,16 @@
 import { type CardIdentity, GRADERS, NEWS_KINDS, WANT_COPIES } from '@app/domain';
 import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { sellerAccounts, users } from './accounts.ts';
 import { appSchema } from './app-schema.ts';
@@ -49,6 +59,23 @@ export const notifications = appSchema.table(
     oneOf('notifications_kind_check', table.kind, NEWS_KINDS),
     check('notifications_count_check', sql`${table.count} > 0`),
     check('notifications_send_check', sql`${table.sendAt} is null or ${table.readAt} is null`),
+  ],
+);
+
+/** A phone that gets news while the app is closed. Its address is a secret: whoever has it can write to the phone. */
+export const pushDevices = appSchema.table(
+  'push_devices',
+  {
+    ...standardColumns(),
+    /** Whoever has signed in on it last. updatedAt is when the app on it was last open. */
+    userId: user(),
+    endpoint: text().notNull().unique(),
+    p256dh: text().notNull(),
+    auth: text().notNull(),
+  },
+  (table) => [
+    index('push_devices_user_index').on(table.userId),
+    check('push_devices_endpoint_check', sql`length(${table.endpoint}) <= 1000`),
   ],
 );
 
@@ -120,6 +147,8 @@ export const follows = appSchema.table(
     toldUntil: moment(),
     /** Of an item: the lowest price that they know. null = none, or Ask me. */
     lowPriceCents: integer(),
+    /** Of an item: it was a teaser when they followed it, and they still have to hear that it is for sale. */
+    knownAsTeaser: boolean().notNull().default(false),
     currency: currency(),
   },
   (table) => [

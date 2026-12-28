@@ -111,8 +111,8 @@ export async function insertItems(
     await tx.insert(items).values(
       chunk.map((row) => ({
         ...row,
-        // The newest item comes first in a list, so each next row is a little older.
-        createdAt: sql<Date>`now() - make_interval(secs => ${position++} * 0.000001)`,
+        // The newest item comes first in a list, so each next row is a little older. A phone only knows milliseconds.
+        createdAt: sql<Date>`now() - make_interval(secs => ${position++} * 0.001)`,
       })),
     );
   }

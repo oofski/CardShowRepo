@@ -311,7 +311,7 @@ describe('an item that is on hold', () => {
       itemId: null,
       photo: null,
     });
-    expect(JSON.stringify(view)).not.toContain('6543');
+    expect(JSON.stringify(view)).not.toContain(':6543'); // not a part of a random id
     expect(await list(holder, 'as=buyer')).toEqual({ sales: [], next: null });
   });
 
@@ -553,10 +553,10 @@ describe('the list of sales', () => {
           soldBy: { handle: staff.handle, displayName: 'Secret Staff' },
         },
       ]);
-      expect(JSON.stringify(sold)).not.toMatch(/77777|cost|profit/i);
+      expect(JSON.stringify(sold)).not.toMatch(/:77777|cost|profit/i);
     }
     const seen = JSON.stringify(bought);
-    for (const secret of ['77777', 'cost', staff.id, staff.handle, 'Secret Staff', sellerId]) {
+    for (const secret of [':77777', 'cost', staff.id, staff.handle, 'Secret Staff', sellerId]) {
       expect(seen).not.toContain(secret);
     }
     // Nobody else sees it, whatever they ask for.

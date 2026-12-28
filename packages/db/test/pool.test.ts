@@ -250,8 +250,8 @@ describe('isDatabaseBusy', () => {
   });
 
   it('knows a pool without a free connection', async () => {
-    pool.options.connectionTimeoutMillis = 100;
     const clients = [await pool.connect(), await pool.connect()];
+    pool.options.connectionTimeoutMillis = 100;
     expect(isDatabaseBusy(await failureOf(pool.query('select 1')))).toBe(true);
     for (const client of clients) client.release();
   });

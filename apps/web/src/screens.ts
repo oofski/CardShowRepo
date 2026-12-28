@@ -1,0 +1,171 @@
+import type { ComponentType } from 'react';
+
+/** `id` is what stands in the address: an id, or the handle of a person. */
+export type Screen = ComponentType<{ id: string }>;
+
+/**
+ * Who may see a screen. anyone: also without signing in. account: signed in and with a name. suspended: the same, also
+ * when the account is locked. shop: works for one. The API checks all of it again. stranger and person are for the two
+ * steps of the sign-in: not signed in, and without a name. Everybody else goes on from there.
+ */
+export type Audience =
+  | 'anyone'
+  | 'stranger'
+  | 'person'
+  | 'account'
+  | 'suspended'
+  | 'shop'
+  | 'owner'
+  | 'admin';
+
+export type Tab = 'cards' | 'booths' | 'sell' | 'inventory' | 'watching' | 'deals';
+
+export interface ScreenEntry {
+  path: string;
+  load: () => Promise<{ default: Screen }>;
+  /** For the window and the list of open tabs. It never says what is on the page. */
+  title: string;
+  who: Audience;
+  tab?: Tab;
+}
+
+const at = (
+  path: string,
+  who: Audience,
+  title: string,
+  load: ScreenEntry['load'],
+  tab?: Tab,
+): ScreenEntry => ({ path, who, title, load, ...(tab && { tab }) });
+
+/**
+ * Every address of the app, the more exact one first. The service worker takes the first parts from here, so nothing in
+ * this file may import a screen by itself.
+ *
+ * What needs payments is always reachable, because something can have begun before they were switched off. The screen
+ * then says so. Links to it stand behind usePayments().
+ */
+export const SCREENS: readonly ScreenEntry[] = [
+  // What everybody sees
+  at('/', 'anyone', 'All cards', () => import('./screens/browse/all-cards.tsx'), 'cards'),
+  at('/cards', 'anyone', 'All cards', () => import('./screens/browse/all-cards.tsx'), 'cards'),
+  at('/items/{id}', 'anyone', 'Card', () => import('./screens/browse/card.tsx'), 'cards'),
+  at(
+    '/cards/{id}',
+    'anyone',
+    'Copies of a card',
+    () => import('./screens/browse/card-market.tsx'),
+    'cards',
+  ),
+  at(
+    '/boxes/{id}',
+    'anyone',
+    'Copies of a box',
+    () => import('./screens/browse/box-market.tsx'),
+    'cards',
+  ),
+  at('/shows', 'anyone', 'Booths', () => import('./screens/browse/booths.tsx'), 'booths'),
+  at('/shows/{id}', 'anyone', 'Show', () => import('./screens/browse/booths.tsx'), 'booths'),
+  at('/booths/{id}', 'anyone', 'Table', () => import('./screens/browse/booth.tsx'), 'booths'),
+  at('/sellers/{id}', 'anyone', 'Seller', () => import('./screens/browse/seller.tsx'), 'cards'),
+  // Not "sold online": the address also opens while nobody can pay online.
+  at('/sold', 'anyone', 'Sold cards', () => import('./screens/browse/sold.tsx'), 'cards'),
+  at('/watching', 'account', 'Watching', () => import('./screens/browse/watching.tsx'), 'watching'),
+
+  // Signing in, and the account
+  at('/sign-in', 'stranger', 'Sign in', () => import('./screens/people/sign-in.tsx')),
+  at('/welcome', 'person', 'Choose your name', () => import('./screens/people/welcome.tsx')),
+  at('/news', 'account', 'News', () => import('./screens/people/news.tsx')),
+  at('/account', 'account', 'Your account', () => import('./screens/people/account.tsx')),
+  at('/account/profile', 'account', 'My name', () => import('./screens/people/profile.tsx')),
+  at('/account/blocked', 'account', 'Blocked people', () => import('./screens/people/blocked.tsx')),
+  at(
+    '/account/notices',
+    'suspended',
+    'Messages from us',
+    () => import('./screens/people/notices.tsx'),
+  ),
+  at('/admin/code', 'admin', 'Second step', () => import('./screens/people/admin-code.tsx')),
+
+  // Selling
+  at('/sell', 'account', 'Sell', () => import('./screens/capture/sell.tsx'), 'sell'),
+  at('/sell/scan', 'account', 'Scan', () => import('./screens/capture/scan.tsx'), 'sell'),
+  at('/sell/type', 'account', 'New card', () => import('./screens/capture/type-in.tsx'), 'sell'),
+  at('/sell/import', 'shop', 'Add a list', () => import('./screens/shop/import.tsx'), 'sell'),
+  at('/inventory', 'shop', 'Inventory', () => import('./screens/stock/inventory.tsx'), 'inventory'),
+  // Not "bids", and below not "address" or "payment cards": these also open while nobody can pay online.
+  at(
+    '/inventory/bids',
+    'shop',
+    'For my cards',
+    () => import('./screens/deals/bids-for-me.tsx'),
+    'inventory',
+  ),
+  at('/inventory/{id}', 'shop', 'My card', () => import('./screens/capture/item.tsx'), 'inventory'),
+  // Not only with a shop: somebody who does not work there any more still has to read what became of their sales.
+  at('/waiting', 'account', 'Waiting', () => import('./screens/stock/waiting.tsx'), 'inventory'),
+
+  // Offers, sales and messages
+  at('/deals', 'account', 'Deals', () => import('./screens/deals/deals.tsx'), 'deals'),
+  at('/deals/offers/{id}', 'account', 'Offer', () => import('./screens/deals/offer.tsx'), 'deals'),
+  at('/deals/sales/{id}', 'account', 'Sale', () => import('./screens/deals/sale.tsx'), 'deals'),
+  at(
+    '/deals/messages/{id}',
+    'account',
+    'Messages',
+    () => import('./screens/deals/conversation.tsx'),
+    'deals',
+  ),
+  at('/account/address', 'account', 'Your account', () => import('./screens/deals/address.tsx')),
+  at(
+    '/account/cards',
+    'account',
+    'Your account',
+    () => import('./screens/deals/payment-cards.tsx'),
+  ),
+
+  // The shop
+  at('/seller/tables', 'shop', 'My tables', () => import('./screens/shop/tables.tsx')),
+  at('/seller/team', 'owner', 'Team', () => import('./screens/shop/team.tsx')),
+  at('/seller/money', 'owner', 'Money', () => import('./screens/shop/money.tsx')),
+  at('/seller/plan', 'owner', 'Plan', () => import('./screens/shop/plan.tsx')),
+  // Not "payouts", for the same reason.
+  at('/seller/payouts', 'owner', 'Your shop', () => import('./screens/shop/payouts.tsx')),
+
+  // For us. The person who runs a show opens its page too, and the API says whether they may.
+  at(
+    '/shows/{id}/manage',
+    'account',
+    'Run a show',
+    () => import('./screens/admin/manage-show.tsx'),
+  ),
+  at('/admin', 'admin', 'Admin', () => import('./screens/admin/admin.tsx')),
+  at('/admin/reports', 'admin', 'Reports', () => import('./screens/admin/reports.tsx')),
+  at('/admin/reports/{id}', 'admin', 'Report', () => import('./screens/admin/report.tsx')),
+  at('/admin/answers', 'admin', 'Answers', () => import('./screens/admin/answers.tsx')),
+  at(
+    '/admin/disputes',
+    'admin',
+    'Problems with sales',
+    () => import('./screens/admin/disputes.tsx'),
+  ),
+  at(
+    '/admin/disputes/{id}',
+    'admin',
+    'Problem with a sale',
+    () => import('./screens/admin/dispute.tsx'),
+  ),
+  at('/admin/people/{id}', 'admin', 'Person', () => import('./screens/admin/person.tsx')),
+  at('/admin/items/{id}', 'admin', 'Card of a seller', () => import('./screens/admin/item.tsx')),
+  at('/admin/cards', 'admin', 'Cards of the catalog', () => import('./screens/admin/cards.tsx')),
+  at('/admin/cards/{id}', 'admin', 'Card of the catalog', () => import('./screens/admin/card.tsx')),
+  at('/admin/shows/new', 'admin', 'New show', () => import('./screens/admin/new-show.tsx')),
+];
+
+const PATTERNS = SCREENS.map(({ path }) => new RegExp(`^${path.replaceAll('{id}', '([\\w-]+)')}$`));
+
+/** The screen of an address. Nothing for an address that we do not have. */
+export function findScreen(path: string): { screen: ScreenEntry; id: string } | undefined {
+  const index = PATTERNS.findIndex((pattern) => pattern.test(path));
+  const screen = SCREENS[index];
+  return screen && { screen, id: PATTERNS[index]?.exec(path)?.[1] ?? '' };
+}

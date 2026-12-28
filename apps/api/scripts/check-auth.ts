@@ -1,7 +1,7 @@
 // Signs up on the real local sign-in server and creates an account in our API with that token. The tests
 // use a stand-in for the server (packages/providers/src/testing), so this shows that the two agree.
 // Needs the containers of `npm run dev`. Cleans up after itself.
-import { deepStrictEqual, ok } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects } from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 
@@ -98,14 +98,17 @@ async function tryPassword(address: string, typed: string): Promise<number> {
 }
 const makeAddress = () => `2001:db8::${randomUUID().slice(0, 4)}`;
 
-/** The link in the mail holds it. The link itself opens the web app, which does not exist yet. */
-async function readMailedToken(): Promise<string> {
+/** The code that somebody types in the app. */
+async function readMailedCode(): Promise<string> {
   const found = await ask('GET', `${mailUrl}/search?query=${encodeURIComponent(`to:${email}`)}`);
   const list = z.object({ messages: z.array(z.object({ ID: z.string() })).min(1) }).parse(found);
   const mail = await ask('GET', `${mailUrl}/message/${list.messages[0]?.ID}`);
-  const token = /[?&]token=([^&\s]+)/.exec(z.object({ Text: z.string() }).parse(mail).Text)?.[1];
-  if (token === undefined) throw new Error('The mail has no link.');
-  return token;
+  const { Text: text } = z.object({ Text: z.string() }).parse(mail);
+  const code = /\b\d{8}\b/.exec(text)?.[0];
+  if (code === undefined || text.includes('http')) {
+    throw new Error('The mail needs a code of 8 digits, and no link (supabase/templates).');
+  }
+  return code;
 }
 
 const pool = createPool(config.database, {
@@ -145,13 +148,17 @@ const callMe = async (method: 'GET' | 'POST', token: string, body?: object) => {
   const response = await app.inject({ method, url: '/v1/me', headers, ...(body && { body }) });
   return response.json<Record<string, unknown>>();
 };
+const signOut = async (token: string) => {
+  const headers = { authorization: `Bearer ${token}` };
+  return (await app.inject({ method: 'POST', url: '/v1/me/sign-out', headers })).statusCode;
+};
 
 try {
   await removeUsers();
   deepStrictEqual(await auth.findProblems(), []);
 
   await askAuth('POST', '/signup', { email, password });
-  await askAuth('POST', '/verify', { type: 'signup', token_hash: await readMailedToken() });
+  await askAuth('POST', '/verify', { type: 'signup', email, token: await readMailedCode() });
   const first = await signIn();
   const handle = `check_${randomUUID().slice(0, 8)}`;
   const confirmedAge = businessConfig.minimumAge;
@@ -183,6 +190,17 @@ try {
   ok(before.typed !== undefined && after.made > before.made);
   deepStrictEqual(after.typed, before.typed);
 
+  // A sign-in keeps its time too, so all of them end at once, and somebody who signs in right after gets in.
+  const [lost, mine] = [renewed.access_token, await signIn()];
+  deepStrictEqual(await signOut(mine), 204);
+  const again = await signIn();
+  const left = [await callMe('GET', lost), await callMe('GET', mine), await callMe('GET', again)];
+  deepStrictEqual(
+    left.map((one) => one['email']),
+    [undefined, undefined, email.toLowerCase()],
+  );
+  await rejects(askAuth('GET', '/user', undefined, lost), /session_not_found/);
+
   // Whoever guesses passwords is stopped, and nobody at another address.
   const [thief, owner] = [makeAddress(), makeAddress()];
   const guesses = await Promise.all(
@@ -192,7 +210,7 @@ try {
   deepStrictEqual(await tryPassword(owner, password), 200);
 
   process.stdout.write(
-    'Sign-up, email, phone, level, second factor and wrong passwords: the real sign-in server works.\n',
+    'Sign-up, email, phone, level, second factor, sign-out and wrong passwords: the real sign-in server works.\n',
   );
 } finally {
   await removeUsers();

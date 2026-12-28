@@ -5,17 +5,20 @@
 - **The app does not work:** [The site is down at a show](#the-site-is-down-at-a-show) · [What people notice](#what-people-notice) · [The database is full](#the-database-is-full) · [Somebody holds a lock](#somebody-holds-a-lock) · [Someone floods us](#someone-floods-us) · [Find the cause of an error](#find-the-cause-of-an-error)
 - **After a new version, or data is gone:** [Roll back](#roll-back) · [A migration failed](#a-migration-failed) · [Restore](#restore)
 - **Somebody got in:** [An admin account was taken over](#an-admin-account-was-taken-over) · [A key got out](#a-key-got-out)
+- **On phones:** [A sale is missing](#a-sale-is-missing) · [This phone cannot read what waits](#this-phone-cannot-read-what-waits) · [Somebody cannot sign in](#somebody-cannot-sign-in) · [The app is broken on phones](#the-app-is-broken-on-phones) · [News does not reach a phone](#news-does-not-reach-a-phone)
 - **Money:** [Failed payments and alarms about money](#failed-payments-and-alarms-about-money) · [Disputes](#disputes) · [Cases at the bank](#cases-at-the-bank) · [Stripe](#stripe)
 - **People and cards:** [Reports](#reports) · [Accounts](#accounts) · [Photos](#photos) · [Bids and news](#bids-and-news) · [Search](#search)
 
 **Planned work**
 
-- **A new version:** [Deploy](#deploy) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
-- **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [Payments on and off](#payments-on-and-off)
+- **A new version:** [Deploy](#deploy) · [Change the app](#change-the-app) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
+- **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [The check against bots](#the-check-against-bots) · [Payments on and off](#payments-on-and-off)
 - **On your own computer:** [Made-up data locally](#made-up-data-locally) · [Start over locally](#start-over-locally)
-- **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Restore drill](#restore-drill) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Measures of the pilot](#measures-of-the-pilot)
+- **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Restore drill](#restore-drill) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Call the API as an admin](#call-the-api-as-an-admin) · [Measures of the pilot](#measures-of-the-pilot)
 
 There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
+
+**"Try again" on this page** stands for three sentences of the app: "The app is very busy. We try again.", "It still does not work. Try again.", and "No connection.", which people also read when we do not answer.
 
 ## The site is down at a show
 
@@ -24,19 +27,20 @@ There is no host and no Supabase project yet. The commands below ran on one mach
 | You see | What it is | What to do |
 | --- | --- | --- |
 | Three times `ok`, and the app works on your phone too | The Wi-Fi of the hall | Tell people to use mobile data. There is nothing to repair |
+| Three times `ok`, but the app does not open on a phone that has never had it | The web app, or the way to it. Whoever has the app already goes on | Start the web app again: the last lines in [Host](#host). If it ends at once, `docker logs web-<version>` names the setting that is wrong |
 | No answer at all | The host, or the API | Restart the API there. If it does not come back, look at the status page of the host |
 | `"database":"read_only"` | Its disk is nearly full. People can look, but nobody can save anything or sign in | [The database is full](#the-database-is-full) |
 | `"database":"down"` | Supabase, or the way to it | Look at [status.supabase.com](https://status.supabase.com). A restart does not help. All green there? Then open `/ready`. If it says `migration`, our tables are not there or the app has no rights to them: [Deploy](#deploy), step 4. If not, look in the log of the API for the last line `the database does not answer`, and for the `code` in it. `28P01`: somebody has changed the password of the app, so put the right one into [`DATABASE_URL`](#settings). `53100`: [The database is full](#the-database-is-full). `53300` or `XX000`: this API gets no connection, see [Connections](#connections) |
 | `"worker":"late"` | The worker is gone | Restart the worker. If it ends again at once, look for a `code` in the last line of its log. `migration_missing`: somebody put a version out without its migration, and `/ready` of the new API says `migration` too. Go to [Deploy](#deploy), step 4. `25006` or `53100`: [The database is full](#the-database-is-full). Selling goes on without it. Photos and news wait, and nothing is lost |
 | `"jobs":"late"`, and the worker is `ok` | It has more to do than it can, mostly photos | Wait. A restart does not make it faster. If it gets worse, search its log for `job failed` |
-| All `ok`, but nobody can sign in, and admins get "try again" | Supabase Auth is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Who is signed in goes on for up to an hour. **Do not restart the API:** a new one does not know the keys for the sign-ins, and then they cannot go on either |
+| All `ok`, but nobody can sign in, and admins get "try again" | Supabase Auth is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Who is signed in goes on for up to an hour, and nobody has to sign in again afterwards. The app needs up to a minute and a half to notice that Supabase is back. **Do not restart the API:** a new one does not know the keys for the sign-ins, and then they cannot go on either |
 | All `ok`, but new pictures are missing, and nobody can add a photo | Supabase Storage is away | Look at [status.supabase.com](https://status.supabase.com), and wait. Everything else works |
 | All `ok`, but people get "try again" when they save something | Somebody holds a lock in the database | [Somebody holds a lock](#somebody-holds-a-lock) |
-| All `ok`, but people get "too many requests", or "try again" when they look | Too many ask at once | [Someone floods us](#someone-floods-us) |
+| All `ok`, but people read "That was a lot in a short time", or get "try again" when they look | Too many ask at once | [Someone floods us](#someone-floods-us) |
 
 **Did it begin right after a new version?** Then do not look for the reason now: [Roll back](#roll-back).
 
-**What to tell the sellers meanwhile:** go on selling. Write down card, price and time, and mark the cards as sold later: the app takes the real time (`soldAt`). Offers and held cards end by the clock, also while everything is down.
+**What to tell the sellers meanwhile:** go on selling, and tap "Sold" in the app as always. The phone keeps each sale with its price and its time, and sends it when we are back ([A sale is missing](#a-sale-is-missing)). **Nobody may delete the app or its data meanwhile.** Whoever cannot open the app writes down card and price, and taps "Sold" later. That sale then has the later time. Offers and held cards end by the clock, also while everything is down.
 
 **Who is called:** ______ (phone ______). **Who else can deploy:** ______. An alarm that reaches nobody is none, so fill this in before the first show.
 
@@ -61,11 +65,13 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 | An API stops while another one runs | Nothing | Nothing |
 | The photo storage is slow | Every page with a picture that needs a new link takes up to 2 seconds longer. We use a link for half an hour | Nothing |
 | The photo storage is away, or needs more than 2 seconds | New pictures are missing at once, and all others within half an hour. Every few seconds one page takes 2 seconds longer. No new photos | Nothing |
-| Supabase Auth is away | Nobody can sign in, sign up or get a new password, and admins can do nothing. Who is signed in goes on until their sign-in has to be renewed, an hour at most. After a restart of the API nobody who is signed in can go on | Nothing |
-| The database is read-only | Everybody can look. Whoever saves something gets "try again", and nobody can sign in | Nothing. The app sends it again |
+| Supabase Auth is away | Nobody can sign in or sign up, and admins can do nothing. Who is signed in goes on until their sign-in has to be renewed, an hour at most. After a restart of the API nobody who is signed in can go on | Nothing |
+| The database is read-only | Everybody can look. Whoever saves something gets "try again", and nobody can sign in | Nothing. Sales, new cards and photos wait on the phone. Everything else people have to send again |
 | Somebody holds a lock in the database | Whoever needs the same rows gets "try again" after some seconds. The rest goes on | Nothing |
 | Stripe is slow or away | No new cards, bids or online offers. What was accepted is charged later | Nothing |
 | More people than we can serve | Whoever looks gets "try again". Sales, offers and messages go first and take some seconds | Nothing |
+| The web app is away | Phones that have the app go on. Nobody new can open it | Nothing |
+| A phone has no reception | "No connection." The app opens, and sellers go on selling. Everything else waits for a connection | Nothing. What sellers do waits on their phone |
 
 `test/restart.test.ts` and `npm run load:quick` try the first three on each pull request.
 
@@ -121,7 +127,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 
 ## Find the cause of an error
 
-1. API responses have an `x-request-id` header, and error bodies repeat it as `requestId`, except on `/ready`. Two kinds of reply come from Fastify itself and have no id: to a request it cannot read (400, 408, 431), and a 503 while the API is stopping.
+1. **Ask the person for the number.** When something broke on our side, the app says "Number for our support: ...". It is the id of the request. API responses have it in the `x-request-id` header, and error bodies repeat it as `requestId`, except on `/ready`. Two kinds of reply come from Fastify itself and have no id: to a request it cannot read (400, 408, 431), and a 503 while the API is stopping.
 2. Search the logs for that id, or search Sentry for the tag `requestId`. For a job, use `jobId`.
 3. Messages show as `[message removed]` outside development, because they can quote user data. Use the type, the code and the stack trace.
 
@@ -153,12 +159,12 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 
    Then an admin suspends them: "Lock someone out" in [Accounts](#accounts). It works from their next request, but the public pages still answer them, up to the limit. When there is no such row, they have only signed up. Ban them in Supabase (Authentication, Users), which works within an hour. Not tried.
 3. **Strangers from many addresses:** only the host can stop them, before they reach us. Switch on its protection against attacks, or put one in front, such as Cloudflare. Then [The address of the caller](#the-address-of-the-caller) changes too. Not tried. We never write an address into the log, so look for it at the host.
-4. **Honest people are refused:** a hall shares one address, and those who are signed in have a limit of their own. Tell them to sign in or to use mobile data. A limit that is too low is one number in `business.ts`, and a new version.
-5. **Somebody uses up the text messages of the sign-in:** nobody can sign up for the rest of the hour, and who is signed in goes on. Switch on the check against bots in Supabase (Authentication, Attack Protection). Not tried, and the app has to show it (M8).
+4. **Honest people are refused:** they read "That was a lot in a short time", and from when on they can go on. A hall shares one address, and those who are signed in have a limit of their own. Tell them to sign in or to use mobile data. A limit that is too low is one number in `business.ts`, and a new version.
+5. **Somebody uses up the mails or the text messages of the sign-in:** both have a limit for all people together and an hour. Without mails nobody can sign in for the rest of it, and without text messages nobody new can confirm a phone number, which an offer needs. Whoever is signed in goes on. Switch on [The check against bots](#the-check-against-bots).
 
 ## Deploy
 
-**A person does this, never on the day of a show, and begins with a backup.** The old version runs until the new one answers, so nobody notices. All commands run in the folder of the repository, on `main`. The [Settings](#settings) are in the files `production.env` and `backup.env` in the folder above it, where git cannot take them along.
+**A person does this, never on the day of a show, and begins with a backup.** The old version runs until the new one answers, so nobody notices. All commands run in the folder of the repository, on `main`. The [Settings](#settings) are in the files `production.env`, `web.env` and `backup.env` in the folder above it, where git cannot take them along.
 
 1. **Get the new version:**
 
@@ -180,6 +186,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
    former=<the version that runs now>   # docker ps
    version=$(git rev-parse --short HEAD)
    docker build --build-arg RELEASE=$version --tag card-show:$version .
+   docker build -f apps/web/Dockerfile --build-arg RELEASE=$version --tag card-show-web:$version .
    ```
 
    When `version` is the same as `former`, the new version is not here yet: step 1.
@@ -206,7 +213,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
    `ready` = let the proxy of the host send the traffic to this port, and stop the old one: `docker stop --timeout=10 api-$former`. `migration` = step 4 is missing. It goes away by itself after the migration.
 6. **Start the new worker** with the last two lines there, and stop the old one: `docker stop --timeout=10 worker-$former`. Two at the same time do no harm: each job is done by one of them.
 7. **Look:** `/status` is 200 within two minutes. Sign in, search, open a photo. No new problem in Sentry. The API and the worker report at their start what is not set up right.
-8. The web app comes after the API (M8). For a way back it is the other way around.
+8. **Start the new web app** with the last lines in [Host](#host), and only now: it can need a route that only the new API has. When `/health` answers, let the proxy send the traffic to its port, and stop the old one: `docker stop web-$former`. For a way back it is the other way around. Phones take the new version when the app is put away, or when somebody taps "Load it". What somebody has typed stays.
 
 **The very first time** there is nothing to back up, so leave out step 3. After step 4 come two steps that are never needed again: the password of the app and the bucket for the photos (steps 4 and 5 of [Set up the Supabase project](#set-up-the-supabase-project)).
 
@@ -231,7 +238,7 @@ It can also stop before it begins, and then the line is short:
 
 ## Roll back
 
-**Start the former version again, first the API and then the worker, and stop the new one.** `docker ps --all` shows both. If there is a web app, it goes back first.
+**Start the former version again, and stop the new one: first the web app, then the API, then the worker.** The web app goes first, because it can need a route that only its own API has. `docker ps --all` shows all of them.
 
 ```bash
 former=<the version that was fine>
@@ -241,28 +248,36 @@ version=<the one that is wrong>
 **Has a setting changed since the former version ran, or was there a [Restore](#restore)? Then `docker start` is wrong.** A container keeps the settings that it was made with. After a restore it would write into the old project, and `/ready` would still say `ready`. Go to "New containers for the former version" below. Otherwise:
 
 ```bash
+docker start web-$former && docker port web-$former
+```
+
+This says where it is, such as `127.0.0.1:3003`. When `curl http://127.0.0.1:3003/health` answers, let the proxy of the host send the traffic for the app there. Then the API:
+
+```bash
 docker start api-$former && docker port api-$former
 ```
 
-This says where it is, such as `127.0.0.1:3001`. When `curl http://127.0.0.1:3001/ready` says `ready`, let the proxy of the host send the traffic there. Then:
+When `/ready` says `ready` at that address, as in `curl http://127.0.0.1:3001/ready`, let the proxy send the traffic there too. Then:
 
 ```bash
 docker start worker-$former
-docker stop --timeout=10 api-$version worker-$version
+docker stop --timeout=10 web-$version api-$version worker-$version
 ```
 
-**New containers for the former version,** when a setting has changed or the old ones are gone. `docker images card-show` lists the images.
+Phones that have the new version take the former one like any other: when the app is put away, or with a tap on "Load it".
+
+**New containers for the former version,** when a setting has changed or the old ones are gone. `docker images 'card-show*'` lists the images.
 
 ```bash
-docker rm --force api-$former worker-$former   # "No such container" is fine
+docker rm --force web-$former api-$former worker-$former   # "No such container" is fine
 wrong=$version
 version=$former
 ```
 
-Now start the API with the first three lines in [Host](#host). When its `/ready` says `ready`, let the proxy send the traffic there, and start the worker with the last two lines. Then:
+Now start the web app with the last lines in [Host](#host), and the API with the first three. When `/health` of the one answers and `/ready` of the other says `ready`, let the proxy send the traffic there, and start the worker. Then:
 
 ```bash
-docker stop --timeout=10 api-$wrong worker-$wrong
+docker stop --timeout=10 web-$wrong api-$wrong worker-$wrong
 ```
 
 **The tables stay as they are, also when the migration of the new version already ran.** The former version runs on newer tables, and its `/ready` is 200. Never run a migration backwards.
@@ -272,6 +287,7 @@ This does not go back:
 - What people have done in the meantime. It stays, and that is right. Money that has moved stays moved.
 - A migration with the line `-- contract:`. The version before it does not work any more. Do not roll back, but correct the new version and deploy again.
 - Data that a wrong version has destroyed. Only a [Restore](#restore) brings it back, and it costs everything since the backup. Correct it by hand when that is possible.
+- A new kind of news. Migration 0012 brings `item_for_sale`, and an API from before it stops with an error for whoever has one in their list. After a way back behind 0012 run `delete from app.notifications where kind = 'item_for_sale';`.
 
 Before a version with a large migration, a person can try the former tests on the new tables. In a second clone:
 
@@ -280,6 +296,101 @@ git checkout <the version that runs now> && npm ci
 cp -r <this folder>/packages/db/migrations/. packages/db/migrations/
 npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api/test/sales.test.ts
 ```
+
+## A sale is missing
+
+**A phone keeps each sale, each new card and each photo until we have said yes.** So look at the phone on which the card was sold, and not at another one. What waits there is known to nobody else. **Until this page is done, nobody may delete the app from that phone, clear the data of the website or of the browser, or reset the phone:** it would be lost.
+
+1. **Open the app there. Whoever has sold the card has to be signed in.** At the top stands how much waits, such as "2 waiting" or "1 needs you". A tap on it opens the page Waiting:
+
+   | On the page | What it is | What to do |
+   | --- | --- | --- |
+   | "Needs you" | We have refused it or have a question: the card was sold already, was deleted, was on hold for somebody, or was paid for online | Read the question with them, and choose an answer. "Copy as text" gives all of it as words |
+   | "Waiting" | Not sent yet | It goes out by itself while the app is open and has a connection. Leave it open for a minute |
+   | "Perhaps saved already" | It was sent, and the answer got lost. So nobody can change it now | The same. It goes out once more and counts only once |
+   | "Sign in again to send ..." | The sign-in has ended | The same person signs in. All of it stays |
+   | "You do not work for this seller any more" | They were taken out of the team | "Copy as text", and the owner marks the card as sold. When they are on the team again, "Try again" sends it |
+   | "Sent today" | It has arrived | Look under Deals, Sales |
+   | "This photo did not get through. It is still on this phone." | Our storage of photos has refused it ten times | Look whether the storage works, then "Try again" |
+   | "This phone cannot keep anything new. It may be full." | The phone has no room | What waits still goes out. Leave the app open, and make room on the phone. Never delete the app. When the sentence stands next to a button, that tap has changed nothing: make room first, and tap again |
+
+2. **"Something waits on this phone. Sign in again to send it.",** and nobody is signed in: only the person who has done it can send it. They sign in on this phone. When somebody else is signed in, their account says "Something of another person waits on this phone."
+3. **Nothing waits, and it is not under Deals, Sales?** Then look from our side. In the SQL editor, the last sales at a table of one shop. `sold_at` is when somebody tapped, and `created_at` when it reached us:
+
+   ```sql
+   select s.item_id, s.price_cents, s.sold_at, s.created_at, w.handle as sold_by
+   from app.sales s join app.seller_accounts a on a.id = s.seller_id
+   join app.users u on u.id = a.owner_user_id left join app.users w on w.id = s.sold_by
+   where u.handle = '<handle of the owner>' and s.channel = 'booth' order by s.created_at desc limit 20;
+   ```
+
+   Not there either? Then nobody has tapped "Yes, sold". They tap "Sold" now. The sale has the time of that moment, and nobody can type another one. When it was at a show of the last seven days, they choose that show under "Where".
+4. **Two people have sold the same card:** the first sale that reached us counts. The other person reads who it was, when and for how much, and says "It is the same sale" or "It was another card". After "It was another card" the app asks for that card as before every sale.
+5. **The phone is broken, lost or was cleared:** what waited there is gone. On another phone they look which cards still look unsold, and tap "Sold" there.
+
+**In Safari on an iPhone** what waits is deleted when nobody uses the page for 7 days. On the home screen it stays. The page Waiting says so.
+
+## This phone cannot read what waits
+
+**The app says "This phone cannot read what waits", and "Needs you" at the top.** The browser does not open the place where it keeps things. What waits is mostly still there, so **nobody may delete the app or its data.**
+
+1. Close the app and open it again.
+2. Switch the phone off and on.
+3. Still the same? Leave that phone as it is, and go on with another one: the cards that still look unsold are sold there once more. When the first phone works again and sends its sales, the app asks about each of them, and the answer is "It is the same sale".
+
+**"This phone could not keep it."** is something else: the phone is full, and this one thing was not saved. Write it down. Then make room, with old videos for example, and never with the data of the app or the browser. Then do it again.
+
+Not tried on a real phone.
+
+## The scanner or a photo does not work
+
+**The number can be typed at any time,** also without a connection: Sell, "Type it in". So nobody has to wait for this page.
+
+| The app says | What it is | What to do |
+| --- | --- | --- |
+| "The camera is blocked for this app." | Somebody has said no to the camera once | Allow it in the settings of the phone or the browser, and open the page again. Until then "Use the phone's camera" works too |
+| "Another app is using the camera." or "The camera has stopped." | A call, or another app | Close that app, then "Try again" |
+| "The scanner did not load" | The file that reads the codes is not on the phone | It tries again by itself when there is a connection. "Try again" does it at once |
+| Nothing opens, but the camera runs | The code is scratched, too bright or too small | Light on, hold the slab at an angle, 2x. After 8 seconds the page offers the other ways |
+| "You have this one." or "Your shop had this number before." | The slab has been added already | Nothing. The first has "Sold" as its button, for a sale at the table. The second has "Open it" |
+| "This photo shows the number ..." | The photo shows another slab than the card. It never counts | Take the photo of the right slab |
+| "This photo did not work. Take it again." | The file did not arrive or was broken | Take it again |
+| "This photo is not here at the moment." | Supabase Storage does not give the picture | See "Photos" below. Everything else goes on |
+| "This phone could not keep the photo." | The phone is full | Make room, and never with the data of the app |
+
+Not tried on a real phone or with real slabs.
+
+## Somebody cannot sign in
+
+**Nobody has a password.** The app sends a code by email or by text message, and it has to be typed in. What people read says what is wrong:
+
+| The app says | What it is | What to do |
+| --- | --- | --- |
+| "We cannot send another mail right now. Try again in a minute." | Our limit of mails for the hour is used up | When several people have it: Supabase, Authentication, Rate Limits. Is it an attack? [Someone floods us](#someone-floods-us), step 5 |
+| "A code may be on its way already." | They have asked twice in a minute | Look for the mail, also in the folder for spam, and tap "I have a code". Or wait a minute |
+| "We cannot send text messages right now." | The limit of the hour or of the day is used up, or the number is not from the United States | Sign in by email |
+| "Too many tries. Go on in 5 minutes." | Too many tries from their network | Mobile data, or wait |
+| "This code is not right, too old, or used already. Take the newest one, or ask for another." | A code by email works for an hour, and one by text message for 5 minutes. Each new one ends the one before, and each works once. When the first answer got lost on bad Wi-Fi, the right code is used up too | Take the newest one, or ask for another after a minute |
+| "This phone has no room to keep your sign-in. ..." | The browser of the phone cannot store anything more. The code was not sent, so it is still good | Delete old videos or the data of other websites, and tap again |
+| "We could not check that you are a person. Try again." | [The check against bots](#the-check-against-bots) is on at Supabase, and this phone has an older version of the app | Try again. The new version loads by itself. When everybody has it, `TURNSTILE_SITE_KEY` is missing or wrong |
+| "The check that you are a person did not load." | Cloudflare is away, or blocked in this network | Mobile data. When everybody has it, switch the check off |
+| "This number belongs to another account.", or "This email address ..." | They have a second account. We cannot join the two | Sign in with the other one |
+| "This account is locked. Please write to us." | Somebody has banned them at Supabase | Authentication, Users |
+| "That did not work. Try again.", or "No connection." with good reception, for everybody | Supabase Auth is away, or the mail service does not work | Does it work with a phone number? Then look at the page of the mail service. If not: [The site is down at a show](#the-site-is-down-at-a-show) |
+| Nothing is wrong, but the app on the home screen of an iPhone asks for a sign-in again | It has a sign-in of its own, and knows nothing of the one in Safari | Sign in there once more |
+
+After the sign-in an admin can also be asked for the code of their authenticator app: [Accounts](#accounts).
+
+## The app is broken on phones
+
+**A phone keeps the app, so a repair has to reach it.** First look whether it is the app at all: [Is it working?](#is-it-working)
+
+- **"This page did not open.":** bring out the repair as a normal version, or the former version again ([Roll back](#roll-back)). "Load again" on that page takes it.
+- **"This page did not load.":** a file of the app did not arrive, mostly because of the reception. "Load again" helps. When everybody has it, a file is missing on the web server: start the version again, or bring out the one before.
+- **"This takes long. The Wi-Fi may be full." on an otherwise empty page:** a file of the app did not arrive, or the network is slow. "Load again" repairs it. When many people read it with good reception, look whether the web server sends the files under `/_next/static`.
+- **The app does not even show that page:** put `SERVICE_WORKER=off` into `web.env` and start the web app anew, as in [Host](#host). Every phone then forgets the files that it has kept and loads the app from the server again. What waits on a phone to be sent stays there. An app that does not start at all is still broken the first time that somebody opens it, because the phone only hears of the change then: leave it open for a moment, close it, and open it again. Take the line out with the next version that works.
+- Phones look for a new version at each start, and an open app once an hour when somebody comes back to it. Nobody has to install anything again. **Never tell people to delete the app or its data:** what waits there would be lost.
+- **Which version does a phone run?** The last line of Your account says it, such as `Show Floor, version 41b1cc9`: the first 7 letters of the commit. In a browser on a computer there is also the element `<meta name="version">` of the page. That number changes with a setting too. The phone also has the files of the version before, in a cache `app-<version>` with `/replaced` in it. The cache without that is the one that opens next.
 
 ## Backup
 
@@ -295,7 +406,7 @@ It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 44
 | In it | Not in it |
 | --- | --- |
 | All our tables, the history and the jobs that wait | The settings of Supabase, all keys, and what is at Stripe and Sentry |
-| The sign-ins, with passwords and second factors | Who is signed in at the moment: after a restore everybody signs in again |
+| The sign-ins: email addresses, phone numbers and second factors | Who is signed in at the moment: after a restore everybody signs in again |
 | All photos. One that somebody has deleted stays for as long as the databases that name it | Uploads that the worker had not looked at yet |
 
 - **Where it is:** in `BACKUP_TO`, at another company than Supabase, because with the project its own backups go too. Supabase makes none on the free plan, and never one of the photos.
@@ -327,13 +438,13 @@ It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 44
 Everything goes into a **new, empty** project. `restore.sh` refuses any other one, and a try with a wrong password or one that breaks off in the database changes nothing.
 
 1. **Make a new Supabase project** with steps 1 to 3 of [Set up the Supabase project](#set-up-the-supabase-project). Stop there: no migration, and nobody signs in yet.
-2. **Write the new addresses and keys** into `production.env` and `backup.env`. `BACKUP_TO` and `BACKUP_PASSWORD` stay. Then look whether one was forgotten:
+2. **Write the new addresses and keys** into `production.env`, `backup.env` and `web.env`. `BACKUP_TO` and `BACKUP_PASSWORD` stay. Then look whether one was forgotten:
 
    ```bash
-   grep -c '<the 20 letters of the old project>' ../production.env ../backup.env
+   grep -c '<the 20 letters of the old project>' ../production.env ../backup.env ../web.env
    ```
 
-   Both lines have to end with `:0`.
+   All three lines have to end with `:0`. The two keys that begin with `sb_` do not have these letters, so compare them by eye. The one for everybody (`AUTH_PUBLISHABLE_KEY`) is in two of the files.
 3. **Make the bucket for the photos:**
 
    ```bash
@@ -369,10 +480,10 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
 7. **Remove all old containers,** also the stopped ones of the version before. They still have the old addresses, and would write into the old project while everything looks well:
 
    ```bash
-   docker ps --all --quiet --filter name=^api- --filter name=^worker- | xargs -r docker rm --force
+   docker ps --all --quiet --filter name=^api- --filter name=^worker- --filter name=^web- | xargs -r docker rm --force
    ```
 
-   Start the API, wait for `/ready`, then start the worker, as in [Host](#host). `/status` is 200 within two minutes. Sign in, open a photo.
+   Start the API, wait for `/ready`, then start the worker and the web app, as in [Host](#host). `/status` is 200 within two minutes. Sign in, open a photo. Phones get the new addresses with the new web app, as with every version.
 8. **Say that this project is the real one now,** with one backup by hand. A photo that is not here then counts as deleted, and after `KEEP_DAYS` it is gone from the backups too. So look once more that step 4 has ended with `done`:
 
    ```bash
@@ -380,7 +491,7 @@ Everything goes into a **new, empty** project. `restore.sh` refuses any other on
    ```
 
    Until then each backup is refused, so that nobody takes a drill for the real one. It ends with `backup ...` as always. `new-project` works only this once. Then start the schedule again, as it was before.
-9. **Tell people:** everybody signs in again. What they did after the time of the backup is gone: new accounts, items, offers, messages. Cards that they sold at the table since then look unsold, so they mark them as sold again.
+9. **Tell people:** everybody signs in again. What they did after the time of the backup is gone: new accounts, items, offers, messages. Cards that they sold at the table since then look unsold, so they mark them as sold again. What still waited on a phone is sent after the sign-in, so nobody deletes the app.
 
 **`This project is not empty`:** look first whether `backup.env` really has the addresses of the new project. Then it depends on what it found:
 
@@ -428,7 +539,13 @@ Not tried, because no payment has ever run.
    cp ../backup.env ../drill-backup.env
    ```
 
-   Write the addresses and keys of the drill project into the copies. `BACKUP_TO`, `BACKUP_PASSWORD` and the password of `app_service` stay. Then look whether one was forgotten:
+   Write the addresses and keys of the drill project into the copies. `BACKUP_TO`, `BACKUP_PASSWORD` and the password of `app_service` stay. Take out the key for news, so that the drill can never write to a real phone:
+
+   ```bash
+   sed -i '/^PUSH_PRIVATE_KEY=/d' ../drill-production.env
+   ```
+
+   Then look whether an address was forgotten:
 
    ```bash
    grep -c '<the 20 letters of production>' ../drill-production.env ../drill-backup.env
@@ -478,18 +595,19 @@ Not tried, because no payment has ever run.
    ```
 
    Sentry can get a report that something `is not set up right`: that is the drill project.
-7. **Sign in and open a photo,** with an account that you know. Type its email address, and then its password, which does not show:
+7. **Sign in and open a photo,** with an account that you know. The drill project sends no mail, so its secret key gives you the code. Type the email address of the account:
 
    ```bash
-   read -r EMAIL && read -rs PASSWORD
+   read -r EMAIL
    ```
 
    ```bash
-   AUTH_URL=https://<the drill project>.supabase.co/auth/v1
-   KEY=<its AUTH_PUBLISHABLE_KEY>
-   JSON=${PASSWORD//\\/\\\\}; JSON=${JSON//\"/\\\"}   # a password can have a \ or a " in it
-   ANSWER=$(curl -sS "$AUTH_URL/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' \
-     -d "{\"email\": \"$EMAIL\", \"password\": \"$JSON\"}")
+   setting() { grep "^$1=" ../drill-production.env | cut -d = -f 2-; }
+   AUTH_URL=$(setting AUTH_URL)
+   CODE=$(curl -sS "$AUTH_URL/admin/generate_link" -H "apikey: $(setting SUPABASE_SECRET_KEY)" -H 'Content-Type: application/json' \
+     -d "{\"type\": \"magiclink\", \"email\": \"$EMAIL\"}" | grep -o '"email_otp":"[^"]*' | cut -d '"' -f 4)
+   ANSWER=$(curl -sS "$AUTH_URL/verify" -H "apikey: $(setting AUTH_PUBLISHABLE_KEY)" -H 'Content-Type: application/json' \
+     -d "{\"type\": \"email\", \"email\": \"$EMAIL\", \"token\": \"$CODE\"}")
    TOKEN=$(grep -o '"access_token":"[^"]*' <<< "$ANSWER" | cut -d '"' -f 4)
    [ -n "$TOKEN" ] || echo "$ANSWER"
    curl -sS http://127.0.0.1:3009/v1/me -H "Authorization: Bearer $TOKEN"; echo
@@ -498,13 +616,13 @@ Not tried, because no payment has ever run.
 
    The first answer has your handle. The second one is the address of a photo: open it in the browser. It is empty when no published card has a photo.
 
-   `Invalid login credentials` and then `sign_in_required` instead of your handle: the email address or the password was typed wrong. Do this step again, from the first block.
+   `account_required` instead of your handle: the email address was typed wrong. Do this step again, from the first block. **Never use this with `production.env`:** it signs in as anybody. The codes were tried on the sign-in server of our own machine, and not on a hosted project.
 8. **Clean up:**
 
    ```bash
    docker rm --force drill-api
    rm ../drill-production.env ../drill-backup.env
-   unset MIGRATE_DATABASE_URL PASSWORD JSON ANSWER TOKEN
+   unset MIGRATE_DATABASE_URL CODE ANSWER TOKEN
    ```
 
    Then delete the project at Supabase (Settings, General). Read its name twice before: `drill`. Write down the date, and how long step 4 took.
@@ -515,7 +633,7 @@ Not tried, because no payment has ever run.
 
 **A service with a wrong setting stops at once and names it, never its value.** All settings are environment variables. The rules for them are in `packages/config/src/env.ts`, and for the backup in `backup/`.
 
-Two files, both only in the secret store of the host and in a password manager: `production.env` for the API, the worker and the migration, and `backup.env` for the backup. In a file for Docker there are no quotes, and each value is one line.
+Two files with secrets, both only in the secret store of the host and in a password manager: `production.env` for the API, the worker and the migration, and `backup.env` for the backup. A third one, `web.env`, is for the web app and has no secret. In a file for Docker there are no quotes, and each value is one line.
 
 | Setting | For | What |
 | --- | --- | --- |
@@ -533,7 +651,8 @@ Two files, both only in the secret store of the host and in a password manager: 
 | `APP_URL` * | API, worker, migration | The web app, and the only page in a browser that may use the API |
 | `CLIENT_ADDRESS` * | API, worker, migration | How we learn who is calling: [The address of the caller](#the-address-of-the-caller) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` | API, worker, migration | Staging with `PAYMENTS=on` needs all three, with test keys. Production refuses the first two. A live key is refused everywhere |
-| `ADMIN_SECOND_FACTOR` | API | `off` is only possible in staging, for as long as the app has no page for the code (M8) |
+| `PUSH_PRIVATE_KEY` | API, worker | A secret, from `npm run push:key`. With it phones get news while the app is closed, and without it nothing of that runs. Both services need the same one. With a new one nobody gets news before they have opened the app again. **A restore drill must not have it,** or real people get messages |
+| `ADMIN_SECOND_FACTOR` | API | `required` when it is missing. `off` is only possible in staging, and then an admin needs no code there |
 | `LOG_LEVEL`, `API_HOST`, `API_PORT` | API, worker | `info`, `0.0.0.0` and 3000 |
 | `RELEASE` | API, worker | In the image already: the commit it was built from |
 | `DATABASE_URL` * | Backup | **Another one than above:** with the owner, `postgres`, who may read the sign-ins |
@@ -544,11 +663,44 @@ Two files, both only in the secret store of the host and in a password manager: 
 | `KEEP_DAYS` | Backup | 30. At least 1 |
 | `BACKUP_PING_URL` | Backup | The monitor that misses a backup |
 
-An empty value counts as missing. After a change start the API and then the worker anew, as in [Host](#host). A restart is not enough, because a container keeps the settings that it was made with. **Then remove the stopped containers of the version before too:** they have the old settings, and a [Roll back](#roll-back) would start them.
+**`web.env` is for the web app, and has no secret in it.** Everybody who opens the app can read all of it. Everything marked * is needed in staging and production, and the addresses there begin with `https://` and have no slash at the end.
+
+| Setting | What |
+| --- | --- |
+| `APP_ENV` *, `API_URL` *, `AUTH_URL` *, `AUTH_PUBLISHABLE_KEY` *, `STORAGE_URL` *, `SENTRY_DSN` * | As above. `API_URL` is where phones reach the API. The app should have its own project at Sentry |
+| `SUPPORT_EMAIL` * | Where people write to when they need help |
+| `APP_NAME` | The name under the icon, at most 30 characters. "Show Floor" when it is missing (Q15) |
+| `TERMS_URL`, `PRIVACY_URL` | The pages for them, once a lawyer has written them. With them a line with both links stands on the sign-in, on the page for a new name and under Your account |
+| `TURNSTILE_SITE_KEY` | [The check against bots](#the-check-against-bots) at the sign-in (Q77) |
+| `STRIPE_PUBLISHABLE_KEY` | Begins with `pk_test_`. Only in staging, for the form of a payment card |
+| `SERVICE_WORKER=off` | [The app is broken on phones](#the-app-is-broken-on-phones) |
+
+The web app does not start when it finds one of the secrets from the table above, such as `DATABASE_URL`, `SUPABASE_SECRET_KEY` or `PUSH_PRIVATE_KEY`.
+
+An empty value counts as missing. After a change start the API and then the worker anew, as in [Host](#host), and for `web.env` the web app. A restart is not enough, because a container keeps the settings that it was made with. **Then remove the stopped containers of the version before too:** they have the old settings, and a [Roll back](#roll-back) would start them.
 
 ```bash
-docker ps --all --quiet --filter status=exited --filter name=^api- --filter name=^worker- | xargs -r docker rm
+docker ps --all --quiet --filter status=exited --filter name=^api- --filter name=^worker- --filter name=^web- | xargs -r docker rm
 ```
+
+**A change in `web.env` reaches every phone** as a new version, when it looks for one the next time. A setting that is wrong stops the web app at its start, and it names it.
+
+## The check against bots
+
+**One person can use up the mails or the text messages of an hour, and then nobody else can sign in.** With this check a phone has to show that a person is asking, mostly without a tap. It is off (Q77), and needs a free account at Cloudflare. The check is called Turnstile there.
+
+**The order matters.** As soon as Supabase asks for the check, an app that knows nothing of it cannot sign anybody in.
+
+1. At Cloudflare, Turnstile: add a site with the address of the app. It gives a site key and a secret key.
+2. Write the site key into `TURNSTILE_SITE_KEY` in `web.env`, and start the web app anew, as in [Host](#host). The sign-in shows the check now. Supabase does not look at it yet.
+3. At Supabase, Authentication, Attack Protection: switch on the protection, choose Turnstile, and put in the secret key.
+4. Sign in on a phone.
+
+A phone that still has the app from before is refused once. It keeps the address that was typed and loads the new version by itself. When that takes longer than 10 seconds, the person reads "We could not check that you are a person", and the new version still comes.
+
+**Switch it off the other way round:** first at Supabase, then the line in `web.env`.
+
+Tried with a stand-in for Cloudflare, and never with a real key. So try it on staging before you need it.
 
 ## The address of the caller
 
@@ -604,14 +756,14 @@ Counted while more people came than one API can serve: the API took all 12, and 
 
 ## Load
 
-**These numbers are guesses, and nobody has confirmed them.** Everything below follows from them: at the first show 300 visitors and 40 sellers each do something every 15 seconds. That is 23 things a second, or about 50 requests. On a weekend with 20 shows and 6,000 visitors a quarter of them look at the same time: 100 things a second, or about 210 requests.
+**These numbers are guesses, and nobody has confirmed them.** Everything below follows from them: at the first show 300 visitors and 40 sellers each do something every 15 seconds. That is 23 things a second. On a weekend with 20 shows and 6,000 visitors a quarter of them look at the same time: 100 things a second. Half as much comes on top, because each open app looks for news every half minute. Together that is about 70 requests a second at the first show, and about 310 on the weekend.
 
 | To begin with | API | Worker | Supabase |
 | --- | --- | --- | --- |
 | The first show | 1, with 1 processor and 1 GB | 1, with 2 processors and 2 GB | Micro or Small |
 | 20 shows on a weekend | 3 | 2 | A size with 2 processors of its own, or more |
 
-Measured: a request takes about 5 ms of a processor in the API and 6 ms in the database. So one API is at 70% with about 150 requests a second, and the weekend above keeps 1.4 processors of the database busy. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
+Measured: a request takes about 3 ms of a processor in the API and 4 ms in the database, because many only ask for the number of news. So one API is at 70% with about 230 requests a second, and the weekend above keeps 1.2 processors of the database busy. The API and the worker have to run in the region of the database: a sale asks it up to 29 times, one after the other.
 
 - **It gets tight** when many lines `request completed` have the code `unavailable`. With a `responseTimeMs` of about 5,000 all connections were taken. With `55P03` in the log [somebody holds a lock](#somebody-holds-a-lock). Look at the processors of the API and of the database.
 - **The API is above 70%:** start another one. Count the [connections](#connections) first. More of them do not help when the database is the one that is full.
@@ -663,12 +815,25 @@ docker run $options --name worker-$version --memory=2g card-show:$version node a
 docker logs --tail 20 worker-$version
 ```
 
+The web app has an image and a file of settings of its own:
+
+```bash
+webport=3003   # 3004 when docker ps shows that the version before has 3003
+docker run --detach --restart=unless-stopped --env-file ../web.env --read-only --cap-drop=ALL --security-opt=no-new-privileges --log-opt max-size=100m --log-opt max-file=20 --log-opt compress=true --name web-$version --memory=512m --publish 127.0.0.1:$webport:3000 card-show-web:$version
+curl http://127.0.0.1:$webport/health
+```
+
+- **One address for the app and the API** is the easiest (D46): the proxy sends `/v1`, `/ready` and `/status` to the API, and everything else to the web app. With two addresses it works too, and each page asks twice as often.
+- Wait for `/health` of the web app and not for its port: Next opens the port before it has looked at the settings. No cache may keep this answer. After `docker stop` it ends with 143, and that is fine.
+- **The worker must reach** `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com` over https, for news on phones.
 - **Two ports,** because the new API starts while the old one still runs. A proxy on the same machine has the certificate for https and sends everybody to one of them. The proxy is not tried, because it belongs to the host. Many hosts do all of this by themselves.
 - **"The name is already in use", or a setting has changed:** a container keeps its name and its settings, also when it did not start or was stopped. Remove it and start it again as above, unless it is the one that people are using: see `docker ps`. Then the new version was never fetched ([Deploy](#deploy), step 1). Its log goes with it. Not with `docker rm --force` while it runs: that ends it at once, and whoever is waiting for an answer gets none.
 
   ```bash
   docker stop --timeout=10 api-$version; docker rm api-$version
   ```
+
+  The same with `worker-` or `web-` in place of `api-`. While the web app is away for these seconds, phones that have the app notice nothing.
 
 - **The log of a container goes back for about 5 million requests.** That is 30 hours of a full show, and weeks without one. When somebody floods us it can be only an hour, so save it first: `docker logs api-<the version that runs now> > api.log`. It takes 0.3 GB of the disk at most. Without the three `--log-opt` it grows until the disk is full. Many hosts keep the logs themselves: look how much and for how long.
 - Stopped containers of the version before wait for a way back. Remove what is older than that.
@@ -687,14 +852,15 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    | What | Why |
    | --- | --- |
    | Signing key: ES256, as the key in use | With the old shared secret (HS256) every sign-in is refused. In a project that still has that secret, "Migrate JWT secret" only adds the new key on standby. "Rotate keys" puts it to use |
-   | A mail service of our own (SMTP) | Without it Supabase sends a few mails an hour, and refuses our limit for them |
-   | 300 mails an hour (Authentication, Rate Limits), once the mail service is on | Supabase sets it to 30 then, for all people together. Whoever comes after that cannot sign up by mail or get a new password. The file cannot change it, because the mail service is not in there |
+   | A mail service of our own (SMTP) | Every sign-in needs a mail. Without this Supabase sends a few an hour, refuses our limit for them, and on the free plan also our own mails with the code |
+   | 1,000 mails an hour (Authentication, Rate Limits), once the mail service is on | Supabase sets it to 30 then, for all people together. Whoever comes after that cannot sign in. The file cannot change it, because the mail service is not in there. Look whether the mail service lets as many through |
    | A service for text messages, only for numbers in the United States, and with a daily limit there | Each text costs money, and anybody can ask for one |
+   | A code by text message works for 5 minutes: 300 seconds (Authentication, Sign In / Providers, Phone) | Supabase has 60 seconds. In a hall a message can need longer |
    | Realtime: off | Anybody with the public key could use its channels |
    | [Audit logs](https://supabase.com/docs/guides/auth/audit-logs): written to the project database | "Find out who changed something" and [An admin account was taken over](#an-admin-account-was-taken-over) need them |
    | The size of the pool: 45 | [Connections](#connections) |
 
-3. **All other settings are in `supabase/config.toml`:** the limits for sign-ins, the length of a password, the second factor, no anonymous users, no Data API (decision D3), and mails about each change of an account. `<project>` are the 20 letters in the address of the dashboard. The first command only shows what differs. The second one shows it again and asks before it changes anything.
+3. **All other settings are in `supabase/config.toml`:** the limits for sign-ins, codes of 8 digits by email, our mails with the code (`supabase/templates`), the second factor, no anonymous users, no Data API (decision D3), and mails about each change of an account. `<project>` are the 20 letters in the address of the dashboard. The first command only shows what differs. The second one shows it again and asks before it changes anything.
 
    ```bash
    export APP_URL=https://<the web app>   # or it takes the one of your own machine from .env
@@ -703,7 +869,7 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    npm run supabase:push -- --remote=<project>
    ```
 
-   Run `npm run supabase:diff` once more afterwards. No line may say `[update]` now. `[remote-only]` is what the file leaves alone: the two services from step 2, the limit for mails (`auth.rate_limit.email_sent`, which has to be 300), the subjects of our mails, and some settings of the database and the storage. Keep this list. Run it again each month: a line that is not in the list is a setting that somebody has changed by hand.
+   Run `npm run supabase:diff` once more afterwards. No line may say `[update]` now. `[remote-only]` is what the file leaves alone: what step 2 sets by hand, such as the limit for mails (`auth.rate_limit.email_sent`, which has to be 1000), the subjects of the mails about changes, and some settings of the database and the storage. Keep this list. Run it again each month: a line that is not in the list is a setting that somebody has changed by hand.
 4. **Run the migration,** as in step 4 of [Deploy](#deploy). Then give the app its password. Make one with `openssl rand -hex 24`, and write it into `DATABASE_URL` in `production.env`. This takes it from there, and ends with `done`:
 
    ```bash
@@ -714,8 +880,8 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    Do not do it in the SQL editor. Supabase writes such a command into its log, with the password.
 
 5. **Make the bucket for the photos,** as in step 3 of [Restore](#restore).
-6. **Start the API and look at its log.** When it says that something `is not set up right`, the same line names the problem, and it is reported too. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So sign in once, and check that `GET /v1/me` does not answer 401. Do that after each change here.
-7. **Try the limit for wrong passwords.** 60 at once: about 30 are answered with 400, and the others with 429. A person who types is never fast enough for that.
+6. **Start the API and look at its log.** When it says that something `is not set up right`, the same line names the problem, and it is reported too. It cannot see that a key is only on standby, or that `AUTH_URL` is not the address that the tokens name. So start the web app too, as in [Host](#host), and sign in once. The mail has a code of 8 digits and no link, and Your account opens with your name. When the app says "Please sign in again" instead, the two do not fit. Do that after each change here.
+7. **Try the limit for wrong passwords.** Nobody has one in the app, but Supabase still takes them. 60 at once: about 30 are answered with 400, and the others with 429.
 
    ```bash
    AUTH_URL=https://<project>.supabase.co/auth/v1
@@ -725,7 +891,7 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
    for i in $(seq 60); do guess & done | sort | uniq -c
    ```
 
-**At a show many people have one address.** Our limits allow each address 1,800 new tokens in five minutes, and wrong passwords count as such, so somebody can still try six a second. What stops that is a long password, and for admins the second factor. A check against bots (Authentication, Attack Protection) would stop more. The app has to show it first (M8).
+**At a show many people have one address.** For each address our limits allow 200 requests for a code, 300 tries to type one, and 1,800 new tokens in five minutes. Wrong passwords count as tokens. Nobody counts the tries for one person, so only the length of a code stops a guess: that is why it has 8 digits by email. For admins there is the second factor on top. [The check against bots](#the-check-against-bots) would stop more.
 
 ## Stripe
 
@@ -758,11 +924,19 @@ On a developer's machine, install the [Stripe CLI](https://docs.stripe.com/strip
 stripe listen --all-thin --forward-to localhost:3000/v1/webhooks/stripe
 ```
 
-### Try it
+### Try it with a test account
 
 `npm run stripe:check` pays, refunds and more with test cards, and compares Stripe with the stand-in of our tests. It needs the test key in `.env`. Run it after an update of the package `stripe`, and before a release. It cannot run with a live key.
 
-To become a test seller, open the link that `POST /v1/seller/onboarding` gives. These values are from Stripe's documentation: code by SMS `000-000`, last four digits of the social security number `0000`, date of birth `1901-01-01`, address `address_full_match`, bank routing number `110000000`. Stripe can refuse the way back to a page without https. Then set `APP_URL` to any https address.
+To become a test seller, open Your account, Payouts, in the app of that environment, and tap "Start the check". These values are from Stripe's documentation: code by SMS `000-000`, last four digits of the social security number `0000`, date of birth `1901-01-01`, address `address_full_match`, bank routing number `110000000`. Stripe can refuse the way back to a page without https. Then set `APP_URL` to any https address.
+
+For the form of a payment card the web app needs `STRIPE_PUBLISHABLE_KEY` of the same sandbox, in `web.env`. The app was only ever tried with a stand-in for this form. With the first test account look at these:
+
+- The form opens under Your account, Payment cards, and the console of the browser names nothing that was blocked. If it does, correct `apps/web/src/server/policy.ts`.
+- With a test card whose bank wants to ask, the question opens on top of our page, and nobody is sent to another address. Stripe lists these cards under Testing.
+- After a card that was refused, another one pays in the same form.
+- A new card is in the list at once.
+- Apple Pay, Google Pay and Link do not show.
 
 ### When something is wrong
 
@@ -778,6 +952,7 @@ The API looks at Stripe at every start, and logs and reports what is not set up 
 | `balance_insufficient` on taking money back | The seller has been paid out already. The app tries again |
 | `idempotency_error` | A mistake in our code: the same key for two different requests. Report it |
 | Webhooks get a 400 | The secret belongs to another destination, or the payload style is not thin |
+| "The form for your card did not load." in the app | `js.stripe.com` is blocked in this network: try mobile data. If it happens everywhere, the console of a browser on a computer says why: Stripe is away, `STRIPE_PUBLISHABLE_KEY` is missing in `web.env`, or our policy refuses an address of theirs |
 
 ### Every day
 
@@ -807,7 +982,7 @@ Whoever tries it all the same gets a 409 with the code `payments_off`, and nobod
 
 **Always change `PAYMENTS` and the key for the API and the worker together.** A worker without the key charges nobody for what the API sells. Only its log (`no key for the payment provider`) and the next `MoneyAlarm` say so.
 
-**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one with `PATCH /v1/admin/sellers/{handle}` and `{"grantedPlan": "seller"}`.
+**While payments are off,** new items are only for the table. Those from a list with a column "Ships" that says yes cannot go live until the seller switches shipping off. As a teaser or for the next show everyone can see them. The limits of the plans count: the free one has 50 published items. An admin gives a larger one in the app: Your account, "Reports, people and shows", Find a person, "Give them a plan".
 
 **Switch them off again:** set `PAYMENTS=off` and **keep the key**. Open bids and online offers end by themselves within two days. The key may only go when this gives 0 everywhere:
 
@@ -902,7 +1077,7 @@ stripe transfers create --amount=<cents> --currency=usd --destination=<acct_... 
 | `paid_and_ended` | The seller paid in the moment in which we ended the plan. Refund it |
 | `unknown_price` | The subscription has a price that we do not know. The seller keeps the plan they had. Run `npm run stripe:prepare` |
 
-**Stripe has closed the account of a seller** (`payouts_need` is `support`). `GET /v1/admin/sellers?show=needs_us` lists them. Find out why first, in the Dashboard. When they may sell again, take the old account away. Their next `POST /v1/seller/onboarding` makes a new one, and nothing else has to be reset. When a transfer to them has no answer yet (`kind` is `transfer` and `status` is `sending` in `app.money_moves`), wait until a day after its `updated_at`: by then the app has found it, or Stripe has forgotten it.
+**Stripe has closed the account of a seller** (`payouts_need` is `support`). The page Admin of the app lists them under "Stripe has closed their account". Find out why first, in the Dashboard. When they may sell again, take the old account away. The next time that they begin the check under Payouts, they get a new one, and nothing else has to be reset. When a transfer to them has no answer yet (`kind` is `transfer` and `status` is `sending` in `app.money_moves`), wait until a day after its `updated_at`: by then the app has found it, or Stripe has forgotten it.
 
 ```sql
 with changed as (
@@ -915,23 +1090,23 @@ select 'seller.account_taken_away', 'seller_account', id from changed;
 
 ## Disputes
 
-A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided: `disputes` in [`MoneyAlarm`](#failed-payments-and-alarms-about-money). Until the app has pages for it (M8), an admin uses three calls:
+A buyer reports a card, and the seller has 3 days to answer. When the two do not agree, or nobody answers, the case waits for an admin. **It is the only thing that the app never ends by itself**, and both sides wait for their money. An alarm comes every day until it is decided: `disputes` in [`MoneyAlarm`](#failed-payments-and-alarms-about-money).
 
-1. `GET /v1/admin/disputes`: what waits, the oldest first.
-2. `GET /v1/admin/disputes/<id>`: the notes and photos of both, the parcels, and any case at the bank. It is written down who opened one. Notes, photos and tracking numbers are private: never copy them into a ticket, a chat or a log.
-3. `POST /v1/admin/disputes/<id>/decision` with `{"decision": "refund", "note": "..."}`. Both sides read the note.
+In the app: Your account, "Reports, people and shows", **Problems with sales**. The oldest case is the first one. Its page has the notes and photos of both, the parcels, and any case at the bank. It is written down who opened one. Notes, photos and tracking numbers are private: never copy them into a ticket, a chat or a log.
 
-| Decision | What happens |
+At the end stands "What do we do?". Each button asks for a note, and both sides read exactly that.
+
+| Button | What happens |
 | --- | --- |
-| `refund` | The buyer gets everything back and keeps the card. Final |
-| `return` | The buyer has 7 days to send the card back, and then gets everything back. Without a parcel the seller is paid. Only once for each sale |
-| `complete` | The seller is paid. Final |
+| Money back | The buyer gets everything back. They keep the card, unless it never came or was sent back already. Final |
+| Card back first | The buyer has 7 days to send the card back, and then gets everything back. Without a parcel the seller is paid. Only once for each sale |
+| Pay the seller | The seller gets what the buyer paid, less the fees. Final |
 
-- **"It never came":** open `trackingUrl`, the public page of the carrier. Compare the town and the day with `sentTo`. Delivered there speaks for the seller, no scan at all for the buyer. The seller can have mistyped the number, and can still correct it in the app: give them a day to look. `shipments` keeps each number, and `replacedAt` says when it was corrected. A new number that only came after the dispute was opened needs a closer look.
-- **What came back is wrong** (`answer` is `contest` after a return): `refund` or `complete`. A second return is not possible.
-- **The reason is `check`:** the 48 hours are over, and one of the two is suspended or we have taken the item down. See `status` of `buyer` and `seller`, and `itemRemovedAt` of the sale. `GET /v1/admin/items/<itemId>` then says why. The buyer has not complained, perhaps because they do not know. Decide who should have the money. Both sides only read that we look at it, so do not write more in the note.
-- **`address_required`:** the seller has no address for a return. Ask them to add one, or choose another decision.
-- **`own_deal`:** another admin has to do it. That is why there are two: [Accounts](#accounts).
+- **"It never came":** tap the tracking number, which opens the public page of the carrier. Compare the town and the day with where the buyer is, which stands above it. Delivered there speaks for the seller, no scan at all for the buyer. The seller can have mistyped the number, and can still correct it in the app: give them a day to look. The page keeps each number and says when it was corrected. A new number that only came after the dispute was opened needs a closer look.
+- **"The seller does not agree", after a card came back:** they say that it is not the right one, or damaged. Decide for one of the two. A second return is not possible, and the page does not offer it.
+- **"We look at this sale ourselves":** the 48 hours are over, and one of the two is locked out or we have taken the card down. "Locked" next to a name, or "We took the card down", says which it is. "Open the card" says why. The buyer has not complained, perhaps because they do not know. Decide who should have the money. Both sides only read that we look at it, so do not write more in the note.
+- **"The seller has no address for a return":** ask them to add one (Your account, Address), or choose another decision.
+- **"You are part of this deal":** another admin has to do it. That is why there are two: [Accounts](#accounts).
 
 ## Cases at the bank
 
@@ -964,16 +1139,23 @@ The error reports with the type `BankCaseAlarm` need a person. Their code says w
 - **First set-up, and after a change of the limits:** run `npm run storage:prepare` with the settings of the environment. It makes the private bucket `photos`. The API checks the bucket at every start and logs `Supabase Storage is not set up right`.
 - **A photo stays on `processing`:** many photos can be waiting in front of it, a worker does about one a second. Otherwise look for `job failed` with the queue `photos.process`. A photo without a job is marked as failed within 20 minutes. The seller can send another one at any time.
 - **Photos do not show, but the rest works:** Supabase Storage does not answer. The inventory leaves the links out.
-- **Someone's photo has to go at once:** delete it through the API, or delete the folder `photos/<photo id>` in the bucket. A copy in Supabase's CDN can show for about a minute more.
+- **Someone's photo has to go at once:** the seller opens the card in the inventory and taps "Delete" next to the photo. Without them, delete the folder `photos/<photo id>` in the bucket. A copy in Supabase's CDN can show for about a minute more.
 - **Memory:** a worker does two photos at a time, and needs up to about 600 MB for each.
 
 ## Add a checklist to the catalog
 
-An admin sends a CSV file to `POST /v1/admin/cards/import?source=<name of the list>`. Try it with `dryRun=true` first. Only use a list that we have the right to use.
+Only use a list that we have the right to use. The app has no page for it. An admin sends the CSV file with a call, after the first three steps of [Call the API as an admin](#call-the-api-as-an-admin). This only looks through it:
+
+```bash
+curl -sS "https://<the API>/v1/admin/cards/import?source=<name-of-the-list>&dryRun=true" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: text/csv' --data-binary @list.csv; echo
+```
+
+When the answer is right, the same without `&dryRun=true` adds it. In the name of the list write `%20` for a space.
 
 The answer lists `conflicts`: cards that sellers had typed in with another player. Both stay in the catalog, and whoever looked for the typed one still does. The list has the number, unless an admin had confirmed the typed card before: then the card of the list is not added.
 
-- **The list had the wrong number:** correct its card first and then confirm the typed one (`PATCH` with the card as it is), so that it gets the number back. When the correction says `409 same_card`, join the card of the list to that one with `"oldNameExists": true`, and then confirm. With `false` the typed one does not get its number back.
+- **The list had the wrong number:** correct its card first ([Correct the catalog](#correct-the-catalog)). Then open the typed one and tap "It is right as it is", so that it gets the number back. When the correction says "There is a card with this name already", join the card of the list to that one, answer "Yes, there is one" to the question about the old name, and then confirm. With "No, it was a mistake" the typed one does not get its number back.
 - **The list had the wrong player:** correct the player, and join the typed card to the one of the list.
 - Until then whoever types the name for an item or a want does not get the typed card. Only the search finds it.
 
@@ -988,8 +1170,9 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 ## Correct the catalog
 
-- **A card with a mistake:** `GET /v1/admin/cards?state=typed` lists what sellers typed in and nobody has checked. `PATCH /v1/admin/cards/<id>` with the whole card corrects it, or confirms it when nothing is wrong. All open offers and bids for it are closed, for good, unless only capitals or accents change. When it gets another name, say with `oldNameExists` whether there is a card with the old name too. Often there is: a seller has the gold parallel and typed the name of the base card. With `true`, everyone who looks for the old name still does. With `false`, their wants go along, and nobody can bring them back. When you do not know, say `true`.
-- **Two cards that are the same:** `409 same_card` names the other one, and `GET /v1/admin/cards/<id>` shows similar ones. `POST /v1/admin/cards/<wrong one>/join` with `{"intoCardId": "<right one>", "oldNameExists": false}`. Items, bids and wants go over, and the open bids of the wrong one end. Its old link gives the right one, and so does its old name when someone adds an item or a want. When the two have another player, that person is asked first. The search only knows the right name. If there is a card with the old name too, say `"oldNameExists": true`. Then only the items, the bids and the old link go over. The old name is free again for the card that really has it, and wants stay. When both cards have the same number and differ in the player at most, it is one card, and the answer does not matter.
+- **Where:** in the app under Your account, "Reports, people and shows", **Cards that nobody has checked**. "Not checked yet" has what sellers typed in, and "All" the whole catalog, with a search.
+- **A card with a mistake:** open it, correct it and save, or tap "It is right as it is". All open offers and bids for it are closed, for good, unless only capitals or accents change. When it gets another name, the app asks "Is there also a real card with the old name?" Often there is: a seller has the gold parallel and typed the name of the base card. With "Yes, there is one", everyone who looks for the old name still does. With "No, it was a mistake", their wants go along, and nobody can bring them back. "I am not sure" counts as yes.
+- **Two cards that are the same:** the page of a card shows similar ones under "Could it be one of these?", and when a correction gives a name that exists already, it offers "Join the two". The card whose page is open goes away. Items, bids and wants go over, and the open bids of the wrong one end. Its old link gives the right one, and so does its old name when someone adds an item or a want. When the two have another player, that person is asked first. The search only knows the right name. The app asks about the old name here too: with "Yes, there is one", only the items, the bids and the old link go over. The old name is free again for the card that really has it, and wants stay. When both cards have the same number and differ in the player at most, it is one card, and the answer does not matter.
 - **Take a join back.** Only by hand, and best soon: items that were added since stay with the other card, and so do wants and old bids. Closed bids and offers do not come back. Cards that were joined to this one before come back to it too. If it stops with `cards_one_for_everyone`, somebody has listed a card with the old name since. Then the join stays. When a list had taken the number of this card, whoever looked for it has to add it again from its page.
 
   ```sql
@@ -1069,7 +1252,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 ## Bids and news
 
-- **A seller cannot accept a bid** (`409 accepting_paused`): in the last 30 days they have accepted two bids and then not sold, because they cancelled, did not send the card, or sold it to someone else. Accepting shows them who has bid, so this is on purpose. It ends by itself. A sale whose payment had failed does not count. When the bidder pays at the table, the app has to send the `offerId` with "sold", and then the first five a month do not count either. Offers still work.
+- **A seller cannot accept a bid** (`409 accepting_paused`): in the last 30 days they have accepted two bids and then not sold, because they cancelled, did not send the card, or sold it to someone else. Accepting shows them who has bid, so this is on purpose. It ends by itself. A sale whose payment had failed does not count. When the bidder pays at the table, the seller has to choose them under "Who bought it?", and then the first five a month do not count either. Offers still work.
 - **A person cannot bid:** they have a payment that failed, or two purchases in 30 days that ended unpaid. That counts too when the seller ended the sale after the card was declined. It does not when the bank only wanted to ask the buyer, when the buyer paid at the table, or when the money came after all.
 - **The bids on a card look old:** everyone sees them as they were at the last full hour, the sellers too (D31).
 - **Past prices, feed and market page** read the sales themselves. They have no job and no copy. To take an invented sale out everywhere, take its item down.
@@ -1081,16 +1264,42 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
   | `listings.changed` | after a change | Tells who looks for a card, or follows it. When it has failed for good, the next change of the price sends it again |
   | `follows.tell` | minute 41 | Tells who follows a seller of new cards |
   | `reports.find` | minute 17 | Looks for the same certificate twice, and for photos of other slabs |
-  | `news.send` | every minute | Gives news to the services in the list `notifiers`. The list is empty, so it only ticks the news off (Q41) |
-  | `news.clean` | 09:19 UTC | Deletes news that is older than 90 days (Q71) |
+  | `news.send` | every minute | Sends news to phones, ten at a time. When a service does not answer, once more after two seconds. When it is away, the rest waits for the next run. Without `PUSH_PRIVATE_KEY` it only ticks the news off |
+  | `push.hello` | when a phone is new | Sends "This phone gets your news now", so its owner sees that it works |
+  | `news.clean` | 09:19 UTC | Deletes news that is older than 90 days (Q71), and phones where nobody has opened the app for as long |
 
-- **Add a service for messages (Q41):** write an adapter for `Notifier` (`packages/providers`) and put it into the list in `apps/worker/src/main.ts`. Send text messages only to people who have agreed to them: a confirmed phone number is not a yes, and nothing stores one yet.
+- **Add a service for emails or text messages (Q41):** write an adapter for `TextNotifier` (`packages/providers`) and put it into the list in `apps/worker/src/main.ts`. Send text messages only to people who have agreed to them: a confirmed phone number is not a yes, and nothing stores one yet.
+
+## News does not reach a phone
+
+- **On an iPhone the app has to be on the home screen,** or Apple gives us no way to it.
+- Let the person switch "News on this phone" off and on, under Your account, and wait a minute for "This phone gets your news now". When there is no switch but a text about the settings of the phone, they have said no to the question of the phone: only there they can change it. When there is neither, this browser cannot do it, or `PUSH_PRIVATE_KEY` is missing.
+- **The switch goes back to off** with "That did not work": the service of the phone gave no address within 15 seconds. Try it on mobile data.
+- **The reports at Sentry** have the queue `news.send` or `push.hello` and one of these codes. There is one for each code and run, so in an outage one a minute.
+
+  | Code | What it is |
+  | --- | --- |
+  | `unavailable` | No clear answer, twice. These few people have it only in the app, and the others get it a minute later |
+  | `http_403` | The service does not take our signature. Mostly the key has changed, and the app was not opened since |
+  | `http_307` and the like | The address leads elsewhere, and we do not follow |
+  | Another `http_...` | A mistake of ours |
+
+  A phone that is gone is deleted without a report.
+- **Does something wait?** `select count(*), min(send_at) from app.notifications where send_at < now();`
 
 ## Shows
 
-- **Add a show:** an admin calls `POST /v1/shows` with its time zone and local hours. `organizerHandle` names someone who can run this show and no other.
-- **A country changes its rules for the clock:** save the future shows there again with `PATCH /v1/shows/<id>` and the same days. The stored moments come from the old rules.
-- **Two sellers say that they have the same table:** the roster of the show marks both. The organizer confirms one.
+- **Add a show:** in the app under Your account, "Reports, people and shows", **Add a show**. The days and hours are those on the door of the hall. Everyone sees it at once.
+- **Let somebody else run it:** write their short name into "Who runs it?". They can run this show and no other. The app has no list of these shows, so send them the address `https://<the app>/shows/<id>/manage`. To find it, open the show under Admin in a browser on a computer, and copy it from there.
+- **A show moves or is cancelled:** "Change it" and "Cancel it" on the same page. With another day all sellers are asked again, and nobody sees their tables until they say yes. A cancelled show stays cancelled.
+- **A country changes its rules for the clock:** the stored moments of all future shows come from the old rules. The app only saves what somebody has changed, so this needs [a call](#call-the-api-as-an-admin) for each of them, with the same days again. The first one shows the version and the days, for the second:
+
+  ```bash
+  ask GET /shows/<id>/roster
+  ask PATCH /shows/<id> '{"version": <version>, "days": [{"date": "2027-03-06", "opens": "09:00", "closes": "17:00"}]}'
+  ```
+
+- **Two sellers say that they have the same table:** the page of the show says "Another seller has this table too" at both. Whoever runs it confirms one.
 
 ## Search
 
@@ -1100,33 +1309,38 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 ## Reports
 
-People report items, messages, persons and ratings, and our own check adds two kinds of cases. Nothing happens by itself: an admin decides. Until the app has pages for it (M8), an admin uses the calls below. Notes, messages and answers are private: never copy them into a ticket, a chat or a log.
+People report items, messages, persons and ratings, and our own check adds two kinds of cases. Nothing happens by itself: an admin decides. Notes, messages and answers are private: never copy them into a ticket, a chat or a log.
 
-An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. `GET /v1/admin/overview` says it at any time, with the disputes and the sellers who need us. Other codes of `AdminAlarm` come at once or within an hour, and are about admins themselves: [An admin account was taken over](#an-admin-account-was-taken-over).
+An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. The page Admin says it at any time, with the disputes and the sellers who need us. Other codes of `AdminAlarm` come at once or within an hour, and are about admins themselves: [An admin account was taken over](#an-admin-account-was-taken-over).
 
-1. `GET /v1/admin/reports`: one line for each reported thing, the oldest first. `isYours` means that another admin has to do it.
-2. `GET /v1/admin/reports/<reportId>`: what each person wrote and saw, how often they were right before (`decided` and `upheld`), and the thing as it is now. The open reports come first, 1,000 at most. It is written down who looked. An item that its seller has made private says nothing any more: what people saw is in `listing`.
-3. `GET /v1/admin/reports/<reportId>/conversation`: only for a message, and only when the message alone is not enough. It ends with the last open report. This is written down too.
-4. `POST /v1/admin/reports/<reportId>/decision` with the ids of the reports that you have read:
+In the app: Your account, "Reports, people and shows", **Reports**.
 
-   ```json
-   { "reportIds": ["..."], "decision": "remove", "reason": "fake", "note": "The font on the label is not the one of PSA." }
-   ```
+1. The list has one line for each reported thing, the oldest first. "You are part of this case" means that another admin has to do it.
+2. The page of a case has what each person wrote and saw, how often they were right before, and the thing as it is now. The open reports come first, 1,000 at most. It is written down who looked. An item that its seller has made private says nothing any more: what people saw stands after "They saw".
+3. "Read the conversation" is only there for a message. Use it only when the message alone is not enough. It ends with the last open report. This is written down too.
+4. "What do we do?" closes all the open reports that stand on the page:
 
-| Decision | What happens |
+| Button | What happens |
 | --- | --- |
-| `none` | Nothing. The reports are closed |
-| `remove` | The item or the rating is taken down |
-| `warn` | The person only gets a notice |
-| `suspend` | The person is locked out, see "Accounts" below |
+| Nothing to do | Nothing. The reports are closed |
+| Take it down | The item or the rating is taken down |
+| Warn them | The person only gets a notice |
+| Lock the account | The person is locked out, see "Accounts" below |
 
-All but `none` need a reason and a note, which the person reads. When the item or the rating is down already, or the person is locked out, `remove` and `suspend` only close the reports as right, and nobody reads the new note. To say something more, choose `warn`. **Never write that somebody has reported them, or who.** With a message, do not name the conversation: the other side would be the only one it could be. The reporter hears nothing. Several reports of one seller are often one rival.
+All but "Nothing to do" need a reason and a note, for example "The font on the label is not the one of PSA." The page shows exactly what the person will read. When the item or the rating is down already, or the person is locked out, the button only closes the reports as right, and nobody reads the new note. To say something more, choose "Warn them". **Never write that somebody has reported them, or who.** With a message, do not name the conversation: the other side would be the only one it could be. The reporter hears nothing. Several reports of one seller are often one rival.
 
-- **After an item is taken down** nobody finds it, and its open offers are closed. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. Admins see it as it was when it was taken down, and not what the seller has changed since. **A sale that runs goes on.** The seller is not paid: 48 hours after the delivery the case comes to "Disputes" with the reason `check`, and the list does not have it before that. When the buyer reports a problem it comes earlier, once the seller contests it or does not answer in time, and the buyer cannot take it back. **A sale that is completed already is paid,** also when the payout still waits: only a refund at Stripe stops that. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
-- **Without a report:** `POST /v1/admin/items/<itemId>/removal` and `POST /v1/admin/ratings/<ratingId>/removal`, with `{"reason": "...", "note": "..."}`. Take a rating down for an insult or personal data, never because it is bad.
-- **Answers:** each notice can be answered once, also by someone who is suspended. `GET /v1/admin/notices?status=answered` lists what waits, with what each is about: `item`, `rating`, or the case in `reportId`. Without a `reportId` an admin did it without a report. What came in about the person later was not the reason. `POST /v1/admin/notices/<id>/decision` with `{"decision": "keep", "note": "..."}` or `withdraw`. Withdrawing undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. It also works before anyone has answered.
-- **`same_cert`:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both (`otherItemId` in `listing`).
-- **`photo_of_other`:** a photo shows the number of a slab that someone else sells, so it is probably copied. A sticker of a shop on the slab can cause it too.
+- **After an item is taken down** nobody finds it, and its open offers are closed. Its seller sees "Taken down by us" in the inventory. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. Admins see it as it was when it was taken down, and not what the seller has changed since. **A sale that runs goes on.** The seller is not paid: 48 hours after the delivery the case comes to "Disputes" with the reason `check`, and the list does not have it before that. When the buyer reports a problem it comes earlier, once the seller contests it or does not answer in time, and the buyer cannot take it back. **A sale that is completed already is paid,** also when the payout still waits: only a refund at Stripe stops that. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
+- **Without a report:** open the card in the app, tap the three dots at the top and "Look at it as an admin", then "Take it down". The same dots are on the page of a seller. A rating has no such page: report it yourself, and another admin decides, or make [a call](#call-the-api-as-an-admin). Its id is in the list of the first one:
+
+  ```bash
+  ask GET /sellers/<handle>/ratings
+  ask POST /admin/ratings/<rating id>/removal '{"reason": "abuse", "note": "..."}'
+  ```
+
+  Take a rating down for an insult or personal data, never because it is bad.
+- **Answers:** each notice can be answered once, also by someone who is suspended. **Answers to our messages** on the page Admin has what waits, with what each is about. Without "Open the report" an admin did it without a report. What came in about the person later was not the reason. "Keep it" leaves everything as it is. "Take it back" undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. Both need a note, which the person reads. Before anyone has answered, "Take it back" is on the page of the person, under "What we have told them".
+- **"Same number as another slab"** (`same_cert`)**:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both: "Open the other card".
+- **"A photo shows the number of another slab"** (`photo_of_other`)**:** someone else sells that slab, so the photo is probably copied. A sticker of a shop on the slab can cause it too.
 - What an admin has decided about these two never comes back for the same item.
 
 ## Every week
@@ -1148,6 +1362,33 @@ order by sales desc;
 ```
 
 The result names anonymous buyers. Do not copy it anywhere.
+
+## Call the API as an admin
+
+**A few things have no page in the app:** a checklist for the catalog, a rating that has to go without a report, and a show after a new rule for the clock. They need a call with the sign-in of an admin, which works for up to an hour.
+
+1. On a computer, sign in to the app as an admin. Open Your account, "Reports, people and shows", and type the code.
+2. Open the console of the browser (F12 in most of them) and type this. It copies the sign-in. Chrome refuses text that is pasted there until you have typed `allow pasting`:
+
+   ```js
+   copy(JSON.parse(localStorage.getItem('session')).accessToken)
+   ```
+
+   **Whoever has it is this admin for up to an hour.** Never put it into a chat or a file.
+3. In a terminal, paste it after this and press Enter. It does not show:
+
+   ```bash
+   read -rs TOKEN
+   ```
+
+4. Then this makes the calls that other pages here name, such as `ask GET /shows/<id>/roster`:
+
+   ```bash
+   API=https://<the API>
+   ask() { curl -sS -X "$1" "$API/v1$2" -H "Authorization: Bearer $TOKEN" ${3:+-H 'Content-Type: application/json' -d "$3"}; echo; }
+   ```
+
+`sign_in_required`: it is too old, so begin with step 2 again. `second_factor_required`: the code is missing, see step 1. All routes are in `apps/api/openapi.json`.
 
 ## Measures of the pilot
 
@@ -1193,43 +1434,46 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 
 ## Accounts
 
+- **Somebody has lost their phone.** They tap "Sign out on all my phones" under Your account on any other phone or computer. It counts at once. When they cannot sign in, make sure that it is really them, and run all of this on the database in one go. The line with `update` has to say `UPDATE 1`, or the short name is wrong:
+
+  ```sql
+  begin;
+  delete from auth.sessions where user_id = (select id from app.users where handle = '<handle>');
+  update app.users set signed_out_at = now() where handle = '<handle>';
+  delete from app.push_devices where user_id = (select id from app.users where handle = '<handle>');
+  commit;
+  ```
+
+  The first line ends the sign-ins at Supabase, so no phone gets a new token. The second one makes our API refuse the tokens that are still out there, and the app on the lost phone then deletes the inventory with its costs at its next contact. The third one stops news on its locked screen. They can sign in again right after that.
+
 - **Make someone an admin.** There is no other way on purpose. **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
 
-  1. They sign up like everyone else.
-  2. They add a second factor. This comes first: until there is one, whoever knows the password could add their own. The app has no page for it before M8. Until then these are three requests to Supabase Auth. `$AUTH_URL` is that of the environment, `$KEY` its `AUTH_PUBLISHABLE_KEY`, and `$TOKEN` the access token of a sign-in, as in step 7 of [Restore drill](#restore-drill).
+  Do all of it in one go, while you talk to them. The rights only count with the second step, but until that is set up, whoever is in the account too could set it up first.
 
-     ```bash
-     ask() { curl -sS "$AUTH_URL$1" -H "apikey: $KEY" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$2"; }
-     ask /factors '{"factor_type": "totp", "friendly_name": "phone"}' | grep -oE '"(id|secret|error_code|message)":"[^"]*"'
-     ```
-
-     It prints the `id` of the factor and its `secret`, and leaves out a picture of 400,000 characters. They type the secret into an app for such codes, such as Google Authenticator. Nobody else may see it.
-
-     **`mfa_factor_name_conflict`:** an earlier try was broken off, and nobody can see its secret again. Take another name, such as `"friendly_name": "phone 2"`.
-
-     Then, with a code that the app shows:
-
-     ```bash
-     ask /factors/<factor id>/challenge '{}'
-     ask /factors/<factor id>/verify '{"challenge_id": "<id of the answer before>", "code": "123456"}'
-     ```
-
-     The last answer has a new access token. `GET /v1/me` with it says `"hasSecondFactor": true`. After each new sign-in with the password, the last two requests are needed again.
-  3. A person runs this on the database. It changes nothing for someone without a second factor.
+  1. They sign up in the app like everyone else, and install an app for codes, such as Google Authenticator or 1Password.
+  2. They tap "Sign out on all my phones" under Your account and sign in again. Now nobody else is in the account.
+  3. A person runs this on the database:
 
      ```sql
      with changed as (
-       update app.users set is_admin = true
-       where handle = '<handle>' and exists (
-         select from auth.mfa_factors f where f.user_id = users.id and f.status = 'verified')
-       returning id
+       update app.users set is_admin = true where handle = '<handle>' and not is_admin returning id
      )
      insert into app.audit_log (action, entity, entity_id, after)
      select 'user.admin_granted', 'user', id, '{"isAdmin": true}' from changed;
      ```
 
-- **403 `second_factor_required`:** an admin has signed in with the password only. Without the code they have no more rights than everyone else.
-- **An admin has lost their phone:** make sure that it is really them. Then `delete from auth.mfa_factors where user_id = '<user id>'` takes the old factor away, and they add a new one. Take their admin rights away until then:
+  4. They close the app and open it again. Under Your account, "For admins", is **Second step**. They tap "Set it up", scan the code with the app for codes, and type the six digits that it shows. Best they scan it with a second phone at the same moment, or tap "Add a second phone" afterwards.
+  5. Look whether it was them. There has to be one line with `verified`, or two with a second phone that was added afterwards, and all of them from the last minutes:
+
+     ```sql
+     select f.status, f.created_at from auth.mfa_factors f join app.users u on u.id = f.user_id
+     where u.handle = '<handle>';
+     ```
+
+     Something else is there, or nothing? Take the rights away again and delete these lines, both as below, and begin anew.
+
+- **"Type the code from your authenticator app":** the app asks an admin for it after each sign-in and every 12 hours. Without the code they have no more rights than everyone else (`second_factor_required`).
+- **An admin has lost their phone:** make sure that it is really them. With a second phone for codes they can go on, but the lost one still gives codes. So take all of them away in any case, `delete from auth.mfa_factors where user_id = '<user id>'`, and then do steps 2, 4 and 5 again at once. If they cannot do it now, take their admin rights away until then:
 
   ```sql
   with changed as (
@@ -1239,7 +1483,18 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   select 'user.admin_revoked', 'user', id, '{"isAdmin": true}', '{"isAdmin": false}' from changed;
   ```
 
-- **Lock someone out:** an admin calls `PATCH /v1/admin/users/<handle>` with `{"status": "suspended", "reason": "scam", "note": "..."}`. The person reads the note and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. Their open bids end, and do not come back when they are let in again. **Their sales go on,** and `GET /v1/admin/users/<handle>` lists them with their dates: a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. `{"status": "active"}` lets them in again and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
+- **Lock someone out:** an admin opens Your account, "Reports, people and shows", writes the short name into "Find a person", and taps "Lock the account". The person reads the reason and the note, and can answer once ("Reports" above). It works from their next request, and for the staff of their seller account too. Their open bids end, and do not come back when they are let in again. **Their sales go on,** and the page lists them with their dates under "What they buy and sell now": a card that is paid and not sent is refunded after 5 days, and one that was sent waits for an admin after the delivery. "Open the account again" lets them in and takes the notice back. A ban in the Supabase dashboard alone does not stop a token that is still valid, for up to an hour.
+- **The same page** has "Give them a plan", and "Trust this seller" for somebody who has passed the check of Stripe.
+- **Somebody wants another email address.** The app sends them to us, because nobody can change it there. Make sure that it is really them: they write from the old address, or you call the phone number of the account. Then a person changes it with the secret key. `<user id>` is `app.users.id`:
+
+  ```bash
+  read -rs SECRET   # SUPABASE_SECRET_KEY, it does not show
+  curl -sS -X PUT "https://<project>.supabase.co/auth/v1/admin/users/<user id>" -H "apikey: $SECRET" \
+    -H 'Content-Type: application/json' -d '{"email": "<the new one>", "email_confirm": true}'; echo; unset SECRET
+  ```
+
+  They sign in with a code to the new address, and the app knows it from then on. Tried on the sign-in server of our own machine, and not on a hosted project.
+- **Somebody wants to delete their account.** The app sends them to us too. What we may delete and have to keep is a question for the lawyer (Q88), and there are no steps for it yet. Write back that it has arrived, and keep the mail.
 - **Find out who changed something:** the table `app.audit_log` has changes of status, level, trust, admins, sellers and staff, what admins did, and who has read a report, a conversation or a dispute. Sign-ins and changes of an email address, phone number or password are in Supabase's own log, `auth.audit_log_entries`.
 
   ```sql
@@ -1249,6 +1504,26 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   ```
 
 - **Nobody can sign in, and admins get "try again":** Supabase Auth is away. See the table in [The site is down at a show](#the-site-is-down-at-a-show).
+
+## Change the app
+
+**What people have on their phones is older than what you write.** So the queue of an old app and the one of a new app have to read the same things.
+
+- **The database `waiting` in the browser holds what nobody else knows.** Never raise its version, never delete it, never rename a field in it, and only add fields that can be missing (`apps/web/src/offline/store.ts` and `entries.ts`; `verdicts.ts` says what goes out next and what an answer means). Otherwise sales are lost, on the way back to a former version too.
+- **The copy of the inventory can be loaded again.** When something in it changes, raise `SHAPE` in `apps/web/src/offline/copy.ts`, and each phone loads its copy anew.
+- **Before a change of `apps/web/src/offline` or of the page of a card (`apps/web/src/screens/capture/ItemForm.tsx`) goes out,** let the random tests run for longer than CI does. They need the containers of `npm run dev`:
+
+  ```bash
+  npm run app:build
+  RANDOM_TIMES=3 npx playwright test waiting-random.spec.ts
+  RANDOM_TIMES=3 npx playwright test typed-random.spec.ts
+  ```
+
+  Two people share a phone, answers get lost, the phone is switched off 15 times, and in the end each card, photo and sale has to be there once. In the second one sellers change a card in any order while answers are late or lost, and it has to end as they wanted it. Each takes a few minutes, and a failure names its seed. `RANDOM_SEED=<number>` in front of it throws the same dice again, though the order can differ a little.
+- **After a change of the API** run `npm run openapi` and `npm run client`. A new code for a refusal needs a sentence in `apps/web/src/text/refusals.json`, one for a field, a list or a photo in `apps/web/src/text/problems.json`, and a new state one in `apps/web/src/text/states.ts`. Tests name what is missing.
+- **The sentences of the sign-in have numbers in them,** such as "Go on in 5 minutes". They belong to the limits in `supabase/config.toml`, and to those that a person has set at Supabase. Whoever changes one changes the other: `apps/web/src/auth/texts.ts`, and the mails in `supabase/templates`, which say how long a code works.
+- **A new page** needs a line in `apps/web/src/screens.ts`. Printed codes and installed apps keep the old addresses, so never take one away.
+- **How much a phone loads:** `npm run app:build`, then `npm run app:size`. It fails above the budget.
 
 ## Change the API
 
@@ -1338,15 +1613,15 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
 
    | In the list | What to do |
    | --- | --- |
-   | `user.status_changed` | `PATCH /v1/admin/users/<handle>` with `{"status": "active", "note": "..."}`. Their open bids do not come back |
-   | `item.removed` | `DELETE /v1/admin/items/<id>/removal` with a note. The seller publishes it again |
-   | `rating.removed`, `notice.sent` | [Reports](#reports): withdraw the notice |
+   | `user.status_changed` | In the app, on the page of the person: "Open the account again". Their open bids do not come back |
+   | `item.removed` | On the page `/admin/items/<id>`: "Put it back". The seller publishes it again |
+   | `rating.removed`, `notice.sent` | On the page of the person: "Take it back". The column `after` of `notice.sent` has their `userId`, and `select handle from app.users where id = '<userId>'` gives the short name for "Find a person" |
    | `dispute.changed` | [Disputes](#disputes). Money that was given back does not return. A sale that waits for its payout can still be stopped |
    | `card.corrected`, `card.joined` | [Correct the catalog](#correct-the-catalog) |
-   | `seller.plan_granted`, `user.trust_changed` | The same route again, the other way round |
+   | `seller.plan_granted`, `user.trust_changed` | On the page of the person: "Give them a plan", "Trust this seller" |
    | `report.read`, `thread.read`, `dispute.read` | They have read private messages and notes. Ask the lawyer whether these people have to be told |
 
-5. **Give the account back** once you know how it was lost. Compare the email address and the phone number in Authentication, Users with those that you know, and correct them there: a thief who had the session can have added a number of their own. They reset the password from a device of theirs. Lift the suspension with step 3, and then begin with step 2 of "Make someone an admin" in [Accounts](#accounts).
+5. **Give the account back** once you know how it was lost. Compare the email address and the phone number in Authentication, Users with those that you know, and correct them: a thief who had the session can have added a number of their own. The command under "Somebody wants another email address" in [Accounts](#accounts) changes the address. Whoever reads their mails can sign in as them, so they change the password of their mailbox first. Lift the suspension with step 3, and then begin with step 2 of "Make someone an admin" in [Accounts](#accounts).
 
 **The history cannot be erased with the keys of the app.** Whoever has the account at Supabase or the password of `postgres` can do it. Then go on with [A key got out](#a-key-got-out).
 
@@ -1364,10 +1639,11 @@ All commands are for the SQL editor of Supabase. They also work when no admin is
 | `STORAGE_S3_KEY_ID` and `STORAGE_S3_SECRET` | All files | Supabase, Storage, S3: a new key, and delete the old one |
 | The key of the place for the backups | It can delete them. Without `BACKUP_PASSWORD` it cannot read them | At that company |
 | `BACKUP_PASSWORD` | Every backup that somebody has a copy of | Make a new one, run a backup with it into a new folder, look that it can be restored, and delete the old ones |
+| `PUSH_PRIVATE_KEY` | Whoever also has the addresses in our database can write to these phones | `npm run push:key`, and start the API and the worker with it. Each phone gets news again once the app was open on it |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Payments, or events that look like those of Stripe | Stripe, Developers: roll the key, or the secret of the endpoint |
 | The accounts at Supabase, GitHub and the host, and their tokens (`sbp_...`) | Everything | Change the password, end all sessions, delete the tokens. Look who else is an owner |
 | The key that signs the sign-ins. Only Supabase has it | Anybody can be anybody | Authentication, Signing keys: make a new one, "Rotate keys", and "Revoke" the old one. Everybody signs in again. **Then wait 10 minutes and start the API anew,** not earlier: Supabase itself hands out its old list of keys for that long, and the API keeps what it gets for ten more. Until then somebody with the old key still gets in, but not as an admin. If that is happening right now, stop the API for these minutes |
-| `AUTH_PUBLISHABLE_KEY`, `SENTRY_DSN` | Nothing. They are public | |
+| `AUTH_PUBLISHABLE_KEY`, `SENTRY_DSN`, and everything in `web.env` | Nothing. They are public | |
 
 **A new password for the app.** Make one with `openssl rand -hex 24` and write it into `DATABASE_URL` in `production.env`. This asks for the address of `postgres`, without showing it:
 
@@ -1424,7 +1700,8 @@ Not tried on a hosted project.
 - **A new major version** (the first number) is a pull request of its own. Read what has changed first.
 - **The job `packages` is red, and nobody has changed anything:** somebody has found a hole in a package that we use. `npm audit` names it. When there is no update yet, look whether we use that part at all. Then either set a version by hand under `overrides` in `package.json`, or write down in `docs/DECISIONS.md` why it does not touch us and wait. Never run `npm audit fix --force`: it also takes major versions.
 - **The job `secrets` is red:** it names the file, the line and the commit. [A key got out](#a-key-got-out). When it is no secret, add a narrow exception to `.gitleaks.toml`.
-- **Node** stands in four places: `.node-version`, `engines` in `package.json`, and both `FROM` lines of the `Dockerfile`. Dependabot only sees the last two. Change all of them together.
+- **Node** stands in six places: `.node-version`, `engines` in `package.json`, and both `FROM` lines of `Dockerfile` and of `apps/web/Dockerfile`. Dependabot only sees the last four. Change all of them together.
+- **The package `stripe` brings a new version of their API** (`apiVersion` in `packages/providers/src/stripe-client.ts`, now `2026-12-16.endive`). The form for a payment card has to speak the same one: put the last word into the address in `apps/web/src/payments/stripe.ts` in the same change. Then `npm run stripe:check`, and open the form once.
 - **Postgres at Supabase** gets a new first number, such as 18 after 17, when somebody presses "Upgrade project" there, or with a new project. The backup needs at least the same one. Else it stops with `aborting because of server version mismatch`, and nothing is saved. Then put the new version and its digest into the line `FROM postgres:` of `backup/Dockerfile` (`docker pull postgres:18` shows the digest), build the image as in [Backup](#backup), and run it. This can be done before the upgrade: 18 also saves and restores a 17.
 - **Nobody watches these,** so look twice a year: gitleaks in `.github/workflows/security.yml` (the checksum is in the file `gitleaks_<version>_checksums.txt` of its release) and the command line of Supabase in `package.json`.
 - **GitHub stops the daily check after 60 days without a change in the repository.** Switch it on again under Actions.

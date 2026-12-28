@@ -1,0 +1,106 @@
+import { once } from 'node:events';
+import { cp, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { test as base } from './person.ts';
+import { BUILT_APP, findPort, type Sites, startWeb } from './web.ts';
+
+/**
+ * One address for the app and the API, as a host has it (docs/RUNBOOK.md): /v1/* goes to the API and everything else to the
+ * web server. For tests in which one version of the app takes the place of another, or in which a file is missing.
+ */
+interface Front {
+  url: string;
+  /** The web server that answers now. undefined = nobody does. */
+  app: string | undefined;
+  /** A hall full of people: the phone has a connection, and no answer ever comes. */
+  isStuck: boolean;
+  /** Gives another web server for this path, or null when the file is missing. */
+  detour: (path: string) => string | null | undefined;
+  close: () => void;
+}
+
+async function startFront(apiUrl: string): Promise<Front> {
+  const server = http.createServer((request, response) => {
+    if (front.isStuck) return;
+    const path = request.url ?? '/';
+    const other = front.detour(path);
+    if (other === null) {
+      response.writeHead(404).end();
+      return;
+    }
+    const target = other ?? (path.startsWith('/v1/') ? apiUrl : front.app);
+    if (target === undefined) {
+      request.socket.destroy();
+      return;
+    }
+    const { method, headers } = request;
+    const forwarded = http.request(target + path, { method, headers });
+    forwarded.on('response', (answer) => {
+      response.writeHead(answer.statusCode ?? 502, answer.headers);
+      answer.pipe(response);
+    });
+    forwarded.on('error', () => response.destroy());
+    request.pipe(forwarded);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const front: Front = {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    app: undefined,
+    isStuck: false,
+    detour: () => undefined,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+  return front;
+}
+
+interface Release {
+  settings?: Record<string, string>;
+  /** More files, by their name in /_next/static/chunks. */
+  files?: Record<string, string>;
+}
+interface Host {
+  front: Front;
+  /** Starts a version. From now on it answers, and not the one before. */
+  deploy: (release: Release) => Promise<void>;
+}
+
+/** For tests that start the app themselves, with settings and files of their own. */
+export const test = base.extend<{ host: Host; front: Front }>({
+  front: async ({ payments }, use) => {
+    const sites = JSON.parse(process.env['APP_SITES'] ?? '{}') as Sites;
+    const front = await startFront(sites[payments].apiUrl);
+    await use(front);
+    front.close();
+  },
+  world: async ({ world, front }, use) => use({ ...world, appUrl: front.url }),
+  host: async ({ world, front }, use) => {
+    const undo: (() => Promise<unknown>)[] = [];
+    const deploy: Host['deploy'] = async ({ settings = {}, files = {} }) => {
+      const root = await mkdtemp(join(tmpdir(), 'version-'));
+      undo.push(() => rm(root, { recursive: true }));
+      const folder = join(root, 'apps/web');
+      await cp(BUILT_APP, folder, { recursive: true, dereference: true });
+      await symlink(join(BUILT_APP, '../../node_modules'), join(root, 'node_modules'));
+      for (const [name, text] of Object.entries(files)) {
+        await writeFile(join(folder, '.next/static/chunks', name), text);
+      }
+      const web = await startWeb(
+        await findPort(),
+        { API_URL: front.url, AUTH_URL: world.authUrl, STORAGE_URL: world.storageUrl, ...settings },
+        folder,
+      );
+      undo.push(web.stop);
+      front.app = web.url;
+    };
+    await use({ front, deploy });
+    for (const step of undo.toReversed()) await step();
+  },
+});

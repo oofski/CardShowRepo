@@ -1,8 +1,9 @@
 import type { Corners } from '@app/domain';
+import { areUsable } from '@app/slab';
 import { describe, expect, it } from 'vitest';
 
 import { decodePhoto } from '../../src/photos/decode.ts';
-import { areUsable, findSlab } from '../../src/photos/slab/find-slab.ts';
+import { findSlab } from '../../src/photos/slab/find-slab.ts';
 import { cornersAt, photograph, psaLabel, type Shape, slab, toJpeg } from './draw.ts';
 
 const AT = [345, 330] as const;

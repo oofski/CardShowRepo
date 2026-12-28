@@ -9,8 +9,9 @@
 | M4 Offers, booth sales, messages, profit and loss | Passed. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
-| M7 Harden | Built, tested and checked. It counts as passed once the founder has signed the [list](SIGN_OFF.md). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
-| M8 and M9 | Not started |
+| M7 Harden | Passed, signed off by the founder on 2026-12-28. What needs a real server is still to do before the first show ([list](SIGN_OFF.md)). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
+| M8 The app | Passed on 2026-12-28. Payments in the app only ran against our stand-in for Stripe, and nobody has tried it on a real phone yet. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
+| M9 Website | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
 
@@ -172,7 +173,7 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 
 **Not finished on purpose:** no refund of a part, no tracking from the carriers, nothing that tells people about a payment or a dispute while the app is closed (Q41), and TRUST-5 has only its ratings (Q59).
 
-**Not verified:** Stripe itself. Above all: whether another card can finish a payment that was declined, and the steps in the RUNBOOK.
+**Not verified:** Stripe itself. Above all: whether another card can finish a payment that was declined, and the steps in the RUNBOOK. Also look at what the script of Stripe reports: once a form for a payment card was open, it stays on the page until the app is loaded again, and might tell Stripe the addresses of later pages, with the words of a search.
 
 **For M7:** rate limits also for the routes that ask Stripe: `/seller/refresh`, `/seller/onboarding`, `/subscriptions`, `/me/payment-methods` and `/sales/{id}/pay`. Fifteen refreshes of one seller at the same moment already bring errors 500.
 
@@ -251,7 +252,7 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 | Concurrency tests | the `-races` tests, `deals-together`, `most-at-once`, `purchase-simulation`, `test/restart.test.ts` |
 | API contract frozen and published | `npm run openapi:check` in CI, and [contract.json](../apps/api/contract.json) in this public repository |
 | RUNBOOK | [Deploy](RUNBOOK.md#deploy), [Roll back](RUNBOOK.md#roll-back), [Failed payments and alarms about money](RUNBOOK.md#failed-payments-and-alarms-about-money), [Disputes](RUNBOOK.md#disputes) |
-| Signed off by a human | **Open.** [The list](SIGN_OFF.md) |
+| Signed off by a human | The founder, on 2026-12-28. [The list](SIGN_OFF.md) |
 
 **The load test** of 2026-12-27, on a computer with 4 processors, with Postgres limited to 2 processors and 2 GB, as in the size Small of Supabase:
 
@@ -273,7 +274,7 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 - When the disk of the database is full, the RUNBOOK named the wrong cause.
 - A buyer could get past the 25 open offers by sending many at the same moment.
 
-**Not finished on purpose:** the sign-off, which only a person can give. A page to delete an account (Q88). A check against bots at the sign-up (Q77).
+**Not finished on purpose:** parts 3 and 4 of the [list](SIGN_OFF.md), which need a real server. A page to delete an account (Q88). A check against bots at the sign-up (Q77).
 
 **Not verified:** a real host with a proxy and its schedule, a hosted Supabase project (its limits for sign-in, its pooler, how it becomes read-only), real text messages and emails, a monitor that wakes a person, a place for backups at a real company, and Stripe.
 
@@ -284,3 +285,73 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 **Gate:** the project manager agent said yes at the first check, with all 6,975 tests green on GitHub (2026-12-27). A new reviewer took 26 corrections out one at a time, and a test noticed each. They found one gap, in a text of the RUNBOOK, which is corrected. AGENTS.md lets nothing start before M7 has passed, and that needs the signature. M8 starts all the same, on the founder's order of 2026-12-26 to build one milestone after the other.
 
 **Next:** M8, the app.
+
+## M8 The app (2026-12-28)
+
+**Requirements:** the M8 row of AGENTS.md section 12, and what the PRD says about the app: "Booth sales and scans work offline and sync later" (section 7), and "Large photo, short title, big price, clean light layout, one app for phone and web" (section 4).
+
+**What changed, the base:**
+
+- The web server and the service worker (`apps/web`): one page for all screens, a strict policy, settings without a secret, an image of its own, and an app that opens without a connection.
+- What all screens stand on: the client from the OpenAPI file, sign-in by code, the look, the parts, the texts of all refusals.
+- API 1.1.0: times and a key for news in the settings, the owner of each shop, and phones that get news. Migration `0011_push`. The worker sends news to phones.
+- `packages/slab`: the phone finds a slab in a photo with the same code as the server.
+- Browser tests on the real API, worker, sign-in and photo servers (`npm run app:check`), with a job of their own on GitHub.
+
+**Review of the base:** three reviewers found 30 problems. All were real, and all are fixed.
+
+**The screens.** Each group was built by one agent, reviewed by a second one and corrected by a third:
+
+- **Sign-in and account:** codes by mail and text message, the second contact, the second step of an admin, notices, blocks, news, news on the phone, installing. 15 findings.
+- **Browsing:** all cards, one card, copies of a card, shows, tables, sellers, sold cards, the want list. 12 findings.
+- **Deals:** offers, holds, messages, purchases, problems, ratings and bids from both sides. 21 findings. Payments only against our stand-in for Stripe.
+- **Inventory and selling without a connection:** what is sold, added or photographed waits on the phone and goes out exactly once. 14 findings. A test with lost answers, killed browsers and two people on one phone compares the end with the database.
+- **The shop and the admin pages:** a list of cards from a file, tables with a QR code to print, the team, profit and loss, plans and payouts; reports, disputes, people, cards and shows for admins, and a page for whoever runs a show. 18 findings.
+
+- **Scanning, photos and the page of a card:** slabs and boxes with the camera, one after the other and also without a connection; a number pad for the price; front and back with the corners set by finger; typing a card in; opening a shop; everything about one card. 17 findings, one of them with money: a late answer could turn a price of $420 into $20 while somebody was typing.
+
+All findings were real and are corrected. The documents for these parts are written, and a second agent has checked them against the code.
+
+**Review of how a new version reaches a phone:** two reviewers found that a version could delete the files of the one after it, and that an iPhone could show "There is a new version" for ever. The page now asks the service worker in charge. Tried in Chromium and in the engine of Safari on Linux, not on an iPhone.
+
+**Tests:** 8,203, and 468 in a browser.
+
+**Tests that failed by chance:** on a busy machine 17 tests of a full run failed. Four agents went through all browser tests and slowed the phone and the API down on purpose. Most of it were tests that looked too early. They also found real mistakes of the app, which are corrected: buyers saw only the first 50 shows and sellers only the first 100; a phone that had slept took its own clock for wrong, and kept showing a hold that had ended; a double tap on "Load again" counted twice; a heart that was tapped too early was forgotten; and a page that was still loading while something changed could go on showing how it was before. Two tests of M7 were too strict as well: one asked Postgres only once whether a thief was thrown out, and one wanted an answer to every search at the first try in the middle of an attack. The API says "in a moment" then, and the app asks again (D35, D40). And tests in eleven files looked for private numbers in whole answers and logs, where a few digits can also be a part of a random id or a time. They look for them as values now, or with `findSecrets()` of `@app/db/testing`.
+
+**The load test with what the app really asks for,** 2026-12-27, on the same computer as in M7. New is that each open app looks for news every half minute:
+
+| | People do | Requests a second | Half within | 95 of 100 within | 99 of 100 searches within | Refused for a moment | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| The first show, 340 people | 34 things a second | 71 | 9 ms | 65 ms | 83 ms | 0 | all targets met |
+| A weekend, 6,000 people | 150 things a second | 308 | 16 ms | 88 ms | 140 ms | 0 | all targets met |
+| Too many people | 225 things a second | 429 | 136 ms | 3,003 ms | 3,158 ms | 445, only who looks | all targets met |
+
+The first try of the first show said that two sellers were not told of a bid. The app was right: new bids show at the full hour, the sellers hear of them within five minutes, and the test had looked in the seconds between the two. It now asks when they were told last.
+
+**The test of the milestone:** an agent who had built nothing wrote it. `milestone-8.spec.ts` plays the first show with two phones, from the sign-up to the sale and the money, with reception and without. Other new tests open each screen as each kind of person, hand one phone to a second person, and switch the phone off at random moments. They found three mistakes that all other tests had missed.
+
+**Final review:** four agents looked at money, at private things, at bad networks and at every sentence of the app, and four others tried to refute what they found. 43 points were real, 11 of them serious. All are corrected, or written down as a known limit in DECISIONS. The serious ones:
+
+- "It was another card" sold the other card without a question, also when somebody had it on hold.
+- Pages about money kept their old numbers after an own change, so a sale could seem to be missing.
+- A sale after closing time was saved as "Not at a show" for good.
+- An online offer came back after the sign-in with another way to buy than the person had chosen.
+- "Sign out on all my phones" let a lost phone go on for up to half an hour. The API now refuses it at once (`POST /v1/me/sign-out`, migration 0012).
+- On a weak connection photos never arrived, a full phone sent nothing any more, one lost file left an empty page, and an offer on a full Wi-Fi waited without a word.
+- Whoever followed a card that was "Coming soon" never heard that it was for sale, although the app promises it.
+- When the phone went off while scanned cards were sent, one could be missing in the list and be added twice.
+
+Agents who had not built the corrections checked each of them. They found 19 more points, 4 of them serious, mostly in the corrections themselves. A second round of checks found 14 in those, one of them serious: "Take it down" did not say that a colleague had been quicker, and the card stayed for sale. All of them are corrected, each with a test that was seen to fail before. `apps/api/contract.json` is frozen at version 1.1.0.
+
+**The load test once more after the corrections,** 2026-12-28: all targets met again. The first show had 95 of 100 answers within 66 ms, and the weekend within 98 ms.
+
+**The gate:** four checks, each by a project manager agent and a reviewer who were new. All tests of the app passed each time.
+
+- First (0779b75), no: three rare gaps that the builders had named were in no document, three sentences of this page were not true, and three small differences from the prototype were missing in D45.
+- Second (adea90e), no: the corrections had neighbours. "Take it down" for one card said nothing when it failed after its page was left, a seller who works alone could still read "Somebody on your team changed this", and the cost that an owner types about a sold card was forgotten. That one was new. So the causes were corrected and not only the cases: the app now remembers which changes were its own (`own-changes.ts`), and what could not be saved, shown, taken down or deleted about an own card is said on the next page after somebody has left.
+- Third (2260063, e16c23c): the project manager agent said yes, and the reviewer did not. After "Show" for many cards the app could take a colleague's new price for its own change and overwrite it without a word. That was new as well. After "Show" and "Take down" for many cards that does not happen any more, and tests hold that. One rare way is left and stands in D44.
+- Fourth (1473b2a), yes: the reviewer approved and the project manager agent said yes, with all 8,203 tests and 468 in a browser green on GitHub at the first try.
+
+`typed-random.spec.ts` is new: sellers type, choose another card, save, take down, leave and come back in any order, while answers come late or get lost, the reception goes away and a colleague changes the same card. The version of the second check failed it in most runs, and while the corrections were built it found six more mistakes in them. What is left stands as known limits in D40 and D44.
+
+**Next:** M9, the website. Its first small task is the rare way that is left in D44.

@@ -60,12 +60,11 @@ const waiting = () => inventory.db.$count(notifications, sql`${notifications.sen
 describe('news.send', () => {
   it('sends one message to each person, and nothing twice', async () => {
     const [one, two] = [await addPerson(), await addPerson()];
-    await add(one.id);
+    const newsId = await add(one.id);
     for (let count = 0; count < 5; count += 1) await add(two.id, { kind: 'item_cheaper' });
-    const push = createFakeNotifier('push');
     const [email, sms] = [createFakeNotifier('email'), createFakeNotifier('sms')];
-    await send(email, sms, push);
-    await send(email, sms, push);
+    await send(email, sms);
+    await send(email, sms);
     const said = ({ sent }: FakeNotifier) =>
       sent.map(({ to, text }) => `${to}: ${text}`).toSorted();
     expect(said(email)).toEqual([
@@ -73,9 +72,12 @@ describe('news.send', () => {
       `${two.email}: There are 5 new things in the app`,
     ]);
     expect(said(sms).map((text) => text.split(':')[0])).toEqual([one.phone, two.phone]);
-    expect(push.sent).toEqual([]); // no phone has given an address for it yet
     expect(new Set([...email.sent, ...sms.sent].map(({ key }) => key)).size).toBe(4);
-    expect(email.sent[0]).toMatchObject({ path: '/news', validMinutes: 60 });
+    const byPerson = Object.fromEntries(email.sent.map((message) => [message.to, message]));
+    expect([byPerson[String(one.email)], byPerson[String(two.email)]]).toMatchObject([
+      { path: `/news?id=${newsId}`, validMinutes: 60 },
+      { path: '/news', validMinutes: 60 },
+    ]);
     expect(await waiting()).toBe(0);
   });
 

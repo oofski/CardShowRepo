@@ -19,7 +19,8 @@ export function addHeaders(req: FastifyRequest, reply: FastifyReply, appOrigin: 
   if (req.headers.origin === appOrigin) {
     reply.headers({
       'access-control-allow-origin': appOrigin,
-      'access-control-expose-headers': 'retry-after, x-request-id',
+      // The app counts down with our time, and not with that of the phone.
+      'access-control-expose-headers': 'date, retry-after, x-request-id',
     });
   }
 }

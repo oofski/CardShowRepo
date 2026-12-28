@@ -86,3 +86,30 @@ it('notices that nobody was told of a card, and only those count who may hear of
   await worker.run('listings.changed', { itemIds: [itemId] });
   expect(await countUntold(worker.pool, since)).toBe(0);
 });
+
+it('notices a seller who was not told of a bid, and gives the job until the next time', async () => {
+  const worker = await startQuickWorker(api);
+  onTestFinished(worker.stop);
+  const isBroken = async () => {
+    const query = RULES['the sellers were told of every open bid that shows'] ?? '';
+    return (await api.database.query(query)).length > 0;
+  };
+  // It shows since the last full hour.
+  const bidId = await api.addBid();
+  await api.database.query(
+    `update app.bids set created_at = date_bin('1 hour', now(), 'epoch') - interval '10 minutes' where id = $1`,
+    [bidId],
+  );
+  expect(await isBroken()).toBe(true); // the job never came
+  const job = randomUUID();
+  await api.database.query(
+    `insert into pgboss.job (id, name, state, start_after, started_on)
+     values ($1, 'bids.tell', 'completed', now(), date_bin('1 hour', now(), 'epoch') - interval '1 second')`,
+    [job],
+  );
+  expect(await isBroken()).toBe(false); // it came when nobody could see the bid yet
+  await api.database.query(`update pgboss.job set started_on = now() where id = $1`, [job]);
+  expect(await isBroken()).toBe(true);
+  await worker.run('bids.tell', {});
+  expect(await isBroken()).toBe(false);
+});

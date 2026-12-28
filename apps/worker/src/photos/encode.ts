@@ -1,7 +1,7 @@
+import type { Raster } from '@app/slab';
 import sharp from 'sharp';
 
 import { BadPhotoError } from './decode.ts';
-import type { Raster } from './slab/geometry.ts';
 
 /** The size budget of docs/SLAB_CAPTURE.md: 1.7 MB for one side of a slab, and 3.4 MB for both. */
 export const MOST_BYTES = { original: 1_200_000, large: 450_000, thumbnail: 50_000 };

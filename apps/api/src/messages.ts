@@ -213,7 +213,12 @@ export async function loadMessage(db: Reader, messageId: string, you: DealSide) 
 /** Whose an item is, as long as it is public. */
 export async function findPublicItem(db: Reader, itemId: string) {
   const [item] = await db
-    .select({ id: items.id, sellerId: items.sellerId, ownerId: owners.id })
+    .select({
+      id: items.id,
+      visibility: items.visibility,
+      sellerId: items.sellerId,
+      ownerId: owners.id,
+    })
     .from(items)
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
     .innerJoin(owners, eq(owners.id, sellerAccounts.ownerUserId))

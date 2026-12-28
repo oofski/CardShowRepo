@@ -40,7 +40,7 @@ beforeAll(async () => {
   const { config } = api.database;
   pool = createPool(
     { ...config, poolMax: CONNECTIONS },
-    { applicationName: 'races', onConnectionError: () => {} },
+    { applicationName: 'races', onConnectionError: () => {}, lockTimeoutMs: 14_000 },
   );
   const jobs = createJobSender(config, () => {});
   server = await buildApp({

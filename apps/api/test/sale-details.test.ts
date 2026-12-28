@@ -90,12 +90,13 @@ describe('a sale', () => {
     expect(toStaff).toMatchObject({ ...seller, soldBy, fees: null });
     expect(toOwner).toMatchObject({ ...seller, soldBy, fees });
 
-    for (const secret of [staff.handle, 'Secret Staff', '777123', '335', '10100']) {
+    // With a colon a number is a value. Without one it can be a part of a random id.
+    for (const secret of [staff.handle, 'Secret Staff', ':777123', ':335', ':10100']) {
       expect(JSON.stringify(toBuyer)).not.toContain(secret);
     }
     const everything = JSON.stringify([toBuyer, toStaff, toOwner]);
     // Who sees the address and for how long is in shipments.test.ts.
-    for (const secret of ['777123', 'pm_test', 'pi_', buyer.id, buyer.email]) {
+    for (const secret of [':777123', 'pm_test', 'pi_', buyer.id, buyer.email]) {
       expect(everything).not.toContain(secret);
     }
   });

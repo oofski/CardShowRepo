@@ -42,15 +42,18 @@ it('the SQL of the RUNBOOK throws out whoever is connected with a stolen passwor
     }
   };
   const thief = steal().catch((error: unknown) => error);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await expect.poll(() => isIn).toBe(true);
     // As the page says, the new password is saved before. Else there is time to come back.
     await owner.query(`alter role ${role} password 'fresh'`);
     await owner.query(sql.replaceAll('postgres', role));
-    isOver = true;
+    // Postgres ends a connection a moment after it was told to. Until then one more question can get its answer.
+    timer = setTimeout(() => (isOver = true), 5_000);
     expect(await thief).toMatchObject({ code: '28P01' });
     await (await connect(role, 'fresh')).end();
   } finally {
+    clearTimeout(timer);
     isOver = true;
     await thief;
     await owner.query(`drop role ${role}`);

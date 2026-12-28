@@ -34,5 +34,13 @@
     "packages/*/*.ts",
     "test",
     "*.ts"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "apps/web",
+    "test/app/*.spec.ts",
+    "test/app/front.ts",
+    "test/app/person.ts",
+    "test/app/phone.ts"
   ]
 }

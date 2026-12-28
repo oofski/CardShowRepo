@@ -4,6 +4,7 @@ import {
   endBids,
   type JobSender,
   notices,
+  pushDevices,
   sellerAccounts,
   sellerMembers,
   type Transaction,
@@ -27,6 +28,8 @@ export interface Membership {
   role: 'owner' | 'staff';
   plan: (typeof sellerAccounts.$inferSelect)['plan'];
   payoutsEnabled: boolean;
+  /** The owner, as everybody sees them. */
+  seller: { handle: string; displayName: string };
 }
 
 export interface LoadedAccount extends Account {
@@ -38,21 +41,26 @@ export interface LoadedAccount extends Account {
 export async function loadAccount(db: Reader, userId: string): Promise<LoadedAccount | undefined> {
   const [user] = await db.select().from(users).where(eq(users.id, userId));
   if (user === undefined) return undefined;
-  const memberships = await db
+  const memberships = await loadMemberships(db, userId);
+  const { id, status, isAdmin } = user;
+  return { id, status, isAdmin, verificationLevel: user.verificationLevel, memberships, user };
+}
+
+/** Without those of a seller who is suspended: the staff cannot act for them. */
+export async function loadMemberships(db: Reader, userId: string): Promise<Membership[]> {
+  return db
     .select({
       sellerId: sellerMembers.sellerId,
       role: sellerMembers.role,
       plan: sellerAccounts.plan,
       payoutsEnabled: sellerAccounts.payoutsEnabled,
+      seller: { handle: users.handle, displayName: users.displayName },
     })
     .from(sellerMembers)
     .innerJoin(sellerAccounts, eq(sellerAccounts.id, sellerMembers.sellerId))
     .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
-    // Staff cannot act for a suspended seller.
     .where(and(eq(sellerMembers.userId, userId), eq(users.status, 'active')))
     .orderBy(asc(sellerMembers.createdAt));
-  const { id, status, isAdmin } = user;
-  return { id, status, isAdmin, verificationLevel: user.verificationLevel, memberships, user };
 }
 
 export interface NewAccount {
@@ -104,6 +112,18 @@ export async function saveContacts(
 ): Promise<UserRow> {
   await tx.update(users).set(contacts).where(eq(users.id, userId));
   return updateVerificationLevel(tx, userId, null);
+}
+
+/**
+ * Refuses every sign-in from before this moment from now on, and sends no news to any phone. Call it after the auth
+ * provider has ended them, or a phone could get a new one in between.
+ */
+export async function endSignIns(tx: Transaction, userId: string): Promise<void> {
+  await tx
+    .update(users)
+    .set({ signedOutAt: sql`now()` })
+    .where(eq(users.id, userId));
+  await tx.delete(pushDevices).where(eq(pushDevices.userId, userId));
 }
 
 export async function renameUser(

@@ -178,6 +178,24 @@ describe('the page of an item for an admin', () => {
     expect(await look(itemId)).toMatchObject({ removal: null, ...NOTHING });
   });
 
+  it('knows a card without a number again, whose name has no lonely "#"', async () => {
+    const owner = await api.addPerson();
+    await api.addSeller(owner);
+    const names = {
+      brand: 'Upper Deck',
+      year: '2002',
+      setName: 'Golf',
+      player: 'Annika Sorenstam',
+    };
+    const card = { sport: 'golf', ...names, cardNumber: '' };
+    const { id: itemId } = await send(owner, 'POST', '/items', { card, ships: false });
+    await send(owner, 'PATCH', `/items/${itemId}`, { version: 1, visibility: 'live' });
+    const seen = { title: '2002 Upper Deck Golf Annika Sorenstam (base)', card: names };
+    expect(await look(itemId)).toMatchObject(seen);
+    // The notice keeps the name, and it is compared with that of the card.
+    expect(await remove(itemId)).toMatchObject({ ...seen, visibility: 'private' });
+  });
+
   it('does not show the text of a card or a box that only its seller has corrected since', async () => {
     const owner = await api.addPerson();
     await api.addSeller(owner);

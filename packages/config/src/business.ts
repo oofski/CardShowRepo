@@ -60,6 +60,8 @@ const limitedRoutes = z.strictObject({
   payments: limits,
   savedCards: limits,
   newCards: limits,
+  /** Each new phone gets a message. */
+  devices: limits,
   adminActions: limits,
 });
 
@@ -155,6 +157,9 @@ export const businessConfigSchema = z.strictObject({
   wants: z.strictObject({ perPerson: z.int().positive() }),
   follows: z.strictObject({ perPerson: z.int().positive() }),
   notifications: z.strictObject({
+    /** Phones that get news while the app is closed. With one more, the one that was silent for longest goes. */
+    devicesPerPerson: z.int().positive(),
+    /** Also for a phone where nobody has opened the app since. */
     keepDays: z.int().positive(),
     /** Older news never goes to a phone. So a new service does not begin with a year of old news. */
     sendWithinMinutes: minutes,
@@ -298,6 +303,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
       ],
       savedCards: [{ max: 30, seconds: EACH_MINUTE }],
       newCards: [{ max: 10, seconds: EACH_HOUR }],
+      devices: [{ max: 20, seconds: EACH_HOUR }],
       adminActions: [{ max: 120, seconds: EACH_HOUR }],
     },
     searchesAtOnce: { places: 4, placesEach: 2, waitingEach: 20, seconds: 3 },
@@ -371,6 +377,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   wants: { perPerson: 500 },
   follows: { perPerson: 500 },
   notifications: {
+    devicesPerPerson: 10,
     keepDays: 90,
     sendWithinMinutes: 60,
     againAfterMinutes: 15,

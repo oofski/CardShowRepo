@@ -3,7 +3,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 
 import { businessConfig, type Limit } from '@app/config';
 import type { QueueName } from '@app/db';
-import { sendTestJob, takeBackTestJobs } from '@app/db/testing';
+import { findSecrets, sendTestJob, takeBackTestJobs } from '@app/db/testing';
 import { Client, DatabaseError } from 'pg';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished } from 'vitest';
@@ -80,8 +80,7 @@ const reportsOf = ({ reports }: Site) =>
   reports
     .filter(({ type }) => type !== 'PhotoProcessNotLocked')
     .map(({ type, code }) => `${type} ${code}`);
-const findIn = (texts: string[], secrets: string[]) =>
-  secrets.filter((secret) => texts.some((text) => text.includes(secret)));
+const findIn = (texts: string[], secrets: string[]) => findSecrets(texts.join('\n'), secrets);
 /** The log names who asks too much, in this one place, so that a person can find them. */
 const EAGER = /(?<="code":"too_many_requests"),"userId":"[^"]*"/g;
 /** Nothing that belongs to somebody is in a log or a report (AGENTS.md, section 2). */
@@ -264,17 +263,27 @@ it('2. an attacker in the hall: they are stopped at each limit, and nobody who i
       saved: howMany((status) => status < 300),
     };
   };
-  // All others get what they ask for at the first try, or must() fails.
+  // All others get what they ask for. A sale has to work at the first try, or must() fails. When too many people read at
+  // the same moment the API says so and when to ask again (D35), and the app does that three times at most (D40).
+  const read = async (who: Person | undefined, path: string, from = HALL) => {
+    for (let tries = 1; ; tries += 1) {
+      const { status, code, retryAfter } = await ask(who, 'GET', path, undefined, from);
+      if (status < 300) return;
+      const isInAMoment = status === 503 && retryAfter > 0;
+      if (!isInAMoment || tries > 3) throw new Error(`${path}: ${status} ${code}, try ${tries}`);
+      await pause(retryAfter * 1_000);
+    }
+  };
   const sell = async (owner: Person, itemIds: string[]) => {
     for (const itemId of itemIds) {
       await must(owner, 'POST', `/items/${itemId}/mark-sold`, saleOf(show.id, 5_000));
-      await must(owner, 'GET', '/deals?tab=pending');
+      await read(owner, '/deals?tab=pending');
     }
   };
   const lookAround = async (visitor: Person | undefined, from = HALL) => {
     while (!isOver) {
-      await must(visitor, 'GET', '/listings?q=player+7', undefined, from);
-      await must(visitor, 'GET', `/shows/${show.id}/booths`, undefined, from);
+      await read(visitor, '/listings?q=player+7', from);
+      await read(visitor, `/shows/${show.id}/booths`, from);
       await pause(600); // or they reach a limit of their own
     }
   };

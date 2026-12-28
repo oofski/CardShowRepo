@@ -16,6 +16,7 @@ import {
   errorBodySchema,
   HttpError,
   paymentsOff,
+  signedOut,
   signInRequired,
   TooManyRequestsError,
 } from './errors.ts';
@@ -83,6 +84,23 @@ export function callerOf(req: FastifyRequest): string {
 /** Who sent a good token, also when they were refused. A stranger is not in here: they only count by their address. */
 const people = new WeakMap<FastifyRequest, string>();
 export const personOf = (req: FastifyRequest): string | undefined => people.get(req);
+
+/** The clock of the auth provider can differ from ours, and a token has only whole seconds. */
+const UNSURE_MS = 10_000;
+
+/** Whoever has signed out on all phones has to sign in anew. Their tokens would count for up to an hour more. */
+async function refuseIfOver(
+  auth: AuthProvider,
+  token: string,
+  { signedInAt, issuedAt }: AccessToken,
+  signedOutAt: Date,
+): Promise<void> {
+  const end = signedOutAt.getTime();
+  if (signedInAt.getTime() < end - UNSURE_MS) throw signedOut();
+  // From before or after the same moment: only the provider knows. It gives out no token for a sign-in that is over,
+  // so the next one is clear.
+  if (issuedAt.getTime() <= end + UNSURE_MS) await auth.checkSession(token);
+}
 
 /**
  * Checks every request to the routes in this scope, before its body is read. A route without an access
@@ -158,6 +176,8 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
 
     const claims = await checked; // fails when the token is no good
     let account = await options.loadAccount(claims.userId);
+    const { signedOutAt = null } = account?.user ?? {};
+    if (signedOutAt !== null) await refuseIfOver(options.auth, token, claims, signedOutAt);
     if (account?.isAdmin && options.adminsNeedSecondFactor && !claims.hasSecondFactor) {
       // Like everyone else, on every route: an admin can also change the show of someone else (D34).
       account = { ...account, isAdmin: false };
@@ -168,7 +188,7 @@ export function requireAccess(app: FastifyInstance, options: AccessOptions): voi
       throw new HttpError(403, 'second_factor_required', DENIALS.second_factor_required);
     }
     if (denial !== undefined) throw new HttpError(403, denial, DENIALS[denial]);
-    // A token counts for up to an hour after a sign-out. That is too long for somebody who can do so much.
+    // After a sign-out on this phone alone its token still counts. That is too long for somebody who can do so much.
     if (account?.isAdmin) await options.auth.checkSession(token);
     if (needsPayments && !options.payments.isOn) throw paymentsOff();
     signedIn.set(req, { token, claims, account });

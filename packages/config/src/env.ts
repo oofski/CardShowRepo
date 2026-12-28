@@ -1,4 +1,4 @@
-import { X509Certificate } from 'node:crypto';
+import { createECDH, X509Certificate } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
 
 import { z } from 'zod';
@@ -65,6 +65,14 @@ const envSchema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),
   /** The Stripe package reads it by itself. Without it, messages of Stripe get into our log. */
   STRIPE_SUPPRESS_NOTICES: z.literal('true').optional(),
+  /**
+   * A secret: `npm run push:key` makes one. With it the worker sends news to phones while the app is closed, and
+   * without it nothing of that runs. With another one nobody gets news before they have opened the app again.
+   */
+  PUSH_PRIVATE_KEY: z
+    .string()
+    .refine(isPushKey, 'not a key, make one with npm run push:key')
+    .optional(),
   /** The web app, where people come back to from the pages of Stripe. */
   APP_URL: z
     .url({ protocol: /^https?$/ })
@@ -144,6 +152,17 @@ function isCertificate(text: string): boolean {
   }
 }
 
+/** 32 bytes as base64url. A few numbers of this size are no keys. */
+function isPushKey(text: string): boolean {
+  if (!/^[\w-]{43}$/.test(text)) return false;
+  try {
+    createECDH('prime256v1').setPrivateKey(text, 'base64url');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export type AppEnv = z.infer<typeof envSchema>['APP_ENV'];
 
 export interface DatabaseConfig {
@@ -169,6 +188,8 @@ export interface AppConfig {
   payments: { isOn: boolean };
   /** Both are missing without a key. Then nothing can ask Stripe. */
   stripe: { secretKey: string | undefined; webhookSecret: string | undefined };
+  /** undefined: news stays in the app. */
+  pushPrivateKey: string | undefined;
   /** No slash at the end. */
   appUrl: string;
   adminsNeedSecondFactor: boolean;
@@ -318,6 +339,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     storage: { url: storageUrl, secretKey },
     payments: { isOn: paymentsOn },
     stripe: { secretKey: values.STRIPE_SECRET_KEY, webhookSecret: values.STRIPE_WEBHOOK_SECRET },
+    pushPrivateKey: values.PUSH_PRIVATE_KEY,
     appUrl,
     adminsNeedSecondFactor:
       (values.ADMIN_SECOND_FACTOR ?? (isLocal ? 'off' : 'required')) === 'required',

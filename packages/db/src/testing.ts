@@ -122,3 +122,17 @@ export const sendTestJob = <N extends QueueName>(
 /** What each worker does once a minute: gives the jobs whose time is over to somebody else. */
 export const takeBackTestJobs = (database: TestDatabase, queue: QueueName): Promise<void> =>
   withBoss(database, (boss) => boss.supervise(queue));
+
+const UUID = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi;
+/**
+ * Which of these a text has, for a test that nothing private gets out. A number only counts where it stands alone: any
+ * few digits come up in a random id or in a time now and then, and then the test would fail by chance.
+ */
+export function findSecrets(text: string, secrets: readonly string[]): string[] {
+  const withoutIds = text.replaceAll(UUID, 'an id');
+  return secrets.filter((secret) =>
+    /^\d+$/.test(secret)
+      ? new RegExp(`(?<!\\w)${secret}(?!\\w)`).test(withoutIds)
+      : text.includes(secret),
+  );
+}

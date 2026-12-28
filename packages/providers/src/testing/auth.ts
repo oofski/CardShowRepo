@@ -32,6 +32,7 @@ export interface FakeAuth {
   addUser: (values?: Partial<FakeAuthUser>) => FakeAuthUser;
   /** From here on the provider refuses this user, while their tokens stay valid. */
   removeUser: (user: FakeAuthUser) => void;
+  /** Of a new sign-in, which goes on until somebody ends all of this user at /logout. */
   claimsFor: (user: FakeAuthUser) => JWTPayload;
   sign: (claims: JWTPayload, header?: Record<string, unknown>, key?: CryptoKey) => Promise<string>;
   tokenFor: (user: FakeAuthUser) => Promise<string>;
@@ -42,6 +43,8 @@ export interface FakeAuth {
 export async function startFakeAuth(): Promise<FakeAuth> {
   const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true });
   const users = new Map<string, FakeAuthUser>();
+  /** Whose the sign-ins are that go on. */
+  const sessions = new Map<unknown, string>();
   let count = 0;
 
   const server = createServer((req, res) => {
@@ -57,11 +60,19 @@ export async function startFakeAuth(): Promise<FakeAuth> {
     if (path === '/.well-known/jwks.json') return answer(200, { keys: auth.keys });
     if (auth.mode === 'wrong key') return answer(401, { message: 'Invalid API key' });
     if (path === '/settings') return answer(200, auth.settings);
-    if (path !== '/user') return answer(404, {});
+    if (path !== '/user' && path !== '/logout') return answer(404, {});
     const payload = req.headers.authorization?.split('.')[1] ?? '';
-    const { sub } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as JWTPayload;
-    const user = users.get(sub ?? '');
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as JWTPayload;
+    if ((claims.exp ?? 0) < Date.now() / 1_000) return answer(403, { error_code: 'bad_jwt' });
+    const user = users.get(claims.sub ?? '');
     if (user === undefined) return answer(403, { error_code: 'user_not_found' });
+    if (!sessions.has(claims['session_id'])) {
+      return answer(403, { error_code: 'session_not_found' });
+    }
+    if (path === '/logout') {
+      for (const [id, userId] of sessions) if (userId === user.id) sessions.delete(id);
+      return void res.writeHead(204).end();
+    }
     const date = '2026-01-02T03:04:05.678901Z';
     answer(200, {
       id: user.id,
@@ -102,10 +113,13 @@ export async function startFakeAuth(): Promise<FakeAuth> {
     removeUser: (user) => void users.delete(user.id),
     claimsFor: (user) => {
       const now = Math.floor(Date.now() / 1000);
+      const sessionId = randomUUID();
+      sessions.set(sessionId, user.id);
       return {
         iss: auth.url,
         aud: 'authenticated',
         sub: user.id,
+        session_id: sessionId,
         role: 'authenticated',
         email: user.email ?? '',
         phone: user.phone?.slice(1) ?? '',

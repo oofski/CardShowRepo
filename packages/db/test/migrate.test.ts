@@ -105,6 +105,63 @@ it('0009 keeps what people follow already, and knows whose the items are', async
   await old.drop();
 });
 
+it('0012 knows who waits for a teaser, and takes the lonely "#" out of the names that are kept', async () => {
+  const old = await createEmptyTestDatabase(inject('databaseServerUrl'));
+  await migrateUpTo(11, old.owner.url);
+  await old.query(`
+    with owner as (insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at)
+        values (gen_random_uuid(), 'the_owner', 'O', 18, now()) returning id),
+      reader as (insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at)
+        values (gen_random_uuid(), 'the_reader', 'R', 18, now()) returning id),
+      seller as (insert into app.seller_accounts (owner_user_id) select id from owner returning id),
+      box as (insert into app.sealed_products (sport, brand, year, name, box_type, search_words, source)
+        values ('baseball', 'Topps', '2024', 'Chrome', 'hobby_box', '{}', 'test') returning id),
+      item as (insert into app.items (id, seller_id, sealed_product_id, visibility)
+        select gen_random_uuid(), seller.id, box.id, one from seller, box, unnest(array['live', 'teaser']) one
+        returning id, seller_id, visibility),
+      name as (select unnest(array['2024 Topps #1 A', '2024 Topps # B']) as name),
+      bid as (insert into app.bids
+          (buyer_id, sealed_product_id, title, amount_cents, is_anonymous, payment_method_ref, status, ended_at, expires_at)
+        select owner.id, box.id, name, 100, true, 'pm', 'accepted', now(), now() from owner, box, name),
+      offer as (insert into app.offers
+          (item_id, seller_id, buyer_id, made_by, item_title, channel, amount_cents, status, expires_at)
+        select item.id, seller_id, owner.id, 'buyer', name, 'booth', 100, 'withdrawn', now() from owner, item, name
+        where visibility = 'live'),
+      thread as (insert into app.threads (seller_id, buyer_id, about)
+        select seller.id, owner.id, name from owner, seller, name),
+      notice as (insert into app.notices (user_id, kind, reason, note, about, made_by)
+        select owner.id, 'item_removed', 'fake', 'Why', name, owner.id from owner, name)
+    insert into app.follows (user_id, item_id, item_seller_id, item_title, low_price_cents)
+      select owner.id, item.id, seller_id, '2024 Topps # B', null from owner, item
+      union all
+      -- Of an item that was for sale before: this person has seen a price.
+      select reader.id, item.id, seller_id, '2024 Topps #1 A', 500 from reader, item where visibility = 'teaser'`);
+  await runMigrations(old.owner);
+  expect(
+    await old.query(`select visibility, low_price_cents, known_as_teaser
+      from app.follows join app.items on items.id = item_id order by 1, 2`),
+  ).toEqual([
+    { visibility: 'live', low_price_cents: null, known_as_teaser: false },
+    { visibility: 'teaser', low_price_cents: 500, known_as_teaser: false },
+    { visibility: 'teaser', low_price_cents: null, known_as_teaser: true },
+  ]);
+  for (const [table, name] of [
+    ['bids', 'title'],
+    ['follows', 'item_title'],
+    ['notices', 'about'],
+    ['offers', 'item_title'],
+    ['threads', 'about'],
+  ]) {
+    const rows = await old.query(`select distinct ${name} as name from app.${table} order by 1`);
+    expect([table, ...rows.map((row) => row['name'])]).toEqual([
+      table,
+      '2024 Topps #1 A',
+      '2024 Topps B',
+    ]);
+  }
+  await old.drop();
+});
+
 describe('createSchemaCheck', () => {
   let young: TestDatabase;
   let pool: Pool;

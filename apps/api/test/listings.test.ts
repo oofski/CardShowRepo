@@ -19,6 +19,7 @@ import {
   moneyMoves,
   notices,
   notifications,
+  pushDevices,
   ratings,
   reports,
   sales,
@@ -97,7 +98,7 @@ const suspend = (handle: string) =>
 /** The words after the first | are not public in a listing. Every column of every table stands here. */
 const COLUMNS: Record<string, string> = {
   users:
-    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed provider_customer_id',
+    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed provider_customer_id signed_out_at',
   seller_accounts:
     '| id created_at updated_at owner_user_id plan granted_plan provider_account_id payouts_enabled payouts_need billing_customer_id provider_version provider_checked_at',
   seller_members: '| id created_at updated_at seller_id user_id role',
@@ -155,11 +156,12 @@ const COLUMNS: Record<string, string> = {
   bids: 'card_id sealed_product_id grader grade | id created_at updated_at buyer_id title amount_cents currency is_anonymous payment_method_ref status ended_because expires_at ended_at told_at',
   card_joins: 'into_card_id | id created_at updated_at identity_key made_by',
   follows:
-    'show_id item_id | id created_at updated_at user_id seller_id item_title item_seller_id told_until low_price_cents currency',
+    'show_id item_id | id created_at updated_at user_id seller_id item_title item_seller_id told_until low_price_cents known_as_teaser currency',
   notices:
     'item_id | id created_at updated_at user_id kind reason note rating_id about made_by status answer answered_at decided_by decision_note decided_at',
   notifications:
     '| id created_at updated_at user_id kind seller_id group_id ref_id count happened_at read_at send_at sent_at',
+  push_devices: '| id created_at updated_at user_id endpoint p256dh auth',
   want_items:
     '| id created_at updated_at user_id product_key card copy grader grade max_price_cents currency',
   want_matches: 'item_id | id created_at updated_at want_id',
@@ -175,6 +177,7 @@ describe('what a listing never tells', () => {
       phoneConfirmedAt: at(1992),
       trustedAt: at(1993),
       ageConfirmedAt: at(1994),
+      signedOutAt: at(1990),
     });
     const { owner, sellerId } = seller;
     const staff = await api.addPerson({}, { displayName: 'Hidden Helper' });
@@ -447,6 +450,12 @@ describe('what a listing never tells', () => {
       happenedAt: at(1973),
       readAt: at(1972),
       sentAt: at(1971),
+    });
+    await api.db.insert(pushDevices).values({
+      userId: owner.id,
+      endpoint: 'https://fcm.googleapis.com/hidden-phone',
+      p256dh: 'hidden-key-of-a-phone',
+      auth: 'hidden-secret-of-a-phone',
     });
     const wanted = { sport: 'baseball', brand: 'hidden brand' } as unknown as CardIdentity;
     const [want] = await api.db

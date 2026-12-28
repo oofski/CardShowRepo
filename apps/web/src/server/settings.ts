@@ -1,0 +1,161 @@
+import { z } from 'zod';
+
+/** What the browser gets with the page. Everybody can read it. */
+export interface AppSettings {
+  appEnv: 'local' | 'test' | 'staging' | 'production';
+  /** The version that is running, such as a git commit. */
+  release: string;
+  appName: string;
+  /** No slash at the end, as for the next one. The API can have the same address as the app. */
+  apiUrl: string;
+  authUrl: string;
+  /** Empty on a developer's machine. */
+  authKey: string;
+  storageOrigin: string;
+  sentryDsn: string | undefined;
+  /** Whom people write to for help. */
+  supportEmail: string;
+  /** Missing until a lawyer has written them. */
+  termsUrl: string | undefined;
+  privacyUrl: string | undefined;
+  /** Sets off the check against bots at the sign-in (Q77). */
+  turnstileKey: string | undefined;
+  stripeKey: string | undefined;
+}
+
+type Env = Record<string, string | undefined>;
+
+const address = z
+  .url({ protocol: /^https?$/ })
+  .regex(/^[^?#]*[^/?#]$/, 'remove the slash or the "?" at the end');
+
+const schema = z.object({
+  /** Has no default: a deployment that forgets it must not run with developer settings. */
+  APP_ENV: z.enum(['local', 'test', 'staging', 'production']),
+  RELEASE: z.string().optional(),
+  APP_NAME: z.string().max(30, 'at most 30 characters').default('Show Floor'),
+  API_URL: address.optional(),
+  AUTH_URL: address.optional(),
+  /** Checked, because the secret key looks alike, and here everybody would get it. */
+  AUTH_PUBLISHABLE_KEY: z
+    .string()
+    .startsWith('sb_publishable_', 'must be the publishable key (sb_publishable_...)')
+    .optional(),
+  STORAGE_URL: address.optional(),
+  SENTRY_DSN: z
+    .string()
+    .regex(/^https?:\/\/\w+@[\w.-]+(:\d+)?\/(.*\/)?\d+$/, 'not a Sentry DSN')
+    .optional(),
+  SUPPORT_EMAIL: z.email().optional(),
+  TERMS_URL: z.url({ protocol: /^https$/ }).optional(),
+  PRIVACY_URL: z.url({ protocol: /^https$/ }).optional(),
+  TURNSTILE_SITE_KEY: z.string().optional(),
+  STRIPE_PUBLISHABLE_KEY: z
+    .string()
+    .startsWith('pk_test_', 'must be a publishable test key (pk_test_...)')
+    .optional(),
+  /** off = every phone forgets the files of the app and loads each page from us. For a version that is broken. */
+  SERVICE_WORKER: z.enum(['on', 'off']).default('on'),
+});
+
+/** They open everything. This server faces everybody and has no use for them. */
+const SECRETS = [
+  'DATABASE_URL',
+  'MIGRATE_DATABASE_URL',
+  'SUPABASE_SECRET_KEY',
+  'STRIPE_SECRET_KEY',
+  'STRIPE_WEBHOOK_SECRET',
+  'PUSH_PRIVATE_KEY',
+];
+
+const NEEDED_WHEN_DEPLOYED = [
+  'API_URL',
+  'AUTH_URL',
+  'AUTH_PUBLISHABLE_KEY',
+  'STORAGE_URL',
+  'SENTRY_DSN',
+  'SUPPORT_EMAIL',
+] as const;
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+function isRemoteHttps(value: string): boolean {
+  const url = new URL(value);
+  return url.protocol === 'https:' && !LOOPBACK.has(url.hostname);
+}
+
+export interface WebConfig {
+  settings: AppSettings;
+  isDeployed: boolean;
+  hasServiceWorker: boolean;
+}
+
+/** Names the variables that are wrong, never their values. */
+export function readSettings(env: Env): WebConfig | { problems: string[] } {
+  // An empty value in a file or a hosting dashboard means "not set".
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+  const problems = SECRETS.filter((name) => present[name] !== undefined).map(
+    (name) => `${name}: remove it, the web app must not know it`,
+  );
+  const parsed = schema.safeParse(present);
+  if (!parsed.success) {
+    for (const { path, message } of parsed.error.issues) {
+      const name = path.join('.');
+      problems.push(`${name}: ${present[name] === undefined ? 'required' : message}`);
+    }
+    return { problems };
+  }
+
+  const values = parsed.data;
+  const isDeployed = values.APP_ENV === 'staging' || values.APP_ENV === 'production';
+  if (isDeployed) {
+    for (const name of NEEDED_WHEN_DEPLOYED) {
+      if (values[name] === undefined) {
+        problems.push(`${name}: required when APP_ENV is ${values.APP_ENV}`);
+      }
+    }
+    for (const name of ['API_URL', 'AUTH_URL', 'STORAGE_URL', 'SENTRY_DSN'] as const) {
+      const value = values[name];
+      if (value !== undefined && !isRemoteHttps(value)) {
+        problems.push(`${name}: must be an https address that phones can reach`);
+      }
+    }
+  }
+  if (values.APP_ENV === 'production' && values.STRIPE_PUBLISHABLE_KEY !== undefined) {
+    // As for the API: Stripe is in test mode, and production must not pretend otherwise.
+    problems.push('STRIPE_PUBLISHABLE_KEY: remove it, production takes no payments yet');
+  }
+  if (problems.length > 0) return { problems };
+
+  return {
+    isDeployed,
+    hasServiceWorker: values.SERVICE_WORKER === 'on',
+    settings: {
+      appEnv: values.APP_ENV,
+      release: values.RELEASE ?? 'local',
+      appName: values.APP_NAME,
+      // The defaults are the ports of `npm run dev`.
+      apiUrl: values.API_URL ?? 'http://127.0.0.1:3000',
+      authUrl: values.AUTH_URL ?? 'http://127.0.0.1:54330',
+      authKey: values.AUTH_PUBLISHABLE_KEY ?? '',
+      storageOrigin: new URL(values.STORAGE_URL ?? 'http://127.0.0.1:54332').origin,
+      sentryDsn: values.SENTRY_DSN,
+      supportEmail: values.SUPPORT_EMAIL ?? 'help@example.com',
+      termsUrl: values.TERMS_URL,
+      privacyUrl: values.PRIVACY_URL,
+      turnstileKey: values.TURNSTILE_SITE_KEY,
+      stripeKey: values.STRIPE_PUBLISHABLE_KEY,
+    },
+  };
+}
+
+let known: WebConfig | undefined;
+/** Of this server. start.ts has looked at them before the first request. */
+export function webConfig(): WebConfig {
+  if (known === undefined) {
+    const read = readSettings(process.env);
+    if ('problems' in read) throw new Error(read.problems.join(', '));
+    known = read;
+  }
+  return known;
+}
