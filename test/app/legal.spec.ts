@@ -7,6 +7,7 @@ import {
   check,
   cutConnection,
   expect,
+  loseAnswer,
   type People,
   readCode,
   refuse,
@@ -369,5 +370,118 @@ test.describe('in the app', () => {
         { action: 'user.terms_agreed', version: HOLDS },
       ],
     });
+  });
+
+  test('a phone keeps the version that somebody has seen, and hears of a newer one later', async ({
+    host,
+    page,
+    people,
+    world,
+  }) => {
+    await host.deploy({ legal: terms(OLD) });
+    await signIn(page, people);
+    const handle = await typeName(page);
+    await yes(page, 'February 1, 2026').check();
+    // The new terms are out while the page is open, and this phone does not know them yet.
+    await host.deploy({ legal: terms(OLD, HOLDS) });
+    const read = page.getByRole('link', { name: 'Read the terms' });
+    const [tab] = await Promise.all([page.waitForEvent('popup'), read.click()]);
+    await expect(tab.getByRole('article')).toContainText('This version is not in force any more.');
+    await tab.close();
+    await create(page).click();
+    await expect(heading(page)).toHaveText('All cards');
+    expect((await keptOf(world, handle))?.['version']).toBe(OLD);
+    await expect(news(page)).toHaveCount(0);
+
+    await page.reload();
+    await news(page).getByRole('link', { name: 'Look at them' }).click();
+    await expect(page.getByText('You agreed to those of February 1, 2026.')).toBeVisible();
+    await page.getByRole('button', { name: 'I agree' }).click();
+    await expect(page.getByText('You have agreed to them.')).toBeVisible();
+    expect((await keptOf(world, handle))?.['version']).toBe(HOLDS);
+
+    // Back to the version before, for a mistake in the app. Nobody is asked for less than they have said.
+    await host.deploy({ legal: terms(OLD) });
+    await page.goto('/cards');
+    await expect(page.getByRole('link', { name: 'Your account', exact: true })).toBeVisible();
+    await expect(news(page)).toHaveCount(0);
+  });
+
+  test('a phone whose clock is days ahead asks for the terms of today', async ({
+    host,
+    people,
+    world,
+    page,
+  }) => {
+    const day = 24 * 60 * 60_000;
+    const next = new Date(Date.now() + 2 * day).toISOString().slice(0, 10);
+    await host.deploy({ legal: terms(HOLDS, next) });
+    await page.clock.install({ time: Date.now() + 5 * day });
+    await signIn(page, people);
+    const handle = await typeName(page);
+    await yes(page).check();
+    await create(page).click();
+    await expect(heading(page)).toHaveText('All cards');
+    expect((await keptOf(world, handle))?.['version']).toBe(HOLDS);
+    await page.reload();
+    await expect(heading(page)).toHaveText('All cards');
+    await page.waitForLoadState('networkidle');
+    await expect(news(page)).toHaveCount(0);
+  });
+
+  test('an API that knows no terms yet asks nobody, and a lost answer is no second yes', async ({
+    host,
+    people,
+    world,
+  }) => {
+    await host.deploy({ legal: terms(HOLDS) });
+    const person = await people.addPerson();
+    const phone = await person.open('/health');
+    let isOldApi = true;
+    await phone.route('**/v1/me', async (route) => {
+      const response = await route.fetch();
+      const { termsAgreed, ...me } = (await response.json()) as { termsAgreed: unknown };
+      return route.fulfill({ response, json: isOldApi ? me : { ...me, termsAgreed } });
+    });
+    await phone.goto('/account/terms');
+    await expect(phone.getByText('In force since March 1, 2026.')).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'I agree' })).toHaveCount(0);
+    await phone.goto('/cards');
+    await expect(phone.getByRole('link', { name: 'Your account', exact: true })).toBeVisible();
+    await phone.waitForLoadState('networkidle');
+    await expect(news(phone)).toHaveCount(0);
+
+    isOldApi = false;
+    await phone.goto('/account/terms');
+    const { done } = await loseAnswer(phone, 'POST /v1/me/terms');
+    await phone.getByRole('button', { name: 'I agree' }).click();
+    await done;
+    await expect(phone.getByText('You have agreed to them.')).toBeVisible();
+    expect((await keptOf(world, person.handle))?.['history']).toEqual([
+      { action: 'user.created', version: null },
+      { action: 'user.terms_agreed', version: HOLDS },
+    ]);
+  });
+
+  test('the ways from the app to the website', async ({ host, page, people }) => {
+    await host.deploy({});
+    await page.goto('/sign-in');
+    const what = page.getByText('New here? See what Dealt Cards is.');
+    await expect(what.getByRole('link')).toHaveAttribute('href', '/');
+    await checkAllSizes(page, 'sign-in');
+    await what.getByRole('link').click();
+    await expect(heading(page)).toHaveText('Every booth, every card.');
+    await page.goBack();
+    await expect(heading(page)).toHaveText('Sign in or sign up');
+
+    const phone = await (await people.addPerson()).open('/account');
+    const help = phone.locator('section', { has: phone.getByRole('heading', { name: 'Help' }) });
+    await expect(help.getByRole('link', { name: 'For sellers' })).toHaveAttribute(
+      'href',
+      '/for-sellers',
+    );
+    await expect(help.getByRole('link', { name: 'Prices' })).toHaveAttribute('href', '/pricing');
+    await help.getByRole('link', { name: 'Prices' }).scrollIntoViewIfNeeded();
+    await takePicture(phone, 'legal/help');
   });
 });
