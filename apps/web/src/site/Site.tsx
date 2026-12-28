@@ -15,12 +15,14 @@ export interface Known {
   hasTerms: boolean;
   hasPrivacy: boolean;
   /**
-   * undefined: the API has never answered this server, and the next four are missing too. Then a page says nothing that is
+   * undefined: the API has never answered this server, and the next five are missing too. Then a page says nothing that is
    * only true with payments, or only without them.
    */
   payments: boolean | undefined;
   minimumAge: number | undefined;
   times: Settings['times'] | undefined;
+  /** What a card payment costs, for the example on the page of the prices. */
+  processing: Settings['processing'] | undefined;
   /** The smallest first. */
   plans: Settings['plans'];
   /** Phones can get news while the app is closed. */
