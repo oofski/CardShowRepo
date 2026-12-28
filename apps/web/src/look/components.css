@@ -1094,6 +1094,15 @@ details[open] > summary::after {
   color: var(--ink-2);
   font-size: var(--text-l);
 }
+/* Shows by itself after a while, also for somebody who wants no movement: it does not move. */
+.late {
+  animation: late 0s 8s both !important;
+}
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}
 /* Above the tabs, or above the button of the page. */
 .toasts,
 .new-version {
