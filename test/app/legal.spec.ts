@@ -352,6 +352,8 @@ test.describe('in the app', () => {
     const buyer = await people.addPerson();
     const phone = await buyer.open('/cards');
     await expect(news(phone)).toBeVisible();
+    const other = await buyer.open('/cards');
+    await expect(news(other)).toBeVisible();
     await checkAllSizes(phone, 'note');
     const again = await reopen(phone);
     await expect(news(again)).toBeVisible();
@@ -390,6 +392,11 @@ test.describe('in the app', () => {
     await again.goto('/cards');
     await expect(heading(again)).toHaveText('All cards');
     await expect(news(again)).toHaveCount(0);
+    // Their other phone hears of it when the app starts there again.
+    const started = await reopen(other);
+    await expect(started.getByRole('link', { name: 'Your account', exact: true })).toBeVisible();
+    await started.waitForLoadState('networkidle');
+    await expect(news(started)).toHaveCount(0);
     expect(await keptOf(world, buyer.handle)).toEqual({
       version: HOLDS,
       isNow: true,
