@@ -81,6 +81,9 @@
     "already_member": {
       "text": "You are on this team already."
     },
+    "POST /v1/invites/{inviteId}/accept not_found": {
+      "text": "This invite is used or over. If you are not on the team, ask for a new one."
+    },
     "POST /v1/invites/{inviteId}/accept plan_required": {
       "text": "This shop cannot add people at the moment. Ask its owner."
     },
@@ -521,129 +524,5 @@
       "text": "The app is very busy. We try again in {seconds} s.",
       "plain": "The app is very busy. We try again."
     }
-  },
-  "fields": {
-    "_unknown": "Please check this.",
-    "required": "Please fill this in.",
-    "invalid_type": "Please fill this in.",
-    "field_too_small": "This is too short.",
-    "field_too_big": "This is too long.",
-    "price_too_big": "This is more than $10,000,000.",
-    "invalid_format": "Please check how this is written.",
-    "/handle invalid_format": "3 to 20 small letters, numbers and _",
-    "/email invalid_format": "This is not an email address.",
-    "/postalCode invalid_format": "A ZIP code has 5 numbers, such as 75201.",
-    "/region invalid_format": "Choose a state.",
-    "invalid_value": "Choose one of these.",
-    "/confirmedAge invalid_value": {
-      "text": "You have to be {age} or older to use the app.",
-      "plain": "Please say that you are old enough."
-    },
-    "reserved_name": "This name looks like one of ours. Choose another one, without words such as support, official or verified.",
-    "not_a_year": "Write the year as 2024 or 2024-25.",
-    "not_a_grade": {
-      "text": "{grader} has no such grade. Choose one from the list.",
-      "plain": "This grader has no such grade. Choose one from the list."
-    },
-    "not_a_cert": "This is not a number of this grader.",
-    "not_a_serial": "Write it as 12/99, or /99.",
-    "not_a_maker_code": "The code on the back is CMP and 6 numbers.",
-    "only_for_cards": "A sealed box has no grade and no serial number.",
-    "more_than_one_product": "Choose a card or a box, not both.",
-    "not_found": "We do not find this any more. Choose again.",
-    "other_product": {
-      "text": "This barcode belongs to {known}.",
-      "plain": "This barcode belongs to another box."
-    },
-    "not_a_table": "Write the number on your table, such as 214 or A12.",
-    "too_many_tables": "That is too many tables. Write 214-216 for tables next to each other.",
-    "not_a_time_zone": "Choose the time zone of the city.",
-    "no_such_date": "There is no such day.",
-    "no_such_time": "The clock changes that night, and this time does not exist or comes twice. Choose another one.",
-    "before_opening": "The show closes before it opens.",
-    "overlaps": "Two of these days overlap.",
-    "in_the_past": "The show would be over already.",
-    "not_a_number": {
-      "text": "This is not a tracking number of {carrier}. Look at the receipt again.",
-      "plain": "This is not a tracking number. Look at the receipt again."
-    },
-    "unknown": "We do not find this payment card any more. Choose another one.",
-    "not_at_a_booth": "At the table you pay the seller directly.",
-    "not_for_the_seller": "Only the buyer chooses a payment card.",
-    "only_when_the_buyer_pays": "Only when you pay for shipping.",
-    "not_for_a_box": "A box has no grade.",
-    "not_with_a_grade": "Choose a grade, or cards without a slab.",
-    "only_for_a_slab": "Only a slab has a grader.",
-    "too_old": "This is too long ago.",
-    "before_from": "The last day is before the first one.",
-    "not_a_cursor": "The list has changed.",
-    "not_about_this": "A report belongs to another case. Load it again.",
-    "unknown_service": "This browser cannot get news from us.",
-    "amount_too_small": "This is not enough."
-  },
-  "file": {
-    "excel_file": "This is an Excel file. In Excel choose 'Save as' and then 'CSV UTF-8'.",
-    "not_text": "This is not a list. Save your sheet as CSV first.",
-    "unreadable": "We cannot read this file. Save it on this phone first, and choose it again.",
-    "empty": "The file is empty.",
-    "no_header": "The first line has to name the columns, such as Player, Year, Set and Price.",
-    "duplicate_column": "The column {column} is there twice. Delete one.",
-    "other_currency": "Prices have to be in US dollars.",
-    "wrong_quote": "There is a quote mark too many in row {row}.",
-    "too_many_cells": "Row {row} has more cells than there are columns.",
-    "too_many_columns": "There are too many columns. Delete those without a name.",
-    "too_many_rows": "There are too many rows. Split the list and send it in parts.",
-    "too_many_items": "Together there are too many cards. Split the list and send it in parts.",
-    "one_mistake": "One cell needs a correction. Nothing was added yet."
-  },
-  "cells": {
-    "required": "This cell is empty.",
-    "not_an_amount": "This is not a price. Write 45 or 45.50.",
-    "not_a_grade": "This grader has no such grade.",
-    "not_a_cert": "This is not a number of this grader.",
-    "not_a_serial": "Write it as 12/99.",
-    "not_a_year": "Write 2024 or 2024-25.",
-    "not_a_upc": "This is not a barcode.",
-    "not_a_maker_code": "The code is CMP and 6 numbers.",
-    "looks_like_a_serial": "This looks like 12/99, which belongs into the column Serial.",
-    "formula_error": "Excel shows an error here.",
-    "one_copy_only": "A slab or a card with a serial number exists once. Write 1.",
-    "more_than_print_run": "There are fewer of these than you wrote.",
-    "needs_a_name": "Write the name of the parallel, not yes.",
-    "only_for_cards": "A sealed box does not have this.",
-    "contradicts_flags": "Another column says the opposite.",
-    "contradicts_row": "Another row says something else about the same card: {known}.",
-    "unknown_grader": "We know PSA, BGS, SGC, CGC and TAG.",
-    "other_player": "The catalog has {known} under this number.",
-    "other_product": "The catalog has {known} under this barcode.",
-    "not_found": "There is no card with this id.",
-    "field_too_big": "This is too long.",
-    "invalid_value": "We do not know this word.",
-    "yes_or_no": "Write yes or no.",
-    "whole_number": "Write how many you have, as a whole number.",
-    "no_card": "This row does not say which card it is."
-  },
-  "warnings": {
-    "looks_like_a_date": "Excel may have turned this number into a date. Look at it again.",
-    "zero_restored": "We added a zero that Excel had taken away in front.",
-    "maybe_graded": "This looks like a slab, but there is no grader.",
-    "maybe_autograph": "This sounds like an autograph. We did not mark it as one.",
-    "maybe_rookie": "This sounds like a rookie card. We did not mark it as one.",
-    "known_by_another_name": "We know this card as {known}.",
-    "id_of_another_card": "The id belongs to {known}.",
-    "id_of_another_box": "The id belongs to {known}."
-  },
-  "photo": {
-    "missing": "The photo did not arrive. Send it again.",
-    "failed": "The photo did not work. Take it again.",
-    "too_large": "The photo is too large. Take it again with the app.",
-    "heic": "Your phone saved this photo in a format that we cannot read. Take it with the camera in the app.",
-    "unsupported_type": "This is not a photo. Use a JPEG, PNG or WebP picture.",
-    "too_many_pixels": "The photo is too large. Take it again with the app.",
-    "too_small": "The photo is too small to see the card.",
-    "bad_shape": "The photo is much too narrow.",
-    "animated": "Moving pictures do not work here.",
-    "too_grainy": "The photo is too grainy. Take it with more light.",
-    "damaged": "The file is broken. Take the photo again."
   }
 }

@@ -9,6 +9,14 @@ import type { Which } from './item-draft.ts';
 type Mode = 'shown' | 'search' | 'card' | 'box';
 type Product = Pick<Item, 'card' | 'sealedProduct'>;
 
+/** What somebody has done about it so far. */
+export interface Begun {
+  opened: Mode | undefined;
+  picked: Which | undefined;
+  card: CardDraft | undefined;
+  box: BoxDraft | undefined;
+}
+
 export interface WhichState {
   /** shown: its name. search: the catalog. card and box: the fields to type it in. */
   mode: Mode;
@@ -26,6 +34,8 @@ export interface WhichState {
   choose: (which: Which) => void;
   /** As it was before. */
   reset: () => void;
+  /** Undefined as long as nothing is chosen or typed. */
+  begun: Begun | undefined;
 }
 
 /** What was typed before, for somebody who only corrects a mistake. */
@@ -38,19 +48,20 @@ const filled = <T extends object>(empty: T, known: object | null): T => ({
 
 /**
  * Says which card or box it is. `product`: what the API has. `first`: for something new. `onBegin`: somebody changes it
- * from now on.
+ * from now on. `left`: what they had done before they left the page.
  */
 export function useWhich(
   product: Product | undefined,
   first: Mode,
   onBegin: () => void = () => {},
+  left?: Begun,
 ): WhichState {
   const isKnown = Boolean(product?.card ?? product?.sealedProduct);
-  const [opened, setOpened] = useState<Mode>();
+  const [opened, setOpened] = useState(left?.opened);
   const mode = opened ?? (isKnown ? 'shown' : first);
-  const [picked, setPicked] = useState<Which>();
-  const [typedCard, setCard] = useState<CardDraft>();
-  const [typedBox, setBox] = useState<BoxDraft>();
+  const [picked, setPicked] = useState(left?.picked);
+  const [typedCard, setCard] = useState(left?.card);
+  const [typedBox, setBox] = useState(left?.box);
   const card = typedCard ?? filled(EMPTY_CARD, product?.card ?? null);
   const box = typedBox ?? filled(EMPTY_BOX, product?.sealedProduct ?? null);
 
@@ -62,6 +73,7 @@ export function useWhich(
     const sealedProduct = toBox(box, product?.sealedProduct?.upc ?? undefined);
     which = sealedProduct && { sealedProduct };
   } else if (mode === 'shown') which = picked;
+  const isBegun = [picked, typedCard, typedBox].some((one) => one !== undefined);
   return {
     mode,
     which,
@@ -89,6 +101,7 @@ export function useWhich(
       setCard(undefined);
       setBox(undefined);
     },
+    begun: isBegun ? { opened, picked, card: typedCard, box: typedBox } : undefined,
   };
 }
 

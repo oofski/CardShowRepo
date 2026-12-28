@@ -4,11 +4,15 @@ import { expect, test } from 'vitest';
 
 import { ApiError, type Route } from '../src/api/call.ts';
 import { issueText, otherText, problemsOf, refusalText, waitText } from '../src/api/refusals.ts';
+import texts from '../src/text/problems.json';
 import refusals from '../src/text/refusals.json';
 import { API } from './api-document.ts';
 
 type Words = string | { text: string; plain?: string; todo?: { label: string; href: string } };
-const { codes, fields, ...others } = refusals as Record<string, Record<string, Words>>;
+const { codes, fields, ...others } = { ...refusals, ...texts } as Record<
+  string,
+  Record<string, Words>
+>;
 const groups = { codes, fields, ...others };
 const textOf = (words: Words) => (typeof words === 'string' ? words : words.text);
 const plainOf = (words: Words) => (typeof words === 'string' ? undefined : words.plain);
@@ -82,7 +86,6 @@ test('an entry for a route or a field names one that exists', () => {
 
 /** Numbers that do not come from packages/config/src/business.ts, so they cannot become wrong there. */
 const MAY_HAVE_NUMBERS = [
-  'price_too_big', // the largest amount of the API, compared in text.test.ts
   '/handle invalid_format',
   '/postalCode invalid_format',
   'not_a_year',

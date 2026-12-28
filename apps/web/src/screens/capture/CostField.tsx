@@ -6,7 +6,7 @@ import { MoneyField } from '../../parts/Field.tsx';
 
 interface CostFieldProps {
   cents: number | null | undefined;
-  /** There is one already. Then it is hidden, because a buyer can stand next to the seller. */
+  /** There is one already, saved or typed before. Then it is hidden, because a buyer can stand next to the seller. */
   isHidden: boolean;
   onCents: (cents: number | null | undefined) => void;
   problem?: string | undefined;

@@ -119,6 +119,11 @@ function Invites() {
   const accept = useSend('POST /v1/invites/{inviteId}/accept', {
     refresh: ['GET /v1/me', 'GET /v1/invites'],
   });
+  /** The handle of the shop. */
+  const [joining, setJoining] = useState<string>();
+  // The same tap may have worked and got no answer, and then the invite is used. The app is just looking.
+  const isIn = me?.sellers.some(({ seller }) => seller.handle === joining) ?? false;
+  const isDone = accept.error?.code === 'not_found' && (isIn || accept.isSending);
   if (!mayAsk) {
     return (
       <p>
@@ -139,13 +144,16 @@ function Invites() {
           <Button
             kind="main"
             isBusy={accept.isSending}
-            onTap={() => accept.send({ path: { inviteId: id } })}
+            onTap={() => {
+              setJoining(sellerHandle);
+              return accept.send({ path: { inviteId: id } });
+            }}
           >
             Join
           </Button>
         </section>
       ))}
-      <Refused by={accept} />
+      {!isDone && <Refused by={accept} />}
     </>
   );
 }

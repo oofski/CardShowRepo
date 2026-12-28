@@ -1,0 +1,253 @@
+import type { Page } from '@playwright/test';
+
+import { check, expect, takePicture, test } from './person.ts';
+
+// What somebody has typed about a card and not saved is still there when they come back to it.
+
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole('button', typeof name === 'string' ? { name, exact: true } : { name });
+const tab = (page: Page, name: string) =>
+  page.getByRole('navigation').getByRole('link', { name, exact: true });
+const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+const price = (page: Page) => page.getByLabel('Asking price');
+const cost = (page: Page) => page.getByLabel('Your cost');
+/** Leaves the page of a card with its arrow. */
+async function lookElsewhere(page: Page): Promise<void> {
+  await button(page, 'Back').click();
+  await expect(heading(page)).toHaveText('Inventory');
+}
+const notSaved = (page: Page) => page.getByText('Not saved yet.');
+
+test('what is typed on the page of a card is there when they come back, and never on the disk', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id, player } = await people.addItem(seller);
+  const other = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  await page.getByRole('link', { name: new RegExp(player) }).click();
+  await price(page).fill('395');
+  await cost(page).fill('8765.43');
+  await page.getByLabel('Serial number').fill('12/99');
+  await expect(notSaved(page)).toHaveCount(0); // nobody has to be told that while they type
+  await lookElsewhere(page);
+  await tab(page, 'Cards').click(); // and further away
+  await expect(heading(page)).toHaveText('All cards');
+  await page.goBack();
+  await page.getByRole('link', { name: new RegExp(player) }).click();
+  await expect(notSaved(page)).toBeVisible();
+  await expect(price(page)).toHaveValue('395');
+  // A buyer can stand next to them by now.
+  await expect(cost(page)).toHaveCount(0);
+  await button(page, 'Show').click();
+  await expect(cost(page)).toHaveValue('8,765.43');
+  await expect(page.getByLabel('Serial number')).toHaveValue('12/99');
+  await check(page);
+  await takePicture(page, 'not-saved');
+  const kept = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(kept).not.toMatch(/876543|8,?765/);
+
+  // Another card has nothing of it.
+  await button(page, 'Back').click();
+  await page.getByRole('link', { name: new RegExp(other.player) }).click();
+  await expect(price(page)).toHaveValue('420');
+  await expect(notSaved(page)).toHaveCount(0);
+  await button(page, 'Back').click();
+
+  // It is thrown away with one tap, for good.
+  await page.getByRole('link', { name: new RegExp(player) }).click();
+  await button(page, 'Undo my changes').click();
+  await expect(price(page)).toHaveValue('420');
+  await expect(notSaved(page)).toHaveCount(0);
+  await expect(button(page, 'Sold')).toBeVisible();
+  await button(page, 'Back').click();
+  await page.getByRole('link', { name: new RegExp(player) }).click();
+  await expect(price(page)).toHaveValue('420');
+  await expect(notSaved(page)).toHaveCount(0);
+
+  // An amount that nobody can read is not given back: an empty field would keep the rest from being saved.
+  await price(page).fill('1,25');
+  await page.getByLabel('Serial number').fill('13/99');
+  await lookElsewhere(page);
+  await page.goForward();
+  await expect(page.getByLabel('Serial number')).toHaveValue('13/99');
+  await expect(price(page)).toHaveValue('420');
+  await button(page, 'Save').click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(notSaved(page)).toHaveCount(0);
+  await lookElsewhere(page);
+  await page.goForward();
+  await expect(page.getByLabel('Serial number')).toHaveValue('13/99');
+  await expect(notSaved(page)).toHaveCount(0);
+  expect(await seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } })).toMatchObject({
+    priceCents: 42_000,
+    serial: '13/99',
+  });
+});
+
+test('somebody has changed the card meanwhile: that is not overwritten without a word', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const staff = await people.addStaff(seller);
+  const { id, player } = await people.addItem(seller);
+  const path = { itemId: id };
+  const get = () => seller.ask('GET /v1/items/{itemId}', { path });
+  const page = await seller.open('/inventory');
+  await page.getByRole('link', { name: new RegExp(player) }).click();
+  await price(page).fill('410');
+  await lookElsewhere(page);
+  const { version } = await get();
+  await staff.ask('PATCH /v1/items/{itemId}', { path, body: { version, priceCents: 40_000 } });
+  await page.goForward();
+  await expect(price(page)).toHaveValue('410');
+  await button(page, 'Save').click();
+  await expect(page.getByText('Now: $400')).toBeVisible();
+  expect((await get()).priceCents).toBe(40_000);
+
+  // They look something up first, and still see both.
+  await lookElsewhere(page);
+  await page.goForward();
+  await expect(price(page)).toHaveValue('410');
+  await expect(page.getByText('Now: $400')).toBeVisible();
+  await button(page, 'Save').click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  expect((await get()).priceCents).toBe(41_000);
+});
+
+test('a card that somebody types in waits too, until it is saved or thrown away, and for nobody else', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/sell');
+  const typeIn = () => page.getByRole('link', { name: 'Type it in' }).click();
+  const isEmpty = async () => {
+    await expect(button(page, 'It is not in the list')).toBeVisible();
+    await expect(notSaved(page)).toHaveCount(0);
+    await expect(button(page, 'Save')).toBeDisabled();
+  };
+  const fill = async (player: string) => {
+    await button(page, 'It is not in the list').click();
+    await page.getByLabel('Sport').selectOption('Baseball');
+    await page.getByLabel('Player').fill(player);
+    await page.getByLabel('Year').fill('2025');
+    await page.getByLabel('Brand').fill('Topps');
+    await page.getByLabel('Set', { exact: true }).fill('Chrome');
+    await price(page).fill('60');
+    await cost(page).fill('20');
+  };
+  await typeIn();
+  await fill('Jalen Cross');
+  await button(page, 'Close').click();
+  await expect(heading(page)).toHaveText('Sell');
+  await typeIn();
+  await expect(notSaved(page)).toBeVisible();
+  await expect(page.getByLabel('Sport')).toHaveValue('baseball');
+  await expect(page.getByLabel('Player')).toHaveValue('Jalen Cross');
+  await button(page, 'Show').click();
+  await expect(cost(page)).toHaveValue('20');
+  await check(page);
+  await button(page, 'Start again').click();
+  await isEmpty();
+
+  await fill('Ty Reed');
+  await button(page, 'Save').click();
+  await expect(page.getByText(/^Saved\./).first()).toBeVisible();
+  await button(page, 'Back').click();
+  await typeIn();
+  await isEmpty();
+
+  // They sign out with something typed. Nobody gets it afterwards, not even they themselves.
+  await fill('Dre Holloway');
+  const session = await seller.signIn();
+  const become = (next: string | null) =>
+    page.evaluate((text) => {
+      if (text === null) localStorage.removeItem('session');
+      else localStorage.setItem('session', text);
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    }, next);
+  await become(null);
+  await expect(page).toHaveURL(/\/cards$/);
+  await become(JSON.stringify(session));
+  await tab(page, 'Sell').click();
+  await typeIn();
+  await isEmpty();
+});
+
+test('an answer that comes late takes nobody away from the page where they are by then', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  await people.addItem(seller);
+  const [id] = await Promise.all(
+    ['10000041', '10000058'].map(async (certNumber) => {
+      const slab = { grader: 'PSA', certNumber, grade: '9' } as const;
+      const body = { sellerId: seller.sellerId, slab, ships: false };
+      return (await seller.ask('POST /v1/items', { body })).id;
+    }),
+  );
+  const page = await seller.open(`/inventory/${id}`);
+  /** The answer to the next request of this kind comes when it is let through. */
+  const hold = async (method: string) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await page.route(`**/v1/items/${id}`, async (route) => {
+      if (route.request().method() !== method) return route.fallback();
+      await promise;
+      return route.continue();
+    });
+    return resolve;
+  };
+  const answerSave = await hold('PATCH');
+  await button(page, 'Same card as the last one').click();
+  await button(page, 'Save, and the next one').click();
+  await lookElsewhere(page);
+  answerSave();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL('/inventory');
+  await expect(heading(page)).toHaveText('Inventory');
+
+  await page.locator(`a[href="/inventory/${id}"]`).click();
+  const answerDelete = await hold('DELETE');
+  await button(page, 'More').click();
+  await button(page, 'Delete').click();
+  await button(page, 'Delete it').click();
+  await lookElsewhere(page);
+  await tab(page, 'Cards').click();
+  await expect(heading(page)).toHaveText('All cards');
+  answerDelete();
+  await expect(page.getByText('Deleted.')).toBeVisible();
+  await expect(page).toHaveURL('/cards');
+});
+
+test('the cost of a card on hold is saved, and what else is typed stays for later', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const buyer = await people.addPerson();
+  const { id } = await people.addItem(seller);
+  const page = await seller.open(`/inventory/${id}`);
+  await price(page).fill('500');
+  const { id: offerId } = await buyer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: id },
+    body: { amountCents: 38_000, channel: 'booth' },
+  });
+  const { hold } = await seller.ask('POST /v1/offers/{offerId}/accept', { path: { offerId } });
+  await button(page, 'Save').click();
+  await expect(page.getByText('Only your cost can be changed now.')).toBeVisible();
+  await cost(page).fill('200');
+  await button(page, 'Save').click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await seller.ask('POST /v1/reservations/{reservationId}/cancel', {
+    path: { reservationId: hold?.id ?? '' },
+  });
+  // They look at the page once more a minute later.
+  await page.evaluate(() => {
+    const { now } = Date;
+    Date.now = () => now() + 60_000;
+    dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(price(page)).toHaveValue('500');
+  await expect(button(page, 'Save')).toBeVisible();
+  const item = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
+  expect(item).toMatchObject({ priceCents: 42_000, costCents: 20_000 });
+});

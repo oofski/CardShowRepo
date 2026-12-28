@@ -382,6 +382,29 @@ test('a photo of the code that takes long: nothing is lost and nothing opens twi
   expect(await camera.readers()).toBe(0);
 });
 
+test('a photo of the code that nobody reads says so after a while', async ({ people }) => {
+  const seller = await people.addSeller();
+  const { page } = await openScanner(seller);
+  await page.addInitScript(() => {
+    globalThis.Worker = class extends EventTarget {
+      postMessage(): void {}
+      terminate(): void {}
+    } as unknown as typeof Worker; // its file hangs
+  });
+  await page.clock.install();
+  await page.reload();
+  await page.getByLabel('Use the phone’s camera').setInputFiles({
+    name: 'photo.jpg',
+    mimeType: 'image/jpeg',
+    buffer: await pictureOf(labelInView('41852963')),
+  });
+  await expect(page.getByText('Looking at the photo.')).toBeVisible();
+  await expect(async () => {
+    await page.clock.fastForward(20_000);
+    await expect(page.getByText('The scanner did not load.')).toBeVisible({ timeout: 500 });
+  }).toPass();
+});
+
 test('a bare number needs its grader, once for the whole table', async ({ people }) => {
   const seller = await people.addSeller();
   const { page, camera } = await openScanner(seller);
@@ -845,6 +868,37 @@ test('somebody who is wanted on a team joins it', async ({ people, world }) => {
   await expect(button(page, 'Join')).toHaveCount(0);
   const [shop] = (await person.ask('GET /v1/me')).sellers;
   expect(shop).toMatchObject({ sellerId: seller.sellerId, role: 'staff' });
+});
+
+test('an invite says what is true: they are on the team, also after a lost answer, or it is over', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller({ displayName: 'Northside Cards' });
+  await world.query("update app.seller_accounts set plan = 'team' where id = $1", [
+    seller.sellerId,
+  ]);
+  const [friend, late] = [await people.addPerson(), await people.addPerson()];
+  const invites = [];
+  for (const { email } of [friend, late]) {
+    invites.push(await seller.ask('POST /v1/seller/invites', { body: { email } }));
+  }
+  const page = await friend.open('/sell');
+  const { done } = await loseAnswer(page, 'POST /v1/invites/{inviteId}/accept');
+  await button(page, 'Join').click();
+  await done;
+  await expect(page.getByRole('link', { name: 'Scan a slab' })).toBeVisible();
+  await expect(button(page, 'Join')).toHaveCount(0);
+  await expect(page.locator('.note.bad')).toHaveCount(0);
+
+  const other = await late.open('/sell');
+  await expect(button(other, 'Join')).toBeVisible();
+  await seller.ask('DELETE /v1/seller/invites/{inviteId}', {
+    path: { inviteId: invites[1]?.id ?? '' },
+  });
+  await button(other, 'Join').click();
+  await expect(other.getByText('This invite is used or over.')).toBeVisible();
+  await expect(button(other, 'Join')).toHaveCount(0);
 });
 
 for (const [width, height, text] of [

@@ -64,7 +64,7 @@ export function Shot({ kind, camera, reader, hasHints, isBusy, onTake }: ShotPro
         <>
           <div className="hint-line">
             <Light camera={camera} />
-            <p role="status">{isBusy ? 'Looking at the photo.' : (hint?.text ?? FIRST[kind])}</p>
+            <p role="status">{isBusy ? LOOKING : (hint?.text ?? FIRST[kind])}</p>
             <Zoom camera={camera} />
           </div>
           <Button kind="main" icon="camera" isBusy={isBusy} onTap={shoot}>
@@ -86,9 +86,11 @@ export function Shot({ kind, camera, reader, hasHints, isBusy, onTake }: ShotPro
         />
         <PickPhoto label="Your photos" isDisabled={isBusy} onPick={fromFile} />
       </div>
+      {isBusy && camera.state !== 'on' && <p role="status">{LOOKING}</p>}
     </>
   );
 }
+const LOOKING = 'Looking at the photo.';
 const FIRST = {
   slab: 'Lay the slab on a plain, dark sheet.',
   card: 'Fit the card into the frame.',

@@ -38,7 +38,7 @@ export function ItemMenu({ item, onTakeDown }: ItemMenuProps) {
     }
     await dropItem(itemId);
     toast('Deleted.');
-    replace('/inventory');
+    if (location.pathname === `/inventory/${itemId}`) replace('/inventory');
   }
   async function takeDown(): Promise<void> {
     if (await onTakeDown()) toast('Only you see it now.');

@@ -209,3 +209,37 @@ test('after a sign-out only what waits is left, and the next person neither sees
   ]);
   expect(await salesOf(world, second)).toHaveLength(1);
 });
+
+/** Safari keeps a page for the way back from another website, and that one hears of nothing in the meantime. */
+for (const [how, tell] of [
+  [
+    'comes back with the back button',
+    () => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })),
+  ],
+  [
+    'is looked at again',
+    () => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  ],
+] as const) {
+  test(`a page that ${how} shows nothing of somebody who has signed out elsewhere`, async ({
+    people,
+  }) => {
+    const first = await people.addSeller();
+    const { id } = await people.addItem(first, { costCents: 6_114_477 });
+    const page = await first.open(`/inventory/${id}`);
+    await page.getByRole('button', { name: 'Show' }).click();
+    await expect(page.getByLabel('Your cost')).toHaveValue('61,144.77');
+    // A page never hears what it writes itself.
+    await page.evaluate(() => localStorage.removeItem('session'));
+    await page.evaluate(tell);
+    await expect(page).toHaveURL(/\/cards$/);
+    await expect(page.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
+    expect(await findOnPhone(page, [first.id, first.sellerId, '6114477', '61,144'])).toEqual([]);
+
+    // And when somebody else has signed in there, the page is theirs.
+    const session = await (await people.addPerson()).signIn();
+    await page.evaluate((next) => localStorage.setItem('session', JSON.stringify(next)), session);
+    await page.evaluate(tell);
+    await expect(page.getByRole('link', { name: 'Your account', exact: true })).toBeVisible();
+  });
+}

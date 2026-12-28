@@ -1,11 +1,12 @@
 'use client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { Answer } from '../../api/call.ts';
 import { now } from '../../api/clock.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import { useSend } from '../../api/use-send.ts';
+import { useIsHere } from '../../here.ts';
 import { useOwn } from '../../kept.ts';
 import { type Item, putItem, useCopy } from '../../offline/copy.ts';
 import type { SaleEntry } from '../../offline/entries.ts';
@@ -15,6 +16,7 @@ import { MoneyField } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Old } from '../../parts/Loaded.tsx';
+import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { toast } from '../../parts/toast.tsx';
 import type { Asked } from '../../api/use-answer.ts';
@@ -22,6 +24,7 @@ import { useMe } from '../../person.tsx';
 import { replace } from '../../router.tsx';
 import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
+import { readUnsaved, writeUnsaved } from '../../unsaved.ts';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { linesOf } from '../stock/stock.ts';
 import './capture.css';
@@ -35,6 +38,7 @@ import {
   type Fields,
   fieldsOf,
   isSaved,
+  readable,
   showingOf,
   without,
 } from './item-draft.ts';
@@ -44,7 +48,7 @@ import { ItemPhotos, PHOTOS } from './ItemPhotos.tsx';
 import { useStockParts } from './later-parts.ts';
 import { ShowRefused } from './ShowRefused.tsx';
 import { SlabFields } from './SlabFields.tsx';
-import { conflictOf, useWhich } from './use-which.ts';
+import { type Begun, conflictOf, useWhich } from './use-which.ts';
 import { WhichCard, WhichFields } from './WhichCard.tsx';
 import { SEEN_BY, WhoCanSee } from './WhoCanSee.tsx';
 
@@ -73,9 +77,20 @@ interface ItemFormProps {
   sale: SaleEntry | undefined;
 }
 
+/** What somebody has typed and not saved. */
+interface Left {
+  start: Item;
+  typed: Partial<Fields>;
+  which?: Begun | undefined;
+  news?: ReadonlySet<keyof Fields>;
+  cardNow?: string | undefined;
+}
+
 /** Everything about one own card. */
 export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const { id: itemId, sellerId } = item;
+  const form = `item ${itemId}`;
+  const [left, setLeft] = useState(() => readUnsaved<Left>(form));
   const path = { itemId };
   const queries = useQueryClient();
   const stockParts = useStockParts();
@@ -85,16 +100,17 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const isOwner = useMe()?.sellers.find((one) => one.sellerId === sellerId)?.role === 'owner';
   const [lastSeenBy, setLastSeenBy] = useOwn<Visibility>('seen-by', 'private');
   /** As it was when this person began to change something. What others save meanwhile must not get lost silently. */
-  const [start, setStart] = useState<Item>();
-  const [allTyped, setTyped] = useState<Partial<Fields>>({});
-  const [news, setNews] = useState<ReadonlySet<keyof Fields>>(new Set());
+  const [start, setStart] = useState(left?.start);
+  const [allTyped, setTyped] = useState(left?.typed ?? {});
+  const [news, setNews] = useState<ReadonlySet<keyof Fields>>(left?.news ?? new Set());
   /** Somebody else has given it another name meanwhile. */
-  const [cardNow, setCardNow] = useState<string>();
+  const [cardNow, setCardNow] = useState(left?.cardNow);
   const [tries, setTries] = useState(0);
   const [isBusy, setBusy] = useState(false);
   const [isJustSaved, setJustSaved] = useState(false);
   const [isSelling, setSelling] = useState(false);
   const goesOn = useRef(false);
+  const isHere = useIsHere();
   const number = useRef<HTMLDivElement>(null);
   const copy = useCopy();
   const next = useNextUnnamed(item);
@@ -104,7 +120,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const isOver = isLocked && item.saleState !== 'reserved' && sale === undefined;
   const base = isLocked ? item : (start ?? item);
   const begin = () => setStart((present) => present ?? item);
-  const naming = useWhich(base, 'search', begin);
+  const naming = useWhich(base, 'search', begin, left?.which);
   const which = isLocked ? undefined : naming.which;
   const isMissing = !isLocked && naming.isMissing;
   const typed = isLocked ? costOf(allTyped) : allTyped;
@@ -116,6 +132,13 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const value: Fields = { ...saved, ...typed, visibility };
   const changed = without({ ...typed, visibility }, saved);
   const isDirty = Object.keys(changed).length > 0 || which !== undefined || isMissing;
+  const keep = (unsaved: Left | undefined) => writeUnsaved(form, unsaved);
+  useEffect(() => {
+    if (start === undefined) return keep(undefined);
+    const [which, own] = [naming.begun, without(readable(allTyped), fieldsOf(start))];
+    const isBegun = which !== undefined || Object.keys(own).length > 0;
+    keep(isBegun ? { start, typed: own, which, news, cardNow } : undefined);
+  });
 
   function update(fields: Partial<Fields>): void {
     begin();
@@ -123,13 +146,20 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     setTyped({ ...allTyped, ...fields });
     setNews(new Set([...news].filter((name) => !(name in fields))));
   }
-  /** The page shows the answer of the API now, and `left` stays typed. */
-  async function accept(answer: FullItem, left: Partial<Fields> = {}): Promise<void> {
-    queries.setQueryData([ITEM, { path }], answer);
-    setStart(Object.keys(left).length > 0 ? shortOf(answer) : undefined);
-    setTyped(left);
+  /** `next`: what stays typed. Otherwise nothing is any more. */
+  function goOnWith(next?: Left): void {
+    setLeft(undefined);
+    setStart(next?.start);
+    setTyped(next?.typed ?? {});
     setNews(new Set());
     setCardNow(undefined);
+    keep(next); // they may have left the page meanwhile
+  }
+  /** The page shows the answer of the API now, and `rest` stays typed. */
+  async function accept(answer: FullItem, rest: Partial<Fields> = {}): Promise<void> {
+    queries.setQueryData([ITEM, { path }], answer);
+    const isMore = Object.keys(rest).length > 0;
+    goOnWith(isMore ? { start: shortOf(answer), typed: rest } : undefined);
     await putItem(answer);
   }
   /** Somebody else was quicker. What was typed stays, and the person sees both. */
@@ -187,8 +217,10 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
       if (body !== undefined) {
         const answer = await send(change, body, base.version);
         if (answer === undefined) return;
-        naming.reset();
-        await accept(answer, showing);
+        // Of a card on hold only the cost was saved.
+        const { costCents: _costCents, ...others } = allTyped;
+        if (!isLocked) naming.reset();
+        await accept(answer, isLocked ? others : showing);
         present = answer;
       }
       if (showing !== undefined && !(await showIt(present, showing))) return;
@@ -201,8 +233,8 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             ? 'Saved. Only you see it.'
             : 'Saved. Everyone sees it now.',
       );
-      if (toNext !== undefined) replace(`/inventory/${toNext}`);
-      else setJustSaved(true);
+      if (toNext === undefined) setJustSaved(true);
+      else if (isHere.current) replace(`/inventory/${toNext}`);
     } finally {
       setBusy(false);
     }
@@ -261,6 +293,19 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         {asked.error !== null && (
           <Old by={{ ...asked, loadedAt: asked.loadedAt || copy.loadedAt }} />
         )}
+        {left && isDirty && tries === 0 && (
+          <Note
+            kind="info"
+            text="Not saved yet."
+            action={{
+              label: 'Undo my changes',
+              onTap: () => {
+                goOnWith();
+                naming.reset();
+              },
+            }}
+          />
+        )}
         <ItemNotes item={item} sale={sale} isOwner={isOwner} />
         <WhichCard
           state={naming}
@@ -306,7 +351,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
           {isOwner && (
             <CostField
               key={item.costCents ?? 'none'} // a new one is hidden as soon as it is saved
-              isHidden={item.costCents !== null && item.costCents !== undefined}
+              isHidden={[item.costCents, left?.typed.costCents].some(Number.isInteger)}
               cents={value.costCents}
               onCents={(costCents) => update({ costCents })}
               problem={problems('/costCents')}

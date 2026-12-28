@@ -18,6 +18,7 @@ import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { type Shop, usePayments, useShop } from '../../person.tsx';
 import { run } from '../../run.ts';
 import type { SPORT_NAMES } from '../../text/card-name.ts';
+import { useUnsavedChoice } from '../../unsaved.ts';
 import { cardsText } from './cards-text.ts';
 import { FoundList } from './FoundList.tsx';
 import { useIsHere } from '../../here.ts';
@@ -62,6 +63,7 @@ function Steps({ shop: { sellerId, role } }: { shop: Shop }) {
   const [sport, setSport] = useState<Sport>();
   const copy = useCopy();
   const isHere = useIsHere();
+  useUnsavedChoice(step.at === 'found' || step.at === 'lost');
   const look = useSend(ROUTE, { timeoutMs: TIMEOUT_MS });
   const add = useSend(ROUTE, { timeoutMs: TIMEOUT_MS });
   const input = (isRepeat: boolean, isTry: boolean, { text }: List, forSport = sport) => ({

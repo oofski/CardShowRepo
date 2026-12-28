@@ -61,7 +61,7 @@ function OneCard({ card, canAdd }: { card: PaymentMethod; canAdd: boolean }) {
     });
     if (!isSure) return;
     const { error } = await remove.send({ path: { paymentMethodId: card.id } });
-    if (error === undefined) toast(`${name} is removed.`);
+    if (error === undefined || error.code === 'not_found') toast(`${name} is removed.`);
   }
   return (
     <section className="panel stack tight">
@@ -76,7 +76,7 @@ function OneCard({ card, canAdd }: { card: PaymentMethod; canAdd: boolean }) {
           Remove
         </Button>
       </div>
-      <Refused by={remove} />
+      {remove.error?.code !== 'not_found' && <Refused by={remove} />}
     </section>
   );
 }

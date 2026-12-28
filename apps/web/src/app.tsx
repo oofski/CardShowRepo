@@ -14,6 +14,7 @@ import { type Need, useNeed } from './api/needs.ts';
 import { createQueries, loadChanged } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
 import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
+import { NEXT_AFTER_MS } from './later.ts';
 import { tidy, watchPerson } from './leave.ts';
 import { useCopy } from './offline/copy.ts';
 import { useNewsOnPhone } from './offline/push.ts';
@@ -23,7 +24,7 @@ import { Questions } from './parts/ask.tsx';
 import { Button } from './parts/Button.tsx';
 import { Empty } from './parts/Empty.tsx';
 import { CurrentTab, Frame, useNewsCount } from './parts/Frame.tsx';
-import { Loading } from './parts/Loaded.tsx';
+import { Loading, TOO_LONG } from './parts/Loaded.tsx';
 import { Refused } from './parts/Refused.tsx';
 import { Toasts } from './parts/toast.tsx';
 import { admit, useSettings, useShop, useWho, WhoIsHere } from './person.tsx';
@@ -39,6 +40,7 @@ import { run } from './run.ts';
 import { findScreen, type Screen, type ScreenEntry, SCREENS } from './screens.ts';
 import type { AppSettings } from './server/settings.ts';
 import { type Services, ServicesContext, useServices } from './services.tsx';
+import { hasUnsaved } from './unsaved.ts';
 
 interface AppProps {
   settings: AppSettings;
@@ -87,6 +89,10 @@ function createServices(app: AppSettings): Services {
   return { app, auth, call: createCall({ apiUrl: app.apiUrl, token: auth.token }) };
 }
 
+/**
+ * A browser never asks again for a script that got lost, and then nothing of the app runs. So this helps without any: the
+ * style shows the words after a while, and the link is a real one to the same address.
+ */
 function EmptyPage({ name }: { name: string }) {
   return (
     <div className="frame">
@@ -95,6 +101,13 @@ function EmptyPage({ name }: { name: string }) {
           <p className="title">{name}</p>
         </div>
       </header>
+      <main className="empty late">
+        <p>{TOO_LONG}</p>
+        {/* oxlint-disable-next-line jsx-a11y/anchor-is-valid */}
+        <a className="button main" href="">
+          Load again
+        </a>
+      </main>
     </div>
   );
 }
@@ -108,6 +121,7 @@ function openLostSignIn(isSignedIn: boolean): void {
 
 /** Whether the page can load again by itself. A list that loads its next page is busy too, and loses nothing. */
 const nothingIsLost = (): boolean =>
+  !hasUnsaved() &&
   document.querySelector('dialog[open], video, [aria-busy="true"]:not(.more *)') === null &&
   [...document.querySelectorAll('textarea, input:not([type="search"])')].every(
     // Both have a value.
@@ -119,6 +133,7 @@ interface Shown {
   id: string;
   /** Missing for an address that we do not have. */
   screen: ScreenEntry | undefined;
+  /** Missing as long as its file is on its way. */
   Content: Screen | undefined;
 }
 
@@ -156,37 +171,47 @@ function NotLoaded() {
   );
 }
 
+/** For longer than this a tap must not look as if nothing had happened. */
+const PATIENCE_MS = 1_000;
+
 /**
- * The screen that is on the page. The one before stays until the next has arrived. This is not left to Suspense, because
- * React then waits for 300 ms.
+ * The screen that is on the page. The one before stays until the next has arrived, or for a moment when that takes long.
+ * This is not left to Suspense, because React then waits for 300 ms.
  */
 function useShown(): Shown | undefined {
   const address = useAddressBar();
   const [shown, setShown] = useState<Shown>();
   const { screen, id = '' } = findScreen(address.path) ?? {};
-  const isHere = address.path !== '' && (screen === undefined || loaded.has(screen.path));
-  if (isHere && shown?.address !== address) {
-    setShown({ address, id, screen, Content: screen && loaded.get(screen.path) });
+  const present = screen && loaded.get(screen.path);
+  const isHere = address.path !== '' && (screen === undefined || present !== undefined);
+  if (isHere && (shown?.address !== address || shown.Content !== present)) {
+    setShown({ address, id, screen, Content: present });
   }
 
   useEffect(() => {
     if (screen === undefined || isHere) return;
     let isOver = false;
+    const show = (Content?: Screen) => {
+      if (!isOver) setShown({ address, id, screen, Content });
+    };
+    const timer = setTimeout(show, PATIENCE_MS);
     run(async () => {
       const Content = await load(screen);
-      if (!isOver) setShown({ address, id, screen, Content });
+      clearTimeout(timer);
+      show(Content);
     });
     return () => {
       isOver = true;
+      clearTimeout(timer);
     };
   }, [address, id, screen, isHere]);
 
-  const isReady = shown !== undefined;
+  const isReady =
+    shown !== undefined && (shown.screen === undefined || shown.Content !== undefined);
   useEffect(() => {
     if (!isReady) return;
-    // The page that somebody looks at comes first.
     const loadOthers = () => run(loadAll);
-    const timer = setTimeout(loadOthers, 3_000);
+    const timer = setTimeout(loadOthers, NEXT_AFTER_MS);
     addEventListener('online', loadOthers);
     return () => {
       clearTimeout(timer);
@@ -250,7 +275,7 @@ function Page({ address, id, screen, Content }: Shown) {
   const title = admission === 'not_here' ? 'This is not here.' : (screen?.title ?? '');
   useTitle(`${title} · ${app.appName}`);
   const isIn = admission === 'in' && elsewhere === undefined;
-  useArrival(path, here, isIn);
+  useArrival(path, here, isIn && Content !== undefined);
 
   let content: ReactNode;
   if (admission === 'not_here') {
@@ -261,7 +286,7 @@ function Page({ address, id, screen, Content }: Shown) {
         </Empty>
       </Frame>
     );
-  } else if (!isIn || Content === undefined) {
+  } else if (!isIn) {
     content = (
       <Frame title={title} back="/cards">
         {who.state === 'unknown' ? (
@@ -269,6 +294,12 @@ function Page({ address, id, screen, Content }: Shown) {
         ) : (
           <Loading {...(who.state === 'loading' && { onAgain: who.reload })} />
         )}
+      </Frame>
+    );
+  } else if (Content === undefined) {
+    content = (
+      <Frame title={title} back="/cards">
+        <Loading onAgain={loadAgain} />
       </Frame>
     );
   } else {

@@ -1,7 +1,7 @@
 import type { Answer, ApiError } from '../../api/call.ts';
 import { issueText, otherText } from '../../api/refusals.ts';
 import { BOX_NAMES } from '../../text/card-name.ts';
-import refusals from '../../text/refusals.json';
+import problems from '../../text/problems.json';
 
 type Mistake = NonNullable<ApiError['details']>[number];
 type Warning = Answer<'POST /v1/items/import'>['warnings'][number];
@@ -63,7 +63,7 @@ const plainName = (known: string | undefined) =>
 
 function mistakeText(name: string, issue: string, known: string | undefined): string {
   if (name === 'card') return otherText('cells', 'no_card');
-  if (issue in refusals.cells) return otherText('cells', issue, { known: plainName(known) });
+  if (issue in problems.cells) return otherText('cells', issue, { known: plainName(known) });
   const type = TYPES[name];
   if (type !== undefined) return otherText('cells', type);
   if (issue === 'too_big' && !name.endsWith('Cents')) return otherText('cells', 'field_too_big');

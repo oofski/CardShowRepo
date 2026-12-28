@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useEffectEvent, useId, useRef } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 
 import { Icon } from '../../parts/icons.tsx';
 import { run } from '../../run.ts';
+import { useUnsavedChoice } from '../../unsaved.ts';
 import './capture.css';
 
 interface PickPhotoProps {
@@ -28,7 +29,13 @@ export function PickPhoto({
 }: PickPhotoProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const cancel = useEffectEvent(() => onCancel?.());
+  /** The camera of the phone is in front, and this page is out of sight. */
+  const [isOpen, setOpen] = useState(false);
+  useUnsavedChoice(isOpen);
+  const cancel = useEffectEvent(() => {
+    setOpen(false);
+    onCancel?.();
+  });
   useEffect(() => {
     // React only knows this event of dialogs.
     const { current } = input;
@@ -46,8 +53,12 @@ export function PickPhoto({
         accept="image/jpeg"
         capture={isCamera ? 'environment' : undefined}
         disabled={isDisabled}
-        onClick={onOpen}
+        onClick={() => {
+          setOpen(true);
+          onOpen?.();
+        }}
         onChange={({ target }) => {
+          setOpen(false);
           const [file] = target.files ?? [];
           target.value = ''; // so that the same photo can be chosen once more
           if (file !== undefined) run(() => onPick(file));

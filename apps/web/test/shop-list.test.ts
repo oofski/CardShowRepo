@@ -12,7 +12,7 @@ import {
   warningLines,
 } from '../src/screens/shop/cells.ts';
 import { hasShips, namesWithAccents, readList } from '../src/screens/shop/list-file.ts';
-import refusals from '../src/text/refusals.json';
+import problems from '../src/text/problems.json';
 import { API } from './api-document.ts';
 
 const LIST = 'Player,Price\nJosé Ramírez,45\n';
@@ -133,7 +133,7 @@ test('every column that the API reads has its heading, and every mistake in a ce
 
   const issues = [...source.matchAll(/issue: '(\w+)'/g)].map(([, issue]) => issue ?? '');
   expect(issues.length).toBeGreaterThan(5);
-  for (const issue of [...issues, ...Object.keys(refusals.cells)]) {
+  for (const issue of [...issues, ...Object.keys(problems.cells)]) {
     const [line] = mistakeLines([{ path: '/rows/2/card/year', issue, known: 'X' }]);
     expect(line).not.toContain('Please check this.');
     expect(line).not.toContain('{');
@@ -157,7 +157,7 @@ test('each mistake of the API keeps its own text in the column where the API fin
   });
   expect(pairs).toContainEqual({ path: '/card/isAutograph', issue: 'contradicts_row' });
   expect(pairs.length).toBeGreaterThan(20);
-  const texts: Record<string, unknown> = { ...refusals.fields, ...refusals.cells };
+  const texts: Record<string, unknown> = { ...problems.fields, ...problems.cells };
   for (const { path, issue } of pairs) {
     if (path === '/card' || path === '/file' || issue === 'too_big') continue; // see the tests around this one
     const [text = ''] = String(texts[issue]).split('{');
@@ -219,7 +219,7 @@ test('says why a file cannot be read, with the place', () => {
   expect(fileText({ path: '/rows/1/price', issue: 'duplicate_column' })).toBe(
     'The column Price is there twice. Delete one.',
   );
-  for (const issue of Object.keys(refusals.file)) {
+  for (const issue of Object.keys(problems.file)) {
     expect(fileText({ path: '/rows/1/price', issue })).not.toMatch(/\{|Please check/);
   }
 });

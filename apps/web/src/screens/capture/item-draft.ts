@@ -80,6 +80,10 @@ export function without(typed: Partial<Fields>, saved: Fields): Partial<Fields> 
   );
 }
 
+/** Without an amount that nobody can read. When somebody comes back to it the field is empty, and would say nothing. */
+export const readable = (typed: Partial<Fields>): Partial<Fields> =>
+  Object.fromEntries(Object.entries(typed).filter(([, value]) => value !== undefined));
+
 export const slabOf = ({
   grader,
   certNumber,

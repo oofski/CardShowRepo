@@ -11,20 +11,22 @@ import {
 } from '@app/slab';
 import { prepareZXingModule, readBarcodes, type ReaderOptions } from 'zxing-wasm/reader';
 
+import { within } from '../within.ts';
 import type { Code } from './accept.ts';
 import type { Look } from './hints.ts';
-import { FULL, LINES, LOOK_SIDE } from './settings.ts';
+import { FULL, LINES, LOOK_SIDE, READER_MS } from './settings.ts';
 
 // Everything that takes long, away from the page: reading codes and looking for a slab. reader.ts talks to it.
 
 /** What was found in a photo of a slab. */
 export interface Checked {
   corners: Corners | undefined;
-  /** Whether they are right without anybody looking at them. */
+  /** Whether all is well without anybody looking at it. */
   isSure: boolean;
   /** Reasons to take the photo again. */
   warnings: PhotoWarning[];
-  codes: Code[];
+  /** Undefined when nothing could read them. */
+  codes: Code[] | undefined;
 }
 export interface Jobs {
   /** The codes in a picture of the camera, which is made `width` pixels wide for it. */
@@ -146,8 +148,10 @@ function sharpnessOf({ data, width }: Raster): number {
 
 async function check(picture: ImageBitmap): Promise<Checked> {
   const pixels = draw(picture, picture.width);
-  // The photo is of use without it, too.
-  const codes = await readCodes(pixels, 'slab').catch(() => []);
+  // The photo is of use without it, too, but somebody has to see whether it is the right slab.
+  const codes = await within(READER_MS, startReader())
+    .then(() => readCodes(pixels, 'slab'))
+    .catch(() => undefined);
   const photo = withoutAlpha(pixels);
   const found = findSlab(photo, smallOf(picture));
   if (found === undefined) return { corners: undefined, isSure: false, warnings: [], codes };
@@ -156,7 +160,7 @@ async function check(picture: ImageBitmap): Promise<Checked> {
   // It fills the photo already, so nobody can come closer. The camera of this phone has no more pixels.
   const isFull = measured.width > FULL * photo.width;
   const warnings = warningsFor(measured).filter((one) => one !== 'too_small' || !isFull);
-  return { corners, isSure, warnings, codes };
+  return { corners, isSure: isSure && codes !== undefined, warnings, codes };
 }
 
 function run(job: Job): Promise<Jobs[keyof Jobs]['output']> | Look {
