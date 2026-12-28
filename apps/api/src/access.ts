@@ -16,6 +16,7 @@ import {
   errorBodySchema,
   HttpError,
   paymentsOff,
+  signedOut,
   signInRequired,
   TooManyRequestsError,
 } from './errors.ts';
@@ -95,7 +96,7 @@ async function refuseIfOver(
   signedOutAt: Date,
 ): Promise<void> {
   const end = signedOutAt.getTime();
-  if (signedInAt.getTime() < end - UNSURE_MS) throw signInRequired();
+  if (signedInAt.getTime() < end - UNSURE_MS) throw signedOut();
   // From before or after the same moment: only the provider knows. It gives out no token for a sign-in that is over,
   // so the next one is clear.
   if (issuedAt.getTime() <= end + UNSURE_MS) await auth.checkSession(token);

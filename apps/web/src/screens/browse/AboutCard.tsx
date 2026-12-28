@@ -4,6 +4,7 @@ import { certPage } from '@app/domain';
 import type { Answer } from '../../api/call.ts';
 import { CardBadges } from '../../parts/Badge.tsx';
 import { Button } from '../../parts/Button.tsx';
+import { useFollow } from '../../parts/Heart.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
 import { Photos } from '../../parts/Photos.tsx';
 import { Price } from '../../parts/Price.tsx';
@@ -30,7 +31,8 @@ export function AboutCard({ listing, isOwn, hasOffer, onBroken }: AboutCardProps
   const payments = usePayments();
   const { line1, line2, line3, spoken } = cardName(listing);
   const { card, seller, slab, photos } = listing;
-  const note = isOwn || hasOffer ? undefined : offerNote(listing, payments);
+  const { isOn: isFollowed } = useFollow({ itemId: listing.id });
+  const note = isOwn || hasOffer ? undefined : offerNote(listing, payments, isFollowed);
   return (
     <div className="stack">
       <Photos name={spoken} photos={photos} onBroken={onBroken} />

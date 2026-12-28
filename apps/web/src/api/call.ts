@@ -68,13 +68,27 @@ function limited(ms: number, signal: AbortSignal | undefined): AbortSignal {
   return controller.signal;
 }
 
+/**
+ * Whether the person has signed out on all phones. The sign-in server can go on with such a sign-in. After every other
+ * 401 the person stays signed in, or an API with a wrong setting would sign out everybody.
+ */
+async function isOver(response: Response): Promise<boolean> {
+  if (response.status !== 401) return false;
+  const answer: unknown = await response
+    .clone()
+    .json()
+    .catch(() => undefined);
+  const { details = [] } = (answer as Partial<Refusal> | undefined)?.error ?? {};
+  return details.some(({ issue }) => issue === 'signed_out');
+}
+
 export function createCall({
   apiUrl,
   token,
 }: {
   apiUrl: string;
-  /** The token of who is signed in. `refused` is one that the API did not take. */
-  token: (refused?: string) => Promise<string | undefined>;
+  /** The token of who is signed in. `refused` is one that the API did not take. isOver: nor will it take a new one. */
+  token: (refused?: string, isOver?: boolean) => Promise<string | undefined>;
 }): Call {
   async function send(
     route: Route,
@@ -117,12 +131,16 @@ export function createCall({
     let bearer = await token();
     let response = await send(route, input, options, bearer);
     if (response.status === 401 && bearer !== undefined) {
-      bearer = await token(bearer).catch((error: unknown) => {
+      const next = (await isOver(response)) ? token(bearer, true) : token(bearer);
+      bearer = await next.catch((error: unknown) => {
         // It was not possible to renew the sign-in, which is no reason to sign in again.
         const { status, waitMs } = error as { status?: number; waitMs?: number };
         throw new ApiError(route, status === 0 ? 0 : 503, {}, waitMs, true);
       });
-      if (bearer !== undefined) response = await send(route, input, options, bearer);
+      if (bearer !== undefined) {
+        response = await send(route, input, options, bearer);
+        if (await isOver(response)) await token(bearer, true);
+      }
     }
     // The types of the answers come from the document of the API, and its tests keep them true.
     if (response.status === 204) return null as never;

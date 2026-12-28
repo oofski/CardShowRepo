@@ -23,7 +23,7 @@ export type Caller =
 export interface AccessRule {
   who: 'anyone' | 'signed_in' | 'account' | 'seller_member' | 'seller_owner' | 'admin';
   minLevel?: VerificationLevel;
-  /** Only for reading why, and for answering it. */
+  /** Only for reading why, for answering it, and for signing out. */
   evenSuspended?: true;
 }
 

@@ -169,12 +169,16 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
     }
   }
 
-  /** A token to send, or nothing when nobody is signed in. `refused`: the API did not take this one. */
-  async function token(refused?: string): Promise<string | undefined> {
+  /**
+   * A token to send, or nothing when nobody is signed in. `refused`: the API did not take this one. isOver: because the
+   * person has ended this sign-in.
+   */
+  async function token(refused?: string, isOver = false): Promise<string | undefined> {
     const current = read();
     if (current === undefined) return undefined;
     if (current.accessToken === refused) {
-      await renew(current);
+      if (isOver) write(undefined);
+      else await renew(current);
     } else if (now() >= current.renewAt) {
       const renewed = renew(current).catch(() => {});
       // The old one works for the second half of its life. When that is over and there is no new one, it still goes

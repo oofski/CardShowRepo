@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { createCall } from '../src/api/call.ts';
 import { createAuth } from '../src/auth/session.ts';
 
 afterEach(() => {
@@ -110,6 +111,59 @@ test.each([
   answers.push(refused(status, code));
   await expect(auth.token('one')).rejects.toMatchObject({ status, code });
   expect(auth.read()?.userId).toBe('u');
+});
+
+/** What the API says to a token. `issue`: signed_out when the owner has ended the sign-in. */
+const noToApi = (issue?: string) => {
+  const error = { code: 'sign_in_required', message: 'Words', requestId: 'r' };
+  const details = [{ path: '/authorization', issue }];
+  return Response.json({ error: issue ? { ...error, details } : error }, { status: 401 });
+};
+const API = 'https://api.example.com';
+
+test('a sign-in that its owner has ended is forgotten, also when the server would renew it', async () => {
+  const { auth, answers, asked } = setUp();
+  const call = createCall({ apiUrl: API, token: auth.token });
+  answers.push(noToApi('signed_out'));
+  await expect(call('GET /v1/me')).rejects.toMatchObject({ code: 'sign_in_required' });
+  expect(auth.read()).toBeUndefined();
+  expect(asked).toHaveLength(1);
+});
+
+test('and so is one that was away for so long that its token was too old', async () => {
+  const { auth, answers } = setUp();
+  const call = createCall({ apiUrl: API, token: auth.token });
+  answers.push(noToApi(), tokens('two', 'r2'), noToApi('signed_out'));
+  await expect(call('GET /v1/me')).rejects.toMatchObject({ code: 'sign_in_required' });
+  expect(auth.read()).toBeUndefined();
+});
+
+test('an API that refuses every token signs nobody out', async () => {
+  const { auth, answers } = setUp();
+  const call = createCall({ apiUrl: API, token: auth.token });
+  answers.push(noToApi(), tokens('two', 'r2'), noToApi());
+  await expect(call('GET /v1/me')).rejects.toMatchObject({ code: 'sign_in_required' });
+  expect(auth.read()?.accessToken).toBe('two');
+});
+
+test('whoever has signed in again meanwhile stays, and the request goes out as them', async () => {
+  const { auth, openTab, answers } = setUp();
+  const call = createCall({ apiUrl: API, token: auth.token });
+  const next = {
+    access_token: 'new',
+    refresh_token: 'r9',
+    expires_in: 3_600,
+    user: { id: 'u' },
+  };
+  answers.push(
+    async () => {
+      openTab().take(next); // in another tab, while this one waits
+      return noToApi('signed_out');
+    },
+    Response.json({ id: 'me' }),
+  );
+  await expect(call('GET /v1/me')).resolves.toEqual({ id: 'me' });
+  expect(auth.read()?.accessToken).toBe('new');
 });
 
 test.each([

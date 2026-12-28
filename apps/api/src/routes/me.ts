@@ -172,21 +172,22 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
   app.post(
     '/me/sign-out',
     {
-      config: { access: { who: 'signed_in' } },
+      // Without an account nothing would keep the time, and a lost phone would get into the one that they make next.
+      config: { access: { who: 'account', evenSuspended: true } },
       schema: {
         summary: 'Sign out on all phones',
         description:
-          'Also on this one. It ends every sign-in at Supabase Auth and here: each of them gets 401 from its next ' +
-          'request on, and no phone gets news any more. Without an answer, or after a 503, send it again. A 401 that ' +
-          'a new access token does not help against says that it was done.',
+          'Also on this one, and for a suspended person too. It ends every sign-in at Supabase Auth and here: each ' +
+          'of them gets 401 with signed_out from its next request on, and no phone gets news any more. Without an ' +
+          'answer, or after a 503, send it again. A 401 that says signed_out, or no new access token from Supabase ' +
+          'Auth because the session is over, says that it was done.',
         tags,
         response: { 204: z.null() },
       },
     },
     async (req, reply) => {
-      const { token, claims } = signedInOf(req);
-      await auth.endSessions(token);
-      await withTransaction(pool, (tx) => endSignIns(tx, claims.userId));
+      await auth.endSessions(signedInOf(req).token);
+      await withTransaction(pool, (tx) => endSignIns(tx, accountOf(req).id));
       return reply.code(204).send(null);
     },
   );

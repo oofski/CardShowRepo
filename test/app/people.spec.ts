@@ -480,8 +480,10 @@ test('says what becomes of what somebody wanted to do, until they have a name', 
     ],
     [
       { what: 'want', itemId },
-      'This card is not on your want list yet. You go on with it after this.',
+      'Nothing was added to your want list yet. You go on with it after this.',
     ],
+    // From a search that found nothing.
+    [{ what: 'want' }, 'Nothing was added to your want list yet. You go on with it after this.'],
     [{ what: 'follow', itemId }, 'The heart is set after this.'],
   ] as const;
   const note = page.locator('main .note');
@@ -523,6 +525,31 @@ test('the heart of a stranger is not set for whoever signs in next on this phone
   expect(await isKept(page, card.id)).toBe(false);
   await typeCode(page, await readCode(owner.email));
   await expect(page.getByText(`@${owner.handle}`)).toBeVisible();
+  expect((await owner.ask('GET /v1/follows/ids')).follows).toEqual([]);
+});
+
+test('nor when the stranger had asked for a code already, and the app opens where they were', async ({
+  page,
+  people,
+}) => {
+  const [seller, owner] = [await people.addSeller(), await people.addPerson()];
+  const card = await people.addItem(seller);
+  await page.goto(`/items/${card.id}`);
+  await page.getByRole('button', { name: `Follow ${card.player}` }).click();
+  await askForCode(page, newAddress());
+  await expect(codeField(page)).toBeVisible();
+  await page.goto('/');
+  await expect(codeField(page)).toBeVisible();
+  const note = page.getByText('The heart is set after this.');
+  await expect(note).toBeVisible();
+  await page.getByRole('button', { name: 'Use another address' }).click();
+  await askForCode(page, owner.email);
+  await expect(codeField(page)).toBeVisible();
+  await expect(note).toBeHidden();
+  await typeCode(page, await readCode(owner.email));
+  await expect(page).toHaveURL(`/items/${card.id}`);
+  const heart = page.getByRole('button', { name: `Follow ${card.player}` });
+  await expect(heart).toHaveAttribute('aria-pressed', 'false');
   expect((await owner.ask('GET /v1/follows/ids')).follows).toEqual([]);
 });
 
@@ -909,16 +936,17 @@ test('"Sign out on all my phones" ends it everywhere at once, or says that it di
   await expect(lost.getByText(player).first()).toBeVisible();
   const signOut = mine.getByRole('button', { name: 'Sign out on all my phones' });
   await expect(signOut).toBeVisible();
-  const failure =
-    'That did not work, so your phones may still be signed in. Try again when you have a connection.';
+  const failure = 'That did not work, so your phones may still be signed in.';
   await cutConnection(mine);
   await signOut.click();
-  await expect(problem(mine)).toHaveText(failure, { timeout: 20_000 });
+  await expect(problem(mine)).toHaveText(`${failure} Try again when you have a connection.`, {
+    timeout: 20_000,
+  });
   await restoreConnection(mine);
   // The API is there, and does not reach the sign-in server.
   await refuse(mine, 'POST /v1/me/sign-out', { status: 503, retryAfter: 61 });
   await Promise.all([mine.waitForResponse('**/v1/me/sign-out'), signOut.click()]);
-  await expect(problem(mine)).toHaveText(failure);
+  await expect(problem(mine)).toHaveText(`${failure} Try again in a minute.`);
   await expect(mine.getByText(person.handle)).toBeVisible();
   await lost.goto('/inventory');
   await expect(lost.getByText(player).first()).toBeVisible();

@@ -93,11 +93,10 @@ function newsOfMatches(matches: readonly Found[]): News[] {
 
 /** With another name, because "for update of" takes none with a schema. */
 const followed = alias(follows, 'followed');
-const isTeaser = sql<boolean>`(${items.visibility} = 'teaser')`;
 
 /**
- * What is new for those who follow an item. Only a price below all that they knew is news, so nobody calls people by
- * raising and lowering it.
+ * What is new for those who follow an item. Whoever has followed a teaser hears once that it is for sale. Besides that,
+ * only a price below all that they knew is news. So nobody calls people by changing an item back and forth.
  */
 const findChanges = (tx: Transaction, which: SQL) =>
   tx
@@ -105,8 +104,7 @@ const findChanges = (tx: Transaction, which: SQL) =>
       id: followed.id,
       userId: followed.userId,
       itemId: listings.itemId,
-      priceCents: listings.priceCents, // the public one: a teaser has none
-      isTeaser,
+      priceCents: listings.priceCents,
       wasTeaser: followed.knownAsTeaser,
     })
     .from(followed)
@@ -115,8 +113,9 @@ const findChanges = (tx: Transaction, which: SQL) =>
     .where(
       and(
         which,
+        ne(items.visibility, 'teaser'),
         or(
-          ne(followed.knownAsTeaser, isTeaser),
+          followed.knownAsTeaser,
           and(isNotNull(listings.priceCents), isNull(followed.lowPriceCents)),
           lt(listings.priceCents, followed.lowPriceCents),
         ),
@@ -133,26 +132,18 @@ async function newsOfFollowed(tx: Transaction, itemIds: readonly string[]): Prom
   // Once more, now that no other job can tell them: this one can have waited while the item changed.
   const lockedIds = sql.param(locked.map(({ id }) => id));
   const changes = await findChanges(tx, sql`${followed.id} = any(${lockedIds}::uuid[])`);
-  const [ids, prices, teasers] = [
-    changes.map((one) => one.id),
-    changes.map((one) => one.priceCents),
-    changes.map((one) => one.isTeaser),
-  ];
-  // least() leaves out what is null.
+  const [ids, prices] = [changes.map((one) => one.id), changes.map((one) => one.priceCents)];
+  // Each of these prices is the first or the lowest: whoever waits for a teaser knows none.
   await tx.execute(sql`
-    update ${follows} set updated_at = now(), known_as_teaser = present.is_teaser,
-      low_price_cents = least(low_price_cents, present.price)
-    from unnest(${sql.param(ids)}::uuid[], ${sql.param(prices)}::int[], ${sql.param(teasers)}::boolean[])
-      as present (id, price, is_teaser)
+    update ${follows} set updated_at = now(), known_as_teaser = false, low_price_cents = present.price
+    from unnest(${sql.param(ids)}::uuid[], ${sql.param(prices)}::int[]) as present (id, price)
     where follows.id = present.id`);
-  return changes
-    .filter((one) => !one.isTeaser)
-    .map(({ userId, itemId, wasTeaser }) => ({
-      kind: wasTeaser ? 'item_for_sale' : 'item_cheaper',
-      groupId: itemId,
-      refId: itemId,
-      by: null,
-      to: 'person',
-      userId,
-    }));
+  return changes.map(({ userId, itemId, wasTeaser }) => ({
+    kind: wasTeaser ? 'item_for_sale' : 'item_cheaper',
+    groupId: itemId,
+    refId: itemId,
+    by: null,
+    to: 'person',
+    userId,
+  }));
 }

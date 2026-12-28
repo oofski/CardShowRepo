@@ -219,6 +219,8 @@ test('whoever follows a card that is coming soon hears that it is for sale, also
   await expect
     .poll(async () => (await buyer.ask('GET /v1/follows/ids')).follows.map((one) => one.itemId))
     .toEqual([card.id]);
+  // Somebody who has followed it since it was for sale reads the same, and would wait in vain.
+  await expect(page.getByText('Not for sale yet.', { exact: true })).toBeVisible();
   await seller.ask('POST /v1/items/bulk', {
     body: { sellerId: seller.sellerId, itemIds: [card.id], visibility: 'live' },
   });

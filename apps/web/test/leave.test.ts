@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
-import { ApiError, type Call } from '../src/api/call.ts';
+import { ApiError, type Call, createCall } from '../src/api/call.ts';
 import type { Auth } from '../src/auth/session.ts';
 import { leave, tidy } from '../src/leave.ts';
 import { forgetCopy } from '../src/offline/copy.ts';
@@ -94,6 +94,32 @@ test('"Sign out on all my phones" says so when it did not work, and the person s
   stop.abort();
   await expect(slow).resolves.toContain('Too slow');
   expect(did).not.toContain('forget');
+});
+
+test('"Sign out on all my phones" goes out again after the time that the API wants, also when that is long', async () => {
+  vi.useFakeTimers();
+  // It has a clock of its own, which the test cannot move.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const limit = new AbortController();
+    setTimeout(() => limit.abort(), ms);
+    return limit.signal;
+  });
+  const sentAt: number[] = [];
+  const start = Date.now();
+  vi.stubGlobal('fetch', async (_url: URL, { signal }: RequestInit) => {
+    signal?.throwIfAborted();
+    sentAt.push(Date.now() - start);
+    const error = { code: 'too_many_requests', message: 'Too many', requestId: 'r' };
+    return sentAt.length === 1
+      ? Response.json({ error }, { status: 429, headers: { 'retry-after': '30' } })
+      : new Response(null, { status: 204 });
+  });
+  const call = createCall({ apiUrl: 'https://api.example.com', token: async () => 'token' });
+  const left = setUp({ call }).leave('global');
+  await vi.advanceTimersByTimeAsync(31_000);
+  await expect(left).resolves.toBe(true);
+  expect(sentAt).toEqual([0, 30_000]);
+  expect(did).toEqual(['forget']);
 });
 
 test('"Sign out on all my phones" has worked when the next try finds the sign-in over', async () => {

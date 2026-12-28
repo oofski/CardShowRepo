@@ -31,6 +31,7 @@ const NOT_FOR_PEOPLE: Record<string, string> = {
   upc_e: 'a kind of barcode',
   invalid_signature: 'only Stripe calls that route',
   web_push: 'a field of a message to a phone',
+  signed_out: 'the app forgets the sign-in, and shows nothing',
 };
 /** What a field can lack, in the words of the library that checks it. For these the text is "Please check this". */
 const FALLS_BACK = ['unrecognized_keys', 'invalid_union', 'not_multiple_of', 'custom'];

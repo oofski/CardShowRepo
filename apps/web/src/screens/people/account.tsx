@@ -1,6 +1,7 @@
 'use client';
 import { type ReactNode, useState } from 'react';
 
+import { ApiError } from '../../api/call.ts';
 import { leave } from '../../leave.ts';
 import { useInstall } from '../../offline/install.ts';
 import { useOthersWait } from '../../offline/waiting.ts';
@@ -122,15 +123,15 @@ function InstallRow() {
 function SignOutEverywhere() {
   const services = useServices();
   const [isBusy, setBusy] = useState(false);
-  const [hasFailed, setFailed] = useState(false);
+  const [again, setAgain] = useState<string>();
   const end = async () => {
     setBusy(true);
-    setFailed(false);
+    setAgain(undefined);
     try {
       await leave(services, 'global');
-    } catch {
-      // Whoever has lost a phone has to know that it can go on. Without an answer nobody knows more than that.
-      setFailed(true);
+    } catch (error) {
+      const isRefused = error instanceof ApiError && error.status > 0;
+      setAgain(isRefused ? 'in a minute' : 'when you have a connection');
     } finally {
       setBusy(false);
     }
@@ -140,10 +141,11 @@ function SignOutEverywhere() {
       <Button isBusy={isBusy} onTap={end}>
         Sign out on all my phones
       </Button>
-      {hasFailed && (
+      {/* Whoever has lost a phone has to know that it can go on. Without an answer nobody knows more than that. */}
+      {again && (
         <Note
           kind="bad"
-          text="That did not work, so your phones may still be signed in. Try again when you have a connection."
+          text={`That did not work, so your phones may still be signed in. Try again ${again}.`}
         />
       )}
     </>

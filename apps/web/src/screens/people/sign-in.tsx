@@ -9,7 +9,7 @@ import { Note } from '../../parts/Note.tsx';
 import { useAddress } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
 import { ByCode, type CodeStep } from './ByCode.tsx';
-import { type ContactKind, kindOf } from './contact.ts';
+import { type ContactKind, kindOf, typedOf } from './contact.ts';
 import { HowToInstall } from './HowToInstall.tsx';
 import { Legal } from './Legal.tsx';
 import { wishFor, WishNote } from './WishNote.tsx';
@@ -25,7 +25,10 @@ export default function SignIn() {
 
   const keep = ({ to, sentAt }: CodeStep) => {
     const wish = wishFor(next);
-    saveSignIn({ next, ...(wish && { wish }), ...(to && { to }), ...(sentAt && { sentAt }) });
+    // Nobody taps once more before a heart is set. With another address it can be the heart of somebody else.
+    const isOther = step.to && to && typedOf(step.to) !== typedOf(to);
+    const stays = wish && !(isOther && wish.what === 'follow');
+    saveSignIn({ next, ...(stays && { wish }), ...(to && { to }), ...(sentAt && { sentAt }) });
     setStep({ ...(to && { to }), ...(sentAt && { sentAt }) });
   };
   const isFirst = step.sentAt === undefined;
