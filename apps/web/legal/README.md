@@ -9,7 +9,7 @@ Each text is one file: `terms/2027-03-01.md` or `privacy/2027-03-01.md`. The nam
 1. On GitHub open the folder `apps/web/legal`, then "Add file" and "Create new file".
 2. Type the name with its folder in front, such as `terms/2027-03-01.md`.
 3. Write the first line as below, with the day on which the lawyer has seen the text. The website does not show this line. Then an empty line, and the text.
-4. Choose "Commit changes" and a new branch with a pull request. When all checks are green, it can be merged, and then the new version of the website put out. When one is red, "legal:check" says which line of the file is wrong.
+4. Choose "Commit changes" and a new branch with a pull request. When all checks are green, it can be merged, and then the new version of the website put out. When one is red, "legal:check" says which lines of the file are wrong, and what to do.
 
 ```
 Reviewed by a lawyer: 2027-02-20

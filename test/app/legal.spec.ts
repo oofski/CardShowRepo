@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 
 import type { Page } from '@playwright/test';
 
+import { legalDay } from '../../apps/web/src/legal.ts';
 import { LAWYERS_TEXT, test } from './front.ts';
 import {
   check,
@@ -30,6 +31,10 @@ const create = (page: Page) => page.getByRole('button', { name: 'Create my accou
 const yes = (page: Page, day = 'March 1, 2026') =>
   page.getByRole('checkbox', { name: `I agree to the terms Those of ${day}.`, exact: true });
 const news = (page: Page) => page.locator('.note', { hasText: 'We have new terms.' });
+
+const DAY_MS = 24 * 60 * 60_000;
+/** The day in so many days, in UTC. */
+const dayIn = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
 
 /** Up to the point where somebody chooses their name. */
 async function signIn(page: Page, people: People): Promise<void> {
@@ -375,6 +380,7 @@ test.describe('in the app', () => {
       `/terms/${HOLDS}`,
     );
     await expect(again.getByText(/^You agreed to those/)).toHaveCount(0);
+    await expect(again.getByText('You do not agree? Write to help@example.com.')).toBeVisible();
     await checkAllSizes(again, 'agree');
 
     const agree = again.getByRole('button', { name: 'I agree' });
@@ -442,16 +448,60 @@ test.describe('in the app', () => {
     await expect(news(page)).toHaveCount(0);
   });
 
+  test('a tick counts only for the version that it was made for', async ({
+    host,
+    people,
+    world,
+    page,
+  }) => {
+    const next = dayIn(1);
+    await host.deploy({ legal: terms(HOLDS, next) });
+    await signIn(page, people);
+    const handle = await typeName(page);
+    await yes(page).check();
+    await expect(create(page)).toBeEnabled();
+    // Noon passes while they still type.
+    await page.clock.setFixedTime(`${next}T12:01:00Z`);
+    await page.getByLabel('Your name or the name of your shop').fill('Jordan Li');
+    await expect(yes(page, legalDay(next))).not.toBeChecked();
+    await expect(page.getByRole('link', { name: 'Read the terms' })).toHaveAttribute(
+      'href',
+      `/terms/${next}`,
+    );
+    await expect(create(page)).toBeDisabled();
+    await yes(page, legalDay(next)).check();
+    await create(page).click();
+    await expect(heading(page)).toHaveText('All cards');
+    expect((await keptOf(world, handle))?.['version']).toBe(next);
+  });
+
+  test('a tick that is gone again keeps nobody out', async ({ host, people, world, page }) => {
+    const next = dayIn(1);
+    await host.deploy({ legal: terms(next) });
+    const taken = (await people.addPerson()).handle;
+    await signIn(page, people);
+    const handle = await typeName(page);
+    // This phone is a day ahead, and learns of it with the next answer.
+    await page.clock.setFixedTime(`${next}T12:01:00Z`);
+    await page.getByLabel('Short name').fill(taken);
+    await yes(page, legalDay(next)).check();
+    await create(page).click();
+    await expect(page.getByText('Somebody has this name')).toBeVisible();
+    await page.getByLabel('Short name').fill(handle);
+    await expect(page.getByRole('checkbox')).toHaveCount(1);
+    await create(page).click();
+    await expect(heading(page)).toHaveText('All cards');
+    expect((await keptOf(world, handle))?.['version']).toBeNull();
+  });
+
   test('a phone whose clock is days ahead asks for the terms of today', async ({
     host,
     people,
     world,
     page,
   }) => {
-    const day = 24 * 60 * 60_000;
-    const next = new Date(Date.now() + 2 * day).toISOString().slice(0, 10);
-    await host.deploy({ legal: terms(HOLDS, next) });
-    await page.clock.install({ time: Date.now() + 5 * day });
+    await host.deploy({ legal: terms(HOLDS, dayIn(2)) });
+    await page.clock.install({ time: Date.now() + 5 * DAY_MS });
     await signIn(page, people);
     const handle = await typeName(page);
     await yes(page).check();

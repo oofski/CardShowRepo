@@ -48,6 +48,15 @@ it('says where each thing was read, in files that are there', () => {
   expect(files.filter((file) => globSync(file, { cwd: ROOT }).length === 0)).toEqual([]);
 });
 
+it('names every file of the app that keeps something on the phone', () => {
+  const keeps = /\b(?:useOwn|writeOwn|usePhone)\b|= keepOpen\(|(?<!sessionStorage)\.setItem\(/;
+  const files = globSync('apps/web/src/**/*.{ts,tsx}', { cwd: ROOT }).filter((file) =>
+    keeps.test(read(file)),
+  );
+  expect(files.length).toBeGreaterThan(10);
+  expect(files.filter((file) => !LAW.includes(`\`${file}\``))).toEqual([]);
+});
+
 it('gets into no image', () => {
   for (const file of ['.dockerignore', 'apps/web/Dockerfile.dockerignore']) {
     // Docker takes only what one of these lines names.

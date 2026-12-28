@@ -28,7 +28,7 @@ export default function Welcome() {
   /** The version that they had in front of them, for the same reason. It is never ticked by us. */
   const [tickedTerms, setTickedTerms] = useState<string>();
   const { terms, privacy } = useLegal();
-  const hasAgreed = tickedTerms === terms; // also when there are none
+  const hasAgreed = terms === undefined || tickedTerms === terms;
   const next = safePath(useAddress().query.get('next'));
   const settings = useAnswer('GET /v1/settings', {});
   const age = settings.data?.minimumAge;
@@ -48,7 +48,12 @@ export default function Welcome() {
             // The document names the age of today, and the API says which one it takes.
             age &&
             send({
-              body: { handle, displayName, confirmedAge: age as 18, termsAgreed: tickedTerms },
+              body: {
+                handle,
+                displayName,
+                confirmedAge: age as 18,
+                termsAgreed: terms && tickedTerms,
+              },
             })
           }
         >
