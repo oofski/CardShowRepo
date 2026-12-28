@@ -1116,6 +1116,7 @@ test('payment cards are saved in the form of Stripe, which only loads when it op
   await expect(phone.getByText('That did not work. Try again.')).toBeVisible();
   await cutConnection(other);
   await expect(button(other, /Use another payment card/)).toBeDisabled();
+  await expect(button(other, /^Remove/).first()).toBeDisabled(); // or it would ask, and then not do it
   errors.splice(0, errors.length, ...errors.filter((text) => !text.includes('js.stripe.com')));
 });
 
