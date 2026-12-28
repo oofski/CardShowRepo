@@ -244,14 +244,25 @@ test('ends the sign-in on the server, with a new token when the old one is too o
   const { auth, answers, asked, pass } = setUp();
   pass(DAY);
   answers.push(refused(403, 'bad_jwt'), tokens('two', 'r2'), new Response(null, { status: 204 }));
-  await auth.endSession('global');
+  await auth.endSession();
   expect(asked.map(({ url }) => url)).toEqual([
-    '/logout?scope=global',
+    '/logout?scope=local',
     '/token?grant_type=refresh_token',
-    '/logout?scope=global',
+    '/logout?scope=local',
   ]);
   answers.push(NO_CONNECTION);
-  await expect(auth.endSession('global')).rejects.toMatchObject({ status: 0 });
+  await expect(auth.endSession()).rejects.toMatchObject({ status: 0 });
+});
+
+test('the page of a hotel is no answer of the sign-in server, also when it says 200', async () => {
+  const { auth, answers } = setUp();
+  const hotel = () => new Response('<html>Welcome</html>', { status: 200 });
+  const no = { status: 503, code: 'unknown' };
+  answers.push(hotel(), hotel(), hotel(), hotel());
+  await expect(auth.sendCode({ email: 'a@example.com' })).rejects.toMatchObject(no);
+  await expect(auth.addContact({ phone: '+12025550100' })).rejects.toMatchObject(no);
+  await expect(auth.endSession()).rejects.toMatchObject(no);
+  await expect(auth.ask('GET', '/user')).rejects.toMatchObject(no);
 });
 
 test('an error of the sign-in says nothing about the person', async () => {

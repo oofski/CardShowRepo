@@ -129,7 +129,7 @@ function SignOutEverywhere() {
     try {
       await leave(services, 'global');
     } catch {
-      // Whoever has lost a phone has to know that it is still signed in.
+      // Whoever has lost a phone has to know that it can go on. Without an answer nobody knows more than that.
       setFailed(true);
     } finally {
       setBusy(false);
@@ -143,7 +143,7 @@ function SignOutEverywhere() {
       {hasFailed && (
         <Note
           kind="bad"
-          text="That did not work, so you are still signed in on all your phones. Try again when you have a connection."
+          text="That did not work, so your phones may still be signed in. Try again when you have a connection."
         />
       )}
     </>
