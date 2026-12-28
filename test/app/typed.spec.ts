@@ -218,3 +218,36 @@ test('an answer that comes late takes nobody away from the page where they are b
   await expect(page.getByText('Deleted.')).toBeVisible();
   await expect(page).toHaveURL('/cards');
 });
+
+test('the cost of a card on hold is saved, and what else is typed stays for later', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const buyer = await people.addPerson();
+  const { id } = await people.addItem(seller);
+  const page = await seller.open(`/inventory/${id}`);
+  await price(page).fill('500');
+  const { id: offerId } = await buyer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: id },
+    body: { amountCents: 38_000, channel: 'booth' },
+  });
+  const { hold } = await seller.ask('POST /v1/offers/{offerId}/accept', { path: { offerId } });
+  await button(page, 'Save').click();
+  await expect(page.getByText('Only your cost can be changed now.')).toBeVisible();
+  await cost(page).fill('200');
+  await button(page, 'Save').click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await seller.ask('POST /v1/reservations/{reservationId}/cancel', {
+    path: { reservationId: hold?.id ?? '' },
+  });
+  // They look at the page once more a minute later.
+  await page.evaluate(() => {
+    const { now } = Date;
+    Date.now = () => now() + 60_000;
+    dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(price(page)).toHaveValue('500');
+  await expect(button(page, 'Save')).toBeVisible();
+  const item = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
+  expect(item).toMatchObject({ priceCents: 42_000, costCents: 20_000 });
+});

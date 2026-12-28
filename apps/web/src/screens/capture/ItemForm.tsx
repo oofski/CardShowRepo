@@ -217,8 +217,10 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
       if (body !== undefined) {
         const answer = await send(change, body, base.version);
         if (answer === undefined) return;
-        naming.reset();
-        await accept(answer, showing);
+        // Of a card on hold only the cost was saved.
+        const { costCents: _costCents, ...others } = allTyped;
+        if (!isLocked) naming.reset();
+        await accept(answer, isLocked ? others : showing);
         present = answer;
       }
       if (showing !== undefined && !(await showIt(present, showing))) return;
