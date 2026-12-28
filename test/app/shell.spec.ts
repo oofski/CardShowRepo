@@ -489,7 +489,8 @@ test('each address opens for whom it is meant, and leads the others on', async (
   test.slow(); // more than 60 pages, one after the other
   for (const { path, who, title } of SCREENS) {
     const address = path.replace('{id}', 'some_id');
-    await page.goto(APP + address);
+    // The list of shows has a title of its own from the web server, and the app keeps it. Not when a mail adds something.
+    await page.goto(APP + address + (path === '/shows' ? '?from=mail' : ''));
     const heading = page.getByRole('heading', { level: 1 });
     if (who === 'anyone' || who === 'stranger') {
       await expect(page).toHaveTitle(`${title} · Dealt Cards`);

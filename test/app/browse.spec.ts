@@ -68,6 +68,13 @@ function canWait(page: Page): () => Promise<void> {
   };
 }
 
+/** Opens something that was changed a moment ago. The web server can still have it from before, for 5 seconds. */
+const openChanged = (page: Page, path: string, words: string) =>
+  expect(async () => {
+    await page.goto(path);
+    await expect(page.getByText(words)).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+
 const search = async (page: Page, words: string) => {
   await page.getByRole('searchbox', { name: 'Search cards' }).fill(words);
   await page.keyboard.press('Enter');
@@ -390,7 +397,7 @@ test('a list, a card and the way back need one request each', async ({ people })
 test(
   'opens a table at the show and sees its cards',
   { tag: '@iphone' },
-  async ({ people, page, world, openPhone }) => {
+  async ({ people, page, request, world, openPhone }) => {
     // Two browsers can run this test at the same time.
     const show = `Dallas Card Show ${letters(7)}`;
     const showId = await addShow(people, show);
@@ -409,6 +416,8 @@ test(
     });
     await people.addItem(second, { player: 'Sam Okafor', slab: undefined, priceCents: null });
     await people.addItem(second, { player: 'Jalen Cross', visibility: 'teaser', hasPhoto: true });
+    // The web server keeps its list for 5 seconds, and another test can have asked for it just before this show was there.
+    await expect.poll(async () => (await request.get('/shows')).text()).toContain(show);
     await page.goto('/shows');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
     await page.goto(`/shows/${showId}`);
@@ -482,8 +491,7 @@ test(
     await page.reload();
     await expect(page.getByText('This table is not here any more.')).toBeVisible();
     await check(page);
-    await page.goto(`/shows/${showId}`);
-    await expect(page.getByText('This show is over.')).toBeVisible();
+    await openChanged(page, `/shows/${showId}`, 'This show is over.');
   },
 );
 
@@ -548,8 +556,7 @@ test('a show tells its hours on its own clock, and when it moves or is cancelled
   await expect(page.getByRole('button', { name: 'Make offer' })).toBeHidden();
 
   await world.query('update app.shows set cancelled_at = now() where id = $1', [showId]);
-  await page.goto(`/shows/${showId}`);
-  await expect(page.getByText('This show is cancelled.')).toBeVisible();
+  await openChanged(page, `/shows/${showId}`, 'This show is cancelled.');
   await expect(page.getByRole('link', { name: 'Open its cards' })).toBeHidden();
 });
 
@@ -561,7 +568,8 @@ test('the page of a show opens while the list of all shows hangs', async ({ peop
   let isStuck = false;
   await page.route(/\/v1\/shows$/, () => {});
   await page.route(/\/v1\/shows\/[\w-]+$/, (route) => (isStuck ? undefined : route.fallback()));
-  await page.goto(`/shows/${seller.showId}`);
+  // As a mail has it. Then the web server hands nothing over, and the app has to ask for all of it.
+  await page.goto(`/shows/${seller.showId}?from=mail`);
   await expect(page.getByRole('link', { name: /Northside Cards/ })).toBeVisible();
 
   // The show hangs too. The button asks for it, and not for something that nobody waits for.
