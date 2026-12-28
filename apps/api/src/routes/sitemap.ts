@@ -11,13 +11,14 @@ import { loadSitemap } from '../sitemap.ts';
 
 const { website } = businessConfig;
 
-/** Not with the types of Zod, because it sends a text that is ready. */
+/** Not with the types of Zod, because it sends an answer that is ready. */
 export const sitemapRoutes: FastifyPluginAsync<{ pool: Pool }> = async (app, { pool }) => {
   const db = createDatabase(pool);
-  // Two megabytes. To write and pack them for each request would let one stranger keep the process busy.
+  // Two megabytes. To write and pack them for each request would let one stranger keep the process busy. As bytes,
+  // because Node copies a text for each answer and holds the copy until it is read, and a stranger need not read it.
   const load = remember(website.sitemapMinutes, async () => {
     const text = JSON.stringify(await loadSitemap(db, website, app.log));
-    return { text, packed: await pack(text) };
+    return { plain: Buffer.from(text), packed: await pack(text) };
   });
 
   app.get(
@@ -40,10 +41,10 @@ export const sitemapRoutes: FastifyPluginAsync<{ pool: Pool }> = async (app, { p
       },
     },
     async (req, reply) => {
-      const { text, packed } = await load();
+      const { plain, packed } = await load();
       const isPacked = takesGzip(req.headers['accept-encoding']);
       if (isPacked) reply.header('content-encoding', 'gzip');
-      return reply.type('application/json; charset=utf-8').send(isPacked ? packed : text);
+      return reply.type('application/json; charset=utf-8').send(isPacked ? packed : plain);
     },
   );
 };

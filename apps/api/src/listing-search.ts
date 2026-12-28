@@ -351,7 +351,10 @@ function readCursor(cursor: string, order: Sort | 'match'): Cursor {
   return { place, id };
 }
 
-/** The words of everything that is public, to correct typing mistakes with. The first search that needs them loads them. */
+/**
+ * The words of everything that is public, to correct typing mistakes with. The first search that needs them loads
+ * them.
+ */
 export const rememberKnownWords = (db: Reader): (() => Promise<readonly string[]>) =>
   remember(businessConfig.search.knownWordsMinutes, () => loadKnownWords(db));
 

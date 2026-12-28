@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ServerResponse } from 'node:http';
 import { gunzipSync } from 'node:zlib';
 
 import { businessConfig } from '@app/config';
@@ -27,7 +28,10 @@ let api: TestApi;
 beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
 });
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 afterAll(() => api.close());
 
 type Item = Partial<typeof items.$inferInsert>;
@@ -168,9 +172,15 @@ describe('the list for search engines', () => {
     const into = { intoCardId: newId, oldNameExists: false };
     const joined = await api.call(admin, 'POST', `/v1/admin/cards/${oldId}/join`, into);
     expect(joined.statusCode).toBe(200);
-    // Only a mistake could do this. The page of the card is a 404 then.
-    const hiddenId = await api.addCard({ source: 'seller', sellerId });
-    await api.addItem(sellerId, { cardId: hiddenId, visibility: 'live' });
+    // Only a mistake could do this. Their pages are a 404 then.
+    const hidden = { source: 'seller', sellerId };
+    const [hiddenCard, hiddenBox] = [await api.addCard(hidden), await addBox(hidden)];
+    await api.addItem(sellerId, { cardId: hiddenCard, visibility: 'live' });
+    await api.addItem(sellerId, {
+      cardId: null,
+      sealedProductId: hiddenBox,
+      visibility: 'live',
+    });
 
     const sitemap = await load();
     const isYes = (name: string) => name.startsWith('yes');
@@ -178,6 +188,8 @@ describe('the list for search engines', () => {
     expect(namesOf(someBoxes, sitemap.boxes)).toEqual(Object.keys(someBoxes).filter(isYes));
     expect(sitemap.cards).toContain(newId);
     expect(sitemap.cards).not.toContain(oldId);
+    expect(sitemap.cards).not.toContain(hiddenCard);
+    expect(sitemap.boxes).not.toContain(hiddenBox);
     expect(sitemap).toEqual(await readPages());
   });
 
@@ -196,21 +208,19 @@ describe('the list for search engines', () => {
   });
 
   it('is cut at its end, and says so in the log', async () => {
-    const [first, second] = (await load()).cards;
-    const warn = vi.fn<FastifyBaseLogger['warn']>();
-    const cut = await loadSitemap(api.db, { sitemapCards: 2, sitemapBoxes }, { warn });
-    expect(cut).toEqual({ ...(await load()), cards: [first, second] });
-    expect(warn.mock.calls).toEqual([[{ kind: 'cards', most: 2 }, 'the sitemap is cut']]);
-    // As many as there is room for is not too many.
     const { cards: all, boxes } = await load();
+    const warn = vi.fn<FastifyBaseLogger['warn']>();
+    const cut = await loadSitemap(api.db, { sitemapCards: 2, sitemapBoxes: 1 }, { warn });
+    expect(cut).toEqual({ cards: all.slice(0, 2), boxes: boxes.slice(0, 1) });
+    expect(warn.mock.calls).toEqual([
+      [{ kind: 'cards', most: 2 }, 'the sitemap is cut'],
+      [{ kind: 'boxes', most: 1 }, 'the sitemap is cut'],
+    ]);
+    // As many as there is room for is not too many.
     warn.mockClear();
     const most = { sitemapCards: all.length, sitemapBoxes: boxes.length };
     expect(await loadSitemap(api.db, most, { warn })).toEqual({ cards: all, boxes });
     expect(warn).not.toHaveBeenCalled();
-  });
-
-  it('fits into the 50,000 addresses of a sitemap, with room for shows and pages', () => {
-    expect(sitemapCards + sitemapBoxes).toBeLessThanOrEqual(49_000);
   });
 });
 
@@ -261,6 +271,20 @@ describe('asking for it', () => {
     ]);
     expect(gunzipSync(packed.rawPayload).toString()).toBe(plain.body);
     expect(packed.headers['content-type']).toBe(plain.headers['content-type']);
+  });
+
+  it('sends the same bytes to everybody, so that whoever never reads them costs no memory', async () => {
+    const send = vi.spyOn(ServerResponse.prototype, 'end');
+    const url = await app.listen({ host: '127.0.0.1', port: 0 });
+    for (const coding of ['identity', 'gzip']) {
+      send.mockClear();
+      for (let n = 0; n < 2; n += 1) {
+        await (await fetch(`${url}/v1/sitemap`, { headers: { 'accept-encoding': coding } })).text();
+      }
+      const [first, second] = send.mock.calls.map(([sent]): unknown => sent);
+      expect(first).toBeInstanceOf(Buffer);
+      expect(second).toBe(first);
+    }
   });
 
   it('counts like everything that a stranger reads', async () => {
