@@ -10,7 +10,7 @@
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
 | M7 Harden | Built, tested and checked. It counts as passed once the founder has signed the [list](SIGN_OFF.md). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
-| M8 The app | In progress: all six groups of screens are joined. The test of the milestone and the final review are done, and what they found is being corrected. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
+| M8 The app | Built, tested and reviewed. What the reviews found is corrected. The project manager agent is checking it. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
 | M9 Website | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
@@ -288,7 +288,7 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 
 ## M8 The app (in progress since 2026-12-27)
 
-**Requirements:** the M8 row of AGENTS.md section 11.
+**Requirements:** the M8 row of AGENTS.md section 12, and what the PRD says about the app: "Booth sales and scans work offline and sync later" (section 7), and "Large photo, short title, big price, clean light layout, one app for phone and web" (section 4).
 
 **Finished so far, the base:**
 
@@ -341,6 +341,10 @@ The first try of the first show said that two sellers were not told of a bid. Th
 - Whoever followed a card that was "Coming soon" never heard that it was for sale, although the app promises it.
 - When the phone went off while scanned cards were sent, one could be missing in the list and be added twice.
 
-Agents who had not built the corrections checked each of them. They found 19 more points, 4 of them serious, mostly in the corrections themselves. A second round of checks found 15 in those, one of them serious: "Take it down" did not say that a colleague had been quicker, and the card stayed for sale. All of them are corrected, each with a test that was seen to fail before. `apps/api/contract.json` is frozen at version 1.1.0.
+Agents who had not built the corrections checked each of them. They found 19 more points, 4 of them serious, mostly in the corrections themselves. A second round of checks found 14 in those, one of them serious: "Take it down" did not say that a colleague had been quicker, and the card stayed for sale. All of them are corrected, each with a test that was seen to fail before. `apps/api/contract.json` is frozen at version 1.1.0.
 
-**Next:** the project manager agent checks the milestone.
+**The load test once more after the corrections,** 2026-12-28: all targets met again. The first show had 95 of 100 answers within 66 ms, and the weekend within 98 ms.
+
+**The gate:** the project manager agent said no at first (0779b75). All tests passed, but three rare gaps that the builders had named were in no document, three sentences of this page were not true, and three small differences from the prototype were missing in D45. A new reviewer found nothing that holds up the milestone, and five rare things. What can mislead a seller is corrected, each with a test: many cards that were not taken down after somebody has left the inventory, a wrong "Somebody on your team changed this", another card that was chosen and forgotten, and a code that a full phone used up. The rest stands as known limits in D40 and D44.
+
+**Next:** the project manager agent looks at these corrections.

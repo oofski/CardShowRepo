@@ -9,6 +9,7 @@ import { readCopied, writeCopied } from '../kept.ts';
 import { useMe, useShop } from '../person.tsx';
 import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
+import { closeForm } from '../unsaved.ts';
 import { keepOpen, readAll, write } from './database.ts';
 import { noticing } from './noticing.ts';
 
@@ -142,7 +143,10 @@ function withChanges(found: Iterable<Item>): Item[] {
   return newestFirst([...items.values()].filter((item) => item !== undefined));
 }
 function apply(changes: Changes): void {
-  for (const [id, item] of changes) meanwhile.set(id, item);
+  for (const [id, item] of changes) {
+    meanwhile.set(id, item);
+    closeForm(`item ${id}`, item === undefined); // see ItemForm.tsx
+  }
   set({ items: withChanges(state.items) });
 }
 

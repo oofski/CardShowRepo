@@ -8,7 +8,8 @@ import { type Refusal, refusalText } from '../../api/refusals.ts';
 import type { Answer } from '../../api/call.ts';
 import { useSend } from '../../api/use-send.ts';
 import { type Item, putItem, putVisibility, useCopy } from '../../offline/copy.ts';
-import { ask } from '../../parts/ask.tsx';
+import { useIsHere } from '../../here.ts';
+import { ask, choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
 import { Choice } from '../../parts/Choice.tsx';
@@ -37,12 +38,22 @@ export interface Outcome {
 export const outcomeText = ({ way, done }: Outcome): string =>
   `${done} ${done === 1 ? 'is' : 'are'} ${way === 'private' ? 'taken down' : 'shown now'}.`;
 
+/** For somebody who is on another page by now. They believe that all of it worked. */
+export async function tellLate(way: Item['visibility'], text: string): Promise<void> {
+  await choose({
+    title: way === 'private' ? 'Not all cards are taken down' : 'Not all cards are shown',
+    text: `${text} The inventory says how each card is.`,
+    options: [{ value: 'ok', label: 'All right' }],
+  });
+}
+
 /** So many go in one request. */
 const AT_ONCE = 500;
 
 /** Shows or takes down many cards. The API decides about each of them on its own. */
 export function useShowMany(sellerId: string) {
   const bulk = useSend(BULK, { refresh: ABOUT_ITEMS });
+  const isHere = useIsHere();
   async function show(
     ids: readonly string[],
     visibility: Item['visibility'],
@@ -50,8 +61,11 @@ export function useShowMany(sellerId: string) {
     const outcome = { way: visibility, done: 0, refused: [] as Unshown[] };
     for (let at = 0; at < ids.length; at += AT_ONCE) {
       const itemIds = ids.slice(at, at + AT_ONCE);
-      const { answer } = await bulk.send({ body: { sellerId, itemIds, visibility } });
-      if (answer === undefined) return undefined; // sending the same again changes nothing
+      const { answer, error } = await bulk.send({ body: { sellerId, itemIds, visibility } });
+      if (error !== undefined) {
+        if (!isHere.current) await tellLate(visibility, refusalText(BULK, error).text);
+        return undefined; // sending the same again changes nothing
+      }
       outcome.done += answer.done.length;
       outcome.refused.push(...answer.refused);
       await putVisibility(answer.done, visibility);
@@ -134,7 +148,7 @@ const MOST_LINES = 10;
 const MAY_BE_ALONE = new Set<string>(['photo_required', 'payments_off', 'payouts_required']);
 
 /** 2 shown, 1 not */
-function titleOf({ way, done, refused }: Outcome): string {
+export function titleOf({ way, done, refused }: Outcome): string {
   const what = way === 'private' ? 'taken down' : 'shown';
   return done === 0 ? `Not ${what}` : `${done} ${what}, ${refused.length} not`;
 }

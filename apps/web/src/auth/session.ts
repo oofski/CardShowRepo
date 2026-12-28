@@ -10,6 +10,7 @@ export interface Session {
 
 const KEY = 'session';
 const LOCK = 'session';
+const ROOM = 'room';
 /** A tab that the phone has frozen can hold the lock for as long as it likes. */
 const LONGEST_LOCK = 20_000;
 /** Only these end a sign-in. No connection, too many people or a broken server never do. */
@@ -188,6 +189,16 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
     return read()?.accessToken;
   }
 
+  /** A code is good once. So nobody uses it up on a phone that is too full to keep the sign-in. */
+  function checkRoom(): void {
+    try {
+      store().setItem(ROOM, ' '.repeat(5_000));
+      store().removeItem(ROOM);
+    } catch {
+      throw new AuthError(0, 'no_room');
+    }
+  }
+
   /** For answers of Supabase Auth that bring a new sign-in. */
   function take(answer: unknown): void {
     const next = readTokens(answer);
@@ -229,6 +240,7 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
 
     /** Signs in with the code. */
     async confirmCode(to: Contact, code: string): Promise<void> {
+      checkRoom();
       const type = 'email' in to ? 'email' : 'sms';
       take(await ask('POST', '/verify', { body: { ...to, type, token: code } }));
     },
@@ -240,6 +252,7 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
 
     /** Load GET /me after it: only then the API knows. */
     async confirmContact(to: Contact, code: string): Promise<void> {
+      checkRoom();
       const type = 'email' in to ? 'email_change' : 'phone_change';
       take(await ask('POST', '/verify', { body: { ...to, type, token: code } }));
     },

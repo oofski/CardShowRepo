@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { createCall } from '../src/api/call.ts';
 import { createAuth } from '../src/auth/session.ts';
+import { authText } from '../src/auth/texts.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -33,7 +34,7 @@ function setUp() {
   const openTab = () => createAuth({ url: '', key: '', storage, now: () => time });
   const auth = openTab();
   auth.take({ access_token: 'one', refresh_token: 'r1', expires_in: 3_600, user: { id: 'u' } });
-  return { auth, openTab, answers, asked, pass: (ms: number) => void (time += ms) };
+  return { auth, openTab, storage, answers, asked, pass: (ms: number) => void (time += ms) };
 }
 const tokens = (name: string, refresh: string) =>
   Response.json({
@@ -44,6 +45,24 @@ const tokens = (name: string, refresh: string) =>
   });
 const refused = (status: number, error_code: string) => Response.json({ error_code }, { status });
 const NO_CONNECTION = new TypeError('Failed to fetch');
+
+test('a phone without room for the sign-in does not use up the code', async () => {
+  const { auth, answers, asked, storage } = setUp();
+  const { setItem } = storage;
+  storage.setItem = () => {
+    throw new DOMException('No room', 'QuotaExceededError');
+  };
+  const to = { email: 'sam@example.com' };
+  for (const how of ['confirmCode', 'confirmContact'] as const) {
+    await expect(auth[how](to, '12345678')).rejects.toMatchObject({ code: 'no_room' });
+  }
+  expect(asked).toHaveLength(0);
+  expect(authText({ code: 'no_room' })).toContain('no room');
+  storage.setItem = setItem;
+  answers.push(tokens('two', 'r2'));
+  await auth.confirmCode(to, '12345678');
+  expect(auth.read()?.accessToken).toBe('two');
+});
 
 test('renews after half of the time, once for everybody who asks', async () => {
   const { auth, openTab, answers, asked, pass } = setUp();

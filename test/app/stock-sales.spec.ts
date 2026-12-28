@@ -6,6 +6,7 @@ import {
   expect as hasty,
   type People,
   type Person,
+  refuse,
   reopen,
   restoreConnection,
   stopTime,
@@ -440,6 +441,57 @@ test('a colleague was quicker while a card is taken down: the page says so, and 
   await expect(page.getByText('Only your shop sees it now.')).toBeVisible();
   await expect(changed).toHaveCount(0);
   expect(await visibility()).toBe('private');
+});
+
+test('whoever leaves the inventory while many cards are shown or taken down hears what did not work', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const slab = { grader: 'PSA', certNumber: '55667796', grade: '9' } as const;
+  await seller.ask('POST /v1/items', { body: { sellerId: seller.sellerId, slab, ships: false } });
+  const page = await seller.open('/inventory');
+  const main = page.getByRole('main');
+  const select = async (...names: string[]) => {
+    await main.getByRole('button', { name: 'Select', exact: true }).click();
+    for (const name of names) await rowOf(page, name).getByRole('checkbox').check();
+  };
+  const leave = async () => {
+    await page.getByRole('link', { name: 'News', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('News');
+  };
+
+  // One of the two has no name, so the API does not show it.
+  await select(card.player, slab.certNumber);
+  const first = await holdBack(page, 'POST', '**/v1/items/bulk');
+  await button(page, 'Show 2').click();
+  const ways = page.getByRole('dialog', { name: 'Show 2 cards' });
+  await ways.getByRole('button', { name: 'Show 2 cards' }).click();
+  await first.isOut;
+  await ways.getByRole('button', { name: 'Close' }).click();
+  await leave();
+  first.arrive();
+  const notShown = page.getByRole('dialog', { name: 'Not all cards are shown' });
+  await expect(notShown).toContainText('1 shown, 1 not. The inventory says how each card is.');
+  await check(page);
+  await notShown.getByRole('button', { name: 'All right' }).click();
+  await expect(notShown).toBeHidden();
+
+  // Nothing is taken down, because the API is away.
+  await page.goto('/inventory');
+  await select(card.player);
+  await refuse(page, 'POST /v1/items/bulk', { status: 500, code: 'internal' });
+  const second = await holdBack(page, 'POST', '**/v1/items/bulk');
+  await button(page, 'Take down').click();
+  await button(page, 'Take them down').click();
+  await second.isOut;
+  await leave();
+  second.arrive();
+  const notDown = page.getByRole('dialog', { name: 'Not all cards are taken down' });
+  await expect(notDown).toContainText('The inventory says how each card is.');
+  await notDown.getByRole('button', { name: 'All right' }).click();
+  const item = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: card.id } });
+  expect(item.visibility).toBe('live');
 });
 
 test('without a connection nobody is asked about a change that cannot be made', async ({

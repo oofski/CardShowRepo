@@ -14,8 +14,18 @@ const keyOf = (form: string) => `${signedInId()} ${form}`;
 export const readUnsaved = <T>(form: string): T | undefined =>
   forms.get(keyOf(form)) as T | undefined;
 
+/** What they are about is sold or deleted. Nobody can come to these forms any more. */
+const closed = new Set<string>();
+export function closeForm(form: string, isClosed: boolean): void {
+  if (!isClosed) closed.delete(keyOf(form));
+  else {
+    closed.add(keyOf(form));
+    forms.delete(keyOf(form));
+  }
+}
+
 export function writeUnsaved(form: string, typed: unknown): void {
-  if (typed === undefined) forms.delete(keyOf(form));
+  if (typed === undefined || closed.has(keyOf(form))) forms.delete(keyOf(form));
   else forms.set(keyOf(form), typed);
 }
 

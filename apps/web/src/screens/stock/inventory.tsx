@@ -5,6 +5,7 @@ import { now } from '../../api/clock.ts';
 import type { AskedList } from '../../api/use-answer.ts';
 import { mustReload, useCopy } from '../../offline/copy.ts';
 import { useReading, useWaiting } from '../../offline/waiting.ts';
+import { useIsHere } from '../../here.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button, IconButton } from '../../parts/Button.tsx';
 import { Frame } from '../../parts/Frame.tsx';
@@ -16,9 +17,18 @@ import { toast } from '../../parts/toast.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { useShop } from '../../person.tsx';
 import { cameBack, replace, useAddress } from '../../router.tsx';
+import { run } from '../../run.ts';
 import { About, Elsewhere, Filters, Nothing, Unreadable } from './Around.tsx';
 import { ChooseRow, Row } from './Rows.tsx';
-import { type Outcome, OutcomeSheet, outcomeText, ShowSheet, useShowMany } from './ShowSheet.tsx';
+import {
+  type Outcome,
+  OutcomeSheet,
+  outcomeText,
+  ShowSheet,
+  tellLate,
+  titleOf,
+  useShowMany,
+} from './ShowSheet.tsx';
 import type { Sellable } from './SoldForm.tsx';
 import { SoldSheet } from './SoldSheet.tsx';
 import { type Filter, fits, type Line, linesOf, readFilter, search } from './stock.ts';
@@ -44,6 +54,7 @@ export default function Inventory() {
   const [selling, setSelling] = useState<Sellable>();
   const [isShowing, setShowing] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>();
+  const isHere = useIsHere();
   useEffect(() => {
     before = { words, shown };
   }, [words, shown]);
@@ -78,8 +89,9 @@ export default function Inventory() {
   function say(next: Outcome): void {
     setShowing(false);
     setChosen(undefined);
-    if (next.refused.length > 0) setOutcome(next);
-    else toast(outcomeText(next));
+    if (next.refused.length === 0) toast(outcomeText(next));
+    else if (isHere.current) setOutcome(next);
+    else run(() => tellLate(next.way, `${titleOf(next)}.`));
     if (next.refused.some(({ reason }) => reason === 'not_found')) mustReload();
   }
   async function takeDown() {

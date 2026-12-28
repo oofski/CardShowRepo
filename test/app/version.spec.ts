@@ -244,6 +244,42 @@ test('a card that was named and shown holds up no new version, also when its sel
   await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Two');
 });
 
+for (const how of ['sold', 'deleted'] as const)
+  test(`what was typed about a card that is ${how} holds up no new version`, async ({
+    host,
+    people,
+  }) => {
+    await host.deploy({ settings: { APP_NAME: 'One' } });
+    const seller = await people.addSeller();
+    const card = await people.addItem(seller);
+    const page = await seller.open('about:blank');
+    await install(page);
+    await page.goto(`/inventory/${card.id}`);
+    await page.getByLabel('Asking price').fill('395');
+    if (how === 'deleted') {
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await page.getByRole('button', { name: 'Delete it' }).click();
+      await expect(page.getByText(`${card.player} is deleted.`)).toBeVisible();
+    } else {
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await page
+        .getByRole('listitem')
+        .filter({ hasText: card.player })
+        .getByRole('button', { name: /^Sold/ })
+        .click();
+      await page.getByRole('button', { name: /^Yes, sold/ }).click();
+      await expect(page.getByRole('listitem').filter({ hasText: card.player })).toHaveCount(0);
+    }
+    await page.getByRole('link', { name: 'Booths' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+    await host.deploy({ settings: { APP_NAME: 'Two' } });
+    await look(page);
+    await nextIsHere(page);
+    await putAway(page);
+    await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Two');
+  });
+
 test('only the files of the app and its empty page are kept, and nothing that the API says', async ({
   host,
   page,

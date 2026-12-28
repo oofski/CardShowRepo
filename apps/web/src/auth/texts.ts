@@ -30,6 +30,8 @@ const TEXTS = new Map(
     too_many_enrolled_mfa_factors: 'You have as many phones for codes as you can have.',
 
     offline: 'No connection. Try again when you are back online.',
+    no_room:
+      'This phone has no room to keep your sign-in. Delete old videos, for example, and try again. Your code is still good.',
   }),
 );
 /** Whoever adds a phone number has used their email already. */

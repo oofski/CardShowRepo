@@ -303,6 +303,139 @@ test('a change whose answer got lost is saved: the page says that as soon as it 
   await expect(lost).toHaveCount(0);
 });
 
+test('a lost answer that the app repairs by itself blames nobody, also when more is typed meanwhile', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller);
+  const page = await seller.open(`/inventory/${id}`);
+  await expect(button(page, /^Photos/)).toBeVisible();
+  let isFirst = true;
+  await page.route(`**/v1/items/${id}`, async (route) => {
+    if (route.request().method() !== 'PATCH' || !isFirst) return route.fallback();
+    isFirst = false;
+    await route.fetch();
+    return route.abort('connectionreset');
+  });
+  await price(page).fill('395');
+  await button(page, 'Save').click();
+  await expect(button(page, 'Save')).toHaveAttribute('aria-busy', 'true');
+  await page.getByLabel('Serial number').fill('12/99');
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(button(page, 'Save')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.getByText('Somebody on your team changed this')).toHaveCount(0);
+  await expect(page.getByLabel('Serial number')).toHaveValue('12/99');
+  await button(page, 'Save').click();
+  await expect(button(page, 'Sold')).toBeVisible();
+  const item = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
+  expect(item).toMatchObject({ priceCents: 39_500, serial: '12/99' });
+});
+
+test('another card is chosen: it stays until it is saved, whatever else happens to the card', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const shop = await people.addSeller();
+  const [one, two] = [await people.addItem(shop), await people.addItem(shop)];
+  const { id, player } = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  const openIt = () => page.locator(`a[href="/inventory/${id}"]`).click();
+  const choose = async (next: string) => {
+    await button(page, 'It is another one').click();
+    await page.getByRole('searchbox').fill(next);
+    await page.getByRole('searchbox').press('Enter');
+    await button(page, new RegExp(next)).click();
+  };
+  const title = (text: string) => page.getByRole('main').getByText(text).first();
+  await openIt();
+  await choose(one.player);
+  await button(page, 'More').click();
+  await button(page, 'Take it down').click();
+  await expect(page.getByText('Only your shop sees it now.')).toBeVisible();
+  await expect(button(page, 'Save')).toBeVisible();
+  await lookElsewhere(page);
+  await openIt();
+  await expect(notSaved(page)).toBeVisible();
+  await expect(title(one.player)).toBeVisible();
+
+  // It is saved while they are away. That is all, so nothing is unsaved any more.
+  const first = await holdSave(page, id);
+  await button(page, 'Save').click();
+  await first.isOut;
+  await lookElsewhere(page);
+  await openIt();
+  await expect(notSaved(page)).toBeVisible();
+  first.answer();
+  await expect(button(page, 'Sold')).toBeVisible();
+  await expect(notSaved(page)).toHaveCount(0);
+  await expect(title(one.player)).toBeVisible();
+
+  // The next time they choose a third one before the answer.
+  await price(page).fill('395');
+  const second = await holdSave(page, id);
+  await button(page, 'Save').click();
+  await second.isOut;
+  await lookElsewhere(page);
+  await openIt();
+  await choose(two.player);
+  second.answer();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(title(two.player)).toBeVisible();
+  await lookElsewhere(page);
+  await openIt();
+  await expect(notSaved(page)).toBeVisible();
+  await expect(price(page)).toHaveValue('395');
+  await button(page, 'Save').click();
+  await expect(button(page, 'Sold')).toBeVisible();
+  const item = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
+  expect(item).toMatchObject({ priceCents: 39_500, card: { player: two.player } });
+  expect(player).not.toBe(two.player);
+});
+
+test('the name of a card is saved and its answer lost: that nobody sees it yet is still said', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const known = await people.addItem(await people.addSeller());
+  const add = async (certNumber: string) => {
+    const slab = { grader: 'PSA', certNumber, grade: '9' } as const;
+    const body = { sellerId: seller.sellerId, slab, priceCents: 5_000, ships: false };
+    return (await seller.ask('POST /v1/items', { body })).id;
+  };
+  const [second, first] = [await add('10000116'), await add('10000124')];
+  const page = await seller.open(`/inventory/${first}`);
+  const everyone = page.getByRole('radio', { name: /^Everyone, for sale now/ });
+  const name = async () => {
+    await page.getByRole('searchbox').fill(known.player);
+    await page.getByRole('searchbox').press('Enter');
+    await button(page, new RegExp(known.player)).click();
+  };
+  await name();
+  await everyone.check();
+  await button(page, 'Save, and the next one').click();
+  await expect(page).toHaveURL(`/inventory/${second}`);
+  await name();
+  await expect(everyone).toBeChecked();
+  await expect(page.locator('.toast')).toHaveCount(0);
+  let isFirst = true;
+  await page.route(`**/v1/items/${second}`, async (route) => {
+    if (route.request().method() !== 'PATCH' || !isFirst) return route.fallback();
+    isFirst = false;
+    await route.fetch();
+    await page.context().setOffline(true);
+    return route.abort('connectionreset');
+  });
+  await button(page, 'Save').click();
+  await expect(page.getByText(/^No connection\. This is how it/)).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.getByText(/^No connection\. This is how it/)).toHaveCount(0);
+  await expect(everyone).toBeChecked();
+  await button(page, 'Save').click();
+  await expect(page.getByText('Saved. Everyone sees it now.')).toBeVisible();
+  const item = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: second } });
+  expect(item).toMatchObject({ visibility: 'live', card: { player: known.player } });
+});
+
 test('a card that gets its name and is shown with the last choice: both answers count', async ({
   people,
 }) => {

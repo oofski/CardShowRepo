@@ -157,7 +157,7 @@ function openPage(answer: () => ApiError | undefined) {
   const queryKey = ['GET /v1/deals', {}];
   const at: number[] = [];
   const start = Date.now();
-  const page = new QueryObserver<string, ApiError>(queries, {
+  const options = {
     queryKey,
     queryFn: async () => {
       at.push(Date.now() - start);
@@ -166,8 +166,12 @@ function openPage(answer: () => ApiError | undefined) {
       return 'an answer';
     },
     ...watching(10_000, queries, queryKey),
+  };
+  const page = new QueryObserver<string, ApiError>(queries, options);
+  // React draws the page again after each change, and says all of this once more.
+  const leave = page.subscribe(() => {
+    setTimeout(() => page.setOptions({ ...options }), 0);
   });
-  const leave = page.subscribe(() => {});
   onTestFinished(() => {
     leave();
     queries.unmount();
