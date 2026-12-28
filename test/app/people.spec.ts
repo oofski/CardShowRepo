@@ -478,7 +478,10 @@ test('says what becomes of what somebody wanted to do, until they have a name', 
       { what: 'message', itemId, text: 'Hello' },
       'Your message is not sent yet. It is filled in again after this.',
     ],
-    [{ what: 'want', itemId }, 'After this you say which card you look for.'],
+    [
+      { what: 'want', itemId },
+      'This card is not on your want list yet. You go on with it after this.',
+    ],
     [{ what: 'follow', itemId }, 'The heart is set after this.'],
   ] as const;
   const note = page.locator('main .note');
