@@ -22,6 +22,7 @@ import { type Shop, usePayments, useShop } from '../../person.tsx';
 import { Link, replace, useAddress } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { cardName } from '../../text/card-name.ts';
+import { useUnsavedChoice } from '../../unsaved.ts';
 import { type Line, linesOf } from '../stock/stock.ts';
 import { Amounts } from './Amounts.tsx';
 import { BoxPart } from './BoxPart.tsx';
@@ -86,6 +87,7 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
   const [photosOf, setPhotosOf] = useState<Photographed>();
   const [problem, setProblem] = useState<string>();
   const [isBusy, setBusy] = useState(false);
+  useUnsavedChoice(open !== undefined || added.length > 0 || photo !== undefined);
   const found = useBox(open?.what === 'box' ? open.upc : undefined, sellerId);
   const box: Box = draft.box
     ? {

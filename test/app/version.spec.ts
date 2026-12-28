@@ -543,6 +543,89 @@ test('a new version takes over by itself when the phone is put away, unless some
   await expect.poll(() => nameOf(page)).toBe('Two');
 });
 
+test('a scanned slab, and what somebody has typed about a card, hold up a new version', async ({
+  host,
+  people,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  const seller = await people.addSeller();
+  const { id, player } = await people.addItem(seller);
+  const page = await seller.open('about:blank');
+  await install(page);
+
+  // They have scanned a slab, and only its grade is chosen. That is no text in a field.
+  await page.goto('/sell/scan');
+  await page.getByRole('button', { name: 'Type the number' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Type the number' });
+  await sheet.getByRole('button', { name: 'PSA' }).click();
+  await sheet.getByLabel('Number on the label').fill('41852963');
+  await sheet.getByRole('button', { name: 'Go on' }).click();
+  const grade = page.getByRole('group', { name: 'Grade' });
+  await grade.getByRole('button', { name: '10', exact: true }).click();
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await nextIsHere(page);
+  await expect(button(page)).toBeVisible(TAKES_OVER);
+  const loads = countLoads(page);
+  await putAway(page);
+  await look(page); // so that it had the time to load again
+  await expect(page.getByRole('heading', { name: 'PSA 41852963' })).toBeVisible();
+  // Saved, and "Done" is not tapped yet: that is the way to the name of the card.
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('1 added')).toBeVisible();
+  await putAway(page);
+  await look(page);
+  await expect(page.getByText('1 added')).toBeVisible();
+  expect(loads()).toBe(0);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Which card is it?' })).toBeVisible();
+
+  // They look something up while a price is typed on the page of a card.
+  await page.goto(`/inventory/${id}`);
+  await expect.poll(() => nameOf(page)).toBe('Two');
+  await page.getByLabel('Asking price').fill('395');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'Booths' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await host.deploy({ settings: { APP_NAME: 'Three' } });
+  await look(page);
+  await nextIsHere(page);
+  await putAway(page);
+  await look(page);
+  await page.getByRole('link', { name: 'Inventory' }).click();
+  await page.getByRole('link', { name: new RegExp(player) }).click();
+  await expect(page.getByLabel('Asking price')).toHaveValue('395');
+  // Nothing is typed any more.
+  await page.getByRole('button', { name: 'Undo my changes' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'Booths' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await putAway(page);
+  await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Three');
+});
+
+test('and so does a list of cards that the app has looked through', async ({ host, people }) => {
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  const page = await (await people.addSeller()).open('about:blank');
+  await install(page);
+  await page.goto('/sell/import');
+  await page
+    .getByLabel('Or paste cells from your sheet')
+    .fill(
+      'Sport,Player,Year,Brand,Set,Card Number,Price\nBaseball,Ty Reed,2024,Topps,Chrome,41,45',
+    );
+  await page.getByRole('button', { name: 'Look through it' }).click();
+  const add = page.getByRole('button', { name: 'Add 1 card' });
+  await expect(add).toBeVisible();
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await nextIsHere(page);
+  await putAway(page);
+  await look(page);
+  await add.click();
+  await expect(page.getByText('1 card added.')).toBeVisible();
+});
+
 test('a new version that arrives while the app is put away is there when somebody comes back', async ({
   host,
   page,

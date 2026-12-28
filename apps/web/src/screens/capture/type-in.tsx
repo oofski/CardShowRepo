@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { problemsOf } from '../../api/refusals.ts';
 import { useSend } from '../../api/use-send.ts';
@@ -16,14 +16,23 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { type Shop, usePayments, useShop } from '../../person.tsx';
 import { cardName } from '../../text/card-name.ts';
+import { readUnsaved, useUnsavedChoice, writeUnsaved } from '../../unsaved.ts';
 import { nameOf } from '../stock/stock.ts';
 import './capture.css';
 import { CostField } from './CostField.tsx';
 import { isFree } from './free.ts';
-import { badgeOf, type Fields, idsOf, nameOfWhich, refusalOf, slabOf } from './item-draft.ts';
+import {
+  badgeOf,
+  type Fields,
+  idsOf,
+  nameOfWhich,
+  readable,
+  refusalOf,
+  slabOf,
+} from './item-draft.ts';
 import { SavedCard } from './SavedCard.tsx';
 import { SlabFields } from './SlabFields.tsx';
-import { useWhich } from './use-which.ts';
+import { type Begun, useWhich } from './use-which.ts';
 import { WhichCard, WhichFields } from './WhichCard.tsx';
 import { WhoCanSee } from './WhoCanSee.tsx';
 
@@ -35,7 +44,7 @@ export default function TypeIn() {
   const shop = useShop();
   const [round, setRound] = useState(0);
   if (shop !== undefined) {
-    return <NewCard key={round} shop={shop} onNext={() => setRound(round + 1)} />;
+    return <NewCard key={round} shop={shop} onAnew={() => setRound(round + 1)} />;
   }
   return (
     <Frame title="New card" back="/sell">
@@ -57,28 +66,45 @@ const EMPTY: Omit<Fields, 'visibility' | 'ships'> = {
   costCents: null,
 };
 
+/** What somebody has typed and not saved. */
+interface Left {
+  isBox: boolean;
+  card: Begun | undefined;
+  box: Begun | undefined;
+  typed: Partial<Fields>;
+}
+
 /** It is on the phone, and the page says what comes next. */
 interface Saved {
   entryId: string;
   isAsked: boolean;
 }
 
-function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () => void }) {
+function NewCard({ shop: { sellerId, role }, onAnew }: { shop: Shop; onAnew: () => void }) {
+  const form = `new card ${sellerId}`;
+  const [left] = useState(() => readUnsaved<Left>(form));
   const isOffline = useIsOffline();
   const payments = usePayments();
   const show = useSend(CHANGE, { refresh: ['GET /v1/items/{itemId}', 'GET /v1/subscriptions'] });
   const look = useSend('GET /v1/items/{itemId}');
   const [lastSeenBy, setLastSeenBy] = useOwn<Item['visibility']>('seen-by', 'private');
   const [lastShips, setLastShips] = useOwn('ships', false);
-  const [isBox, setBox] = useState(false);
-  const card = useWhich(undefined, 'search');
-  const box = useWhich(undefined, 'box');
+  const [isBox, setBox] = useState(left?.isBox ?? false);
+  const card = useWhich(undefined, 'search', undefined, left?.card);
+  const box = useWhich(undefined, 'box', undefined, left?.box);
   const which = isBox ? box : card;
-  const [typed, setTyped] = useState<Partial<Fields>>({});
+  const [typed, setTyped] = useState(left?.typed ?? {});
   const [tries, setTries] = useState(0);
   const [isBusy, setBusy] = useState(false);
   const [isNotKept, setNotKept] = useState(false);
   const [saved, setSaved] = useState<Saved>();
+  useEffect(() => {
+    const [begun, own] = [{ card: card.begun, box: box.begun }, readable(typed)];
+    const isBegun = begun.card !== undefined || begun.box !== undefined;
+    const unsaved: Left = { isBox, ...begun, typed: own };
+    writeUnsaved(form, isBegun && saved === undefined ? unsaved : undefined);
+  });
+  useUnsavedChoice(saved?.isAsked === true); // or nobody would ever show it to others
   const value: Fields = { ...EMPTY, visibility: lastSeenBy, ships: lastShips, ...typed };
   // Only the API can show it to others.
   const visibility = isOffline ? 'private' : value.visibility;
@@ -116,6 +142,7 @@ function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () 
     } finally {
       setBusy(false);
     }
+    writeUnsaved(form, undefined); // they may have left the page meanwhile
     if (typed.visibility !== undefined) setLastSeenBy(typed.visibility);
     if (typed.ships !== undefined) setLastShips(typed.ships);
     const isAsked = visibility !== 'private';
@@ -143,7 +170,7 @@ function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () 
         title="New card"
         back="/sell"
         bar={
-          <Button kind="main" onTap={onNext}>
+          <Button kind="main" onTap={onAnew}>
             One more card
           </Button>
         }
@@ -170,6 +197,19 @@ function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () 
       }
     >
       <div className="stack narrow">
+        {left && tries === 0 && (
+          <Note
+            kind="info"
+            text="Not saved yet."
+            action={{
+              label: 'Start again',
+              onTap: () => {
+                writeUnsaved(form, undefined);
+                onAnew();
+              },
+            }}
+          />
+        )}
         <Chips
           label="What is it?"
           isWrapped
@@ -194,7 +234,7 @@ function NewCard({ shop: { sellerId, role }, onNext }: { shop: Shop; onNext: () 
               />
               {role === 'owner' && (
                 <CostField
-                  isHidden={false}
+                  isHidden={Number.isInteger(left?.typed.costCents)}
                   cents={value.costCents}
                   onCents={(costCents) => update({ costCents })}
                 />

@@ -5,6 +5,7 @@ import { Button } from '../parts/Button.tsx';
 import { Loading } from '../parts/Loaded.tsx';
 import { Note } from '../parts/Note.tsx';
 import { useServices } from '../services.tsx';
+import { useUnsavedChoice } from '../unsaved.ts';
 import { loadStripe, type Stripe, type StripeForm, type StripeProblem } from './stripe.ts';
 
 interface CardFormProps {
@@ -36,6 +37,7 @@ function Fields({
   const [isBroken, setBroken] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [isBusy, setBusy] = useState(false);
+  useUnsavedChoice(form !== undefined); // nobody can see from here what is typed in it
 
   useEffect(() => {
     let isOver = false;

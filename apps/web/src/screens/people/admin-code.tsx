@@ -14,6 +14,7 @@ import { toast } from '../../parts/toast.tsx';
 import { useMe } from '../../person.tsx';
 import { run } from '../../run.ts';
 import { useServices } from '../../services.tsx';
+import { useUnsavedChoice } from '../../unsaved.ts';
 import { useAuthWork } from './auth-work.ts';
 import { CodeField } from './CodeField.tsx';
 import { SecondStep } from './CodeSheet.tsx';
@@ -41,6 +42,7 @@ function Phones() {
   useEffect(() => run(countFirst), []);
   const work = useAuthWork();
   const [factor, setFactor] = useState<NewFactor>();
+  useUnsavedChoice(factor !== undefined); // they are in the other app, and the key is here only once
   const start = () => work.run(async () => setFactor(await startFactor(auth, app.appName)));
 
   if (factor !== undefined) {

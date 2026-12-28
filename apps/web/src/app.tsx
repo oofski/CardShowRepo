@@ -40,6 +40,7 @@ import { run } from './run.ts';
 import { findScreen, type Screen, type ScreenEntry, SCREENS } from './screens.ts';
 import type { AppSettings } from './server/settings.ts';
 import { type Services, ServicesContext, useServices } from './services.tsx';
+import { hasUnsaved } from './unsaved.ts';
 
 interface AppProps {
   settings: AppSettings;
@@ -120,6 +121,7 @@ function openLostSignIn(isSignedIn: boolean): void {
 
 /** Whether the page can load again by itself. A list that loads its next page is busy too, and loses nothing. */
 const nothingIsLost = (): boolean =>
+  !hasUnsaved() &&
   document.querySelector('dialog[open], video, [aria-busy="true"]:not(.more *)') === null &&
   [...document.querySelectorAll('textarea, input:not([type="search"])')].every(
     // Both have a value.
