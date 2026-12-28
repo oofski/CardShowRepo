@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import { createCall } from './api/call.ts';
+import { noteTime } from './api/clock.ts';
 import { type Need, useNeed } from './api/needs.ts';
 import { createQueries, loadChanged } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
@@ -55,7 +56,7 @@ interface AppProps {
  * The whole app, on one page. The server does not know the person, and for most addresses it only draws an empty frame. A
  * public page has its text from the start, and stays until its screen is there.
  */
-export function App({ settings, first = <EmptyPage name={settings.appName} />, page }: AppProps) {
+export function App({ settings, first, page }: AppProps) {
   const [services] = useState(() => createServices(settings));
   const [loadedAt] = useState(() => Date.now());
   const [isTidy, setTidy] = useState(false);
@@ -68,6 +69,10 @@ export function App({ settings, first = <EmptyPage name={settings.appName} />, p
   );
 
   useEffect(() => {
+    // The first screen has its answers at once, and compares them with the time.
+    if (page !== undefined) noteTime(page.madeAt, performance.timeOrigin);
+  }, [page]);
+  useEffect(() => {
     startReports({ settings, screen: () => findScreen(location.pathname)?.screen.path ?? '' });
     // Nothing of the person before may be on the page, not even for a moment.
     run(async () => {
@@ -79,7 +84,17 @@ export function App({ settings, first = <EmptyPage name={settings.appName} />, p
   }, [settings, auth]);
 
   const isLoading = shown?.address.path === page?.path && shown?.Content === undefined;
-  if (shown === undefined || !isTidy || isLoading) return first;
+  if (shown === undefined || !isTidy || isLoading) {
+    if (first === undefined) return <EmptyPage name={settings.appName} />;
+    return (
+      <>
+        {first}
+        <div className="note new-version late" data-nosnippet="">
+          <LoadAgain className="button" />
+        </div>
+      </>
+    );
+  }
   return (
     <ServicesContext value={services}>
       {/* The web server has asked as a stranger. What somebody sees who is signed in is for the API to say. */}
@@ -102,6 +117,16 @@ function createServices(app: AppSettings): Services {
  * A browser never asks again for a script that got lost, and then nothing of the app runs. So this helps without any: the
  * style shows the words after a while, and the link is a real one to the same address.
  */
+const LoadAgain = ({ className }: { className: string }) => (
+  <>
+    <p>{TOO_LONG}</p>
+    {/* oxlint-disable-next-line jsx-a11y/anchor-is-valid */}
+    <a className={className} href="">
+      Load again
+    </a>
+  </>
+);
+
 function EmptyPage({ name }: { name: string }) {
   return (
     <div className="frame">
@@ -111,11 +136,7 @@ function EmptyPage({ name }: { name: string }) {
         </div>
       </header>
       <main className="empty late">
-        <p>{TOO_LONG}</p>
-        {/* oxlint-disable-next-line jsx-a11y/anchor-is-valid */}
-        <a className="button main" href="">
-          Load again
-        </a>
+        <LoadAgain className="button main" />
       </main>
     </div>
   );

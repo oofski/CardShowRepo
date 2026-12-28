@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Answer } from '../src/api/call.ts';
 import { createQueries } from '../src/api/queries.ts';
 import { fill, type FirstPage } from '../src/first-page.ts';
-import { endSilentConnections, SILENT_MS } from '../src/server/connections.ts';
+import { SILENT_MS } from '../src/server/connections.ts';
 import { handOver } from '../src/server/hand-over.ts';
 import type { Found } from '../src/server/reader.ts';
 import { pretendBrowser } from './browser.ts';
@@ -76,7 +76,7 @@ describe('what the web server hands to the app', () => {
       { route: 'GET /v1/cards/{cardId}/market', input: path, found: found(market), isOld: true },
       { route: 'GET /v1/listings', input: copies, found: found(list) },
     ]);
-    expect(JSON.stringify(page)).not.toMatch(/northside|jordan/i);
+    expect(JSON.stringify(page)).not.toMatch(/northside|jordan|40000|39000/i);
     expect(page.answers).toEqual([
       {
         route: 'GET /v1/cards/{cardId}/market',
@@ -84,18 +84,8 @@ describe('what the web server hands to the app', () => {
         isOld: true,
         data: {
           ...market,
-          grades: [
-            {
-              ...market.grades[0],
-              bids: {
-                count: 2,
-                highest: [
-                  { amountCents: 40_000, bidder: null },
-                  { amountCents: 39_000, bidder: null },
-                ],
-              },
-            },
-          ],
+          bidsShownAt: '',
+          grades: [{ ...market.grades[0], bids: { count: 0, highest: [] } }],
         },
       },
       {
@@ -108,15 +98,20 @@ describe('what the web server hands to the app', () => {
     expect({ list, market }).toEqual(before); // every visitor gets the same object
   });
 
-  it('is only what has arrived, and as old as the oldest of it', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+  it('is only what has arrived, as old as the oldest of it, and says when that was', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-01-02T10:00:04Z') });
     const page = handOver('/shows', 'Shows', [
       { route: 'GET /v1/shows', input: {}, found: found({ shows: [], next: null }, 4_000) },
       { route: 'GET /v1/listings', input: copies, found: found(list, 1_000) },
       { route: 'GET /v1/cards/{cardId}/market', input: path, found: { state: 'unknown' } },
     ]);
     vi.useRealTimers();
-    expect(page).toMatchObject({ path: '/shows', title: 'Shows', age: 4_000 });
+    expect(page).toMatchObject({
+      path: '/shows',
+      title: 'Shows',
+      madeAt: 'Sat, 02 Jan 2027 10:00:04 GMT',
+      age: 4_000,
+    });
     expect(page.answers.map(({ route }) => route)).toEqual(['GET /v1/shows', 'GET /v1/listings']);
   });
 });
@@ -136,6 +131,7 @@ describe('what the app takes from it', () => {
   const page = (extra: Partial<FirstPage['answers'][number]>): FirstPage => ({
     path: '/cards/c-1',
     title: 'A card',
+    madeAt: 'Sat, 02 Jan 2027 10:00:04 GMT',
     age: 3_000,
     answers: [
       {
@@ -182,8 +178,10 @@ describe('what the app takes from it', () => {
   });
 });
 
-it('a connection on which nothing moves ends after a minute, also one that is used again', async () => {
-  endSilentConnections();
+it('in our web server a connection on which nothing moves ends after a minute, also one that is used again', async () => {
+  vi.stubEnv('APP_ENV', 'local');
+  await import('../src/server/start.ts'); // as Next does it before the first request
+  vi.unstubAllEnvs();
   const limits: (number | undefined)[] = [];
   const server = createServer(({ socket }, response) => {
     limits.push(socket.timeout);

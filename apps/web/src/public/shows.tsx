@@ -55,7 +55,7 @@ export function ShowPage({ show, shows, now, children }: ShowPageProps) {
         {!isClosed && <MainLink href={`/cards?showId=${show.id}`}>Open its cards</MainLink>}
       </section>
       {!isClosed && (
-        <section className="stack tight">
+        <section className="stack tight" data-nosnippet="">
           <h2>Sellers who use this app</h2>
           {show.boothCount === 0 ? (
             <Empty text="No seller has added a table yet." />

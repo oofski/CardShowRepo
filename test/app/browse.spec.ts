@@ -397,7 +397,7 @@ test('a list, a card and the way back need one request each', async ({ people })
 test(
   'opens a table at the show and sees its cards',
   { tag: '@iphone' },
-  async ({ people, page, world, openPhone }) => {
+  async ({ people, page, request, world, openPhone }) => {
     // Two browsers can run this test at the same time.
     const show = `Dallas Card Show ${letters(7)}`;
     const showId = await addShow(people, show);
@@ -416,6 +416,8 @@ test(
     });
     await people.addItem(second, { player: 'Sam Okafor', slab: undefined, priceCents: null });
     await people.addItem(second, { player: 'Jalen Cross', visibility: 'teaser', hasPhoto: true });
+    // The web server keeps its list for 5 seconds, and another test can have asked for it just before this show was there.
+    await expect.poll(async () => (await request.get('/shows')).text()).toContain(show);
     await page.goto('/shows');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
     await page.goto(`/shows/${showId}`);

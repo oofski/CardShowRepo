@@ -1,4 +1,7 @@
-/** Phones are off by a minute, or by a day. The API is not, and it sends its time with every answer. */
+/**
+ * Phones are off by a minute, or by a day. The API is not, and it sends its time with every answer. So does the web server
+ * with a page that has something to show before the first answer.
+ */
 let ahead: number | undefined;
 
 const KEY = 'phone:ahead'; // for this phone and not for a person, see kept.ts
@@ -38,5 +41,5 @@ export function noteTime(date: string | null, askedAt: number): void {
 /** Milliseconds since 1970, as the API counts them. For everything that is compared with a time of the API. */
 export const now = (): number => Date.now() - known();
 
-/** By how much this phone takes its clock for wrong. isSure: the API has said its time since the app was opened. */
+/** By how much this phone takes its clock for wrong. isSure: a server has said its time since the app was opened. */
 export const presentClock = () => ({ ahead: known(), isSure: ahead !== undefined });

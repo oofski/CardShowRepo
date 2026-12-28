@@ -6,7 +6,9 @@ import type { ReadRoute } from './api/call.ts';
 export interface FirstPage {
   path: string;
   title: string;
-  /** Of the oldest answer, in milliseconds. No time, because the clock of the phone can be wrong. */
+  /** The time of the web server, as in the `date` of an answer. The clock of the phone can be wrong. */
+  madeAt: string;
+  /** Of the oldest answer, in milliseconds. */
   age: number;
   answers: {
     route: ReadRoute;

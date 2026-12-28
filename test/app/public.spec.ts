@@ -26,6 +26,7 @@ import {
 test.use({ serviceWorkers: 'block' });
 
 const FILES = '**/_next/static/**/*.js';
+const DAY = 86_400_000;
 
 /** One card in several copies, a box, and a show with more shows after it. */
 async function fillHall(people: People) {
@@ -74,23 +75,28 @@ async function fillHall(people: People) {
   });
   const cardId = (await find(seller, itemId)).card?.id ?? '';
   const boxId = (await find(seller, boxItemId)).sealedProduct?.id ?? '';
-  await people.addShow({
-    name: `Later Show ${letters(7)}`,
-    startsAt: new Date(Date.now() + 9 * 86_400_000),
-  });
-  return { seller, card, cardId, boxId, itemId, teaserId, showId: seller.showId };
+  const later = `Later Show ${letters(7)}`;
+  await people.addShow({ name: later, startsAt: new Date(Date.now() + 9 * DAY) });
+  return { seller, card, cardId, boxId, itemId, teaserId, showId: seller.showId, later };
 }
 
 const find = (person: Person, itemId: string): Promise<Answer<'GET /v1/listings/{itemId}'>> =>
   person.ask('GET /v1/listings/{itemId}', { path: { itemId } });
 
-/** No script arrives until the test lets them through: the page is as the web server has made it. */
-async function holdScripts(page: Page): Promise<() => void> {
+/**
+ * Opens a page as the web server has made it: no script arrives until the test lets them through. `text`: what it has once
+ * all answers are in it. The web server waits only 0.6 seconds for one, and this machine can have much to do.
+ */
+async function openBare(page: Page, path: string, text: string): Promise<() => void> {
   const { promise, resolve } = Promise.withResolvers<void>();
   await page.route(FILES, async (route) => {
     await promise;
     await route.continue().catch(() => {});
   });
+  await expect(async () => {
+    await page.goto(path, { waitUntil: 'commit' });
+    await expect(page.getByText(text).first()).toBeVisible({ timeout: 2_000 });
+  }).toPass();
   return resolve;
 }
 
@@ -116,7 +122,8 @@ async function lookAt(page: Page): Promise<string[]> {
       const range = document.createRange();
       range.selectNode(node);
       const { x, y, width, height } = range.getBoundingClientRect();
-      if (width === 0 || !element.checkVisibility() || element.closest('.sr') !== null) continue;
+      const isSeen = element.checkVisibility({ visibilityProperty: true });
+      if (width === 0 || !isSeen || element.closest('.sr') !== null) continue;
       const { color, fontSize, fontWeight, backgroundColor } = getComputedStyle(element);
       const what = isText ? node.textContent : (element.getAttribute('src') ?? element.innerHTML);
       const place = [x, y + scrollY, width, height].map(Math.round).join(' ');
@@ -155,6 +162,23 @@ async function readPage(request: APIRequestContext, path: string, userAgent = 'M
 }
 const ROBOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
 
+/** The same, once it has this text: see openBare(). */
+async function readWhole(
+  request: APIRequestContext,
+  path: string,
+  text: string,
+  userAgent?: string,
+) {
+  let found = await readPage(request, path, userAgent);
+  await expect
+    .poll(async () => {
+      found = await readPage(request, path, userAgent);
+      return found.html;
+    })
+    .toContain(text);
+  return found;
+}
+
 /** Everything that this phone asks the API for from now on. */
 function requestsOf(page: Page): string[] {
   const asked: string[] = [];
@@ -165,24 +189,46 @@ function requestsOf(page: Page): string[] {
   return asked;
 }
 
+const TOO_LONG = 'This takes long. The Wi-Fi may be full.';
+/** Lets the 8 seconds pass after which a page that waits for its scripts says so. */
+async function waitLong(page: Page): Promise<void> {
+  await expect(page.getByText(TOO_LONG)).toBeHidden();
+  await page.evaluate(() => {
+    for (const animation of document.querySelector('.late')?.getAnimations() ?? [])
+      animation.finish();
+  });
+  await expect(page.getByText(TOO_LONG)).toBeVisible();
+}
+
+/** What a search engine may show of a page for weeks. */
+const readSnippet = (page: Page) =>
+  page.evaluate(() => {
+    const body = document.body.cloneNode(true) as HTMLElement;
+    for (const one of body.querySelectorAll('script, [data-nosnippet]')) one.remove();
+    return body.textContent;
+  });
+const ONLY_TODAY = /\$\d|\d cop(?:y|ies)|\d tables?|takes long/;
+
 for (const width of [390, 1_200])
   test(`nobody notices when the app takes over: ${width}`, async ({ people, page }) => {
-    const { cardId, boxId, showId } = await fillHall(people);
+    const { cardId, boxId, showId, later } = await fillHall(people);
     await page.setViewportSize({ width, height: 844 });
     // Who is at the show comes with the app, a moment later.
     await page.route('**/v1/shows/*/booths', () => {});
     const asked = requestsOf(page);
-    for (const [name, path, ready, asks] of [
-      ['card', `/cards/${cardId}`, 'button.heart', []],
-      ['box', `/boxes/${boxId}`, 'button.heart', []],
-      ['show', `/shows/${showId}`, 'button.heart-top', [`GET /v1/shows/${showId}/booths`]],
-      ['shows', '/shows', 'button.heart-top', [expect.stringMatching(/shows\/[\w-]+\/booths$/)]],
+    const booths = expect.stringMatching(/^GET \/v1\/shows\/[\w-]+\/booths$/);
+    for (const [name, path, text, ready, asks] of [
+      ['card', `/cards/${cardId}`, '4 copies', 'button.heart', []],
+      ['box', `/boxes/${boxId}`, '1 copy', 'button.heart', []],
+      // Before the page of one: the app then remembers that somebody is there, and shows it first.
+      ['shows', '/shows', later, 'button.heart-top', [booths]],
+      ['show', `/shows/${showId}`, later, 'button.heart-top', [booths]],
     ] as const) {
-      const letGo = await holdScripts(page);
-      await page.goto(path, { waitUntil: 'commit' });
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const letGo = await openBare(page, path, text);
       const before = await lookAt(page);
       const title = await page.title();
+      await waitLong(page);
+      expect(await readSnippet(page), name).not.toMatch(ONLY_TODAY);
       await check(page);
       await takePicture(page, `public-${name}-before`);
       asked.length = 0;
@@ -197,6 +243,7 @@ for (const width of [390, 1_200])
         after.filter((line) => !isMore(line)),
         name,
       ).toEqual(before);
+      expect(await readSnippet(page), name).not.toMatch(ONLY_TODAY);
       // All other questions of a new page go out together with this one, so there are none.
       await settings;
       expect(asked.toSorted(), name).toEqual(['GET /v1/settings', ...asks]);
@@ -215,7 +262,6 @@ for (const width of [390, 1_200])
           }),
       );
       expect(moved, name).toBeLessThan(0.02);
-      await page.unroute(FILES);
     }
   });
 
@@ -223,21 +269,36 @@ test('they fit on a small phone and with large text before the app is there', as
   people,
   page,
 }) => {
-  const { cardId, boxId, showId } = await fillHall(people);
-  await holdScripts(page);
-  for (const path of [`/cards/${cardId}`, `/boxes/${boxId}`, `/shows/${showId}`, '/shows']) {
-    await page.goto(path, { waitUntil: 'commit' });
+  const { cardId, boxId, showId, later } = await fillHall(people);
+  for (const [path, text] of [
+    [`/cards/${cardId}`, '4 copies'],
+    [`/boxes/${boxId}`, '1 copy'],
+    [`/shows/${showId}`, later],
+    ['/shows', later],
+  ] as const) {
+    await openBare(page, path, text);
     await lookAt(page);
-    for (const [width, text] of [
+    await waitLong(page);
+    for (const [width, size] of [
       [320, 100],
       [390, 200],
     ] as const) {
       await page.setViewportSize({ width, height: 844 });
       await page.evaluate((percent) => {
         document.documentElement.style.fontSize = `${percent}%`;
-      }, text);
+      }, size);
       await check(page);
-      await takePicture(page, `public-${path.split('/')[1]}-${path.split('/').length}-${text}`);
+      await takePicture(page, `public-${path.split('/')[1]}-${path.split('/').length}-${size}`);
+      // It covers neither the button or the tabs below it, nor the end of the page for whoever has gone down there.
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      const [end, help, below] = await Promise.all([
+        page.getByRole('main').getByRole('link').last().boundingBox(),
+        page.locator('.late').boundingBox(),
+        page.locator('.has-bar > .bar, .frame:not(.has-bar) > .tabs').boundingBox(),
+      ]);
+      if (end === null || help === null || below === null) throw new Error('One is not there');
+      expect(end.y + end.height).toBeLessThanOrEqual(help.y);
+      expect(help.y + help.height).toBeLessThanOrEqual(below.y);
     }
   }
 });
@@ -251,7 +312,7 @@ test('the text stays while the screen of the app is on its way', async ({
   await page.clock.install();
   // Everything arrives but what the page does not name itself: the app asks for that once it runs.
   const path = `/cards/${cardId}`;
-  const { html } = await readPage(request, path);
+  const { html } = await readWhole(request, path, '4 copies');
   const { promise, resolve } = Promise.withResolvers<void>();
   let isAsked = false;
   await page.route(FILES, async (route) => {
@@ -267,9 +328,68 @@ test('the text stays while the screen of the app is on its way', async ({
   await page.clock.runFor(5_000);
   expect(await lookAt(page)).toEqual(before);
   await expect(page.getByText('4 copies')).toBeVisible();
+  await waitLong(page);
   resolve();
   await expect(page.locator('button.heart').first()).toBeVisible();
+  await expect(page.getByText(TOO_LONG)).toHaveCount(0);
 });
+
+test('when scripts get lost its text stays, and there is a way on', async ({
+  people,
+  page,
+  errors,
+}) => {
+  const { cardId, showId } = await fillHall(people);
+  for (const [path, ready] of [
+    [`/cards/${cardId}`, 'button.heart'],
+    [`/shows/${showId}`, 'button.heart-top'],
+  ] as const) {
+    await page.route(FILES, (route) => route.abort('connectionreset'));
+    await page.goto(path);
+    await expect(page.getByText(TOO_LONG)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.unroute(FILES);
+    await page.getByRole('link', { name: 'Load again' }).click();
+    await expect(page.locator(ready).first()).toBeVisible();
+    await expect(page).toHaveURL(path);
+  }
+  errors.splice(0); // the browser says that the scripts got lost
+});
+
+/** Hours of a show where it is noon now, so that it is open today whenever this test runs. */
+function noonPlace(): string {
+  const hours = 12 - new Date().getUTCHours();
+  return `Etc/GMT${hours > 0 ? '-' : '+'}${Math.abs(hours)}`; // the name counts the other way round
+}
+
+for (const [wrong, days] of [
+  ['a day ahead', 1],
+  ['two days behind', -2],
+] as const)
+  test(`a phone whose clock is ${wrong} says the same as the web server`, async ({
+    people,
+    openPhone,
+  }) => {
+    const showId = await people.addShow({ timeZone: noonPlace() });
+    const seller = await people.addSeller({ showId, table: '214' });
+    const { id } = await people.addItem(seller);
+    const cardId = (await find(seller, id)).card?.id;
+    for (const [path, text, ready] of [
+      [`/shows/${showId}`, 'Open today', 'button.heart-top'],
+      [`/cards/${cardId}`, 'Table 214', 'button.heart'],
+    ] as const) {
+      // Each time one that has never heard the time of the API, and does not hear it now.
+      const phone = await (await openPhone()).newPage();
+      await phone.clock.install({ time: Date.now() + days * DAY });
+      await phone.route('**/v1/**', () => {});
+      const letGo = await openBare(phone, path, text);
+      const before = await lookAt(phone);
+      letGo();
+      await expect(phone.locator(ready).first()).toBeVisible();
+      const after = await lookAt(phone);
+      expect(after.filter((line) => !line.includes('| Sold prices |'))).toEqual(before);
+    }
+  });
 
 test.describe('on a phone far away, in another language', () => {
   test.use({ timezoneId: 'Asia/Tokyo', locale: 'de-DE' });
@@ -280,8 +400,8 @@ test.describe('on a phone far away, in another language', () => {
     // Ten in the evening there. In Tokyo that is the next day.
     const evening = new Date();
     evening.setUTCHours(8, 0, 0, 0);
-    const startsAt = new Date(evening.getTime() + 20 * 86_400_000);
-    const next = new Date(startsAt.getTime() + 86_400_000);
+    const startsAt = new Date(evening.getTime() + 20 * DAY);
+    const next = new Date(startsAt.getTime() + DAY);
     const hours = (at: Date) => ({
       opensAt: at.toISOString(),
       closesAt: new Date(at.getTime() + 3_600_000).toISOString(),
@@ -298,12 +418,11 @@ test.describe('on a phone far away, in another language', () => {
     const { id } = await people.addItem(seller);
     const cardId = (await find(seller, id)).card?.id;
     await page.route('**/v1/shows/*/booths', () => {});
-    for (const [path, ready] of [
-      [`/shows/${showId}`, 'button.heart-top'],
-      [`/cards/${cardId}`, 'button.heart'],
+    for (const [path, text, ready] of [
+      [`/shows/${showId}`, '1 table', 'button.heart-top'],
+      [`/cards/${cardId}`, '1 copy', 'button.heart'],
     ] as const) {
-      const letGo = await holdScripts(page);
-      await page.goto(path, { waitUntil: 'commit' });
+      const letGo = await openBare(page, path, text);
       const before = await lookAt(page);
       letGo();
       await expect(page.locator(ready).first()).toBeVisible();
@@ -315,7 +434,6 @@ test.describe('on a phone far away, in another language', () => {
         day: 'numeric',
       }).format(startsAt);
       expect(after.join('\n')).toContain(day);
-      await page.unroute(FILES);
     }
   });
 });
@@ -325,7 +443,7 @@ test('each says what it is to whoever runs no script, and nothing that is only t
   request,
   world,
 }) => {
-  const { card, cardId, boxId, itemId, teaserId, showId } = await fillHall(people);
+  const { card, cardId, boxId, itemId, teaserId, showId, later } = await fillHall(people);
   const { appUrl, storageUrl } = world;
   const icon = `${appUrl}/icons/icon-512.png`;
   const photo = expect.stringMatching(
@@ -333,7 +451,7 @@ test('each says what it is to whoever runs no script, and nothing that is only t
   );
   const spoken = `${card.player}, 2001 Upper Deck Golf #${card.cardNumber}, Gold Border`;
 
-  const copies = await readPage(request, `/cards/${cardId}`);
+  const copies = await readWhole(request, `/cards/${cardId}`, '4 copies');
   const about = `Copies of ${spoken} that sellers have now, with photos, grades and where to find them.`;
   expect(copies).toMatchObject({
     status: 200,
@@ -346,7 +464,7 @@ test('each says what it is to whoever runs no script, and nothing that is only t
     expect(copies.words).toContain(words);
   }
 
-  const box = await readPage(request, `/boxes/${boxId}`);
+  const box = await readWhole(request, `/boxes/${boxId}`, '1 copy');
   expect(box).toMatchObject({
     status: 200,
     title: expect.stringMatching(/^Upper Deck Golf \w+, 2001 · Hobby box · Dealt Cards$/),
@@ -358,7 +476,7 @@ test('each says what it is to whoever runs no script, and nothing that is only t
   expect(box.words).toContain('1 copy');
   expect(box.words).not.toContain('Tell me when');
 
-  const show = await readPage(request, `/shows/${showId}`);
+  const show = await readWhole(request, `/shows/${showId}`, '1 table');
   expect(show).toMatchObject({
     status: 200,
     title: expect.stringMatching(
@@ -373,10 +491,8 @@ test('each says what it is to whoever runs no script, and nothing that is only t
   expect(show.words).toContain('Sellers who use this app 1 table');
 
   // The web server can still have the list from before these shows.
-  await expect
-    .poll(async () => (await readPage(request, '/shows')).words)
-    .toMatch(/Booths .* Open its cards .* Other shows .*Later Show/);
-  const shows = await readPage(request, '/shows');
+  const shows = await readWhole(request, '/shows', later);
+  expect(shows.words).toMatch(/Booths .* Open its cards .* Other shows .*Later Show/);
   expect(shows).toMatchObject({
     status: 200,
     title: 'Card shows and their tables · Dealt Cards',
@@ -386,7 +502,7 @@ test('each says what it is to whoever runs no script, and nothing that is only t
   for (const { html } of [copies, box, show, shows]) expect(html.match(/<h1/g)).toHaveLength(1);
 
   // The page of one copy is that of the app. Only whoever gets its link in a chat sees what it is about.
-  const item = await readPage(request, `/items/${itemId}`);
+  const item = await readWhole(request, `/items/${itemId}`, spoken);
   expect(item).toMatchObject({
     status: 200,
     title: `${spoken}, PSA 10 · Dealt Cards`,
@@ -396,10 +512,26 @@ test('each says what it is to whoever runs no script, and nothing that is only t
     preview: [`${spoken}, PSA 10`, 'Photos, price and where to see it.', photo],
   });
   expect(item.html).not.toContain('<h1');
-  expect(await readPage(request, `/items/${teaserId}`)).toMatchObject({
+  expect(await readWhole(request, `/items/${teaserId}`, spoken)).toMatchObject({
     description: 'Coming soon.',
     robots: 'noindex',
   });
+
+  // A show that does not take place, and one that has.
+  const cancelled = await people.addShow({ cancelledAt: new Date() });
+  const over = await people.addShow({
+    startsAt: new Date(Date.now() - 9 * DAY),
+    endsAt: new Date(Date.now() - 8 * DAY),
+  });
+  for (const [id, words] of [
+    [cancelled, 'This show is cancelled.'],
+    [over, 'This show is over.'],
+  ] as const) {
+    const closed = await readWhole(request, `/shows/${id}`, words);
+    expect(closed).toMatchObject({ status: 200, description: words });
+    expect(closed.words).toContain(words);
+    expect(closed.words).not.toMatch(/Open its cards|Sellers who/);
+  }
 });
 
 test('nothing in them says who sells, what it has cost, or what somebody has not published', async ({
@@ -425,9 +557,14 @@ test('nothing in them says who sells, what it has cost, or what somebody has not
   const words = [name, seller.handle, seller.id, seller.sellerId, seller.email, hidden.id];
   const numbers = ['7654321', '76,543.21', '76543.21', '87654321', '1357900', '13,579', '2468000'];
   const secrets = [...words, ...numbers, '24,680'];
-  const paths = [`/cards/${card?.id}`, `/shows/${seller.showId}`, '/shows', `/items/${item.id}`];
-  for (const path of [...paths, `/items/${teaser.id}`]) {
-    const { status, html } = await readPage(request, path);
+  for (const [path, text] of [
+    [`/cards/${card?.id}`, '2 copies'],
+    [`/shows/${seller.showId}`, '1 table'],
+    ['/shows', 'Open its cards'],
+    [`/items/${item.id}`, item.player],
+    [`/items/${teaser.id}`, 'Coming soon.'],
+  ] as const) {
+    const { status, html } = await readWhole(request, path, text);
     expect(status, path).toBe(200);
     expect(findSecrets(html, secrets), path).toEqual([]);
   }
@@ -439,9 +576,9 @@ test('nothing in them says who sells, what it has cost, or what somebody has not
   expect(
     findSecrets(all, ['7654321', '87654321', '1357900', '2468000', seller.email]),
   ).toHaveLength(5);
-  const page = await readPage(request, `/cards/${card?.id}`);
-  expect(page.words).toContain('2 copies');
-  expect(page.words).toContain('Coming soon');
+  expect((await readWhole(request, `/cards/${card?.id}`, '2 copies')).words).toContain(
+    'Coming soon',
+  );
 });
 
 test.describe('with payments on', () => {
@@ -471,11 +608,24 @@ test.describe('with payments on', () => {
       `update app.bids set created_at = now() - interval '2 hours' where buyer_id = $1`,
       [bidder.id],
     );
-    const { html, words } = await readPage(request, `/cards/${card?.id}`);
-    expect(words).toContain('Ships');
-    expect(findSecrets(html, [bidder.handle, 'Jordan Lee', bidder.id, seller.handle])).toEqual([]);
+    const { html } = await readWhole(request, `/cards/${card?.id}`, 'Ships');
+    const secrets = [bidder.handle, 'Jordan Lee', bidder.id, seller.handle, '36000'];
+    expect(findSecrets(html, secrets)).toEqual([]);
+
+    // Until the app has asked for itself it says nothing about bids, and not that this one has no name.
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await page.route('**/v1/cards/*/market', async (route) => {
+      await promise;
+      await route.continue().catch(() => {});
+    });
     await page.goto(`/cards/${card?.id}`);
+    await expect(page.getByRole('link', { name: 'What was sold lately' })).toBeVisible();
+    await expect(page.getByText('1 copy')).toBeVisible();
+    await expect(page.getByText(/Anonymous|Bids|No bids/)).toHaveCount(0);
+    resolve();
     await expect(page.getByText(`Jordan Lee @${bidder.handle}`)).toBeVisible();
+    await expect(page.getByText('$360')).toBeVisible();
+    expect(await readSnippet(page)).not.toMatch(/\$\d|Jordan/);
   });
 });
 
@@ -542,8 +692,7 @@ test('who signs in from a card comes back to it, and sees it as this person', as
   const cardId = (await find(seller, id)).card?.id;
   const path = `/cards/${cardId}`;
   // Before the app is there it is a link, and leads to the same place.
-  const letGo = await holdScripts(page);
-  await page.goto(path, { waitUntil: 'commit' });
+  const letGo = await openBare(page, path, '1 copy');
   const wish = page.getByRole('link', { name: 'Tell me when one is for sale' });
   await expect(wish).toHaveAttribute('href', `/sign-in?next=${encodeURIComponent(path)}`);
   letGo();
@@ -624,15 +773,19 @@ test('what is not there is the same for everybody, whatever has become of it', a
       `/${folder}/${nobody}'`,
     ]),
   ];
-  const [nothing, ...others] = await Promise.all(paths.map((path) => readPage(request, path)));
-  expect(nothing).toMatchObject({ status: 404, title: 'Dealt Cards', robots: 'noindex' });
-  expect(nothing?.canonical).toBeUndefined();
-  for (const [index, { html: _, ...one }] of others.entries()) {
-    expect({ ...one, html: nothing?.html }, paths[index + 1]).toEqual(nothing);
+  const nothing = { status: 404, title: 'Dealt Cards', robots: 'noindex', canonical: undefined };
+  let last: object = {};
+  for (const path of paths) {
+    // As in openBare(): without an answer in time it would be today's frame.
+    await expect(async () => {
+      const { html: _, ...one } = await readPage(request, path);
+      expect(one, path).toMatchObject({ ...nothing, ...last });
+      last = one;
+    }).toPass();
   }
 
   // The page of its card stays as long as the API has it, and no search engine shows a page without a copy.
-  const empty = await readPage(request, soldCard);
+  const empty = await readWhole(request, soldCard, 'Nobody has one');
   expect(empty).toMatchObject({ status: 200, robots: 'noindex' });
   expect(empty.words).toContain('Nobody has one for sale at the moment.');
 
@@ -679,14 +832,20 @@ test('there is one address for a card, also after it was joined twice', async ({
     [`/cards/${last.toUpperCase()}`, `/cards/${last}`],
     [`/shows/${seller.showId.toUpperCase()}`, `/shows/${seller.showId}`],
   ] as const) {
-    expect(await readPage(request, from), from).toMatchObject({ status: 308, location: to });
+    await expect(async () => {
+      expect(await readPage(request, from), from).toMatchObject({ status: 308, location: to });
+    }).toPass();
   }
   await page.goto(`/cards/${first}`);
   await expect(page).toHaveURL(`/cards/${last}`);
   await expect(page.getByText('3 copies')).toBeVisible();
 
   // One grade of it is no page of its own.
-  const { canonical, html } = await readPage(request, `/cards/${last}?grader=PSA&grade=10`);
+  const { canonical, html } = await readWhole(
+    request,
+    `/cards/${last}?grader=PSA&grade=10`,
+    'canonical',
+  );
   expect(canonical).toMatch(new RegExp(`/cards/${last}$`));
   expect(html).not.toContain('<h1');
   await page.goto(`/cards/${last}?grader=PSA&grade=10`);
@@ -701,8 +860,8 @@ test('a card that is taken down is gone from its page within a few seconds', asy
   const admin = await people.addAdmin();
   const { id } = await people.addItem(seller);
   const path = `/cards/${(await find(seller, id)).card?.id}`;
-  expect((await readPage(request, path)).status).toBe(200);
-  expect((await readPage(request, `/items/${id}`)).status).toBe(200);
+  await readWhole(request, path, '1 copy');
+  await readWhole(request, `/items/${id}`, 'canonical');
   await admin.ask('POST /v1/admin/items/{itemId}/removal', {
     path: { itemId: id },
     body: { reason: 'fake', note: 'The label is not real.' },
@@ -765,7 +924,7 @@ hosted(
     // Only the list of the copies does not come: the rest of the page is there, and the app asks for the list.
     await host.deploy({ settings });
     host.front.detour = (path) => (path.startsWith('/v1/listings?') ? stuck : undefined);
-    const half = await readPage(request, `/cards/${cardId}`, ROBOT);
+    const half = await readWhole(request, `/cards/${cardId}`, 'canonical', ROBOT);
     expect(half).toMatchObject({ status: 200, robots: undefined });
     expect(half.words).toContain('PSA 10 (1)');
     expect(half.words).not.toContain('copies');
@@ -806,6 +965,35 @@ hosted(
   },
 );
 
+hosted(
+  'the list of shows begins with one that takes place, before and after the app is there',
+  async ({ host, people, page, request, world }) => {
+    const showId = await people.addShow({ startsAt: new Date(Date.now() + 9 * DAY) });
+    const show = (await (await fetch(`${world.apiUrl}/v1/shows/${showId}`)).json()) as object;
+    const next = { ...show, name: 'Plano Card Show' };
+    const cancelled = { ...show, id: crypto.randomUUID(), name: 'Irving Show', isCancelled: true };
+    let shows: object[] = [cancelled, next];
+    const api = await startApi((_, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ shows, next: null }));
+    });
+    host.front.detour = (path) => (path === '/v1/shows' ? api.url : undefined);
+    for (const [list, name] of [
+      [[cancelled, next], 'Plano Card Show'],
+      [[cancelled], 'Irving Show'],
+    ] as const) {
+      shows = [...list];
+      await host.deploy({}); // the one before still has the other list
+      const { html } = await readWhole(request, '/shows', name);
+      expect(/<h2[^>]*>([^<]*)/.exec(html)?.[1]).toBe(name);
+      await page.goto('/shows');
+      await expect(page.locator('button.heart-top')).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(name);
+    }
+    api.stop();
+  },
+);
+
 /** The addresses of the sitemap, without that of the website. */
 async function readSitemap(request: APIRequestContext, url: string, appUrl: string) {
   const answer = await request.get(`${url}/sitemap.xml`);
@@ -842,8 +1030,8 @@ hosted(
     const { cardId, boxId, itemId, showId, seller } = await fillHall(people);
     // A show that is over, and a card whose last copy was sold.
     const over = await people.addShow({
-      startsAt: new Date(Date.now() - 9 * 86_400_000),
-      endsAt: new Date(Date.now() - 8 * 86_400_000),
+      startsAt: new Date(Date.now() - 9 * DAY),
+      endsAt: new Date(Date.now() - 8 * DAY),
     });
     const hidden = await people.addItem(seller, { visibility: 'private' });
     const sold = await people.addItem(seller);
@@ -874,7 +1062,7 @@ hosted(
       const { url } = host.front;
       const mayBeFound = SEARCH_ENGINES === 'on' && website === 'open';
       for (const path of all) {
-        const { robots, canonical } = await readPage(request, url + path, ROBOT);
+        const { robots, canonical } = await readWhole(request, url + path, 'canonical', ROBOT);
         expect(robots, `${state}: ${path}`).toBe(mayBeFound ? undefined : 'noindex');
         expect(canonical).toBe(appUrl + path);
       }

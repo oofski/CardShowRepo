@@ -6,27 +6,26 @@ const NOBODY = { handle: '', displayName: '' };
 
 /**
  * What may go to the app inside of a page. That page can stay in a search engine or an archive for years, so it never says
- * who sells or bids. The app shows none of it before it has asked for itself.
+ * who sells or bids.
  */
 const CLEAN = {
   'GET /v1/listings': (list: Answer<'GET /v1/listings'>) => ({
     ...list,
     listings: list.listings.map((listing) => ({ ...listing, seller: NOBODY })),
   }),
-  'GET /v1/cards/{cardId}/market': withoutBidders,
-  'GET /v1/boxes/{boxId}/market': withoutBidders,
+  'GET /v1/cards/{cardId}/market': withoutBids,
+  'GET /v1/boxes/{boxId}/market': withoutBids,
   'GET /v1/shows': (list: Answer<'GET /v1/shows'>) => list,
   'GET /v1/shows/{showId}': (show: Answer<'GET /v1/shows/{showId}'>) => show,
 };
 type HandedRoute = keyof typeof CLEAN;
 
-function withoutBidders(market: Answer<'GET /v1/cards/{cardId}/market'>) {
+/** A bid that only lacks its name would look like one of somebody who wants none. The empty time says that all are missing. */
+function withoutBids(market: Answer<'GET /v1/cards/{cardId}/market'>) {
   return {
     ...market,
-    grades: market.grades.map(({ bids, ...grade }) => ({
-      ...grade,
-      bids: { ...bids, highest: bids.highest.map((bid) => ({ ...bid, bidder: null })) },
-    })),
+    bidsShownAt: '',
+    grades: market.grades.map((grade) => ({ ...grade, bids: { count: 0, highest: [] } })),
   };
 }
 
@@ -60,5 +59,5 @@ export function handOver(path: string, title: string, answers: readonly Handed[]
       ...(isOld && { isOld: true }),
     });
   }
-  return { path, title, age, answers: handed };
+  return { path, title, madeAt: new Date(now).toUTCString(), age, answers: handed };
 }
