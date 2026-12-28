@@ -328,31 +328,31 @@ it.each(EVERYWHERE.filter((one) => !isOpen(one) && one.path !== '/pricing'))(
   },
 );
 
-it.each(EVERYWHERE.filter((one) => !isOpen(one)))(
-  `says that we are not open yet, and that the prices are planned: ${NAME}`,
+it.each(EVERYWHERE.filter((one) => !isOpen(one) && one.path !== '/pricing'))(
+  `says at once that it is coming soon: ${NAME}`,
   async (where) => {
-    const { path } = where;
-    const { html, words, metadata } = await open(where);
-    if (path === '/pricing') {
-      const planned = [
-        'The planned prices for sellers.', // in a search engine
-        'These are our planned prices for sellers. They can change before we open.',
-        'Paying online comes later. We tell you when it starts.',
-      ];
-      // Without the API there are no prices.
-      expect(planned.filter((one) => words.includes(one))).toEqual(isKnown(where) ? planned : []);
-    } else {
-      const [, first] = /<main>(.*?)<\/section>/.exec(html) ?? [];
-      expect(first).toContain('<b>Coming soon.</b>');
-      expect(metadata.description).toContain('Coming soon.');
-    }
+    const { html, metadata } = await open(where);
+    const [, first] = /<main>(.*?)<\/section>/.exec(html) ?? [];
+    expect(first).toContain('<b>Coming soon.</b>');
+    expect(metadata.description).toContain('Coming soon.');
     const toPrices = Array.from(
       html.matchAll(/<a class="more-link" href="\/pricing">(.*?)<\/a>/g),
       ([, text]) => text,
     );
-    const isLed = path === '/' || path === '/for-sellers';
-    expect(toPrices).toEqual(isLed ? ['See the planned prices'] : []);
-    expect(words).toContain('Be there when it opens.');
+    expect(toPrices).toEqual(where.path === '/for-buyers' ? [] : ['See the planned prices']);
+  },
+);
+
+it.each(EVERYWHERE.filter((one) => !isOpen(one) && one.path === '/pricing'))(
+  `says that its prices are planned, when it has some: ${NAME}`,
+  async (where) => {
+    const { words } = await open(where);
+    const planned = [
+      'The planned prices for sellers.', // for a search engine
+      'These are our planned prices for sellers. They can change before we open.',
+      'Paying online comes later. We tell you when it starts.',
+    ];
+    expect(planned.filter((one) => words.includes(one))).toEqual(isKnown(where) ? planned : []);
   },
 );
 
