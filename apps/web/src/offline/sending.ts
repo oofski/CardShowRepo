@@ -219,18 +219,16 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
    * Without this question, each try in a hall without Wi-Fi would make something unclear that nobody can correct then.
    * `mayStop`: a photo on its way makes room for what is small.
    */
-  async function isThere(mayStop = false): Promise<boolean> {
+  async function isThere(mayStop = false, timeoutMs = 4_000): Promise<boolean> {
     if (navigator.onLine === false) {
       silence = waitFor(AGAIN_MS); // the phone knows it by itself, so this costs nothing
       return false;
     }
     if (Math.abs(Date.now() - heardAt) < 3_000) return true;
     let error: unknown;
-    const settings = await call('GET /v1/settings', {}, { timeoutMs: 4_000 }).catch(
-      (reason: unknown) => {
-        error = reason;
-      },
-    );
+    const settings = await call('GET /v1/settings', {}, { timeoutMs }).catch((reason: unknown) => {
+      error = reason;
+    });
     // A page of the hall can answer instead.
     if (typeof settings?.onlinePayments === 'boolean') {
       noteHeard();
@@ -238,10 +236,11 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
     }
     const isSilent = !(error instanceof ApiError) || error.status === 0;
     if (isSilent && mayStop && uploading !== undefined) {
-      // It can fill a weak connection so that nothing else gets through. It begins anew afterwards.
+      // It can fill a weak connection so that nothing else gets through. It begins anew afterwards. What the phone has
+      // taken over of it already goes out before the next question.
       uploading.abort();
       uploading = undefined;
-      return isThere();
+      return isThere(false, SMALL.timeoutMs);
     }
     const waitMs = longer(silences, isSilent ? NO_ANSWER_MS : STOPPED_MS);
     silences += 1;
