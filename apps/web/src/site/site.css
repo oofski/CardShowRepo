@@ -227,9 +227,6 @@
 .pic-table {
   --small: 4 / 5;
 }
-.pic-box {
-  --small: 10 / 11;
-}
 .pic-end-buyers,
 .pic-end-sellers {
   --small: 10 / 13;
@@ -237,7 +234,6 @@
 
 /* The upper edge, and on a wide screen the left one, go over into the ground. So a real photo fits in too. */
 .pic-slab,
-.pic-box,
 .pic-end-buyers,
 .pic-end-sellers,
 .pic-piles {

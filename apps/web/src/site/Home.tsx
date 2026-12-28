@@ -152,12 +152,12 @@ export function Home({
         <End
           title="Put your first card online."
           text="One account to buy and to sell. You need an email address and a US phone number."
-          picture="box"
+          picture="end-sellers"
         >
           <MainLink href="/sign-up">Sign up</MainLink>
         </End>
       ) : (
-        <EndSoon appName={appName} href="/waitlist" picture="box" />
+        <EndSoon appName={appName} href="/waitlist" picture="end-sellers" />
       )}
     </Site>
   );

@@ -31,12 +31,12 @@ export function Pricing({ known }: { known: Known }) {
         <End
           title="Put your first card online."
           text="One account to buy and to sell. You need an email address and a US phone number."
-          picture="box"
+          picture="end-sellers"
         >
           <MainLink href="/sell">Start selling</MainLink>
         </End>
       ) : (
-        <EndSoon appName={appName} href="/waitlist#selling" picture="box" />
+        <EndSoon appName={appName} href="/waitlist#selling" picture="end-sellers" />
       )}
     </Site>
   );

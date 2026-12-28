@@ -39,7 +39,7 @@ export function Waitlist({ known, apiUrl, keepDays }: WaitlistProps) {
               )}
             </div>
           </div>
-          <Picture name="box" />
+          <Picture name="end-buyers" />
         </div>
       </section>
     </Site>

@@ -43,13 +43,6 @@ const PICTURES = {
     wideWidths: [1000, 1400],
     alt: 'One card in a clear case, a small pile of them, and a tall one.',
   },
-  box: {
-    width: 1000,
-    height: 1100,
-    widths: [640, 1000],
-    wideWidths: [1000, 1400],
-    alt: 'A sealed box of cards.',
-  },
   sign: {
     width: 1000,
     height: 1000,
