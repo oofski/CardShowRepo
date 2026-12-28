@@ -303,10 +303,10 @@ test('a form says when the Wi-Fi is full, and an offer does not wait for the que
     await phone.clock.runFor(3_000);
     await expect(button(phone, name)).toContainText(words);
     await expect(phone.getByRole('status').filter({ hasText: words })).toHaveCount(1);
+    await phone.clock.resume();
     await check(phone);
     if (phone === page) await takePicture(page, 'offer-full-wifi');
     if (phone === visitor) continue;
-    await phone.clock.resume();
     letGo();
     if (phone === shop) await expect(shop.getByText('Saved.')).toBeVisible();
   }

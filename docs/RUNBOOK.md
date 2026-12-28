@@ -287,6 +287,7 @@ This does not go back:
 - What people have done in the meantime. It stays, and that is right. Money that has moved stays moved.
 - A migration with the line `-- contract:`. The version before it does not work any more. Do not roll back, but correct the new version and deploy again.
 - Data that a wrong version has destroyed. Only a [Restore](#restore) brings it back, and it costs everything since the backup. Correct it by hand when that is possible.
+- A new kind of news. Migration 0012 brings `item_for_sale`, and an API from before it stops with an error for whoever has one in their list. After a way back behind 0012 run `delete from app.notifications where kind = 'item_for_sale';`.
 
 Before a version with a large migration, a person can try the former tests on the new tables. In a second clone:
 
@@ -304,12 +305,14 @@ npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api
 
    | On the page | What it is | What to do |
    | --- | --- | --- |
-   | "Needs you" | We have refused it or have a question: the card was sold already, was deleted, or was on hold for somebody | Read the question with them, and choose an answer. "Copy as text" gives all of it as words |
+   | "Needs you" | We have refused it or have a question: the card was sold already, was deleted, was on hold for somebody, or was paid for online | Read the question with them, and choose an answer. "Copy as text" gives all of it as words |
    | "Waiting" | Not sent yet | It goes out by itself while the app is open and has a connection. Leave it open for a minute |
    | "Perhaps saved already" | It was sent, and the answer got lost. So nobody can change it now | The same. It goes out once more and counts only once |
    | "Sign in again to send ..." | The sign-in has ended | The same person signs in. All of it stays |
    | "You do not work for this seller any more" | They were taken out of the team | "Copy as text", and the owner marks the card as sold. When they are on the team again, "Try again" sends it |
    | "Sent today" | It has arrived | Look under Deals, Sales |
+   | "This photo did not get through. It is still on this phone." | Our storage of photos has refused it ten times | Look whether the storage works, then "Try again" |
+   | "This phone cannot keep anything new. It may be full." | The phone has no room | What waits still goes out. Leave the app open, and make room on the phone. Never delete the app |
 
 2. **"Something waits on this phone. Sign in again to send it.",** and nobody is signed in: only the person who has done it can send it. They sign in on this phone. When somebody else is signed in, their account says "Something of another person waits on this phone."
 3. **Nothing waits, and it is not under Deals, Sales?** Then look from our side. In the SQL editor, the last sales at a table of one shop. `sold_at` is when somebody tapped, and `created_at` when it reached us:
@@ -321,8 +324,8 @@ npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api
    where u.handle = '<handle of the owner>' and s.channel = 'booth' order by s.created_at desc limit 20;
    ```
 
-   Not there either? Then nobody has tapped "Yes, sold". They tap "Sold" now. The sale has the time of that moment, and nobody can type another one.
-4. **Two people have sold the same card:** the first sale that reached us counts. The other person reads who it was, when and for how much, and says "It is the same sale" or "It was another card".
+   Not there either? Then nobody has tapped "Yes, sold". They tap "Sold" now. The sale has the time of that moment, and nobody can type another one. When it was at a show of the last seven days, they choose that show under "Where".
+4. **Two people have sold the same card:** the first sale that reached us counts. The other person reads who it was, when and for how much, and says "It is the same sale" or "It was another card". After "It was another card" the app asks for that card as before every sale.
 5. **The phone is broken, lost or was cleared:** what waited there is gone. On another phone they look which cards still look unsold, and tap "Sold" there.
 
 **In Safari on an iPhone** what waits is deleted when nobody uses the page for 7 days. On the home screen it stays. The page Waiting says so.
@@ -367,7 +370,7 @@ Not tried on a real phone or with real slabs.
 | "A code may be on its way already." | They have asked twice in a minute | Look for the mail, also in the folder for spam, and tap "I have a code". Or wait a minute |
 | "We cannot send text messages right now." | The limit of the hour or of the day is used up, or the number is not from the United States | Sign in by email |
 | "Too many tries. Go on in 5 minutes." | Too many tries from their network | Mobile data, or wait |
-| "This code is not right, or too old. The newest one counts." | A code by email works for an hour, and one by text message for 5 minutes. Each new one ends the one before | Take the newest one |
+| "This code is not right, too old, or used already. Take the newest one, or ask for another." | A code by email works for an hour, and one by text message for 5 minutes. Each new one ends the one before, and each works once. When the first answer got lost on bad Wi-Fi, the right code is used up too | Take the newest one, or ask for another after a minute |
 | "We could not check that you are a person. Try again." | [The check against bots](#the-check-against-bots) is on at Supabase, and this phone has an older version of the app | Try again. The new version loads by itself. When everybody has it, `TURNSTILE_SITE_KEY` is missing or wrong |
 | "The check that you are a person did not load." | Cloudflare is away, or blocked in this network | Mobile data. When everybody has it, switch the check off |
 | "This number belongs to another account.", or "This email address ..." | They have a second account. We cannot join the two | Sign in with the other one |
@@ -383,6 +386,7 @@ After the sign-in an admin can also be asked for the code of their authenticator
 
 - **"This page did not open.":** bring out the repair as a normal version, or the former version again ([Roll back](#roll-back)). "Load again" on that page takes it.
 - **"This page did not load.":** a file of the app did not arrive, mostly because of the reception. "Load again" helps. When everybody has it, a file is missing on the web server: start the version again, or bring out the one before.
+- **"This takes long. The Wi-Fi may be full." on an otherwise empty page:** a file of the app did not arrive, or the network is slow. "Load again" repairs it. When many people read it with good reception, look whether the web server sends the files under `/_next/static`.
 - **The app does not even show that page:** put `SERVICE_WORKER=off` into `web.env` and start the web app anew, as in [Host](#host). Every phone then forgets the files that it has kept and loads the app from the server again. What waits on a phone to be sent stays there. An app that does not start at all is still broken the first time that somebody opens it, because the phone only hears of the change then: leave it open for a moment, close it, and open it again. Take the line out with the next version that works.
 - Phones look for a new version at each start, and an open app once an hour when somebody comes back to it. Nobody has to install anything again. **Never tell people to delete the app or its data:** what waits there would be lost.
 - **Which version does a phone run?** The last line of Your account says it, such as `Show Floor, version 41b1cc9`: the first 7 letters of the commit. In a browser on a computer there is also the element `<meta name="version">` of the page. That number changes with a setting too. The phone also has the files of the version before, in a cache `app-<version>` with `/replaced` in it. The cache without that is the one that opens next.
@@ -1093,9 +1097,9 @@ At the end stands "What do we do?". Each button asks for a note, and both sides 
 
 | Button | What happens |
 | --- | --- |
-| Money back | The buyer gets everything back and keeps the card. Final |
+| Money back | The buyer gets everything back. They keep the card, unless it never came or was sent back already. Final |
 | Card back first | The buyer has 7 days to send the card back, and then gets everything back. Without a parcel the seller is paid. Only once for each sale |
-| Pay the seller | The seller is paid. Final |
+| Pay the seller | The seller gets what the buyer paid, less the fees. Final |
 
 - **"It never came":** tap the tracking number, which opens the public page of the carrier. Compare the town and the day with where the buyer is, which stands above it. Delivered there speaks for the seller, no scan at all for the buyer. The seller can have mistyped the number, and can still correct it in the app: give them a day to look. The page keeps each number and says when it was corrected. A new number that only came after the dispute was opened needs a closer look.
 - **"The seller does not agree", after a card came back:** they say that it is not the right one, or damaged. Decide for one of the two. A second return is not possible, and the page does not offer it.
@@ -1324,7 +1328,7 @@ In the app: Your account, "Reports, people and shows", **Reports**.
 
 All but "Nothing to do" need a reason and a note, for example "The font on the label is not the one of PSA." The page shows exactly what the person will read. When the item or the rating is down already, or the person is locked out, the button only closes the reports as right, and nobody reads the new note. To say something more, choose "Warn them". **Never write that somebody has reported them, or who.** With a message, do not name the conversation: the other side would be the only one it could be. The reporter hears nothing. Several reports of one seller are often one rival.
 
-- **After an item is taken down** nobody finds it, and its open offers are closed. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. Admins see it as it was when it was taken down, and not what the seller has changed since. **A sale that runs goes on.** The seller is not paid: 48 hours after the delivery the case comes to "Disputes" with the reason `check`, and the list does not have it before that. When the buyer reports a problem it comes earlier, once the seller contests it or does not answer in time, and the buyer cannot take it back. **A sale that is completed already is paid,** also when the payout still waits: only a refund at Stripe stops that. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
+- **After an item is taken down** nobody finds it, and its open offers are closed. Its seller sees "Taken down by us" in the inventory. A link to a photo that someone has open still works for up to an hour (see "Photos" when a picture has to go at once). The seller keeps the item and can correct it, but not publish it, also not as another item with the same certificate. Admins see it as it was when it was taken down, and not what the seller has changed since. **A sale that runs goes on.** The seller is not paid: 48 hours after the delivery the case comes to "Disputes" with the reason `check`, and the list does not have it before that. When the buyer reports a problem it comes earlier, once the seller contests it or does not answer in time, and the buyer cannot take it back. **A sale that is completed already is paid,** also when the payout still waits: only a refund at Stripe stops that. To stop a paid sale before that, give the buyer all the money back in the Stripe Dashboard ("Every day" above).
 - **Without a report:** open the card in the app, tap the three dots at the top and "Look at it as an admin", then "Take it down". The same dots are on the page of a seller. A rating has no such page: report it yourself, and another admin decides, or make [a call](#call-the-api-as-an-admin). Its id is in the list of the first one:
 
   ```bash
@@ -1429,6 +1433,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 
 ## Accounts
 
+- **Somebody has lost their phone.** They tap "Sign out on all my phones" under Your account on any other phone or computer. It counts at once. When they cannot sign in, a person does it on the database: `update app.users set signed_out_at = now() where handle = '<handle>';`. Our API then refuses every sign-in from before.
 - **Make someone an admin.** There is no other way on purpose. **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
 
   Do all of it in one go, while you talk to them. The rights only count with the second step, but until that is set up, whoever is in the account too could set it up first.
@@ -1492,7 +1497,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 
 **What people have on their phones is older than what you write.** So the queue of an old app and the one of a new app have to read the same things.
 
-- **The database `waiting` in the browser holds what nobody else knows.** Never raise its version, never delete it, never rename a field in it, and only add fields that can be missing (`apps/web/src/offline/store.ts` and `entries.ts`). Otherwise sales are lost, on the way back to a former version too.
+- **The database `waiting` in the browser holds what nobody else knows.** Never raise its version, never delete it, never rename a field in it, and only add fields that can be missing (`apps/web/src/offline/store.ts` and `entries.ts`; `verdicts.ts` says what goes out next and what an answer means). Otherwise sales are lost, on the way back to a former version too.
 - **The copy of the inventory can be loaded again.** When something in it changes, raise `SHAPE` in `apps/web/src/offline/copy.ts`, and each phone loads its copy anew.
 - **Before a change of `apps/web/src/offline` goes out,** let the random test run for longer than CI does. It needs the containers of `npm run dev`:
 
@@ -1502,7 +1507,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
   ```
 
   Two people share a phone, answers get lost, the phone is switched off 15 times, and in the end each card, photo and sale has to be there once. It takes a few minutes and prints its seed. `RANDOM_SEED=<number>` in front of it throws the same dice again, though the order can differ a little.
-- **After a change of the API** run `npm run openapi` and `npm run client`. A new code for a refusal needs a sentence in `apps/web/src/text/refusals.json`, and a new state one in `apps/web/src/text/states.ts`. Tests name what is missing.
+- **After a change of the API** run `npm run openapi` and `npm run client`. A new code for a refusal needs a sentence in `apps/web/src/text/refusals.json`, one for a field, a list or a photo in `apps/web/src/text/problems.json`, and a new state one in `apps/web/src/text/states.ts`. Tests name what is missing.
 - **The sentences of the sign-in have numbers in them,** such as "Go on in 5 minutes". They belong to the limits in `supabase/config.toml`, and to those that a person has set at Supabase. Whoever changes one changes the other: `apps/web/src/auth/texts.ts`, and the mails in `supabase/templates`, which say how long a code works.
 - **A new page** needs a line in `apps/web/src/screens.ts`. Printed codes and installed apps keep the old addresses, so never take one away.
 - **How much a phone loads:** `npm run app:build`, then `npm run app:size`. It fails above the budget.

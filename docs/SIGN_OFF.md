@@ -89,7 +89,7 @@ Go from top to bottom. Each line needs what was done before.
 | [ ] | iPhone: take a photo from the library for a card, one that the iPhone made itself | It is taken, upright. No page shows where it was made |
 | [ ] | Take the front of one slab for the card of another one | The app says that it shows another number, before it goes on |
 | [ ] | Have somebody call you while the camera is on | After the call the camera goes on, or "Try again" does it. What you have typed is still there |
-| [ ] | Both: flight mode on, and scan the slabs that are left, two of them with photos. Close the app, open it, and switch flight mode off | All of them are in the inventory, each once, and only you see them. Give one of them its name later, on its page |
+| [ ] | Both: flight mode on, and scan the slabs that are left, two of them with photos. Close the app, open it, and switch flight mode off | All of them are in the inventory, each once, and only your shop sees them. Give one of them its name later, on its page |
 | | **An offer at the table** | |
 | [ ] | Lock the iPhone and put it into your pocket. Android: make an offer for a card | The iPhone rings within two minutes. The text names no card, no price and no person. A tap opens the offer |
 | [ ] | Android: make a second offer, for another card, and lock the phone. iPhone: accept both offers, two minutes apart. Do not touch the first message on the Android phone | The Android phone rings twice, and only one message is there |
@@ -98,15 +98,20 @@ Go from top to bottom. Each line needs what was done before.
 | [ ] | iPhone: flight mode on. Close the app, switch the phone off and on, and open the app | It opens, says "No connection", and has all your cards |
 | [ ] | Sell two cards. Tap "2 waiting" at the top, and change one price. Close the app, open it, and lock the phone for ten minutes | Both sales still wait, with the new price |
 | [ ] | Flight mode off, and open the app | Both go out by themselves. On the computer, under Deals, Sales, each is there once. Open them: the price is right, and the time is when you tapped |
+| [ ] | Both: at a place with very weak reception take front and back of two slabs, and sell another card right after it. Leave the app open | The sale is on the computer under Deals, Sales within about half a minute. All four photos arrive, also when that takes minutes |
 | [ ] | Flight mode on, and sell a card on the iPhone. Sell the same card on the computer, for another price. Flight mode off, and tap "1 needs you" | The iPhone says who has sold it, when and for how much. It asks whether it was the same sale |
 | [ ] | Flight mode on, and sell one more. On the computer: Your account, "Sign out on all my phones". Flight mode off | The sale goes out, or the iPhone says "Something waits on this phone. Sign in again to send it." and it goes out after that. It is never lost |
 | | **Two people on one phone** | |
 | [ ] | Android: sign out. Then write to the buyer from the iPhone | Nothing arrives on the Android phone |
 | [ ] | Android: sign in as the seller, in Chrome and with the app open in two tabs. Do the first three lines of "Without reception" once more | You see nothing of the buyer. Each sale is there once |
+| [ ] | iPhone, in Safari: sign in as the seller, open a card in the inventory, then another website in the same tab. Sign out in a second tab. Go back in the first tab | Nothing of the seller is there any more. Do not use the app on the home screen for this |
+| [ ] | Open Deals on the iPhone. On the computer: Your account, "Sign out on all my phones" | At the next tap at the latest the iPhone shows All cards, and nobody is signed in. Then sign in again on both |
 | [ ] | Both: Your account, Tables, "QR code for my table", "Print it". Scan the paper from two steps away. Then sign in as the buyer again on the Android phone | On the paper are the name of the shop, the code and the address, and no buttons. The code opens the shop. As long as the app says "Do not print this yet", the paper is only for this test (Q90) |
 | | **Hands and eyes** | |
 | [ ] | Both: search for a card, clear the search, go to the end of the list, open a card and go back. Send a card to somebody with "Share" (three dots) | The keyboard goes away after the search. The list stands at the same place. The link opens the card |
 | [ ] | iPhone: write a long message, and scroll while the keyboard is open. Then tap "Sold" on a card, type a price, and close it with "No" | The keyboard never covers the field or the button |
+| [ ] | iPhone: open one of your cards, type another price, and go back without saving. Open the same card again | It says "Not saved yet.", and your price is there. "Undo my changes" brings the old one back |
+| [ ] | iPhone: make a card "Coming soon". Android: tap its heart. iPhone: put the card up for sale | The Android phone says "A card that you follow is for sale now" |
 | [ ] | On the smaller phone: look at the card for more than $10,000 in a list. Open a card that has a photo, and make it larger with two fingers | The price stands in one line. The photo follows your fingers |
 | [ ] | iPhone, with VoiceOver on (Settings, Accessibility): tap "Sold" on a card and close it with "No". Open an offer whose time runs. Choose a second, short list on the page "Add a list" | It goes on at the button where you were. It reads the time that is left once, and not every second. It reads "We found" and the number of cards |
 | | **The admin and the server** | |
