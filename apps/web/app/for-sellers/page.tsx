@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return describe({
     path: '/for-sellers',
     title: 'For sellers',
-    description: `Put the cards of your booth online. Choose what buyers see, and get offers while you stand at your booth.${isOpen ? '' : ' Coming soon.'}`,
+    description: `Keep your inventory, deals and sales in one place. Choose which cards buyers see, and get offers while you stand at your booth.${isOpen ? '' : ' Coming soon.'}`,
     picture: '/site/preview.jpg',
     isIndexed: true,
   });

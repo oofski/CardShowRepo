@@ -41,7 +41,8 @@ export function Sellers({ known }: { known: Known }) {
           <div className="words">
             <h1>Your table, open beyond the show.</h1>
             <p className="lead">
-              Put your cards online. Buyers find them before the show, at your booth and from home.
+              Keep your inventory, deals and sales in one place. Buyers find your cards before the
+              show, at your booth and from home.
               {!isOpen && (
                 <>
                   {' '}
@@ -57,14 +58,14 @@ export function Sellers({ known }: { known: Known }) {
 
       <Pair>
         <div className="words">
-          <h2>Add your cards with your phone.</h2>
+          <h2>Your inventory, on your phone.</h2>
           <p className="lead">
-            Scan slabs and sealed boxes, type in a single card, or add a whole list from a
-            spreadsheet.
+            Scan a slab, type a card in, or add a whole list from a spreadsheet.
           </p>
           <p className="text muted">
-            The scan reads the number of a slab. You add the name, the grade and the price. A list
-            has to be saved as CSV.
+            The scan reads the number of a slab. You add the name, the grade, the price and a photo,
+            and what the card cost you. Only you see the cost. A list has to be saved as CSV. The
+            app also takes sealed boxes.
           </p>
         </div>
         <Picture name="scan" sizes="92vw" wide="46vw" />
@@ -76,6 +77,10 @@ export function Sellers({ known }: { known: Known }) {
             Then you choose: for sale now, at your next show, or “Coming soon” without a price. For
             one card, or for many at once.
           </p>
+          <p className="text muted">
+            Buyers who have the card on their want list hear from us when your price fits. You do
+            not see these lists.
+          </p>
         </div>
         <Screen name="app-who" isWhole />
       </Pair>
@@ -83,22 +88,25 @@ export function Sellers({ known }: { known: Known }) {
         <h2>One code for your whole table.</h2>
         <p className="lead">
           Print your QR code and stand it next to your cards. Whoever scans it sees every card that
-          you show, also those that are still in the box.
+          you show online, also those that are not on the table.
         </p>
       </Full>
       <Pair>
         <div className="words">
-          <h2>Get offers while you stand at your booth.</h2>
+          <h2>All your deals in one place.</h2>
           <p className="lead">
-            Accept an offer, name another price, or say no. When you accept, the card is held for{' '}
-            {spanText(times?.boothHoldMinutes)}, and the buyer comes to your booth.
+            Buyers send you offers while you stand at your booth. Accept, name another price, or say
+            no. When you accept, the card is held for {spanText(times?.boothHoldMinutes)}, and the
+            buyer comes to your booth.
           </p>
+          <p className="text muted">Your messages, your sales and your old offers are there too.</p>
         </div>
         <Screen name="app-offer" isWhole />
       </Pair>
       <Loud lines={['Get paid at your booth.', 'We take no fee.']}>
         <p className="lead">
-          The buyer pays you directly.{planned && ' It is the same on every plan.'}
+          The buyer pays you directly.{planned && ' It is the same on every plan.'} You tap “Sold”,
+          and the app keeps the price and the day.
         </p>
         <More href="/pricing">{isOpen ? 'See the prices' : 'See the planned prices'}</More>
       </Loud>
@@ -120,7 +128,7 @@ export function Sellers({ known }: { known: Known }) {
             <h2>Sell online, too.</h2>
             <p className="lead">
               Switch on “Also sell it online” for a card. Buyers can then send you offers from home,
-              also when there is no show, and bid on graded cards and sealed boxes.
+              also when there is no show, and bid on graded cards.
             </p>
           </div>
           <Steps
@@ -185,7 +193,7 @@ export function Sellers({ known }: { known: Known }) {
               NO_SIGNAL,
               {
                 title: 'Selling online comes later.',
-                text: 'Later you can also send cards to buyers at home, and get bids.',
+                text: 'Later you can also get offers and bids from home. The buyer pays online, you send the card, and you get your money after they have had time to look at it.',
               },
             ]}
           />

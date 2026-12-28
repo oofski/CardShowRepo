@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return describe({
     path: '/for-buyers',
     title: 'For buyers',
-    description: `See which booth has the card before you walk the floor. Looking is free and needs no account.${isOpen ? '' : ' Coming soon.'}`,
+    description: `See which booth has the card before you walk the floor. Keep your want list and your deals in one place. Looking is free.${isOpen ? '' : ' Coming soon.'}`,
     picture: '/site/preview.jpg',
     isIndexed: true,
   });
