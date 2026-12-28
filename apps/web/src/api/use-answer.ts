@@ -1,4 +1,6 @@
 import {
+  type QueryClient,
+  type QueryKey,
   type QueryState,
   useInfiniteQuery,
   type UseInfiniteQueryResult,
@@ -11,7 +13,7 @@ import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
 import type { Answer, ApiError, Input, ReadRoute } from './call.ts';
 import { callFor } from './needs.ts';
-import { askAgain, mayRetry } from './queries.ts';
+import { askAgain, failuresOf, mayRetry } from './queries.ts';
 
 /** What a screen knows about something that it has asked for. <Loaded> and <Refused> show each of these states. */
 export interface Asked<T> {
@@ -56,29 +58,35 @@ function useAsked<T>(route: ReadRoute, input: unknown, data: T | undefined, foun
 /** Nobody waits longer than that for a page that looks again by itself, unless the API wants it. */
 const LONGEST_MS = 5 * 60_000;
 
+interface Looked {
+  state: QueryState<unknown, ApiError>;
+}
 /**
- * Milliseconds until a page looks again by itself. While the API is away that takes longer each time: half as long as it
- * has been so already. And not all phones of a hall do it in the same second. It must not change while the page is drawn
- * again, or the time starts anew.
+ * Milliseconds until a page looks again by itself. While the API is away each pause is half as long again as the one
+ * before. Only failures count and no time: after an hour in a pocket the first one says nothing about that hour. And not
+ * all phones of a hall ask in the same second. It must not change while the page is drawn again, or the time starts anew.
  */
-export function pauseOf(every: number, state: QueryState<unknown, ApiError>): number {
-  const { error, dataUpdatedAt, errorUpdatedAt, errorUpdateCount } = state;
+export function pauseOf(every: number, query: Looked): number {
+  const { error, dataUpdatedAt, errorUpdatedAt } = query.state;
   const share = ((dataUpdatedAt + errorUpdatedAt) % 1_000) / 1_000;
   if (error === null) return every + (2 * share - 1) * Math.min(5_000, every / 2);
-  // Before the first answer all failures come one after the other.
-  const away = dataUpdatedAt > 0 ? (errorUpdatedAt - dataUpdatedAt) / 2 : errorUpdateCount * every;
-  const wait = Math.max(every, Math.min(away, LONGEST_MS), error.waitMs ?? 0);
+  const longer = every * 1.5 ** (failuresOf(query) - 1);
+  const wait = Math.max(Math.min(longer, LONGEST_MS), error.waitMs ?? 0);
   return wait * (1 + share / 4);
 }
 
 /** For what looks again by itself, and only while the page is visible. */
-function watching(every: number | undefined, hasData: () => boolean) {
+export function watching(every: number | undefined, queries: QueryClient, queryKey: QueryKey) {
   if (every === undefined) return {};
   return {
-    refetchInterval: ({ state }: { state: QueryState<unknown, ApiError> }) => pauseOf(every, state),
-    // It asks again soon enough. Only what got lost on the way is worth another try before that.
-    retry: (tries: number, error: ApiError) =>
-      (error.status === 0 || !hasData()) && mayRetry(tries, error),
+    refetchInterval: (query: Looked) => pauseOf(every, query),
+    retry: (tries: number, error: ApiError) => {
+      // With something on the page it asks again soon enough. Before that, what got lost on the way is worth another try,
+      // and once what the API says when it has much to do: "come back in 2 seconds". When it is away, that says nothing.
+      const last = queries.getQueryState(queryKey)?.status;
+      const isNew = last === 'pending' || (last === 'success' && tries === 0);
+      return (isNew || error.status === 0) && mayRetry(tries, error);
+    },
   };
 }
 
@@ -98,7 +106,7 @@ export function useAnswer<R extends ReadRoute>(
     queryKey,
     enabled: input !== 'skip',
     queryFn: ({ signal }) => callFor(call, route, input as Input<R>, { signal }), // enabled says so
-    ...watching(every, () => queries.getQueryData(queryKey) !== undefined),
+    ...watching(every, queries, queryKey),
   });
   return useAsked(route, input, result.data, result);
 }
@@ -146,7 +154,7 @@ export function useList<R extends ListRoute>(
     refetchOnMount: ({ state }) => !cameBack() || state.isInvalidated,
     refetchOnReconnect: ({ state }) => state.error !== null,
     refetchOnWindowFocus: ({ state }) => Math.abs(Date.now() - state.dataUpdatedAt) > LONG_AWAY_MS,
-    ...watching(every, () => queries.getQueryData(queryKey) !== undefined),
+    ...watching(every, queries, queryKey),
   });
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = result;
   const isAboutMore = isFetchingNextPage || isFetchNextPageError;

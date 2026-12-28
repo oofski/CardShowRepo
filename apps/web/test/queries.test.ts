@@ -1,14 +1,19 @@
 import { setImmediate } from 'node:timers/promises';
 
-import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
+import {
+  environmentManager,
+  focusManager,
+  QueryClientProvider,
+  QueryObserver,
+} from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import { ApiError, type Call, type Route } from '../src/api/call.ts';
 import { createQueries, loadChanged, lookAgain } from '../src/api/queries.ts';
 import { API_VERSION } from '../src/api/schema.ts';
-import { pauseOf } from '../src/api/use-answer.ts';
+import { pauseOf, watching } from '../src/api/use-answer.ts';
 import { createAuth } from '../src/auth/session.ts';
 import { loadNewVersion } from '../src/offline/start.tsx';
 import { usePayments } from '../src/person.tsx';
@@ -100,9 +105,9 @@ async function looksIn(hour: (at: number) => ApiError | undefined, every = 10_00
     };
     const how = { queryKey, queryFn, retry: false, staleTime: 0, gcTime: Infinity };
     await queries.fetchQuery(how).catch(() => {});
-    const state = queries.getQueryState<string, ApiError>(queryKey);
-    if (state === undefined) throw new Error('Nothing was asked');
-    vi.setSystemTime(Date.now() + pauseOf(every, state));
+    const query = queries.getQueryCache().find<string, ApiError>({ queryKey });
+    if (query === undefined) throw new Error('Nothing was asked');
+    vi.setSystemTime(Date.now() + pauseOf(every, query));
   }
   vi.useRealTimers();
   return at;
@@ -135,11 +140,114 @@ test('a page asks again when the API wants it, and not all phones do that in the
         errorUpdatedAt: phone * 7,
         errorUpdateCount: 1,
       };
-      return Math.floor(pauseOf(10_000, state as never) / 1_000);
+      return Math.floor(pauseOf(10_000, { state } as never) / 1_000);
     }),
   );
   expect(Math.min(...pauses)).toBeGreaterThanOrEqual(600);
   expect(pauses.size).toBeGreaterThan(60);
+});
+
+/** A page that looks again by itself, on a phone. Gives when it has asked, in milliseconds. */
+function openPage(answer: () => ApiError | undefined) {
+  vi.useFakeTimers({ now: 1_800_000_000_123 });
+  environmentManager.setIsServer(() => false);
+  pretendBrowser();
+  const queries = createQueries();
+  queries.mount(); // from now on it hears when somebody looks at the app
+  const queryKey = ['GET /v1/deals', {}];
+  const at: number[] = [];
+  const start = Date.now();
+  const page = new QueryObserver<string, ApiError>(queries, {
+    queryKey,
+    queryFn: async () => {
+      at.push(Date.now() - start);
+      const error = answer();
+      if (error !== undefined) throw error;
+      return 'an answer';
+    },
+    ...watching(10_000, queries, queryKey),
+  });
+  const leave = page.subscribe(() => {});
+  onTestFinished(() => {
+    leave();
+    queries.unmount();
+    focusManager.setFocused(undefined);
+    environmentManager.setIsServer(() => true);
+    vi.useRealTimers();
+  });
+  return at;
+}
+const lost = new ApiError('GET /v1/deals', 0);
+const busy = new ApiError('GET /v1/deals', 429, { code: 'too_many_requests' }, 2_000);
+const HOUR = 3_600_000;
+
+test.each([
+  ['the API is away', away, 1],
+  ['too many people ask', busy, 1],
+  ['nothing gets through', lost, 4],
+])(
+  '%s for one look after an hour in the pocket: the page does not stay old',
+  async (_, error, times) => {
+    let bad = 0;
+    const at = openPage(() => (bad-- > 0 ? error : undefined));
+    await vi.advanceTimersByTimeAsync(60_000);
+    /** How long it is old, from the first look after the pocket to the first answer. */
+    const oldFor = async () => {
+      focusManager.setFocused(false);
+      await vi.advanceTimersByTimeAsync(HOUR);
+      const before = at.length;
+      bad = times;
+      focusManager.setFocused(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const [first = 0, ...next] = at.slice(before);
+      return (next[times - 1] ?? Infinity) - first;
+    };
+    // What the API asks for, or four tries and the usual pause.
+    expect(await oldFor()).toBeLessThan(times === 1 ? 2_600 : 30_000);
+    // It has failed before the pocket, too.
+    bad = 4;
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(await oldFor()).toBeLessThan(40_000);
+  },
+);
+
+test.each([
+  ['the API is away', away, 60],
+  ['too many people ask', busy, 60],
+  ['nothing gets through', lost, 100],
+])(
+  '%s for three hours: a page never asks more than on a good day, and at least every six minutes',
+  async (_, error, most) => {
+    const good = openPage(() => undefined);
+    await vi.advanceTimersByTimeAsync(HOUR);
+    let isAway = false;
+    const bad = openPage(() => (isAway ? error : undefined));
+    await vi.advanceTimersByTimeAsync(60_000);
+    isAway = true;
+    await vi.advanceTimersByTimeAsync(3 * HOUR);
+    const inFirst = (at: number[], ms: number) =>
+      at.filter((time) => time >= 60_000 && time < 60_000 + ms).length;
+    expect(inFirst(good, HOUR)).toBeGreaterThan(300);
+    expect(inFirst(bad, HOUR)).toBeLessThan(most);
+    const pauses = bad.slice(1).map((time, index) => time - (bad[index] ?? 0));
+    expect(Math.max(...pauses)).toBeGreaterThan(5 * 60_000);
+    expect(Math.max(...pauses)).toBeLessThan(6.5 * 60_000);
+    isAway = false;
+    const before = bad.length;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(bad.length - before).toBeGreaterThan(20);
+  },
+);
+
+test('phones that were told the same time do not come back in the same second', () => {
+  pretendBrowser();
+  const { retryDelay } = createQueries().getDefaultOptions().queries ?? {};
+  if (typeof retryDelay !== 'function') throw new Error('No rule');
+  const waits = Array.from({ length: 340 }, () =>
+    retryDelay(0, new ApiError('GET /v1/deals', 503, {}, 8_000)),
+  );
+  expect(Math.min(...waits)).toBeGreaterThanOrEqual(8_000);
+  expect(new Set(waits.map((ms) => Math.floor(ms / 250))).size).toBeGreaterThan(5);
 });
 
 /** What a page says about payments, right after the start. */
