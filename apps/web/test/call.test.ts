@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { ApiError, createCall } from '../src/api/call.ts';
 import { now } from '../src/api/clock.ts';
+import { refusalText } from '../src/api/refusals.ts';
 import { isUnclear, mayPass, ONCE, notThere, repeat, waitBefore } from '../src/api/repeat.ts';
 import { AuthError } from '../src/auth/session.ts';
 import { API } from './api-document.ts';
@@ -103,6 +104,11 @@ test('when the sign-in was refused and cannot be renewed, it is clear that nothi
   const undone = new ApiError(MAKES_NEW, 503, {}, undefined, true);
   expect(waitBefore(undone, 0)).toBeDefined();
   expect(waitBefore(new ApiError(MAKES_NEW, 503), 0)).toBeUndefined();
+  // Nobody reads then that it may have arrived.
+  const text = (isUndone: boolean) =>
+    refusalText(MAKES_NEW, new ApiError(MAKES_NEW, 0, {}, undefined, isUndone)).text;
+  expect(text(false)).toContain('We do not know');
+  expect(text(true)).toContain('No connection');
 });
 
 test('says what came back: nothing, something of others, or a refusal', async () => {

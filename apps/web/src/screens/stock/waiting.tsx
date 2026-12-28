@@ -112,7 +112,7 @@ function Section({
 function Unsent({ entry }: { entry: Entry }) {
   if (entry.kind === 'photo') return null;
   if (entry.isUnclear) {
-    return <p>Perhaps saved already. We know as soon as there is a connection.</p>;
+    return <p>Perhaps saved already. We ask again by ourselves until we know.</p>;
   }
   return (
     <div className="row-buttons">
