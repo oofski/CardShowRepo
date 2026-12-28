@@ -314,7 +314,7 @@ All findings were real and are corrected. The documents for these parts are writ
 
 **Review of how a new version reaches a phone:** two reviewers found that a version could delete the files of the one after it, and that an iPhone could show "There is a new version" for ever. The page now asks the service worker in charge. Tried in Chromium and in the engine of Safari on Linux, not on an iPhone.
 
-**Tests so far:** 8,060, and 354 in a browser.
+**Tests:** 8,195, and 443 in a browser.
 
 **Tests that failed by chance:** on a busy machine 17 tests of a full run failed. Four agents went through all browser tests and slowed the phone and the API down on purpose. Most of it were tests that looked too early. They also found real mistakes of the app, which are corrected: buyers saw only the first 50 shows and sellers only the first 100; a phone that had slept took its own clock for wrong, and kept showing a hold that had ended; a double tap on "Load again" counted twice; a heart that was tapped too early was forgotten; and a page that was still loading while something changed could go on showing how it was before.
 
@@ -341,6 +341,6 @@ The first try of the first show said that two sellers were not told of a bid. Th
 - Whoever followed a card that was "Coming soon" never heard that it was for sale, although the app promises it.
 - When the phone went off while scanned cards were sent, one could be missing in the list and be added twice.
 
-Agents who had not built the corrections checked each of them. They found 19 more points, 4 of them serious, mostly in the corrections themselves, and these are corrected and checked too.
+Agents who had not built the corrections checked each of them. They found 19 more points, 4 of them serious, mostly in the corrections themselves. A second round of checks found 15 in those, one of them serious: "Take it down" did not say that a colleague had been quicker, and the card stayed for sale. All of them are corrected, each with a test that was seen to fail before. `apps/api/contract.json` is frozen at version 1.1.0.
 
 **Next:** the project manager agent checks the milestone.
