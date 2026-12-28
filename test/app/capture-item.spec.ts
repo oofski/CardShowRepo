@@ -17,6 +17,7 @@ import {
   type Person,
   refuse,
   restoreConnection,
+  stopTime,
   takePicture,
   test,
 } from './person.ts';
@@ -482,12 +483,14 @@ test('takes a card down and deletes it, and never one that somebody has made an 
   // What else somebody is typing stays, and is not saved with it.
   await button(page.getByRole('dialog', { name: 'More' }), 'Close').click();
   await price(page).fill('444');
+  await stopTime(page);
   await button(page, 'More').click();
   await button(page, 'Take it down').click();
   await button(
     page.getByRole('dialog', { name: /^1 person has an open offer/ }),
     'Take it down',
   ).click();
+  await page.clock.resume();
   await expect(page.getByText('Only your shop sees it now.')).toBeVisible();
   await expect(seenBy(page, /^Only my shop/)).toBeChecked();
   await expect(price(page)).toHaveValue('444');

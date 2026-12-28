@@ -143,15 +143,29 @@ test('a card is on the want list until somebody ends it', async ({ people }) => 
   ]);
 
   // The number of another player: the person says which of the two is wrong. What is for sale already is said at once.
-  await page.getByRole('button', { name: 'Add a card' }).click();
-  await page.getByRole('button', { name: 'It is not in the list' }).click();
-  await page.getByLabel('Sport').selectOption('Basketball');
-  await page.getByLabel('Player').fill('Somebody Else');
-  await page.getByLabel('Year').fill('2024-25');
-  await page.getByLabel('Brand').fill('Panini');
-  await page.getByLabel('Set', { exact: true }).fill('Prizm');
-  await page.getByLabel('Card number').fill(cardNumber);
-  await page.getByRole('button', { name: 'Tell me', exact: true }).click();
+  const sendTheOther = async () => {
+    await page.getByRole('button', { name: 'Add a card' }).click();
+    await page.getByRole('button', { name: 'It is not in the list' }).click();
+    await page.getByLabel('Sport').selectOption('Basketball');
+    await page.getByLabel('Player').fill('Somebody Else');
+    await page.getByLabel('Year').fill('2024-25');
+    await page.getByLabel('Brand').fill('Panini');
+    await page.getByLabel('Set', { exact: true }).fill('Prizm');
+    await page.getByLabel('Card number').fill(cardNumber);
+    await page.getByRole('button', { name: 'Tell me', exact: true }).click();
+  };
+  // Whoever has closed it before the answer is there is not asked any more.
+  const { promise: mayArrive, resolve: arrive } = Promise.withResolvers<void>();
+  await page.route('**/v1/wants', async (route) => {
+    await mayArrive;
+    await route.fallback();
+  });
+  await sendTheOther();
+  await page.getByRole('button', { name: 'Close' }).click();
+  const refused = page.waitForResponse((answer) => answer.status() === 409);
+  arrive();
+  await refused;
+  await sendTheOther(); // a question over the page would be in the way
   await expect(dialog(page, `Under this number there is ${player}. Is it that one?`)).toBeVisible();
   await page.getByRole('button', { name: 'Yes, that one' }).click();
   await expect(page.getByText('It is on your list. We found 1 already, from $420.')).toBeVisible();

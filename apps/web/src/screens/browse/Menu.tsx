@@ -26,12 +26,13 @@ export function Menu({ children }: { children: ReactNode }) {
 
 interface LineProps {
   icon: IconName;
+  needsConnection?: boolean;
   onTap?: () => unknown;
   href?: string;
   children: ReactNode;
 }
 
-export function Line({ icon, onTap, href, children }: LineProps) {
+export function Line({ icon, needsConnection = false, onTap, href, children }: LineProps) {
   const close = use(Close);
   if (href !== undefined) {
     return (
@@ -45,7 +46,7 @@ export function Line({ icon, onTap, href, children }: LineProps) {
     return onTap?.();
   };
   return (
-    <Button icon={icon} onTap={tap}>
+    <Button icon={icon} needsConnection={needsConnection} onTap={tap}>
       {children}
     </Button>
   );

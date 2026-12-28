@@ -128,6 +128,7 @@ interface CorrectProps {
 }
 
 function Correct({ one: { card }, onOther }: CorrectProps) {
+  const isHere = useIsHere();
   const present = draftOf(card);
   /** The rest of the form is the card as it is, also after a colleague has changed it. */
   const [typed, setTyped] = useState<Partial<CardDraft>>({});
@@ -173,7 +174,7 @@ function Correct({ one: { card }, onOther }: CorrectProps) {
     };
     const { answer, error } = await correct.send({ path, body });
     if (answer) finish(answer.card);
-    else if (needsAnswer(error)) {
+    else if (needsAnswer(error) && isHere.current) {
       const isReal = await isOldNameReal(nameOf(card));
       if (isReal !== undefined) await save(isReal);
     }

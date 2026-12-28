@@ -1,7 +1,6 @@
 'use client';
-import { ABOUT_ITEMS } from '../../api/about-items.ts';
 import { refusalText } from '../../api/refusals.ts';
-import { useSend } from '../../api/use-send.ts';
+import type { Send } from '../../api/use-send.ts';
 import { dropItem, type Item } from '../../offline/copy.ts';
 import { ask, choose } from '../../parts/ask.tsx';
 import { toast } from '../../parts/toast.tsx';
@@ -11,16 +10,18 @@ import { Line, Menu } from '../browse/Menu.tsx';
 
 interface ItemMenuProps {
   item: Item;
-  onTakeDown: () => Promise<boolean>;
+  /** The page shows that it goes on. */
+  remove: Send<'DELETE /v1/items/{itemId}'>;
+  onTakeDown: () => Promise<void>;
 }
 
 /** What somebody seldom does with an own card. */
-export function ItemMenu({ item, onTakeDown }: ItemMenuProps) {
+export function ItemMenu({ item, remove, onTakeDown }: ItemMenuProps) {
   const { id: itemId, visibility } = item;
-  const remove = useSend('DELETE /v1/items/{itemId}', { refresh: ABOUT_ITEMS });
+  const name = cardName(item).line1;
   async function drop(): Promise<void> {
     const isSure = await ask({
-      title: `Delete ${cardName(item).line1}?`,
+      title: `Delete ${name}?`,
       text: 'Its photos and what you have written about it go, too. When it is sold, tap on “Sold” instead.',
       yes: 'Delete it',
       no: 'Keep it',
@@ -32,17 +33,14 @@ export function ItemMenu({ item, onTakeDown }: ItemMenuProps) {
     if (error !== undefined && error.code !== 'not_found') {
       await choose({
         title: 'It was not deleted',
-        text: refusalText(remove.route, error).text,
+        text: `${name}: ${refusalText(remove.route, error).text}`,
         options: [{ value: 'ok', label: 'All right' }],
       });
       return;
     }
     await dropItem(itemId);
-    toast('Deleted.');
+    toast(`${name} is deleted.`);
     if (location.pathname === `/inventory/${itemId}`) replace('/inventory');
-  }
-  async function takeDown(): Promise<void> {
-    if (await onTakeDown()) toast('Only your shop sees it now.');
   }
   return (
     <Menu>
@@ -51,12 +49,12 @@ export function ItemMenu({ item, onTakeDown }: ItemMenuProps) {
           <Line icon="person" href={`/items/${itemId}`}>
             See it as a buyer
           </Line>
-          <Line icon="lock" onTap={takeDown}>
+          <Line icon="lock" needsConnection onTap={onTakeDown}>
             Take it down
           </Line>
         </>
       )}
-      <Line icon="trash" onTap={drop}>
+      <Line icon="trash" needsConnection onTap={drop}>
         Delete
       </Line>
     </Menu>

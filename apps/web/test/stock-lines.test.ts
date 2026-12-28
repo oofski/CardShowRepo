@@ -1,7 +1,8 @@
 import { expect, test, vi } from 'vitest';
 
 import type { Hold, Item, Table } from '../src/offline/copy.ts';
-import { asText, entryText } from '../src/screens/stock/entry-text.ts';
+import type { Entry } from '../src/offline/entries.ts';
+import { asText, entryText, lateText } from '../src/screens/stock/entry-text.ts';
 import {
   againOf,
   FILTERS,
@@ -221,4 +222,26 @@ test('"Copy as text" has all that somebody needs, and never what the card has co
   ]);
   expect(entryText(photoOf({ itemId: 'a' }, { side: 'back' }))).toBe('Photo of the back');
   expect(entryText(addOf({ upc: '012345678905', body: {} }))).toBe('New box · Ask me');
+});
+
+test('whoever is too late to change something reads that a sale is final, and where the rest can still be changed', () => {
+  const sale = saleOf({ itemId: 'a' });
+  const card = addOf({ body: { priceCents: 6_000 } });
+  const photo = photoOf({ itemId: 'a' }, { side: 'back' });
+  const sent = (entry: Entry) => lateText({ ...entry, state: 'done' }).text;
+  expect(sent(sale)).toMatch(/^It cannot be changed any more\. Sold for \$380/);
+  expect(sent(card)).toBe(
+    'You can change or delete it on its page in your inventory. New card · $60',
+  );
+  expect(sent(photo)).toBe('You can delete it on the page of its card. Photo of the back');
+  const underWay = (entry: Entry) => lateText({ ...entry, isUnclear: true }).text;
+  expect(underWay(sale)).toBe(
+    'It cannot be changed any more. We know in a moment whether it has arrived.',
+  );
+  expect(underWay(card)).toBe(
+    'You can change or delete it in your inventory as soon as it has arrived.',
+  );
+  expect(underWay(photo)).toBe(
+    'You can delete it on the page of its card as soon as it has arrived.',
+  );
 });

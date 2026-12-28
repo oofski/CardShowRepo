@@ -17,6 +17,7 @@ import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
+import { useIsHere } from '../../here.ts';
 import type { Nameable } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 
@@ -95,6 +96,7 @@ interface WantFormProps {
 }
 
 function WantForm({ card, onOther, onDone }: WantFormProps) {
+  const isHere = useIsHere();
   const [draft, setDraft] = useState(EMPTY_CARD);
   const [copy, setCopy] = useState<WantCopy>('any');
   const [grader, setGrader] = useState<Grader | typeof ANY>(ANY);
@@ -131,7 +133,7 @@ function WantForm({ card, onOther, onDone }: WantFormProps) {
     }
     // The number belongs to another player, and only the person knows which of the two is wrong.
     const other = error?.details?.find(({ path }) => path === '/cardId')?.issue;
-    if (error?.code !== 'other_player' || other === undefined) return;
+    if (error?.code !== 'other_player' || other === undefined || !isHere.current) return;
     const isIt = await ask({
       title: refusalText(error.route, error).text,
       yes: 'Yes, that one',

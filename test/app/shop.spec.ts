@@ -932,8 +932,17 @@ test('an expense is saved once and deleted after a question, also without a plan
   const question = page.getByRole('dialog', { name: 'Delete $41.25 for Gas to Dallas?' });
   await question.getByRole('button', { name: 'Keep it' }).click();
   await expect(page.getByText('$41.25')).toBeVisible();
-  await page.getByRole('button', { name: 'Delete Gas to Dallas' }).click();
+  const { promise: mayArrive, resolve: arrive } = Promise.withResolvers<void>();
+  await page.route('**/v1/seller/expenses/*', async (route) => {
+    await mayArrive;
+    await route.fallback();
+  });
+  const remove = page.getByRole('button', { name: 'Delete Gas to Dallas' });
+  await remove.click();
   await question.getByRole('button', { name: 'Delete it' }).click();
+  await expect(remove).toHaveAttribute('aria-busy', 'true');
+  await check(page);
+  arrive();
   await expect(page.getByText('No expenses yet.')).toBeVisible();
 });
 

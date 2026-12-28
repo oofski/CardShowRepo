@@ -26,6 +26,41 @@ export function entryText(entry: Entry): string {
   return `${isBox ? 'New box' : 'New card'} · ${asked(priceCents)}`;
 }
 
+/** A sale is final. Everything else can still be changed where it has arrived. */
+const LATE: Record<Entry['kind'], { sent: string; underWay: string }> = {
+  sale: {
+    sent: 'It cannot be changed any more.',
+    underWay: 'It cannot be changed any more. We know in a moment whether it has arrived.',
+  },
+  add: {
+    sent: 'You can change or delete it on its page in your inventory.',
+    underWay: 'You can change or delete it in your inventory as soon as it has arrived.',
+  },
+  photo: {
+    sent: 'You can delete it on the page of its card.',
+    underWay: 'You can delete it on the page of its card as soon as it has arrived.',
+  },
+};
+
+/** For somebody who wanted to change or delete it, and was too late. */
+export function lateText(entry: Entry | undefined): { title: string; text: string } {
+  if (entry === undefined) {
+    return {
+      title: 'It is not here any more',
+      text: 'It was changed or deleted in another window of the app.',
+    };
+  }
+  const { sent, underWay } = LATE[entry.kind];
+  if (entry.state === 'done') {
+    return { title: 'It is sent already', text: `${sent} ${entryText(entry)}` };
+  }
+  if (entry.isUnclear) return { title: 'It is on its way already', text: underWay };
+  return {
+    title: 'Look at it again',
+    text: 'Something has happened to it in another window of the app.',
+  };
+}
+
 /** What a refusal of the API means, in the words that the whole app has for it. */
 export function problemText(entry: Entry, problem: Problem): Refusal {
   const error = errorOf(entry, problem);

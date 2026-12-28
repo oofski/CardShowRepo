@@ -8,6 +8,7 @@ import {
   type Person,
   reopen,
   restoreConnection,
+  stopTime,
   takePicture,
   test,
   type World,
@@ -256,6 +257,8 @@ test('before a card is taken down its seller reads that open offers end', async 
 
   const page = await seller.open(`/inventory/${wanted.id}`);
   const takeDown = async () => {
+    await expect(button(page, /^Photos/)).toBeVisible();
+    await stopTime(page);
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await button(page, 'Take it down').click();
   };
@@ -264,23 +267,27 @@ test('before a card is taken down its seller reads that open offers end', async 
     name: '2 people have an open offer. It ends for them.',
   });
   await expect(question).toBeVisible();
+  await page.clock.resume();
   await check(page);
   await takePicture(page, 'open-offers');
   await question.getByRole('button', { name: 'Leave it' }).click();
   expect(await openOffers()).toBe(3);
   await takeDown();
   await question.getByRole('button', { name: 'Take it down' }).click();
+  await page.clock.resume();
   await expect(page.getByText('Only your shop sees it now.')).toBeVisible();
   expect(await openOffers()).toBe(1);
 
   // The same with the choice on the page. A lower price asks nothing.
   await page.goto(`/inventory/${one.id}`);
   await page.getByRole('radio', { name: /^Coming soon/ }).check();
+  await stopTime(page);
   await button(page, 'Save').click();
   await page
     .getByRole('dialog', { name: '1 person has an open offer. It ends for them.' })
     .getByRole('button', { name: 'Leave it' })
     .click();
+  await page.clock.resume();
   expect(await visibilityOf(one.id)).toBe('live');
   await page.getByRole('radio', { name: /^Everyone, for sale now/ }).check();
   await page.getByLabel('Asking price').fill('350');
@@ -292,6 +299,7 @@ test('before a card is taken down its seller reads that open offers end', async 
   await page.goto(`/inventory/${plain.id}`);
   await takeDown();
   await expect(page.getByText('Only your shop sees it now.')).toBeVisible();
+  await page.clock.resume();
 
   await page.goto('/inventory');
   await button(page, 'Select').click();
@@ -300,6 +308,140 @@ test('before a card is taken down its seller reads that open offers end', async 
   await expect(page.getByRole('dialog', { name: 'Take down 1 card?' })).toContainText(
     'Open offers for them end.',
   );
+});
+
+/** The next requests of this kind hang until arrive(). `isOut`: the first one has left the phone. */
+async function holdBack(page: Page, method: string, url: string | RegExp) {
+  const { promise, resolve: arrive } = Promise.withResolvers<void>();
+  const { promise: isOut, resolve: leave } = Promise.withResolvers<void>();
+  await page.route(url, async (route) => {
+    if (route.request().method() === method) {
+      leave();
+      await promise;
+    }
+    await route.fallback();
+  });
+  return { arrive, isOut };
+}
+
+test('on a full Wi-Fi the question about open offers comes soon, names its card, and stays on its page', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const buyer = await people.addPerson();
+  const [wanted, other] = [await people.addItem(seller), await people.addItem(seller)];
+  await offer(buyer, wanted.id);
+  const visibilityOf = async (itemId: string) =>
+    (await seller.ask('GET /v1/items/{itemId}', { path: { itemId } })).visibility;
+  const page = await seller.open('/inventory');
+  const openCard = async (player: string) => {
+    await page.getByRole('link', { name: new RegExp(player) }).click();
+    await expect(button(page, /^Photos/)).toBeVisible(); // the API has said how it is now
+    await expect(page.getByRole('main').getByText(player).first()).toBeVisible();
+  };
+  const inMenu = async (name: string) => {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name }).click();
+  };
+  const goBack = () => page.getByRole('button', { name: 'Back', exact: true }).click();
+  const isBusy = (name: string) =>
+    expect(page.locator('.bar').getByRole('button', { name })).toHaveAttribute('aria-busy', 'true');
+
+  // Nobody hears about the offers, so the question comes without them.
+  await openCard(wanted.player);
+  const first = await holdBack(page, 'GET', /\/v1\/deals\?/);
+  await stopTime(page);
+  await inMenu('Take it down');
+  await isBusy('Take it down');
+  await page.clock.resume();
+  const unsure = page.getByRole('dialog', { name: 'If somebody has an open offer, it ends.' });
+  await expect(unsure).toContainText(wanted.player);
+  await check(page);
+  await button(page, 'Leave it').click();
+  await expect(button(page, 'Sold')).toBeVisible();
+
+  // They look at another card meanwhile. The answer asks nothing there, and changes nothing.
+  await stopTime(page);
+  await inMenu('Take it down');
+  await isBusy('Take it down');
+  await goBack();
+  await page.clock.resume();
+  await openCard(other.player);
+  const heard = page.waitForResponse(/\/v1\/deals\?/);
+  first.arrive();
+  await heard;
+  await page.getByLabel('Asking price').fill('350');
+  await button(page, 'Save').click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  expect(await visibilityOf(wanted.id)).toBe('live');
+
+  // They have said yes, and are gone before it is done.
+  await goBack();
+  await openCard(wanted.player);
+  const second = await holdBack(page, 'PATCH', `**/v1/items/${wanted.id}`);
+  await stopTime(page);
+  await inMenu('Take it down');
+  const sure = page.getByRole('dialog', { name: '1 person has an open offer. It ends for them.' });
+  await expect(sure).toContainText(wanted.player);
+  await page.clock.resume();
+  await sure.getByRole('button', { name: 'Take it down' }).click();
+  await second.isOut;
+  await isBusy('Take it down');
+  await goBack();
+  await openCard(other.player);
+  second.arrive();
+  await expect(page.getByText(`Only your shop sees ${wanted.player} now.`)).toBeVisible();
+  expect(await visibilityOf(wanted.id)).toBe('private');
+  expect(await visibilityOf(other.id)).toBe('live');
+
+  const third = await holdBack(page, 'DELETE', `**/v1/items/${other.id}`);
+  await inMenu('Delete');
+  await button(page, 'Delete it').click();
+  await third.isOut;
+  await isBusy('Delete');
+  third.arrive();
+  await expect(page.getByText(`${other.player} is deleted.`)).toBeVisible();
+});
+
+test('without a connection nobody is asked about a change that cannot be made', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const page = await seller.open(`/inventory/${card.id}`);
+  await page.getByRole('radio', { name: /^Only my shop/ }).check();
+  // The connection breaks after the tap.
+  const { isOut } = await holdBack(page, 'GET', /\/v1\/deals\?/);
+  await button(page, 'Save').click();
+  await isOut;
+  await cutConnection(page);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('No connection.');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'More' });
+  for (const name of ['Take it down', 'Delete']) {
+    await expect(menu.getByRole('button', { name })).toBeDisabled();
+    await expect(menu.getByRole('button', { name })).toContainText('Needs a connection');
+  }
+  await check(page);
+});
+
+test('what a colleague has changed shows in the inventory once the page of the card was open', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const staff = await people.addStaff(seller);
+  const card = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  await expect(rowOf(page, card.player)).toContainText('$420');
+  const path = { itemId: card.id };
+  const { version } = await staff.ask('GET /v1/items/{itemId}', { path });
+  await staff.ask('PATCH /v1/items/{itemId}', { path, body: { version, priceCents: 39_500 } });
+  await page.getByRole('link', { name: new RegExp(card.player) }).click();
+  await expect(page.getByLabel('Asking price')).toHaveValue('395');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(rowOf(page, card.player)).toContainText('$395');
 });
 
 test('a card on hold behind more than 100 open offers: the buyer still comes first', async ({
@@ -452,6 +594,21 @@ test.describe('with payments on', () => {
     expect(await salesOf(world, card.id)).toContainEqual(
       expect.objectContaining({ channel: 'booth', buyerId: null, priceCents: 42_000 }),
     );
+  });
+
+  test('whoever shows many cards reads which open offers end with that', async ({ people }) => {
+    const { seller, card } = await addShop(people);
+    const page = await seller.open('/inventory');
+    await button(page, 'Select').click();
+    await rowOf(page, card.player).getByRole('checkbox').check();
+    await button(page, 'Show 1').click();
+    const ways = page.getByRole('dialog', { name: 'Show 1 card' });
+    const theyEnd = ways.getByText(/^Open offers .+ end\.$/);
+    await expect(theyEnd).toHaveCount(0);
+    await ways.getByRole('radio', { name: /^At my next show/ }).check();
+    await expect(theyEnd).toHaveText('Open offers to buy them online end.');
+    await ways.getByRole('radio', { name: /^Coming soon/ }).check();
+    await expect(theyEnd).toHaveText('Open offers for them end.');
   });
 
   test('a card that was paid for online and is sold at the table: the seller reads that the money goes back', async ({

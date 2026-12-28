@@ -8,6 +8,7 @@ import {
   changeOf,
   type Fields,
   fieldsOf,
+  isAllSaved,
   isSaved,
   lastCards,
   refusalOf,
@@ -163,6 +164,19 @@ describe('a change that the API has already', () => {
     const { parallel, ...card } = { ...typed, ...change };
     const item = { ...ITEM, card: { ...CARD, ...saved } };
     expect(isSaved({ card: { ...card, ...(parallel && { parallel }) } }, item)).toBe(is);
+  });
+
+  it.each([
+    [{ priceCents: 39_500 }, {}, true],
+    [{ priceCents: 39_500, serial: '' }, {}, true], // that was so before
+    [{ priceCents: 40_000 }, {}, false],
+    [{ priceCents: undefined }, {}, false], // "1,25" is still in the field
+    [{ priceCents: 39_500, visibility: 'live' as const }, {}, false],
+    [{ priceCents: 39_500, visibility: 'live' as const }, { visibility: 'live' as const }, true],
+  ])('all of %j, when the API has $395 and %j: %s', (typed, saved, is) => {
+    const item = { ...ITEM, priceCents: 39_500, ...saved };
+    expect(isAllSaved(typed, undefined, ITEM, item)).toBe(is);
+    expect(isAllSaved(typed, { cardId: 'card-2', card: CARD }, ITEM, item)).toBe(false);
   });
 
   it('also a box that was typed in', () => {

@@ -53,29 +53,34 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   });
 }
 
-test('on a normal start nobody sees that sentence, and nothing jumps', async ({ page }) => {
-  const files = await holdFiles(page);
-  await page.goto('/cards', { waitUntil: 'commit' });
-  const name = page.getByText('Show Floor', { exact: true });
-  await expect(name).toBeVisible();
-  const help = page.getByText(TOO_LONG);
-  /** How the page is so long after its start. */
-  const lookAt = async (ms: number) => {
-    await help.evaluate((text, time) => {
-      const [animation] = text.parentElement?.getAnimations() ?? [];
-      if (animation === undefined) throw new Error('It is there at once');
-      animation.pause();
-      animation.currentTime = time;
-    }, ms);
-    return { isVisible: await help.isVisible(), place: await name.boundingBox() };
-  };
-  const { isVisible, place } = await lookAt(7_900);
-  expect(isVisible).toBe(false);
-  expect(await lookAt(8_000)).toEqual({ isVisible: true, place });
-  files.free();
-  await expect(heading(page)).toHaveText('All cards'); // a slow start goes on by itself
-  await expect(help).toHaveCount(0);
-});
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`on a normal start nobody sees that sentence, and nothing jumps (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    const files = await holdFiles(page);
+    await page.goto('/cards', { waitUntil: 'commit' });
+    const name = page.getByText('Show Floor', { exact: true });
+    await expect(name).toBeVisible();
+    const help = page.getByText(TOO_LONG);
+    /** How the page is so long after its start. */
+    const lookAt = async (ms: number) => {
+      await help.evaluate((text, time) => {
+        const [animation] = text.parentElement?.getAnimations() ?? [];
+        if (animation === undefined) throw new Error('It is there at once');
+        animation.pause();
+        animation.currentTime = time;
+      }, ms);
+      return { isVisible: await help.isVisible(), place: await name.boundingBox() };
+    };
+    const { isVisible, place } = await lookAt(7_900);
+    expect(isVisible).toBe(false);
+    expect(await lookAt(8_000)).toEqual({ isVisible: true, place });
+    files.free();
+    await expect(heading(page)).toHaveText('All cards'); // a slow start goes on by itself
+    await expect(help).toHaveCount(0);
+  });
+}
 
 test('a tap on a tab shows something while its page hangs, and after a while a word', async ({
   page,

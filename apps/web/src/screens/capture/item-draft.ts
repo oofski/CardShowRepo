@@ -74,7 +74,7 @@ export const costOf = (typed: Partial<Fields>): Partial<Fields> =>
   'costCents' in typed ? { costCents: typed.costCents } : {};
 
 /** Only what somebody has really changed. */
-export function without(typed: Partial<Fields>, saved: Fields): Partial<Fields> {
+export function without(typed: Partial<Fields>, saved: Partial<Fields>): Partial<Fields> {
   return Object.fromEntries(
     Object.entries(typed).filter(([name, value]) => saved[name as keyof Fields] !== value),
   );
@@ -234,6 +234,21 @@ export function isSaved(change: Change, item: Known): boolean {
     isSlab &&
     (serial === undefined || (serial === null ? null : cleanSerial(serial)) === item.serial) &&
     Object.entries(rest).every(([name, value]) => Reflect.get(item, name) === value)
+  );
+}
+
+/** Whether the API has everything that somebody has changed since `start`, for example because their answer came late. */
+export function isAllSaved(
+  typed: Partial<Fields>,
+  which: Which | undefined,
+  start: Known,
+  item: Known,
+): boolean {
+  const own = without(typed, fieldsOf(start));
+  return (
+    !Object.values(own).includes(undefined) && // nobody can read that amount yet
+    showingOf(own, item) === undefined &&
+    isSaved(changeOf(own, which, start) ?? {}, item)
   );
 }
 

@@ -7,6 +7,7 @@ import { ABOUT_SALES } from '../../api/about-items.ts';
 import { now } from '../../api/clock.ts';
 import type { SaleDetail } from '../../api/schema.ts';
 import { useSend } from '../../api/use-send.ts';
+import { useIsHere } from '../../here.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button, IconButton } from '../../parts/Button.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
@@ -81,6 +82,7 @@ function OneSale({
   const inspection = spanText(useSettings()?.times.inspectionMinutes);
   const look = useLook();
   const [isLooking, setLooking] = useState(false);
+  const onPage = useIsHere();
   const [sheet, setSheet] = useState<OpenSheet>();
   const close = () => setSheet(undefined);
   const refresh = [...ABOUT_SALES, 'GET /v1/items'] as const; // a card can come back to the inventory
@@ -114,6 +116,7 @@ function OneSale({
   }
   async function askToCancel() {
     const counts = await whatCounts();
+    if (!onPage.current) return;
     const back = isBuyer
       ? 'Nothing is charged. What was paid already comes back to you.'
       : state === 'sold'

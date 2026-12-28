@@ -8,6 +8,7 @@ import { type Asked, useAnswer } from '../../api/use-answer.ts';
 import { useNewsCount } from '../../parts/Frame.tsx';
 import { run } from '../../run.ts';
 import { useServices } from '../../services.tsx';
+import { LOOK_MS } from '../../within.ts';
 
 /** What the other side has done shows within this time. */
 export const WATCH_MS = 10_000;
@@ -21,9 +22,6 @@ export function useWatched<R extends ReadRoute>(
   const known = useQueryClient().getQueryData<Answer<R>>([route, input]);
   return useAnswer(route, input, { every: known === undefined ? WATCH_MS : every(known) });
 }
-
-/** Nobody waits for longer for something that the app can do without. */
-const LOOK_MS = 4_000;
 
 /** Asks once more after a tap, for what has to be known before something goes out. After that time it is no connection. */
 export function useLook() {
