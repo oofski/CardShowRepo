@@ -370,7 +370,8 @@ test('room comes back while an answer is on its way: what the page remembered is
   await tab.keep(sale);
   phone.isFull = true;
   const api = pretendApi({
-    [SOLD]: () => {
+    [SOLD]: async () => {
+      await sleep(1_000);
       phone.isFull = false;
       return yes;
     },
