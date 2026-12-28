@@ -124,6 +124,7 @@ test('without a text the pages say so, and nobody is asked for anything', async 
       'about your data? Write to ask@example.com.',
   );
   expect(await robotsOf(page)).toEqual({ robots: 'noindex', canonical: '/privacy' });
+  await checkAllSizes(page, 'none-privacy');
   for (const path of ['/', '/cards', '/sign-in']) await read(page, path);
 
   await signIn(page, people);
@@ -220,7 +221,11 @@ test('a long text is easy to read on every screen, and is only ever text', async
   ].join('\r\n\r\n');
   await host.deploy({
     settings: { APP_NAME: 'Lone Star Sports Card Exchange' },
-    legal: { [`terms/${OLD}.md`]: LAWYERS_TEXT, [`terms/${HOLDS}.md`]: `\uFEFF${long}` },
+    legal: {
+      [`terms/${OLD}.md`]: LAWYERS_TEXT,
+      [`terms/${HOLDS}.md`]: `\uFEFF${long}`,
+      [`privacy/${HOLDS}.md`]: long,
+    },
   });
   await page.goto('/terms');
   const article = page.getByRole('article');
@@ -248,6 +253,9 @@ test('a long text is easy to read on every screen, and is only ever text', async
     `/terms/${OLD}`,
   ]);
   await checkAllSizes(page, 'text');
+  await page.goto('/privacy');
+  await expect(article.getByRole('listitem')).toHaveCount(3);
+  await checkAllSizes(page, 'text-privacy');
 });
 
 test('a text can be read without a script, and while the API is away', async ({
