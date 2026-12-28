@@ -83,44 +83,107 @@ const suspend = (who: Person) =>
 const block = (who: Person, whom: Person) =>
   api.db.insert(blocks).values({ blockerId: who.id, blockedId: whom.id });
 
+/** Of the requests and jobs that wait for a lock. */
+const countWaiting = async () => {
+  const [row] = await api.database.query(
+    `select count(*)::int as count from pg_stat_activity
+     where datname = current_database() and wait_event_type = 'Lock'`,
+  );
+  return row?.['count'];
+};
+
 describe('an item', () => {
+  /** 'item_cheaper 2, item_for_sale 1' */
+  const heard = async (reader: Person) =>
+    (await newsOf(reader))
+      .map(({ kind, count }) => `${kind} ${count}`)
+      .toSorted()
+      .join(', ');
+
   it('is news when it costs less than ever, and only then', async () => {
     const { reader, itemId } = await createScene();
     await follow(reader, { itemId });
-    const steps: [ItemValues, number][] = [
-      [{ priceCents: 500 }, 0],
-      [{ priceCents: 700 }, 0],
-      [{ priceCents: 500 }, 0],
-      [{ priceCents: 499 }, 1],
-      [{ priceCents: 600 }, 1],
-      [{ priceCents: 499 }, 1],
-      [{ visibility: 'teaser', priceCents: 100 }, 1], // nobody may learn this price
-      [{ visibility: 'live', priceCents: null }, 1],
-      [{ priceCents: 400 }, 2],
-      [{ visibility: 'private', priceCents: 300 }, 2],
+    const steps: [ItemValues, string][] = [
+      [{ priceCents: 500 }, ''],
+      [{ priceCents: 700 }, ''],
+      [{ priceCents: 500 }, ''],
+      [{ priceCents: 499 }, 'item_cheaper 1'],
+      [{ priceCents: 600 }, 'item_cheaper 1'],
+      [{ priceCents: 499 }, 'item_cheaper 1'],
+      [{ visibility: 'teaser', priceCents: 100 }, 'item_cheaper 1'], // nobody may learn this price
+      [{ visibility: 'live', priceCents: null }, 'item_cheaper 1, item_for_sale 1'],
+      [{ priceCents: 400 }, 'item_cheaper 2, item_for_sale 1'],
+      [{ visibility: 'private', priceCents: 300 }, 'item_cheaper 2, item_for_sale 1'],
     ];
-    for (const [values, count] of steps) {
+    for (const [values, news] of steps) {
       await change(itemId, values);
       await tell(itemId);
       await tell(itemId);
-      const news = count === 0 ? [] : [{ kind: 'item_cheaper', count, refId: itemId }];
-      expect([values, await newsOf(reader)]).toEqual([values, news]);
+      expect([values, await heard(reader)]).toEqual([values, news]);
     }
   });
 
   it('is news with its first price, when it had none', async () => {
-    for (const values of [
-      { priceCents: null },
-      { visibility: 'teaser', priceCents: 200 },
-    ] as const) {
-      const { reader, itemId } = await createScene(values);
-      await follow(reader, { itemId });
-      const [saved] = await api.db.select().from(follows).where(eq(follows.itemId, itemId));
-      expect(saved?.lowPriceCents).toBeNull();
-      await change(itemId, { visibility: 'live', priceCents: 900 });
+    const { reader, itemId } = await createScene({ priceCents: null });
+    await follow(reader, { itemId });
+    const [saved] = await api.db.select().from(follows).where(eq(follows.itemId, itemId));
+    expect(saved?.lowPriceCents).toBeNull();
+    await change(itemId, { priceCents: 900 });
+    await tell(itemId);
+    expect(await newsOf(reader)).toEqual([{ kind: 'item_cheaper', count: 1, refId: itemId }]);
+  });
+
+  it.each<[string, ItemValues, ItemValues]>([
+    ['with a price that nobody knew', { visibility: 'teaser', priceCents: 200 }, {}],
+    ['with "Ask me"', { visibility: 'teaser', priceCents: 200 }, { priceCents: null }],
+    ['at the price that it had before', {}, { priceCents: 500 }],
+    ['for more than before', {}, { priceCents: 900 }],
+    ['for less than before', {}, { priceCents: 400 }],
+    ['at the next show', { visibility: 'teaser' }, { visibility: 'next_show' }],
+  ])('that was a teaser is news when it is for sale: %s', async (_name, first, then) => {
+    const { reader, itemId } = await createScene(first);
+    await follow(reader, { itemId });
+    // Also for those who knew it before it was a teaser: the page has told them to wait for the news.
+    for (const visibility of ['teaser', 'private', 'teaser'] as const) {
+      await change(itemId, { visibility });
       await tell(itemId);
-      expect(await newsOf(reader)).toEqual([{ kind: 'item_cheaper', count: 1, refId: itemId }]);
     }
+    expect(await heard(reader)).toBe('');
+    await change(itemId, { visibility: 'live', ...then });
+    await tell(itemId);
+    await tell(itemId);
+    expect(await newsOf(reader)).toEqual([{ kind: 'item_for_sale', count: 1, refId: itemId }]);
+    const { notifications: shown } = await send<{ notifications: object[] }>(
+      reader,
+      'GET',
+      '/notifications',
+    );
+    const text = 'A card that you follow is for sale now';
+    // An app of the first version knows no other kind for it.
+    expect(shown).toMatchObject([
+      { text, kind: 'item_cheaper', opens: { what: 'listing', id: itemId } },
+    ]);
+    // Now they know this price, and only a lower one is news.
+    await change(itemId, { priceCents: 100 });
+    await tell(itemId);
+    expect(await heard(reader)).toBe('item_cheaper 1, item_for_sale 1');
+  });
+
+  it('is looked at once more by a job that had to wait, because it can have changed since', async () => {
+    const { reader, itemId } = await createScene();
+    await follow(reader, { itemId });
+    await change(itemId, { visibility: 'teaser' });
+    let job: Promise<void> | undefined;
+    await withTransaction(worker.pool, async (tx) => {
+      await tx.select().from(follows).where(eq(follows.itemId, itemId)).for('update');
+      job = tell(itemId);
+      await expect.poll(countWaiting, { timeout: 5_000 }).toBe(1);
+      await change(itemId, { visibility: 'live' });
+    });
+    await job;
+    // Nobody was told to wait for it: this job was the first that heard of the teaser, and it was over by then.
+    await tell(itemId);
+    expect(await newsOf(reader)).toEqual([]);
   });
 
   it('is none for someone who has blocked the seller, works there now or is suspended', async () => {
@@ -166,18 +229,11 @@ describe('an item', () => {
   it('has the price that a seller is changing at this moment, and not the old one', async () => {
     const { reader, itemId } = await createScene();
     let request: Promise<Follow> | undefined;
-    const isWaiting = async () => {
-      const [row] = await api.database.query(
-        `select count(*)::int as count from pg_stat_activity
-         where datname = current_database() and wait_event_type = 'Lock'`,
-      );
-      return row?.['count'];
-    };
     await withTransaction(worker.pool, async (tx) => {
       await lockItem(tx, itemId); // as everyone who changes one
       await tx.update(items).set({ priceCents: 400 }).where(eq(items.id, itemId));
       request = follow(reader, { itemId });
-      await expect.poll(isWaiting, { timeout: 5_000 }).toBe(1);
+      await expect.poll(countWaiting, { timeout: 5_000 }).toBe(1);
     });
     await request;
     const [saved] = await api.db.select().from(follows).where(eq(follows.itemId, itemId));

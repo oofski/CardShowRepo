@@ -1,6 +1,16 @@
 import { type CardIdentity, GRADERS, NEWS_KINDS, WANT_COPIES } from '@app/domain';
 import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { sellerAccounts, users } from './accounts.ts';
 import { appSchema } from './app-schema.ts';
@@ -137,6 +147,8 @@ export const follows = appSchema.table(
     toldUntil: moment(),
     /** Of an item: the lowest price that they know. null = none, or Ask me. */
     lowPriceCents: integer(),
+    /** Of an item: they know it as a teaser, and still have to hear that it is for sale. */
+    knownAsTeaser: boolean().notNull().default(false),
     currency: currency(),
   },
   (table) => [

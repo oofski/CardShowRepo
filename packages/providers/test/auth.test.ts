@@ -45,6 +45,8 @@ describe('verifyToken', () => {
       email: 'a@example.com',
       phone: '+12025550100',
       hasSecondFactor: false,
+      signedInAt: expect.any(Date) as Date,
+      issuedAt: expect.any(Date) as Date,
     });
     const empty = server.addUser({ email: null, phone: null });
     expect(await auth.verifyToken(await server.tokenFor(empty))).toEqual({
@@ -52,6 +54,8 @@ describe('verifyToken', () => {
       email: null,
       phone: null,
       hasSecondFactor: false,
+      signedInAt: expect.any(Date) as Date,
+      issuedAt: expect.any(Date) as Date,
     });
   });
 
@@ -99,6 +103,22 @@ describe('verifyToken', () => {
     ]) {
       expect([amr, await check(amr)]).toEqual([amr, false]);
     }
+  });
+
+  it('knows when a phone was signed in, also from a token that was renewed since', async () => {
+    const claims = server.claimsFor(server.addUser());
+    const [then, iat] = [now() - 3 * 24 * 3_600, now()];
+    const read = async (amr: unknown) =>
+      auth.verifyToken(await server.sign({ ...claims, iat, amr }));
+    const [mail, code] = [
+      { method: 'otp', timestamp: then },
+      { method: 'totp', timestamp: iat - 60 },
+    ];
+    for (const amr of [[mail], [mail, code], [code, mail]]) {
+      const { signedInAt, issuedAt } = await read(amr);
+      expect([signedInAt, issuedAt]).toEqual([then, iat].map((time) => new Date(time * 1_000)));
+    }
+    expect((await read(undefined)).signedInAt).toEqual(new Date(iat * 1_000));
   });
 
   it('refuses claims that are missing or not for us', async () => {
@@ -327,6 +347,36 @@ describe('checkSession', () => {
       const token = await server.tokenFor(server.addUser());
       server.mode = mode;
       expect(await outcome(auth.checkSession(token))).toBe('unavailable');
+    },
+  );
+});
+
+describe('endSessions', () => {
+  it('ends every sign-in of this person, and nobody else is signed out', async () => {
+    const [user, other] = [server.addUser(), server.addUser()];
+    const tokens = await Promise.all([user, user, other].map(server.tokenFor));
+    const [mine = ''] = tokens;
+    await auth.endSessions(mine);
+    const outcomes = tokens.map((token) => outcome(auth.checkSession(token)));
+    expect(await Promise.all(outcomes)).toEqual(['invalid', 'invalid', 'accepted']);
+    // The answer got lost, and the app asks once more.
+    expect(await outcome(auth.endSessions(mine))).toBe('accepted');
+  });
+
+  it('wants a new token when this one is too old: then nothing has ended', async () => {
+    const claims = server.claimsFor(server.addUser());
+    const old = await server.sign({ ...claims, exp: now() - 5 });
+    expect(await outcome(auth.verifyToken(old))).toBe('accepted'); // our clocks can differ
+    expect(await outcome(auth.endSessions(old))).toBe('invalid');
+    expect(await outcome(auth.checkSession(await server.sign(claims)))).toBe('accepted');
+  });
+
+  it.each(['down', 'error', 'html', 'wrong key'] as const)(
+    'fails when Supabase says %s',
+    async (mode) => {
+      const token = await server.tokenFor(server.addUser());
+      server.mode = mode;
+      expect(await outcome(auth.endSessions(token))).toBe('unavailable');
     },
   );
 });

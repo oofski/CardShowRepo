@@ -12,7 +12,7 @@ import {
   withTransaction,
 } from '@app/db';
 import type { News } from '@app/domain';
-import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Pool } from 'pg';
 
@@ -27,15 +27,14 @@ export async function registerWantJobs(
 }
 
 /**
- * Tells everyone who looks for these items, and those who follow one that is cheaper now. It can run again at any
- * time: want_matches and follows say what was told already.
+ * Tells everyone who looks for these items, and those who follow one that is for sale or cheaper now. It can run again
+ * at any time: want_matches and follows say what was told already.
  */
 export async function tellOfListings(pool: Pool, itemIds: readonly string[]): Promise<void> {
   for (const some of await divide(pool, itemIds)) {
     await withTransaction(pool, async (tx) => {
       const matches = await rememberMatches(tx, inArray(items.id, some));
-      const cheaper = await lowerPrices(tx, some);
-      await tell(tx, [...newsOfMatches(matches), ...newsOfPrices(cheaper)]);
+      await tell(tx, [...newsOfMatches(matches), ...(await newsOfFollowed(tx, some))]);
     });
   }
 }
@@ -92,45 +91,68 @@ function newsOfMatches(matches: readonly Found[]): News[] {
   });
 }
 
-const newsOfPrices = (cheaper: readonly Found[]): News[] =>
-  cheaper.map(({ userId, itemId }) => ({
-    kind: 'item_cheaper',
-    groupId: itemId,
-    refId: itemId,
-    by: null,
-    to: 'person',
-    userId,
-  }));
-
 /** With another name, because "for update of" takes none with a schema. */
 const followed = alias(follows, 'followed');
+const isTeaser = sql<boolean>`(${items.visibility} = 'teaser')`;
 
-/** Only a price below all that they knew is news, so nobody calls people by raising and lowering it. */
-async function lowerPrices(tx: Transaction, itemIds: readonly string[]): Promise<Found[]> {
-  const cheaper = await tx
+/**
+ * What is new for those who follow an item. Only a price below all that they knew is news, so nobody calls people by
+ * raising and lowering it.
+ */
+const findChanges = (tx: Transaction, which: SQL) =>
+  tx
     .select({
       id: followed.id,
       userId: followed.userId,
       itemId: listings.itemId,
       priceCents: listings.priceCents, // the public one: a teaser has none
+      isTeaser,
+      wasTeaser: followed.knownAsTeaser,
     })
     .from(followed)
     .innerJoin(listings, eq(listings.itemId, followed.itemId))
+    .innerJoin(items, eq(items.id, followed.itemId))
     .where(
       and(
-        inArray(followed.itemId, [...itemIds]),
-        isNotNull(listings.priceCents),
-        or(isNull(followed.lowPriceCents), lt(listings.priceCents, followed.lowPriceCents)),
+        which,
+        or(
+          ne(followed.knownAsTeaser, isTeaser),
+          and(isNotNull(listings.priceCents), isNull(followed.lowPriceCents)),
+          lt(listings.priceCents, followed.lowPriceCents),
+        ),
         mayHearOf(followed.userId, listings.sellerId),
       ),
     )
-    .orderBy(asc(followed.id))
-    .for('update', { of: followed });
-  if (cheaper.length === 0) return [];
-  const [ids, prices] = [cheaper.map(({ id }) => id), cheaper.map((row) => row.priceCents)];
+    .orderBy(asc(followed.id));
+
+/** Tells followers that a teaser is for sale, at whatever price, or that an item is cheaper. Never both at once. */
+async function newsOfFollowed(tx: Transaction, itemIds: readonly string[]): Promise<News[]> {
+  const isOne = inArray(followed.itemId, [...itemIds]);
+  const locked = await findChanges(tx, isOne).for('update', { of: followed });
+  if (locked.length === 0) return [];
+  // Once more, now that no other job can tell them: this one can have waited while the item changed.
+  const lockedIds = sql.param(locked.map(({ id }) => id));
+  const changes = await findChanges(tx, sql`${followed.id} = any(${lockedIds}::uuid[])`);
+  const [ids, prices, teasers] = [
+    changes.map((one) => one.id),
+    changes.map((one) => one.priceCents),
+    changes.map((one) => one.isTeaser),
+  ];
+  // least() leaves out what is null.
   await tx.execute(sql`
-    update ${follows} set low_price_cents = known.price, updated_at = now()
-    from unnest(${sql.param(ids)}::uuid[], ${sql.param(prices)}::int[]) as known (id, price)
-    where follows.id = known.id`);
-  return cheaper;
+    update ${follows} set updated_at = now(), known_as_teaser = present.is_teaser,
+      low_price_cents = least(low_price_cents, present.price)
+    from unnest(${sql.param(ids)}::uuid[], ${sql.param(prices)}::int[], ${sql.param(teasers)}::boolean[])
+      as present (id, price, is_teaser)
+    where follows.id = present.id`);
+  return changes
+    .filter((one) => !one.isTeaser)
+    .map(({ userId, itemId, wasTeaser }) => ({
+      kind: wasTeaser ? 'item_for_sale' : 'item_cheaper',
+      groupId: itemId,
+      refId: itemId,
+      by: null,
+      to: 'person',
+      userId,
+    }));
 }

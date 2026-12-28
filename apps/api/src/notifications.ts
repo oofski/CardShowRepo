@@ -11,7 +11,7 @@ import {
   threads,
   users,
 } from '@app/db';
-import { NEWS, newsSide, newsTarget, type NewsTarget } from '@app/domain';
+import { NEWS, NEWS_KINDS, newsSide, newsTarget, type NewsTarget } from '@app/domain';
 import { and, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 
 import type { LoadedAccount } from './accounts.ts';
@@ -30,6 +30,9 @@ const isYours = ({ id, memberships }: Account): SQL | undefined => {
   );
 };
 const isUnread = isNull(notifications.readAt);
+
+/** What version 1 of the API can name. An app that is installed knows no other kind, so a new one looks like its closest. */
+export const KINDS_OF_API = NEWS_KINDS.filter((kind) => kind !== 'item_for_sale');
 
 /** A page of news, the last thing first. */
 export async function listNews(
@@ -62,7 +65,7 @@ export async function listNews(
       const subject = subjects.get(`${what} ${refId}`);
       return {
         id: newsId,
-        kind,
+        kind: kind === 'item_for_sale' ? ('item_cheaper' as const) : kind,
         text: NEWS[kind].text(count, side),
         title: subject?.title ?? null,
         count,
