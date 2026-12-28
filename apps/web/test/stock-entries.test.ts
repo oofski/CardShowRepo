@@ -5,14 +5,11 @@ import {
   again,
   changed,
   type Entry,
-  finished,
   kept,
   needsYou,
-  outdated,
   type SaleEntry,
-  verdictOf,
-  without,
 } from '../src/offline/entries.ts';
+import { finished, outdated, verdictOf, without } from '../src/offline/verdicts.ts';
 import { ApiError } from '../src/api/call.ts';
 import { addOf, photoOf, saleOf } from './stock-phone.ts';
 

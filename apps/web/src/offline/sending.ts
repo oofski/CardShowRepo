@@ -2,31 +2,43 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 
 import { type Answer, ApiError, type Call, createCall, type ReadRoute } from '../api/call.ts';
+import { presentClock } from '../api/clock.ts';
 import { loadChanged } from '../api/queries.ts';
 import { report } from '../report.ts';
 import { run } from '../run.ts';
 import type { Services } from '../services.tsx';
 import { dropItem, mustReload, putItem } from './copy.ts';
+import { type Change, type Entry, itemIdOf, type PhotoEntry, type Problem } from './entries.ts';
+import { noticing } from './noticing.ts';
+import { presentHeld, setSender } from './sender.ts';
 import {
-  type Entry,
+  change,
+  isFull,
+  presentEntries,
+  readEntries,
+  readFile,
+  remember,
+  subscribe,
+} from './store.ts';
+import { NotUploaded, upload } from './upload.ts';
+import {
   finished,
-  itemIdOf,
   type Lane,
   nextEntry,
   outdated,
-  type PhotoEntry,
-  type Problem,
   problemOf,
   type Verdict,
   verdictOf,
+  withRightTime,
   without,
-} from './entries.ts';
-import { noticing } from './noticing.ts';
-import { presentHeld, setSender } from './sender.ts';
-import { change, presentEntries, readEntries, readFile, subscribe } from './store.ts';
+} from './verdicts.ts';
 
 const AGAIN_MS = 5_000;
 const STOPPED_MS = 60_000;
+/** Reception can be back for a few seconds only, and a question that reaches nobody disturbs nobody. */
+const NO_ANSWER_MS = 10_000;
+/** Each try can take all that a photo has from the data plan of the person. */
+const CUT_OFF_MS = 5 * 60_000;
 /** Shorter than the two hours for which the link of an upload is good. */
 const LINK_MS = 110 * 60_000;
 /** The storage of photos can be broken while the API is there. */
@@ -36,15 +48,28 @@ const SMALL = { timeoutMs: 10_000, keepalive: true };
 
 const UPLOADED = 'POST /v1/items/{itemId}/photos/{photoId}/uploaded';
 
-/** patienceMs: longer than one step can take. Whoever has the lock for that long is asleep. */
+/** patienceMs: longer than one step can take. Whoever has the lock for that long and does not say a word is asleep. */
 const LANES = {
-  small: { lock: 'waiting', atOnce: 1, patienceMs: 30_000 },
-  photos: { lock: 'waiting-photos', atOnce: 2, patienceMs: 180_000 },
-} satisfies Record<Lane, { lock: string; atOnce: number; patienceMs: number }>;
+  small: { lock: 'waiting', patienceMs: 30_000 },
+  photos: { lock: 'waiting-photos', patienceMs: 180_000 },
+} satisfies Record<Lane, { lock: string; patienceMs: number }>;
+/** The word of a tab whose photo is on its way, which takes minutes on a weak connection. */
+const awake = new BroadcastChannel('sending');
+
+/** It is over as well when somebody has set the clock of the phone back. */
+interface Wait {
+  since: number;
+  until: number;
+}
+const waitFor = (ms: number): Wait => ({ since: Date.now(), until: Date.now() + ms });
+const isOver = (wait: Wait | undefined): boolean =>
+  wait === undefined || Date.now() >= wait.until || Date.now() < wait.since;
+/** Longer after each failure in a row, and not for all phones of a hall in the same second. */
+const longer = (failures: number, most: number): number =>
+  Math.min(AGAIN_MS * 2 ** failures, most) * (0.75 + Math.random() / 4);
 
 /** Nothing goes out in this lane before `until`. A connection that is only missing has no problem. */
-export interface Pause {
-  until: number;
+export interface Pause extends Wait {
   problem?: Problem;
 }
 let pauses: Partial<Record<Lane, Pause>> = {};
@@ -76,9 +101,17 @@ async function withLock(lane: Lane, work: () => Promise<void>): Promise<void> {
   let working: Promise<void> | undefined;
   const begin = () => (working = work());
   const end = new AbortController();
-  const timer = setTimeout(() => end.abort(), patienceMs);
+  const giveUp = () => end.abort();
+  let timer = setTimeout(giveUp, patienceMs);
+  const hear = ({ data }: MessageEvent<Lane>) => {
+    if (data !== lane) return;
+    clearTimeout(timer);
+    timer = setTimeout(giveUp, patienceMs);
+  };
+  awake.addEventListener('message', hear);
   // Rejects when nobody gave it back in time, and when another tab has taken it from us. Then our work still goes on.
   await navigator.locks.request(lock, { signal: end.signal }, begin).catch(() => {});
+  awake.removeEventListener('message', hear);
   clearTimeout(timer);
   if (working === undefined) {
     await navigator.locks.request(lock, { steal: true }, begin).catch(() => {});
@@ -107,7 +140,10 @@ export function startSending(
   pauses = {};
 
   const wake = () => {
-    if (document.visibilityState === 'visible') run(send);
+    if (document.visibilityState !== 'visible') return;
+    // Perhaps there is room again for what this page only remembers.
+    if (isFull()) change(() => undefined).catch(() => {});
+    run(send);
   };
   const connected = () => {
     sender.forgetConnection();
@@ -129,34 +165,20 @@ export function startSending(
   };
 }
 
-/** The file of a photo did not get to the storage. */
-class NotUploaded extends Error {
-  /** The next try needs a new link. */
-  readonly isOldLink: boolean;
-
-  constructor(isOldLink: boolean) {
-    super('The photo did not arrive');
-    this.isOldLink = isOldLink;
-  }
-}
-
-async function upload(url: string, body: ArrayBuffer, contentType: string): Promise<void> {
-  const end = new AbortController();
-  const timer = setTimeout(() => end.abort(), 120_000);
-  const headers = { 'content-type': contentType };
-  let text = '';
+/**
+ * change() for what the sender finds out. A phone that is full must not keep anything from going out: it is the same
+ * request again when nobody has written down that it was sent, and the photos that arrive make the room that is missing.
+ */
+async function note<T extends Change>(
+  work: (all: readonly Entry[]) => T | undefined,
+): Promise<T | undefined> {
   try {
-    const answer = await fetch(url, { method: 'PUT', headers, body, signal: end.signal });
-    if (answer.ok) return;
-    text = await answer.text();
+    return await change(work);
   } catch {
-    throw new NotUploaded(false);
-  } finally {
-    clearTimeout(timer);
+    const made = work(presentEntries());
+    if (made !== undefined) await remember(made);
+    return made;
   }
-  // An earlier one has arrived, and only its answer got lost.
-  if (text.includes('KeyAlreadyExists')) return;
-  throw new NotUploaded(text.includes('InvalidJWT'));
 }
 
 /** What is different on the pages after a sale. */
@@ -169,78 +191,116 @@ const ABOUT_SALES: ReadRoute[] = [
 
 export function createSender(userId: string, plainCall: Call, queries: QueryClient) {
   const call = noticing(plainCall, queries);
-  let isOver = false;
+  let hasEnded = false;
   let hasSold = false;
   /** When the API was heard for the last time. */
   let heardAt = 0;
+  /** Since then nobody has answered so often, and nothing is tried before that. */
+  let silences = 0;
+  let silence: Wait | undefined;
+  /** What failed so often in a row. */
+  const failures: Record<Lane, number> = { small: 0, photos: 0 };
   /** What broke by itself lets the others go first. */
-  const resting = new Map<string, number>();
+  const resting = new Map<string, Wait>();
   const running: Partial<Record<Lane, Promise<void> | undefined>> = {};
   /** Since the last look at them began. */
   const asked = new Set<Lane>();
+  /** The file that is on its way. */
+  let photo: AbortController | undefined;
+
+  function noteHeard(): void {
+    heardAt = Date.now();
+    silences = 0;
+    silence = undefined;
+  }
 
   /** Without this question, each try in a hall without Wi-Fi would make something unclear that nobody can correct then. */
   async function isThere(): Promise<boolean> {
-    if (navigator.onLine === false) return false;
-    if (Date.now() - heardAt < 3_000) return true;
+    if (navigator.onLine === false) {
+      silence = waitFor(AGAIN_MS); // the phone knows it by itself, so this costs nothing
+      return false;
+    }
+    if (Math.abs(Date.now() - heardAt) < 3_000) return true;
+    let error: unknown;
     const settings = await call('GET /v1/settings', {}, { timeoutMs: 4_000 }).catch(
-      () => undefined,
+      (reason: unknown) => {
+        error = reason;
+      },
     );
     // A page of the hall can answer instead.
-    if (typeof settings?.onlinePayments !== 'boolean') return false;
-    heardAt = Date.now();
-    return true;
+    if (typeof settings?.onlinePayments === 'boolean') {
+      noteHeard();
+      return true;
+    }
+    const isSilent = !(error instanceof ApiError) || error.status === 0;
+    const waitMs = longer(silences, isSilent ? NO_ANSWER_MS : STOPPED_MS);
+    silences += 1;
+    silence = waitFor(waitMs);
+    if (error instanceof ApiError && error.waitMs !== undefined) {
+      const wait = waitFor(Math.max(waitMs, error.waitMs));
+      for (const lane of ['small', 'photos'] as const) {
+        pause(lane, { ...wait, problem: problemOf(error) });
+      }
+    }
+    return false;
   }
 
-  const nextOf = (all: readonly Entry[], lane: Lane, sending: readonly string[] = []) => {
-    for (const [id, until] of resting) if (until <= Date.now()) resting.delete(id);
-    const notNow = new Set([...sending, ...resting.keys(), ...presentHeld()]);
+  const nextOf = (all: readonly Entry[], lane: Lane) => {
+    for (const [id, wait] of resting) if (isOver(wait)) resting.delete(id);
+    const notNow = new Set([...resting.keys(), ...presentHeld()]);
     return nextEntry(all, { userId, lane, sending: notNow });
   };
+  /** Whether something of this lane can go out now. */
+  const canGo = (lane: Lane): boolean =>
+    !hasEnded &&
+    isOver(silence) &&
+    isOver(pauses[lane]) &&
+    nextOf(presentEntries(), lane) !== undefined;
+
+  /** The photo on its way can fill a weak connection so that nothing else gets through. It begins anew afterwards. */
+  function stopPhoto(): boolean {
+    const isMoving = photo !== undefined;
+    photo?.abort();
+    return isMoving;
+  }
 
   /** One after the other, until nothing is left or something has to wait. Each time another tab can come in between. */
   async function empty(lane: Lane): Promise<void> {
-    const mayGo = () => !isOver && Date.now() >= (pauses[lane]?.until ?? 0);
-    while (mayGo() && nextOf(presentEntries(), lane) !== undefined) {
-      if (!(await isThere())) {
-        pause(lane, { until: Date.now() + AGAIN_MS });
-        return;
-      }
-      let count = 0;
+    // A sale does not wait for a picture. send() goes on with the photos when nothing small can go out any more.
+    while (canGo(lane) && !(lane === 'photos' && canGo('small'))) {
+      if (!(await isThere()) && !(lane === 'small' && stopPhoto() && (await isThere()))) return;
+      let isSent = false;
       await withLock(lane, async () => {
         const all = await readEntries();
-        const batch: Entry[] = [];
-        while (!isOver && batch.length < LANES[lane].atOnce) {
-          const chosen = batch.map(({ id }) => id);
-          const next = nextOf(all, lane, chosen);
-          if (next === undefined) break;
-          batch.push(next);
-        }
-        count = batch.length;
-        await Promise.all(batch.map((entry) => sendOne(entry, itemIdOf(entry, all) ?? '')));
+        const next = nextOf(all, lane);
+        if (hasEnded || next === undefined) return;
+        isSent = true;
+        await sendOne(next, itemIdOf(next, all) ?? '');
       });
-      if (count === 0) return; // another tab was first, and this one hears of it in a moment
+      if (!isSent) return; // another tab was first, and this one hears of it in a moment
     }
   }
 
   /** Changes it, unless another tab or the person has done something about it meanwhile. */
   const save = (id: string, how: (entry: Entry) => Entry) =>
-    change((all) => {
+    note((all) => {
       const entry = all.find((one) => one.id === id && one.state === 'waiting');
       return entry && { put: [how(entry)], before: entry };
     });
 
   async function sendOne({ id }: Entry, itemId: string): Promise<void> {
-    const marked = await save(id, (entry) => ({ ...entry, isUnclear: true }));
+    const clock = presentClock();
+    const timed = (entry: Entry) => (clock.isSure ? withRightTime(entry, clock.ahead) : entry);
+    const marked = await save(id, (entry) => ({ ...timed(entry), isUnclear: true }));
     if (marked === undefined) return;
     // As it is on the disk now, and not as it was when it was chosen.
-    const entry = marked.before;
+    const entry = timed(marked.before);
     let result: unknown;
     try {
       result = await request(entry, itemId);
     } catch (error) {
       if (error instanceof NotUploaded) {
-        await notUploaded(entry);
+        await notUploaded(entry, error);
         return;
       }
       if (!(error instanceof ApiError)) report(error); // a mistake of ours
@@ -266,7 +326,7 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
   async function sendPhoto(entry: PhotoEntry, itemId: string): Promise<unknown> {
     const { id, side, contentType, bytes, corners, urlUntil = 0 } = entry;
     let { photoId, url } = entry;
-    const note = (step: Partial<PhotoEntry>) =>
+    const keepStep = (step: Partial<PhotoEntry>) =>
       save(id, (one) => (one.kind === 'photo' ? { ...one, ...step } : one));
     const path = { itemId };
     if (!entry.isUploaded) {
@@ -275,16 +335,24 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
         const made = await call('POST /v1/items/{itemId}/photos', { path, body }, SMALL);
         photoId = made.photo.id;
         url = made.upload.url;
-        await note({ photoId, url, urlUntil: Date.now() + LINK_MS });
+        await keepStep({ photoId, url, urlUntil: Date.now() + LINK_MS });
       }
       const file = await readFile(id);
       // The phone has lost it, so somebody has to take it again.
       if (file === undefined) throw new ApiError(UPLOADED, 410, { code: 'photo_missing' });
-      await upload(url, file, contentType).catch(async (error: unknown) => {
-        if (error instanceof NotUploaded && error.isOldLink) await note({ urlUntil: 0 });
+      photo = new AbortController();
+      const onMove = () => awake.postMessage('photos' satisfies Lane);
+      try {
+        await upload(url, file, contentType, { signal: photo.signal, onMove });
+      } catch (error) {
+        if (error instanceof NotUploaded && error.reason === 'old_link') {
+          await keepStep({ urlUntil: 0 });
+        }
         throw error;
-      });
-      await note({ isUploaded: true });
+      } finally {
+        photo = undefined;
+      }
+      await keepStep({ isUploaded: true });
     }
     const body = corners === undefined ? {} : { corners };
     try {
@@ -292,14 +360,15 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 404) throw error;
       // It waited for too long, and its place is gone.
-      await note({ isUploaded: false, urlUntil: 0 });
-      throw new NotUploaded(true);
+      await keepStep({ isUploaded: false, urlUntil: 0 });
+      throw new NotUploaded('old_link');
     }
   }
 
-  /** Whether that is the storage or the connection decides how often it is worth a try. */
-  async function notUploaded({ id, tries: before }: Entry): Promise<void> {
-    const tries = (await isThere()) ? before + 1 : before;
+  /** Only what the storage does while the API is there decides how often it is worth a try. */
+  async function notUploaded({ id, tries: before }: Entry, { reason }: NotUploaded): Promise<void> {
+    const isTheirs = reason !== 'stopped' && reason !== 'cut_off' && (await isThere());
+    const tries = isTheirs ? before + 1 : before;
     const isStuck = tries >= TIMES_NOT_UPLOADED;
     const problem = { status: 0, code: 'not_uploaded', message: 'The photo did not arrive' };
     await save(id, (entry) => ({
@@ -308,8 +377,11 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
       tries,
       ...(isStuck && { state: 'stuck', problem }),
     }));
-    if (tries > before) resting.set(id, Date.now() + AGAIN_MS);
-    else pause('photos', { until: Date.now() + AGAIN_MS });
+    if (isTheirs) resting.set(id, waitFor(AGAIN_MS));
+    if (reason === 'cut_off') {
+      pause('photos', waitFor(longer(failures.photos, CUT_OFF_MS)));
+      failures.photos += 1;
+    }
   }
 
   async function settle(
@@ -320,31 +392,37 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
   ): Promise<void> {
     const { id, isUnclear } = entry;
     const lane = entry.kind === 'photo' ? 'photos' : 'small';
-    const until = (waitMs: number) => Date.now() + waitMs;
     const now = new Date().toISOString();
+    if (verdict.what !== 'later') failures[lane] = 0;
     switch (verdict.what) {
       case 'done':
         pause(lane, undefined);
-        await change((all) => {
-          const waiting = all.find((one) => one.id === id && one.state === 'waiting');
-          return waiting && finished(all, waiting, result, now);
-        });
+        // The list comes first. When the phone is switched off in between, the same request goes out again at the next
+        // start, and the API makes nothing twice. The other way round nobody would ever correct the list.
         if (entry.kind === 'add') await putItem(result as Answer<'POST /v1/items'>);
         if (entry.kind === 'sale') {
           hasSold = true;
           await dropItem(itemId);
         }
+        await note((all) => {
+          const waiting = all.find((one) => one.id === id && one.state === 'waiting');
+          return waiting && finished(all, waiting, result, now);
+        });
         return;
       case 'later': {
-        const { waitMs, tries } = verdict;
+        const { tries } = verdict;
         await save(id, (one) => ({ ...one, isUnclear: verdict.isUnclear, tries }));
         if (tries > entry.tries) {
-          resting.set(id, until(waitMs));
+          resting.set(id, waitFor(verdict.waitMs));
           return;
         }
+        const isSilent = result instanceof ApiError && result.status === 0;
+        const most = isSilent ? NO_ANSWER_MS : STOPPED_MS;
+        const waitMs = Math.max(verdict.waitMs, longer(failures[lane], most));
+        failures[lane] += 1;
         // The API itself has said how long. Nothing but the time ends that.
         const isAsked = result instanceof ApiError && result.waitMs !== undefined;
-        pause(lane, { until: until(waitMs), ...(isAsked && { problem: problemOf(result) }) });
+        pause(lane, { ...waitFor(waitMs), ...(isAsked && { problem: problemOf(result) }) });
         return;
       }
       case 'without':
@@ -356,28 +434,31 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
           ({ saleState }) => saleState !== 'reserved' && saleState !== 'available',
           () => false,
         );
+        if (isSold) await dropItem(itemId);
         const done = { state: 'done', doneAt: now, notes: ['not_available'] } as const;
         await save(id, (one) => ({ ...one, isUnclear, ...(isSold && done) }));
-        if (!isSold) resting.set(id, until(STOPPED_MS));
+        if (!isSold) resting.set(id, waitFor(STOPPED_MS));
         return;
       }
       case 'stuck': {
         const { problem } = verdict;
+        // What this phone knows about its cards is wrong. This card goes first, for the same reason as after a sale.
+        const isGone = problem.code === 'already_sold' || problem.code === 'not_found';
+        if (isGone) await dropItem(itemId);
         // After an error of ours it may be saved all the same. Whoever may not do it hears nothing about an earlier try.
         const mayBeSaved = problem.status >= 500 || (isUnclear && problem.status === 403);
         await save(id, (one) => ({ ...one, state: 'stuck', problem, isUnclear: mayBeSaved }));
-        // What this phone knows about its cards is wrong.
-        if (problem.code === 'already_sold' || problem.code === 'not_found') mustReload();
+        if (isGone) mustReload();
         return;
       }
       case 'stop':
         await save(id, (one) => ({ ...one, isUnclear }));
-        pause(lane, { until: until(STOPPED_MS), problem: verdict.problem });
+        pause(lane, { ...waitFor(STOPPED_MS), problem: verdict.problem });
         return;
       case 'sign_in': {
         await save(id, (one) => ({ ...one, isUnclear }));
         const problem = { status: 401, code: 'sign_in_required', message: '' };
-        pause(lane, { until: until(STOPPED_MS), problem });
+        pause(lane, { ...waitFor(STOPPED_MS), problem });
       }
     }
   }
@@ -393,25 +474,27 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
     hasSold = false; // once for all that went out together
     run(() => loadChanged(queries, ABOUT_SALES));
   }
+  /** The same promise for everybody who asks meanwhile. */
+  function start(lane: Lane): Promise<void> {
+    asked.add(lane);
+    return (running[lane] ??= work(lane));
+  }
 
   return {
-    /** Both lanes, until nothing more can go out. The same promise for everybody who asks meanwhile. */
+    /** What is small, and then the photos, until nothing more can go out. */
     send: async (): Promise<void> => {
-      await Promise.all(
-        (['small', 'photos'] as const).map((lane) => {
-          asked.add(lane);
-          return (running[lane] ??= work(lane));
-        }),
-      );
+      await start('small');
+      await start('photos');
     },
     /** Something tells us that it is worth a try. What the API has asked us to wait stays. */
     forgetConnection: () => {
+      silence = undefined;
       for (const lane of ['small', 'photos'] as const) {
         if (pauses[lane]?.problem === undefined) pause(lane, undefined);
       }
     },
     stop: () => {
-      isOver = true;
+      hasEnded = true;
     },
   };
 }

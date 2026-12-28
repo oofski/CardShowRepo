@@ -1,5 +1,5 @@
 import {
-  type Query,
+  type QueryState,
   useInfiniteQuery,
   type UseInfiniteQueryResult,
   useQuery,
@@ -11,7 +11,7 @@ import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
 import type { Answer, ApiError, Input, ReadRoute } from './call.ts';
 import { callFor } from './needs.ts';
-import { askAgain } from './queries.ts';
+import { askAgain, mayRetry } from './queries.ts';
 
 /** What a screen knows about something that it has asked for. <Loaded> and <Refused> show each of these states. */
 export interface Asked<T> {
@@ -53,15 +53,38 @@ function useAsked<T>(route: ReadRoute, input: unknown, data: T | undefined, foun
   return asked;
 }
 
-/** Not all phones of a hall in the same second. It must not change while the page is drawn again, or the time starts anew. */
-const spread = (every: number, { state }: Query<never, ApiError, never>): number => {
-  const share = ((state.dataUpdatedAt + state.errorUpdatedAt) % 1_000) / 500 - 1;
-  return every + share * Math.min(5_000, every / 2);
-};
+/** Nobody waits longer than that for a page that looks again by itself, unless the API wants it. */
+const LONGEST_MS = 5 * 60_000;
+
+/**
+ * Milliseconds until a page looks again by itself. While the API is away that takes longer each time: half as long as it
+ * has been so already. And not all phones of a hall do it in the same second. It must not change while the page is drawn
+ * again, or the time starts anew.
+ */
+export function pauseOf(every: number, state: QueryState<unknown, ApiError>): number {
+  const { error, dataUpdatedAt, errorUpdatedAt, errorUpdateCount } = state;
+  const share = ((dataUpdatedAt + errorUpdatedAt) % 1_000) / 1_000;
+  if (error === null) return every + (2 * share - 1) * Math.min(5_000, every / 2);
+  // Before the first answer all failures come one after the other.
+  const away = dataUpdatedAt > 0 ? (errorUpdatedAt - dataUpdatedAt) / 2 : errorUpdateCount * every;
+  const wait = Math.max(every, Math.min(away, LONGEST_MS), error.waitMs ?? 0);
+  return wait * (1 + share / 4);
+}
+
+/** For what looks again by itself, and only while the page is visible. */
+function watching(every: number | undefined, hasData: () => boolean) {
+  if (every === undefined) return {};
+  return {
+    refetchInterval: ({ state }: { state: QueryState<unknown, ApiError> }) => pauseOf(every, state),
+    // It asks again soon enough. Only what got lost on the way is worth another try before that.
+    retry: (tries: number, error: ApiError) =>
+      (error.status === 0 || !hasData()) && mayRetry(tries, error),
+  };
+}
 
 /**
  * Asks the API, and again when the page was away for a while or something about it has changed. 'skip' asks nothing.
- * `every`: milliseconds between two looks, only while the page is visible.
+ * `every`: milliseconds between two looks.
  */
 export function useAnswer<R extends ReadRoute>(
   route: R,
@@ -69,11 +92,13 @@ export function useAnswer<R extends ReadRoute>(
   { every }: { every?: number | undefined } = {},
 ): Asked<Answer<R>> {
   const { call } = useServices();
+  const queries = useQueryClient();
+  const queryKey = [route, input];
   const result = useQuery<Answer<R>, ApiError>({
-    queryKey: [route, input],
+    queryKey,
     enabled: input !== 'skip',
     queryFn: ({ signal }) => callFor(call, route, input as Input<R>, { signal }), // enabled says so
-    refetchInterval: every !== undefined && ((query) => spread(every, query as never)),
+    ...watching(every, () => queries.getQueryData(queryKey) !== undefined),
   });
   return useAsked(route, input, result.data, result);
 }
@@ -102,10 +127,13 @@ const LONG_AWAY_MS = 5 * 60_000;
 export function useList<R extends ListRoute>(
   route: R,
   input: Input<R> | 'skip',
+  { every }: { every?: number | undefined } = {},
 ): AskedList<Answer<R>> {
   const { call } = useServices();
+  const queries = useQueryClient();
+  const queryKey = [route, input];
   const result: UseInfiniteQueryResult<{ pages: Answer<R>[] }, ApiError> = useInfiniteQuery({
-    queryKey: [route, input],
+    queryKey,
     enabled: input !== 'skip',
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) => {
@@ -117,7 +145,8 @@ export function useList<R extends ListRoute>(
     // Each of them loads all pages again, so only when that is needed.
     refetchOnMount: ({ state }) => !cameBack() || state.isInvalidated,
     refetchOnReconnect: ({ state }) => state.error !== null,
-    refetchOnWindowFocus: ({ state }) => Date.now() - state.dataUpdatedAt > LONG_AWAY_MS,
+    refetchOnWindowFocus: ({ state }) => Math.abs(Date.now() - state.dataUpdatedAt) > LONG_AWAY_MS,
+    ...watching(every, () => queries.getQueryData(queryKey) !== undefined),
   });
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = result;
   const isAboutMore = isFetchingNextPage || isFetchNextPageError;

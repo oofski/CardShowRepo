@@ -9,8 +9,16 @@ const withDatabase = keepOpen('waiting', 1, ['entries', 'files']);
 
 /** An app that is newer than this one may keep other things in there. They are left alone. */
 const KINDS = new Set<string>(['add', 'photo', 'sale'] satisfies Entry['kind'][]);
-const known = (found: readonly Entry[]) =>
-  found.filter(({ kind }) => KINDS.has(kind)).toSorted((a, b) => (a.madeAt < b.madeAt ? -1 : 1));
+/** What remember() has. undefined: it is gone. */
+const unsaved = new Map<string, Entry | undefined>();
+function known(found: readonly Entry[]): Entry[] {
+  const all = new Map<string, Entry | undefined>(found.map((entry) => [entry.id, entry]));
+  for (const [id, entry] of unsaved) all.set(id, entry);
+  return [...all.values()]
+    .filter((entry) => entry !== undefined)
+    .filter(({ kind }) => KINDS.has(kind))
+    .toSorted((a, b) => (a.madeAt < b.madeAt ? -1 : 1));
+}
 
 let entries: readonly Entry[] = [];
 const listeners = new Set<() => void>();
@@ -76,6 +84,29 @@ export function subscribe(listener: () => void): () => void {
 }
 
 /**
+ * For what the sender finds out on a phone that has no room for it. It counts for this page, and goes to the disk with
+ * the next change that does. A photo that has arrived leaves the disk at once: that needs no room, and makes some.
+ */
+export async function remember({ put = [], drop = [] }: Change): Promise<void> {
+  for (const entry of put) unsaved.set(entry.id, entry);
+  for (const id of drop) unsaved.set(id, undefined);
+  entries = known(entries);
+  tell(reading);
+  const sent = put.filter(({ kind, state }) => kind === 'photo' && state === 'done');
+  const gone = [...drop, ...sent.map(({ id }) => id)];
+  await withDatabase((database) =>
+    write(database, ['entries', 'files'], (transaction) => {
+      for (const store of ['entries', 'files']) {
+        for (const id of gone) transaction.objectStore(store).delete(id);
+      }
+    }),
+  ).catch(() => {});
+}
+
+/** The phone could not write something down, so it has no room for anything new. */
+export const isFull = (): boolean => unsaved.size > 0;
+
+/**
  * Changes entries in one step for all tabs: `work` gets all of them as they are on the disk, and nobody else can change
  * them meanwhile. Resolves when it is on the disk. Gives what `work` gave, and with nothing from it nothing is saved.
  */
@@ -83,24 +114,29 @@ export async function change<T extends Change>(
   work: (all: readonly Entry[]) => T | undefined,
   file?: { id: string; bytes: ArrayBuffer },
 ): Promise<T | undefined> {
+  let saved: [string, Entry | undefined][] = [];
   const result = await withDatabase(async (database) => {
     let made: T | undefined;
     await write(database, ['entries', 'files'], async (transaction) => {
       made = work(known(await readAll<Entry>(transaction, 'entries')));
+      saved = [...unsaved];
       const [store, files] = [transaction.objectStore('entries'), transaction.objectStore('files')];
-      for (const entry of made?.put ?? []) {
-        store.put(entry);
-        if (entry.state === 'done') files.delete(entry.id);
-      }
-      for (const id of made?.drop ?? []) {
-        store.delete(id);
-        files.delete(id);
+      for (const [id, entry] of [
+        ...saved,
+        ...(made?.put ?? []).map((one) => [one.id, one] as const),
+        ...(made?.drop ?? []).map((one) => [one, undefined] as const),
+      ]) {
+        if (entry === undefined) store.delete(id);
+        else store.put(entry);
+        if (entry === undefined || entry.state === 'done') files.delete(id);
       }
       if (made !== undefined && file !== undefined) files.put(file);
     });
     return made;
   });
-  if (result === undefined) return undefined;
+  // Something newer can have come in the meantime.
+  for (const [id, entry] of saved) if (unsaved.get(id) === entry) unsaved.delete(id);
+  if (result === undefined && saved.length === 0) return undefined;
   channel?.postMessage('changed');
   await look().catch(() => {}); // it is saved, and that is what counts
   return result;

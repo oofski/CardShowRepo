@@ -7,12 +7,10 @@ import {
   type Entry,
   isSameItem,
   itemIdOf,
-  type Lane,
-  nextEntry,
   type PhotoEntry,
   type SaleEntry,
-  verdictOf,
 } from '../src/offline/entries.ts';
+import { type Lane, nextEntry, verdictOf } from '../src/offline/verdicts.ts';
 
 let made = 0;
 const common = () => ({

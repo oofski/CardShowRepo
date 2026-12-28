@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
-import { type Entry, finished, nextEntry, type PhotoEntry } from '../src/offline/entries.ts';
+import type { Entry, PhotoEntry } from '../src/offline/entries.ts';
+import { finished, nextEntry } from '../src/offline/verdicts.ts';
 import { addOf, photoOf, saleOf } from './stock-phone.ts';
 
 // A front or back that somebody takes again. The API keeps the one that it hears of last.

@@ -13,6 +13,7 @@ import {
   phone,
   photoOf,
   pretendApi,
+  pretendStorage,
   refusal,
   saleOf,
 } from './stock-phone.ts';
@@ -334,17 +335,15 @@ test('a sale goes on when somebody closes the app at once, and a photo is too la
     [PHOTOS]: () => place('p'),
     [UPLOADED]: () => ({ id: 'p' }),
   });
-  vi.stubGlobal('fetch', async (_url: string, how: RequestInit) => {
-    goesOn['the file'] = how.keepalive;
-    return new Response();
-  });
+  // XMLHttpRequest ends with the page.
+  const files = pretendStorage(() => new Response());
   const call = (async (route: Route, input: never, how: CallOptions) => {
     goesOn[route] = how.keepalive;
     return api.call(route, input);
   }) as Call;
   await tab.createSender('sam', call).send();
   expect(goesOn).toMatchObject({ [SOLD]: true, [PHOTOS]: true, [UPLOADED]: true });
-  expect(goesOn['the file']).toBeUndefined();
+  expect(files).toHaveLength(1);
 });
 
 test('after a sale the numbers on the pages are loaded again', async () => {
@@ -521,17 +520,6 @@ test('two tabs: what one has finished stays, whatever the other one hears afterw
 
 const bytes = new Uint8Array([1, 2, 3]).buffer;
 const place = (id: string) => ({ photo: { id }, upload: { url: `http://storage/${id}` } });
-/** The storage of photos. Gives what it was asked. */
-function pretendStorage(answer: (url: string, count: number) => Response | 'nothing') {
-  const puts: string[] = [];
-  vi.stubGlobal('fetch', async (url: string) => {
-    puts.push(url);
-    const result = answer(url, puts.length);
-    if (result === 'nothing') throw new TypeError('Failed to fetch');
-    return result;
-  });
-  return puts;
-}
 const refused = (code: string) => Response.json({ code }, { status: 400 });
 
 test('a photo goes on where it was: the place, the file, the word that it is there', async () => {

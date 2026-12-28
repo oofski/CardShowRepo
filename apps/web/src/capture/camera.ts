@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { run } from '../run.ts';
-import { LITTLE_ROOM } from './settings.ts';
 
 /** Why there is no picture. Each has a sentence and a way on, see Viewfinder.tsx. */
 export type CameraTrouble =
@@ -164,11 +163,4 @@ export function useCamera(): Camera {
           }
         : undefined,
   };
-}
-
-/** Whether this phone has so little room left that it may not keep the photos. */
-export async function hasLittleRoom(): Promise<boolean> {
-  // iPhones know it from iOS 17 on.
-  const { quota, usage } = (await navigator.storage?.estimate?.()) ?? {};
-  return quota !== undefined && usage !== undefined && quota - usage < LITTLE_ROOM;
 }

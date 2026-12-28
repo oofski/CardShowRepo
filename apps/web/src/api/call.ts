@@ -17,12 +17,15 @@ export class ApiError extends globalThis.Error {
   readonly details: Refusal['error']['details'];
   readonly requestId: string | undefined;
   readonly waitMs: number | undefined;
+  /** The API did not take the sign-in, and it could not be renewed. So nothing was done, and the same can work soon. */
+  readonly isUndone: boolean;
 
   constructor(
     route: Route,
     status: number,
     { code, message, details, requestId }: Partial<Refusal['error']> = {},
     waitMs?: number,
+    isUndone = false,
   ) {
     super(message ?? 'No answer');
     this.name = 'ApiError';
@@ -32,6 +35,7 @@ export class ApiError extends globalThis.Error {
     this.details = details;
     this.requestId = requestId;
     this.waitMs = waitMs;
+    this.isUndone = isUndone;
   }
 }
 
@@ -116,7 +120,7 @@ export function createCall({
       bearer = await token(bearer).catch((error: unknown) => {
         // It was not possible to renew the sign-in, which is no reason to sign in again.
         const { status, waitMs } = error as { status?: number; waitMs?: number };
-        throw new ApiError(route, status === 0 ? 0 : 503, {}, waitMs);
+        throw new ApiError(route, status === 0 ? 0 : 503, {}, waitMs, true);
       });
       if (bearer !== undefined) response = await send(route, input, options, bearer);
     }

@@ -1,10 +1,8 @@
 'use client';
-import { type ReactNode, type RefObject, useEffect, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect } from 'react';
 
-import { type Camera, type CameraTrouble, hasLittleRoom } from '../../capture/camera.ts';
+import type { Camera, CameraTrouble } from '../../capture/camera.ts';
 import { Button, IconButton } from '../../parts/Button.tsx';
-import { Note } from '../../parts/Note.tsx';
-import { run } from '../../run.ts';
 import './capture.css';
 
 const TROUBLES: Record<CameraTrouble, string> = {
@@ -81,16 +79,5 @@ export function Zoom({ camera: { zoom } }: { camera: Camera }) {
         </span>
       </button>
     )
-  );
-}
-
-/** Before somebody has taken twenty photos that the phone cannot keep. */
-export function NearlyFull() {
-  const [isFull, setFull] = useState(false);
-  useEffect(() => {
-    run(async () => setFull(await hasLittleRoom()));
-  }, []);
-  return (
-    isFull && <Note kind="warn" text="This phone is nearly full, so it may not keep your photos." />
   );
 }

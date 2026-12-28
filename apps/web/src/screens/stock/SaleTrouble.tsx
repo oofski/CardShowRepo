@@ -112,8 +112,9 @@ function SoldBefore({ entry, onDone }: TroubleProps<SaleEntry>) {
       <Button
         kind="main"
         onTap={async () => {
-          await changeEntry(entry.id, 'delete');
+          // In this order: when the phone is switched off in between, the question comes once more.
           if ('itemId' in entry.item) await dropItem(entry.item.itemId);
+          await changeEntry(entry.id, 'delete');
           onDone?.();
         }}
       >

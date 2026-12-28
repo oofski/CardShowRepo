@@ -8,9 +8,10 @@ import { HINT_EVERY_MS, LONG_SIDE } from '../../capture/settings.ts';
 import { type Area, shrink, type Shrunk, toJpeg } from '../../capture/shrink.ts';
 import { areaOf } from '../../capture/view.ts';
 import { Button } from '../../parts/Button.tsx';
+import { PhoneFull } from '../stock/PhoneFull.tsx';
 import './capture.css';
 import { PickPhoto } from './PickPhoto.tsx';
-import { Light, NearlyFull, Viewfinder, Zoom } from './Viewfinder.tsx';
+import { Light, Viewfinder, Zoom } from './Viewfinder.tsx';
 
 interface ShotProps {
   kind: 'slab' | 'card' | 'box';
@@ -52,7 +53,7 @@ export function Shot({ kind, camera, reader, hasHints, isBusy, onTake }: ShotPro
   const fromFile = (file: File) => onTake(() => shrink(file, LONG_SIDE));
   return (
     <>
-      <NearlyFull />
+      <PhoneFull />
       <div className="finder-photo">
         <Viewfinder camera={camera} video={video} hasTools={false}>
           {kind !== 'box' && (

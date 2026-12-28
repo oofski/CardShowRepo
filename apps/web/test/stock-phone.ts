@@ -7,12 +7,13 @@ import { pretendBrowser } from './browser.ts';
 /** What is on the disk of the phone, by database and store. Two copies of a module, as two tabs have them, share it. */
 export const disk = new Map<string, Map<string, { id: string }>>();
 /**
- * `isFull`: nothing can be saved any more. `isAsleep`: nothing can be read yet. `afterRead`: happens once,
- * after the next time that everything is read. `ApiError`: that of the tab that was opened last.
+ * `isFull`: nothing can be saved any more. `isAsleep`: nothing can be read yet. `writesLeft`: then the battery is empty.
+ * `afterRead`: happens once, after the next time that everything is read. `ApiError`: that of the tab that was opened last.
  */
 export const phone = {
   isFull: false,
   isAsleep: false,
+  writesLeft: Infinity,
   afterRead: undefined as (() => void) | undefined,
   ApiError,
 };
@@ -24,10 +25,25 @@ const tableOf = (name: string) => {
 };
 let queue: Promise<unknown> = Promise.resolve();
 
+let starts = 0;
+export function switchOn(): void {
+  starts += 1;
+  phone.writesLeft = Infinity;
+}
+/** Whether the phone is still on. What was under way when it went off stands still for ever. */
+export function sinceThisStart(): () => boolean {
+  const start = starts;
+  return () => start === starts && phone.writesLeft > 0;
+}
+const never = new Promise<never>(() => {});
+
 /** In place of src/offline/database.ts, which stock.spec.ts tries in a browser. One change after the other, as there. */
 export const fakeDatabase = {
   openDatabase: async () => ({}),
-  keepOpen: () => (work: (database: object) => Promise<unknown>) => work({}),
+  keepOpen: () => {
+    const isOn = sinceThisStart();
+    return (work: (database: object) => Promise<unknown>) => work({ isOn });
+  },
   readAll: async (_from: object, store: string) => {
     if (phone.isAsleep) throw new Error('The database did not open');
     const found = structuredClone([...tableOf(store).values()]);
@@ -38,7 +54,13 @@ export const fakeDatabase = {
   },
   readOne: async (_from: object, store: string, id: string) =>
     structuredClone(tableOf(store).get(id)),
-  write: (_database: object, _stores: unknown, work: (transaction: object) => unknown) => {
+  write: (
+    { isOn }: { isOn: () => boolean },
+    _stores: unknown,
+    work: (transaction: object) => unknown,
+  ) => {
+    if (!isOn()) return never;
+    phone.writesLeft -= 1;
     const run = async () => {
       if (phone.isFull) throw new DOMException('No room', 'QuotaExceededError');
       await work({
@@ -58,26 +80,32 @@ export const fakeDatabase = {
 /** A phone on which nobody has used the app yet. `userId` is signed in. */
 export function newPhone(userId: string): void {
   disk.clear();
+  switchOn();
   Object.assign(phone, { isFull: false, isAsleep: false, afterRead: undefined });
   pretendBrowser({ session: JSON.stringify({ userId }) });
   type Hear = (event: { data: unknown }) => void;
-  const channels: { name: string; hear?: Hear }[] = [];
+  const channels: { name: string; hears: Set<Hear> }[] = [];
   vi.stubGlobal(
     'BroadcastChannel',
     class {
-      readonly #own: { name: string; hear?: Hear };
+      readonly #own: { name: string; hears: Set<Hear> };
       constructor(name: string) {
-        this.#own = { name };
+        this.#own = { name, hears: new Set() };
         channels.push(this.#own);
       }
       addEventListener(_type: string, hear: Hear) {
-        this.#own.hear = hear;
+        this.#own.hears.add(hear);
+      }
+      removeEventListener(_type: string, hear: Hear) {
+        this.#own.hears.delete(hear);
       }
       postMessage(data: unknown) {
         for (const other of channels) {
           if (other === this.#own || other.name !== this.#own.name) continue;
           const copy = { data: structuredClone(data) };
-          queueMicrotask(() => other.hear?.(copy));
+          queueMicrotask(() => {
+            for (const hear of other.hears) hear(copy);
+          });
         }
       }
     },
@@ -87,6 +115,55 @@ export function newPhone(userId: string): void {
     locks: { request: async (_name: string, _how: object, work: () => unknown) => work() },
     storage: { persist: async () => false },
   });
+}
+
+/**
+ * The storage of photos, which gets a file with XMLHttpRequest. Gives the addresses that it was asked for. `move` says how
+ * many bytes are on their way, and without an answer from `answer` the file hangs until the phone gives up.
+ */
+export function pretendStorage(
+  answer: (
+    url: string,
+    count: number,
+    move: (loaded: number) => void,
+  ) => Response | 'nothing' | 'hangs' | Promise<Response | 'nothing' | 'hangs'>,
+): string[] {
+  const puts: string[] = [];
+  vi.stubGlobal(
+    'XMLHttpRequest',
+    class extends EventTarget {
+      readonly upload = new EventTarget();
+      status = 0;
+      responseText = '';
+      #url = '';
+      #isOver = false;
+      open(_method: string, url: string) {
+        this.#url = url;
+      }
+      setRequestHeader() {}
+      send() {
+        puts.push(this.#url);
+        const move = (loaded: number) =>
+          this.upload.dispatchEvent(Object.assign(new Event('progress'), { loaded }));
+        const wait = async () => {
+          const result = await answer(this.#url, puts.length, move);
+          if (result === 'hangs' || this.#isOver) return;
+          if (result !== 'nothing') {
+            this.responseText = await result.text();
+            this.status = result.status;
+          }
+          this.abort();
+        };
+        wait().catch(() => this.abort());
+      }
+      abort() {
+        if (this.#isOver) return;
+        this.#isOver = true;
+        this.dispatchEvent(new Event('loadend'));
+      }
+    },
+  );
+  return puts;
 }
 
 type Answers = Partial<Record<Route, (input: never, count: number) => unknown>>;

@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react';
 
+import { presentClock } from '../api/clock.ts';
 import { signedInId } from '../auth/session.ts';
 import { run } from '../run.ts';
 import { addedAgain, again, changed, type Entry, kept } from './entries.ts';
 import { sendNow } from './sender.ts';
 import {
   change,
+  isFull,
   presentEntries,
   presentReading,
   readEntries,
@@ -20,7 +22,9 @@ export { holdBack, sendNow } from './sender.ts';
  * when this phone cannot keep it, and then the person has to know at once. The bytes are the file of a photo.
  */
 export async function keep(entry: Entry, bytes?: ArrayBuffer): Promise<void> {
-  await change((all) => kept(all, entry), bytes && { id: entry.id, bytes });
+  const { ahead, isSure } = presentClock();
+  const timed = entry.kind === 'sale' && !isSure ? { ...entry, ahead } : entry;
+  await change((all) => kept(all, timed), bytes && { id: entry.id, bytes });
   run(sendNow);
   // Otherwise the phone may delete all of it when it needs room. Some browsers ask the person, so only once.
   if (!isAsked) (async () => navigator.storage.persist())().catch(() => {});
@@ -91,6 +95,9 @@ export const useWaiting = (): readonly Entry[] =>
 /** Whether useWaiting() has all of it. */
 export const useReading = (): Reading =>
   useSyncExternalStore(subscribe, presentReading, () => 'not yet');
+
+/** Whether this phone has no room for anything new. It only knows that when it could not write something down. */
+export const useIsFull = (): boolean => useSyncExternalStore(subscribe, isFull, () => false);
 
 /** Whether something of somebody else waits on this phone. Say no more about it than that. */
 export const useOthersWait = (): boolean =>
