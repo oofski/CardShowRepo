@@ -214,8 +214,14 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
     await page().goto('/waiting');
     count('another person');
   }
+  /** The app says when a sale has gone out while its price was typed, and nothing else can be tapped before that is read. */
+  async function readMessage(): Promise<void> {
+    const button = page().getByRole('button', { name: 'All right' });
+    if (await button.isVisible()) await button.click();
+  }
   /** Changes the price of a sale that has not gone out yet. */
   async function changePrice(): Promise<void> {
+    await readMessage();
     const button = page().getByRole('button', { name: 'Change', exact: true }).last();
     const sheet = page().getByRole('dialog', { name: 'Change the sale' });
     // It can have gone out by now, or be about to.
@@ -227,7 +233,7 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
       await expect(async () => {
         if (await sheet.isHidden()) return;
         await sheet.getByLabel('Sold for').fill(String(cents / 100), { timeout: 2_000 });
-        await sheet.getByRole('button', { name: 'Save' }).click({ timeout: 2_000 });
+        await sheet.getByRole('button', { name: /^Yes, sold/ }).click({ timeout: 2_000 });
         await expect(sheet).toBeHidden({ timeout: 2_000 });
       }).toPass();
       count('another price');
@@ -280,6 +286,7 @@ test('everything goes wrong at random, and nothing is missing, there twice or so
     }
     const mine = waiting.filter(({ userId }) => userId === present.id);
     if (mine.length === 0 || isLikely(0.05)) await changePerson();
+    await readMessage();
     const again = page().getByRole('button', { name: 'Try again' }).first();
     if (mine.some(({ state }) => state === 'stuck'))
       await again.click({ timeout: 2_000 }).catch(() => {});
