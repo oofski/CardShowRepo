@@ -34,7 +34,7 @@ export function CardSearch({ onPick, onMissing, first = '' }: CardSearchProps) {
         <Loaded by={found}>
           {({ cards }) =>
             cards.length === 0 ? (
-              <p role="status">No card fits. Try fewer words.</p>
+              <p role="status">No card fits. Try whole words, or fewer words.</p>
             ) : (
               <ul className="rows">
                 {cards.map((card) => (

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { accountOf, type SignedIn, signedInOf } from '../access.ts';
 import {
   createAccount,
+  endSignIns,
   type LoadedAccount,
   loadMemberships,
   renameUser,
@@ -165,6 +166,28 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
       const user = await renameUser(db, id, req.body.displayName);
       // Their own shop has the new name too.
       return toMe(user, await loadMemberships(db, id), signedInOf(req).claims);
+    },
+  );
+
+  app.post(
+    '/me/sign-out',
+    {
+      config: { access: { who: 'signed_in' } },
+      schema: {
+        summary: 'Sign out on all phones',
+        description:
+          'Also on this one. It ends every sign-in at Supabase Auth and here: each of them gets 401 from its next ' +
+          'request on, and no phone gets news any more. Without an answer, or after a 503, send it again. A 401 that ' +
+          'a new access token does not help against says that it was done.',
+        tags,
+        response: { 204: z.null() },
+      },
+    },
+    async (req, reply) => {
+      const { token, claims } = signedInOf(req);
+      await auth.endSessions(token);
+      await withTransaction(pool, (tx) => endSignIns(tx, claims.userId));
+      return reply.code(204).send(null);
     },
   );
 };

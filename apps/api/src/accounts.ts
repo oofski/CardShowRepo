@@ -4,6 +4,7 @@ import {
   endBids,
   type JobSender,
   notices,
+  pushDevices,
   sellerAccounts,
   sellerMembers,
   type Transaction,
@@ -111,6 +112,18 @@ export async function saveContacts(
 ): Promise<UserRow> {
   await tx.update(users).set(contacts).where(eq(users.id, userId));
   return updateVerificationLevel(tx, userId, null);
+}
+
+/**
+ * Refuses every sign-in from before this moment from now on, and sends no news to any phone. Call it after the auth
+ * provider has ended them, or a phone could get a new one in between.
+ */
+export async function endSignIns(tx: Transaction, userId: string): Promise<void> {
+  await tx
+    .update(users)
+    .set({ signedOutAt: sql`now()` })
+    .where(eq(users.id, userId));
+  await tx.delete(pushDevices).where(eq(pushDevices.userId, userId));
 }
 
 export async function renameUser(

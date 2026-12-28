@@ -1,7 +1,7 @@
 // Signs up on the real local sign-in server and creates an account in our API with that token. The tests
 // use a stand-in for the server (packages/providers/src/testing), so this shows that the two agree.
 // Needs the containers of `npm run dev`. Cleans up after itself.
-import { deepStrictEqual, ok } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects } from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 
@@ -148,6 +148,10 @@ const callMe = async (method: 'GET' | 'POST', token: string, body?: object) => {
   const response = await app.inject({ method, url: '/v1/me', headers, ...(body && { body }) });
   return response.json<Record<string, unknown>>();
 };
+const signOut = async (token: string) => {
+  const headers = { authorization: `Bearer ${token}` };
+  return (await app.inject({ method: 'POST', url: '/v1/me/sign-out', headers })).statusCode;
+};
 
 try {
   await removeUsers();
@@ -186,6 +190,17 @@ try {
   ok(before.typed !== undefined && after.made > before.made);
   deepStrictEqual(after.typed, before.typed);
 
+  // A sign-in keeps its time too, so all of them end at once, and somebody who signs in right after gets in.
+  const [lost, mine] = [renewed.access_token, await signIn()];
+  deepStrictEqual(await signOut(mine), 204);
+  const again = await signIn();
+  const left = [await callMe('GET', lost), await callMe('GET', mine), await callMe('GET', again)];
+  deepStrictEqual(
+    left.map((one) => one['email']),
+    [undefined, undefined, email.toLowerCase()],
+  );
+  await rejects(askAuth('GET', '/user', undefined, lost), /session_not_found/);
+
   // Whoever guesses passwords is stopped, and nobody at another address.
   const [thief, owner] = [makeAddress(), makeAddress()];
   const guesses = await Promise.all(
@@ -195,7 +210,7 @@ try {
   deepStrictEqual(await tryPassword(owner, password), 200);
 
   process.stdout.write(
-    'Sign-up, email, phone, level, second factor and wrong passwords: the real sign-in server works.\n',
+    'Sign-up, email, phone, level, second factor, sign-out and wrong passwords: the real sign-in server works.\n',
   );
 } finally {
   await removeUsers();

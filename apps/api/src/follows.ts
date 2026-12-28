@@ -34,7 +34,13 @@ export interface Target {
 
 type What = Pick<
   typeof follows.$inferInsert,
-  'itemId' | 'itemTitle' | 'itemSellerId' | 'lowPriceCents' | 'sellerId' | 'showId'
+  | 'itemId'
+  | 'itemTitle'
+  | 'itemSellerId'
+  | 'lowPriceCents'
+  | 'knownAsTeaser'
+  | 'sellerId'
+  | 'showId'
 >;
 
 /** Follows an item, a seller or a show. The same one again changes nothing. */
@@ -92,8 +98,10 @@ async function readTarget(tx: Transaction, account: Account, target: Target): Pr
     const [listed] = await tx.select().from(listings).where(eq(listings.itemId, itemId));
     const itemTitle = await loadTitle(tx, itemId);
     if (listed === undefined || itemTitle === undefined) throw noSuchListing();
-    const { sellerId: itemSellerId } = item;
-    return { itemId, itemTitle, itemSellerId, lowPriceCents: listed.priceCents };
+    const { sellerId: itemSellerId, visibility } = item;
+    const { priceCents: lowPriceCents } = listed;
+    const knownAsTeaser = visibility === 'teaser';
+    return { itemId, itemTitle, itemSellerId, lowPriceCents, knownAsTeaser };
   }
   if (sellerHandle !== undefined) {
     const [seller] = await tx

@@ -56,7 +56,7 @@ const WHAT = { cards: 'items', sellers: 'sellers', shows: 'shows' } as const;
 const EMPTY = {
   cards: 'Tap the heart of a card, and it is here. We tell you when it gets cheaper.',
   sellers: 'Follow a seller, and we tell you about new cards.',
-  shows: 'Follow a show, and we tell you when it moves.',
+  shows: 'Follow a show, and we tell you when it has a new day or is cancelled.',
 };
 
 function Followed({ tab }: { tab: keyof typeof WHAT }) {

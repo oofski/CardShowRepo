@@ -58,6 +58,11 @@ displayName: string;
 };};
 answer: Me;
 };
+/** Sign out on all phones */
+'POST /v1/me/sign-out': {
+input: {};
+answer: null;
+};
 /** Open a seller account */
 'POST /v1/seller': {
 input: {};
@@ -3062,6 +3067,7 @@ at: string;
 
 export type Notification = {
 id: string;
+/** item_cheaper: something you follow is cheaper, or for sale now. The text says which */
 kind: 'offer_received' | 'offer_countered' | 'offer_accepted' | 'offer_declined' | 'offer_ended' | 'hold_ended' | 'bid_received' | 'bid_accepted' | 'bid_ended' | 'sale_paid' | 'payment_failed' | 'sale_cancelled' | 'sale_shipped' | 'sale_delivered' | 'sale_completed' | 'sale_refunded' | 'dispute' | 'message_received' | 'want_offered' | 'item_cheaper' | 'seller_listed' | 'show_changed' | 'booth_changed' | 'staff_invited' | 'notice';
 /** What has happened, in English. It has no card, amount or name, as on a locked phone */
 text: string;

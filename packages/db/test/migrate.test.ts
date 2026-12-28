@@ -105,6 +105,31 @@ it('0009 keeps what people follow already, and knows whose the items are', async
   await old.drop();
 });
 
+it('0012 knows who waits for a teaser, and takes the lonely "#" out of the names that are kept', async () => {
+  const old = await createEmptyTestDatabase(inject('databaseServerUrl'));
+  await migrateUpTo(11, old.owner.url);
+  await old.query(`
+    with owner as (insert into app.users (id, handle, display_name, age_confirmed, age_confirmed_at)
+        values (gen_random_uuid(), 'the_owner', 'O', 18, now()) returning id),
+      seller as (insert into app.seller_accounts (owner_user_id) select id from owner returning id),
+      box as (insert into app.sealed_products (sport, brand, year, name, box_type, search_words, source)
+        values ('baseball', 'Topps', '2024', 'Chrome', 'hobby_box', '{}', 'test') returning id),
+      item as (insert into app.items (seller_id, sealed_product_id, visibility)
+        select seller.id, box.id, one from seller, box, unnest(array['live', 'teaser']) one returning id, visibility)
+    insert into app.follows (user_id, item_id, item_seller_id, item_title)
+      select owner.id, item.id, seller.id,
+        case visibility when 'live' then '2024 Topps #1 A' else '2024 Topps # B' end
+      from owner, seller, item`);
+  await runMigrations(old.owner);
+  expect(
+    await old.query('select item_title, known_as_teaser from app.follows order by item_title'),
+  ).toEqual([
+    { item_title: '2024 Topps #1 A', known_as_teaser: false },
+    { item_title: '2024 Topps B', known_as_teaser: true },
+  ]);
+  await old.drop();
+});
+
 describe('createSchemaCheck', () => {
   let young: TestDatabase;
   let pool: Pool;

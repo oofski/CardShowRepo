@@ -91,10 +91,7 @@ async function takeOff(call: Call, { id }: Device): Promise<void> {
 /** For a sign-out: takes this phone off the list of the person who is signed in. It may fail. */
 export async function dropDevice(call: Call): Promise<void> {
   const device = readOwn<Device>(DEVICE);
-  if (device === undefined) return;
-  await takeOff(call, device);
-  // Whoever stays after all, because the rest did not work, is on the list again after the next start.
-  writeOwn(DEVICE, { ...device, sentAt: 0 } satisfies Device);
+  if (device !== undefined) await takeOff(call, device);
 }
 
 /** For a sign-out: this phone gets nothing more, also when nobody could tell the API. */

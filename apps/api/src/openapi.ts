@@ -16,8 +16,8 @@ export const DESCRIPTION = `Every refusal has the body Error. The code is for th
 to the person, and requestId is for our support. The description of a route names its own codes. These can come from \
 every route, and those with 401 and 403 only where a sign-in is needed:
 
-- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send \
-the request again. When that is refused too, the person has to sign in again.
+- 401 sign_in_required: the access token is missing, too old or wrong, or its sign-in was ended on another phone. Get \
+a new one from Supabase Auth and send the request again. When that is refused too, the person has to sign in again.
 - 403 account_required: they are signed in and have no account yet. Send POST /me.
 - 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.
 - 403 verification_required: they are not on the level that the description of the route names. See \

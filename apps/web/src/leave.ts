@@ -1,4 +1,5 @@
 import type { Call } from './api/call.ts';
+import { repeat } from './api/repeat.ts';
 import type { Auth } from './auth/session.ts';
 import { endSignIn, forgetSignIn } from './auth/steps.ts';
 import { forgetOthers } from './kept.ts';
@@ -50,7 +51,7 @@ export function watchPerson(auth: Auth): () => void {
 
 /**
  * Signs out, after a question when something waits. false: the person stays. 'global' ends the sign-in on all phones,
- * and throws when nobody could tell the server, because a lost phone would still be signed in.
+ * and throws when that is not certain, because a lost phone could still be signed in.
  */
 export async function leave(
   { auth, call }: { auth: Auth; call: Call },
@@ -58,11 +59,24 @@ export async function leave(
 ): Promise<boolean> {
   const userId = auth.read()?.userId;
   if (userId !== undefined && !(await mayLeave(userId))) return false;
-  await within(3_000, dropDevice(call)).catch(() => {});
-  if (scope === 'global') await within(10_000, auth.endSession('global'));
-  else await within(3_000, auth.endSession('local')).catch(() => {});
+  if (scope === 'global') {
+    await endAll(auth, call);
+  } else {
+    await within(3_000, dropDevice(call)).catch(() => {});
+    await within(3_000, auth.endSession()).catch(() => {});
+  }
   auth.forget(); // watchPerson() does the rest, here and in every other tab
   return true;
+}
+
+async function endAll(auth: Auth, call: Call): Promise<void> {
+  const signal = AbortSignal.timeout(20_000);
+  try {
+    await repeat(() => call('POST /v1/me/sign-out', {}, { signal }));
+  } catch (error) {
+    // It was done, and only the answer got lost: then the next try finds that the sign-in is over.
+    if (auth.read() !== undefined) throw error;
+  }
 }
 
 async function mayLeave(userId: string): Promise<boolean> {

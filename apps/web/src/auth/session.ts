@@ -98,11 +98,13 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
     }).catch(() => {
       throw new AuthError(0, 'offline');
     });
+    const { ok, status } = response;
     const answer: unknown = await response.json().catch(() => undefined);
-    if (response.ok) return answer;
+    const isTheirs = answer !== undefined || status === 204; // and not the page of a hotel, for example
+    if (ok && isTheirs) return answer;
     const seconds = Number(response.headers.get('retry-after'));
     throw new AuthError(
-      response.status,
+      ok ? 503 : status,
       (answer as AuthAnswer | undefined)?.error_code ?? 'unknown',
       seconds > 0 ? seconds * 1_000 : undefined,
     );
@@ -137,7 +139,7 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
     try {
       const body = { refresh_token: current.refreshToken };
       const next = readTokens(await ask('POST', '/token?grant_type=refresh_token', { body }));
-      if (next === undefined) throw new AuthError(503, 'unknown'); // the page of a hotel, for example
+      if (next === undefined) throw new AuthError(503, 'unknown');
       pause = undefined;
       if (isStillIn()) write(next);
     } catch (error) {
@@ -239,15 +241,15 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
     },
 
     /** Tells the server. This phone forgets the sign-in with forget(), also when the server did not hear of it. */
-    async endSession(scope: 'local' | 'global'): Promise<void> {
-      const end = (bearer: string) => ask('POST', `/logout?scope=${scope}`, { token: bearer });
+    async endSession(): Promise<void> {
+      const end = (bearer: string) => ask('POST', '/logout?scope=local', { token: bearer });
       const current = read()?.accessToken;
       if (current === undefined) return;
       try {
         await end(current);
       } catch (error) {
         if (!(error instanceof AuthError) || error.status === 0 || error.status >= 429) throw error;
-        // It is too old. Only a good one can end the sign-in, also on the other phones.
+        // It is too old. Only a good one can end the sign-in.
         const next = await token(current);
         if (next !== undefined) await end(next);
       }

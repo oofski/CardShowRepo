@@ -43,6 +43,8 @@ export const users = appSchema.table(
     ageConfirmed: integer().notNull(),
     /** Their customer at the payment provider, with the cards that they pay with. */
     providerCustomerId: text().unique('users_provider_customer_id_unique'),
+    /** When they have signed out on all phones. A sign-in from before that does not count any more. */
+    signedOutAt: moment(),
   },
   (table) => [
     // Few, and every search leaves out their items.

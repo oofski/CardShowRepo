@@ -410,7 +410,8 @@ export const describeBox = ({ brand, year, name, boxType }: CleanSealedProduct):
 export function describeCard(card: Omit<CardIdentity, 'sport'>): string {
   const { year, brand, setName, insertName, cardNumber, player, variation, parallel } = card;
   const kind = [insertName, variation, parallel].filter((name) => name !== '').join(', ');
-  return `${year} ${brand} ${setName} #${cardNumber} ${player} (${kind || 'base'})`;
+  const number = cardNumber === '' ? '' : ` #${cardNumber}`;
+  return `${year} ${brand} ${setName}${number} ${player} (${kind || 'base'})`;
 }
 
 export const boxProblems = (known: SealedProductRow): Problem[] => [

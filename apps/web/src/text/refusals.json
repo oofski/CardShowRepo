@@ -22,7 +22,7 @@
       }
     },
     "verification_required": {
-      "text": "Confirm your email and your phone number first. This keeps out fake offers."
+      "text": "Confirm your email and your phone number first. This keeps out fake offers and shops."
     },
     "second_factor_required": {
       "text": "Type the code from your authenticator app."

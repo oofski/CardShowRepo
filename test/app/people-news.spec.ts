@@ -201,11 +201,32 @@ test('news about something that has gone is only a text, and nobody has news at 
   );
   await world.query(`update app.notifications set count = 2 where user_id = $1`, [person.id]);
   await page.reload();
-  await expect(page.getByText('A card that you follow has a lower price')).toBeVisible();
+  await expect(page.getByText('A card that you follow has a new price')).toBeVisible();
   // A whole list has no id, and is still there.
   const links = page.locator('main a');
   await expect(links).toHaveCount(1);
   await expect(links).toHaveAttribute('href', '/watching?tab=wants');
+});
+
+test('whoever follows a card that is coming soon hears that it is for sale, also when it has no price', async ({
+  people,
+}) => {
+  const [seller, buyer] = [await people.addSeller(), await people.addPerson()];
+  const card = await people.addItem(seller, { visibility: 'teaser', priceCents: null });
+  const page = await buyer.open(`/items/${card.id}`);
+  await expect(page.getByText('Not for sale yet. Follow it, and we tell you.')).toBeVisible();
+  await page.getByRole('button', { name: `Follow ${card.player}` }).click();
+  await expect
+    .poll(async () => (await buyer.ask('GET /v1/follows/ids')).follows.map((one) => one.itemId))
+    .toEqual([card.id]);
+  await seller.ask('POST /v1/items/bulk', {
+    body: { sellerId: seller.sellerId, itemIds: [card.id], visibility: 'live' },
+  });
+  await expect.poll(() => unreadOf(buyer)).toHaveLength(1);
+  await page.goto('/news');
+  await page.getByRole('link', { name: /^A card that you follow is for sale now/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/items/${card.id}$`));
+  await expect(page.getByText('Ask me').first()).toBeVisible();
 });
 
 test('somebody who works for two shops gets to the shop that the news is about', async ({
@@ -384,10 +405,18 @@ test.describe('on the phone', () => {
     const page = await person.open('/news'); // this browser refuses all of them
     await expect(
       page.getByText(
-        'This phone does not tell you about news while the app is closed. Switch it on in the settings of the phone: Notifications, Show Floor.',
+        'This phone does not tell you about news while the app is closed. Allow notifications for this page in the settings of your browser.',
       ),
     ).toBeVisible();
     await check(page);
+    // On the home screen the app has a place of its own there.
+    await page.addInitScript(() => Object.assign(navigator, { standalone: true }));
+    await page.reload();
+    await expect(
+      page.getByText(
+        'This phone does not tell you about news while the app is closed. Switch it on in the settings of the phone: Notifications, Show Floor.',
+      ),
+    ).toBeVisible();
 
     const address = await askStandIn<FakePhone>(world, 'addPhone');
     await page.addInitScript(pretendPush, { address, answer: 'granted' as const });

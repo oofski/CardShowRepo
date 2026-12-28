@@ -13,6 +13,9 @@ export interface AccessToken {
   phone: string | null;
   /** They have proved it with a code from an app too, not longer ago than businessConfig allows. */
   hasSecondFactor: boolean;
+  /** When this phone was signed in. The tokens that it gets after that keep the time. */
+  signedInAt: Date;
+  issuedAt: Date;
 }
 
 /** Only what the person has proved to own: a value and its date are both set or both null. */
@@ -28,6 +31,8 @@ export interface AuthProvider {
   verifyToken: (token: string) => Promise<AccessToken>;
   /** Asks the provider whether this token still counts: InvalidTokenError when its session is over. */
   checkSession: (token: string) => Promise<void>;
+  /** Ends all sign-ins of the owner of the token. The tokens that are out there still pass verifyToken(). */
+  endSessions: (token: string) => Promise<void>;
   /** Asks the provider, as the owner of the token. Fails for a signed-out, banned or deleted user. */
   fetchConfirmedContacts: (token: string) => Promise<ConfirmedContacts>;
   /** Settings at the provider that would lock everyone out, or let them skip a confirmation. */
@@ -48,6 +53,7 @@ const ALGORITHMS = ['ES256', 'RS256'];
 /** The only claims to rely on. People can edit user_metadata, email_verified included, themselves. */
 const claimsSchema = z.object({
   sub: z.uuid(),
+  iat: z.number(),
   email: z.string(),
   phone: z.string(),
   role: z.literal('authenticated'),
@@ -67,6 +73,8 @@ const userSchema = z.object({
   phone: z.string().nullish(),
   phone_confirmed_at: z.coerce.date().nullish(),
 });
+
+const sessionOverSchema = z.object({ error_code: z.literal('session_not_found') });
 
 const settingsSchema = z.object({
   mailer_autoconfirm: z.boolean(),
@@ -150,9 +158,14 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
     }
   };
 
-  async function get(path: string, token?: string): Promise<{ status: number; body: unknown }> {
+  async function ask(
+    method: 'GET' | 'POST',
+    path: string,
+    token?: string,
+  ): Promise<{ status: number; body: unknown }> {
     try {
       const response = await fetch(`${url}${path}`, {
+        method,
         headers: {
           apikey: publishableKey,
           ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
@@ -160,14 +173,15 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
         redirect: 'error',
         signal: AbortSignal.timeout(5_000),
       });
-      return { status: response.status, body: await response.json() };
+      const { status } = response;
+      return { status, body: status === 204 ? undefined : await response.json() };
     } catch (error) {
       throw unavailable(error);
     }
   }
 
   async function fetchUser(token: string): Promise<z.infer<typeof userSchema>> {
-    const { status, body } = await get('/user', token);
+    const { status, body } = await ask('GET', '/user', token);
     // 403 is about the token, the session or the user. 401 is about our own key.
     if (status === 403) throw new InvalidTokenError();
     return parseAnswer(userSchema, status, body);
@@ -192,17 +206,27 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
       }
       const claims = claimsSchema.safeParse(payload);
       if (!claims.success) throw new InvalidTokenError(claims.error);
-      const { sub, email, phone, aal, amr } = claims.data;
+      const { sub, iat, email, phone, aal, amr } = claims.data;
       return {
         userId: sub,
         email: email || null,
         phone: withPlus(phone),
         hasSecondFactor: aal === 'aal2' && amr.some(isCodeOfToday),
+        signedInAt: new Date(Math.min(iat, ...amr.map(({ timestamp }) => timestamp)) * 1_000),
+        issuedAt: new Date(iat * 1_000),
       };
     },
 
     async checkSession(token) {
       await fetchUser(token);
+    },
+
+    async endSessions(token) {
+      const { status, body } = await ask('POST', '/logout?scope=global', token);
+      // Or it was done before, and we did not hear of it.
+      if (status === 204 || sessionOverSchema.safeParse(body).success) return;
+      if (status === 403) throw new InvalidTokenError();
+      throw unavailable(new Error(`HTTP ${status}`));
     },
 
     async fetchConfirmedContacts(token) {
@@ -227,7 +251,7 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
       if (!keys.jwks()?.keys.some((key) => ALGORITHMS.includes(key.alg ?? ''))) {
         problems.push('it signs with the old shared secret, so every token is refused');
       }
-      const { status, body } = await get('/settings');
+      const { status, body } = await ask('GET', '/settings');
       const settings = parseAnswer(settingsSchema, status, body);
       if (settings.mailer_autoconfirm) problems.push('it does not confirm email addresses');
       if (settings.phone_autoconfirm) problems.push('it does not confirm phone numbers');

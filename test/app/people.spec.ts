@@ -14,6 +14,7 @@ import {
   codeOf,
   cutConnection,
   expect,
+  loseAnswer,
   type Person,
   readCode,
   refuse,
@@ -76,11 +77,28 @@ const goOn = (page: Page) => page.getByRole('button', { name: 'Go on' });
 const codeField = (page: Page) => page.getByLabel('Code', { exact: true });
 /** What the page says is wrong. Next has one of its own, which is always empty. */
 const problem = (page: Page) => page.locator('.note.bad');
+const CODE_IS_NO_GOOD =
+  'This code is not right, too old, or used already. Take the newest one, or ask for another.';
 /** For a step that has to wait for several servers, one after the other. The app gives each of them as long. */
 const SEVERAL = { timeout: 15_000 };
 /** What stands anywhere on this phone. */
 const isKept = (page: Page, text: string) =>
   page.evaluate((wanted) => JSON.stringify([localStorage, sessionStorage]).includes(wanted), text);
+
+/** The inventory on this phone. */
+const copyOn = (page: Page) =>
+  page.evaluate(async () => {
+    const answer = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error ?? new Error('Not read'));
+      });
+    const database = await answer(indexedDB.open('copy'));
+    const items = database.transaction('items').objectStore('items');
+    const rows = await answer<unknown[]>(items.getAll());
+    database.close();
+    return rows;
+  });
 
 async function askForCode(page: Page, email: string): Promise<void> {
   await page.getByLabel('Email').fill(email);
@@ -144,7 +162,7 @@ async function chooseName(page: Page, handle = `p_${randomInt(1e9)}`): Promise<s
   await page.getByRole('button', { name: 'Create my account' }).click();
   return handle;
 }
-/** "Sign out on all my phones", on another phone. */
+/** The sign-in server has ended it, and the API has not heard of it. */
 async function signOutElsewhere(person: Person, authUrl: string): Promise<void> {
   const headers = { authorization: `Bearer ${(await person.signIn()).accessToken}` };
   const answer = await fetch(`${authUrl}/logout?scope=global`, { method: 'POST', headers });
@@ -179,7 +197,7 @@ test('somebody signs up with a phone number and confirms an email address, which
   await note.getByRole('button', { name: 'Confirm it' }).click();
   const sheet = page.getByRole('dialog', { name: 'Confirm it is you' });
   await expect(sheet).toContainText(
-    'To make offers and write messages, confirm an email address too. It keeps out fake offers. Nobody else sees it.',
+    'To make offers, write messages and sell, confirm an email address too. It keeps out fake offers and shops. Nobody else sees it.',
   );
   await sheet.getByLabel('Email').fill(other.email);
   await sheet.getByRole('button', { name: 'Send the code' }).click();
@@ -237,9 +255,7 @@ test('somebody who came with an email address confirms a phone number, and a sec
   );
   await page.getByRole('button', { name: 'Send the code' }).click();
   await typeCode(page, '000000');
-  await expect(codeField(page)).toHaveAccessibleDescription(
-    'This code is not right, or too old. The newest one counts.',
-  );
+  await expect(codeField(page)).toHaveAccessibleDescription(CODE_IS_NO_GOOD);
   await expect(codeField(page)).toHaveValue('000000');
   // The code is used, and the API does not hear of it at once.
   await refuse(page, 'GET /v1/me', { status: 503, times: 1 });
@@ -430,6 +446,84 @@ test('the first code is good while the next one is asked for, and nobody forgets
     wish,
     savedAt: expect.any(Number),
   });
+});
+
+test('nobody reads that the right code is wrong when the answer to it got lost', async ({
+  page,
+  people,
+  world,
+}) => {
+  const person = await people.addPerson();
+  await page.goto('/sign-in');
+  await askForCode(page, person.email);
+  const { comeBack } = await loseYes(page, world.authUrl);
+  await typeCode(page, await readCode(person.email));
+  await expect(problem(page)).toContainText('No connection.');
+  comeBack();
+  await goOn(page).click(); // the server has used it up
+  await expect(codeField(page)).toHaveAccessibleDescription(CODE_IS_NO_GOOD);
+});
+
+test('says what becomes of what somebody wanted to do, until they have a name', async ({
+  stranger: page,
+}) => {
+  const itemId = randomUUID();
+  const next = `/items/${itemId}`;
+  const wishes = [
+    [
+      { what: 'offer', itemId, amountCents: 38_000 },
+      'Your offer is not sent yet. It is filled in again after this.',
+    ],
+    [
+      { what: 'message', itemId, text: 'Hello' },
+      'Your message is not sent yet. It is filled in again after this.',
+    ],
+    [
+      { what: 'want', itemId },
+      'This card is not on your want list yet. You go on with it after this.',
+    ],
+    [{ what: 'follow', itemId }, 'The heart is set after this.'],
+  ] as const;
+  const note = page.locator('main .note');
+  for (const [wish, text] of wishes) {
+    await page.goto('/health');
+    await page.evaluate(
+      (step) => localStorage.setItem('signin', JSON.stringify({ ...step, savedAt: Date.now() })),
+      { next, wish },
+    );
+    await page.goto('/sign-in?next=/account');
+    await expect(page.getByLabel('Email')).toBeVisible();
+    await expect(note).toHaveCount(0); // it was about another page
+    await page.goto(`/sign-in?next=${next}`);
+    await expect(note).toHaveText(text);
+  }
+  await check(page);
+  const email = newAddress();
+  await askForCode(page, email);
+  await expect(note).toHaveText('The heart is set after this.');
+  await typeCode(page, await readCode(email));
+  await expect(heading(page)).toHaveText('Choose your name');
+  await expect(note).toHaveText('The heart is set after this.');
+  await expect(page.getByText('You have to confirm this to go on.')).toBeVisible();
+  await check(page);
+});
+
+test('the heart of a stranger is not set for whoever signs in next on this phone', async ({
+  page,
+  people,
+}) => {
+  const [seller, owner] = [await people.addSeller(), await people.addPerson()];
+  const card = await people.addItem(seller);
+  await page.goto(`/items/${card.id}`);
+  await page.getByRole('button', { name: `Follow ${card.player}` }).click();
+  await expect(heading(page)).toHaveText('Sign in or sign up');
+  await page.goto('/cards');
+  await page.getByRole('link', { name: 'Sign in, or your account' }).click();
+  await askForCode(page, owner.email);
+  expect(await isKept(page, card.id)).toBe(false);
+  await typeCode(page, await readCode(owner.email));
+  await expect(page.getByText(`@${owner.handle}`)).toBeVisible();
+  expect((await owner.ask('GET /v1/follows/ids')).follows).toEqual([]);
 });
 
 test('a code to the wrong address comes too late to take away what somebody types now', async ({
@@ -805,37 +899,59 @@ test('somebody changes their name, and takes a block back', async ({ people }) =
   await expect(page.getByText('Northside Cards')).toBeVisible();
 });
 
-test('"Sign out on all my phones" ends it everywhere, or says that it did not', async ({
+test('"Sign out on all my phones" ends it everywhere at once, or says that it did not', async ({
   people,
   world,
 }) => {
-  const person = await people.addPerson();
-  const [lost, mine] = [await person.open('/account'), await person.open('/account')];
-  await expect(lost.getByText('Jordan Lee')).toBeVisible();
+  const person = await people.addSeller();
+  const { player } = await people.addItem(person, { costCents: 87_654_321 });
+  const [lost, mine] = [await person.open('/inventory'), await person.open('/account')];
+  await expect(lost.getByText(player).first()).toBeVisible();
   const signOut = mine.getByRole('button', { name: 'Sign out on all my phones' });
   await expect(signOut).toBeVisible();
+  const failure =
+    'That did not work, so your phones may still be signed in. Try again when you have a connection.';
   await cutConnection(mine);
   await signOut.click();
-  await expect(problem(mine)).toHaveText(
-    'That did not work, so you are still signed in on all your phones. Try again when you have a connection.',
-    { timeout: 15_000 },
-  );
-  await expect(mine.getByText('Jordan Lee')).toBeVisible();
+  await expect(problem(mine)).toHaveText(failure, { timeout: 20_000 });
   await restoreConnection(mine);
+  // The API is there, and does not reach the sign-in server.
+  await refuse(mine, 'POST /v1/me/sign-out', { status: 503, retryAfter: 61 });
+  await Promise.all([mine.waitForResponse('**/v1/me/sign-out'), signOut.click()]);
+  await expect(problem(mine)).toHaveText(failure);
+  await expect(mine.getByText(person.handle)).toBeVisible();
+  await lost.goto('/inventory');
+  await expect(lost.getByText(player).first()).toBeVisible();
+
+  const token = await lost.evaluate(
+    () =>
+      (JSON.parse(localStorage.getItem('session') ?? '{}') as { accessToken: string }).accessToken,
+  );
   await signOut.click();
   await expect(mine.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
 
-  // The other phone learns it when it renews its sign-in. Whoever has it then finds nothing.
-  await lost.evaluate(() => {
-    const session = JSON.parse(localStorage.getItem('session') ?? '{}') as object;
-    localStorage.setItem('session', JSON.stringify({ ...session, renewAt: 0 }));
-  });
-  await lost.goto('/account');
+  // Nothing about the lost phone has changed: its sign-in is good for an hour, as the sign-in server has given it.
+  const headers = { authorization: `Bearer ${token}` };
+  expect((await fetch(`${world.apiUrl}/v1/me`, { headers })).status).toBe(401);
+  await lost.goto('/inventory');
+  await expect(heading(lost)).toHaveText('All cards');
   await expect(lost.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
-  await expect(lost.getByText('Jordan Lee')).toBeHidden();
-  expect(await isKept(lost, person.id)).toBe(false);
-  expect(await isKept(lost, person.handle)).toBe(false);
-  expect(world.appUrl).toBe(new URL(lost.url()).origin);
+  for (const text of [person.id, person.handle, player, '87654321']) {
+    expect(await isKept(lost, text)).toBe(false);
+  }
+  expect(await copyOn(lost)).toEqual([]);
+});
+
+test('after "Sign out on all my phones" nobody reads that it failed when only the answer got lost', async ({
+  people,
+}) => {
+  const person = await people.addPerson();
+  const page = await person.open('/account');
+  const { done } = await loseAnswer(page, 'POST /v1/me/sign-out');
+  await page.getByRole('button', { name: 'Sign out on all my phones' }).click();
+  await done;
+  await expect(page.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible(SEVERAL);
+  expect(await isKept(page, person.id)).toBe(false);
 });
 
 test('a sign-in that has ended on another phone ends here as soon as somebody does something with it', async ({

@@ -91,9 +91,9 @@ function Confirm({ me, onDone }: { me: Me; onDone: () => void }) {
   return (
     <>
       <p>
-        To make offers and write messages, confirm{' '}
+        To make offers, write messages and sell, confirm{' '}
         {missing === 'phone' ? 'your phone number' : 'an email address'} too. It keeps out fake
-        offers. Nobody else sees it.
+        offers and shops. Nobody else sees it.
       </p>
       <ByCode
         isAdding

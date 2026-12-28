@@ -76,9 +76,7 @@ afterEach(() => vi.unstubAllGlobals());
 test('at the sign-out the API forgets this phone, also when it had forgotten it before', async () => {
   await dropDevice(call);
   expect(call).toHaveBeenLastCalledWith(ROUTE, { path: { deviceId: 'd1' } }, { keepalive: true });
-  // When the rest of the sign-out does not work, they stay, and the next start puts the phone on the list again.
-  await lookAfterDevice(call, KEY);
-  expect(did).toEqual(['DELETE', 'subscribe', 'POST']);
+  expect(did).toEqual(['DELETE']);
 
   refusal = new ApiError(ROUTE, 404, { code: 'not_found' });
   await expect(dropDevice(call)).resolves.toBeUndefined();
