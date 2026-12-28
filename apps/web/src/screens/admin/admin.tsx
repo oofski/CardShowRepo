@@ -42,6 +42,9 @@ export default function Admin() {
                 <CardRow item="Cards that nobody has checked" href="/admin/cards">
                   <span>{typedCards.toLocaleString('en-US')}</span>
                 </CardRow>
+                <CardRow item="Waitlist" href="/admin/waitlist">
+                  <span>Who wants to hear when we open</span>
+                </CardRow>
               </ul>
               {waiting.sellers.count > 0 && <ClosedSellers />}
               <FindPerson />

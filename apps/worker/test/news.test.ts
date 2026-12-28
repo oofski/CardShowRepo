@@ -234,7 +234,9 @@ describe('news.clean', () => {
     const { db, pool } = inventory;
     const joined = (days: number) => ({
       email: `${days}@example.com`,
-      ...{ sells: true, buys: false, runsShows: false },
+      sells: true,
+      buys: false,
+      runsShows: false,
       createdAt: minutes(-days * 24 * 60),
       updatedAt: new Date(), // they have typed it again
     });
