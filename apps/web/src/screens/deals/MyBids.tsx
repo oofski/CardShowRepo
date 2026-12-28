@@ -11,7 +11,7 @@ import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { TimeLeft } from '../../parts/TimeLeft.tsx';
 import { toast } from '../../parts/toast.tsx';
-import { usePayments } from '../../person.tsx';
+import { useNoPayments, usePayments } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { bidState } from '../../text/states.ts';
 import { BidSheet } from './BidSheet.tsx';
@@ -79,7 +79,7 @@ function OneBid({ bid, onChange, onDone }: { bid: Bid; onChange: () => void; onD
     ],
   });
   const isHere = useIsHere();
-  const { text, next } = bidState(bid, now(), payments);
+  const { text, next } = bidState(bid, now(), !useNoPayments());
 
   async function send() {
     const { answer } = await takeBack.send({ path: { bidId: bid.id } });

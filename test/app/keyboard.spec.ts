@@ -117,3 +117,29 @@ test('the focus goes to the title when its button or its page is gone', async ({
   await expect(phone.getByText('This card is not for sale any more.')).toBeVisible();
   await expect(title(phone)).toBeFocused();
 });
+
+test('at the end of a long list the focus stays there when the next cards arrive', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  await Promise.all(Array.from({ length: 30 }, () => people.addItem(seller)));
+  const phone = await (await people.addPerson()).open('/health');
+  const { promise: mayCome, resolve: letGo } = Promise.withResolvers<void>();
+  await phone.route(/\/v1\/.*[?&]after=/, async (route) => {
+    await mayCome;
+    await route.fallback();
+  });
+  await phone.goto(`/sellers/${seller.handle}`);
+  const tiles = phone.locator('.tile');
+  await expect(tiles.first()).toBeVisible();
+  const count = await tiles.count();
+  expect(count).toBeLessThan(30);
+  await phone.getByRole('button', { name: 'Show more' }).focus();
+  letGo();
+  await expect(tiles).toHaveCount(30);
+  await expect(phone.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  await expect(title(phone)).not.toBeFocused();
+  // One key back is the last of the new cards, and not the top of the page.
+  await phone.keyboard.press('Shift+Tab');
+  expect(await tiles.last().evaluate((tile) => tile.contains(document.activeElement))).toBe(true);
+});

@@ -285,13 +285,14 @@ test('a form says when the Wi-Fi is full, and an offer does not wait for the que
   await visitor.goto('/sign-in');
   await visitor.getByLabel('Email').fill('nobody@example.com');
 
-  const words = 'This takes long. The Wi-Fi may be full.';
+  const words = 'This takes longer than usual.';
   for (const [phone, name] of [
     [shop, 'Save'],
     [page, 'Send offer: $380'],
     [visitor, 'Send the code'],
   ] as const) {
     await phone.clock.install();
+    await phone.clock.pauseAt(Date.now() + 1_000); // from here on only this test lets the time go on
     const letGo = await hang(phone, [world.apiUrl, world.authUrl]);
     await button(phone, name).click();
     await expect(button(phone, name)).toHaveAttribute('aria-busy', 'true');
@@ -304,10 +305,12 @@ test('a form says when the Wi-Fi is full, and an offer does not wait for the que
     await expect(phone.getByRole('status').filter({ hasText: words })).toHaveCount(1);
     await check(phone);
     if (phone === page) await takePicture(page, 'offer-full-wifi');
-    if (phone !== visitor) letGo();
+    if (phone === visitor) continue;
+    await phone.clock.resume();
+    letGo();
+    if (phone === shop) await expect(shop.getByText('Saved.')).toBeVisible();
   }
   await expect(page.getByText(/^Offer sent: \$380\./)).toBeVisible(SOON);
-  await expect(shop.getByText('Saved.')).toBeVisible();
   await expect(shop.getByText(words)).toHaveCount(0);
 });
 
@@ -608,6 +611,10 @@ test('a stranger types an amount, signs up, and finds it there again', async ({
   await expect(page.getByText(/^Offer sent: \$365\./)).toBeVisible(SOON);
   const { deals } = await seller.ask('GET /v1/deals', { query: { tab: 'pending' } });
   expect(deals).toMatchObject([{ amountCents: 36_500, other: { displayName: 'Casey Moore' } }]);
+  // What was kept for the way through the sign-in has done its work, so nobody is asked a second time.
+  await page.goto(`/items/${card.id}`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(card.player);
+  await expect(sheet(page)).toHaveCount(0);
   await forgetPerson(world, page);
 });
 

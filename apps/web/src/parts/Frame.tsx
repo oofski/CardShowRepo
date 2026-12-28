@@ -59,7 +59,9 @@ export function Frame({
   useLayoutEffect(() => {
     // It has gone: the title of the page that was still empty, or the button that has done its work.
     const isLost = document.activeElement === document.body && focused?.isConnected === false;
-    if (isLost) heading.current?.focus({ preventScroll: true });
+    // At the end of a list the browser knows the place, and the title is far away from it.
+    if (isLost && focused?.closest('.more') === null)
+      heading.current?.focus({ preventScroll: true });
   });
   return (
     <div

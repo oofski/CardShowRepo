@@ -1090,6 +1090,20 @@ test('what has begun goes on when payments are switched off', async ({ people })
     body: { channel: 'online', amountCents: 30_000, paymentMethodId: paymentMethods[0]?.id ?? '' },
   });
   await placeBid(buyer, seller, next, 250);
+
+  // A new phone that has not heard yet whether somebody can pay online does not say that nobody can.
+  const fresh = await buyer.open('/health');
+  await fresh.route('**/v1/settings', (route) => route.abort());
+  await fresh.goto('/deals');
+  await button(fresh, /PSA 10.*\$250/).click(OPENS);
+  await expect(fresh.getByRole('dialog', { name: 'Your bid' })).toContainText(
+    'When a seller says yes, your card is charged at once.',
+  );
+  await fresh.goto(`/deals/offers/${offer.id}`);
+  await expect(fresh.locator('main')).toContainText('your card is charged', OPENS);
+  await expect(fresh.locator('main')).not.toContainText('Nobody can pay');
+  await fresh.close();
+
   const shop = await seller.open('/health');
   await switchOff(shop, seller);
   await shop.goto('/deals');

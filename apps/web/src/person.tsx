@@ -109,6 +109,9 @@ export function usePayments(): boolean {
   return useSettings()?.onlinePayments ?? false;
 }
 
+/** Only when the API has said so. What has begun with payments is not called over because a phone knows nothing yet. */
+export const useNoPayments = (): boolean => useSettings()?.onlinePayments === false;
+
 /** What happens when this person opens a screen for these people. */
 export type Admission =
   | 'in'

@@ -13,7 +13,7 @@ import { Loaded } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
 import { Steps } from '../../parts/Steps.tsx';
-import { useMe, usePayments, useShop } from '../../person.tsx';
+import { useMe, useNoPayments, useShop } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { tableText } from '../../text/place.ts';
 import { offerState } from '../../text/states.ts';
@@ -63,7 +63,7 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
   const { you, other, itemId, status, channel, hold, sale } = offer;
   const isBuyer = you === 'buyer';
   const isOnline = channel === 'online';
-  const payments = usePayments();
+  const hasNoPayments = useNoPayments();
   const me = useMe();
   const [sheet, setSheet] = useState<OfferSheetName>();
   const answers = useAnswers();
@@ -82,7 +82,7 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
 
   const isOpen = status === 'open';
   /** What began before payments were switched off can only end. */
-  const isStuck = isOpen && isOnline && !payments;
+  const isStuck = isOpen && isOnline && hasNoPayments;
   const state = offerState(offer, now(), {
     table: tableOf(listing),
     paidCents: bought?.priceCents,
