@@ -188,6 +188,62 @@ test('a phone that has the app opens it without a server, also after it was swit
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
+test('a card that was named and shown holds up no new version, also when its seller was gone before the end', async ({
+  host,
+  people,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  const seller = await people.addSeller();
+  const known = await people.addItem(await people.addSeller());
+  const add = async (certNumber: string) => {
+    const slab = { grader: 'PSA', certNumber, grade: '9' } as const;
+    const body = { sellerId: seller.sellerId, slab, priceCents: 5_000, ships: false };
+    return (await seller.ask('POST /v1/items', { body })).id;
+  };
+  const [second, first] = [await add('10000090'), await add('10000108')];
+  const page = await seller.open('about:blank');
+  await install(page);
+  const save = async () => {
+    await page.getByRole('searchbox').fill(known.player);
+    await page.getByRole('searchbox').press('Enter');
+    await page.getByRole('button', { name: new RegExp(known.player) }).click();
+    const everyone = page.getByRole('radio', { name: /^Everyone, for sale now/ });
+    if (!(await everyone.isChecked())) await everyone.check();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+  };
+  await page.goto(`/inventory/${first}`);
+  await save();
+  await expect(page.getByText('Saved. Everyone sees it now.')).toBeVisible();
+
+  // The app has chosen it for the next one. First the name is saved, and then who sees the card.
+  await page.goto(`/inventory/${second}`);
+  const { promise: mayArrive, resolve: arrive } = Promise.withResolvers<void>();
+  const { promise: isOut, resolve: leave } = Promise.withResolvers<void>();
+  let changes = 0;
+  await page.route(`**/v1/items/${second}`, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      changes += 1;
+      if (changes === 2) {
+        leave();
+        await mayArrive;
+      }
+    }
+    await route.fallback();
+  });
+  await save();
+  await isOut;
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'Booths' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  arrive();
+  await expect(page.getByText(/^Saved\. Everyone sees/)).toBeVisible();
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await nextIsHere(page);
+  await putAway(page);
+  await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Two');
+});
+
 test('only the files of the app and its empty page are kept, and nothing that the API says', async ({
   host,
   page,

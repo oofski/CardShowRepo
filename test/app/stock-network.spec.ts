@@ -89,6 +89,68 @@ test('a phone that is full: all that waits goes out, and the page says what is w
   expect(await inApi()).toHaveLength(1);
 });
 
+/** From now on the phone takes nothing that waits, until `hasRoom` is there. */
+const fillUp = (page: Page) =>
+  page.evaluate(() => {
+    const put = Reflect.get(IDBObjectStore.prototype, 'put') as (...how: unknown[]) => unknown;
+    Object.assign(IDBObjectStore.prototype, {
+      put(this: IDBObjectStore, ...how: unknown[]) {
+        if ('hasRoom' in globalThis || this.name !== 'entries')
+          return Reflect.apply(put, this, how);
+        throw new DOMException('No room', 'QuotaExceededError');
+      },
+    });
+  });
+
+test('a phone that is full says that a sale stays as it was when somebody corrects it', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const page = await seller.open('/waiting');
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await cutConnection(page);
+  await keepOn(page, [saleOf(seller, { itemId: card.id })]);
+  await expect(page.getByText('Sold for $380')).toBeVisible();
+  await fillUp(page);
+  await page.getByRole('button', { name: /^Change/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Change the sale' });
+  await sheet.getByLabel('Sold for').fill('300');
+  const yes = sheet.getByRole('button', { name: 'Yes, sold for $300' });
+  await yes.click();
+  await expect(
+    sheet.getByText('This phone could not keep the change, so it stays as it was.'),
+  ).toBeVisible();
+  await expect(sheet.getByText('This phone cannot keep anything new.')).toBeVisible();
+  await check(page);
+  await page.evaluate(() => Object.assign(globalThis, { hasRoom: true }));
+  await yes.click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText('Sold for $300')).toBeVisible();
+});
+
+test('a phone that cannot read what waits says only that, and nothing about room', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const page = await seller.open('/waiting');
+  await keepOn(page, [saleOf(seller, { itemId: card.id })]);
+  await page.addInitScript(() => {
+    const open = Reflect.get(IDBFactory.prototype, 'open') as (...how: unknown[]) => unknown;
+    Object.assign(IDBFactory.prototype, {
+      open(this: IDBFactory, ...how: unknown[]) {
+        if (how[0] !== 'waiting') return Reflect.apply(open, this, how);
+        throw new DOMException('Internal error', 'UnknownError'); // some iPhones, until the app is opened again
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.getByText('This phone cannot read what waits.')).toBeVisible(SOON);
+  await page.waitForTimeout(6_000); // it tries again meanwhile
+  await expect(page.getByText('This phone cannot keep anything new.')).toHaveCount(0);
+});
+
 test('a phone that is full says so where somebody taps, and "Try again" works all the same', async ({
   people,
   world,
@@ -118,16 +180,7 @@ test('a phone that is full says so where somebody taps, and "Try again" works al
   const row = (text: string) => page.getByRole('listitem').filter({ hasText: text });
   const deleted = row('This card was deleted.');
   await expect(deleted).toBeVisible();
-  await page.evaluate(() => {
-    const put = Reflect.get(IDBObjectStore.prototype, 'put') as (...how: unknown[]) => unknown;
-    Object.assign(IDBObjectStore.prototype, {
-      put(this: IDBObjectStore, ...how: unknown[]) {
-        if ('hasRoom' in globalThis || this.name !== 'entries')
-          return Reflect.apply(put, this, how);
-        throw new DOMException('No room', 'QuotaExceededError');
-      },
-    });
-  });
+  await fillUp(page);
 
   await deleted.getByRole('button', { name: 'Add it again' }).click();
   await expect(deleted.getByText(full)).toBeVisible();
@@ -138,6 +191,7 @@ test('a phone that is full says so where somebody taps, and "Try again" works al
   const sheet = page.getByRole('dialog', { name: 'Change the card' });
   await sheet.getByLabel('Asking price').fill('50');
   await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet.getByText('This phone could not keep the change')).toBeVisible();
   await expect(sheet.getByText(full)).toBeVisible();
   await check(page);
   await sheet.getByRole('button', { name: 'Close' }).click();

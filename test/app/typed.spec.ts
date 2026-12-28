@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { check, expect, takePicture, test } from './person.ts';
+import { check, expect, refuse, takePicture, test } from './person.ts';
 
 // What somebody has typed about a card and not saved is still there when they come back to it.
 
@@ -17,6 +17,19 @@ async function lookElsewhere(page: Page): Promise<void> {
   await expect(heading(page)).toHaveText('Inventory');
 }
 const notSaved = (page: Page) => page.getByText('Not saved yet.');
+/** The next changes of this card reach nobody until answer(). `isOut`: the first one has left the phone. */
+async function holdSave(page: Page, itemId: string) {
+  const { promise, resolve: answer } = Promise.withResolvers<void>();
+  const { promise: isOut, resolve: leave } = Promise.withResolvers<void>();
+  await page.route(`**/v1/items/${itemId}`, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      leave();
+      await promise;
+    }
+    await route.fallback();
+  });
+  return { answer, isOut };
+}
 
 test('what is typed on the page of a card is there when they come back, and never on the disk', async ({
   people,
@@ -199,6 +212,154 @@ test('what is typed while the answer is on its way stays there, and is not saved
   await expect(button(page, 'Sold')).toBeVisible();
   const item = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
   expect(item.priceCents).toBe(38_000);
+});
+
+test('they come back, type more and leave again before the answer: that is there, and nobody else is blamed', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id, player } = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  const openIt = () => page.getByRole('link', { name: new RegExp(player) }).click();
+  const get = () => seller.ask('GET /v1/items/{itemId}', { path: { itemId: id } });
+  const serial = page.getByLabel('Serial number');
+  const first = await holdSave(page, id);
+  await openIt();
+  await price(page).fill('395');
+  await button(page, 'Save').click();
+  await lookElsewhere(page);
+  await openIt();
+  await expect(notSaved(page)).toBeVisible();
+  await price(page).fill('400');
+  await serial.fill('12/99');
+  await lookElsewhere(page);
+  first.answer();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await openIt();
+  await expect(notSaved(page)).toBeVisible();
+  await expect(price(page)).toHaveValue('400');
+  await expect(serial).toHaveValue('12/99');
+  expect(await get()).toMatchObject({ priceCents: 39_500, serial: null });
+
+  // This time they stay. It was their own change, so the next one needs no second look.
+  const second = await holdSave(page, id);
+  await button(page, 'Save').click();
+  await lookElsewhere(page);
+  await openIt();
+  await price(page).fill('410');
+  await expect(page.locator('.toast')).toHaveCount(0);
+  second.answer();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(price(page)).toHaveValue('410');
+  await expect(page.locator('.toast')).toHaveCount(0);
+  await button(page, 'Save').click();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(button(page, 'Sold')).toBeVisible();
+  expect(await get()).toMatchObject({ priceCents: 41_000, serial: '12/99' });
+});
+
+test('a change whose answer got lost is saved: the page says that as soon as it knows it', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { id, player } = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  await page.getByRole('link', { name: new RegExp(player) }).click();
+  await expect(button(page, /^Photos/)).toBeVisible();
+  const lost = page
+    .getByRole('main')
+    .getByRole('alert')
+    .filter({ hasText: 'No connection. Try again' });
+  const old = page.getByText(/^No connection\. This is how it/);
+  const loseNext = async () => {
+    let isFirst = true;
+    await page.route(`**/v1/items/${id}`, async (route) => {
+      if (route.request().method() !== 'PATCH' || !isFirst) return route.fallback();
+      isFirst = false;
+      await route.fetch();
+      await page.context().setOffline(true);
+      return route.abort('connectionreset');
+    });
+  };
+  await loseNext();
+  await price(page).fill('395');
+  await button(page, 'Save').click();
+  await expect(lost).toBeVisible();
+  await expect(button(page, /^Save/)).toBeVisible();
+  await expect(old).toBeVisible(); // the second look did not get through either
+  await page.context().setOffline(false);
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(lost).toHaveCount(0);
+  await expect(button(page, 'Sold')).toBeVisible();
+
+  // The same for a card that is taken down, with nothing typed.
+  await loseNext();
+  await button(page, 'More').click();
+  await button(page, 'Take it down').click();
+  await expect(lost).toBeVisible();
+  await expect(old).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.getByRole('radio', { name: /^Only my shop/ })).toBeChecked();
+  await expect(lost).toHaveCount(0);
+});
+
+test('a card that gets its name and is shown with the last choice: both answers count', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const known = await people.addItem(await people.addSeller());
+  const add = async (certNumber: string) => {
+    const slab = { grader: 'PSA', certNumber, grade: '9' } as const;
+    const body = { sellerId: seller.sellerId, slab, priceCents: 5_000, ships: false };
+    return (await seller.ask('POST /v1/items', { body })).id;
+  };
+  const [second, first] = [await add('10000082'), await add('10000074')];
+  const page = await seller.open(`/inventory/${first}`);
+  const everyone = page.getByRole('radio', { name: /^Everyone, for sale now/ });
+  const name = async () => {
+    await page.getByRole('searchbox').fill(known.player);
+    await page.getByRole('searchbox').press('Enter');
+    await button(page, new RegExp(known.player)).click();
+  };
+  // They are gone before the answer, which knows the new name of the card.
+  await name();
+  await everyone.check();
+  const one = await holdSave(page, first);
+  await button(page, 'Save').click();
+  await one.isOut;
+  await lookElsewhere(page);
+  one.answer();
+  await expect(page.getByText(`Saved. Everyone sees ${known.player} now.`)).toBeVisible();
+
+  // Nobody has touched the choice this time. The name is saved, and the API refuses to show the card.
+  await page.getByRole('link', { name: /10000082/ }).click();
+  await name();
+  await expect(everyone).toBeChecked();
+  const refused = page.waitForResponse((answer) => answer.status() === 409);
+  await refuse(page, 'PATCH /v1/items/{itemId}', { status: 409, code: 'plan_limit' });
+  const { promise, resolve: answerName } = Promise.withResolvers<void>();
+  let isFirst = true;
+  await page.route(`**/v1/items/${second}`, async (route) => {
+    if (route.request().method() !== 'PATCH' || !isFirst) return route.fallback();
+    isFirst = false;
+    await promise;
+    return route.continue();
+  });
+  await expect(page.locator('.toast')).toHaveCount(0);
+  await button(page, 'Save').click();
+  await lookElsewhere(page);
+  await page.getByRole('link', { name: /10000082/ }).click();
+  await expect(notSaved(page)).toBeVisible();
+  answerName();
+  await refused;
+  await expect(page.getByRole('main').getByText(known.player).first()).toBeVisible();
+  await expect(notSaved(page)).toBeVisible();
+  await expect(everyone).toBeChecked();
+  const item = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: second } });
+  expect(item).toMatchObject({ visibility: 'private', card: { player: known.player } });
+  await button(page, 'Save').click();
+  await expect(page.getByText('Saved. Everyone sees it now.')).toBeVisible();
+  await expect(notSaved(page)).toHaveCount(0);
 });
 
 test('a card that somebody types in waits too, until it is saved or thrown away, and for nobody else', async ({

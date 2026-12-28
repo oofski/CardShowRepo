@@ -656,6 +656,7 @@ test('a phone that cannot keep a sale says so at once, and nothing is pretended'
   const yes = sheet(page).getByRole('button', { name: 'Yes, sold for $420' });
   await yes.click();
   await expect(sheet(page).getByText('This phone could not keep it.')).toBeVisible();
+  await expect(sheet(page).getByText('This phone cannot keep anything new.')).toBeVisible();
   await check(page);
   await expect(page.getByText('Saved on this phone')).toBeHidden();
   expect(sales()).toBe(0);

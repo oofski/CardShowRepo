@@ -3,7 +3,15 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { Answer } from '../src/api/call.ts';
 import { API_VERSION } from '../src/api/schema.ts';
 import { run } from '../src/run.ts';
-import { disk, fakeDatabase, newPhone, phone, pretendApi, refusal } from './stock-phone.ts';
+import {
+  disk,
+  fakeDatabase,
+  newPhone,
+  phone,
+  pretendApi,
+  refusal,
+  switchOn,
+} from './stock-phone.ts';
 
 vi.mock(import('../src/offline/database.ts'), async () => fakeDatabase as never);
 
@@ -467,6 +475,66 @@ test.each([1, 2, 3, 4])(
     expect(onDisk()).toEqual(idsOf(items).slice(0, kept));
   },
 );
+
+test('a phone that begins slowly and is full then says only how many of the newest it has', async () => {
+  const app = await openApp();
+  phone.writeMs = 300; // the second page is there before the first one is written, so both are
+  const api = apiWith([], {
+    [ITEMS]: async (_, count) => {
+      if (count === 3) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        phone.isFull = true;
+      }
+      if (count === 4) await new Promise(() => {});
+      return { items: [itemOf(count)], next: String(count) };
+    },
+  });
+  run(() => app.openCopy(api.call, 'shop'));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(app.presentCopy()).toMatchObject({ kept: 2, isWhole: false });
+  expect(app.presentCopy().items).toHaveLength(3);
+  expect(onDisk()).toEqual(['item-1', 'item-2']);
+});
+
+test.each([2, 3, 6])(
+  'the page has all cards and is closed after %i slow writes: the next start knows whether it has all of them',
+  async (writes) => {
+    phone.writeMs = 120;
+    const app = await openApp();
+    const pages = Array.from({ length: 10 }, (_, page) => [itemOf(page * 2), itemOf(page * 2 + 1)]);
+    const api = apiWith([], {
+      [ITEMS]: async ({ query }: { query: { after?: string } }) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const page = Number(query.after ?? 0);
+        return { items: pages[page], next: page < 9 ? String(page + 1) : null };
+      },
+    });
+    phone.writesLeft = writes;
+    run(() => app.openCopy(api.call, 'shop'));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(app.presentCopy()).toMatchObject({ isWhole: true });
+    expect(app.presentCopy().items).toHaveLength(20);
+
+    switchOn();
+    phone.writeMs = 0;
+    const next = await openApp();
+    vi.stubGlobal('navigator', { onLine: false });
+    await next.openCopy(apiWith([], { [ITEMS]: () => refusal(0) }).call, 'shop');
+    const { kept, isWhole, loadedAt } = next.presentCopy();
+    expect(kept).toBeGreaterThan(0);
+    expect(isWhole).toBe(kept === 20);
+    expect(loadedAt).toBeLessThan(START + 5_000);
+  },
+);
+
+test('all that the page has is written at once when the last page is there before the phone was ready', async () => {
+  phone.writeMs = 120;
+  const app = await openApp();
+  const pages = Array.from({ length: 10 }, (_, page) => [itemOf(page * 2), itemOf(page * 2 + 1)]);
+  run(() => app.openCopy(apiWith(pages).call, 'shop'));
+  await vi.advanceTimersByTimeAsync(400); // three writes at most, and not one for each page
+  expect(onDisk()).toHaveLength(20);
+});
 
 test('a page of the first copy that the phone did not take is not left out in the middle', async () => {
   const app = await openApp();

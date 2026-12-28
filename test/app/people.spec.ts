@@ -529,7 +529,7 @@ test('the heart of a stranger is not set for whoever signs in next on this phone
 });
 
 test('nor when the stranger had asked for a code already, and the app opens where they were', async ({
-  page,
+  stranger: page,
   people,
 }) => {
   const [seller, owner] = [await people.addSeller(), await people.addPerson()];

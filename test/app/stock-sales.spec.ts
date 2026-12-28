@@ -403,6 +403,45 @@ test('on a full Wi-Fi the question about open offers comes soon, names its card,
   await expect(page.getByText(`${other.player} is deleted.`)).toBeVisible();
 });
 
+test('a colleague was quicker while a card is taken down: the page says so, and it is still for sale', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const staff = await people.addStaff(seller);
+  const card = await people.addItem(seller);
+  const path = { itemId: card.id };
+  const page = await seller.open(`/inventory/${card.id}`);
+  await expect(button(page, /^Photos/)).toBeVisible();
+  const { version } = await staff.ask('GET /v1/items/{itemId}', { path });
+  await staff.ask('PATCH /v1/items/{itemId}', { path, body: { version, priceCents: 40_000 } });
+  const second = await holdBack(page, 'GET', `**/v1/items/${card.id}`);
+  const takeDown = async () => {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'More' })
+      .getByRole('button', { name: 'Take it down' })
+      .click();
+  };
+  await takeDown();
+  // The app looks how the card is now, and the button goes on turning.
+  await second.isOut;
+  const bar = page.locator('.bar').getByRole('button', { name: 'Take it down' });
+  await expect(bar).toHaveAttribute('aria-busy', 'true');
+  second.arrive();
+  const changed = page.getByText('Somebody on your team changed this at the same moment.');
+  await expect(changed).toBeVisible();
+  await expect(page.getByLabel('Asking price')).toHaveValue('400');
+  await expect(button(page, 'Sold')).toBeVisible();
+  await expect(changed).toBeVisible(); // it stays for as long as nobody does something about it
+  await check(page);
+  const visibility = async () => (await seller.ask('GET /v1/items/{itemId}', { path })).visibility;
+  expect(await visibility()).toBe('live');
+  await takeDown();
+  await expect(page.getByText('Only your shop sees it now.')).toBeVisible();
+  await expect(changed).toHaveCount(0);
+  expect(await visibility()).toBe('private');
+});
+
 test('without a connection nobody is asked about a change that cannot be made', async ({
   people,
 }) => {
@@ -412,8 +451,11 @@ test('without a connection nobody is asked about a change that cannot be made', 
   await page.getByRole('radio', { name: /^Only my shop/ }).check();
   // The connection breaks after the tap.
   const { isOut } = await holdBack(page, 'GET', /\/v1\/deals\?/);
+  await stopTime(page);
   await button(page, 'Save').click();
   await isOut;
+  await expect(button(page, 'Save')).toHaveAttribute('aria-busy', 'true');
+  await page.clock.resume();
   await cutConnection(page);
   await expect(page.getByRole('main').getByRole('alert')).toContainText('No connection.');
   await expect(page.getByRole('dialog')).toHaveCount(0);

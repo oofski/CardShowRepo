@@ -70,7 +70,7 @@ export function pauseOf(every: number, query: Looked): number {
   const { error, dataUpdatedAt, errorUpdatedAt } = query.state;
   const share = ((dataUpdatedAt + errorUpdatedAt) % 1_000) / 1_000;
   if (error === null) return every + (2 * share - 1) * Math.min(5_000, every / 2);
-  const longer = every * 1.5 ** (failuresOf(query) - 1);
+  const longer = every * 1.5 ** Math.max(failuresOf(query) - 1, 0);
   const wait = Math.max(Math.min(longer, LONGEST_MS), error.waitMs ?? 0);
   return wait * (1 + share / 4);
 }

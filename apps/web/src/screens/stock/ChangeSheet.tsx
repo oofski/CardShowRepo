@@ -21,7 +21,7 @@ import { cardName } from '../../text/card-name.ts';
 import { BoxFields, EMPTY_BOX, toBox } from './BoxFields.tsx';
 import { errorOf } from './entry-text.ts';
 import { tellWhatHappened } from './late.ts';
-import { NotKept } from './PhoneFull.tsx';
+import { ChangeNotKept } from './PhoneFull.tsx';
 import { nameOf } from './stock.ts';
 import { placeOf, Where } from './Where.tsx';
 import { YesSold } from './YesSold.tsx';
@@ -98,7 +98,7 @@ function SaleFields({ entry, onSave }: FieldsProps<SaleEntry>) {
       <p>{entry.title}</p>
       <MoneyField label="Sold for" isRequired cents={cents} onCents={setCents} />
       <Where value={place} onValue={setPlace} />
-      <NotKept id={entry.id} />
+      <ChangeNotKept id={entry.id} />
       <YesSold cents={cents} />
     </Form>
   );
@@ -189,7 +189,7 @@ function AddFields({ entry, onSave }: FieldsProps<AddEntry>) {
       {box && (
         <BoxFields value={box} onChange={setBox} problems={problemsIn('sealedProduct', box)} />
       )}
-      <NotKept id={entry.id} />
+      <ChangeNotKept id={entry.id} />
       <Button kind="main" isSubmit>
         Save
       </Button>

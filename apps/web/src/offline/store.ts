@@ -161,7 +161,8 @@ export async function change<T extends Change>(
       }),
     );
   } catch (error) {
-    refused = new Set(made?.put?.map(({ id }) => id));
+    // Nothing to do with room when the phone could not even be read.
+    if (made !== undefined) refused = new Set(made.put?.map(({ id }) => id));
     tell(reading);
     throw error;
   }

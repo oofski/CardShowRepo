@@ -59,8 +59,10 @@ export async function loadChanged(
   await queries.invalidateQueries({ predicate });
 }
 
-/** Asks at once. A request that hangs is given up first, or the library would wait for its end. */
+/** For somebody who has tapped. Asks at once: a request that hangs is given up, or the library would wait for its end. */
 export async function askAgain(queries: QueryClient, queryKey: QueryKey): Promise<void> {
+  const query = queries.getQueryCache().find({ queryKey, exact: true });
+  if (query) beginAnew(query); // or each tap would make the page wait longer
   await queries.cancelQueries({ queryKey, exact: true });
   await queries.refetchQueries({ queryKey, exact: true });
 }
@@ -69,21 +71,35 @@ export async function askAgain(queries: QueryClient, queryKey: QueryKey): Promis
 export const mayRetry = (tries: number, error: ApiError): boolean =>
   (waitBefore(error, tries) ?? Infinity) <= 10_000;
 
-/** How often something had failed when its last answer came. The library only counts all failures. */
-const failedBefore = new WeakMap<object, number>();
+interface Failing {
+  state: { errorUpdateCount: number; errorUpdatedAt: number };
+}
+/** How often something had failed before those that count now. The library only counts all failures. */
+const failedBefore = new WeakMap<Failing, number>();
+/** `failures`: so many of them still count. */
+const beginAnew = (query: Failing, failures = 0) =>
+  failedBefore.set(query, query.state.errorUpdateCount - failures);
+/** When it had failed for the last time. onError() writes it, and the library asks for the next pause before that. */
+const failedAt = new WeakMap<Failing, number>();
+/** Longer than a page waits by itself. So the phone was in a pocket, and what was before that says nothing any more. */
+const POCKET_MS = 10 * 60_000;
+const isAfterPocket = (query: Failing): boolean =>
+  query.state.errorUpdatedAt - (failedAt.get(query) ?? Infinity) > POCKET_MS;
 /** How often in a row it has failed by now. */
-export const failuresOf = (query: { state: { errorUpdateCount: number } }): number =>
-  query.state.errorUpdateCount - (failedBefore.get(query) ?? 0);
+export const failuresOf = (query: Failing): number =>
+  isAfterPocket(query) ? 1 : query.state.errorUpdateCount - (failedBefore.get(query) ?? 0);
 
 /** The memory of one person. The settings are also kept on the phone, so that the app knows them without a connection. */
 export function createQueries(): QueryClient {
   const queries: QueryClient = new QueryClient({
     queryCache: new QueryCache({
       onSuccess(data, query) {
-        failedBefore.set(query, query.state.errorUpdateCount);
+        beginAnew(query);
         if (query.queryKey[0] === SETTINGS) writeSettings(data);
       },
-      onError(error) {
+      onError(error, query) {
+        if (isAfterPocket(query)) beginAnew(query, 1);
+        failedAt.set(query, query.state.errorUpdatedAt);
         lookAgain(queries, error as ApiError);
       },
     }),

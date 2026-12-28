@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import { ApiError, type Call, type Route } from '../src/api/call.ts';
-import { createQueries, loadChanged, lookAgain } from '../src/api/queries.ts';
+import { askAgain, createQueries, loadChanged, lookAgain } from '../src/api/queries.ts';
 import { API_VERSION } from '../src/api/schema.ts';
 import { pauseOf, watching } from '../src/api/use-answer.ts';
 import { createAuth } from '../src/auth/session.ts';
@@ -147,7 +147,7 @@ test('a page asks again when the API wants it, and not all phones do that in the
   expect(pauses.size).toBeGreaterThan(60);
 });
 
-/** A page that looks again by itself, on a phone. Gives when it has asked, in milliseconds. */
+/** A page that looks again by itself, on a phone. Gives when it has asked, in milliseconds, and what "Try again" does. */
 function openPage(answer: () => ApiError | undefined) {
   vi.useFakeTimers({ now: 1_800_000_000_123 });
   environmentManager.setIsServer(() => false);
@@ -175,7 +175,7 @@ function openPage(answer: () => ApiError | undefined) {
     environmentManager.setIsServer(() => true);
     vi.useRealTimers();
   });
-  return at;
+  return Object.assign(at, { tryAgain: () => askAgain(queries, queryKey) });
 }
 const lost = new ApiError('GET /v1/deals', 0);
 const busy = new ApiError('GET /v1/deals', 429, { code: 'too_many_requests' }, 2_000);
@@ -245,6 +245,43 @@ test.each([
     expect(bad.length - again).toBeGreaterThan(2);
   },
 );
+
+test.each([1, 3, 6])(
+  'the API was away for %i minutes before the pocket: that makes nobody wait after it',
+  async (minutes) => {
+    let isAway = false;
+    let bad = 0;
+    const at = openPage(() => (isAway || bad-- > 0 ? away : undefined));
+    await vi.advanceTimersByTimeAsync(60_000);
+    isAway = true;
+    await vi.advanceTimersByTimeAsync(minutes * 60_000);
+    isAway = false;
+    focusManager.setFocused(false);
+    await vi.advanceTimersByTimeAsync(HOUR);
+    const before = at.length;
+    bad = 1;
+    focusManager.setFocused(true);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    const [first = 0, next = Infinity] = at.slice(before);
+    expect(next - first).toBeLessThan(15_000);
+  },
+);
+
+test('whoever taps "Try again" again and again does not make the page wait longer', async () => {
+  let isAway = false;
+  const at = openPage(() => (isAway ? away : undefined));
+  await vi.advanceTimersByTimeAsync(60_000);
+  isAway = true;
+  await vi.advanceTimersByTimeAsync(12_000);
+  for (let tap = 0; tap < 8; tap += 1) {
+    at.tryAgain().catch(() => {});
+    await vi.advanceTimersByTimeAsync(4_000);
+  }
+  isAway = false;
+  const before = at.length;
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(at.length).toBeGreaterThan(before);
+});
 
 test('phones that were told the same time do not come back in the same second', () => {
   pretendBrowser();

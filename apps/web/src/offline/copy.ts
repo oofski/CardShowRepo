@@ -202,6 +202,7 @@ async function load(): Promise<void> {
   isOutdated = false; // whatever is said from now on is about the new one, too
   /** Each page of the first copy goes to the disk at once: the next one can hang, and then somebody closes the app. */
   let writing: Promise<void> | undefined;
+  const written = new Set<string>();
   try {
     const next = await ask(mine, (first, page) => {
       // Somebody with a new phone and thousands of cards sees the first ones at once. One that is whole stays until then.
@@ -210,7 +211,10 @@ async function load(): Promise<void> {
       if (items.length < state.items.length) return;
       set({ ...first, items, isWhole: false });
       const only = writing && page;
-      writing = (writing ?? Promise.resolve()).then(() => save(mine, { only }));
+      // A slow phone can still write the first pages when the last one is there. Then all of it is written at once.
+      writing = (writing ?? Promise.resolve()).then(() =>
+        state.isWhole ? undefined : save(mine, { only, written }),
+      );
       writing.catch(() => {}); // the phone is full, and nothing that comes after this page is written either
     });
     if (source !== mine) return;
@@ -289,11 +293,11 @@ export const holdsOf = (deals: readonly Deal[]): Hold[] =>
 
 /**
  * What the page knows by now, with every own change until this moment. `part`: the rest of the first copy is still on its
- * way. `only`: these cards, because those before them are on the disk already.
+ * way. `only`: these cards, because those before them are on the disk already. `written`: the ids of all that are.
  */
 async function save(
   mine: NonNullable<typeof source>,
-  part?: { only: ReadonlySet<string> | undefined },
+  part?: { only: ReadonlySet<string> | undefined; written: Set<string> },
 ): Promise<void> {
   // Somebody can sign out while it is loaded, and then it must not stay for the next person.
   const isTheirs = () => source === mine && signedInId() === mine.userId;
@@ -302,26 +306,26 @@ async function save(
   // Those of another shop go first. Of the same shop the old ones stay when the phone has no room for the new ones.
   if (readCopied<About>()?.sellerId !== sellerId) writeCopied(undefined);
   const only = part?.only;
-  let kept = 0;
+  let items: readonly Item[] = [];
   await withDatabase((database) =>
     write(database, 'items', (transaction) => {
       if (!isTheirs()) return;
       const store = transaction.objectStore('items');
       if (only === undefined) store.clear();
-      const items = state.items.filter(({ id }) => only?.has(id) ?? true);
+      items = state.items.filter(({ id }) => only?.has(id) ?? true);
       for (const item of items) store.put(item);
-      kept = items.length + (only === undefined ? 0 : state.kept);
     }),
   );
   if (!isTheirs()) return;
-  set({ kept });
+  for (const { id } of items) part?.written.add(id);
+  set({ kept: part?.written.size ?? items.length });
   const { holds, tables, isWhole, loadedAt } = state;
   const about: About = {
     shape: SHAPE,
     sellerId,
     holds,
     tables,
-    isWhole,
+    isWhole: isWhole && part === undefined, // the last page can have arrived while this was written
     loadedAt: loadedAt || Date.now(),
   };
   writeCopied(isOutdated || part ? { ...about, isOutdated: true } : about);

@@ -382,7 +382,38 @@ test('room comes back while an answer is on its way: what the page remembered is
   expect(kept(sale.id)).toMatchObject({ state: 'done' });
 });
 
+test('a smaller photo in place of one that is too large for the connection gets its turn', async () => {
+  const tab = await openTab();
+  const [large, small] = [photoOf({ itemId: 'a' }), photoOf({ itemId: 'a' })];
+  await tab.keep(large, bytes);
+  const api = pretendApi({
+    ...takesPhotos,
+    [PHOTOS]: (_, count) => place(count === 1 ? 'large' : 'small'),
+  });
+  const puts = pretendStorage(async (url, _count, move) => {
+    await sleep(20_000);
+    move(1);
+    return url.includes('large') ? 'nothing' : new Response();
+  });
+  const sender = tab.connect(api.call);
+  await wait(sender, 30_000);
+  await tab.keep(small, bytes);
+  await wait(sender, 3 * 60_000);
+  expect(kept(small.id)).toMatchObject({ state: 'done' });
+  expect(kept(large.id)).toBeUndefined(); // or it would take the place of the new one
+  const { length } = puts;
+  await wait(sender, HOUR);
+  expect(puts).toHaveLength(length);
+});
+
 const problem = { status: 0, code: 'not_uploaded', message: '' };
+
+test('a phone that cannot read what waits is not called full', async () => {
+  const tab = await openTab();
+  phone.isAsleep = true;
+  await expect(tab.changeEntry('any', again)).rejects.toThrow('did not open');
+  expect(tab.isFull()).toBe(false);
+});
 
 test('"Try again" works on a full phone, too: it is the same request, and it makes room', async () => {
   const tab = await openTab();

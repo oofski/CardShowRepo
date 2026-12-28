@@ -24,3 +24,17 @@ export const useRefused = (): ReadonlySet<string> | undefined =>
 export function NotKept({ id }: { id: string }) {
   return useRefused()?.has(id) && <PhoneFull />;
 }
+/** For what somebody has typed. The old one goes out as soon as they close it. */
+export function ChangeNotKept({ id }: { id: string }) {
+  return (
+    useRefused()?.has(id) && (
+      <>
+        <Note
+          kind="bad"
+          text="This phone could not keep the change, so it stays as it was. Write it down, or try again."
+        />
+        <PhoneFull />
+      </>
+    )
+  );
+}

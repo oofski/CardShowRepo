@@ -28,7 +28,8 @@ const isBefore = (one: Entry, photo: PhotoEntry, all: readonly Entry[]): boolean
 /**
  * What goes out next in this lane. Sales first, because reception can be back for ten seconds only, then new items.
  * Of the photos first those that have failed least, then the fronts. Everything else in the order in which it was made.
- * Of two fronts the API keeps the one that it hears of last, so a photo waits for the one that it replaces.
+ * Of two fronts the API keeps the one that it hears of last, so a photo waits for the one that it replaces, unless that
+ * one has broken off: it can be too large for this connection, and goes when the new one has arrived, see finished().
  * `sending`: the ids that are on their way already. `cutOffs`: how often a photo broke off on its way.
  */
 export function nextEntry(
@@ -68,7 +69,9 @@ export function nextEntry(
     .find(
       (entry) =>
         entry.kind !== 'photo' ||
-        !all.some((one) => one.state === 'waiting' && isBefore(one, entry, all)),
+        !all.some(
+          (one) => one.state === 'waiting' && !cutOffs?.has(one.id) && isBefore(one, entry, all),
+        ),
     );
 }
 const SIDES: PhotoEntry['side'][] = ['front', 'back', 'other'];

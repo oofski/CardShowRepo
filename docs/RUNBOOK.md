@@ -312,7 +312,7 @@ npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api
    | "You do not work for this seller any more" | They were taken out of the team | "Copy as text", and the owner marks the card as sold. When they are on the team again, "Try again" sends it |
    | "Sent today" | It has arrived | Look under Deals, Sales |
    | "This photo did not get through. It is still on this phone." | Our storage of photos has refused it ten times | Look whether the storage works, then "Try again" |
-   | "This phone cannot keep anything new. It may be full." | The phone has no room | What waits still goes out. Leave the app open, and make room on the phone. Never delete the app |
+   | "This phone cannot keep anything new. It may be full." | The phone has no room | What waits still goes out. Leave the app open, and make room on the phone. Never delete the app. When the sentence stands next to a button, that tap has changed nothing: make room first, and tap again |
 
 2. **"Something waits on this phone. Sign in again to send it.",** and nobody is signed in: only the person who has done it can send it. They sign in on this phone. When somebody else is signed in, their account says "Something of another person waits on this phone."
 3. **Nothing waits, and it is not under Deals, Sales?** Then look from our side. In the SQL editor, the last sales at a table of one shop. `sold_at` is when somebody tapped, and `created_at` when it reached us:
@@ -1433,12 +1433,17 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 
 ## Accounts
 
-- **Somebody has lost their phone.** They tap "Sign out on all my phones" under Your account on any other phone or computer. It counts at once. When they cannot sign in, a person does it on the database, both lines together. The second one ends the sign-ins at Supabase. Without it the lost phone would keep the inventory with its costs:
+- **Somebody has lost their phone.** They tap "Sign out on all my phones" under Your account on any other phone or computer. It counts at once. When they cannot sign in, make sure that it is really them, and run all of this on the database in one go. The line with `update` has to say `UPDATE 1`, or the short name is wrong:
 
   ```sql
-  update app.users set signed_out_at = now() where handle = '<handle>';
+  begin;
   delete from auth.sessions where user_id = (select id from app.users where handle = '<handle>');
+  update app.users set signed_out_at = now() where handle = '<handle>';
+  delete from app.push_devices where user_id = (select id from app.users where handle = '<handle>');
+  commit;
   ```
+
+  The first line ends the sign-ins at Supabase, so no phone gets a new token. The second one makes our API refuse the tokens that are still out there, and the app on the lost phone then deletes the inventory with its costs at its next contact. The third one stops news on its locked screen. They can sign in again right after that.
 
 - **Make someone an admin.** There is no other way on purpose. **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
 

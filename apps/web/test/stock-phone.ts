@@ -7,13 +7,15 @@ import { pretendBrowser } from './browser.ts';
 /** What is on the disk of the phone, by database and store. Two copies of a module, as two tabs have them, share it. */
 export const disk = new Map<string, Map<string, { id: string }>>();
 /**
- * `isFull`: nothing can be saved any more. `isAsleep`: nothing can be read yet. `writesLeft`: then the battery is empty.
+ * `isFull`: nothing can be saved any more. `isAsleep`: nothing can be read yet. `writeMs`: each write takes that long.
+ * `writesLeft`: then the battery is empty.
  * `rows`: so many were put on the disk. `afterRead`: happens once, after the next time that everything is read.
  * `ApiError`: that of the tab that was opened last.
  */
 export const phone = {
   isFull: false,
   isAsleep: false,
+  writeMs: 0,
   writesLeft: Infinity,
   rows: 0,
   afterRead: undefined as (() => void) | undefined,
@@ -64,6 +66,7 @@ export const fakeDatabase = {
     if (!isOn()) return never;
     phone.writesLeft -= 1;
     const run = async () => {
+      if (phone.writeMs > 0) await new Promise((resolve) => setTimeout(resolve, phone.writeMs));
       const steps: (() => unknown)[] = [];
       await work({
         objectStore: (store: string) => ({
@@ -88,8 +91,15 @@ export const fakeDatabase = {
 /** A phone on which nobody has used the app yet. `userId` is signed in. */
 export function newPhone(userId: string): void {
   disk.clear();
+  queue = Promise.resolve();
   switchOn();
-  Object.assign(phone, { isFull: false, isAsleep: false, rows: 0, afterRead: undefined });
+  Object.assign(phone, {
+    isFull: false,
+    isAsleep: false,
+    writeMs: 0,
+    rows: 0,
+    afterRead: undefined,
+  });
   const kept = pretendBrowser({ session: JSON.stringify({ userId }) });
   const { setItem } = Object.getPrototypeOf(kept) as Pick<Storage, 'setItem'>; // as browser.ts makes it
   Object.defineProperty(kept, 'setItem', {
