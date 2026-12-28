@@ -195,9 +195,14 @@ export function createAuth({ url, key, storage, now = Date.now }: AuthOptions) {
     };
     listeners.add(listener);
     addEventListener('storage', onStorage);
+    // A page that Safari has kept for the way back, or that the phone has put to sleep, has not heard of the other tabs.
+    addEventListener('pageshow', listener);
+    document.addEventListener('visibilitychange', listener);
     return () => {
       listeners.delete(listener);
       removeEventListener('storage', onStorage);
+      removeEventListener('pageshow', listener);
+      document.removeEventListener('visibilitychange', listener);
     };
   }
 
