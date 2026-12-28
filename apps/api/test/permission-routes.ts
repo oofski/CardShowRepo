@@ -15,6 +15,7 @@ import { rows as webhookRows } from './permission-rows/webhooks.ts';
 import {
   accounts,
   admins,
+  evenSuspended,
   everyone,
   type Expected,
   LOCKED_OUT,
@@ -209,7 +210,7 @@ export const ROUTES: Record<string, Route> = {
   },
   'GET /v1/me': { expected: accounts(200) },
   'PATCH /v1/me': { body: { displayName: 'Renamed' }, expected: accounts(200) },
-  'POST /v1/me/sign-out': { expected: { ...everyone(204), ...LOCKED_OUT, ...ASKS_SUPABASE } },
+  'POST /v1/me/sign-out': { expected: { ...evenSuspended(204), ...ASKS_SUPABASE } },
 
   'POST /v1/seller': {
     expected: {

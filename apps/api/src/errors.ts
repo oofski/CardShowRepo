@@ -81,9 +81,12 @@ export const badQuery = (path: string, issue: string) =>
   new HttpError(400, 'invalid_request', 'The request querystring is not valid', [{ path, issue }]);
 
 /** The same answer for a missing, an expired and a forged token. */
-export function signInRequired(): HttpError {
-  return new HttpError(401, 'sign_in_required', 'Sign in first, or sign in again');
+export function signInRequired(details?: Problem[]): HttpError {
+  return new HttpError(401, 'sign_in_required', 'Sign in first, or sign in again', details);
 }
+
+/** For a good token whose owner has signed out on all phones. Only this one tells the app to forget the sign-in. */
+export const signedOut = () => signInRequired([{ path: '/authorization', issue: 'signed_out' }]);
 
 /** For something new. What has begun goes on to its end while payments are off. */
 export function paymentsOff(): HttpError {

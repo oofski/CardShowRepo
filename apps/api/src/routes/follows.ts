@@ -99,10 +99,10 @@ export const followRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>
       schema: {
         summary: 'Follow an item, a seller or a show',
         description:
-          'Name one of the three. You learn when a teaser is for sale, when the item costs less than ever since ' +
-          'you know it, once an hour how many new cards the seller has, and when the show has a new day or is ' +
-          'cancelled. Nobody else learns that you follow them. own_item: it is yours, or of a seller that you ' +
-          `work for. too_many_follows: there can be ${businessConfig.follows.perPerson}, so take one away first.`,
+          'Name one of the three. You learn when a teaser is for sale, once for each follow, when the item costs ' +
+          'less than ever since you know it, once an hour how many new cards the seller has, and when the show has ' +
+          'a new day or is cancelled. Nobody else learns that you follow them. own_item: it is yours, or of a ' +
+          `seller that you work for. too_many_follows: there can be ${businessConfig.follows.perPerson}, so take one away first.`,
         tags,
         body: z
           .strictObject({

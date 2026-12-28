@@ -19,6 +19,15 @@ const ask = async (token: string, ...[method, url, body]: Ask) => {
 };
 const signOut = (token: string) => ask(token, 'POST', '/v1/me/sign-out');
 const readMe = (token: string) => ask(token, 'GET', '/v1/me');
+/** What a refusal says besides its code. Only one makes the app forget the sign-in. */
+const refusalOf = async (token: string) => {
+  const headers = { authorization: `Bearer ${token}` };
+  const answer = await api.app.inject({ method: 'GET', url: '/v1/me', headers });
+  const { code, details } = answer.json<{ error: { code: string; details?: object[] } }>().error;
+  return { status: answer.statusCode, code, details };
+};
+const REFUSED = { status: 401, code: 'sign_in_required', details: undefined };
+const ENDED = { ...REFUSED, details: [{ path: '/authorization', issue: 'signed_out' }] };
 
 /** A phone that somebody has signed in on so many minutes ago. Its app renews the token again and again. */
 function addPhone(who: FakeAuthUser, minutesAgo = 0) {
@@ -73,6 +82,46 @@ it('counts for the sign-in and not for the token: a new token for an old one ope
   expect(api.auth.requests['/user'] ?? 0).toBe(asked);
 });
 
+it('says when the owner has ended the sign-in, and never that about another token', async () => {
+  const person = await api.addPerson();
+  const lost = addPhone(person, 60);
+  const mine = await addPhone(person, 60)();
+  expect(await signOut(mine)).toBe(204);
+  // Also of a token that the sign-in server has just given out.
+  expect([await refusalOf(await lost()), await refusalOf(mine)]).toEqual([ENDED, ENDED]);
+  const other = await api.addPerson();
+  const claims = { ...api.auth.claimsFor(other), amr: [{ method: 'otp', timestamp: 1 }] };
+  const [old, forged] = [
+    { ...claims, exp: 1_000 },
+    { ...claims, iss: 'https://example.com' },
+  ];
+  expect(await refusalOf(await api.auth.sign(old))).toEqual(REFUSED);
+  expect(await refusalOf(await api.auth.sign(forged))).toEqual(REFUSED);
+  // Signed out on that phone alone. The sign-in server says so when the app asks for a new token.
+  const admin = await api.addPerson({ hasSecondFactor: true }, { isAdmin: true });
+  const token = await api.auth.tokenFor(admin);
+  api.auth.removeUser(admin);
+  expect(await refusalOf(token)).toEqual(REFUSED);
+});
+
+it('says it to a phone too that the sign-in server had not ended', async () => {
+  const person = await api.addPerson();
+  const mine = await addPhone(person, 60)();
+  const headers = { authorization: `Bearer ${mine}` };
+  await fetch(`${api.auth.url}/logout?scope=global`, { method: 'POST', headers });
+  // Signed in after that, and before the next try. The sign-in server ends only what belongs to a sign-in that goes on.
+  const between = addPhone(person, 1);
+  expect(await signOut(mine)).toBe(204);
+  expect(await refusalOf(await between())).toEqual(ENDED);
+});
+
+it('works for somebody whose account is locked', async () => {
+  const person = await api.addPerson({}, { status: 'suspended' });
+  const [lost, mine] = [await addPhone(person, 60)(), await addPhone(person, 60)()];
+  expect([await readMe(lost), await signOut(mine)]).toEqual([403, 204]);
+  expect(await refusalOf(lost)).toEqual(ENDED);
+});
+
 it('says that it did not work when the sign-in server does not answer, and changes nothing', async () => {
   const person = await api.addPerson();
   const [lost, mine] = [await addPhone(person, 60)(), await addPhone(person, 60)()];
@@ -109,13 +158,13 @@ it('takes the phones of this person off the list for news', async () => {
   expect(left).toEqual([{ userId: other.id }]);
 });
 
-it('works before there is an account, and the lost phone cannot make one', async () => {
+it('is refused before there is an account, because nothing would keep the time', async () => {
   const newcomer = api.auth.addUser();
   const [lost, mine] = [await addPhone(newcomer, 60)(), await addPhone(newcomer, 60)()];
-  expect(await signOut(mine)).toBe(204);
-  const account = { handle: 'of_the_thief', displayName: 'Thief', confirmedAge: 18 };
-  expect(await ask(lost, 'POST', '/v1/me', account)).toBe(401);
-  expect(await ask(await addPhone(newcomer)(), 'POST', '/v1/me', account)).toBe(201);
+  expect(await signOut(mine)).toBe(403);
+  const account = { handle: 'the_newcomer', displayName: 'Newcomer', confirmedAge: 18 };
+  expect(await ask(mine, 'POST', '/v1/me', account)).toBe(201);
+  expect([await signOut(mine), await readMe(lost)]).toEqual([204, 401]);
 });
 
 it('ends an admin too, also where they have not typed the code of the second step', async () => {

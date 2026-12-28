@@ -130,8 +130,8 @@ export function startSending(
   if (userId === undefined) return () => {};
   // Somebody else can have signed in meanwhile, in another tab too. Nothing of this person goes out in their name.
   const isHere = () => auth.read()?.userId === userId;
-  const token = async (refused?: string) => {
-    const found = await auth.token(refused);
+  const token: typeof auth.token = async (...refused) => {
+    const found = await auth.token(...refused);
     return isHere() ? found : undefined;
   };
   const sender = createSender(userId, createCall({ apiUrl: app.apiUrl, token }), queries);

@@ -147,7 +147,7 @@ export const follows = appSchema.table(
     toldUntil: moment(),
     /** Of an item: the lowest price that they know. null = none, or Ask me. */
     lowPriceCents: integer(),
-    /** Of an item: they know it as a teaser, and still have to hear that it is for sale. */
+    /** Of an item: it was a teaser when they followed it, and they still have to hear that it is for sale. */
     knownAsTeaser: boolean().notNull().default(false),
     currency: currency(),
   },
