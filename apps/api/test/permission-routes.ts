@@ -210,6 +210,7 @@ export const ROUTES: Record<string, Route> = {
   },
   'GET /v1/me': { expected: accounts(200) },
   'PATCH /v1/me': { body: { displayName: 'Renamed' }, expected: accounts(200) },
+  'POST /v1/me/terms': { body: { version: '2026-12-01' }, expected: accounts(200) },
   'POST /v1/me/sign-out': { expected: { ...evenSuspended(204), ...ASKS_SUPABASE } },
 
   'POST /v1/seller': {

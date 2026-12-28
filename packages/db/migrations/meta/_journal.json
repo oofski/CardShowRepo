@@ -92,6 +92,13 @@
       "when": 1798424616177,
       "tag": "0012_sign_out_and_teasers",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798479793935,
+      "tag": "0013_terms",
+      "breakpoints": true
     }
   ]
 }

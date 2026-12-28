@@ -51,6 +51,7 @@ describe('creating an account', () => {
       isAdmin: false,
       hasSecondFactor: false,
       sellers: [],
+      termsAgreed: null,
       createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/) as string,
     });
     const [row] = await api.db.select().from(users).where(eq(users.id, user.id));

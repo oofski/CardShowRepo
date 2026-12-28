@@ -98,7 +98,7 @@ const suspend = (handle: string) =>
 /** The words after the first | are not public in a listing. Every column of every table stands here. */
 const COLUMNS: Record<string, string> = {
   users:
-    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed provider_customer_id signed_out_at',
+    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed terms_agreed terms_agreed_at provider_customer_id signed_out_at',
   seller_accounts:
     '| id created_at updated_at owner_user_id plan granted_plan provider_account_id payouts_enabled payouts_need billing_customer_id provider_version provider_checked_at',
   seller_members: '| id created_at updated_at seller_id user_id role',
@@ -177,6 +177,8 @@ describe('what a listing never tells', () => {
       phoneConfirmedAt: at(1992),
       trustedAt: at(1993),
       ageConfirmedAt: at(1994),
+      termsAgreed: '1970-02-03',
+      termsAgreedAt: at(1969),
       signedOutAt: at(1990),
     });
     const { owner, sellerId } = seller;

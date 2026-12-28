@@ -69,12 +69,14 @@ export interface NewAccount {
   displayName: string;
   /** The minimum age that the person confirmed. */
   ageConfirmed: number;
+  /** The version of the terms that they have agreed to. */
+  termsAgreed: string | undefined;
   contacts: ConfirmedContacts;
 }
 
 export async function createAccount(
   tx: Transaction,
-  { userId, handle, displayName, ageConfirmed, contacts }: NewAccount,
+  { userId, handle, displayName, ageConfirmed, termsAgreed, contacts }: NewAccount,
 ): Promise<UserRow> {
   const created = await tx
     .insert(users)
@@ -84,6 +86,7 @@ export async function createAccount(
       displayName,
       ageConfirmed,
       ageConfirmedAt: sql`now()`,
+      ...(termsAgreed !== undefined && { termsAgreed, termsAgreedAt: sql`now()` }),
       ...contacts,
     })
     .onConflictDoNothing()
@@ -99,7 +102,7 @@ export async function createAccount(
     action: 'user.created',
     entity: 'user',
     entityId: userId,
-    after: { ageConfirmed },
+    after: { ageConfirmed, termsAgreed },
   });
   return updateVerificationLevel(tx, userId, null);
 }
@@ -124,6 +127,32 @@ export async function endSignIns(tx: Transaction, userId: string): Promise<void>
     .set({ signedOutAt: sql`now()` })
     .where(eq(users.id, userId));
   await tx.delete(pushDevices).where(eq(pushDevices.userId, userId));
+}
+
+/** Never goes back: a phone with an older app sends an older version. Each new yes stays in the history. */
+export async function agreeToTerms(
+  tx: Transaction,
+  userId: string,
+  version: string,
+): Promise<UserRow> {
+  const [user] = await tx.select().from(users).where(eq(users.id, userId)).for(USER_LOCK);
+  if (user === undefined) throw new Error('There is no such user');
+  const before = { termsAgreed: user.termsAgreed };
+  if (before.termsAgreed !== null && before.termsAgreed >= version) return user;
+  const [agreed = user] = await tx
+    .update(users)
+    .set({ termsAgreed: version, termsAgreedAt: sql`now()` })
+    .where(eq(users.id, userId))
+    .returning();
+  await writeAudit(tx, {
+    actorId: userId,
+    action: 'user.terms_agreed',
+    entity: 'user',
+    entityId: userId,
+    before,
+    after: { termsAgreed: version },
+  });
+  return agreed;
 }
 
 export async function renameUser(
