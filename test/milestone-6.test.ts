@@ -76,6 +76,7 @@ const PUBLIC: Record<string, (all: Market) => Promise<string[]> | string[]> = {
   'GET /v1/shows/{showId}': ({ showId }) => [`/shows/${showId}`],
   'GET /v1/shows/{showId}/booths': ({ showId }) => [`/shows/${showId}/booths`],
   'GET /v1/booths/{boothId}': ({ boothId }) => [`/booths/${boothId}`],
+  'POST /v1/waitlist': () => ['/waitlist'],
   'POST /v1/webhooks/stripe': () => ['/webhooks/stripe'],
 };
 

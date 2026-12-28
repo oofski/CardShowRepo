@@ -97,11 +97,16 @@ test('somebody joins, and their email is in our list and nowhere else @iphone', 
   expect(new URL(page.url()).search).toBe('');
   expect(await keptOnPhone(page)).toEqual(NOTHING);
 
-  // Back to it from another page: nothing goes out again, and the next one can join.
+  // Back to it from another page: nothing goes out again, whether the browser has kept the page or loads it anew.
   await page.getByRole('link', { name: 'Dealt Cards' }).click();
   await expect(page).toHaveURL('/');
   await page.goBack();
   await expect(page).toHaveURL('/waitlist#selling');
+  await expect(heading(page)).toBeVisible();
+  // The next one at this table can join.
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Join the waitlist' }).click();
+  await expect(page).toHaveURL('/waitlist');
+  await expect(emailField(page)).toHaveValue('');
   await expect(button(page)).toBeEnabled();
   expect(joins).toHaveLength(1);
 });
