@@ -465,7 +465,7 @@ hosted('it leaves out the numbers of an API that has never answered', async ({ h
   await host.deploy({});
   await page.goto('/waitlist');
   const main = page.getByRole('main');
-  await expect(main).toContainText('To leave earlier, write to');
+  await expect(main).toContainText('To leave the list, write to');
   expect(await main.innerText()).not.toMatch(/\d/);
   await expect(main.getByRole('link')).toHaveText([HELP]); // no text about data
   await expect(button(page)).toBeEnabled();

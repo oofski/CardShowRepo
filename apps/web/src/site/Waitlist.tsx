@@ -24,11 +24,10 @@ export function Waitlist({ known, apiUrl, keepDays }: WaitlistProps) {
                 to tell you when {appName} opens, and to see where people want it.
               </p>
               <p>
-                {keepDays !== undefined && `We take you off the list after ${keepDays} days. `}
-                To leave earlier, write to <a href={`mailto:${supportEmail}`}>
-                  {supportEmail}
-                </a>{' '}
-                from the same address.
+                {keepDays === undefined
+                  ? 'To leave the list, write to '
+                  : `We take you off the list after ${keepDays} days. To leave earlier, write to `}
+                <a href={`mailto:${supportEmail}`}>{supportEmail}</a> from the same address.
               </p>
               {minimumAge !== undefined && <p>You have to be {minimumAge} or older.</p>}
               {hasPrivacy && (
