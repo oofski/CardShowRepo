@@ -35,6 +35,8 @@ const schema = z.object({
   /** Has no default: a deployment that forgets it must not run with developer settings. */
   APP_ENV: z.enum(['local', 'test', 'staging', 'production']),
   RELEASE: z.string().optional(),
+  /** Render builds the image itself, without a RELEASE, and says here which commit it was. */
+  RENDER_GIT_COMMIT: z.string().optional(),
   APP_NAME: z.string().max(30, 'at most 30 characters').default('Dealt Cards'),
   API_URL: address.optional(),
   AUTH_URL: address.optional(),
@@ -160,7 +162,7 @@ export function readSettings(env: Env, legal: Legal): WebConfig | { problems: st
     },
     settings: {
       appEnv: values.APP_ENV,
-      release: values.RELEASE ?? 'local',
+      release: values.RELEASE ?? values.RENDER_GIT_COMMIT ?? 'local',
       appName: values.APP_NAME,
       // The defaults are the ports of `npm run dev`.
       apiUrl: values.API_URL ?? 'http://127.0.0.1:3000',

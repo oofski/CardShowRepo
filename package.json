@@ -27,7 +27,7 @@
     "supabase:push": "npx --yes supabase@3.8.0 config push",
     "stripe:prepare": "node --env-file-if-exists=.env packages/providers/scripts/prepare-stripe.ts",
     "stripe:check": "node --env-file=.env packages/providers/scripts/check-stripe.ts",
-    "image:check": "node test/check-image.ts && node test/check-web-image.ts",
+    "image:check": "node test/check-image.ts && node test/check-web-image.ts && node test/check-render.ts",
     "restore:check": "node test/check-restore.ts",
     "load": "node test/load/run.ts",
     "load:quick": "node test/load/run.ts quick",
@@ -52,7 +52,8 @@
     "playwright-core": "1.63.0",
     "typescript": "7.1.2",
     "vite": "8.4.5",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   },
   "overrides": {
     "@esbuild-kit/core-utils": {

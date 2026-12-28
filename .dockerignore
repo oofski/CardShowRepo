@@ -6,6 +6,7 @@
 !apps/*/package.json
 !apps/*/src
 !apps/worker/scripts/prepare-storage.ts
+!apps/worker/scripts/set-up.ts
 !packages/*/package.json
 !packages/*/src
 packages/*/src/testing*

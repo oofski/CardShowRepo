@@ -1,3 +1,4 @@
+export { findAddressProblem, findOwnerProblem, giveAppPassword } from './app-password.ts';
 export { type Change, writeAudit } from './audit.ts';
 export {
   bidsShownAt,

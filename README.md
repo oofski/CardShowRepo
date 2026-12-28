@@ -1,12 +1,13 @@
 # Card Show Marketplace
 
-A marketplace for sports card singles and sealed wax, at card shows and online. The product name is still open.
+A marketplace for sports card singles and sealed wax, at card shows and online. Its name is Dealt Cards.
 
 - What we build: [docs/PRD.md](docs/PRD.md)
 - How we build it, for people and AI agents: [AGENTS.md](AGENTS.md)
 - Where we are: [docs/PROGRESS.md](docs/PROGRESS.md)
 - Decisions and open questions: [docs/DECISIONS.md](docs/DECISIONS.md)
 - Running it: [docs/RUNBOOK.md](docs/RUNBOOK.md)
+- Putting a test version online: [docs/RENDER.md](docs/RENDER.md)
 - The API that apps can rely on: [apps/api/contract.json](apps/api/contract.json), and every route with its description on the documentation page of a running API (see below)
 
 ## Start

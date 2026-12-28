@@ -68,9 +68,11 @@ const envSchema = z.object({
   /**
    * A secret: `npm run push:key` makes one. With it the worker sends news to phones while the app is closed, and
    * without it nothing of that runs. With another one nobody gets news before they have opened the app again.
+   * A host that makes up a value of 32 bytes itself writes it in the other spelling of base64.
    */
   PUSH_PRIVATE_KEY: z
     .string()
+    .transform((key) => key.replaceAll('+', '-').replaceAll('/', '_').replace(/=$/, ''))
     .refine(isPushKey, 'not a key, make one with npm run push:key')
     .optional(),
   /** The web app, where people come back to from the pages of Stripe. */
@@ -101,6 +103,8 @@ const envSchema = z.object({
     .optional(),
   /** The version that is running, such as a git commit. Shown on error reports. */
   RELEASE: z.string().optional(),
+  /** Render builds the image itself, without a RELEASE, and says here which commit it was. */
+  RENDER_GIT_COMMIT: z.string().optional(),
 });
 
 export type ClientAddress =
@@ -328,7 +332,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     appEnv: values.APP_ENV,
     isLocal,
     logLevel: values.LOG_LEVEL,
-    release: values.RELEASE,
+    release: values.RELEASE ?? values.RENDER_GIT_COMMIT,
     sentryDsn: values.SENTRY_DSN,
     database: databaseAt(values.DATABASE_URL),
     migrateDatabase:

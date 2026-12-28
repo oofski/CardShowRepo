@@ -860,6 +860,8 @@ It starts the real API and worker as processes, with stand-ins for Supabase Auth
 
 ## Host
 
+**At Render** the file `render.yaml` does what stands here, and [RENDER.md](RENDER.md) says how, with what is different there.
+
 **One image runs as the API, as the worker and as the migration. The host has to offer:** containers that run all the time, not only while somebody asks. 1 GB of memory for the API and 2 GB for the worker. At least 10 seconds between SIGTERM and the end. Restarts by themselves. The region of the database, because a sale asks it up to 29 times. And Landlock, which keeps the photos of strangers away from our keys:
 
 ```bash

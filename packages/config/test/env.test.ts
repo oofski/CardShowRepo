@@ -178,11 +178,27 @@ describe('loadConfig', () => {
       expect(loadConfig({ ...env, PUSH_PRIVATE_KEY: key }).pushPrivateKey).toBe(key);
     }
     const [zero, tooLarge] = ['A'.repeat(43), `${'_'.repeat(42)}8`];
-    for (const wrong of [zero, tooLarge, key.slice(1), `${key}=`, `${key}A`]) {
+    for (const wrong of [zero, tooLarge, key.slice(1), `${key}==`, `${key}A`]) {
       const problems = problemsIn({ ...PRODUCTION, PUSH_PRIVATE_KEY: wrong });
       expect(problems).toContain('PUSH_PRIVATE_KEY: not a key');
       expect(problems).not.toContain(wrong);
     }
+  });
+
+  it('also takes a key that the host has made up, in the other spelling of base64', () => {
+    const madeUp = '+/WPiYE+n46HLnH0KqZOF1fJJU3MYrct3AELtAQ/oRw=';
+    expect(loadConfig({ ...STAGING, PUSH_PRIVATE_KEY: madeUp }).pushPrivateKey).toBe(
+      '-_WPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ_oRw',
+    );
+  });
+
+  it('knows its version, also from a host that builds the image itself', () => {
+    expect(loadConfig({ ...STAGING, RELEASE: '', RENDER_GIT_COMMIT: 'c0ff33' }).release).toBe(
+      'c0ff33',
+    );
+    expect(loadConfig({ ...STAGING, RELEASE: 'v1', RENDER_GIT_COMMIT: 'c0ff33' }).release).toBe(
+      'v1',
+    );
   });
 
   it.each(['http://app.example.com', 'https://localhost', 'https://app.example.com/'])(
