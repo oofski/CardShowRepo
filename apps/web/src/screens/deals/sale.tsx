@@ -1,12 +1,11 @@
 'use client';
 import './deals.css';
 
-import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { ABOUT_SALES } from '../../api/about-items.ts';
 import { now } from '../../api/clock.ts';
-import type { Offer, SaleDetail } from '../../api/schema.ts';
+import type { SaleDetail } from '../../api/schema.ts';
 import { useSend } from '../../api/use-send.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button, IconButton } from '../../parts/Button.tsx';
@@ -19,7 +18,6 @@ import { Refused } from '../../parts/Refused.tsx';
 import { Steps } from '../../parts/Steps.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { useSettings } from '../../person.tsx';
-import { useServices } from '../../services.tsx';
 import { actionLabel, saleState, spanText } from '../../text/states.ts';
 import { AnswerSheet, type DisputeAnswer } from './AnswerSheet.tsx';
 import { PaySheet } from './PaySheet.tsx';
@@ -31,7 +29,7 @@ import { SaleProblem } from './SaleProblem.tsx';
 import { SaleRatings } from './SaleRatings.tsx';
 import { Said } from './Said.tsx';
 import { ShipSheet } from './ShipSheet.tsx';
-import { useSeen, useWatched, WATCH_MS } from './watched.ts';
+import { useLook, useSeen, useWatched, WATCH_MS } from './watched.ts';
 
 const ROUTE = 'GET /v1/sales/{saleId}';
 /** A worker looks at a photo within seconds. */
@@ -81,8 +79,8 @@ function OneSale({
   const isBuyer = you === 'buyer';
   const isOnline = channel === 'online';
   const inspection = spanText(useSettings()?.times.inspectionMinutes);
-  const { call } = useServices();
-  const queries = useQueryClient();
+  const look = useLook();
+  const [isLooking, setLooking] = useState(false);
   const [sheet, setSheet] = useState<OpenSheet>();
   const close = () => setSheet(undefined);
   const refresh = [...ABOUT_SALES, 'GET /v1/items'] as const; // a card can come back to the inventory
@@ -98,13 +96,10 @@ function OneSale({
   async function isFromBid(): Promise<boolean | undefined> {
     const { offerId } = sale;
     if (offerId === null) return false;
-    const input = { path: { offerId } };
-    const offer = await queries
-      .fetchQuery<Offer>({
-        queryKey: ['GET /v1/offers/{offerId}', input],
-        queryFn: () => call('GET /v1/offers/{offerId}', input),
-      })
-      .catch(() => undefined);
+    setLooking(true);
+    const offer = await look('GET /v1/offers/{offerId}', { path: { offerId } })
+      .catch(() => undefined)
+      .finally(() => setLooking(false));
     return offer && offer.bidId !== null;
   }
   /** What has to be known before: for a buyer each one counts, and for a seller one from a bid. */
@@ -174,7 +169,7 @@ function OneSale({
     add_photo: () => {},
   };
   const isBusy: Partial<Record<Action, boolean>> = {
-    cancel: cancel.isSending,
+    cancel: cancel.isSending || isLooking,
     confirm_received: receive.isSending,
     withdraw: withdraw.isSending,
   };

@@ -279,6 +279,11 @@ test('an admin reads both sides and gives the money back, and nobody decides abo
   }
   await takePicture(page, 'dispute');
 
+  await page.getByRole('button', { name: 'Pay the seller' }).click();
+  await expect(dialog(page, 'Pay the seller')).toContainText(
+    'The buyer paid $385. The seller gets it, less the fees. This is final.',
+  );
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Money back' }).click();
   const sheet = dialog(page, 'Money back');
   await expect(sheet.getByText('$385.')).toBeVisible();

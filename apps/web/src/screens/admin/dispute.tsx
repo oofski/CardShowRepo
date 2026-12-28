@@ -21,7 +21,7 @@ import { toast } from '../../parts/toast.tsx';
 import { money } from '../../text/money.ts';
 import { dayText, timeText } from '../../text/times.ts';
 import { AboutPerson } from './AboutPerson.tsx';
-import { ANSWERS, NOTE_LENGTH, PROBLEMS } from './words.ts';
+import { ANSWERS, type Decision, effectOf, NOTE_LENGTH, PROBLEMS } from './words.ts';
 
 const ROUTE = 'GET /v1/admin/disputes/{disputeId}';
 const REFRESH = [
@@ -210,18 +210,10 @@ function BankCases({ one: { bankCases } }: { one: DisputeCase }) {
   ));
 }
 
-type Decision = 'refund' | 'return' | 'complete';
-const ACTS: Record<Decision, { act: string; effect: string }> = {
-  refund: {
-    act: 'Money back',
-    effect: 'The buyer gets all the money back and keeps the card. This is final.',
-  },
-  return: {
-    act: 'Card back first',
-    effect:
-      'The buyer has some days to send the card back, and sees the address of the seller. Then they get all the money back. If they send nothing, the seller is paid.',
-  },
-  complete: { act: 'Pay the seller', effect: 'The seller gets the money. This is final.' },
+const ACTS: Record<Decision, string> = {
+  refund: 'Money back',
+  return: 'Card back first',
+  complete: 'Pay the seller',
 };
 
 function Decide({ one }: { one: DisputeCase }) {
@@ -234,11 +226,11 @@ function Decide({ one }: { one: DisputeCase }) {
       <h2>What do we do?</h2>
       {decisions.map((decision) => (
         <Button key={decision} kind="second" needsConnection onTap={() => setOpen(decision)}>
-          {ACTS[decision].act}
+          {ACTS[decision]}
         </Button>
       ))}
       <Sheet
-        title={open ? ACTS[open].act : ''}
+        title={open ? ACTS[open] : ''}
         isOpen={open !== undefined}
         onClose={() => setOpen(undefined)}
       >
@@ -257,7 +249,6 @@ interface DecideFormProps {
 function DecideForm({ one, decision, onDone }: DecideFormProps) {
   const [note, setNote] = useState('');
   const decide = useSend('POST /v1/admin/disputes/{disputeId}/decision', { refresh: REFRESH });
-  const { act, effect } = ACTS[decision];
   async function send() {
     const { error } = await decide.send({
       path: { disputeId: one.id },
@@ -269,9 +260,7 @@ function DecideForm({ one, decision, onDone }: DecideFormProps) {
   }
   return (
     <Form onSend={send} error={decide.error}>
-      <p>
-        <b>{money(one.sale.chargedCents)}.</b> {effect}
-      </p>
+      <p>{effectOf(decision, one)}</p>
       <Field
         label="Why?"
         hint={`Both @${one.buyer.handle} and @${one.seller.handle} read exactly this.`}
@@ -290,7 +279,7 @@ function DecideForm({ one, decision, onDone }: DecideFormProps) {
         isBusy={decide.isSending}
         isDisabled={note.trim() === ''}
       >
-        {act}
+        {ACTS[decision]}
       </Button>
     </Form>
   );

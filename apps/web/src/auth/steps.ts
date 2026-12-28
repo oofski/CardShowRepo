@@ -1,9 +1,17 @@
 import type { Contact } from './session.ts';
 
+/** How somebody wants to buy a card, and who pays for sending it. */
+export interface OfferTerms {
+  channel: 'booth' | 'online';
+  shippingPaidBy: 'buyer' | 'seller';
+  /** Only when the buyer pays for it. */
+  shippingCents: number | null;
+}
+
 /** What somebody wanted to do before we asked who they are. */
 export type Wish =
   | { what: 'follow'; itemId?: string; sellerHandle?: string; showId?: string }
-  | { what: 'offer'; itemId: string; amountCents: number }
+  | { what: 'offer'; itemId: string; amountCents: number; terms?: OfferTerms }
   | { what: 'message'; itemId: string; text: string }
   /** "Tell me when one is for sale". `itemId` when it began on the page of a card. */
   | { what: 'want'; itemId?: string };
@@ -36,7 +44,11 @@ export function readSignIn(): SignIn | undefined {
 }
 
 export function saveSignIn(step: SignIn): void {
-  localStorage.setItem(KEY, JSON.stringify({ ...step, savedAt: Date.now() }));
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...step, savedAt: Date.now() }));
+  } catch {
+    // The phone is full. Whoever it asks for a code goes on, and has to type the rest once more.
+  }
 }
 
 /** The code is used. What the person wanted to do is still to come. */

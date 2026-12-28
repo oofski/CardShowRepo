@@ -2,9 +2,11 @@ import type {
   AdminCase,
   AdminItem,
   AdminUser,
+  DisputeCase,
   ReportCase,
   WaitingDispute,
 } from '../../api/schema.ts';
+import { money } from '../../text/money.ts';
 
 /** What people report, in short and for us. What the person reads stands in people/notice-texts.ts. */
 export const REASON_NAMES: Record<ReportCase['reasons'][number], string> = {
@@ -79,6 +81,27 @@ export const ANSWERS: Record<NonNullable<WaitingDispute['answer']>, string> = {
   contest: 'The seller does not agree.',
   none: 'The seller did not answer in time.',
 };
+
+export type Decision = 'refund' | 'return' | 'complete';
+
+/** What a decision about a problem does. It is said before, because two of them cannot be taken back. */
+export function effectOf(
+  decision: Decision,
+  { sale, reason, shipments }: Pick<DisputeCase, 'sale' | 'reason' | 'shipments'>,
+): string {
+  const paid = money(sale.chargedCents);
+  if (decision === 'complete') {
+    return `The buyer paid ${paid}. The seller gets it, less the fees. This is final.`;
+  }
+  if (decision === 'return') {
+    return `${paid}. The buyer has some days to send the card back, and sees the address of the seller. Then they get all the money back. If they send nothing, the seller is paid.`;
+  }
+  const isSentBack = shipments.some(({ direction }) => direction === 'to_seller');
+  let card = ' and keeps the card.';
+  if (isSentBack) card = '. The card was sent back to the seller.';
+  else if (reason === 'not_received') card = '.';
+  return `${paid}. The buyer gets all the money back${card} This is final.`;
+}
 
 /** What an admin can write to somebody, at the most. */
 export const NOTE_LENGTH = 1_000;

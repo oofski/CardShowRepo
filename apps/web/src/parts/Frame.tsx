@@ -1,5 +1,13 @@
 'use client';
-import { createContext, type ReactNode, use, useEffect, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { useAnswer } from '../api/use-answer.ts';
 import { stepFor } from '../auth/steps.ts';
@@ -31,6 +39,9 @@ interface FrameProps {
   children: ReactNode;
 }
 
+/** What had the focus last, on this page or on the one before. */
+let focused: Element | undefined;
+
 /** What every page has around it. */
 export function Frame({
   title,
@@ -44,8 +55,19 @@ export function Frame({
   children,
 }: FrameProps) {
   const isHidden = isTitleHidden || top !== undefined;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    // It has gone: the title of the page that was still empty, or the button that has done its work.
+    const isLost = document.activeElement === document.body && focused?.isConnected === false;
+    if (isLost) heading.current?.focus({ preventScroll: true });
+  });
   return (
-    <div className={bar ? 'frame has-bar' : 'frame'}>
+    <div
+      className={bar ? 'frame has-bar' : 'frame'}
+      onFocus={({ target }) => {
+        focused = target;
+      }}
+    >
       <Tabs />
       <header className="top">
         <div className="top-row">
@@ -56,7 +78,7 @@ export function Frame({
               onTap={() => goBack(back)}
             />
           )}
-          <h1 className={isHidden ? 'sr' : 'title'} tabIndex={-1}>
+          <h1 ref={heading} className={isHidden ? 'sr' : 'title'} tabIndex={-1}>
             {title}
           </h1>
           {top ?? (isTitleHidden && <span className="title" />)}

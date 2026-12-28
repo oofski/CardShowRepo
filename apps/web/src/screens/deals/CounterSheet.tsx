@@ -10,12 +10,12 @@ import { Form } from '../../parts/Form.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
-import { toast } from '../../parts/toast.tsx';
 import { useSettings } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { spanText } from '../../text/states.ts';
 import { useIsHere } from '../../here.ts';
 import { payCardText, Paying, usePaying } from './paying.tsx';
+import { tellSent } from './send-typed.ts';
 import { chargeOf, readTerms, ShippingTerms, termsOf } from './Terms.tsx';
 
 interface CounterSheetProps {
@@ -72,7 +72,7 @@ function CounterForm({
       },
     });
     if (answer === undefined) return;
-    toast('Your answer is sent.');
+    tellSent(answer, 'Your answer is sent.', 'Your answer');
     if (isHere.current) onDone();
   }
 

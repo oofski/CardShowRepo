@@ -1,6 +1,7 @@
 'use client';
-import { type ReactNode, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 
+import { useNeed } from '../api/needs.ts';
 import { Link } from '../router.tsx';
 import { run } from '../run.ts';
 import { Icon, type IconName } from './icons.tsx';
@@ -21,6 +22,26 @@ export const useIsOffline = (): boolean =>
     () => !navigator.onLine,
     () => false,
   );
+
+/** After this time a word is better than something that turns. */
+export const LONG_MS = 8_000;
+/** True for every wait: the Wi-Fi of a hall, a pause that the API has asked for, or the question of a bank. */
+const TAKES_LONG = 'This takes longer than usual.';
+
+function useIsLong(isBusy: boolean): boolean {
+  const [isLong, setLong] = useState(false);
+  // While the app asks somebody for a code, it does not wait for the Wi-Fi. The time begins anew after that.
+  const need = useNeed();
+  useEffect(() => {
+    if (!isBusy) return;
+    const timer = setTimeout(() => setLong(true), LONG_MS);
+    return () => {
+      clearTimeout(timer);
+      setLong(false);
+    };
+  }, [isBusy, need]);
+  return isLong;
+}
 
 interface ButtonProps {
   /** main: the one thing to do here. second: next to it. quiet: everything else. */
@@ -52,12 +73,14 @@ export function Button({
   children,
 }: ButtonProps) {
   const isOffline = useIsOffline() && needsConnection;
+  const isLong = useIsLong(isBusy);
   const inside = (
     <>
       {icon && <Icon name={icon} />}
       <span>
         {children}
         {isOffline && <small>Needs a connection</small>}
+        {isLong && <small>{TAKES_LONG}</small>}
       </span>
     </>
   );
@@ -69,21 +92,29 @@ export function Button({
     );
   }
   return (
-    <button
-      type={isSubmit === false ? 'button' : 'submit'}
-      form={typeof isSubmit === 'string' ? isSubmit : undefined}
-      className={`button ${kind}`}
-      disabled={isDisabled || isOffline}
-      // Not "disabled", or the button would lose the focus while it works.
-      aria-disabled={isBusy}
-      aria-busy={isBusy}
-      onClick={(event) => {
-        if (isBusy) event.preventDefault();
-        else if (onTap) run(onTap);
-      }}
-    >
-      {inside}
-    </button>
+    <>
+      <button
+        type={isSubmit === false ? 'button' : 'submit'}
+        form={typeof isSubmit === 'string' ? isSubmit : undefined}
+        className={`button ${kind}`}
+        disabled={isDisabled || isOffline}
+        // Not "disabled", or the button would lose the focus while it works.
+        aria-disabled={isBusy}
+        aria-busy={isBusy}
+        onClick={(event) => {
+          if (isBusy) event.preventDefault();
+          else if (onTap) run(onTap);
+        }}
+      >
+        {inside}
+      </button>
+      {/* What changes inside of a button is not read aloud. */}
+      {isLong && (
+        <span className="sr" role="status">
+          {TAKES_LONG}
+        </span>
+      )}
+    </>
   );
 }
 

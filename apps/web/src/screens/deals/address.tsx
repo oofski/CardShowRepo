@@ -25,7 +25,8 @@ export default function AddressPage() {
       />
       <p className="muted">
         Only the other side of a sale reads it: a seller once you have paid, and a buyer who sends a
-        card back. What you have bought already goes to the address that you had then.
+        card back. When there is a problem with a sale, we see the city and the ZIP code. What you
+        have bought already goes to the address that you had then.
       </p>
     </div>
   );

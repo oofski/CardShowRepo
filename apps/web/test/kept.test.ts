@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { API_VERSION } from '../src/api/schema.ts';
-import { forgetAnswers, readMe, writeMe, writeSettings } from '../src/kept.ts';
+import { forgetAnswers, readMe, readOwn, writeMe, writeOwn, writeSettings } from '../src/kept.ts';
 import { pretendBrowser } from './browser.ts';
 
 const session = '{"userId":"sam"}';
@@ -30,4 +30,23 @@ test('a page that breaks at each start forgets the answers, and nothing that som
   writeSettings({ onlinePayments: true });
   forgetAnswers();
   expect(kept).toEqual({ session, 'u:sam:draft': '"12"', 'phone:show': '"s1"' });
+});
+
+test('the app goes on with what a full phone does not keep', () => {
+  const kept = pretendBrowser({ session, 'u:sam:draft': '"Is it"' });
+  const isFull = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('It is full', 'QuotaExceededError');
+  });
+  writeOwn('draft', 'Is it real?');
+  expect(readOwn('draft')).toBe('Is it real?');
+  expect(kept['u:sam:draft']).toBe('"Is it"');
+  writeOwn('draft', undefined);
+  expect(readOwn('draft')).toBeUndefined();
+
+  // There is room again.
+  writeOwn('draft', 'Is it');
+  isFull.mockRestore();
+  writeOwn('draft', 'Is it real?');
+  expect(kept['u:sam:draft']).toBe('"Is it real?"');
+  expect(readOwn('draft')).toBe('Is it real?');
 });

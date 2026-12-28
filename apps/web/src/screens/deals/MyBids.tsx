@@ -79,7 +79,7 @@ function OneBid({ bid, onChange, onDone }: { bid: Bid; onChange: () => void; onD
     ],
   });
   const isHere = useIsHere();
-  const { text, next } = bidState(bid, now());
+  const { text, next } = bidState(bid, now(), payments);
 
   async function send() {
     const { answer } = await takeBack.send({ path: { bidId: bid.id } });

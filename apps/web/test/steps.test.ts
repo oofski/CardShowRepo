@@ -46,3 +46,12 @@ test('nobody makes an offer that they typed yesterday', () => {
   expect(takeWish('offer', 'i')).toBeUndefined();
   expect(kept).toEqual({});
 });
+
+test('whoever has a full phone still comes to the sign-in', () => {
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('It is full', 'QuotaExceededError');
+  });
+  const wish = { what: 'offer', itemId: 'i', amountCents: 38_000 } as const;
+  expect(signInFirst('/items/i', wish)).toBe('/sign-in?next=%2Fitems%2Fi');
+  expect(readSignIn()).toBeUndefined();
+});

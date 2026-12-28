@@ -51,7 +51,7 @@ export function SaleFacts({ sale }: { sale: SaleDetail }) {
       {isBuyer && isOnline && !isOver && <ShowName sale={sale} />}
       {/* The fees are only for the owner of this shop, and so is what a card has cost. */}
       {!isOnline && fees !== null && (
-        <Button href={`/inventory/${sale.item.id}`}>Add what it cost</Button>
+        <Button href={`/inventory/${sale.item.id}`}>What it cost</Button>
       )}
     </section>
   );
