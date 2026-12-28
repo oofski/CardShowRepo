@@ -164,37 +164,55 @@ for (const website of ['coming-soon', 'open'] as const) {
   }) => {
     test.setTimeout(120_000);
     await host.deploy({ settings: { WEBSITE: website } });
-    let sizes = new Map<string, number>();
+    let letters = Promise.withResolvers<void>();
+    let pictures = Promise.withResolvers<void>();
+    const sizes = new Map<string, number>();
     await page.route(/\.(?:woff2|avif|webp)$/, async (route) => {
-      const isLetters = route.request().url().endsWith('woff2');
+      const url = route.request().url();
+      await (url.endsWith('woff2') ? letters : pictures).promise;
       const answer = await route.fetch();
-      sizes.set(route.request().url(), (await answer.body()).length);
-      await new Promise((resolve) => setTimeout(resolve, isLetters ? 500 : 100));
+      sizes.set(url, (await answer.body()).length);
       await route.fulfill({ response: answer }).catch(() => {}); // the page is gone
     });
+    const heights = () =>
+      page
+        .locator('picture')
+        .evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().height)));
     for (const width of [390, 1_200]) {
       await page.setViewportSize({ width, height: 844 });
       for (const path of pagesOf(website)) {
-        sizes = new Map();
-        await page.goto(path);
+        [letters, pictures] = [Promise.withResolvers(), Promise.withResolvers()];
+        await page.goto(path, { waitUntil: 'domcontentloaded' });
+        // The page is there with the letters of the phone, and has a place for each picture.
+        const paint = 'first-contentful-paint';
+        await expect
+          .poll(() => page.evaluate((name) => performance.getEntriesByName(name).length, paint))
+          .toBe(1);
+        const before = await heights();
+        letters.resolve();
         await page.evaluate(() => document.fonts.ready);
-        await expect(page.locator('body')).toHaveCSS('font-family', /^"Inter Variable"/);
-        const seen = await page.evaluate(() =>
-          Array.from(document.images)
-            .filter((one) => one.getBoundingClientRect().top < innerHeight)
-            .map((one) => one.currentSrc),
-        );
+        expect(await page.evaluate(() => document.fonts.check('16px "Inter Variable"'))).toBe(true);
+
+        pictures.resolve();
+        const findSeen = () =>
+          page.evaluate(() =>
+            Array.from(document.images)
+              .filter((one) => one.getBoundingClientRect().top < innerHeight)
+              .map((one) => one.currentSrc),
+          );
+        await expect.poll(async () => (await findSeen()).every((url) => sizes.has(url))).toBe(true);
+        const seen = await findSeen();
         const weight = seen.reduce((sum, url) => sum + (sizes.get(url) ?? 0), 0);
         expect(seen.length > 0).toBe(path !== '/sign-up');
         expect(weight, `the first pictures of ${path}`).toBeLessThan(120_000);
 
         for (const picture of await page.locator('picture img').all()) {
           await picture.scrollIntoViewIfNeeded();
-          await expect(picture).toHaveJSProperty('complete', true);
-          expect(
-            await picture.evaluate((one: HTMLImageElement) => one.naturalWidth),
-          ).toBeGreaterThan(0);
+          await expect
+            .poll(() => picture.evaluate((one: HTMLImageElement) => one.naturalWidth))
+            .toBeGreaterThan(0);
         }
+        expect(await heights(), `${path} at ${width}`).toEqual(before);
         expect(await shiftOf(page), `${path} at ${width}`).toBeLessThan(0.02);
       }
     }
