@@ -16,12 +16,12 @@ const FIRST_LINE = /^Reviewed by a lawyer: (\S+) *$/;
 
 /** What is left of a draft, and what LegalText.tsx would show as it is typed. */
 const UNWANTED: readonly (readonly [RegExp, string])[] = [
-  [/\bDRAFT\b/, '“DRAFT”'],
-  [/\bTODO\b/, '“TODO”'],
-  [/\bTBD\b/, '“TBD”'],
+  [/\bD(?:raft|RAFT)\b|^\W*draft\b/m, '“Draft”'], // a draft in the middle of a sentence is that of a bank
+  [/\btodo\b/i, '“TODO”'],
+  [/\btbd\b/i, '“TBD”'],
   [/lorem ipsum/i, '“lorem ipsum”'],
   [/___/, 'a blank'],
-  [/\{\{/, '“{{”'],
+  [/\{/, '“{”'],
   [/\[[^\]]*\]/, 'square brackets, as a blank, a link or a picture has them'],
   [/<[a-z/!]/i, 'a tag'],
   [/^#(?!##? )/m, 'a heading that is not ## or ###'],

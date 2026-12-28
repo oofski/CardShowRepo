@@ -42,7 +42,7 @@ const isRefusal = (answer: unknown) =>
   typeof (answer as { error?: { code?: unknown } } | null)?.error?.code === 'string';
 
 interface Request {
-  /** Infinity until it has had its turn. */
+  /** When it went out. Infinity until it has had its turn. */
   askedAt: number;
   /** How many still wait for it. */
   waiting: number;
@@ -58,18 +58,23 @@ interface Request {
 export function createReader(apiUrl: string, now = () => performance.now()) {
   /** By address, with those that are on their way. */
   const kept = new Map<string, Request>();
-  /** All that count for MOST_REQUESTS. */
-  let sent: Request[] = [];
+  /** When each of the last ones went out. One that waits for its turn costs the API nothing, so it is not here. */
+  let sent: number[] = [];
   /** In a row. */
   let failures = 0;
   let pausedUntil = 0;
   let lastSearch: Promise<unknown> = Promise.resolve();
 
-  const isPaused = () => failures >= FAILURES && now() < pausedUntil;
-  const isOld = ({ askedAt }: Request) => askedAt + KEPT_MS <= now();
+  const isOld = (askedAt: number) => askedAt + KEPT_MS <= now();
+  /** The API is away, or has had enough from us. */
+  function isPaused(): boolean {
+    sent = sent.filter((time) => !isOld(time));
+    return sent.length >= MOST_REQUESTS || (failures >= FAILURES && now() < pausedUntil);
+  }
 
   async function send(path: string): Promise<Found<unknown>> {
     const askedAt = Date.now();
+    sent.push(now());
     // Whoever comes while this one finds out whether the API is back does not wait with it.
     pausedUntil = now() + PAUSE_MS;
     try {
@@ -99,12 +104,11 @@ export function createReader(apiUrl: string, now = () => performance.now()) {
 
   /** undefined: not now. */
   function begin(path: string): Request | undefined {
-    sent = sent.filter((one) => !isOld(one));
-    for (const [old, one] of kept) if (isOld(one)) kept.delete(old);
-    if (sent.length >= MOST_REQUESTS || isPaused()) return undefined;
+    for (const [old, { askedAt }] of kept) if (isOld(askedAt)) kept.delete(old);
+    if (isPaused()) return undefined;
 
     const take = async () => {
-      // Nobody waits any more, or the API has gone away meanwhile. That one had no turn says nothing about the API.
+      // Nobody waits any more, or there is a pause meanwhile. That one had no turn says nothing about the API.
       const isOver = request.waiting === 0 || isPaused();
       request.askedAt = isOver ? -Infinity : now();
       const found = isOver ? UNKNOWN : await send(path);
@@ -117,14 +121,13 @@ export function createReader(apiUrl: string, now = () => performance.now()) {
     const request: Request = { askedAt: Infinity, waiting: 0, answer: turn.then(take) };
     if (isSearch) lastSearch = request.answer;
     kept.set(path, request);
-    sent.push(request);
     return request;
   }
 
   /** Never throws. What somebody no longer waits for goes on, and is there for the next one. */
   return async function read(path: string): Promise<Found<unknown>> {
     const known = kept.get(path);
-    const request = known === undefined || isOld(known) ? begin(path) : known;
+    const request = known === undefined || isOld(known.askedAt) ? begin(path) : known;
     if (request === undefined) return UNKNOWN;
     request.waiting += 1;
     let timer: NodeJS.Timeout | undefined;

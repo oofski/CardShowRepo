@@ -126,6 +126,16 @@ describe('what the web server asks', () => {
     expect(asked).toEqual([MARKET, MARKET]);
   });
 
+  it('is asked again after 5 seconds, also when somebody sets the time of the server back', async () => {
+    const read = createReader(apiUrl);
+    await read(MARKET);
+    const [day, clock] = [Date.now(), performance.now()];
+    vi.spyOn(Date, 'now').mockReturnValue(day - 3_600_000);
+    vi.spyOn(performance, 'now').mockReturnValue(clock + 5_000);
+    await read(MARKET);
+    expect(asked).toEqual([MARKET, MARKET]);
+  });
+
   it.each([400, 404])(
     'is gone after a %i of our API, and not after one of somebody else',
     async (status) => {
@@ -268,6 +278,25 @@ describe('a crowd', () => {
     expect(asked).toHaveLength(1 + MOST_REQUESTS);
   });
 
+  it('that searches for 200 things at once leaves the other pages their share', async () => {
+    const read = open();
+    const { letGo, count } = holdAll();
+    const searches = Array.from({ length: 200 }, (_, n) => read(`${LISTINGS}&cardId=${n}`));
+    await count(1); // all others wait for their turn, and the API knows nothing of them
+    reply = answerWith(200);
+    const paths = Array.from({ length: MOST_REQUESTS }, (_, n) => `/v1/shows/${n}`);
+    const shows = await Promise.all(paths.map(read));
+    expect(shows.filter(({ state }) => state === 'found')).toHaveLength(MOST_REQUESTS - 1);
+
+    // Now the share is used up, also for those that have waited since before.
+    letGo(0);
+    const [first, ...others] = await Promise.all(searches);
+    expect(first).toMatchObject({ state: 'found' });
+    for (const search of others) expect(search).toEqual({ state: 'unknown' });
+    expect(asked).toHaveLength(MOST_REQUESTS);
+    expect(log).toBe('');
+  });
+
   it('stays below what the API lets one address ask, also with four web servers', () => {
     const file = new URL('../../../packages/config/src/business.ts', import.meta.url);
     const limit = /^ {4}address: \[\{ max: ([\d_]+), seconds: EACH_MINUTE \}\],$/m;
@@ -390,6 +419,23 @@ describe('for a page', () => {
     expect(asked).toEqual([]);
     expect(await lookUp(route, { path: { showId: 'a' } })).toMatchObject({ data: DATA });
     expect(asked).toEqual(['/v1/shows/a']);
+  });
+
+  it('looks something up once for its title and its text, also when the answer comes too late', async () => {
+    // Outside of a page cache() of React keeps nothing. Here everything is one page.
+    const cache = (look: (path: string) => unknown) => {
+      const seen = new Map<string, unknown>();
+      return (path: string) => seen.get(path) ?? seen.set(path, look(path)).get(path);
+    };
+    vi.doMock('react', () => ({ cache }));
+    const { lookUp } = await start();
+    const look = () => lookUp('GET /v1/shows/{showId}', { path: { showId: 'a' } });
+    reply = answerWith(503, refusal);
+    expect(await look()).toEqual({ state: 'unknown' });
+    reply = answerWith(200);
+    expect(await look()).toEqual({ state: 'unknown' });
+    expect(asked).toHaveLength(1);
+    vi.doUnmock('react');
   });
 
   it('has the last settings that there were, and none when the API has never answered', async () => {

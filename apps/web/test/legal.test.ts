@@ -28,7 +28,7 @@ const BODY = [
     (_, n) => `(${n}) You pay the seller at the table, and we take no fee.`,
   ),
   '## 2. The rest',
-  'A price of $5 is < $6, 100% of it, and "drafts" of a bank are fine; so is 1 * 2.',
+  'A price of $5 is < $6, 100% of it, and "drafts" of a bank are fine; so is 1 * 2.\nNobody pays by check, draft or cash.',
   'x'.repeat(2_500),
 ].join('\n\n');
 const text = (body = BODY, first = 'Reviewed by a lawyer: 2027-02-20') => `${first}\n\n${body}\n`;
@@ -119,12 +119,25 @@ describe('the texts of a lawyer', () => {
     ['fewer than 1,000 characters', `## 1. Short\n\n${'x'.repeat(980)}`],
     ['no heading', BODY.replaceAll(/^#+ /gm, '')],
     ['no heading', `${'x'.repeat(1_000)}\n\n### Only a small one`],
-    ['“DRAFT”', `DRAFT\n\n${BODY}`],
-    ['“TODO”', `${BODY}\n\nTODO: refunds`],
-    ['“TBD”', `${BODY}\n\nThe fee is TBD.`],
+    ...[
+      'DRAFT',
+      'Draft. Not in force.',
+      'draft of March 3',
+      '**Draft**',
+      '## Terms (Draft 2)',
+      'A second DRAFT',
+      '(draft)',
+    ].map((line) => ['“Draft”', `${line}\n\n${BODY}`] as const),
+    ...['TODO: refunds', 'Todo: ask her', 'A price (todo)'].map(
+      (line) => ['“TODO”', `${BODY}\n\n${line}`] as const,
+    ),
+    ...['The fee is TBD.', 'The fee is tbd.'].map(
+      (line) => ['“TBD”', `${BODY}\n\n${line}`] as const,
+    ),
     ['“lorem ipsum”', `${BODY}\n\nLorem ipsum dolor`],
     ['a blank', `${BODY}\n\nBetween us and ____ in Texas`],
-    ['“{{”', `${BODY}\n\nWrite to {{ email }}.`],
+    ['“{”', `${BODY}\n\nWrite to {{ email }}.`],
+    ['“{”', `${BODY}\n\nWrite to {email}.`],
     ['square brackets', `${BODY}\n\nWe are [NAME OF THE COMPANY].`],
     ['square brackets', `${BODY}\n\nSee [our site](https://example.com).`],
     ['square brackets', `${BODY}\n\n![](https://example.com/seal.png)`],
