@@ -2,7 +2,7 @@ import './legal.css';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 import { announced, inForce, legalDay } from '../legal.ts';
 import { describe } from '../server/describe.ts';
@@ -74,10 +74,10 @@ export async function PresentText({ kind }: { kind: LegalKind }) {
         <p className="legal-older">
           Older versions:{' '}
           {older.toReversed().map((version, index) => (
-            <span key={version}>
+            <Fragment key={version}>
               {index > 0 && ', '}
               <a href={`/${kind}/${version}`}>{legalDay(version)}</a>
-            </span>
+            </Fragment>
           ))}
           .
         </p>
