@@ -81,8 +81,8 @@ export function watching(every: number | undefined, queries: QueryClient, queryK
   return {
     refetchInterval: (query: Looked) => pauseOf(every, query),
     retry: (tries: number, error: ApiError) => {
-      // With something on the page it asks again soon enough. Before that, what got lost on the way is worth another try,
-      // and once what the API says when it has much to do: "come back in 2 seconds". When it is away, that says nothing.
+      // With something on the page it looks again soon anyway. What got lost on the way is worth another try before that.
+      // So is "come back in 2 seconds", once: the API says it when it has much to do, and also as long as it is away.
       const last = queries.getQueryState(queryKey)?.status;
       const isNew = last === 'pending' || (last === 'success' && tries === 0);
       return (isNew || error.status === 0) && mayRetry(tries, error);

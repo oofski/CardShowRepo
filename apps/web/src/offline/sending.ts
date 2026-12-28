@@ -143,7 +143,7 @@ export function startSending(
 
   const wake = () => {
     if (document.visibilityState !== 'visible') return;
-    // Perhaps there is room again for what this page only remembers.
+    // Perhaps there is room again, also for what this page only remembers.
     if (isFull()) saveRemembered().catch(() => {});
     run(send);
   };

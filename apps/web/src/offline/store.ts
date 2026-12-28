@@ -116,13 +116,14 @@ async function remember(change: Change): Promise<void> {
   );
   await save(gone.map(([id]) => [id, undefined])).catch(() => {});
 }
+
 /** What a person wanted to keep, and the phone did not take it. undefined: since then it has taken something. */
 let refused: ReadonlySet<string> | undefined;
 export const presentRefused = () => refused;
 /** The phone could not write something down, so it has no room for anything new. */
 export const isFull = (): boolean => refused !== undefined || unsaved.size > 0;
 
-/** Rejects as long as the phone has no room. With nothing to write down it tries that with something as large as a sale. */
+/** Rejects as long as the phone has no room. With nothing to write down it tries something as large as a sale. */
 export async function saveRemembered(): Promise<void> {
   const rows = [...unsaved];
   await withDatabase((database) =>

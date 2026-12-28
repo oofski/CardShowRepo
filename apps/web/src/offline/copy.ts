@@ -211,7 +211,7 @@ async function load(): Promise<void> {
       set({ ...first, items, isWhole: false });
       const only = writing && page;
       writing = (writing ?? Promise.resolve()).then(() => save(mine, { only }));
-      writing.catch(() => {}); // the phone is full. Without this page the next ones are not "the newest" any more
+      writing.catch(() => {}); // the phone is full, and nothing that comes after this page is written either
     });
     if (source !== mine) return;
     isRead = true;
@@ -289,7 +289,7 @@ export const holdsOf = (deals: readonly Deal[]): Hold[] =>
 
 /**
  * What the page knows by now, with every own change until this moment. `part`: the rest of the first copy is still on its
- * way. `only`: the cards before these are on the disk already.
+ * way. `only`: these cards, because those before them are on the disk already.
  */
 async function save(
   mine: NonNullable<typeof source>,
@@ -372,7 +372,7 @@ async function change(changes: Changes): Promise<void> {
   if (source === undefined) return;
   const { sellerId } = source;
   apply(changes);
-  // The list on the disk can still be that of another shop. Only what is gone is gone there, too.
+  // The list on the disk can be that of another shop. Nothing new belongs there, but what is gone is gone there too.
   const isTheirs = (readCopied<About>() ?? source).sellerId === sellerId;
   await withDatabase((database) =>
     write(database, 'items', (transaction) => {
