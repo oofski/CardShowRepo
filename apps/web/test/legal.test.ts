@@ -87,10 +87,14 @@ describe('the texts of a lawyer', () => {
       '(a)   You buy.\n(b)   You sell.\niii)   You look.',
       '1.1    “Card” means what’s on the table — a single or a box.  A box is sealed.',
       '-   A point with some room\n\n-\tAnother one, for 1–2 people',
+      'You may not:\ni. sell a fake card;\nii. use the photo of somebody else; or\niii. write to people who have blocked you.',
+      '1.\tFees\na.\tWe take no fee.\ni.\tNot at the table;\nii.\tNot online;\naa.\tNor by mail,\nbb.\tnor at a show.',
+      'Section 1.\tDefinitions\n\n**Article IV**\tFees\n\n## ARTICLE V.\tShows\n\n§ 6\tTables\n\n1.1(a)\tCards\n\nB.2\tBoxes\n\n(xxviii)\tPeople',
       'Dealt Cards\u00A0LLC\n1 Main St\nDallas, TX 75201\nfirst_last@example.com',
       'AT&T; 4%* of 5%*, 2 * 3, © 2027, § 5, Café, naïve, São, £5\n*Without tax',
       '**1. Bold** and **2.** also at the end: **https://example.com/a_b_c**',
       'You can do one of these:\nlook, buy, sell.',
+      'Our site and mail\nhttps://example.com/a__b\nexample.com\nThis is **#1**, and **-5%** is less',
     ].join('\n\n');
     expect(problemsWith({ 'terms/2027-03-01.md': text(`${BODY}\n\n${typed}`) })).toEqual([]);
   });
@@ -153,6 +157,7 @@ describe('the texts of a lawyer', () => {
     ['“TBD”', `${BODY}\n\nThe fee is tbd.`],
     ['“lorem ipsum”', `${BODY}\n\nLorem ipsum dolor`],
     ['a blank', `${BODY}\n\nBetween us and ____ in Texas`],
+    ['a blank', `${BODY}\n\nBetween us and __ in Texas`],
     ['“{”', `${BODY}\n\nWrite to {{ email }}.`],
     ['“{”', `${BODY}\n\nWrite to {email}.`],
     ['square brackets', `${BODY}\n\nWe are [NAME OF THE COMPANY].`],
@@ -175,25 +180,39 @@ describe('the texts of a lawyer', () => {
     ['code for web pages', `${BODY}\n\nIt&#8217;s ours`],
     ['a list in a list', `${BODY}\n\n- One\n  - Two`],
     ['a list in a list', `${BODY}\n\n- One\n\t- Two`],
+    ['a list in a list', `${BODY}\n\n- One\n\t-\tTwo`],
+    ['a list in a list', `${BODY}\n\n- One\n- - Two`],
     ['a point that does not begin with “- ”', `${BODY}\n\n* One\n* Two`],
     ['a point that does not begin with “- ”', `${BODY}\n\n•\tOne\n•\tTwo`],
     ['a point that does not begin with “- ”', `${BODY}\n\n– One\n– Two`],
     ['a point that does not begin with “- ”', `${BODY}\n\n-One`],
+    ['a point that does not begin with “- ”', `${BODY}\n\n- One\n  -Two`],
+    ['a point that does not begin with “- ”', `${BODY}\n\no\tOne\no\tTwo`], // the second level of Word
+    ['a point that does not begin with “- ”', `${BODY}\n\n•One\n•Two`],
+    ['a point that does not begin with “- ”', `${BODY}\n\n☐ One\n☐ Two`],
     ['a line of signs', `${BODY}\n\n---\n\nThe end`],
     ['a line of signs', `${BODY}\n\nThe end\n=======`],
+    ['a line of signs', `${BODY}\n\n- One\n-\n- Two`],
+    ['a line of signs', `${BODY}\n\n……………………`],
     ['a table', `${BODY}\n\nFree plan      4%\nOthers         0%`],
     ['a table', `${BODY}\n\nFree plan\t4%`],
     ['a line that ends in the middle', `${BODY}\n\nYou pay the seller at\nthe table, and`],
     ['a line that ends in the middle', `${BODY}\n\n- A card that is dam-\r\n  aged in the mail`],
     ['bold that does not end', `${BODY}\n\n**You pay the seller.`],
     ['bold that does not end', `${BODY}\n\n**You pay the seller.\nAt the table.**`],
+    ['around a whole heading or point', `${BODY}\n\n**## 3. Fees**`],
+    ['around a whole heading or point', `${BODY}\n\n**- One point**`],
+    ['around a whole heading or point', `${BODY}\n\n- **- One point**`],
     ['“*” or “_” around words', `${BODY}\n\nThis is *not* a shop.`],
     ['“*” or “_” around words', `${BODY}\n\nThis is _not_ a shop.`],
+    ['“*” or “_” around words', `${BODY}\n\n__You__ means whoever uses it.`],
+    ['“~~”', `${BODY}\n\nWithin ~~30~~ 14 days`],
     ['“\\”', `${BODY}\n\n1\\. Who we are`],
     ['“`”', `${BODY}\n\nWe call it \`x\`.`],
     ['a line that begins with “>”', `${BODY}\n\n> as the law says`],
     ['a heading that is not ## or ###', `${BODY}\n\n  ## Two`],
     ['a heading that is not ## or ###', `${BODY}\n\n## `],
+    ['a heading that is not ## or ###', `${BODY}\n\n## ## Two`],
     ['a small heading (###) before', `### Small\n\n${BODY}`],
     ['the first line twice', `Reviewed by a lawyer: 2027-02-21\n\n${BODY}`],
   ])('are refused with %s: %#', (what, body) => {
@@ -201,6 +220,20 @@ describe('the texts of a lawyer', () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/^legal\/privacy\/2027-03-01\.md: /);
     expect(problems[0]).toContain(what);
+  });
+
+  it('are refused with every line in which the same thing is wrong', () => {
+    const typed = `${BODY}\n\n* One\n* Two\n\nYou pay at\nthe table, and we\ntake no fee.`;
+    const begin = BODY.split('\n').length + 4; // the line for us and an empty one, and one more
+    expect(problemsWith({ 'terms/2027-03-01.md': text(typed) })).toEqual([
+      expect.stringContaining(`lines ${begin}, ${begin + 1}: there is a point`),
+      expect.stringContaining(`lines ${begin + 3}, ${begin + 4}: there is a line that ends`),
+    ]);
+    expect(
+      problemsWith({ 'terms/2027-03-01.md': text(`${BODY}\n\n${'* One\n'.repeat(50)}`) }),
+    ).toEqual([
+      expect.stringMatching(new RegExp(`lines ${begin}, .*, ${begin + 19} and 30 more: there is`)),
+    ]);
   });
 
   it('are refused with all that is wrong at once, and nothing of what they say', () => {
@@ -284,8 +317,27 @@ describe('the page of a text', () => {
       'help.us+a@mail.example.com',
     ],
     ['Write to **help@example.com**.', 'mailto:help@example.com', 'help@example.com'],
+    ['https://example.com—including any part', 'https://example.com', 'https://example.com'],
+    ['(https://example.com)—the “Site”', 'https://example.com', 'https://example.com'],
+    ['https://example.com’s rules', 'https://example.com', 'https://example.com'],
+    ["https://example.com's rules", 'https://example.com', 'https://example.com'],
+    ['https://example.com--including any part', 'https://example.com', 'https://example.com'],
+    ['https://example.com(the “Site”)', 'https://example.com', 'https://example.com'],
+    ['https://example.com.The rest', 'https://example.com', 'https://example.com'],
+    ['https://example.com@evil.example/', 'https://example.com', 'https://example.com'],
+    ['https://example.com/?', 'https://example.com/', 'https://example.com/'],
+    ['https://example.com?', 'https://example.com', 'https://example.com'],
+    ['https://example.com/a-b_c—or', 'https://example.com/a-b_c', 'https://example.com/a-b_c'],
+    ['https://example.com/a…', 'https://example.com/a', 'https://example.com/a'],
+    ['HELP@EXAMPLE.COM—OR', 'mailto:HELP@EXAMPLE.COM', 'HELP@EXAMPLE.COM'],
   ])('leads from %j to exactly that address', (text, href, words) => {
     expect(draw(text)).toContain(`<a href="${href}">${words}</a>`);
+  });
+
+  it('leads nowhere rather than to another place', () => {
+    const others =
+      'https://café.example.com https://localhost josé.a@example.com o’brien@example.com';
+    expect(draw(others)).not.toContain('href');
   });
 
   it('makes an address alone in its line high enough for a finger', () => {

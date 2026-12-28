@@ -17,48 +17,67 @@ const FIRST_LINE = /^Reviewed by a lawyer: (\S+) *$/;
 /** What stands between two pairs of stars is bold, on the page too (LegalText.tsx). */
 export const BOLD = /\*\*([^*\n]+)\*\*/g;
 
+/** The number of a clause, such as "(a)", "iv.", "1.1" or "Article IV". Some room may come after it. */
+const CLAUSE = String.raw`(?:article|section|clause|part|schedule|exhibit|§)\s+\w{1,7}[.):]?|\(?\w{1,7}[.)]|[\w.()§]*\d[\w.()]*`;
+
 /** What is left of a draft, what a program has broken, and what LegalText.tsx would show as it is typed. */
 const UNWANTED: readonly (readonly [RegExp, string])[] = [
-  [/\bD(?:raft|RAFT)\b|^[^\w\n]*draft\b/m, '“Draft”'], // a draft in the middle of a sentence is that of a bank
-  [/\btodo\b/i, '“TODO”'],
-  [/\btbd\b/i, '“TBD”'],
-  [/lorem ipsum/i, '“lorem ipsum”'],
-  [/^Reviewed by a lawyer:/m, 'the first line twice'],
-  [/___/, 'a blank'],
-  [/\{/, '“{”'],
-  [/[[\]]/, 'square brackets, as a blank, a link or a picture has them'],
-  [/<[a-z/!]/i, 'a tag (a “<” right in front of a letter)'],
-  [/&(?:#\w+|[a-z]{2,}\d*);/, 'code for web pages, such as “&amp;”'],
+  [/\bD(?:raft|RAFT)\b|^[^\w\n]*draft\b/gm, '“Draft”'], // a draft in the middle of a sentence is that of a bank
+  [/\btodo\b/gi, '“TODO”'],
+  [/\btbd\b/gi, '“TBD”'],
+  [/lorem ipsum/gi, '“lorem ipsum”'],
+  [/^Reviewed by a lawyer:/gm, 'the first line twice'],
+  [/___|(?<![\w/])__?(?![\w/])/g, 'a blank'],
+  [/\{/g, '“{”'],
+  [/[[\]]/g, 'square brackets, as a blank, a link or a picture has them'],
+  [/<[a-z/!]/gi, 'a tag (a “<” right in front of a letter)'],
+  [/&(?:#\w+|[a-z]{2,}\d*);/g, 'code for web pages, such as “&amp;”'],
   [
-    /^(?!#{2,3} +\S)[^\S\n]*#/m,
+    /^(?!#{2,3} +(?!#+\s)\S)[^\S\n]*#/gm,
     'a heading that is not ## or ### at the beginning of its line, and a space',
   ],
-  [/^[^\S\n]+- /m, 'a list in a list. Put each “- ” at the very beginning of its line'],
-  [/^[^\S\n]*[*+•·▪●○◦‣–—][^\S\n]|^-[^\s-]/m, 'a point that does not begin with “- ”'],
-  [/^[^\S\n]*(?:-{3,}|={3,}|\*{3,})[^\S\n]*$/m, 'a line of signs, such as “---”'],
-  // The number of a clause may have some room after it.
+  [/^-?[^\S\n]+-[^\S\n]/gm, 'a list in a list. Put each “- ” at the very beginning of its line'],
+  // The "o" is the second level of a list in Word.
   [
-    /\||(?<=\S)(?<!^\s*(?:[#•-]+\s+)?(?:\(?\w{1,5}[.)]|[\d.]+|[#•-]+))(?:[ \xA0]{3,}|[ \xA0]*\t[ \xA0]*)(?=\S)/m,
-    'a table, or columns made of spaces',
+    /^[^\S\n]*(?:-[^\S\n]+)?(?:[•·‣∙⁃→\u25A0-\u25FF☐-☒✓-✘➔-➾]|[*+−–—o][^\S\n])|^[^\S\n]*-(?!\s|[-\s]*$)/gm,
+    'a point that does not begin with “- ”',
   ],
-  // From an email or a PDF. On a phone each second line would be short.
   [
-    /[a-z,;-][^\S\n]*\n[^\S\n]*(?=[a-z]{2,}[ ,.;:])/,
-    'a line that ends in the middle of a sentence. Write the whole paragraph in one line',
+    /^(?=.*\S)[^\p{L}\p{N}\n#]+$/gmu,
+    'a line of signs without a word, such as “---” or an empty “- ”',
   ],
-  [/\*\*/, 'bold that does not end in the same line (**)'],
   [
-    /(?<![*\w])\*[^*\s](?:[^*\n]*[^*\s])?\*(?!\*)|(?<!\w)_[^_\s](?:[^_\n]*[^_\s])?_(?!\w)/,
+    new RegExp(
+      String.raw`\||(?<=\S)(?<!^\s*(?:[^\w\s]+\s+)?(?:${CLAUSE}|[^\w\s]+|o))(?:[ \xA0]{3,}|[ \xA0]*\t[ \xA0]*)(?=\S)`,
+      'gim',
+    ),
+    'a table, or a wide gap (a tab or some spaces). Type one space there',
+  ],
+  // From an email or a PDF. On a phone each second line would be short. "ii." and "bb." are no words.
+  [
+    /[a-z,;-][^\S\n]*\n[^\S\n]*(?!(?:[ivxl]+|([a-z])\1+)\b)(?=[a-z]{2,}(?: |[,.;:](?:\s|$)))/g,
+    'a line that ends in the middle of a sentence. Write the whole paragraph in one line, or “- ” in front of each point',
+  ],
+  [
+    /\*\*/g,
+    'bold that does not end in the same line, or that is around a whole heading or point (**). Its “## ” or “- ” comes first',
+  ],
+  [
+    /(?<![*\w])\*[^*\s](?:[^*\n]*[^*\s])?\*(?!\*)|(?<!\w)_{1,2}[^_\s](?:[^_\n]*[^_\s])?_{1,2}(?!\w)/g,
     '“*” or “_” around words. Only ** makes them bold',
   ],
-  [/\\/, '“\\”'],
-  [/`/, '“`”'],
-  [/^[^\S\n]*>/m, 'a line that begins with “>”'],
+  [/~~/g, '“~~”. Words that are crossed out have to go'],
+  [/\\/g, '“\\”'],
+  [/`/g, '“`”'],
+  [/^[^\S\n]*>/gm, 'a line that begins with “>”'],
   [
-    /[\uFFFD\p{Co}\p{Cf}]|[^\P{Cc}\n\t]|â€|Ã[\x80-\xBF]|Â[\xA0-\xBF]/u,
+    /[\uFFFD\p{Co}\p{Cf}]|[^\P{Cc}\n\t]|â€|Ã[\x80-\xBF]|Â[\xA0-\xBF]/gu,
     'a letter that nobody can read or see. Save the file as UTF-8, or type the word again',
   ],
 ];
+
+/** A text from a PDF can have hundreds that are wrong, and nobody finds the words behind so many numbers. */
+const MOST_LINES = 20;
 
 /** The first line, which is for us, and all that comes after it. */
 function readText(path: string): { first: string; rest: string } {
@@ -89,12 +108,17 @@ function problemsOf(path: string, day: string): string[] {
   else if (small !== -1 && small < large) {
     problems.push('it has a small heading (###) before the first large one (##)');
   }
-  const text = rest.replaceAll(BOLD, '$1');
+  // The page looks for “## ” and “- ” before it looks for bold.
+  const text = rest.replaceAll(BOLD, (typed, words: string) =>
+    /^\s*(?:#{2,3}|-)\s/.test(words) ? typed : words,
+  );
   for (const [pattern, what] of UNWANTED) {
-    const found = pattern.exec(text);
-    if (found === null) continue;
-    const line = text.slice(0, found.index).split('\n').length;
-    problems.push(`line ${line}: there is ${what}`);
+    const lineOf = ({ index }: { index: number }) => text.slice(0, index).split('\n').length;
+    const lines = [...new Set(Array.from(text.matchAll(pattern), lineOf))];
+    if (lines.length === 0) continue;
+    const more = lines.length > MOST_LINES ? ` and ${lines.length - MOST_LINES} more` : '';
+    const where = lines.slice(0, MOST_LINES).join(', ') + more;
+    problems.push(`line${lines.length > 1 ? 's' : ''} ${where}: there is ${what}`);
   }
   return problems;
 }
