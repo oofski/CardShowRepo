@@ -82,7 +82,7 @@ export async function marketPage(folder: Folder, id: string, query: Query): Prom
         ? { route: 'GET /v1/cards/{cardId}/market', input: { path: { cardId: id } } }
         : { route: 'GET /v1/boxes/{boxId}/market', input: { path: { boxId: id } } }),
       found: market,
-      // Who bids is not in it, and only with payments on the app shows that.
+      // It has no bids, and with payments on the app shows them.
       isOld: payments !== false,
     },
     { route: 'GET /v1/listings', input: copiesOf(folder, id), found: list },
