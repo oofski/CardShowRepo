@@ -52,65 +52,69 @@ export function Site({
   children: ReactNode;
 }) {
   const { appName, supportEmail, isOpen, hasTerms, hasPrivacy } = known;
-  const pages = [...(isOpen ? [CARDS] : []), ...PAGES];
+  const join = isOpen
+    ? { href: '/sign-up', label: 'Sign up' }
+    : { href: '/waitlist', label: 'Join the waitlist' };
   const foot = [
     ...(isOpen ? [CARDS, { href: '/shows', label: 'Shows' }] : []),
     ...PAGES,
-    isOpen
-      ? { href: '/sign-up', label: 'Sign up' }
-      : { href: '/waitlist', label: 'Join the waitlist' },
+    join,
     ...(hasTerms ? [{ href: '/terms', label: 'Terms' }] : []),
     ...(hasPrivacy ? [{ href: '/privacy', label: 'Privacy' }] : []),
   ];
   return (
     <div className="site">
-      <header className="top">
-        <div className="top-row">
-          <a className="title site-name" href="/">
+      <header className="head">
+        <div className="in">
+          <a className="brand" href="/">
             {appName}
           </a>
-          <nav className="site-links" aria-label="Main">
-            {pages.map(({ href, label }) => (
+          <nav className="head-links" aria-label="Main">
+            {[...(isOpen ? [CARDS] : []), ...PAGES].map(({ href, label }) => (
               <a key={href} href={href} aria-current={href === here ? 'page' : undefined}>
                 {label}
               </a>
             ))}
           </nav>
-          {isOpen ? (
-            <>
-              <a className="button second" href="/sign-in">
-                Sign in
-              </a>
-              <a className="button main" href="/sign-up">
-                Sign up
-              </a>
-            </>
-          ) : (
-            <a className="button main" href="/waitlist">
-              Join the waitlist
+          {isOpen && (
+            <a className="head-in" href="/sign-in">
+              Sign in
+            </a>
+          )}
+          {here !== join.href && (
+            <a className="button second" href={join.href}>
+              {join.label}
             </a>
           )}
         </div>
       </header>
       <main>{children}</main>
-      <footer className="site-foot">
-        <nav aria-label="All pages">
-          <ul>
-            {foot.map(({ href, label }) => (
-              <li key={href}>
-                <a href={href}>{label}</a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <p>
-          Questions? Write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
-        </p>
-        {!isOpen && (
-          <p className="muted">
-            You test the app for us? <a href="/cards">Open it here</a>.
+      <footer className="foot">
+        <div className="in">
+          <nav aria-label="All pages">
+            <ul>
+              {foot.map(({ href, label }) => (
+                <li key={href}>
+                  <a href={href}>{label}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <p>
+            Questions? Write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
           </p>
-        )}
+          <p>
+            The photo of the Mickey Mantle card is our own. The pictures of the cards from 1888 come
+            from The Metropolitan Museum of Art (public domain). The other cards, people, teams,
+            shops and prices in our own pictures are made up. No player, team or company on a card
+            is a partner of ours.
+          </p>
+          {!isOpen && (
+            <p>
+              Do you test the app for us? <a href="/cards">Open it here</a>.
+            </p>
+          )}
+        </div>
       </footer>
     </div>
   );

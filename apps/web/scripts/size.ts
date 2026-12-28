@@ -1,12 +1,13 @@
 /**
  * How much JavaScript a phone loads, packed as it travels. `npm run app:build` comes first.
  *
- * It opens every screen in a browser and counts what is really loaded, so nothing can hide in a file that several
- * screens share. Fails when something is over its budget.
+ * It opens every page of the website and every screen in a browser and counts what is really loaded, so nothing can hide
+ * in a file that several screens share. Fails when something is over its budget.
  */
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFile, symlink } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readdir, readFile, symlink } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
@@ -16,8 +17,11 @@ import { chromium } from 'playwright-core';
 import { SCREENS } from '../src/screens.ts';
 
 const KB = 1_000;
-/** The first page with everything that it needs, each screen on top of that, and what a phone loads without an admin. */
-const BUDGET = { first: 200 * KB, screen: 40 * KB, all: 550 * KB };
+/**
+ * A page of the website, the first page of the app with everything that it needs, each screen on top of that, and what a
+ * phone loads without an admin.
+ */
+const BUDGET = { website: 150 * KB, first: 200 * KB, screen: 40 * KB, all: 550 * KB };
 const BUILD = new URL('../.next/', import.meta.url);
 
 async function findPort(): Promise<number> {
@@ -37,27 +41,51 @@ async function linkFiles(): Promise<void> {
   });
 }
 
-await linkFiles();
-const port = await findPort();
-const app = `http://127.0.0.1:${port}`;
-const nobody = 'http://127.0.0.1:9'; // no API: only the files count
-const web = spawn(process.execPath, [new URL('standalone/apps/web/server.js', BUILD).pathname], {
-  stdio: ['ignore', 'ignore', 'inherit'],
-  env: {
-    NODE_ENV: 'production',
-    APP_ENV: 'local',
-    HOSTNAME: '127.0.0.1',
-    PORT: String(port),
-    API_URL: nobody,
-  },
-});
+const APP = new URL('../app/', import.meta.url);
+/** The pages of the website, by the names of their folders. Those in brackets belong to the app. */
+const findPages = async () =>
+  ['', ...(await readdir(APP))].filter(
+    (name) =>
+      !/^[[(]/.test(name) && existsSync(new URL(`${name}/page.tsx`.replace(/^\//, ''), APP)),
+  );
+
+const servers: ChildProcess[] = [];
+/** Its address, once it answers. */
+async function startWeb(website: 'coming-soon' | 'open'): Promise<string> {
+  const port = await findPort();
+  const url = `http://127.0.0.1:${port}`;
+  const nobody = 'http://127.0.0.1:9'; // no API: only the files count
+  const web = spawn(process.execPath, [new URL('standalone/apps/web/server.js', BUILD).pathname], {
+    stdio: ['ignore', 'ignore', 'inherit'],
+    env: {
+      NODE_ENV: 'production',
+      APP_ENV: 'local',
+      HOSTNAME: '127.0.0.1',
+      PORT: String(port),
+      API_URL: nobody,
+      WEBSITE: website,
+    },
+  });
+  servers.push(web);
+  for (let tries = 0; ; tries += 1) {
+    const isUp = await fetch(`${url}/health`).then(
+      ({ ok }) => ok,
+      () => false,
+    );
+    if (isUp) return url;
+    if (web.exitCode !== null || tries > 300)
+      throw new Error('The app did not start. Is it built?');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 const browser = await chromium.launch();
 
 /** An address of the app that has no screen. It waits for what comes a moment later on every page. */
 const FRAME = '/cards/no/such/page';
 
 /** The files of an address, for a stranger or for somebody who may see all of them. */
-async function filesOf(address: string, who: 'stranger' | 'admin' = 'admin'): Promise<Set<string>> {
+async function filesOf(url: string, who: 'stranger' | 'admin' = 'admin'): Promise<Set<string>> {
   const context = await browser.newContext({ serviceWorkers: 'block' }); // it loads the whole app
   const files = new Set<string>();
   const signIn = () => {
@@ -70,7 +98,7 @@ async function filesOf(address: string, who: 'stranger' | 'admin' = 'admin'): Pr
   if (who === 'admin') await context.addInitScript(signIn);
   await context.route('**/*', async (route) => {
     const { origin, pathname } = new URL(route.request().url());
-    if (origin !== app) return route.abort();
+    if (origin !== new URL(url).origin) return route.abort();
     if (!pathname.startsWith('/_next/static/')) return route.continue();
     if (pathname.endsWith('.js')) files.add(pathname);
     return route.fulfill({ path: new URL(pathname.replace('/_next/', ''), BUILD).pathname });
@@ -79,9 +107,9 @@ async function filesOf(address: string, who: 'stranger' | 'admin' = 'admin'): Pr
   // A few seconds later the app loads all other screens. On a slow computer that would be before we have counted.
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 1_000);
-  await page.goto(app + address);
+  await page.goto(url);
   await page.waitForSelector('h1');
-  if (address === FRAME) await page.waitForLoadState('networkidle');
+  if (url.endsWith(FRAME)) await page.waitForLoadState('networkidle');
   const found = new Set(files);
   await context.close();
   return found;
@@ -110,28 +138,31 @@ function say(name: string, size: number, budget: number): void {
 }
 
 try {
-  for (let tries = 0; ; tries += 1) {
-    const isUp = await fetch(`${app}/health`).then(
-      ({ ok }) => ok,
-      () => false,
-    );
-    if (isUp) break;
-    if (web.exitCode !== null || tries > 300)
-      throw new Error('The app did not start. Is it built?');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+  await linkFiles();
+  const app = await startWeb('coming-soon');
+  const open = await startWeb('open');
+  for (const name of await findPages()) {
+    // Somebody can only sign up when it is open, and only wait before that.
+    const url = `${name === 'sign-up' ? open : app}/${name}`;
+    if (!(await fetch(url)).ok) throw new Error(`/${name} does not open`);
+    say(`/${name}, website`, await sizeOf(await filesOf(url, 'stranger')), BUDGET.website);
   }
-  const frame = await filesOf(FRAME);
+  const frame = await filesOf(app + FRAME);
   const all = new Set(frame);
-  say('the first page, /cards', await sizeOf(await filesOf('/cards', 'stranger')), BUDGET.first);
+  say(
+    'the first page, /cards',
+    await sizeOf(await filesOf(`${app}/cards`, 'stranger')),
+    BUDGET.first,
+  );
   for (const { path, who } of SCREENS) {
-    const files = await filesOf(path.replace('{id}', 'an-id'));
+    const files = await filesOf(app + path.replace('{id}', 'an-id'));
     if (who !== 'admin') for (const file of files) all.add(file);
     say(path, await sizeOf(files.difference(frame)), BUDGET.screen);
   }
   say('all screens but those for admins', await sizeOf(all), BUDGET.all);
 } finally {
   await browser.close();
-  web.kill();
+  for (const web of servers) web.kill();
 }
 if (problems.length > 0) {
   process.stderr.write(`Too large: ${problems.join(', ')}\n`);

@@ -30,20 +30,25 @@ for (const WEBSITE of ['coming-soon', 'open'])
         'help@lonestarsportscardexchange.com',
         ...(isOpen ? [] : ['Open it here']),
       ]);
-      const links = page.getByRole('navigation', { name: 'Main' }).getByRole('link');
-      const small = isOpen ? ['Cards'] : [];
-      const large = [...small, 'For sellers', 'For buyers', 'Pricing'];
-      for (const { width, text, shown } of [
-        { width: 390, text: 100, shown: small },
-        { width: 320, text: 100, shown: small },
-        { width: 1_200, text: 100, shown: large },
-        { width: 390, text: 200, shown: small },
+      const head = page.getByRole('banner').getByRole('link');
+      for (const { width, text } of [
+        { width: 390, text: 100 },
+        { width: 320, text: 100 },
+        { width: 1_200, text: 100 },
+        { width: 390, text: 200 },
       ]) {
         await page.setViewportSize({ width, height: 844 });
         await page.evaluate((percent) => {
           document.documentElement.style.fontSize = `${percent}%`;
         }, text);
-        await expect(links).toHaveText(shown);
+        await expect(head).toHaveText([
+          'Lone Star Sports Card Exchange',
+          ...(isOpen ? ['Cards'] : []),
+          'For sellers',
+          'For buyers',
+          'Pricing',
+          ...(isOpen ? ['Sign in', 'Sign up'] : ['Join the waitlist']),
+        ]);
         await check(page);
         await takePicture(page, `site-frame-${WEBSITE}-${text}`);
       }
@@ -55,8 +60,11 @@ test('it says nothing of texts that nobody has written, and leaves nothing on th
 }) => {
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-  await page.goto('/', { waitUntil: 'networkidle' });
-  await expect(page.getByRole('contentinfo')).not.toContainText(/terms|privacy/i);
+  const pages = ['/', '/for-sellers', '/for-buyers', '/pricing'];
+  for (const path of pages) {
+    await page.goto(path, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('contentinfo')).not.toContainText(/terms|privacy/i);
+  }
   const kept = await page.evaluate(async () => ({
     local: Object.keys(localStorage),
     session: Object.keys(sessionStorage),
@@ -67,7 +75,7 @@ test('it says nothing of texts that nobody has written, and leaves nothing on th
   expect(kept).toEqual({ local: [], session: [], databases: [], caches: [], workers: 0 });
   expect(await page.context().cookies()).toEqual([]);
   // Nor does it ask the API, or load a page before somebody wants it.
-  expect(asked.filter((path) => !path.startsWith('/_next/static/'))).toEqual(['/']);
+  expect(asked.filter((path) => !/^\/(?:_next\/static|site)\//.test(path))).toEqual(pages);
 });
 
 test('while it is coming soon, only one link leads into the app, for those who test it', async ({

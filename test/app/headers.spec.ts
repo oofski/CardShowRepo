@@ -207,7 +207,7 @@ test('every page asks search engines to leave it out, and they may read that', a
       robots: new Set(['noindex']),
       versions,
       canonicals: path === '/' ? [world.appUrl] : [], // the page of the app is for every address
-      pictures: [`${world.appUrl}/icons/icon-512.png`],
+      pictures: [world.appUrl + (path === '/' ? '/site/preview.jpg' : '/icons/icon-512.png')],
     });
   }
 });
@@ -224,7 +224,7 @@ hosted(
     expect(await headOf(request, at('/'))).toMatchObject({
       robots: new Set(),
       canonicals: [appUrl],
-      pictures: [`${appUrl}/icons/icon-512.png`],
+      pictures: [`${appUrl}/site/preview.jpg`],
     });
     for (const path of ['/cards', '/sign-in', '/account', '/shell', '/nothing']) {
       expect((await headOf(request, at(path))).robots, path).toEqual(new Set(['noindex']));
