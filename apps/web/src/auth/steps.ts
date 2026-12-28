@@ -44,7 +44,11 @@ export function readSignIn(): SignIn | undefined {
 }
 
 export function saveSignIn(step: SignIn): void {
-  localStorage.setItem(KEY, JSON.stringify({ ...step, savedAt: Date.now() }));
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...step, savedAt: Date.now() }));
+  } catch {
+    // The phone is full. Whoever it asks for a code goes on, and has to type the rest once more.
+  }
 }
 
 /** The code is used. What the person wanted to do is still to come. */

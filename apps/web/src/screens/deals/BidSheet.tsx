@@ -2,6 +2,7 @@
 import { useState } from 'react';
 
 import type { Answer, Input } from '../../api/call.ts';
+import { now } from '../../api/clock.ts';
 import type { Bid } from '../../api/schema.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import { useAnswer } from '../../api/use-answer.ts';
@@ -19,7 +20,7 @@ import { useSettings, useWho } from '../../person.tsx';
 import { go } from '../../router.tsx';
 import { gradeText } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
-import { spanText } from '../../text/states.ts';
+import { bidState, spanText } from '../../text/states.ts';
 import { useIsHere } from '../../here.ts';
 import { payCardText, Paying, usePaying } from './paying.tsx';
 
@@ -103,11 +104,10 @@ function BidForm({
     });
     if (answer === undefined) return;
     // After a lost answer the same bid typed again brings what the first one has come to, see unanswered.ts.
-    const isOpen = answer.status === 'open';
     toast(
-      isOpen
+      answer.status === 'open'
         ? `Your bid is there: ${money(answer.amountCents)}`
-        : 'Your bid had arrived before, and it is over. Look under Deals.',
+        : `Your bid had arrived before. ${bidState(answer, now(), true).text}`,
     );
     if (isHere.current) onDone();
   }
