@@ -18,7 +18,7 @@ As of 2026-12-27, for M0 to M8. The builder keeps this list up to date. The numb
 | Before a pilot | [ ] Decide where the server runs (Q16) | M7 | Yes |
 | Before a pilot | [ ] Choose a place for the backups, and two people who have their password (Q75) | M7 | A few dollars a month |
 | Before a pilot | [ ] Say who is called when the site is down at a show (Q78) | M7 | |
-| Before a pilot | [ ] Go through the [list for M7](SIGN_OFF.md) and sign it. About 30 minutes now, and the rest with a real server | M7 | |
+| Before a pilot | [ ] The [list for M7](SIGN_OFF.md) is signed (2026-12-28). Left are the blanks in part 2, such as where the backups are and who has their password, and part 3 with a real server | M7 | |
 | Before a pilot | [ ] Find a show and a few sellers who try it, and ask them about bundles and trades (Q46) | M4 | |
 | After the start, every 3 months | [ ] Somebody tries whether a backup can be brought back: [Restore drill](RUNBOOK.md#restore-drill). It holds the data of real people, so it is deleted the same day | M7 | A second Supabase project for a day |
 | After the start, once a month and before a large show | [ ] Look at the size of the database: [the RUNBOOK](RUNBOOK.md#the-database-is-full) says where | M7 | |

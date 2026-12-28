@@ -1,8 +1,8 @@
 # Sign-off for M7
 
-**Open.** The builder has prepared and tested everything, but the plan says that a person signs M7 off. That is you. Write a date next to each point.
+**Signed off by the founder on 2026-12-28,** as a whole: "can you also mark M7 as done I am good on it". So M7 is passed.
 
-**Sign when parts 1 and 2 are done.** Parts 3 and 4 need a real server, which does not exist yet. They have to be done before the first show, and the signature does not wait for them.
+The points below are not ticked one by one, because the founder has not named them one by one. **What is still left before the first show:** the blanks in part 2, such as the place of the backups and who has the password, and parts 3 and 4, which need a real server. It does not exist yet.
 
 ## 1. Look at it (about 20 minutes)
 
@@ -13,7 +13,7 @@ Every change goes through a row of checks. Open [the checks of the pull request 
 | [ ] | No known hole in the packages we use | The check **packages** |
 | [ ] | No password or key in the code, not even in old versions | The check **secrets** |
 | [ ] | Nobody can see or change what belongs to someone else | The check **checks**. It tries every address of the API as 21 kinds of people |
-| [ ] | Nobody can flood us | **checks**. One person sends 100 requests at a time and another writes to everybody. Both are stopped, and everybody else gets each answer at the first try |
+| [ ] | Nobody can flood us | **checks**. One person sends 100 requests at a time and another writes to everybody. Both are stopped. For everybody else each sale works at the first try, and a search at the latest when the app has asked again: when very many people read at the same moment it hears "in a moment" |
 | [ ] | Wrong passwords are slowed down | The check **fresh-clone**. It sends 40 wrong passwords to the real sign-in server. The later ones are refused, and another phone can still sign in |
 | [ ] | Only real pictures of the right size get in | **checks** sends a web page, a drawing that can load other files, a broken photo, a moving picture and one with far too many pixels. **fresh-clone** sends a file that is too large to the real photo server. Each is refused |
 | [ ] | The app runs without payments | **checks**. A whole day at a show with payments off, for sellers, visitors and an admin |
@@ -35,7 +35,7 @@ Every change goes through a row of checks. Open [the checks of the pull request 
   - One attacker in a hall can stop searches for people there who are not signed in. For those who are signed in they go on.
   - One person can use up our emails and text messages for an hour, and then nobody else can sign in. The check of Q77 would stop that.
 
-**M7 signed off by:** ____________ **on:** ____________
+**M7 signed off by:** the founder **on:** 2026-12-28
 
 ## 3. Do it with a real server (about an hour, before the first show)
 

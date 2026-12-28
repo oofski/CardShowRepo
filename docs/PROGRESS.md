@@ -9,7 +9,7 @@
 | M4 Offers, booth sales, messages, profit and loss | Passed. Branch `m4-deals`, [pull request 5](https://github.com/oofski/CardShowRepo/pull/5) |
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
-| M7 Harden | Built, tested and checked. It counts as passed once the founder has signed the [list](SIGN_OFF.md). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
+| M7 Harden | Passed, signed off by the founder on 2026-12-28. What needs a real server is still to do before the first show ([list](SIGN_OFF.md)). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
 | M8 The app | Built, tested and reviewed. What the reviews found is corrected. The project manager agent is checking it. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
 | M9 Website | Not started |
 
@@ -252,7 +252,7 @@ The founder's order of 2026-12-26: build M6 to M9 one after the other. A project
 | Concurrency tests | the `-races` tests, `deals-together`, `most-at-once`, `purchase-simulation`, `test/restart.test.ts` |
 | API contract frozen and published | `npm run openapi:check` in CI, and [contract.json](../apps/api/contract.json) in this public repository |
 | RUNBOOK | [Deploy](RUNBOOK.md#deploy), [Roll back](RUNBOOK.md#roll-back), [Failed payments and alarms about money](RUNBOOK.md#failed-payments-and-alarms-about-money), [Disputes](RUNBOOK.md#disputes) |
-| Signed off by a human | **Open.** [The list](SIGN_OFF.md) |
+| Signed off by a human | The founder, on 2026-12-28. [The list](SIGN_OFF.md) |
 
 **The load test** of 2026-12-27, on a computer with 4 processors, with Postgres limited to 2 processors and 2 GB, as in the size Small of Supabase:
 
@@ -274,7 +274,7 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 - When the disk of the database is full, the RUNBOOK named the wrong cause.
 - A buyer could get past the 25 open offers by sending many at the same moment.
 
-**Not finished on purpose:** the sign-off, which only a person can give. A page to delete an account (Q88). A check against bots at the sign-up (Q77).
+**Not finished on purpose:** parts 3 and 4 of the [list](SIGN_OFF.md), which need a real server. A page to delete an account (Q88). A check against bots at the sign-up (Q77).
 
 **Not verified:** a real host with a proxy and its schedule, a hosted Supabase project (its limits for sign-in, its pooler, how it becomes read-only), real text messages and emails, a monitor that wakes a person, a place for backups at a real company, and Stripe.
 
