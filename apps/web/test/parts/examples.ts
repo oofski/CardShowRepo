@@ -183,6 +183,7 @@ export const me: Answer<'GET /v1/me'> = {
   verificationLevel: 1,
   isAdmin: false,
   hasSecondFactor: false,
+  termsAgreed: null,
   sellers: [
     shop('owner', 'free', 'Northside Cards'),
     shop('staff', 'team', 'Lakeside Sports Cards and Collectibles'),

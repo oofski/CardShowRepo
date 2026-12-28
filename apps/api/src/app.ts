@@ -59,6 +59,7 @@ import { scanRoutes } from './routes/scan.ts';
 import { sellerRoutes } from './routes/seller.ts';
 import { settingsRoutes } from './routes/settings.ts';
 import { showRoutes } from './routes/shows.ts';
+import { sitemapRoutes } from './routes/sitemap.ts';
 import { subscriptionRoutes } from './routes/subscriptions.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 
@@ -128,7 +129,7 @@ export async function buildApp(deps: AppDependencies) {
       openapi: '3.1.0',
       info: {
         title: 'Card Show Marketplace API',
-        version: '1.1.0', // from here on it can only grow, see contract.ts
+        version: '1.2.0', // from here on it can only grow, see contract.ts
         description: DESCRIPTION,
       },
       components: {
@@ -151,6 +152,10 @@ export async function buildApp(deps: AppDependencies) {
     isDatabaseReady: deps.isDatabaseReady,
     pool: deps.healthPool ?? deps.pool,
   });
+  // For an API with an address of its own. On that of the website, the website answers.
+  app.get('/robots.txt', { schema: { hide: true } }, (_req, reply) =>
+    reply.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n'),
+  );
   await app.register(v1Routes, { ...deps, prefix: '/v1' });
   return app;
 }
@@ -189,6 +194,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(offerRoutes, money);
   await app.register(bidRoutes, money);
   await app.register(marketRoutes, { pool });
+  await app.register(sitemapRoutes, { pool });
   await app.register(saleRoutes, money);
   await app.register(saleDetailRoutes, money);
   await app.register(paymentMethodRoutes, money);

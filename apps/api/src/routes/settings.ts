@@ -31,6 +31,15 @@ const settingsSchema = z
         }),
       )
       .describe('The smallest first. They count too while nobody can buy one: then we give them'),
+    processing: z
+      .object({
+        rateBps: z.int().describe('Of the whole charge, with shipping. 290 = 2.9%'),
+        fixedCents: z.int(),
+      })
+      .describe(
+        'What taking a payment costs, and the seller pays. It is a part of the app fee where there is one, and when ' +
+          'it is more than that fee, the seller pays only this',
+      ),
     times: z
       .object({
         boothOfferMinutes: z.int().describe('An offer at the table'),
@@ -62,7 +71,7 @@ export const settingsRoutes: FastifyPluginAsyncZod<{
   payments: Pick<PaymentProvider, 'isOn'>;
   pushKey: string | undefined;
 }> = async (app, { payments, pushKey = null }) => {
-  const { minimumAge, plans, windows } = businessConfig;
+  const { minimumAge, plans, processing, windows } = businessConfig;
 
   app.get(
     '/settings',
@@ -81,6 +90,7 @@ export const settingsRoutes: FastifyPluginAsyncZod<{
       onlinePayments: payments.isOn,
       minimumAge,
       plans: PLANS.map((plan) => ({ plan, ...plans[plan] })),
+      processing,
       times: windows, // the answer has only what the schema names
       pushKey,
     }),

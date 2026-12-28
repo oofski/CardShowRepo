@@ -13,6 +13,7 @@ import { and, type Column, eq, type SQL, sql } from 'drizzle-orm';
 import { isCard } from './catalog.ts';
 import { badQuery, HttpError } from './errors.ts';
 import { isAtBooth, listing, SHIPS_FROM_LEVEL } from './listings.ts';
+import { remember } from './remember.ts';
 import { hasSlab, readSlabQuery, type SlabQuery } from './slabs.ts';
 
 type Reader = Pick<Database, 'select' | 'execute'>;
@@ -350,27 +351,9 @@ function readCursor(cursor: string, order: Sort | 'match'): Cursor {
   return { place, id };
 }
 
-/**
- * The words of everything that is public, to correct typing mistakes with. The first search that needs them
- * loads them, and whoever needs them meanwhile waits for the same query. Then they stay in memory for some
- * minutes.
- */
-export function rememberKnownWords(db: Reader): () => Promise<readonly string[]> {
-  let words: Promise<readonly string[]> | undefined;
-  let loadedAt = 0;
-  return () => {
-    const { knownWordsMinutes } = businessConfig.search;
-    if (words === undefined || Date.now() - loadedAt > knownWordsMinutes * 60_000) {
-      const loading = loadKnownWords(db);
-      loading.catch(() => {
-        if (words === loading) words = undefined; // the next search tries again
-      });
-      words = loading;
-      loadedAt = Date.now();
-    }
-    return words;
-  };
-}
+/** The words of everything that is public, to correct typing mistakes with. The first search that needs them loads them. */
+export const rememberKnownWords = (db: Reader): (() => Promise<readonly string[]>) =>
+  remember(businessConfig.search.knownWordsMinutes, () => loadKnownWords(db));
 
 /** Without tags and without words that have a kind, such as g:10. Nobody makes a mistake in those. */
 async function loadKnownWords(db: Reader): Promise<string[]> {

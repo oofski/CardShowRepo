@@ -29,6 +29,7 @@ describe('business config', () => {
       withChange((c) => (c.limits.searchesAtOnce.placesEach = 5)),
     ],
     ['a window of zero', withChange((c) => (c.windows.bidMinutes = 0))],
+    ['more pages than a sitemap can have', withChange((c) => (c.website.sitemapCards = 45_001))],
     ['an unknown key', { ...businessConfig, surcharge: 1 }],
   ])('rejects %s', (_name, value) => {
     expect(businessConfigSchema.safeParse(value).success).toBe(false);

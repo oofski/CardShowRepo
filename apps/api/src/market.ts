@@ -9,7 +9,7 @@ import {
   users,
 } from '@app/db';
 import { compareSlabs, type Slab } from '@app/domain';
-import { and, eq, type SQL, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 import { summarizeSales } from './comps.ts';
 import { listing } from './listings.ts';
@@ -17,25 +17,42 @@ import { loadPublicBids } from './public-bids.ts';
 import { slabOf } from './slabs.ts';
 
 type Reader = Pick<Database, 'select' | 'execute'>;
+type Product = { cardId: string } | { sealedProductId: string };
+
+/** Every copy that a page counts, as many as the search finds. */
+export const copiesInMarket = (db: Pick<Database, 'select'>) =>
+  db
+    .select({
+      cardId: items.cardId,
+      sealedProductId: items.sealedProductId,
+      grader: items.grader,
+      grade: items.grade,
+      // This table has no price for a teaser.
+      priceCents: listing.priceCents,
+      isHeld: isHeld.as('is_held'),
+    })
+    .from(items)
+    .innerJoin(listing, eq(listing.itemId, items.id))
+    .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
+    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
+    // Of the real item too, so that a mistake in a trigger could not show a private one.
+    .where(
+      and(eq(users.status, 'active'), sql`app.is_listed(${items.visibility}, ${items.saleState})`),
+    )
+    .as('copy');
 
 /**
  * What is asked, bid and paid for one card or box, by grade. The three parts can be a moment apart, which is
  * normal for a page. Nothing here depends on who asks, or on who is behind something anonymous.
  */
-export async function loadMarket(
-  db: Reader,
-  product: { cardId: string } | { sealedProductId: string },
-) {
-  const [isAsk, isSale] =
+export async function loadMarket(db: Reader, product: Product) {
+  const isSale =
     'cardId' in product
-      ? [eq(items.cardId, product.cardId), eq(publicSales.cardId, product.cardId)]
-      : [
-          eq(items.sealedProductId, product.sealedProductId),
-          eq(publicSales.sealedProductId, product.sealedProductId),
-        ];
+      ? eq(publicSales.cardId, product.cardId)
+      : eq(publicSales.sealedProductId, product.sealedProductId);
   // Before the bids, so that the page never says that they are newer than they are.
   const shownAt = await loadShownAt(db);
-  const asks = await loadAsks(db, isAsk);
+  const asks = await loadAsks(db, product);
   const publicBids = await loadPublicBids(db, product);
   const sales = await summarizeSales(db, isSale);
 
@@ -64,31 +81,25 @@ async function loadShownAt(db: Reader): Promise<Date> {
   return row.at;
 }
 
-/** As many as the search finds. The price is what someone can buy it for now. */
-async function loadAsks(db: Reader, isIt: SQL) {
+/** The price is what someone can buy it for now. */
+async function loadAsks(db: Reader, product: Product) {
+  const copy = copiesInMarket(db);
   const rows = await db
     .select({
-      grader: items.grader,
-      grade: items.grade,
+      grader: copy.grader,
+      grade: copy.grade,
       count: sql<number>`count(*)::int`,
-      // This table has no price for a teaser.
-      lowestCents: sql<number | null>`min(${listing.priceCents}) filter (where not ${isHeld})`,
+      lowestCents: sql<number | null>`min(${copy.priceCents}) filter (where not ${copy.isHeld})`,
     })
-    .from(items)
-    .innerJoin(listing, eq(listing.itemId, items.id))
-    .innerJoin(sellerAccounts, eq(sellerAccounts.id, items.sellerId))
-    .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
-    // Of the real item too, so that a mistake in a trigger could not show a private one.
+    .from(copy)
     .where(
-      and(
-        isIt,
-        eq(users.status, 'active'),
-        sql`app.is_listed(${items.visibility}, ${items.saleState})`,
-      ),
+      'cardId' in product
+        ? eq(copy.cardId, product.cardId)
+        : eq(copy.sealedProductId, product.sealedProductId),
     )
-    .groupBy(items.grader, items.grade);
-  return rows.map(({ count, lowestCents, ...copy }) => ({
-    slab: slabOf(copy),
+    .groupBy(copy.grader, copy.grade);
+  return rows.map(({ count, lowestCents, ...one }) => ({
+    slab: slabOf(one),
     count,
     lowestCents,
   }));

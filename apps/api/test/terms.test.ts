@@ -34,8 +34,7 @@ const signUp = (termsAgreed?: unknown) => {
   const person = { handle: `reader_${count}`, displayName: 'Pat Lee' };
   return { ...person, confirmedAge: businessConfig.minimumAge, termsAgreed };
 };
-const agree = (who: Caller, version: unknown) =>
-  api.call(who, 'POST', '/v1/me/terms', { version });
+const agree = (who: Caller, version: unknown) => api.call(who, 'POST', '/v1/me/terms', { version });
 const termsOf = async (userId: string) => {
   const { termsAgreed, termsAgreedAt } = users;
   const wanted = api.db.select({ termsAgreed, termsAgreedAt }).from(users);
@@ -141,7 +140,9 @@ describe('a yes to new terms', () => {
 
   it('has one entry in the history, also when it comes many times at once', async () => {
     const person = await api.addPerson();
-    const answers = await Promise.all(Array.from({ length: 12 }, () => agree(person, '2027-03-01')));
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, () => agree(person, '2027-03-01')),
+    );
     expect(answers.map(({ statusCode }) => statusCode)).toEqual(Array(12).fill(200));
     expect(await historyOf(person.id)).toHaveLength(1);
   });
@@ -153,9 +154,9 @@ describe('a yes to new terms', () => {
     for (const { statusCode } of await Promise.all(sent)) expect(statusCode).toBe(200);
     expect((await termsOf(person.id))?.termsAgreed).toBe('2026-05-01');
     const history = await historyOf(person.id);
-    const after = history.map((entry) => entry.after?.['termsAgreed']);
+    const after = history.map((entry) => String(entry.after?.['termsAgreed']));
     expect(after.at(-1)).toBe('2026-05-01');
-    expect(after).toEqual([...new Set(after)].toSorted());
+    expect(after).toEqual(versions.filter((version) => after.includes(version)));
     expect(history.map((entry) => entry.before?.['termsAgreed'])).toEqual([
       null,
       ...after.slice(0, -1),
@@ -187,7 +188,8 @@ describe('who has agreed to what', () => {
   const readers: Role[] = ['anonymous', 'buyer', 'staff', 'owner', 'organizer', 'admin'];
   it.each(readers)('is in no other answer: %s', async (role) => {
     const agreed = { termsAgreed: '1987-06-05', termsAgreedAt: new Date('1986-05-04T03:02:01Z') };
-    const [read, told]: string[][] = [[], []];
+    const read: string[] = [];
+    const told: string[] = [];
     for (const [operation, route] of Object.entries(ROUTES)) {
       const scene = await createScene(api);
       const caller = await ROLES[role](scene);

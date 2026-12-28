@@ -263,6 +263,16 @@ export const businessConfigSchema = z.strictObject({
     /** How old the words may be that typing mistakes are corrected with. */
     knownWordsMinutes: minutes,
   }),
+  /** The list of public pages for search engines. */
+  website: z
+    .strictObject({
+      sitemapMinutes: minutes,
+      sitemapCards: z.int().positive(),
+      sitemapBoxes: z.int().positive(),
+    })
+    .refine((list) => list.sitemapCards + list.sitemapBoxes <= 49_000, {
+      message: 'A sitemap has room for 50,000 addresses, and shows and other pages are in it too',
+    }),
 });
 
 export type BusinessConfig = z.infer<typeof businessConfigSchema>;
@@ -427,4 +437,5 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
   },
   shows: { maxDays: 14 },
   search: { countUpTo: 1_000, walk: 2_000, knownWordsMinutes: 10 },
+  website: { sitemapMinutes: 10, sitemapCards: 45_000, sitemapBoxes: 4_000 },
 });

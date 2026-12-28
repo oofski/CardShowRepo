@@ -64,6 +64,18 @@ describe('every answer', () => {
     }
   });
 
+  it('is the same for robots, who are told to read nothing here', async () => {
+    const answer = await app.inject('/robots.txt');
+    expect([answer.statusCode, answer.body]).toEqual([200, 'User-agent: *\nDisallow: /\n']);
+    expect(answer.headers).toMatchObject({
+      ...ONLY_DATA,
+      'content-type': 'text/plain; charset=utf-8',
+    });
+    expect(await renderOpenApi(app)).not.toContain('robots');
+    // The website shares its address with /v1 alone, and answers this one itself.
+    expect((await app.inject('/v1/robots.txt')).statusCode).toBe(404);
+  });
+
   it('leaves the page of the documentation as it is', async () => {
     const page = await app.inject('/documentation/');
     expect(page.statusCode).toBe(200);
