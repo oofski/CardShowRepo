@@ -1,4 +1,5 @@
 'use client';
+import './browse.css';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import { useList } from '../../api/use-answer.ts';
@@ -15,6 +16,7 @@ import { usePayments } from '../../person.tsx';
 import { go, replace, useAddress } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { gradeText } from '../../text/card-name.ts';
+import { NewTerms } from '../people/Legal.tsx';
 import {
   addressWith,
   countHidden,
@@ -106,6 +108,9 @@ export default function AllCards() {
       icons={<PersonIcons />}
       under={<Chips label="Filters" chips={chips} />}
     >
+      <div className="above-cards">
+        <NewTerms />
+      </div>
       {/* Each search is a list of its own, so that going back to one shows it as it was. */}
       <Results key={addressWith('', filters)} filters={filters} onFilter={filter} />
       {filtering && sheet && (
