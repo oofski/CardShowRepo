@@ -1061,7 +1061,7 @@ test('at an address of before a phone forgets the app, and is led to the present
   });
   const open = async () => {
     // The app may load itself again in the middle of it.
-    await page.goto('/cards?q=vale').catch(() => {});
+    await page.goto('/cards?q=vale', { timeout: 5_000 }).catch(() => {});
     return page.url();
   };
   await expect.poll(open, TAKES_OVER).toBe(`${present}/cards?q=vale`);
