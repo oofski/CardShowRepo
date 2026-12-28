@@ -62,8 +62,8 @@ export const waitlistRoutes: FastifyPluginAsyncZod<WaitlistRouteOptions> = async
     },
     async (req, reply) => {
       const network = networkFor(req);
-      // Here and not before the body is read, so that a typing mistake uses nothing up. That of the address first, so
-      // that one who floods us does not take the room of the others.
+      // The limits count here and not before the body is read, so that a typing mistake uses nothing up. First that of the
+      // address, so that one who floods us does not take the room of everybody else.
       const ofAddress = [{ key: `from ${network.name} waitlist`, limits: limits.address }];
       const seconds = network.isOurs ? 0 : limiter.take(ofAddress);
       if (seconds > 0) throw new TooManyRequestsError(seconds);
