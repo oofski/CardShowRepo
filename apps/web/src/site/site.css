@@ -25,7 +25,7 @@
   gap: var(--s1) var(--s3);
   padding-inline: var(--s4);
 }
-.site .site-name {
+.site .top-row > .site-name:first-child {
   display: flex;
   align-items: center;
   min-height: var(--tap);
@@ -45,8 +45,8 @@
   font-weight: 600;
   text-decoration: none;
 }
-/* On a phone the way into the app. The foot has the others. */
-.site-links a:not(:first-child) {
+/* A phone has room for the way into the app. The foot has the others. */
+.site-links a:not([href='/cards']) {
   display: none;
 }
 .site-links a[aria-current] {
@@ -98,7 +98,7 @@
   list-style: disc;
 }
 @media (min-width: 900px) {
-  .site-links a:not(:first-child) {
+  .site-links a:not([href='/cards']) {
     display: inline-flex;
   }
   .site main {

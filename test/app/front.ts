@@ -1,9 +1,9 @@
 import { once } from 'node:events';
-import { cp, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { test as base } from './person.ts';
 import { BUILT_APP, findPort, type Sites, startWeb } from './web.ts';
@@ -61,10 +61,20 @@ async function startFront(apiUrl: string): Promise<Front> {
   return front;
 }
 
+/** As short as one may be. It holds since long ago, whatever day it is. */
+export const LAWYERS_TEXT = `Reviewed by a lawyer: 2026-01-01
+
+## 1. The first one
+
+${'You pay the seller at the table, and we take no fee. '.repeat(20)}
+`;
+
 interface Release {
   settings?: Record<string, string>;
   /** More files, by their name in /_next/static/chunks. */
   files?: Record<string, string>;
+  /** Texts of a lawyer, such as { 'terms/2027-03-01.md': LAWYERS_TEXT }. */
+  legal?: Record<string, string>;
 }
 interface Host {
   front: Front;
@@ -83,7 +93,7 @@ export const test = base.extend<{ host: Host; front: Front }>({
   world: async ({ world, front }, use) => use({ ...world, appUrl: front.url }),
   host: async ({ world, front }, use) => {
     const undo: (() => Promise<unknown>)[] = [];
-    const deploy: Host['deploy'] = async ({ settings = {}, files = {} }) => {
+    const deploy: Host['deploy'] = async ({ settings = {}, files = {}, legal = {} }) => {
       const root = await mkdtemp(join(tmpdir(), 'version-'));
       undo.push(() => rm(root, { recursive: true }));
       const folder = join(root, 'apps/web');
@@ -92,9 +102,19 @@ export const test = base.extend<{ host: Host; front: Front }>({
       for (const [name, text] of Object.entries(files)) {
         await writeFile(join(folder, '.next/static/chunks', name), text);
       }
+      for (const [name, text] of Object.entries(legal)) {
+        await mkdir(join(folder, 'legal', dirname(name)), { recursive: true });
+        await writeFile(join(folder, 'legal', name), text);
+      }
       const web = await startWeb(
         await findPort(),
-        { API_URL: front.url, AUTH_URL: world.authUrl, STORAGE_URL: world.storageUrl, ...settings },
+        {
+          APP_URL: front.url,
+          API_URL: front.url,
+          AUTH_URL: world.authUrl,
+          STORAGE_URL: world.storageUrl,
+          ...settings,
+        },
         folder,
       );
       undo.push(web.stop);

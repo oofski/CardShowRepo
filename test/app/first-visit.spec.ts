@@ -42,7 +42,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       return route.abort('connectionreset');
     });
     await page.goto('/cards');
-    await expect(page.getByText('Show Floor', { exact: true })).toBeVisible();
+    await expect(page.getByText('Dealt Cards', { exact: true })).toBeVisible();
     await expect(page.getByText(TOO_LONG)).toBeVisible();
     await check(page);
     await takePicture(page, 'first-visit-lost');
@@ -60,7 +60,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.emulateMedia({ reducedMotion });
     const files = await holdFiles(page);
     await page.goto('/cards', { waitUntil: 'commit' });
-    const name = page.getByText('Show Floor', { exact: true });
+    const name = page.getByText('Dealt Cards', { exact: true });
     await expect(name).toBeVisible();
     const help = page.getByText(TOO_LONG);
     /** How the page is so long after its start. */

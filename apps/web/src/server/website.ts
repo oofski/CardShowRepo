@@ -4,13 +4,14 @@ import { webConfig } from './settings.ts';
 
 /** For every page of the website. The numbers are those of the API, and never written into a text. */
 export async function known(): Promise<Known> {
-  const { appName, supportEmail, terms, privacy } = webConfig().settings;
+  const { site, settings: app } = webConfig();
   const settings = await presentSettings();
   return {
-    appName,
-    supportEmail,
-    hasTerms: terms.length > 0,
-    hasPrivacy: privacy.length > 0,
+    appName: app.appName,
+    supportEmail: app.supportEmail,
+    isOpen: site.isOpen,
+    hasTerms: app.terms.length > 0,
+    hasPrivacy: app.privacy.length > 0,
     payments: settings?.onlinePayments,
     minimumAge: settings?.minimumAge,
     times: settings?.times,

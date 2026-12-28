@@ -32,13 +32,13 @@ describe('settings of the web app', () => {
       isDeployed: false,
       hasServiceWorker: true,
       settings: {
-        appName: 'Show Floor',
+        appName: 'Dealt Cards',
         apiUrl: 'http://127.0.0.1:3000',
         authUrl: 'http://127.0.0.1:54330',
         storageOrigin: 'http://127.0.0.1:54332',
         stripeKey: undefined,
       },
-      site: { appUrl: 'http://127.0.0.1:3001', isInSearch: false },
+      site: { appUrl: 'http://127.0.0.1:3001', isInSearch: false, isOpen: false },
     });
   });
 
@@ -70,6 +70,7 @@ describe('settings of the web app', () => {
     { APP_URL: 'cards.example.com' },
     { SEARCH_ENGINES: 'leave' },
     { SEARCH_ENGINES: 'true' },
+    { WEBSITE: 'closed' },
     { SERVICE_WORKER: 'false' },
     { APP_NAME: 'x'.repeat(31) },
     // The keys that open everything, in the place of those that everybody may read.
@@ -93,11 +94,14 @@ describe('settings of the web app', () => {
     expect(problems[0]).not.toContain(value);
   });
 
-  it('stays out of search engines until somebody says that they may come', () => {
+  it('is not open, and in no search engine, until somebody says so', () => {
     expect(read(PRODUCTION).site).toEqual({
       appUrl: 'https://cards.example.com',
       isInSearch: false,
+      isOpen: false,
     });
+    expect(read({ ...PRODUCTION, WEBSITE: 'coming-soon' }).site.isOpen).toBe(false);
+    expect(read({ ...PRODUCTION, WEBSITE: 'open' }).site.isOpen).toBe(true);
     expect(read({ ...PRODUCTION, SEARCH_ENGINES: 'off' }).site.isInSearch).toBe(false);
     expect(read({ ...PRODUCTION, SEARCH_ENGINES: 'on' }).site.isInSearch).toBe(true);
     // As the API reads it.
@@ -107,11 +111,11 @@ describe('settings of the web app', () => {
 
   it('gives the app the days of our texts, and nothing that is only for the website', () => {
     const legal = { terms: ['2027-03-01'], privacy: ['2027-03-01', '2027-06-01'] };
-    const found = readSettings({ ...PRODUCTION, SEARCH_ENGINES: 'on' }, legal);
+    const found = readSettings({ ...PRODUCTION, SEARCH_ENGINES: 'on', WEBSITE: 'open' }, legal);
     expect(found).toMatchObject({ settings: legal });
-    // Else every phone would load the app again when search engines may come.
+    // Else every phone would load the app again on the day when the website opens.
     expect('settings' in found && JSON.stringify(found.settings)).not.toMatch(
-      /search|cards\.example\.com/i,
+      /search|open|cards\.example\.com/i,
     );
   });
 

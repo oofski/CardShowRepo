@@ -1,6 +1,8 @@
 import { once } from 'node:events';
-import { createServer } from 'node:http';
+import { createServer, get, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
+
+import type { APIRequestContext } from '@playwright/test';
 
 import { test as hosted } from './front.ts';
 import { check, expect, talkNonsense, test } from './person.ts';
@@ -11,23 +13,27 @@ test('each page has a policy of its own, and nothing in it allows a script or a 
   page,
   request,
 }) => {
-  const [one, two] = [await request.get('/cards'), await request.get('/cards')];
-  const policy = one.headers()['content-security-policy'] ?? '';
-  expect(policy).not.toContain('unsafe-inline');
-  expect(policy).not.toContain(`'unsafe-eval'`);
-  expect(policy).toMatch(
-    /script-src 'self' 'nonce-[\w+/=]{24}' 'strict-dynamic' 'wasm-unsafe-eval';/,
-  );
-  expect(policy).toContain(`frame-ancestors 'none'`);
-  expect(two.headers()['content-security-policy']).not.toBe(policy);
-  expect(one.headers()).toMatchObject({
-    'cache-control': expect.stringContaining('no-store'),
-    'permissions-policy': expect.stringContaining('camera=(self)'),
-    'referrer-policy': 'same-origin',
-    'x-content-type-options': 'nosniff',
-    'strict-transport-security': 'max-age=31536000',
-  });
-  expect(one.headers()['x-powered-by']).toBeUndefined();
+  // One of the app, one of the website, and one that is not there.
+  for (const path of ['/cards', '/', '/nothing']) {
+    const [one, two] = [await request.get(path), await request.get(path)];
+    const policy = one.headers()['content-security-policy'] ?? '';
+    expect(policy).not.toContain('unsafe-inline');
+    expect(policy).not.toContain(`'unsafe-eval'`);
+    expect(policy).toMatch(
+      /script-src 'self' 'nonce-[\w+/=]{24}' 'strict-dynamic' 'wasm-unsafe-eval';/,
+    );
+    expect(policy).toContain(`frame-ancestors 'none'`);
+    expect(two.headers()['content-security-policy']).not.toBe(policy);
+    expect(one.headers()).toMatchObject({
+      'cache-control': expect.stringContaining('no-store'),
+      'permissions-policy': expect.stringContaining('camera=(self)'),
+      'referrer-policy': 'same-origin',
+      'x-content-type-options': 'nosniff',
+      'strict-transport-security': 'max-age=31536000',
+    });
+    expect(one.headers()['x-powered-by']).toBeUndefined();
+    expect(one.headers()['set-cookie']).toBeUndefined();
+  }
 
   // A worker has the policy of its file.
   await page.goto('/cards');
@@ -147,6 +153,10 @@ hosted(
 test('an address that the app does not have is no page of the app', async ({ page, request }) => {
   for (const path of [
     '/nothing',
+    '/index',
+    '/index.html',
+    '/CARDS',
+    '/cards%2Fan-id',
     '/v1/settings',
     '/_next/static/chunks/gone.js',
     '/icons/gone.png',
@@ -165,6 +175,112 @@ test('nobody keeps the answer of /health: it would say that a dead server is wel
   expect(kept).toBe('no-store');
 });
 
-test('search engines stay out until there is a website', async ({ request }) => {
-  expect(await (await request.get('/robots.txt')).text()).toBe('User-agent: *\nDisallow: /\n');
+/** What a page says about itself in its first bytes, for whoever runs no script. */
+async function headOf(request: APIRequestContext, path: string) {
+  const page = await (await request.get(path)).text();
+  const [head = ''] = page.split('</head>');
+  const find = (pattern: RegExp) => Array.from(head.matchAll(pattern), ([, value]) => value);
+  return {
+    titles: find(/<title>([^<]*)</g),
+    robots: new Set(find(/<meta name="robots" content="([^"]*)"/g)),
+    versions: find(/<meta name="version" content="([^"]*)"/g),
+    canonicals: find(/<link rel="canonical" href="([^"]*)"/g),
+    pictures: find(/<meta property="og:image" content="([^"]*)"/g),
+  };
+}
+const ROBOTS_TXT = 'User-Agent: *\nDisallow: /v1/\nDisallow: /*?\n\n';
+
+test('every page asks search engines to leave it out, and they may read that', async ({
+  request,
+  world,
+}) => {
+  expect(await (await request.get('/robots.txt')).text()).toBe(ROBOTS_TXT);
+  expect((await request.get('/sitemap.xml')).status()).toBe(404);
+  const { versions } = await headOf(request, '/shell');
+  expect(versions).toEqual([expect.stringMatching(/^[0-9a-f]{16}$/)]);
+  for (const path of ['/', '/cards', '/sign-in', '/shell', '/nothing']) {
+    const head = await headOf(request, path);
+    expect(head, path).toMatchObject({
+      titles: [path === '/' ? 'Dealt Cards: Every booth, every card.' : 'Dealt Cards'],
+      robots: new Set(['noindex']),
+      versions,
+      canonicals: path === '/' ? [world.appUrl] : [], // the page of the app is for every address
+      pictures: [`${world.appUrl}/icons/icon-512.png`],
+    });
+  }
+});
+
+hosted(
+  'with SEARCH_ENGINES=on only a page that says so can be found',
+  async ({ host, request }) => {
+    const appUrl = 'https://cards.example.com';
+    await host.deploy({ settings: { SEARCH_ENGINES: 'on', APP_URL: appUrl } });
+    const at = (path: string) => host.front.url + path;
+    const text = await (await request.get(at('/robots.txt'))).text();
+    expect(text).toBe(`${ROBOTS_TXT.trimEnd()}\n\nSitemap: ${appUrl}/sitemap.xml\n`);
+    // Whatever address the request came to.
+    expect(await headOf(request, at('/'))).toMatchObject({
+      robots: new Set(),
+      canonicals: [appUrl],
+      pictures: [`${appUrl}/icons/icon-512.png`],
+    });
+    for (const path of ['/cards', '/sign-in', '/account', '/shell', '/nothing']) {
+      expect((await headOf(request, at(path))).robots, path).toEqual(new Set(['noindex']));
+    }
+  },
+);
+
+hosted(
+  'www leads to our own address, and nothing else that a request says does',
+  async ({ host }) => {
+    await host.deploy({ settings: { APP_URL: 'https://cards.example.com' } });
+    const { port } = new URL(host.front.app ?? '');
+    /** The status, and where it leads. The address goes out as it is written here. */
+    const ask = (name: string, path: string) =>
+      new Promise<string>((resolve, reject) => {
+        const headers = { host: name, 'x-forwarded-host': 'evil.example' };
+        get({ host: '127.0.0.1', port, path, headers }, (answer) => {
+          answer.resume();
+          resolve([answer.statusCode, answer.headers.location ?? ''].join(' ').trim());
+        }).on('error', reject);
+      });
+    const ours = 'https://cards.example.com';
+    for (const [path, location] of [
+      ['/', `${ours}/`],
+      ['/cards?grade=9.5&q=vale', `${ours}/cards?grade=9.5&q=vale`],
+      ['/@evil.example', `${ours}/@evil.example`],
+      ['/%2F%2Fevil.example', `${ours}/%2F%2Fevil.example`],
+      // Next takes the second slash away first, on the same address.
+      ['//evil.example', '/evil.example'],
+      ['/\\evil.example', '/evil.example'],
+      ['/a/..//evil.example?b=//c', '/evil.example?b=//c'],
+      ['/evil.example', `${ours}/evil.example`],
+    ] as const) {
+      expect(await ask('www.cards.example.com', path), path).toBe(`308 ${location}`);
+    }
+    expect(await ask('WWW.Cards.Example.COM', '/shows')).toBe(`308 ${ours}/shows`);
+    for (const name of [
+      'cards.example.com',
+      'www.',
+      'www.example.com',
+      'www.cards.example.com:8080',
+      'www.cards.example.com.evil.example',
+      'www.evil.example',
+      'evil.example',
+    ]) {
+      expect(await ask(name, '/cards'), name).toBe('200');
+    }
+  },
+);
+
+hosted('www also leads to an address with a port', async ({ host }) => {
+  await host.deploy({ settings: { APP_URL: 'http://cards.example.com:8080' } });
+  const { port } = new URL(host.front.app ?? '');
+  const headers = { host: 'www.cards.example.com:8080' };
+  const [answer] = (await once(
+    get({ host: '127.0.0.1', port, path: '/plans', headers }),
+    'response',
+  )) as [IncomingMessage];
+  answer.resume();
+  expect(answer.headers.location).toBe('http://cards.example.com:8080/plans');
 });

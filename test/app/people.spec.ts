@@ -8,7 +8,7 @@ import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 
 import { SCREENS } from '../../apps/web/src/screens.ts';
 import { phoneText } from '../../apps/web/src/screens/people/contact.ts';
-import { test as withFront } from './front.ts';
+import { LAWYERS_TEXT, test as withFront } from './front.ts';
 import {
   check,
   codeOf,
@@ -538,7 +538,7 @@ test('nor when the stranger had asked for a code already, and the app opens wher
   await page.getByRole('button', { name: `Follow ${card.player}` }).click();
   await askForCode(page, newAddress());
   await expect(codeField(page)).toBeVisible();
-  await page.goto('/');
+  await page.goto('/cards');
   await expect(codeField(page)).toBeVisible();
   const note = page.getByText('The heart is set after this.');
   await expect(note).toBeVisible();
@@ -901,7 +901,7 @@ test('the account has what fits the person, and every link leads to a page', asy
     'href',
     '/seller/payouts',
   );
-  await expect(page.getByText(/^Show Floor, version \w+$/)).toBeVisible();
+  await expect(page.getByText(/^Dealt Cards, version \w+$/)).toBeVisible();
 });
 
 test.describe('with payments', () => {
@@ -1321,11 +1321,13 @@ withHost(
   },
 );
 
-withHost('the terms are named as soon as there are some', async ({ host, page }) => {
-  await host.deploy({ settings: { TERMS_URL: 'https://example.com/terms' } });
+withHost('the terms are named as soon as they hold', async ({ host, page }) => {
+  await host.deploy({
+    legal: { 'terms/2026-02-01.md': LAWYERS_TEXT, 'privacy/2999-01-01.md': LAWYERS_TEXT },
+  });
   await page.goto('/sign-in');
   const terms = page.getByRole('link', { name: 'our terms' });
-  await expect(terms).toHaveAttribute('href', 'https://example.com/terms');
+  await expect(terms).toHaveAttribute('href', '/terms');
   await expect(page.locator('p', { has: terms })).toHaveText('Please read our terms.');
   await check(page);
 });

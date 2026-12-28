@@ -40,8 +40,7 @@ async function isThere(page: Page, says: string | undefined): Promise<void> {
 }
 
 /** '/shows/{id}/manage' is the picture shows-id-manage-390.png. */
-const nameOf = ({ path }: Address) =>
-  path === '/' ? 'start' : path.slice(1).replaceAll(/[{}]/g, '').replaceAll('/', '-');
+const nameOf = ({ path }: Address) => path.slice(1).replaceAll(/[{}]/g, '').replaceAll('/', '-');
 
 async function look(page: Page, address: Address, folder: string): Promise<void> {
   await page.setViewportSize({ width: 390, height: 844 });

@@ -9,9 +9,9 @@ export async function generateMetadata(): Promise<Metadata> {
   await connection();
   return describe({
     path: '/',
-    title: 'sports cards at card shows',
+    title: 'Every booth, every card.',
     description:
-      'Search the sports cards that sellers bring to card shows, and see at which table each one is. Looking is free and needs no account.',
+      'Sellers at card shows list their sports cards, and buyers see at which table each one is.',
     isIndexed: true,
   });
 }
@@ -20,7 +20,7 @@ export default async function Home() {
   await connection();
   return (
     <Site known={await known()} here="/">
-      <h1>Find the card. Go to the table.</h1>
+      <h1>Every booth, every card.</h1>
     </Site>
   );
 }

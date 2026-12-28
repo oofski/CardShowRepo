@@ -9,6 +9,8 @@ type Settings = Answer<'GET /v1/settings'>;
 export interface Known {
   appName: string;
   supportEmail: string;
+  /** false: the app is coming soon. Then a page asks people to join the waitlist, and never leads into the app. */
+  isOpen: boolean;
   /** There is a text that holds, or one that is announced. */
   hasTerms: boolean;
   hasPrivacy: boolean;
@@ -25,12 +27,12 @@ export interface Known {
   hasPhoneNews: boolean;
 }
 
-const LINKS = [
-  { href: '/cards', label: 'Cards' },
-  { href: '/shows', label: 'Shows' },
-  { href: '/how-it-works', label: 'How it works' },
-  { href: '/plans', label: 'What it costs' },
-] as const;
+const PAGES = [
+  { href: '/for-sellers', label: 'For sellers' },
+  { href: '/for-buyers', label: 'For buyers' },
+  { href: '/pricing', label: 'Pricing' },
+];
+const CARDS = { href: '/cards', label: 'Cards' };
 
 /**
  * The frame of every page of the website. `here` is its address. It has no script of its own, and all links are plain
@@ -47,7 +49,17 @@ export function Site({
   here: string;
   children: ReactNode;
 }) {
-  const { appName, supportEmail, hasTerms, hasPrivacy } = known;
+  const { appName, supportEmail, isOpen, hasTerms, hasPrivacy } = known;
+  const pages = [...(isOpen ? [CARDS] : []), ...PAGES];
+  const foot = [
+    ...(isOpen ? [CARDS, { href: '/shows', label: 'Shows' }] : []),
+    ...PAGES,
+    isOpen
+      ? { href: '/sign-up', label: 'Sign up' }
+      : { href: '/waitlist', label: 'Join the waitlist' },
+    ...(hasTerms ? [{ href: '/terms', label: 'Terms' }] : []),
+    ...(hasPrivacy ? [{ href: '/privacy', label: 'Privacy' }] : []),
+  ];
   return (
     <div className="site">
       <header className="top">
@@ -56,44 +68,47 @@ export function Site({
             {appName}
           </a>
           <nav className="site-links" aria-label="Main">
-            {LINKS.map(({ href, label }) => (
+            {pages.map(({ href, label }) => (
               <a key={href} href={href} aria-current={href === here ? 'page' : undefined}>
                 {label}
               </a>
             ))}
           </nav>
-          <a className="button second" href="/sign-in">
-            Sign in
-          </a>
+          {isOpen ? (
+            <>
+              <a className="button second" href="/sign-in">
+                Sign in
+              </a>
+              <a className="button main" href="/sign-up">
+                Sign up
+              </a>
+            </>
+          ) : (
+            <a className="button main" href="/waitlist">
+              Join the waitlist
+            </a>
+          )}
         </div>
       </header>
       <main>{children}</main>
       <footer className="site-foot">
         <nav aria-label="All pages">
           <ul>
-            {LINKS.map(({ href, label }) => (
+            {foot.map(({ href, label }) => (
               <li key={href}>
                 <a href={href}>{label}</a>
               </li>
             ))}
-            <li>
-              <a href="/sign-up">Sign up</a>
-            </li>
-            {hasTerms && (
-              <li>
-                <a href="/terms">Terms</a>
-              </li>
-            )}
-            {hasPrivacy && (
-              <li>
-                <a href="/privacy">Privacy</a>
-              </li>
-            )}
           </ul>
         </nav>
         <p>
           Questions? Write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
         </p>
+        {!isOpen && (
+          <p className="muted">
+            You test the app for us? <a href="/cards">Open it here</a>.
+          </p>
+        )}
       </footer>
     </div>
   );

@@ -42,7 +42,7 @@ test('an unfinished one is deleted before a new one is made, and a finished one 
     old: { status: 'unverified', code: '1' },
     good: { status: 'verified', code: '2' },
   };
-  const made = await startFactor(auth, 'Show Floor');
+  const made = await startFactor(auth, 'Dealt Cards');
   expect(asked).toEqual(['GET /user', 'DELETE /factors/old', 'POST /factors']);
   expect(made).toEqual({ id: 'new', uri: 'otpauth://x', secret: 'S' });
   await expect(countFactors(auth)).resolves.toBe(1);

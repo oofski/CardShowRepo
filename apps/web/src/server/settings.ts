@@ -35,7 +35,7 @@ const schema = z.object({
   /** Has no default: a deployment that forgets it must not run with developer settings. */
   APP_ENV: z.enum(['local', 'test', 'staging', 'production']),
   RELEASE: z.string().optional(),
-  APP_NAME: z.string().max(30, 'at most 30 characters').default('Show Floor'),
+  APP_NAME: z.string().max(30, 'at most 30 characters').default('Dealt Cards'),
   API_URL: address.optional(),
   AUTH_URL: address.optional(),
   /** Checked, because the secret key looks alike, and here everybody would get it. */
@@ -53,6 +53,11 @@ const schema = z.object({
   APP_URL: address.optional(),
   /** off = every page asks search engines to leave it out. They may still read it, or they would never learn of that. */
   SEARCH_ENGINES: z.enum(['on', 'off']).default('off'),
+  /**
+   * coming-soon = the website asks people to leave their address, and leads nobody into the app. Whoever tests the app and
+   * knows where it is can use all of it.
+   */
+  WEBSITE: z.enum(['coming-soon', 'open']).default('coming-soon'),
   TURNSTILE_SITE_KEY: z.string().optional(),
   STRIPE_PUBLISHABLE_KEY: z
     .string()
@@ -94,7 +99,7 @@ export interface WebConfig {
   isDeployed: boolean;
   hasServiceWorker: boolean;
   /** Only for what the web server writes. A change is no new version of the app. No slash at the end of the address. */
-  site: { appUrl: string; isInSearch: boolean };
+  site: { appUrl: string; isInSearch: boolean; isOpen: boolean };
 }
 
 /** Names the variables that are wrong, never their values. */
@@ -140,6 +145,7 @@ export function readSettings(env: Env, legal: Legal): WebConfig | { problems: st
     site: {
       appUrl: new URL(values.APP_URL ?? 'http://127.0.0.1:3001').origin,
       isInSearch: values.SEARCH_ENGINES === 'on',
+      isOpen: values.WEBSITE === 'open',
     },
     settings: {
       appEnv: values.APP_ENV,

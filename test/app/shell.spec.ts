@@ -472,7 +472,7 @@ test('every screen opens without a server, once the app is there', async ({
     );
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expect(page.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
-    await expect(page).toHaveTitle(`${name === 'Cards' ? 'All cards' : name} · Show Floor`);
+    await expect(page).toHaveTitle(`${name === 'Cards' ? 'All cards' : name} · Dealt Cards`);
   }
   await page.getByRole('link', { name: 'Your account' }).click();
   await expect(page.getByText('Sam Field')).toBeVisible();
@@ -492,7 +492,7 @@ test('each address opens for whom it is meant, and leads the others on', async (
     await page.goto(APP + address);
     const heading = page.getByRole('heading', { level: 1 });
     if (who === 'anyone' || who === 'stranger') {
-      await expect(page).toHaveTitle(`${title} · Show Floor`);
+      await expect(page).toHaveTitle(`${title} · Dealt Cards`);
     } else {
       await expect(page).toHaveURL(`${APP}/sign-in?next=${encodeURIComponent(address)}`);
       await expect(heading).toHaveText('Sign in or sign up');

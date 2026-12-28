@@ -416,7 +416,7 @@ test.describe('on the phone', () => {
     await page.reload();
     await expect(
       page.getByText(
-        'This phone does not tell you about news while the app is closed. Switch it on in the settings of the phone: Notifications, Show Floor.',
+        'This phone does not tell you about news while the app is closed. Switch it on in the settings of the phone: Notifications, Dealt Cards.',
       ),
     ).toBeVisible();
 
