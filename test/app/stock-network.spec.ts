@@ -73,13 +73,17 @@ test('a phone that is full: all that waits goes out, and the page says what is w
   await expect.poll(async () => (await photos()).toSorted(), SOON).toEqual(['back', 'front']);
   await expect(page.getByRole('heading', { name: 'Sent today' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Waiting', level: 2 })).toBeHidden();
-  await expect(page.getByText('This phone is full.')).toBeVisible();
+  await expect(page.getByText('This phone cannot keep anything new.')).toBeVisible();
   await check(page);
   // The photos are gone from the disk, and with them the room that they took.
   expect(await readStore(page, 'waiting', 'files')).toEqual([]);
+  // Before somebody scans twenty slabs that the phone cannot keep.
+  await page.getByRole('link', { name: 'Sell', exact: true }).click();
+  await page.getByRole('link', { name: 'Scan a slab' }).click();
+  await expect(page.getByText('This phone cannot keep anything new.')).toBeVisible();
 
   await devtools.send('Storage.overrideQuotaForOrigin', { origin });
-  await expect(page.getByText('This phone is full.')).toBeHidden(SOON);
+  await expect(page.getByText('This phone cannot keep anything new.')).toBeHidden(SOON);
   expect(await statesOf(page)).toEqual(['done', 'done', 'done']);
   expect(await inApi()).toHaveLength(1);
 });

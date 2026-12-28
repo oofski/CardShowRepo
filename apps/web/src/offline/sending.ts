@@ -206,8 +206,8 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
   const running: Partial<Record<Lane, Promise<void> | undefined>> = {};
   /** Since the last look at them began. */
   const asked = new Set<Lane>();
-  /** The file that is on its way. */
-  let photo: AbortController | undefined;
+  /** Stops the file that is on its way. */
+  let uploading: AbortController | undefined;
 
   function noteHeard(): void {
     heardAt = Date.now();
@@ -215,8 +215,11 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
     silence = undefined;
   }
 
-  /** Without this question, each try in a hall without Wi-Fi would make something unclear that nobody can correct then. */
-  async function isThere(): Promise<boolean> {
+  /**
+   * Without this question, each try in a hall without Wi-Fi would make something unclear that nobody can correct then.
+   * `mayStop`: a photo on its way makes room for what is small.
+   */
+  async function isThere(mayStop = false): Promise<boolean> {
     if (navigator.onLine === false) {
       silence = waitFor(AGAIN_MS); // the phone knows it by itself, so this costs nothing
       return false;
@@ -234,14 +237,18 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
       return true;
     }
     const isSilent = !(error instanceof ApiError) || error.status === 0;
+    if (isSilent && mayStop && uploading !== undefined) {
+      // It can fill a weak connection so that nothing else gets through. It begins anew afterwards.
+      uploading.abort();
+      uploading = undefined;
+      return isThere();
+    }
     const waitMs = longer(silences, isSilent ? NO_ANSWER_MS : STOPPED_MS);
     silences += 1;
     silence = waitFor(waitMs);
-    if (error instanceof ApiError && error.waitMs !== undefined) {
-      const wait = waitFor(Math.max(waitMs, error.waitMs));
-      for (const lane of ['small', 'photos'] as const) {
-        pause(lane, { ...wait, problem: problemOf(error) });
-      }
+    if (error instanceof ApiError && (error.waitMs ?? 0) >= waitMs) {
+      const wait = { ...waitFor(error.waitMs ?? 0), problem: problemOf(error) };
+      for (const lane of ['small', 'photos'] as const) if (isOver(pauses[lane])) pause(lane, wait);
     }
     return false;
   }
@@ -258,18 +265,11 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
     isOver(pauses[lane]) &&
     nextOf(presentEntries(), lane) !== undefined;
 
-  /** The photo on its way can fill a weak connection so that nothing else gets through. It begins anew afterwards. */
-  function stopPhoto(): boolean {
-    const isMoving = photo !== undefined;
-    photo?.abort();
-    return isMoving;
-  }
-
   /** One after the other, until nothing is left or something has to wait. Each time another tab can come in between. */
   async function empty(lane: Lane): Promise<void> {
     // A sale does not wait for a picture. send() goes on with the photos when nothing small can go out any more.
     while (canGo(lane) && !(lane === 'photos' && canGo('small'))) {
-      if (!(await isThere()) && !(lane === 'small' && stopPhoto() && (await isThere()))) return;
+      if (!(await isThere(lane === 'small'))) return;
       let isSent = false;
       await withLock(lane, async () => {
         const all = await readEntries();
@@ -309,7 +309,7 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
     }
     const verdict = verdictOf(entry, result);
     // Every no of the API is a sign of life too.
-    if (!(result instanceof ApiError) || result.status < 500) heardAt = Date.now();
+    if (verdict.what !== 'later') noteHeard();
     await settle(entry, itemId, verdict, result);
   }
 
@@ -341,17 +341,17 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
       const file = await readFile(id);
       // The phone has lost it, so somebody has to take it again.
       if (file === undefined) throw new ApiError(UPLOADED, 410, { code: 'photo_missing' });
-      photo = new AbortController();
+      uploading = new AbortController();
       const onMove = () => awake.postMessage('photos' satisfies Lane);
       try {
-        await upload(url, file, contentType, { signal: photo.signal, onMove });
+        await upload(url, file, contentType, { signal: uploading.signal, onMove });
       } catch (error) {
         if (error instanceof NotUploaded && error.reason === 'old_link') {
           await keepStep({ urlUntil: 0 });
         }
         throw error;
       } finally {
-        photo = undefined;
+        uploading = undefined;
       }
       await keepStep({ isUploaded: true });
     }
@@ -422,7 +422,7 @@ export function createSender(userId: string, plainCall: Call, queries: QueryClie
         const waitMs = Math.max(verdict.waitMs, longer(failures[lane], most));
         failures[lane] += 1;
         // The API itself has said how long. Nothing but the time ends that.
-        const isAsked = result instanceof ApiError && result.waitMs !== undefined;
+        const isAsked = result instanceof ApiError && result.waitMs === waitMs;
         pause(lane, { ...waitFor(waitMs), ...(isAsked && { problem: problemOf(result) }) });
         return;
       }

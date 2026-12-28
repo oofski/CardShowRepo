@@ -203,6 +203,17 @@ test('cards of another shop never count as those of this one, also when the phon
   expect(JSON.stringify(localStorage)).not.toContain('loadedAt');
 });
 
+test('a card for the shop that was just chosen does not get into the list of the one before', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  const offline = apiWith([], { [ITEMS]: () => refusal(409) });
+  await app.openCopy(offline.call, 'other');
+  await app.putItem(itemOf(7, { sellerId: 'other' }));
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-7']);
+  await app.openCopy(offline.call, 'shop');
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-1']);
+});
+
 test('a card that was added while the phone reads its copy is there', async () => {
   const app = await openApp();
   await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');

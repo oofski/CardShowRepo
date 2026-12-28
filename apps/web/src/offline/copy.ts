@@ -325,6 +325,8 @@ async function change(changes: Changes): Promise<void> {
   if (source === undefined) return;
   const { sellerId } = source;
   apply(changes);
+  // What is on the disk can still be the list of another shop. The new one takes this along.
+  if ((readCopied<About>() ?? source).sellerId !== sellerId) return;
   await withDatabase((database) =>
     write(database, 'items', (transaction) => {
       const store = transaction.objectStore('items');
@@ -341,7 +343,9 @@ async function change(changes: Changes): Promise<void> {
 function noteWrong(): void {
   isOutdated = true;
   const about = readCopied<About>();
-  if (about?.sellerId === source?.sellerId) writeCopied({ ...about, isOutdated });
+  if (about !== undefined && about.sellerId === source?.sellerId) {
+    writeCopied({ ...about, isOutdated } satisfies About);
+  }
 }
 
 /** Puts the answer to an own change into the copy, so that nobody sees the old price. */

@@ -8,7 +8,7 @@ export function PhoneFull() {
     useIsFull() && (
       <Note
         kind="warn"
-        text="This phone is full. What waits still goes out, but it cannot keep anything new. Delete old videos, for example, to make room."
+        text="This phone cannot keep anything new. It may be full. What waits still goes out. Delete old videos, for example, to make room."
       />
     )
   );
