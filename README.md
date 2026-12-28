@@ -1,6 +1,6 @@
 # Card Show Marketplace
 
-A marketplace for sports card singles and sealed wax, at card shows and online. The product name is still open.
+The online market for card shows: one place where sellers and buyers have their inventory, deals, want lists and payments. The name is Dealt Cards, a setting.
 
 - What we build: [docs/PRD.md](docs/PRD.md)
 - How we build it, for people and AI agents: [AGENTS.md](AGENTS.md)
