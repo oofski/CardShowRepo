@@ -1,7 +1,7 @@
 'use client';
 import type { ApiError, Route } from '../api/call.ts';
 import { needOf } from '../api/needs.ts';
-import { type Refusal, refusalText, waitText } from '../api/refusals.ts';
+import { type Refusal, refusalText, waitText } from '../api/refusal-text.ts';
 import { mayPass } from '../api/repeat.ts';
 import { stepFor } from '../auth/steps.ts';
 import { Note } from './Note.tsx';

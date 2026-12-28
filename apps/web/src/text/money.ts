@@ -1,5 +1,3 @@
-import refusals from './refusals.json';
-
 /** 42000 -> $420, 28950 -> $289.50, 115000 -> $1,150 */
 export function money(cents: number): string {
   return (cents < 0 ? '-$' : '$') + plainMoney(Math.abs(cents));
@@ -13,6 +11,7 @@ export function plainMoney(cents: number): string {
 }
 
 const MOST_CENTS = 1_000_000_000;
+export const PRICE_TOO_BIG = 'This is more than $10,000,000.';
 
 /**
  * What somebody has typed, as whole cents. null = nothing. undefined = not an amount: "1,25" can be 1.25 or a slip in
@@ -37,7 +36,7 @@ export function readMoney(text: string): number | null | undefined {
 
 /** What to say about a text that readMoney() cannot take. */
 export const moneyProblem = (text: string): string =>
-  read(text) === 'too_big' ? refusals.fields.price_too_big : 'Write it as 40 or 40.50.';
+  read(text) === 'too_big' ? PRICE_TOO_BIG : 'Write it as 40 or 40.50.';
 
 /** What a listing says about its price. A teaser says nothing, and nobody may guess it from the page. */
 export function priceText({

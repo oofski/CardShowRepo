@@ -2,14 +2,15 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import { useList } from '../../api/use-answer.ts';
-import { loadLater } from '../../later.ts';
+import { later, loadLater } from '../../later.ts';
 import { choose } from '../../parts/ask.tsx';
 import { type Chip, Chips } from '../../parts/Chips.tsx';
 import { Empty } from '../../parts/Empty.tsx';
 import { Select } from '../../parts/Field.tsx';
 import { Frame, PersonIcons } from '../../parts/Frame.tsx';
-import { Loaded } from '../../parts/Loaded.tsx';
+import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
+import { Sheet } from '../../parts/Sheet.tsx';
 import { usePayments } from '../../person.tsx';
 import { go, replace, useAddress } from '../../router.tsx';
 import { run } from '../../run.ts';
@@ -23,9 +24,10 @@ import {
   readFilters,
   TILES,
 } from './filters.ts';
-import { FilterSheet } from './FilterSheet.tsx';
 import { useShows, useTheShow } from './the-show.ts';
 import { FoundCards } from './Tiles.tsx';
+
+const useFilterSheet = later(() => import('./FilterSheet.tsx'));
 
 const SWITCHES = [
   { name: 'graded', label: 'Graded' },
@@ -53,6 +55,8 @@ export default function AllCards() {
   }, [q]);
   /** What the sheet begins with, as long as it is open. */
   const [filtering, setFiltering] = useState<Filters>();
+  const sheet = useFilterSheet(filtering !== undefined);
+  const closeSheet = () => setFiltering(undefined);
 
   /**
    * A filter is no step back: the back button would take them away one by one. With new words in the search field it is a
@@ -104,8 +108,13 @@ export default function AllCards() {
     >
       {/* Each search is a list of its own, so that going back to one shows it as it was. */}
       <Results key={addressWith('', filters)} filters={filters} onFilter={filter} />
-      {filtering && (
-        <FilterSheet filters={filtering} onShow={filter} onClose={() => setFiltering(undefined)} />
+      {filtering && sheet && (
+        <sheet.FilterSheet filters={filtering} onShow={filter} onClose={closeSheet} />
+      )}
+      {filtering && !sheet && (
+        <Sheet title="Filters" isOpen onClose={closeSheet}>
+          <Loading />
+        </Sheet>
       )}
     </Frame>
   );

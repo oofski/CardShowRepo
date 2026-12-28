@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
 import type { Answer, ApiError } from '../api/call.ts';
-import { refusalText } from '../api/refusals.ts';
+import { refusalText } from '../api/refusal-text.ts';
 import { useAnswer } from '../api/use-answer.ts';
 import { useSend } from '../api/use-send.ts';
 import { signInFirst } from '../auth/steps.ts';

@@ -14,6 +14,7 @@ import { type Need, useNeed } from './api/needs.ts';
 import { createQueries, loadChanged } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
 import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
+import { NEXT_AFTER_MS } from './later.ts';
 import { tidy, watchPerson } from './leave.ts';
 import { useCopy } from './offline/copy.ts';
 import { useNewsOnPhone } from './offline/push.ts';
@@ -184,9 +185,8 @@ function useShown(): Shown | undefined {
   const isReady = shown !== undefined;
   useEffect(() => {
     if (!isReady) return;
-    // The page that somebody looks at comes first.
     const loadOthers = () => run(loadAll);
-    const timer = setTimeout(loadOthers, 3_000);
+    const timer = setTimeout(loadOthers, NEXT_AFTER_MS);
     addEventListener('online', loadOthers);
     return () => {
       clearTimeout(timer);

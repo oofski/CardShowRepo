@@ -53,17 +53,21 @@ const web = spawn(process.execPath, [new URL('standalone/apps/web/server.js', BU
 });
 const browser = await chromium.launch();
 
-/** The files of an address, for somebody who may see all of them. */
-async function filesOf(address: string): Promise<Set<string>> {
-  const context = await browser.newContext();
+/** An address of the app that has no screen. It waits for what comes a moment later on every page. */
+const FRAME = '/cards/no/such/page';
+
+/** The files of an address, for a stranger or for somebody who may see all of them. */
+async function filesOf(address: string, who: 'stranger' | 'admin' = 'admin'): Promise<Set<string>> {
+  const context = await browser.newContext({ serviceWorkers: 'block' }); // it loads the whole app
   const files = new Set<string>();
-  await context.addInitScript(() => {
+  const signIn = () => {
     const far = Number.MAX_SAFE_INTEGER;
     const session = { accessToken: 'a', refreshToken: 'a', userId: 'a', renewAt: far, endsAt: far };
     const sellers = [{ sellerId: 's', role: 'owner', plan: 'free', payoutsEnabled: false }];
     localStorage.setItem('session', JSON.stringify(session));
     localStorage.setItem('u:a:me', JSON.stringify({ id: 'a', isAdmin: true, sellers }));
-  });
+  };
+  if (who === 'admin') await context.addInitScript(signIn);
   await context.route('**/*', async (route) => {
     const { origin, pathname } = new URL(route.request().url());
     if (origin !== app) return route.abort();
@@ -77,6 +81,7 @@ async function filesOf(address: string): Promise<Set<string>> {
   await page.clock.pauseAt(Date.now() + 1_000);
   await page.goto(app + address);
   await page.waitForSelector('h1');
+  if (address === FRAME) await page.waitForLoadState('networkidle');
   const found = new Set(files);
   await context.close();
   return found;
@@ -115,9 +120,9 @@ try {
       throw new Error('The app did not start. Is it built?');
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const frame = await filesOf('/cards/no/such/page'); // of the app, and without a screen
+  const frame = await filesOf(FRAME);
   const all = new Set(frame);
-  say('the first page, /cards', await sizeOf(await filesOf('/cards')), BUDGET.first);
+  say('the first page, /cards', await sizeOf(await filesOf('/cards', 'stranger')), BUDGET.first);
   for (const { path, who } of SCREENS) {
     const files = await filesOf(path.replace('{id}', 'an-id'));
     if (who !== 'admin') for (const file of files) all.add(file);
