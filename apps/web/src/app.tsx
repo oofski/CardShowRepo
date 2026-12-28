@@ -250,7 +250,7 @@ function Page({ address, id, screen, Content }: Shown) {
   const title = admission === 'not_here' ? 'This is not here.' : (screen?.title ?? '');
   useTitle(`${title} · ${app.appName}`);
   const isIn = admission === 'in' && elsewhere === undefined;
-  useArrival(path, here, isIn);
+  useArrival(path, here);
 
   let content: ReactNode;
   if (admission === 'not_here') {
@@ -298,7 +298,7 @@ function useTitle(title: string): void {
 let lastPath: string | undefined;
 
 /** What a browser does when it opens a page: the place on the page, and where a screen reader begins. */
-function useArrival(path: string, here: string, isIn: boolean): void {
+function useArrival(path: string, here: string): void {
   useLayoutEffect(() => {
     const isFirst = lastPath === undefined;
     const isNewPage = lastPath !== path;
@@ -307,14 +307,6 @@ function useArrival(path: string, here: string, isIn: boolean): void {
     restorePosition(isNewPage);
     if (isNewPage) document.querySelector('h1')?.focus({ preventScroll: true });
   }, [path, here]);
-
-  const hasWaited = useRef(false);
-  useLayoutEffect(() => {
-    // The heading of the empty page had the focus, and has gone with it.
-    const isLost = hasWaited.current && document.activeElement === document.body;
-    if (isIn && isLost) document.querySelector('h1')?.focus({ preventScroll: true });
-    hasWaited.current = !isIn;
-  }, [isIn]);
 }
 
 /** What the API can want from a person before it goes on. Hardly anybody needs one at the start, so they come later. */
