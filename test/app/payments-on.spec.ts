@@ -1,10 +1,9 @@
 import type { Page } from '@playwright/test';
-import sharp from 'sharp';
 
 import {
+  addDispute,
   check,
   expect as quickExpect,
-  type People,
   type Person,
   refuse,
   reopen,
@@ -243,63 +242,6 @@ test('a plan and payouts that have begun stay when payments are switched off', a
   await phone.goto('/seller/payouts');
   await expect(phone.getByRole('heading', { name: 'Not at the moment' })).toBeVisible();
 });
-
-/** A sale that was paid and has arrived, and the two do not agree about the card. */
-async function addDispute(people: People, seller: Person, buyer: Person) {
-  const item = await people.addItem(seller, { ships: true, hasPhoto: true });
-  const { paymentMethods } = await buyer.ask('GET /v1/me/payment-methods');
-  const offer = await buyer.ask('POST /v1/items/{itemId}/offers', {
-    path: { itemId: item.id },
-    body: {
-      channel: 'online',
-      amountCents: 38_000,
-      shippingPaidBy: 'buyer',
-      shippingCents: 500,
-      paymentMethodId: paymentMethods[0]?.id ?? '',
-    },
-  });
-  const { sale } = await seller.ask('POST /v1/offers/{offerId}/accept', {
-    path: { offerId: offer.id },
-  });
-  const path = { saleId: sale?.id ?? '' };
-  const state = async () => (await seller.ask('GET /v1/sales/{saleId}', { path })).state;
-  await expect.poll(state, SOON).toBe('sold');
-  await seller.ask('POST /v1/sales/{saleId}/shipment', {
-    path,
-    body: { carrier: 'usps', trackingNumber: '9400111899223197428497' },
-  });
-  await buyer.ask('POST /v1/sales/{saleId}/received', { path });
-  const jpeg = await sharp({
-    create: { width: 900, height: 700, channels: 3, background: '#884422' },
-  })
-    .jpeg()
-    .toBuffer();
-  const { photo, upload } = await buyer.ask('POST /v1/sales/{saleId}/evidence', {
-    path,
-    body: { contentType: 'image/jpeg', bytes: jpeg.length },
-  });
-  await fetch(upload.url, {
-    method: upload.method,
-    headers: upload.headers,
-    body: new Uint8Array(jpeg),
-  });
-  await buyer.ask('POST /v1/sales/{saleId}/evidence/{evidenceId}/uploaded', {
-    path: { ...path, evidenceId: photo.id },
-  });
-  // The page for admins does not look again by itself.
-  const photoState = async () =>
-    (await buyer.ask('GET /v1/sales/{saleId}', { path })).photos.map(({ status }) => status);
-  await expect.poll(photoState, SOON).toEqual(['ready']);
-  const { dispute } = await buyer.ask('POST /v1/sales/{saleId}/dispute', {
-    path,
-    body: { reason: 'damaged', note: 'A corner is <i>bent</i>.' },
-  });
-  await seller.ask('POST /v1/disputes/{disputeId}/answer', {
-    path: { disputeId: dispute?.id ?? '' },
-    body: { answer: 'contest', note: 'It was fine when I sent it.' },
-  });
-  return { ...path, disputeId: dispute?.id ?? '', player: item.player };
-}
 
 test('an admin reads both sides and gives the money back, and nobody decides about their own sale', async ({
   people,
