@@ -147,6 +147,10 @@ for (const { website, payments, isApiThere } of WHILE) {
         });
       }
       await context.close();
+      // Only a picture that is there is no page.
+      const gone = await request.get('/site/gone.jpg');
+      expect(gone.status()).toBe(404);
+      expect(gone.headers()['content-security-policy']).toContain("default-src 'none'");
       if (website !== 'open') expect((await page.goto('/sign-up'))?.status()).toBe(404);
     });
   });
