@@ -141,7 +141,7 @@ test('a sale after the show has closed can still be one of that show, and nobody
   const [name] = await world.query('select name from app.shows where id = $1', [showId]);
   await expect(where(page).getByRole('option')).toHaveText([
     'Choose where it was',
-    String(name?.['name']),
+    new RegExp(`^${String(name?.['name'])}, [A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+$`), // with its day
     'Not at a show',
   ]);
   await where(page).selectOption(showId);
