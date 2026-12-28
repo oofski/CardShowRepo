@@ -10,7 +10,7 @@
 | M5 Payments, shipping, disputes, ratings, plans | Built and reviewed. The run on Stripe itself is still missing, and M5 does not count as passed before that. The founder wants payments to be one of the last things. Branch `m5-payments`, [pull request 6](https://github.com/oofski/CardShowRepo/pull/6) |
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
 | M7 Harden | Passed, signed off by the founder on 2026-12-28. What needs a real server is still to do before the first show ([list](SIGN_OFF.md)). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
-| M8 The app | Built, tested and reviewed. What the reviews found is corrected. The project manager agent is checking it. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
+| M8 The app | Passed on 2026-12-28. Payments in the app only ran against our stand-in for Stripe, and nobody has tried it on a real phone yet. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
 | M9 Website | Not started |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
@@ -286,11 +286,11 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 
 **Next:** M8, the app.
 
-## M8 The app (in progress since 2026-12-27)
+## M8 The app (2026-12-28)
 
 **Requirements:** the M8 row of AGENTS.md section 12, and what the PRD says about the app: "Booth sales and scans work offline and sync later" (section 7), and "Large photo, short title, big price, clean light layout, one app for phone and web" (section 4).
 
-**Finished so far, the base:**
+**What changed, the base:**
 
 - The web server and the service worker (`apps/web`): one page for all screens, a strict policy, settings without a secret, an image of its own, and an app that opens without a connection.
 - What all screens stand on: the client from the OpenAPI file, sign-in by code, the look, the parts, the texts of all refusals.
@@ -300,7 +300,7 @@ After each one nothing was lost, there twice or wrong: no card sold twice, and e
 
 **Review of the base:** three reviewers found 30 problems. All were real, and all are fixed.
 
-**Finished so far, the screens.** Each group was built by one agent, reviewed by a second one and corrected by a third:
+**The screens.** Each group was built by one agent, reviewed by a second one and corrected by a third:
 
 - **Sign-in and account:** codes by mail and text message, the second contact, the second step of an admin, notices, blocks, news, news on the phone, installing. 15 findings.
 - **Browsing:** all cards, one card, copies of a card, shows, tables, sellers, sold cards, the want list. 12 findings.
@@ -349,8 +349,9 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 
 - First (0779b75), no: three rare gaps that the builders had named were in no document, three sentences of this page were not true, and three small differences from the prototype were missing in D45.
 - Second (adea90e), no: the corrections had neighbours. "Take it down" for one card said nothing when it failed after its page was left, a seller who works alone could still read "Somebody on your team changed this", and the cost that an owner types about a sold card was forgotten. That one was new. So the causes were corrected and not only the cases: the app now remembers which changes were its own (`own-changes.ts`), and what could not be saved, shown, taken down or deleted about an own card is said on the next page after somebody has left.
-- Third (2260063, e16c23c): the project manager agent said yes, and the reviewer did not. After "Show" for many cards the app could take a colleague's new price for its own change and overwrite it without a word. That was new as well. It now only takes a version for its own when nothing else about the card is different, and a test holds that.
+- Third (2260063, e16c23c): the project manager agent said yes, and the reviewer did not. After "Show" for many cards the app could take a colleague's new price for its own change and overwrite it without a word. That was new as well. After "Show" and "Take down" for many cards that does not happen any more, and tests hold that. One rare way is left and stands in D44.
+- Fourth (1473b2a), yes: the reviewer approved and the project manager agent said yes, with all 8,203 tests and 468 in a browser green on GitHub at the first try.
 
 `typed-random.spec.ts` is new: sellers type, choose another card, save, take down, leave and come back in any order, while answers come late or get lost, the reception goes away and a colleague changes the same card. The version of the second check failed it in most runs, and while the corrections were built it found six more mistakes in them. What is left stands as known limits in D40 and D44.
 
-**Next:** the project manager agent looks at these corrections.
+**Next:** M9, the website. Its first small task is the rare way that is left in D44.

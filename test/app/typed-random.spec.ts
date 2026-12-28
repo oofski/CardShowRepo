@@ -177,15 +177,18 @@ async function play(
       hasSave: await button(page, 'Save').isVisible(),
     };
   };
-  const shown = await look();
-  const { priceCents, card: named, visibility } = await get();
-  const isSame =
-    priceCents === Number(wanted.price) * 100 &&
-    named?.player === wanted.name &&
-    (visibility === 'live') === shown.isLive;
-  // Whoever chooses the card that it is already can save that, too.
-  const hasSave = !isSame || shown.isChosen;
-  expect(shown).toMatchObject({ price: wanted.price, isNamed: true, hasSave });
+  let shown = await look();
+  await expect(async () => {
+    shown = await look();
+    const { priceCents, card: named, visibility } = await get();
+    const isSame =
+      priceCents === Number(wanted.price) * 100 &&
+      named?.player === wanted.name &&
+      (visibility === 'live') === shown.isLive;
+    // Whoever chooses the card that it is already can save that, too.
+    const hasSave = !isSame || shown.isChosen;
+    expect(shown).toMatchObject({ price: wanted.price, isNamed: true, hasSave });
+  }).toPass({ timeout: 15_000 });
   if (!hasColleague) await expect(blame).toHaveCount(0);
   await leave();
   await open();

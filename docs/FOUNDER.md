@@ -1,6 +1,6 @@
 # What only the founder can do
 
-As of 2026-12-27, for M0 to M8. The builder keeps this list up to date. The numbers Q1 to Q101 lead to the full question in [DECISIONS.md](DECISIONS.md).
+As of 2026-12-28, for M0 to M8. The builder keeps this list up to date. The numbers Q1 to Q101 lead to the full question in [DECISIONS.md](DECISIONS.md).
 
 ## 1. To do
 
