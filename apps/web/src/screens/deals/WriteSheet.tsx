@@ -6,7 +6,6 @@ import { now } from '../../api/clock.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
-import { signInFirst } from '../../auth/steps.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Field } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
@@ -17,6 +16,7 @@ import { useWho } from '../../person.tsx';
 import { go } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
 import { useIsHere } from '../../here.ts';
+import { useSendTyped } from './send-typed.ts';
 
 interface WriteSheetProps {
   /** The card that the message is about. */
@@ -65,33 +65,32 @@ function WriteForm({ itemId, text: typedBefore = '' }: Pick<WriteSheetProps, 'it
     if (threadId !== undefined && isUntouched) go(pageOf(threadId));
   }, [threadId, isUntouched]);
 
-  async function send() {
+  const sendTyped = useSendTyped();
+  const send = () => sendTyped({ what: 'message', itemId, text }, sendNow);
+  async function sendNow() {
     const open = (id: string) => {
       if (isHere.current) go(pageOf(id));
       else toast('Your message is sent.');
     };
-    if (who.state === 'nobody' || who.state === 'no_account') {
-      go(signInFirst(location.pathname + location.search, { what: 'message', itemId, text }));
-      return;
-    }
     if (threadId !== undefined) {
-      const { answer } = await next.send({
+      const sentNow = await next.send({
         path: { threadId },
         body: { clientId: next.clientId, body: text },
       });
-      if (answer !== undefined) open(threadId);
-      return;
+      if (sentNow.answer !== undefined) open(threadId);
+      return sentNow;
     }
     begunAt.current ??= now();
-    const { answer, error } = await first.send({
+    const begun = await first.send({
       body: { clientId: first.clientId, itemId, body: text },
     });
-    if (answer !== undefined) open(answer.thread.id);
-    if (error?.code !== 'not_found') return;
+    if (begun.answer !== undefined) open(begun.answer.thread.id);
+    if (begun.error?.code !== 'not_found') return begun;
     // The card is gone by now, and the first try can have arrived before that.
     setLooking(true);
     const found = await findSent().finally(() => setLooking(false));
     if (found !== undefined) open(found);
+    return begun;
   }
 
   /** Not the one with another seller, whom they have asked the same: its card is still there, or it is older. */

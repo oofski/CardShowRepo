@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef } from 'react';
 
-import type { Answer, Input, ReadRoute } from '../../api/call.ts';
+import { type Answer, ApiError, type Input, type ReadRoute } from '../../api/call.ts';
+import { callFor } from '../../api/needs.ts';
 import { loadChanged } from '../../api/queries.ts';
 import { type Asked, useAnswer } from '../../api/use-answer.ts';
 import { useNewsCount } from '../../parts/Frame.tsx';
@@ -19,6 +20,26 @@ export function useWatched<R extends ReadRoute>(
 ): Asked<Answer<R>> {
   const known = useQueryClient().getQueryData<Answer<R>>([route, input]);
   return useAnswer(route, input, { every: known === undefined ? WATCH_MS : every(known) });
+}
+
+/** Nobody waits for longer for something that the app can do without. */
+const LOOK_MS = 4_000;
+
+/** Asks once more after a tap, for what has to be known before something goes out. After that time it is no connection. */
+export function useLook() {
+  const { call } = useServices();
+  const queries = useQueryClient();
+  return <R extends ReadRoute>(route: R, input: Input<R>): Promise<Answer<R>> => {
+    const tooLong = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new ApiError(route, 0)), LOOK_MS);
+    });
+    const answer = queries.fetchQuery<Answer<R>>({
+      queryKey: [route, input],
+      queryFn: () => callFor(call, route, input),
+      staleTime: 0,
+    });
+    return Promise.race([answer, tooLong]);
+  };
 }
 
 /** News about what is on the page is read. It asks nothing as long as there is no news. */

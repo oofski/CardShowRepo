@@ -120,6 +120,7 @@
 }
 .bar .write-line .main {
   flex: none;
+  max-width: 50%; /* with a second line, when it takes long */
 }
 
 /* What somebody has written, as they have typed it */

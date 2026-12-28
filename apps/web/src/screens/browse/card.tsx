@@ -1,7 +1,7 @@
 'use client';
 import './browse.css';
 
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 import type { Answer } from '../../api/call.ts';
 import { OWN_OFFERS } from '../../api/queries.ts';
@@ -30,7 +30,7 @@ type Offer = Answer<'GET /v1/deals'>['deals'][number];
 
 /** What is open over the page, and what somebody had typed there before they signed in. */
 type Open =
-  | { what: 'offer'; amountCents?: number }
+  | ({ what: 'offer' } & ComponentProps<typeof OfferSheet>['typed'])
   | { what: 'message'; text?: string }
   | { what: 'want' | 'report' };
 
@@ -79,8 +79,7 @@ export default function Card({ id }: { id: string }) {
         <>
           <OfferSheet
             listing={data}
-            {...(open?.what === 'offer' &&
-              open.amountCents !== undefined && { amountCents: open.amountCents })}
+            {...(open?.what === 'offer' && { typed: open })}
             isOpen={open?.what === 'offer' && !isOwn}
             onClose={close}
           />

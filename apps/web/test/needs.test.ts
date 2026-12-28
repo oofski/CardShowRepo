@@ -44,6 +44,15 @@ test.each([
   expect(presentNeed()).toBeUndefined();
 });
 
+test('the sheet for the phone number also opens before the app knows the level of the person', async () => {
+  pretendBrowser({ session: '{"userId":"sam"}' });
+  const { ask } = setUp(refused('verification_required'), 'done');
+  const result = ask();
+  await vi.waitFor(() => expect(presentNeed()?.need).toBe('confirm'));
+  presentNeed()?.end(true);
+  await expect(result).resolves.toBe('done');
+});
+
 test('two requests share one sheet, and closing it is a no for both', async () => {
   const codes = Array.from({ length: 2 }, () => refused('second_factor_required'));
   const { send, ask } = setUp(...codes);

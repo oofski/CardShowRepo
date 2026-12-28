@@ -13,6 +13,7 @@ import {
   type Person,
   readCode,
   refuse,
+  reopen,
   takePicture,
   test,
   type World,
@@ -256,6 +257,105 @@ test('one offer, whatever the Wi-Fi and the finger do', async ({ people }) => {
   expect(deals).toMatchObject([{ amountCents: 38_000, status: 'open' }]);
 });
 
+/** From now on nothing that this phone asks for gets an answer, as on a full Wi-Fi. Until it may come. */
+async function hang(page: Page, urls: string[]): Promise<() => void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.context().route(
+    ({ href }) => urls.some((url) => href.startsWith(url)),
+    async (route) => {
+      await promise;
+      await route.fallback().catch(() => {}); // the app has given it up by then
+    },
+  );
+  return resolve;
+}
+
+test('a form says when the Wi-Fi is full, and an offer does not wait for the question before it', async ({
+  people,
+  world,
+  page: visitor,
+}) => {
+  const { seller, card, buyer } = await scene(people);
+  const page = await buyer.open(`/items/${card.id}`);
+  const sent = sentFrom(page, 'POST /v1/items/{itemId}/offers');
+  await button(page, 'Make offer').click();
+  await page.getByLabel('Your offer').fill('380');
+  const shop = await seller.open(`/inventory/${card.id}`);
+  await shop.getByLabel('Asking price').fill('410');
+  await visitor.goto('/sign-in');
+  await visitor.getByLabel('Email').fill('nobody@example.com');
+
+  const words = 'This takes long. The Wi-Fi may be full.';
+  for (const [phone, name] of [
+    [shop, 'Save'],
+    [page, 'Send offer: $380'],
+    [visitor, 'Send the code'],
+  ] as const) {
+    await phone.clock.install();
+    const letGo = await hang(phone, [world.apiUrl, world.authUrl]);
+    await button(phone, name).click();
+    await expect(button(phone, name)).toHaveAttribute('aria-busy', 'true');
+    await phone.clock.runFor(6_000);
+    await expect(phone.getByText(words)).toHaveCount(0);
+    // The question whether the card is still the same has no answer, and the offer is on its way all the same.
+    if (phone === page) await expect.poll(() => sent.length).toBe(1);
+    await phone.clock.runFor(3_000);
+    await expect(button(phone, name)).toContainText(words);
+    await expect(phone.getByRole('status').filter({ hasText: words })).toHaveCount(1);
+    await check(phone);
+    if (phone === page) await takePicture(page, 'offer-full-wifi');
+    if (phone !== visitor) letGo();
+  }
+  await expect(page.getByText(/^Offer sent: \$380\./)).toBeVisible(SOON);
+  await expect(shop.getByText('Saved.')).toBeVisible();
+  await expect(shop.getByText(words)).toHaveCount(0);
+});
+
+test('an offer that had arrived before is not called sent once more', async ({ people }) => {
+  const { seller, card, buyer } = await scene(people);
+  const page = await buyer.open(`/items/${card.id}`);
+  const route = 'POST /v1/items/{itemId}/offers';
+  // After the lost answer the API wants a rest that is too long to wait for, so the form stops.
+  await refuse(page, route, { status: 429, retryAfter: 600 });
+  const { done } = await loseAnswer(page, route);
+  await button(page, 'Make offer').click();
+  await page.getByLabel('Your offer').fill('380');
+  await button(page, 'Send offer: $380').click();
+  const { id } = (await done) as { id: string };
+  await expect(sheet(page).getByRole('alert')).toBeVisible();
+  await seller.ask('POST /v1/offers/{offerId}/decline', { path: { offerId: id } });
+  await button(page, 'Send offer: $380').click();
+  await expect(page).toHaveURL(`/deals/offers/${id}`);
+  await expect(page.getByText('They said no.')).toBeVisible();
+  await expect(page.locator('.toast')).toHaveText(
+    'Your offer had arrived before. This is how it is now.',
+  );
+});
+
+test('a phone that keeps nothing more still sends an offer and a message', async ({ people }) => {
+  const { card, buyer } = await scene(people);
+  const page = await buyer.open(`/items/${card.id}`);
+  await button(page, 'Make offer').click();
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('It is full', 'QuotaExceededError');
+    };
+  });
+  await page.getByLabel('Your offer').fill('380');
+  await button(page, 'Send offer: $380').click();
+  await expect(page.getByText(/^Offer sent: \$380\./)).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await button(page, 'Message the seller').click();
+  await page.getByLabel('Your message').fill('Is it real?');
+  await button(page, 'Send').click();
+  await expect(page).toHaveURL(/\/deals\/messages\//);
+  // What somebody types there is kept on the phone, and has to be on the page all the same.
+  await page.getByLabel(/^Message to/).fill('I can come at 2');
+  await button(page, 'Send').click();
+  await expect(page.locator('.message')).toHaveText([/Is it real\?/, /I can come at 2/]);
+  await expect(page.getByLabel(/^Message to/)).toHaveValue('');
+});
+
 test('an answer that comes late does not take anybody away from where they are', async ({
   people,
 }) => {
@@ -438,10 +538,10 @@ test('only the owner of a shop is asked what a card has cost', async ({ people, 
   };
   const [own, theirs] = [await sell(boss, await people.addItem(boss)), await sell(seller, card)];
   const page = await boss.open(`/deals/sales/${own}`);
-  await expect(page.getByRole('link', { name: 'Add what it cost' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'What it cost', exact: true })).toBeVisible();
   await page.goto(`/deals/sales/${theirs}`);
   await expect(page.getByText('Sold for $400.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Add what it cost' })).toBeHidden();
+  await expect(page.getByRole('link', { name: 'What it cost', exact: true })).toBeHidden();
 });
 
 test('a button is only there when the API says so', async ({ people }) => {
@@ -510,6 +610,65 @@ test('a stranger types an amount, signs up, and finds it there again', async ({
   expect(deals).toMatchObject([{ amountCents: 36_500, other: { displayName: 'Casey Moore' } }]);
   await forgetPerson(world, page);
 });
+
+for (const { what, open, field, typed, send } of [
+  {
+    what: 'an offer',
+    open: 'Make offer',
+    field: 'Your offer',
+    typed: '365',
+    send: 'Send offer: $365',
+  },
+  {
+    what: 'a message',
+    open: 'Message the seller',
+    field: 'Your message',
+    typed: 'Is it real?',
+    send: 'Send',
+  },
+]) {
+  test(`${what} is still there after the name and the phone number, also when the app asks for them last`, async ({
+    page,
+    people,
+  }) => {
+    const seller = await people.addSeller();
+    const card = await people.addItem(seller);
+    const address = `/items/${card.id}`;
+    const email = `m8-deals-${randomUUID()}@example.com`;
+    await page.goto('/sign-in');
+    await page.getByLabel('Email').fill(email);
+    await button(page, 'Send the code').click();
+    await page.getByLabel('Code', { exact: true }).fill(await readCode(email));
+    await button(page, 'Go on').click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Choose your name');
+    await people.adopt(page);
+
+    // On a bad connection they can type and send before the app knows that they have no name yet.
+    const { arrive } = await holdBack(page, 'GET', '**/v1/me');
+    await page.goto(address);
+    await button(page, open).click();
+    await page.getByLabel(field).fill(typed);
+    await button(page, send).click();
+    await expect(page).toHaveURL(`/welcome?next=${encodeURIComponent(address)}`);
+    arrive();
+    await page.getByLabel('Short name').fill(`d_${randomUUID().slice(0, 8)}`);
+    await page.getByLabel('Your name or the name of your shop').fill('Casey Moore');
+    await page.getByLabel('I am 18 or older').check();
+    await button(page, 'Create my account').click();
+    await expect(page.getByLabel(field)).toHaveValue(typed);
+
+    // The phone closes the app while they look for the code.
+    await button(page, send).click();
+    await expect(page.getByRole('dialog', { name: 'Confirm it is you' })).toBeVisible();
+    const again = await reopen(page);
+    await expect(again.getByLabel(field)).toHaveValue(typed);
+    // Whoever does not want to any more is not asked again.
+    await button(again, 'Close').click();
+    const third = await reopen(again);
+    await expect(button(third, open)).toBeVisible();
+    await expect(sheet(third)).toHaveCount(0);
+  });
+}
 
 /** Older messages than anybody would type in a test. The buyer has written the odd ones. */
 async function addMessages(world: World, threadId: string, count: number): Promise<void> {

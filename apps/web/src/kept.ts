@@ -12,15 +12,27 @@ const ofPhone = (name: string) => `phone:${name}`;
 
 const CHANGED = 'kept';
 
+/** What the phone did not take, because it is full. The app goes on with it until its page loads again. */
+const notKept = new Map<string, string>();
+const readText = (key: string): string | null => notKept.get(key) ?? localStorage.getItem(key);
+
 export function readKept<T>(key: string): T | undefined {
-  const found = localStorage.getItem(key);
+  const found = readText(key);
   // Whoever reads a key also writes it, and says which type it has.
   return found === null ? undefined : (JSON.parse(found) as T);
 }
 
 export function writeKept(key: string, value: unknown): void {
+  notKept.delete(key);
   if (value === undefined) localStorage.removeItem(key);
-  else localStorage.setItem(key, JSON.stringify(value));
+  else {
+    const text = JSON.stringify(value);
+    try {
+      localStorage.setItem(key, text);
+    } catch {
+      notKept.set(key, text);
+    }
+  }
   dispatchEvent(new Event(CHANGED));
 }
 
@@ -79,7 +91,7 @@ function subscribe(listener: () => void): () => void {
 function useKept<T>(key: string | undefined, first: T): [T, (value: T | undefined) => void] {
   const text = useSyncExternalStore(
     subscribe,
-    () => (key === undefined ? null : localStorage.getItem(key)),
+    () => (key === undefined ? null : readText(key)),
     () => null,
   );
   const value = useMemo(() => (text === null ? first : (JSON.parse(text) as T)), [text, first]);

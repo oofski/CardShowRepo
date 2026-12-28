@@ -26,7 +26,8 @@ const tell = () => {
 export function needOf(error: unknown): Need | undefined {
   if (!(error instanceof ApiError)) return undefined;
   if (error.code === 'second_factor_required') return 'code';
-  const level = readMe<Answer<'GET /v1/me'>>()?.verificationLevel;
+  // On a bad connection nobody knows the level yet, and the sheet asks for it.
+  const level = readMe<Answer<'GET /v1/me'>>()?.verificationLevel ?? 0;
   // Whoever has confirmed both lacks the ID and payout check, which is a page of its own.
   return error.code === 'verification_required' && level === 0 ? 'confirm' : undefined;
 }

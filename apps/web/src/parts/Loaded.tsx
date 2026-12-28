@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { mayPass } from '../api/repeat.ts';
 import type { Asked } from '../api/use-answer.ts';
 import { timeText } from '../text/times.ts';
-import { Button } from './Button.tsx';
+import { Button, LONG_MS, TAKES_LONG } from './Button.tsx';
 import { Refused } from './Refused.tsx';
 
 interface LoadingProps {
@@ -14,8 +14,6 @@ interface LoadingProps {
 }
 
 const COUNTS = { tiles: 6, rows: 5, page: 3 };
-/** Then a word is better than grey shapes. */
-const LONG_MS = 8_000;
 
 /** Nothing for a moment, then grey shapes, and after a while a word. */
 export function Loading({ shapes = 'rows', onAgain }: LoadingProps) {
@@ -32,7 +30,7 @@ export function Loading({ shapes = 'rows', onAgain }: LoadingProps) {
   return (
     <div>
       <div role="status" className="stack tight">
-        {isLong ? <p>This takes long. The Wi-Fi may be full.</p> : <p className="sr">Loading</p>}
+        {isLong ? <p>{TAKES_LONG}</p> : <p className="sr">Loading</p>}
         {isLong && onAgain && <Button onTap={again}>Try again</Button>}
       </div>
       <div className={`shapes ${shapes === 'tiles' ? 'grid' : 'stack'}`} aria-hidden="true">

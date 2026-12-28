@@ -102,7 +102,13 @@ function BidForm({
       },
     });
     if (answer === undefined) return;
-    toast(`Your bid is there: ${money(answer.amountCents)}`);
+    // After a lost answer the same bid typed again brings what the first one has come to, see unanswered.ts.
+    const isOpen = answer.status === 'open';
+    toast(
+      isOpen
+        ? `Your bid is there: ${money(answer.amountCents)}`
+        : 'Your bid had arrived before, and it is over. Look under Deals.',
+    );
     if (isHere.current) onDone();
   }
 
