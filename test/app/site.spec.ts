@@ -57,7 +57,9 @@ for (const { website, payments, isApiThere } of WHILE) {
   test.describe(name, () => {
     test.use({ payments });
 
-    test('every page fits, also with a long name and large text', async ({
+    // The browser of iPhones looks at what is online first.
+    const tag = website === 'coming-soon' && isApiThere ? ' @iphone' : '';
+    test(`every page fits, also with a long name and large text${tag}`, async ({
       host,
       page,
       people,

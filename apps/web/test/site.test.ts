@@ -346,6 +346,30 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
     expect(head.match(/class="button/g) ?? []).toHaveLength(path === '/sign-up' ? 0 : 1);
   });
 
+  it('has a black button for the one thing that its reader should do', async () => {
+    const asked = isOpen(where)
+      ? {
+          '/': ['/sign-up'], // and the search
+          '/for-sellers': ['/sell', '/sell'],
+          '/for-buyers': ['/cards', '/cards'],
+          '/pricing': ['/sell'],
+          '/sign-up': ['/sign-in'],
+        }
+      : {
+          '/': ['/waitlist', '/waitlist'],
+          '/for-sellers': ['/waitlist#selling', '/waitlist#selling'],
+          '/for-buyers': ['/waitlist#buying', '/waitlist#buying'],
+          '/pricing': ['/waitlist#selling'],
+          '/sign-up': [],
+        };
+    const { html } = await open(where);
+    const buttons = Array.from(
+      html.matchAll(/<a class="button main" href="([^"]*)"/g),
+      ([, href]) => href,
+    );
+    expect(buttons).toEqual(asked[path]);
+  });
+
   it('is made for everybody: one title, headings in their order, and no style or script of its own', async () => {
     fillShow();
     const { html } = await open(where);
