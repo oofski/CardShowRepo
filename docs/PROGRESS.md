@@ -328,4 +328,19 @@ All findings were real and are corrected. The documents for these parts are writ
 
 The first try of the first show said that two sellers were not told of a bid. The app was right: new bids show at the full hour, the sellers hear of them within five minutes, and the test had looked in the seconds between the two. It now asks when they were told last.
 
-**Next:** the test of the milestone and a final review.
+**The test of the milestone:** an agent who had built nothing wrote it. `milestone-8.spec.ts` plays the first show with two phones, from the sign-up to the sale and the money, with reception and without. Other new tests open each screen as each kind of person, hand one phone to a second person, and switch the phone off at random moments. They found three mistakes that all other tests had missed.
+
+**Final review:** four agents looked at money, at private things, at bad networks and at every sentence of the app, and four others tried to refute what they found. 43 points were real, 11 of them serious. All are corrected, or written down as a known limit in DECISIONS. The serious ones:
+
+- "It was another card" sold the other card without a question, also when somebody had it on hold.
+- Pages about money kept their old numbers after an own change, so a sale could seem to be missing.
+- A sale after closing time was saved as "Not at a show" for good.
+- An online offer came back after the sign-in with another way to buy than the person had chosen.
+- "Sign out on all my phones" let a lost phone go on for up to half an hour. The API now refuses it at once (`POST /v1/me/sign-out`, migration 0012).
+- On a weak connection photos never arrived, a full phone sent nothing any more, one lost file left an empty page, and an offer on a full Wi-Fi waited without a word.
+- Whoever followed a card that was "Coming soon" never heard that it was for sale, although the app promises it.
+- When the phone went off while scanned cards were sent, one could be missing in the list and be added twice.
+
+Agents who had not built the corrections checked each of them. They found 19 more points, 4 of them serious, mostly in the corrections themselves, and these are corrected and checked too.
+
+**Next:** the project manager agent checks the milestone.
