@@ -84,9 +84,9 @@ describe('who joins the waitlist', () => {
   });
 
   it('may be typed with capitals for whoever follows our API document too', () => {
-    const { properties } = z.toJSONSchema(waitlistInputSchema, { io: 'input' });
-    const { allOf } = properties?.['email'] as { allOf: { pattern: string }[] };
-    const isAllowed = (email: string) => allOf.every((one) => new RegExp(one.pattern).test(email));
+    const { email } = z.toJSONSchema(waitlistInputSchema, { io: 'input' }).properties ?? {};
+    const { allOf } = email as { allOf: { pattern: string }[] };
+    const isAllowed = (text: string) => allOf.every((one) => new RegExp(one.pattern).test(text));
     expect(['Mike@BigD.example', '+x@example.com'].map(isAllowed)).toEqual([true, false]);
   });
 
