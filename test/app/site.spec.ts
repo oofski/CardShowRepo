@@ -1,0 +1,320 @@
+import { once } from 'node:events';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import type { Page } from '@playwright/test';
+
+import type { Answer } from '../../apps/web/src/api/call.ts';
+import { test as hosted } from './front.ts';
+import { check, expect, letters, takePicture } from './person.ts';
+
+// The pages of the website, in both of its states. What they say is in apps/web/test/site.test.ts.
+hosted.describe.configure({ mode: 'parallel' });
+
+/** Answers in place of the API at the addresses that front.detour() gives it. */
+type StandIn = (answer: (path: string) => Promise<unknown>) => Promise<string>;
+
+const test = hosted.extend<{ standIn: StandIn }>({
+  // oxlint-disable-next-line no-empty-pattern -- Playwright wants to see which fixtures it needs: none
+  standIn: async ({}, use) => {
+    const servers: http.Server[] = [];
+    await use(async (answer) => {
+      const server = http.createServer((request, response) => {
+        answer(request.url ?? '/').then(
+          (data) => {
+            response.writeHead(200, { 'content-type': 'application/json' });
+            response.end(JSON.stringify(data));
+          },
+          () => response.destroy(),
+        );
+      });
+      servers.push(server.listen(0, '127.0.0.1'));
+      await once(server, 'listening');
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    });
+    for (const server of servers) {
+      server.closeAllConnections();
+      server.close();
+    }
+  },
+});
+
+const read = async <T>(url: string) => (await (await fetch(url)).json()) as T;
+const PAGES = ['/', '/for-sellers', '/for-buyers', '/pricing'];
+const pagesOf = (website: string) => (website === 'open' ? [...PAGES, '/sign-up'] : PAGES);
+/** Nobody listens there. */
+const NO_API = 'http://127.0.0.1:9';
+const WHILE = [
+  { website: 'coming-soon', payments: 'off', isApiThere: true },
+  { website: 'coming-soon', payments: 'off', isApiThere: false },
+  { website: 'open', payments: 'off', isApiThere: true },
+  { website: 'open', payments: 'on', isApiThere: true },
+  { website: 'open', payments: 'off', isApiThere: false },
+] as const;
+
+for (const { website, payments, isApiThere } of WHILE) {
+  const name = `${website}, payments ${isApiThere ? payments : 'unknown'}`;
+  test.describe(name, () => {
+    test.use({ payments });
+
+    test('every page fits, also with a long name and large text', async ({
+      host,
+      page,
+      people,
+      standIn,
+      world,
+    }) => {
+      test.setTimeout(180_000);
+      const seller = await people.addSeller({ table: '1214-1216, near the door' });
+      const ships = payments === 'on';
+      if (ships) await people.allowPayouts(seller);
+      const player = `Bartholomew Wolfeschlegelsteinhausen ${letters()}`;
+      await people.addItem(seller, { player, hasPhoto: true, priceCents: 999_999_950, ships });
+      const mine = await standIn(() =>
+        read(`${world.apiUrl}/v1/listings?q=${encodeURIComponent(player)}`),
+      );
+      host.front.detour = (path) => (path.startsWith('/v1/listings?priced') ? mine : undefined);
+      await host.deploy({
+        settings: {
+          WEBSITE: website,
+          APP_NAME: 'Lone Star Sports Card Exchange',
+          SUPPORT_EMAIL: 'help@lonestarsportscardexchange.com',
+          ...(!isApiThere && { API_URL: NO_API }),
+        },
+      });
+      for (const path of pagesOf(website)) {
+        await page.goto(path);
+        await expect(page.locator('.site [style]')).toHaveCount(0); // our policy allows none
+        if (path === '/')
+          await expect(page.getByText(player)).toHaveCount(
+            website === 'open' && isApiThere ? 1 : 0,
+          );
+        for (const { width, text } of [
+          { width: 390, text: 100 },
+          { width: 320, text: 100 },
+          { width: 1_200, text: 100 },
+          { width: 390, text: 200 },
+        ]) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.evaluate((percent) => {
+            document.documentElement.style.fontSize = `${percent}%`;
+          }, text);
+          await check(page);
+          const isUsual = text === 100 && width !== 320;
+          const state = name.replaceAll(/\W+/g, '-');
+          if (isUsual) await takePicture(page, `site-${state}${path.replace('/', '-')}`);
+        }
+      }
+    });
+
+    test('a page can be read without its scripts, and tells a robot what it is', async ({
+      host,
+      browser,
+      page,
+      request,
+    }) => {
+      await host.deploy({
+        settings: { WEBSITE: website, ...(!isApiThere && { API_URL: NO_API }) },
+      });
+      const { url } = host.front;
+      const context = await browser.newContext({ baseURL: url, javaScriptEnabled: false });
+      const still = await context.newPage();
+      for (const path of pagesOf(website)) {
+        const answer = await still.goto(path);
+        expect(answer?.status()).toBe(200);
+        await expect(still.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(still.getByRole('contentinfo')).toBeVisible();
+        await expect(still).toHaveTitle(/Dealt Cards/);
+        const content = (selector: string, what: string) =>
+          still.locator(`head > ${selector}`).getAttribute(what);
+        expect(await content('link[rel=canonical]', 'href')).toBe(url + (path === '/' ? '' : path));
+        expect(await content('meta[name=robots]', 'content')).toBe('noindex'); // until somebody says so
+        expect(await content('meta[name=description]', 'content')).toMatch(/^.{50,}\.$/);
+        const picture = (await content('meta[property="og:image"]', 'content')) ?? '';
+        expect(picture).toBe(`${url}/site/preview.jpg`);
+        expect((await request.get(picture)).headers()).toMatchObject({
+          'content-type': 'image/jpeg',
+          'cache-control': 'public, max-age=3600',
+        });
+      }
+      await context.close();
+      if (website !== 'open') expect((await page.goto('/sign-up'))?.status()).toBe(404);
+    });
+  });
+}
+
+/** How far something has jumped by itself, as a browser counts it. */
+const shiftOf = (page: Page) =>
+  page.evaluate(async () => {
+    let sum = 0;
+    const count = (entries: PerformanceEntryList) => {
+      for (const entry of entries) sum += (entry as PerformanceEntry & { value: number }).value;
+    };
+    const watcher = new PerformanceObserver((list) => count(list.getEntries()));
+    watcher.observe({ type: 'layout-shift', buffered: true });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    count(watcher.takeRecords());
+    return sum;
+  });
+
+for (const website of ['coming-soon', 'open'] as const) {
+  test(`nothing jumps while the letters and the pictures arrive: ${website}`, async ({
+    host,
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await host.deploy({ settings: { WEBSITE: website } });
+    let sizes = new Map<string, number>();
+    await page.route(/\.(?:woff2|avif|webp)$/, async (route) => {
+      const isLetters = route.request().url().endsWith('woff2');
+      const answer = await route.fetch();
+      sizes.set(route.request().url(), (await answer.body()).length);
+      await new Promise((resolve) => setTimeout(resolve, isLetters ? 500 : 100));
+      await route.fulfill({ response: answer }).catch(() => {}); // the page is gone
+    });
+    for (const width of [390, 1_200]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const path of pagesOf(website)) {
+        sizes = new Map();
+        await page.goto(path);
+        await page.evaluate(() => document.fonts.ready);
+        await expect(page.locator('body')).toHaveCSS('font-family', /^"Inter Variable"/);
+        const seen = await page.evaluate(() =>
+          Array.from(document.images)
+            .filter((one) => one.getBoundingClientRect().top < innerHeight)
+            .map((one) => one.currentSrc),
+        );
+        const weight = seen.reduce((sum, url) => sum + (sizes.get(url) ?? 0), 0);
+        expect(seen.length > 0).toBe(path !== '/sign-up');
+        expect(weight, `the first pictures of ${path}`).toBeLessThan(120_000);
+
+        for (const picture of await page.locator('picture img').all()) {
+          await picture.scrollIntoViewIfNeeded();
+          await expect(picture).toHaveJSProperty('complete', true);
+          expect(
+            await picture.evaluate((one: HTMLImageElement) => one.naturalWidth),
+          ).toBeGreaterThan(0);
+        }
+        expect(await shiftOf(page), `${path} at ${width}`).toBeLessThan(0.02);
+      }
+    }
+  });
+}
+
+test('the prices of the founder are those of the settings', async ({ host, page }) => {
+  await host.deploy({});
+  await page.goto('/pricing');
+  await expect(page.locator('.plan')).toHaveText([
+    'Free50 published cards Add as many more as you likeOnline sales: 4%, or the card processing cost if that is higher',
+    '$30 a monthUnlimited publishingBulk scanProfit trackingComps What cards sold for on Dealt CardsOnline sales: card processing only',
+    '$100 a monthAll of the $30 planTeam loginsProfit by showExportOnline sales: card processing only',
+    'CorporateContact us at help@example.com',
+  ]);
+  await expect(page.locator('.sums dd')).toHaveText([
+    'No feeyou get $100.00',
+    '$4.00you get $96.00',
+    '$3.20you get $96.80',
+  ]);
+  await expect(page.getByText('On a $10 card that is 59 cents.')).toBeVisible();
+});
+
+test('once people can pay online, the pages say so by themselves within seconds', async ({
+  host,
+  page,
+  standIn,
+  world,
+}) => {
+  let isOn = false;
+  const settings = await standIn(async (path) => ({
+    ...(await read<Answer<'GET /v1/settings'>>(world.apiUrl + path)),
+    onlinePayments: isOn,
+  }));
+  host.front.detour = (path) => (path === '/v1/settings' ? settings : undefined);
+  await host.deploy({ settings: { WEBSITE: 'open' } });
+  const signs = {
+    '/': 'Some cards also ship.',
+    '/for-sellers': 'Sell online, too.',
+    '/for-buyers': 'Buying online',
+    '/pricing': '$30 a month',
+  };
+  const isSaid = async (path: string, words: string) => {
+    await page.goto(path);
+    return (await page.getByRole('main').innerText()).replaceAll(/\s+/g, ' ').includes(words);
+  };
+  for (const [path, words] of Object.entries(signs)) expect(await isSaid(path, words)).toBe(false);
+  isOn = true;
+  for (const [path, words] of Object.entries(signs)) {
+    await expect.poll(() => isSaid(path, words), { timeout: 10_000 }).toBe(true);
+  }
+});
+
+test('a card that is taken down is gone from the home page within seconds', async ({
+  host,
+  page,
+  people,
+  standIn,
+  world,
+}) => {
+  const seller = await people.addSeller({ displayName: 'Northside Cards' });
+  const item = await people.addItem(seller, { hasPhoto: true });
+  // Of all cards that other tests have, the home page would only take eight.
+  const mine = await standIn((path) => read(`${world.apiUrl}${path}&q=${item.player}`));
+  host.front.detour = (path) => (path.startsWith('/v1/listings?priced') ? mine : undefined);
+  await host.deploy({ settings: { WEBSITE: 'open' } });
+  await page.goto('/');
+  const card = page.getByRole('link', { name: item.player });
+  await expect(card).toHaveAttribute('href', `/items/${item.id}`);
+  await expect(card.locator('img')).toHaveJSProperty('complete', true);
+  expect(await card.locator('img').evaluate((one: HTMLImageElement) => one.naturalWidth)).toBe(400);
+  for (const secret of [seller.handle, 'Northside', seller.email]) {
+    expect(await page.content()).not.toContain(secret);
+  }
+
+  const admin = await people.addAdmin();
+  await admin.ask('POST /v1/admin/items/{itemId}/removal', {
+    path: { itemId: item.id },
+    body: { reason: 'fake', note: 'The label is not that of the maker.' },
+  });
+  await expect(async () => {
+    await page.goto('/');
+    await expect(card).toHaveCount(0, { timeout: 1 });
+  }).toPass({ timeout: 6_000 });
+});
+
+test('the search of the home page opens the app with what was typed', async ({
+  host,
+  page,
+  people,
+}) => {
+  const { player } = await people.addItem(await people.addSeller());
+  await host.deploy({ settings: { WEBSITE: 'open' } });
+  await page.goto('/');
+  await page.getByRole('searchbox', { name: 'Search cards' }).fill(player);
+  await page.getByRole('button', { name: 'Find cards' }).click();
+  await expect(page).toHaveURL(`/cards?q=${player.replace(' ', '+')}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All cards');
+  await expect(page.getByRole('link', { name: player })).toBeVisible();
+});
+
+test('the app on the phone never answers for the website', async ({ host, page }) => {
+  await host.deploy({ settings: { WEBSITE: 'open' } });
+  await page.goto('/cards');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const places = new Map<string, boolean>();
+  page.on('response', (response) => {
+    const { pathname } = new URL(response.url());
+    if (!pathname.startsWith('/_next/')) places.set(pathname, response.fromServiceWorker());
+  });
+  await expect
+    .poll(async () => {
+      await page.goto('/cards');
+      return places.get('/cards');
+    })
+    .toBe(true);
+  places.clear();
+  for (const path of pagesOf('open')) await page.goto(path, { waitUntil: 'networkidle' });
+  const pictures = [...places.keys()].filter((path) => path.startsWith('/site/'));
+  expect(pictures.length).toBeGreaterThan(4);
+  expect([...places].filter(([, isFromPhone]) => isFromPhone)).toEqual([]);
+  expect([...places.keys()]).toEqual(expect.arrayContaining(pagesOf('open')));
+});

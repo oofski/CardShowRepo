@@ -497,7 +497,7 @@ h2 + .steps-large {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 6px;
-  font-size: 2.5rem;
+  font-size: min(2.5rem, 12.5vw); /* "Corporate" stays whole, also with 200% text */
   font-weight: 750;
   letter-spacing: -0.04em;
   line-height: 1.1;
@@ -566,9 +566,10 @@ h2 + .steps-large {
 .sums {
   display: grid;
 }
+/* The amount stands at the right end, and with large text in a line of its own. */
 .sums div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 2px var(--s4);
   padding-block: 18px;
@@ -578,6 +579,7 @@ h2 + .steps-large {
   border-bottom: 1px solid var(--field-line);
 }
 .sums dt {
+  flex: 1 1 8.5rem;
   font-size: var(--text-button);
   font-weight: 600;
 }
@@ -587,6 +589,7 @@ h2 + .steps-large {
   color: var(--ink-2);
 }
 .sums dd {
+  margin-left: auto;
   text-align: right;
   font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
   font-weight: 750;
@@ -752,6 +755,9 @@ h2 + .steps-large {
   text-decoration: none;
   border-block: 2px solid var(--ink);
   padding-block: 18px;
+}
+.next-show + .next-show {
+  border-top: 0;
 }
 .next-show b {
   font-size: var(--show-3);

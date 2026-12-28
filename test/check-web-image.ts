@@ -74,10 +74,17 @@ try {
   strictEqual(website.status, 200);
   match(await website.text(), /<link rel="canonical" href="https:\/\/app\.example\.com"\/>/);
 
-  say('Everything that a phone keeps is there');
+  say('Everything that a phone keeps is there, and the pictures of the website');
   const files = (await (await get('/sw.js')).text()).match(/\/_next\/static\/[^"]+/g) ?? [];
   ok(files.length > 10);
-  for (const path of [...files, '/shell', '/icons/icon-192.png', '/robots.txt']) {
+  for (const path of [
+    ...files,
+    '/shell',
+    '/icons/icon-192.png',
+    '/robots.txt',
+    '/site/preview.jpg',
+    '/site/slab-640.avif',
+  ]) {
     strictEqual((await get(path)).status, 200, path);
   }
 

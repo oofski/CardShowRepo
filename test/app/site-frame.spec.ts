@@ -60,8 +60,11 @@ test('it says nothing of texts that nobody has written, and leaves nothing on th
 }) => {
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-  await page.goto('/', { waitUntil: 'networkidle' });
-  await expect(page.getByRole('contentinfo')).not.toContainText(/terms|privacy/i);
+  const pages = ['/', '/for-sellers', '/for-buyers', '/pricing'];
+  for (const path of pages) {
+    await page.goto(path, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('contentinfo')).not.toContainText(/terms|privacy/i);
+  }
   const kept = await page.evaluate(async () => ({
     local: Object.keys(localStorage),
     session: Object.keys(sessionStorage),
@@ -72,7 +75,7 @@ test('it says nothing of texts that nobody has written, and leaves nothing on th
   expect(kept).toEqual({ local: [], session: [], databases: [], caches: [], workers: 0 });
   expect(await page.context().cookies()).toEqual([]);
   // Nor does it ask the API, or load a page before somebody wants it.
-  expect(asked.filter((path) => !path.startsWith('/_next/static/'))).toEqual(['/']);
+  expect(asked.filter((path) => !/^\/(?:_next\/static|site)\//.test(path))).toEqual(pages);
 });
 
 test('while it is coming soon, only one link leads into the app, for those who test it', async ({
