@@ -15,7 +15,7 @@
  * test wants, it takes them out itself: `expect(errors.splice(0)).toHaveLength(1)`.
  *
  * phone.ts has the bad days: cutConnection, loseAnswer, refuse, talkNonsense, reopen, and phones that are switched off.
- * Also check(page) for each new screen, and takePicture().
+ * Also check(page) for each new screen, and takePicture(). addEverything() makes something real for every address.
  */
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -31,6 +31,7 @@ import sharp from 'sharp';
 
 import type { Routes } from '../../apps/web/src/api/schema.ts';
 import type { Session } from '../../apps/web/src/auth/session.ts';
+import { SCREENS } from '../../apps/web/src/screens.ts';
 import { buyPhone, putAway, type RealPhone, watch } from './phone.ts';
 import type { Site, Sites } from './web.ts';
 
@@ -453,6 +454,14 @@ function createPeople(
       );
       return { ...person, sellerId: seller.sellerId };
     },
+    /** Whoever has signed up on this phone belongs to the test from now on, and goes with the others. */
+    adopt: async (page: Page): Promise<string> => {
+      const session = await page.evaluate(() => localStorage.getItem('session'));
+      const { userId } = JSON.parse(session ?? '{}') as Partial<Session>;
+      if (userId === undefined) throw new Error('Nobody is signed in on this phone');
+      made.push(userId);
+      return userId;
+    },
     /** With a second factor, and signed in with it on every phone. */
     addAdmin: () => addPerson({ displayName: 'Alex Reed', isAdmin: true }),
     /** One that is on now, unless startsAt says something else. */
@@ -622,4 +631,263 @@ async function prepare(
       body: '<!doctype html><html lang="en"><title>Stripe</title><h1>A page of Stripe</h1></html>',
     }),
   );
+}
+
+// ---- Something real for each address of screens.ts, for the tests that open all of them. A new address with an id in it
+// stops these tests until it has something here.
+
+/** The worker looks for something to do every two seconds, and a payment goes through its hands several times. */
+const SOON = { timeout: 25_000 };
+
+interface Known {
+  owner: Person & { showId: string };
+  staff: Person;
+  buyer: Person;
+  admin: Person;
+}
+/** Whose phone it is. newcomer: signed in, and without a name. */
+type Phone = 'visitor' | 'newcomer' | keyof Known;
+
+/** What stands in the place of {id}, and what the page says when it has found it. */
+type Things = Record<string, { id: string; says: string } | undefined>;
+
+export interface Address {
+  /** As in screens.ts. */
+  path: string;
+  url: string;
+  /** Whom the page is for. */
+  phone: Phone;
+  says?: string;
+}
+
+function phoneOf({ path, who }: (typeof SCREENS)[number]): Phone {
+  if (who === 'anyone' || who === 'stranger') return 'visitor';
+  if (who === 'person') return 'newcomer';
+  if (who === 'admin' || path.endsWith('/manage')) return 'admin';
+  const isOfShop = who !== 'account' || path.startsWith('/sell') || path === '/waiting';
+  return isOfShop ? 'owner' : 'buyer';
+}
+
+/**
+ * A shop with cards, a box and a table, a buyer with an offer, a purchase and a conversation, and an admin with a report
+ * and an answer. `online`: also what only exists while people can pay online.
+ */
+export async function addEverything(people: People, online?: World) {
+  const owner = await people.addSeller({ displayName: 'Northside Cards', table: '214' });
+  const staff = await people.addStaff(owner);
+  const buyer = await (online
+    ? people.addBuyer()
+    : people.addPerson({ displayName: 'Jordan Lee' }));
+  const admin = await people.addAdmin();
+  const known: Known = { owner, staff, buyer, admin };
+  if (online) await people.allowPayouts(owner); // before that nothing can be sent
+  const { sellerId, showId, handle } = owner;
+
+  // Cards that were sold online too, before payments were switched off.
+  const [card, sold, down] = [
+    await people.addItem(owner, { hasPhoto: true, costCents: 20_000, ships: online !== undefined }),
+    await people.addItem(owner, { costCents: 20_000 }),
+    await people.addItem(owner),
+  ];
+  const boxName = `Golf ${crypto.randomUUID().slice(0, 8)}`;
+  const { id: boxItemId } = await owner.ask('POST /v1/items', {
+    body: {
+      sellerId,
+      sealedProduct: {
+        sport: 'golf',
+        brand: 'Upper Deck',
+        year: '2001',
+        boxType: 'hobby_box',
+        name: boxName,
+      },
+      priceCents: 12_500,
+      ships: false,
+    },
+  });
+  await owner.ask('POST /v1/items/bulk', {
+    body: { sellerId, itemIds: [boxItemId], visibility: 'live' },
+  });
+  const offerFor = ({ id: itemId }: Item) =>
+    buyer.ask('POST /v1/items/{itemId}/offers', {
+      path: { itemId },
+      body: { amountCents: 38_000, channel: 'booth' },
+    });
+  const offer = await offerFor(card);
+  const accepted = await offerFor(sold);
+  await owner.ask('POST /v1/offers/{offerId}/accept', { path: { offerId: accepted.id } });
+  const sale = await owner.ask('POST /v1/items/{itemId}/mark-sold', {
+    path: { itemId: sold.id },
+    body: {
+      clientId: crypto.randomUUID(),
+      priceCents: 38_000,
+      showId,
+      offerId: accepted.id,
+    },
+  });
+  const { thread } = await buyer.ask('POST /v1/threads', {
+    body: { itemId: card.id, body: 'Is it real?', clientId: crypto.randomUUID() },
+  });
+  await owner.ask('POST /v1/seller/expenses', {
+    body: {
+      showId,
+      spentOn: new Date().toISOString().slice(0, 10),
+      amountCents: 15_000,
+      note: 'Table',
+    },
+  });
+  for (const body of [{ itemId: card.id }, { sellerHandle: handle }, { showId }]) {
+    await buyer.ask('POST /v1/follows', { body });
+  }
+
+  // What an admin has to do with them.
+  await buyer.ask('POST /v1/reports', { body: { itemId: card.id, reason: 'fake' } });
+  await admin.ask('POST /v1/admin/items/{itemId}/removal', {
+    path: { itemId: down.id },
+    body: { reason: 'fake', note: 'The label is not one of PSA.' },
+  });
+  const { notices } = await owner.ask('GET /v1/me/notices');
+  await owner.ask('POST /v1/me/notices/{noticeId}/answer', {
+    path: { noticeId: notices[0]?.id ?? '' },
+    body: { text: 'Here is the mail from PSA.' },
+  });
+  const { cases } = await admin.ask('GET /v1/admin/reports', { query: { limit: 100 } });
+  const { booths } = await owner.ask('GET /v1/seller/booths');
+  const [item, box] = await Promise.all(
+    [card.id, boxItemId].map((itemId) => owner.ask('GET /v1/items/{itemId}', { path: { itemId } })),
+  );
+
+  const more = online && (await addOnline(people, online, known));
+  const things: Things = {
+    '/items/{id}': { id: card.id, says: card.player },
+    '/cards/{id}': { id: item?.card?.id ?? '', says: card.player },
+    '/boxes/{id}': { id: box?.sealedProduct?.id ?? '', says: boxName },
+    '/shows/{id}': { id: showId, says: 'Northside Cards' },
+    '/shows/{id}/manage': { id: showId, says: 'Northside Cards' },
+    '/booths/{id}': { id: booths[0]?.id ?? '', says: 'Table 214' },
+    '/sellers/{id}': { id: handle, says: 'Northside Cards' },
+    '/inventory/{id}': { id: card.id, says: card.player },
+    '/deals/offers/{id}': { id: offer.id, says: 'Offer sent: $380' },
+    '/deals/sales/{id}': { id: sale.id, says: 'You bought it for $380' },
+    '/deals/messages/{id}': { id: thread.id, says: 'Is it real?' },
+    '/admin/reports/{id}': {
+      id: cases.find(({ about }) => about.handle === handle)?.reportId ?? '',
+      says: card.player,
+    },
+    // Without payments there can be none.
+    '/admin/disputes/{id}': { id: crypto.randomUUID(), says: 'This is not here' },
+    '/admin/people/{id}': { id: handle, says: 'Northside Cards' },
+    '/admin/items/{id}': { id: card.id, says: card.player },
+    '/admin/cards/{id}': { id: item?.card?.id ?? '', says: card.player },
+    ...more,
+  };
+  const addresses = SCREENS.map((screen): Address => {
+    const { path } = screen;
+    const thing = things[path];
+    if (path.includes('{id}') && !thing?.id) throw new Error(`What is at ${path}?`);
+    return {
+      path,
+      url: path.replace('{id}', thing?.id ?? ''),
+      phone: phoneOf(screen),
+      ...(thing && { says: thing.says }),
+    };
+  });
+  return { addresses, ours: [card.id, boxItemId], people: known };
+}
+
+/** A card that was bought online, paid, sent, and has arrived. The buyer has paid $385 with the shipping. */
+async function buyOnline(people: People, seller: Person, buyer: Person) {
+  const item = await people.addItem(seller, { ships: true, hasPhoto: true });
+  const { paymentMethods } = await buyer.ask('GET /v1/me/payment-methods');
+  const offer = await buyer.ask('POST /v1/items/{itemId}/offers', {
+    path: { itemId: item.id },
+    body: {
+      channel: 'online',
+      amountCents: 38_000,
+      shippingPaidBy: 'buyer',
+      shippingCents: 500,
+      paymentMethodId: paymentMethods[0]?.id ?? '',
+    },
+  });
+  const { sale } = await seller.ask('POST /v1/offers/{offerId}/accept', {
+    path: { offerId: offer.id },
+  });
+  const path = { saleId: sale?.id ?? '' };
+  const read = () => seller.ask('GET /v1/sales/{saleId}', { path });
+  await expect.poll(async () => (await read()).state, SOON).toBe('sold');
+  await seller.ask('POST /v1/sales/{saleId}/shipment', {
+    path,
+    body: { carrier: 'usps', trackingNumber: '9400111899223197428497' },
+  });
+  await buyer.ask('POST /v1/sales/{saleId}/received', { path });
+  return { item, path, read };
+}
+
+/** The same, and the two do not agree about the card. */
+export async function addDispute(people: People, seller: Person, buyer: Person) {
+  const { item, path } = await buyOnline(people, seller, buyer);
+  const jpeg = await sharp({
+    create: { width: 900, height: 700, channels: 3, background: '#884422' },
+  })
+    .jpeg()
+    .toBuffer();
+  const { photo, upload } = await buyer.ask('POST /v1/sales/{saleId}/evidence', {
+    path,
+    body: { contentType: 'image/jpeg', bytes: jpeg.length },
+  });
+  await fetch(upload.url, {
+    method: upload.method,
+    headers: upload.headers,
+    body: new Uint8Array(jpeg),
+  });
+  await buyer.ask('POST /v1/sales/{saleId}/evidence/{evidenceId}/uploaded', {
+    path: { ...path, evidenceId: photo.id },
+  });
+  // The page for admins does not look again by itself.
+  const photoState = async () =>
+    (await buyer.ask('GET /v1/sales/{saleId}', { path })).photos.map(({ status }) => status);
+  await expect.poll(photoState, SOON).toEqual(['ready']);
+  const { dispute } = await buyer.ask('POST /v1/sales/{saleId}/dispute', {
+    path,
+    body: { reason: 'damaged', note: 'A corner is <i>bent</i>.' },
+  });
+  await seller.ask('POST /v1/disputes/{disputeId}/answer', {
+    path: { disputeId: dispute?.id ?? '' },
+    body: { answer: 'contest', note: 'It was fine when I sent it.' },
+  });
+  return { ...path, disputeId: dispute?.id ?? '', player: item.player };
+}
+
+/** A sale that is over, one about which the two do not agree, and a bid. */
+async function addOnline(people: People, world: World, { owner, buyer }: Known): Promise<Things> {
+  const over = await buyOnline(people, owner, buyer);
+  await world.query('update app.sales set due_at = now() where id = $1', [over.path.saleId]);
+  await world.runJob('sales.advance');
+  await expect.poll(async () => (await over.read()).state, SOON).toBe('completed');
+  const problem = await addDispute(people, owner, buyer);
+
+  const wanted = await people.addItem(owner, { ships: true, hasPhoto: true });
+  const { card } = await owner.ask('GET /v1/items/{itemId}', { path: { itemId: wanted.id } });
+  const { paymentMethods } = await buyer.ask('GET /v1/me/payment-methods');
+  await buyer.ask('POST /v1/bids', {
+    body: {
+      cardId: card?.id ?? '',
+      slab: { grader: 'PSA', grade: '10' },
+      amountCents: 30_000,
+      isAnonymous: true,
+      paymentMethodId: paymentMethods[0]?.id ?? '',
+    },
+  });
+  await world.query(
+    // Others only see it from the next full hour on.
+    `update app.bids set created_at = created_at - interval '2 hours' where buyer_id = $1`,
+    [buyer.id],
+  );
+  return {
+    '/deals/sales/{id}': { id: problem.saleId, says: problem.player },
+    '/admin/disputes/{id}': { id: problem.disputeId, says: 'It was fine when I sent it.' },
+    '/inventory/bids': { id: '', says: wanted.player },
+    '/sold': { id: '', says: over.item.player },
+    '/account/cards': { id: '', says: 'Visa' },
+    '/seller/payouts': { id: '', says: 'All is set up.' },
+  };
 }

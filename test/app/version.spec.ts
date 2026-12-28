@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import type { Answer } from '../../apps/web/src/api/call.ts';
+import { keepOn, readEntries, slabOf } from '../../apps/web/test/stock-waiting.ts';
 import { test } from './front.ts';
 import { expect, refuse, talkNonsense } from './person.ts';
 
@@ -354,6 +355,7 @@ test('a page that stays open goes on with the files of its version, also when th
   await host.deploy({ settings: { APP_NAME: 'Two' } });
   await look(page);
   await expect(button(page)).toBeVisible(TAKES_OVER);
+  await workersAre(page, ['activated', undefined, undefined]); // it answers before it has tidied up
   const text = await page.evaluate(async () => (await fetch('/_next/static/chunks/old.js')).text());
   expect(text).toBe('One');
   expect((await stateOf(page)).names).toHaveLength(2);
@@ -753,14 +755,16 @@ test('SERVICE_WORKER=off: everything comes from the server again, and what waits
 }) => {
   await host.deploy({ settings: { APP_NAME: 'One' } });
   await install(page);
-  await page.evaluate(() => localStorage.setItem('phone:kept', 'yes'));
+  // Of somebody who is not signed in here now, so nothing sends it.
+  const waiting = slabOf({ id: crypto.randomUUID(), sellerId: crypto.randomUUID() });
+  await keepOn(page, [waiting]);
   await host.deploy({ settings: { APP_NAME: 'Two', SERVICE_WORKER: 'off' } });
   await lookAndTake(page);
   await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Two');
   expect((await page.goto('/cards'))?.fromServiceWorker()).toBe(false);
   // Still registered: with it the address for the news of this phone would go.
   expect(await stateOf(page)).toMatchObject({ isRunning: true, names: [] });
-  expect(await page.evaluate(() => localStorage.getItem('phone:kept'))).toBe('yes');
+  expect(await readEntries(page)).toEqual([waiting]);
   // Not even when an app with a shop asks for the reader.
   const names = await page
     .context()
@@ -778,6 +782,7 @@ test('SERVICE_WORKER=off: everything comes from the server again, and what waits
   await loadIt(page);
   await expect.poll(() => nameOf(page)).toBe('Three');
   expect((await page.goto('/cards'))?.fromServiceWorker()).toBe(true);
+  expect(await readEntries(page)).toEqual([waiting]);
 });
 
 test('the API refuses this version: the new one comes at once, and only once', async ({

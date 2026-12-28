@@ -25,18 +25,43 @@ export async function pictureOf(
 }
 /** Grey enough that nobody takes it for a lamp that shines on the label. */
 const PAPER = 0xe4e4de;
+const onPaper = (label: readonly Shape[]): Shape[] =>
+  label.map((shape) => (shape.colour === 0xffffff ? { ...shape, colour: PAPER } : shape));
+/** Where the slab begins, from above. */
+const TOP = { photo: 290, code: 780 };
 /**
  * photo: in the middle of the picture, a little smaller than the frame. code: with its label in the middle, as somebody
  * holds the phone who wants to scan it.
  */
-export const slabInView = (label: Shape[], where: 'photo' | 'code' = 'photo'): Shape[] =>
-  slab(135, where === 'photo' ? 290 : 780, [
+export const slabInView = (label: Shape[], where: keyof typeof TOP = 'photo'): Shape[] =>
+  slab(135, TOP[where], [
     { x: 0, y: 0, width: 670, height: 200, colour: PAPER },
-    ...label.map((shape) => (shape.colour === 0xffffff ? { ...shape, colour: PAPER } : shape)),
+    ...onPaper(label),
   ]);
 export const psaInView = (certNumber: string): Shape[] => slabInView(psaLabel(certNumber));
 export const labelInView = (certNumber: string): Shape[] =>
   slabInView(psaLabel(certNumber), 'code');
+/**
+ * The same as psaInView() and labelInView(), for many slabs. Only their labels differ, and a whole picture takes a quarter
+ * of a second to draw.
+ */
+export async function picturesOfPsa(
+  certNumbers: readonly string[],
+): Promise<Record<keyof typeof TOP, Buffer>[]> {
+  const [photo, scan] = [await pictureOf(slabInView([])), await pictureOf(slabInView([], 'code'))];
+  return Promise.all(
+    certNumbers.map(async (certNumber) => {
+      const size = { table: PAPER, width: 670, height: 200, grain: 4 };
+      const input = await toJpeg(await photograph(onPaper(psaLabel(certNumber)), size));
+      const onto = (picture: Buffer, top: number) =>
+        sharp(picture)
+          .composite([{ input, left: 205, top: top + 60 }])
+          .jpeg({ quality: 90 })
+          .toBuffer();
+      return { photo: await onto(photo, TOP.photo), code: await onto(scan, TOP.code) };
+    }),
+  );
+}
 /** An older label: only a bare number in a barcode. */
 export const barcodeInView = (text: string): Shape[] =>
   slabInView(code({ type: 'code128', text, x: 40, y: 20, module: 4 }), 'code');
