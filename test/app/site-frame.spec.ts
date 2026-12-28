@@ -99,5 +99,8 @@ hosted(
     await expect(phone.getByRole('heading', { level: 1 })).toHaveText('All cards');
     await phone.goto('/sign-in?next=/');
     await expect(phone).toHaveURL('/cards');
+
+    await page.goto('/nothing');
+    await expect(page.getByRole('link', { name: 'All cards' })).toHaveAttribute('href', '/cards');
   },
 );

@@ -165,6 +165,8 @@ test('an address that the app does not have is no page of the app', async ({ pag
   }
   await page.goto('/nothing');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('This is not here.');
+  await expect(page.getByRole('link')).toHaveText(['To the home page']);
+  await expect(page.getByRole('link')).toHaveAttribute('href', '/');
   await check(page);
 });
 

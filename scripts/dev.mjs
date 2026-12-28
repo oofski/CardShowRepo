@@ -274,7 +274,9 @@ async function main() {
   }
 
   // First what somebody opens. The two others write a lot.
-  say(`the app is on ${web.url} in a moment. Ctrl-C stops all.`);
+  say(
+    `the app is on ${web.url}/cards in a moment, and the website on ${web.url}. Ctrl-C stops all.`,
+  );
   const services = [startWeb(settings), startOurs('api'), startOurs('worker')];
   const stopped = Promise.race(services.map(failWhenStopped));
   if (smoke) {
