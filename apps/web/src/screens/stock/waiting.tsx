@@ -15,6 +15,7 @@ import { useServices } from '../../services.tsx';
 import { timeText } from '../../text/times.ts';
 import { Unreadable } from './Around.tsx';
 import { entryText, noteText, problemText } from './entry-text.ts';
+import { PhoneFull } from './PhoneFull.tsx';
 import { Change, Delete } from './Question.tsx';
 import './stock.css';
 import { Trouble } from './Trouble.tsx';
@@ -30,6 +31,7 @@ export default function Waiting() {
   return (
     <Frame title="Waiting" back="/inventory">
       <div className="stack narrow">
+        <PhoneFull />
         <Paused waiting={waiting} />
         {isOthers && (
           <Note
@@ -110,7 +112,7 @@ function Section({
 function Unsent({ entry }: { entry: Entry }) {
   if (entry.kind === 'photo') return null;
   if (entry.isUnclear) {
-    return <p>Perhaps saved already. We know as soon as there is a connection.</p>;
+    return <p>Perhaps saved already. We ask again by ourselves until we know.</p>;
   }
   return (
     <div className="row-buttons">

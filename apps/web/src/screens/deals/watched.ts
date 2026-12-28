@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 import type { Answer, Input, ReadRoute } from '../../api/call.ts';
 import { loadChanged } from '../../api/queries.ts';
@@ -42,15 +42,4 @@ export function useSeen(about: string | undefined): void {
       if (isDone) await loadChanged(queries, ['GET /v1/notifications/count']);
     });
   }, [unread, about, call, queries]);
-}
-
-/** For a list, which cannot look again by itself. Only while somebody sees it. */
-export function useReload(reload: () => void): void {
-  const look = useEffectEvent(() => {
-    if (document.visibilityState === 'visible') reload();
-  });
-  useEffect(() => {
-    const timer = setInterval(look, WATCH_MS);
-    return () => clearInterval(timer);
-  }, []);
 }

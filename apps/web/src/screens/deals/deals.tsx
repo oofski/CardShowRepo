@@ -25,7 +25,7 @@ import { spanText } from '../../text/states.ts';
 import { MyBids } from './MyBids.tsx';
 import { DealRows, isUnanswered, OfferRow, SaleRow, ThreadRow } from './rows.tsx';
 import { sortDeals } from './turns.ts';
-import { useReload } from './watched.ts';
+import { WATCH_MS } from './watched.ts';
 
 /** closed belongs to pending, which has a link to it. */
 const TABS = {
@@ -107,13 +107,16 @@ function useOpenSales() {
   return { all, bought, sold: sold[shops.findIndex(({ sellerId }) => sellerId === chosen)] };
 }
 
-function useThreads() {
+/** `watched`: the side that somebody looks at. */
+function useThreads(watched?: 'buying' | 'selling') {
   const sellerId = useShop()?.sellerId;
+  const how = (side: typeof watched) => ({ every: watched === side ? WATCH_MS : undefined });
   return {
-    buying: useList('GET /v1/threads', { query: { side: 'buying', limit } }),
+    buying: useList('GET /v1/threads', { query: { side: 'buying', limit } }, how('buying')),
     selling: useList(
       'GET /v1/threads',
       sellerId === undefined ? 'skip' : { query: { side: 'selling', sellerId, limit } },
+      how('selling'),
     ),
   };
 }
@@ -159,11 +162,10 @@ function Silent() {
 }
 
 function Pending() {
-  const deals = useList('GET /v1/deals', { query: { tab: 'pending', limit } });
+  const deals = useList('GET /v1/deals', { query: { tab: 'pending', limit } }, { every: WATCH_MS });
   // Of all shops, like the offers and the number on the tab: whoever waits in one of them must not be forgotten.
   const { all } = useOpenSales();
   const missing = all.find(({ data }) => data === undefined);
-  useReload(deals.reload);
   return (
     <>
       <Silent />
@@ -283,11 +285,10 @@ function SalesList({
 
 function Messages() {
   const hasShop = useShop() !== undefined;
-  const { buying, selling } = useThreads();
   const asked = useAddress().query.get('side');
   const side = asked === 'buying' || !hasShop ? 'buying' : 'selling';
+  const { buying, selling } = useThreads(side);
   const list = side === 'buying' ? buying : selling;
-  useReload(list.reload);
   const label = (text: string, count: number) => (count > 0 ? `${text} (${count})` : text);
   return (
     <>

@@ -5,10 +5,10 @@ import type { Camera } from '../../capture/camera.ts';
 import type { AddEntry } from '../../offline/entries.ts';
 import { CardRow } from '../../parts/CardRow.tsx';
 import { Note } from '../../parts/Note.tsx';
+import { PhoneFull } from '../stock/PhoneFull.tsx';
 import { askedText } from './Amounts.tsx';
 import { PickPhoto } from './PickPhoto.tsx';
 import type { useCodes } from './use-codes.ts';
-import { NearlyFull } from './Viewfinder.tsx';
 
 const WHERE = {
   slab: 'Hold the code of the slab in the frame. On most slabs it is on the back.',
@@ -32,7 +32,7 @@ interface LookingProps {
 export function Looking({ what, codes, camera, hasPhoto, onPhoto, added, children }: LookingProps) {
   return (
     <>
-      <NearlyFull />
+      <PhoneFull />
       {hasPhoto ? (
         <p role="status">Looking at the photo.</p>
       ) : codes.state === 'broken' ? (

@@ -43,6 +43,8 @@ interface About {
   isWhole: boolean;
   holds: Hold[];
   tables: Table[];
+  /** It broke off in the middle, or something in it is known to be wrong. So it is loaded again whatever its age is. */
+  isOutdated?: boolean;
 }
 
 export interface Copy extends Pick<About, 'holds' | 'tables' | 'isWhole'> {
@@ -80,6 +82,11 @@ let source: { userId: string; sellerId: string; call: Call } | undefined;
 let state = NOTHING;
 /** Whether the page has what is on the disk, or something newer. */
 let isRead = false;
+/** As in About. */
+let isOutdated = false;
+/** How often in a row nobody gave us a new one, and when that was for the last time. */
+let failures = 0;
+let failedAt = 0;
 /** undefined: the card is sold or deleted. */
 type Changes = Map<string, Item | undefined>;
 /** Since a copy was last asked for, in any tab. What is read or loaded meanwhile can be from before them. */
@@ -142,7 +149,9 @@ async function readKeptCopy(): Promise<void> {
   if (about?.shape !== SHAPE || about.sellerId !== mine?.sellerId) return;
   const items = await withDatabase((database) => readAll<Item>(database, 'items'));
   const { holds, tables, isWhole, loadedAt } = about;
-  if (source === mine) set({ items: withChanges(items), holds, tables, isWhole, loadedAt });
+  if (source !== mine) return;
+  isOutdated = about.isOutdated ?? false;
+  set({ items: withChanges(items), holds, tables, isWhole, loadedAt });
 }
 
 /** Shows what is on the phone, and loads a new copy when that is old. */
@@ -154,6 +163,7 @@ export async function openCopy(call: Call, sellerId: string): Promise<void> {
     state = NOTHING;
     meanwhile = new Map();
     isRead = false;
+    isOutdated = false;
   }
   if (!isRead && !state.isLoading) {
     const mine = source;
@@ -171,30 +181,44 @@ export async function openCopy(call: Call, sellerId: string): Promise<void> {
     set({ isLoading: false });
   }
   // Also when somebody has set the clock of the phone back.
-  if (Math.abs(Date.now() - state.loadedAt) > OLD_MS) await load();
+  if (isOutdated || Math.abs(Date.now() - state.loadedAt) > OLD_MS) await load();
 }
+
+/** Later each time while the API is away, and as late as it wants. By then a copy is old anyway. */
+const isTooEarly = (): boolean => {
+  const waitMs = Math.max(Math.min(60_000 * 2 ** failures, OLD_MS), state.error?.waitMs ?? 0);
+  return failures > 0 && Math.abs(Date.now() - failedAt) < waitMs;
+};
 
 async function load(): Promise<void> {
   const mine = source;
   if (mine === undefined || state.isLoading) return;
   set({ isLoading: true });
   meanwhile = new Map();
+  isOutdated = false; // whatever is said from now on is about the new one, too
   try {
     const next = await ask(mine, (first) => {
-      // Somebody with a new phone and thousands of cards sees the first ones at once.
-      if (source !== mine || state.loadedAt > 0) return;
-      set({ ...first, items: withChanges(first.items) });
+      // Somebody with a new phone and thousands of cards sees the first ones at once. One that is whole stays until then.
+      if (source !== mine || (state.loadedAt > 0 && state.isWhole)) return;
+      const items = withChanges(first.items);
+      if (items.length >= state.items.length) set({ ...first, items, isWhole: false });
     });
     if (source !== mine) return;
     isRead = true;
+    failures = 0;
     set({ ...next, error: null });
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (source !== mine) return;
+    isOutdated = true;
+    failures += 1;
+    failedAt = Date.now();
     // They do not work there any more, and its prices do not belong on this phone. 404: they work for another shop.
     if (error.status === 403 || error.status === 404) await forgetCopy(undefined);
     set({ error });
-    return;
+    if (state.isWhole) return;
+    // With a part of it they can look up and sell most of their cards without a connection.
+    set({ loadedAt: state.loadedAt || Date.now() });
   } finally {
     if (source === mine) set({ isLoading: false });
   }
@@ -253,7 +277,8 @@ async function save(mine: NonNullable<typeof source>): Promise<void> {
   );
   if (!isTheirs()) return;
   const { holds, tables, isWhole, loadedAt } = state;
-  writeCopied({ shape: SHAPE, sellerId, holds, tables, isWhole, loadedAt } satisfies About);
+  const about: About = { shape: SHAPE, sellerId, holds, tables, isWhole, loadedAt };
+  writeCopied(isOutdated ? { ...about, isOutdated } : about);
   channel?.postMessage('all' satisfies Message);
 }
 
@@ -279,7 +304,9 @@ export function useCopy(): Copy {
     };
     look();
     // The page can lie open on the table for the whole day.
-    const timer = setInterval(look, 60_000);
+    const timer = setInterval(() => {
+      if (!isTooEarly()) look();
+    }, 60_000);
     document.addEventListener('visibilitychange', look);
     addEventListener('online', look);
     return () => {
@@ -298,6 +325,8 @@ async function change(changes: Changes): Promise<void> {
   if (source === undefined) return;
   const { sellerId } = source;
   apply(changes);
+  // What is on the disk can still be the list of another shop. The new one takes this along.
+  if ((readCopied<About>() ?? source).sellerId !== sellerId) return;
   await withDatabase((database) =>
     write(database, 'items', (transaction) => {
       const store = transaction.objectStore('items');
@@ -306,8 +335,17 @@ async function change(changes: Changes): Promise<void> {
         else store.put(item);
       }
     }),
-  ).catch(() => {}); // it is loaded again when it is old
+  ).catch(noteWrong); // the phone is full, for example
   channel?.postMessage({ sellerId, changes } satisfies Message);
+}
+
+/** Also for the next start, when the phone is switched off before a new one is here. */
+function noteWrong(): void {
+  isOutdated = true;
+  const about = readCopied<About>();
+  if (about !== undefined && about.sellerId === source?.sellerId) {
+    writeCopied({ ...about, isOutdated } satisfies About);
+  }
 }
 
 /** Puts the answer to an own change into the copy, so that nobody sees the old price. */
@@ -331,7 +369,10 @@ export async function putVisibility(
 export const dropItem = (itemId: string): Promise<void> => change(new Map([[itemId, undefined]]));
 
 /** The API has said that something in it is wrong. */
-export const mustReload = (): void => run(load);
+export function mustReload(): void {
+  noteWrong();
+  run(load);
+}
 
 /** For a sign-out: empties the copy, unless it belongs to this person. */
 export async function forgetCopy(exceptFor: string | undefined): Promise<void> {

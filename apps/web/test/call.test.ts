@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { ApiError, createCall } from '../src/api/call.ts';
 import { now } from '../src/api/clock.ts';
-import { ONCE, notThere, repeat, waitBefore } from '../src/api/repeat.ts';
+import { refusalText } from '../src/api/refusals.ts';
+import { isUnclear, mayPass, ONCE, notThere, repeat, waitBefore } from '../src/api/repeat.ts';
 import { AuthError } from '../src/auth/session.ts';
 import { API } from './api-document.ts';
 
@@ -87,6 +88,27 @@ test('a sign-in that cannot be renewed now is no connection, or a server that is
     code: 'unavailable',
     waitMs: 40_000,
   });
+});
+
+test('when the sign-in was refused and cannot be renewed, it is clear that nothing was done', async () => {
+  for (const status of [0, 429, 500]) {
+    const { call } = setUp([refusal(401, 'sign_in_required')], ['1', new AuthError(status, 'x')]);
+    const error: unknown = await call('GET /v1/me').catch((reason: unknown) => reason);
+    if (!(error instanceof ApiError)) throw new Error('No refusal');
+    expect({ unclear: isUnclear(error), pass: mayPass(error) }).toEqual({
+      unclear: false,
+      pass: true,
+    });
+  }
+  // So it goes out again, also when a second one would be a mistake.
+  const undone = new ApiError(MAKES_NEW, 503, {}, undefined, true);
+  expect(waitBefore(undone, 0)).toBeDefined();
+  expect(waitBefore(new ApiError(MAKES_NEW, 503), 0)).toBeUndefined();
+  // Nobody reads then that it may have arrived.
+  const text = (isUndone: boolean) =>
+    refusalText(MAKES_NEW, new ApiError(MAKES_NEW, 0, {}, undefined, isUndone)).text;
+  expect(text(false)).toContain('We do not know');
+  expect(text(true)).toContain('No connection');
 });
 
 test('says what came back: nothing, something of others, or a refusal', async () => {

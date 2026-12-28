@@ -9,8 +9,16 @@ const withDatabase = keepOpen('waiting', 1, ['entries', 'files']);
 
 /** An app that is newer than this one may keep other things in there. They are left alone. */
 const KINDS = new Set<string>(['add', 'photo', 'sale'] satisfies Entry['kind'][]);
-const known = (found: readonly Entry[]) =>
-  found.filter(({ kind }) => KINDS.has(kind)).toSorted((a, b) => (a.madeAt < b.madeAt ? -1 : 1));
+/** See remember(). */
+const unsaved = new Map<string, Entry | undefined>();
+function known(found: readonly Entry[]): Entry[] {
+  const all = new Map<string, Entry | undefined>(found.map((entry) => [entry.id, entry]));
+  for (const [id, entry] of unsaved) all.set(id, entry);
+  return [...all.values()]
+    .filter((entry) => entry !== undefined)
+    .filter(({ kind }) => KINDS.has(kind))
+    .toSorted((a, b) => (a.madeAt < b.madeAt ? -1 : 1));
+}
 
 let entries: readonly Entry[] = [];
 const listeners = new Set<() => void>();
@@ -75,6 +83,50 @@ export function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** undefined: it goes. */
+type Row = readonly [id: string, entry: Entry | undefined];
+const rowsOf = ({ put = [], drop = [] }: Change): Row[] => [
+  ...put.map((entry) => [entry.id, entry] as const),
+  ...drop.map((id) => [id, undefined] as const),
+];
+function writeRows(transaction: IDBTransaction, rows: readonly Row[]): void {
+  const [store, files] = [transaction.objectStore('entries'), transaction.objectStore('files')];
+  for (const [id, entry] of rows) {
+    if (entry === undefined) store.delete(id);
+    else store.put(entry);
+    if (entry === undefined || entry.state === 'done') files.delete(id);
+  }
+}
+const save = (rows: readonly Row[]) =>
+  withDatabase((database) =>
+    write(database, ['entries', 'files'], (transaction) => writeRows(transaction, rows)),
+  );
+
+/**
+ * For what the sender finds out on a phone that has no room for it. It counts for this page until saveRemembered() finds
+ * room. A photo that has arrived leaves the disk at once: that needs no room, and makes some.
+ */
+export async function remember(change: Change): Promise<void> {
+  const rows = rowsOf(change);
+  for (const [id, entry] of rows) unsaved.set(id, entry);
+  entries = known(entries);
+  tell(reading);
+  const gone = rows.filter(
+    ([, entry]) => !entry || (entry.kind === 'photo' && entry.state === 'done'),
+  );
+  await save(gone.map(([id]) => [id, undefined])).catch(() => {});
+}
+/** The phone could not write something down, so it has no room for anything new. */
+export const isFull = (): boolean => unsaved.size > 0;
+export async function saveRemembered(): Promise<void> {
+  const rows = [...unsaved];
+  await save(rows);
+  // Something newer can have come in the meantime.
+  for (const [id, entry] of rows) if (unsaved.get(id) === entry) unsaved.delete(id);
+  channel?.postMessage('changed');
+  tell(reading);
+}
+
 /**
  * Changes entries in one step for all tabs: `work` gets all of them as they are on the disk, and nobody else can change
  * them meanwhile. Resolves when it is on the disk. Gives what `work` gave, and with nothing from it nothing is saved.
@@ -87,20 +139,14 @@ export async function change<T extends Change>(
     let made: T | undefined;
     await write(database, ['entries', 'files'], async (transaction) => {
       made = work(known(await readAll<Entry>(transaction, 'entries')));
-      const [store, files] = [transaction.objectStore('entries'), transaction.objectStore('files')];
-      for (const entry of made?.put ?? []) {
-        store.put(entry);
-        if (entry.state === 'done') files.delete(entry.id);
-      }
-      for (const id of made?.drop ?? []) {
-        store.delete(id);
-        files.delete(id);
-      }
-      if (made !== undefined && file !== undefined) files.put(file);
+      if (made === undefined) return;
+      writeRows(transaction, rowsOf(made));
+      if (file !== undefined) transaction.objectStore('files').put(file);
     });
     return made;
   });
   if (result === undefined) return undefined;
+  for (const [id] of rowsOf(result)) unsaved.delete(id);
   channel?.postMessage('changed');
   await look().catch(() => {}); // it is saved, and that is what counts
   return result;

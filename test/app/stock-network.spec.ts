@@ -1,0 +1,214 @@
+import { randomBytes } from 'node:crypto';
+
+import type { Page } from '@playwright/test';
+import sharp from 'sharp';
+
+import {
+  keepOn,
+  photoOf,
+  readEntries,
+  readStore,
+  saleOf,
+  takePhoto,
+} from '../../apps/web/test/stock-waiting.ts';
+import { check, cutConnection, expect, reopen, restoreConnection, test } from './person.ts';
+
+// What waits on the phone, in a hall with a weak connection, on a phone that is full, and with a clock that is wrong.
+
+test.describe.configure({ timeout: 120_000 });
+/** What waits goes out one after the other, and after a try that failed the next one comes only after some seconds. */
+const SOON = { timeout: 30_000 };
+const statesOf = async (page: Page) => (await readEntries(page)).map(({ state }) => state);
+
+test('a phone that is full: all that waits goes out, and the page says what is wrong', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller();
+  const [card, sold] = [await people.addItem(seller), await people.addItem(seller)];
+  const page = await seller.open('/waiting');
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await cutConnection(page);
+  const photo = await takePhoto();
+  await keepOn(
+    page,
+    [
+      saleOf(seller, { itemId: sold.id }),
+      photoOf(seller, { itemId: card.id }, 'front', photo.length),
+      photoOf(seller, { itemId: card.id }, 'back', photo.length),
+    ],
+    photo,
+  );
+  const devtools = await page.context().newCDPSession(page);
+  const { origin } = new URL(world.appUrl);
+  await devtools.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: 1_000 });
+  // The browser remembers for a while that there was room.
+  const isRefused = () =>
+    page.evaluate(async () => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('waiting', 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error ?? new Error('Not opened'));
+      });
+      const isKept = await new Promise<boolean>((resolve) => {
+        const work = database.transaction('files', 'readwrite', { durability: 'strict' });
+        work.objectStore('files').put({ id: 'try', bytes: new ArrayBuffer(1) });
+        work.objectStore('files').delete('try');
+        work.oncomplete = () => resolve(true);
+        work.onabort = () => resolve(false);
+      });
+      database.close();
+      return !isKept;
+    });
+  await expect.poll(isRefused, { timeout: 60_000, intervals: [1_000] }).toBe(true);
+
+  await restoreConnection(page);
+  const inApi = () =>
+    world.query('select price_cents from app.sales where item_id = $1', [sold.id]);
+  await expect.poll(inApi, SOON).toHaveLength(1);
+  const photos = async () =>
+    (await seller.ask('GET /v1/items/{itemId}', { path: { itemId: card.id } })).photos.map(
+      ({ kind }) => kind,
+    );
+  await expect.poll(async () => (await photos()).toSorted(), SOON).toEqual(['back', 'front']);
+  await expect(page.getByRole('heading', { name: 'Sent today' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Waiting', level: 2 })).toBeHidden();
+  await expect(page.getByText('This phone cannot keep anything new.')).toBeVisible();
+  await check(page);
+  // The photos are gone from the disk, and with them the room that they took.
+  expect(await readStore(page, 'waiting', 'files')).toEqual([]);
+  // Before somebody scans twenty slabs that the phone cannot keep.
+  await page.getByRole('link', { name: 'Sell', exact: true }).click();
+  await page.getByRole('link', { name: 'Scan a slab' }).click();
+  await expect(page.getByText('This phone cannot keep anything new.')).toBeVisible();
+
+  await devtools.send('Storage.overrideQuotaForOrigin', { origin });
+  await expect(page.getByText('This phone cannot keep anything new.')).toBeHidden(SOON);
+  expect(await statesOf(page)).toEqual(['done', 'done', 'done']);
+  expect(await inApi()).toHaveLength(1);
+});
+
+test('a photo on a weak connection gets as long as it needs', async ({ people }) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller);
+  // A photo of about 1 MB that no program can make smaller on its way.
+  const pixels = { width: 640, height: 900, channels: 3 as const };
+  const noise = randomBytes(pixels.width * pixels.height * 3);
+  const photo = await sharp(noise, { raw: pixels }).jpeg({ quality: 90 }).toBuffer();
+  const page = await seller.open('/waiting');
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const send = Reflect.get(XMLHttpRequest.prototype, 'send') as (...how: unknown[]) => unknown;
+    Object.assign(XMLHttpRequest.prototype, {
+      send(this: XMLHttpRequest, ...how: unknown[]) {
+        this.upload.addEventListener('progress', ({ loaded }) => {
+          Object.assign(globalThis, { loaded });
+        });
+        return Reflect.apply(send, this, how);
+      },
+    });
+  });
+  await page.reload();
+  let puts = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'PUT') puts += 1;
+  });
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('Network.enable');
+  await devtools.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 20,
+    downloadThroughput: -1,
+    uploadThroughput: photo.length / 12,
+  });
+  await keepOn(page, [photoOf(seller, { itemId: id }, 'front', photo.length)], [...photo]);
+  // Each time that some of it has gone out, a minute and a half pass on the clock of the phone.
+  const loaded = () => page.evaluate(() => Number(Reflect.get(globalThis, 'loaded') ?? 0));
+  let [before, minutes] = [0, 0];
+  while (minutes < 6) {
+    await expect.poll(loaded, SOON).toBeGreaterThan(before);
+    before = await loaded();
+    if (before >= photo.length) break;
+    await page.clock.fastForward(90_000);
+    minutes += 1.5;
+  }
+  expect(minutes).toBeGreaterThan(3);
+  await expect.poll(() => statesOf(page), SOON).toEqual(['done']);
+  expect(puts).toBe(1);
+});
+
+test('the clock of the phone is wrong: a sale without a connection still has its show and its time', async ({
+  people,
+  world,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const page = await seller.open('/cards');
+  const context = page.context();
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await page.close();
+  await context.clock.install({ time: Date.now() - 26 * 3_600_000 });
+  const first = await context.newPage();
+  await first.goto('/inventory');
+  await expect(first.getByRole('listitem').filter({ hasText: card.player })).toBeVisible();
+  await expect
+    .poll(() =>
+      first.evaluate(() => Object.keys(localStorage).some((key) => key.endsWith(':copy'))),
+    )
+    .toBe(true);
+  await cutConnection(first);
+
+  const next = await reopen(first);
+  await next.getByRole('button', { name: /^Sold/ }).click();
+  const sheet = next.getByRole('dialog', { name: 'Sold', exact: true });
+  await expect(sheet.getByLabel('Where')).toHaveValue(seller.showId);
+  const from = Date.now();
+  await sheet.getByRole('button', { name: /^Yes, sold/ }).click();
+  await expect(sheet).toBeHidden();
+  const until = Date.now();
+  await restoreConnection(next);
+  const sales = () =>
+    world.query(
+      'select sold_at as "soldAt", show_id as "showId" from app.sales where item_id = $1',
+      [card.id],
+    );
+  await expect.poll(sales, SOON).toHaveLength(1);
+  const [sale] = await sales();
+  expect(sale?.['showId']).toBe(seller.showId);
+  const soldAt = Number(sale?.['soldAt']);
+  expect(soldAt).toBeGreaterThan(from - 5_000); // the API says its time in whole seconds
+  expect(soldAt).toBeLessThan(until + 5_000);
+});
+
+test('"It is the same sale", and the battery is empty in that moment: the card does not come back for sale', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const card = await people.addItem(seller);
+  const page = await seller.open('/waiting');
+  await seller.ask('POST /v1/items/{itemId}/mark-sold', {
+    path: { itemId: card.id },
+    body: { clientId: crypto.randomUUID(), priceCents: 40_000, showId: null },
+  });
+  await keepOn(page, [saleOf(seller, { itemId: card.id })]);
+  const question = (on: Page) => on.getByText('Already sold by');
+  await expect(question(page)).toBeVisible(SOON);
+  // The phone is off as soon as the app wants to write into its list of cards.
+  await page.evaluate(() => {
+    const begin = Reflect.get(IDBDatabase.prototype, 'transaction') as (
+      ...how: unknown[]
+    ) => unknown;
+    const nothing = () => {};
+    const store = { put: nothing, delete: nothing, clear: nothing };
+    Object.assign(IDBDatabase.prototype, {
+      transaction(this: IDBDatabase, ...how: unknown[]) {
+        if (this.name !== 'copy' || how[1] !== 'readwrite') return Reflect.apply(begin, this, how);
+        Object.assign(globalThis, { isOff: true });
+        return { objectStore: () => store, abort: nothing };
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'It is the same sale' }).click();
+  await page.waitForFunction(() => 'isOff' in globalThis);
+  await expect(question(await reopen(page))).toBeVisible();
+});

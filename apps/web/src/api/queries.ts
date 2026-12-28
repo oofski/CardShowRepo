@@ -65,6 +65,10 @@ export async function askAgain(queries: QueryClient, queryKey: QueryKey): Promis
   await queries.refetchQueries({ queryKey, exact: true });
 }
 
+/** Whoever waits for a page wants to know why. It loads again by itself when they come back to it. */
+export const mayRetry = (tries: number, error: ApiError): boolean =>
+  (waitBefore(error, tries) ?? Infinity) <= 10_000;
+
 /** The memory of one person. The settings are also kept on the phone, so that the app knows them without a connection. */
 export function createQueries(): QueryClient {
   const queries: QueryClient = new QueryClient({
@@ -80,12 +84,13 @@ export function createQueries(): QueryClient {
       queries: {
         staleTime: FRESH_MS,
         // The same for a no. Otherwise each part that appears on the page would ask once more.
-        retryOnMount: ({ state }) => Date.now() - state.errorUpdatedAt > FRESH_MS,
+        retryOnMount: ({ state }) => Math.abs(Date.now() - state.errorUpdatedAt) > FRESH_MS,
         networkMode: 'always', // in a hall a phone often thinks that it has a connection, or none
         refetchOnReconnect: true, // which 'always' switches off
-        // Whoever waits for a page wants to know why. It loads again by itself when they come back to it.
-        retry: (tries, error) => (waitBefore(error as ApiError, tries) ?? Infinity) <= 10_000,
-        retryDelay: (tries, error) => waitBefore(error as ApiError, tries) ?? 0,
+        retry: (tries, error) => mayRetry(tries, error as ApiError),
+        // All phones behind one address are told the same time, and must not come back in the same second.
+        retryDelay: (tries, error) =>
+          (waitBefore(error as ApiError, tries) ?? 0) * (1 + Math.random() / 4),
       },
     },
   });
@@ -94,7 +99,7 @@ export function createQueries(): QueryClient {
   for (const queryKey of KEPT) {
     queries.setQueryDefaults(queryKey, {
       refetchOnMount: ({ state }) =>
-        state.isInvalidated || Date.now() - state.dataUpdatedAt > KEPT_MS,
+        state.isInvalidated || Math.abs(Date.now() - state.dataUpdatedAt) > KEPT_MS,
     });
   }
   const settings = readSettings<Answer<typeof SETTINGS>>();

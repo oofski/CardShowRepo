@@ -203,6 +203,17 @@ test('cards of another shop never count as those of this one, also when the phon
   expect(JSON.stringify(localStorage)).not.toContain('loadedAt');
 });
 
+test('a card for the shop that was just chosen does not get into the list of the one before', async () => {
+  const app = await openApp();
+  await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
+  const refused = apiWith([], { [ITEMS]: () => refusal(400, 'invalid_request') });
+  await app.openCopy(refused.call, 'other');
+  await app.putItem(itemOf(7, { sellerId: 'other' }));
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-7']);
+  await app.openCopy(refused.call, 'shop');
+  expect(idsOf(app.presentCopy().items)).toEqual(['item-1']);
+});
+
 test('a card that was added while the phone reads its copy is there', async () => {
   const app = await openApp();
   await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
@@ -328,6 +339,69 @@ test('the first page of a large inventory is there while the rest is loaded, wit
   third.resolve({ items: [itemOf(3)], next: null });
   await opened;
   expect(idsOf(app.presentCopy().items)).toEqual(['item-1', 'item-2', 'item-3', 'item-9']);
+});
+
+test('the connection breaks in the middle of the first copy: what has arrived is there without one, and the rest comes later', async () => {
+  const app = await openApp();
+  const pages = [[itemOf(1), itemOf(2)], [itemOf(3)], [itemOf(4)]];
+  let most = 2;
+  let asked = 0;
+  const open = async (copy: typeof app) => {
+    const api = apiWith(pages, {
+      [ITEMS]: ({ query }: { query: { after?: string } }) => {
+        asked += 1;
+        const page = Number(query.after ?? 0);
+        if (page >= most) return refusal(0);
+        return { items: pages[page], next: page < 2 ? String(page + 1) : null };
+      },
+    });
+    const opened = copy.openCopy(api.call, 'shop');
+    await vi.advanceTimersByTimeAsync(30_000);
+    await opened;
+    const { items, isWhole, error } = copy.presentCopy();
+    return { ids: idsOf(items), isWhole, code: error?.code };
+  };
+  const part = ['item-1', 'item-2', 'item-3'];
+  await expect(open(app)).resolves.toEqual({ ids: part, isWhole: false, code: 'offline' });
+  expect(onDisk()).toEqual(part);
+
+  // Less than before takes nothing away.
+  most = 1;
+  await expect(open(app)).resolves.toEqual({ ids: part, isWhole: false, code: 'offline' });
+  // It is not old, and it is loaded again all the same, also after the next start.
+  most = 3;
+  const all = ['item-1', 'item-2', 'item-3', 'item-4'];
+  const next = await openApp();
+  await expect(open(next)).resolves.toEqual({ ids: all, isWhole: true, code: undefined });
+  expect(onDisk()).toEqual(all);
+  asked = 0;
+  await open(next);
+  expect(asked).toBe(0);
+
+  // One that is whole stays as it is when the next one breaks off.
+  pages[0] = [itemOf(9)];
+  most = 2;
+  vi.setSystemTime(START + 3_600_000);
+  await expect(open(next)).resolves.toEqual({ ids: all, isWhole: true, code: 'offline' });
+  expect(onDisk()).toEqual(all);
+});
+
+test('something in it is known to be wrong: it is loaded again after the next start, too', async () => {
+  const app = await openApp();
+  const pages = [[itemOf(1), itemOf(2)]];
+  await app.openCopy(apiWith(pages).call, 'shop');
+  vi.stubGlobal('navigator', { onLine: false });
+  const offline = apiWith([], { [ITEMS]: () => refusal(0) });
+  const again = await openApp();
+  await again.openCopy(offline.call, 'shop');
+  again.mustReload();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(offline.routes()).toContain(ITEMS);
+
+  pages[0] = [itemOf(2)];
+  const next = await openApp();
+  await next.openCopy(apiWith(pages).call, 'shop');
+  expect(idsOf(next.presentCopy().items)).toEqual(['item-2']);
 });
 
 test('a phone that is slow at the start does not go back to the shop of before', async () => {

@@ -16,18 +16,19 @@ const TIMES = 3;
 const LONGEST_WAIT = 60_000;
 
 /** Whether the request may have arrived although we have no answer. */
-export const isUnclear = ({ status, code }: ApiError): boolean =>
-  status !== 429 && (status === 0 || status === 503 || code === 'unavailable');
+export const isUnclear = ({ status, code, isUndone }: ApiError): boolean =>
+  !isUndone && status !== 429 && (status === 0 || status === 503 || code === 'unavailable');
 
 /** Whether the same request can work in a moment, without anybody doing something else. */
 export const mayPass = (error: ApiError): boolean =>
-  isUnclear(error) || error.status === 429 || error.status >= 500;
+  isUnclear(error) || error.isUndone || error.status === 429 || error.status >= 500;
 
 /** Milliseconds until the same request goes out again. undefined = only when the person says so. */
 export function waitBefore(error: ApiError, tries: number): number | undefined {
-  const { route, status, waitMs } = error;
+  const { route, status, waitMs, isUndone } = error;
   const mayGoAgain =
     status === 429 || // nothing was done
+    isUndone ||
     (isUnclear(error) && !ONCE.has(route)) ||
     (status === 500 && route.startsWith('GET '));
   if (!mayGoAgain || tries >= TIMES || (waitMs ?? 0) > LONGEST_WAIT) return undefined;

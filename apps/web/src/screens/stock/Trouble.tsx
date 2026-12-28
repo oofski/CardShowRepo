@@ -29,15 +29,15 @@ function PhotoTrouble({ entry, onDone }: TroubleProps<PhotoEntry>) {
   const { path } = useAddress();
   const { status = 0, code = '' } = entry.problem ?? {};
   const card = 'itemId' in entry.item ? `/inventory/${entry.item.itemId}` : path;
-  const isLost = code === 'photo_missing' || code === 'not_uploaded' || code === 'invalid_request';
+  if (code === 'not_uploaded') {
+    // Nothing is wrong with it.
+    const text = 'This photo did not get through. It is still on this phone.';
+    return <Question entry={entry} onDone={onDone} isKnown={false} text={text} />;
+  }
+  const isLost = code === 'photo_missing' || code === 'invalid_request';
   if (!isLost && status > 0) return <Other entry={entry} onDone={onDone} />;
   return (
-    <Question
-      entry={entry}
-      onDone={onDone}
-      isKnown={code !== 'not_uploaded'}
-      text="This photo did not work. Take it again."
-    >
+    <Question entry={entry} onDone={onDone} text="This photo did not work. Take it again.">
       {card !== path && (
         <Button kind="second" href={card}>
           Open the card

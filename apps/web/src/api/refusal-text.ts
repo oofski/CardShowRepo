@@ -1,7 +1,7 @@
 import refusals from '../text/refusals.json';
 import { dayText, timeText } from '../text/times.ts';
 import type { ApiError, Route } from './call.ts';
-import { ONCE } from './repeat.ts';
+import { isUnclear, ONCE } from './repeat.ts';
 
 export interface Refusal {
   text: string;
@@ -51,8 +51,9 @@ export function refusalText(route: Route, error: ApiError, values: Values = {}):
 }
 
 /** The code, or what it means for something that is sent only once, or only read. */
-function meaningOf(route: Route, { code, details = [] }: ApiError): string {
-  if (ONCE.has(route) && (code === 'offline' || code === 'unavailable')) return 'not_sure';
+function meaningOf(route: Route, error: ApiError): string {
+  const { code, details = [] } = error;
+  if (ONCE.has(route) && isUnclear(error)) return 'not_sure';
   if (code !== 'invalid_request' || !route.startsWith('GET ')) return code;
   // Nobody has typed the id of a page. Its link is wrong.
   const isAboutId = details.some(({ path }) => route.includes(`{${path.slice(1)}}`));
