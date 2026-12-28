@@ -13,6 +13,7 @@ import {
   type Person,
   refuse,
   reopen,
+  stopTime,
   takePicture,
   test as base,
   type World,
@@ -1023,8 +1024,7 @@ test('a seller takes a bid, and reads before what counts against them', async ({
   await expect(cancel).toContainText('When it came from a bid, it counts against you.');
   await button(cancel, 'Keep the sale').click();
   // They are on another page before there is an answer, and nobody asks them there.
-  await shop.clock.install();
-  await shop.clock.pauseAt(Date.now() + 1_000); // so that a slow machine is not too late
+  await stopTime(shop);
   await button(shop, 'Cancel the sale').click();
   await expect(button(shop, 'Cancel the sale')).toHaveAttribute('aria-busy', 'true');
   await shop.goBack();
@@ -1038,8 +1038,10 @@ test('a seller takes a bid, and reads before what counts against them', async ({
   await expect(shop).toHaveURL('/inventory');
   await shop.goForward();
   await expect(shop.getByText(/^Paid\. Send it by /)).toBeVisible(SOON);
+  await stopTime(shop);
   await button(shop, 'Cancel the sale').click();
   await expect(cancel).toContainText('only your shop sees it. It counts against you.');
+  await shop.clock.resume();
   await expect(cancel.locator('.button.main')).toHaveText('Keep the sale');
   await button(cancel, 'Cancel it').click();
   await expect(

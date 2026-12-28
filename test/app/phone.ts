@@ -120,6 +120,13 @@ export const cutConnection = (page: Page) => page.context().setOffline(true);
 export const restoreConnection = (page: Page) => page.context().setOffline(false);
 
 /**
+ * The time of the phone stands still until page.clock.resume(), so that a slow machine is not too late for something for
+ * which the app waits a few seconds. A page that loads something needs its time to show it.
+ */
+export const stopTime = async (page: Page): Promise<void> =>
+  page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+
+/**
  * For the end of a test. A request can still be on its way then, and what the test has put in its place finds nobody any
  * more. That is no mistake, and Playwright would say that the test has failed.
  */

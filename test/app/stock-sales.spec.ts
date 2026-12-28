@@ -8,6 +8,7 @@ import {
   type Person,
   reopen,
   restoreConnection,
+  stopTime,
   takePicture,
   test,
   type World,
@@ -256,6 +257,8 @@ test('before a card is taken down its seller reads that open offers end', async 
 
   const page = await seller.open(`/inventory/${wanted.id}`);
   const takeDown = async () => {
+    await expect(button(page, /^Photos/)).toBeVisible();
+    await stopTime(page);
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await button(page, 'Take it down').click();
   };
@@ -264,23 +267,27 @@ test('before a card is taken down its seller reads that open offers end', async 
     name: '2 people have an open offer. It ends for them.',
   });
   await expect(question).toBeVisible();
+  await page.clock.resume();
   await check(page);
   await takePicture(page, 'open-offers');
   await question.getByRole('button', { name: 'Leave it' }).click();
   expect(await openOffers()).toBe(3);
   await takeDown();
   await question.getByRole('button', { name: 'Take it down' }).click();
+  await page.clock.resume();
   await expect(page.getByText('Only your shop sees it now.')).toBeVisible();
   expect(await openOffers()).toBe(1);
 
   // The same with the choice on the page. A lower price asks nothing.
   await page.goto(`/inventory/${one.id}`);
   await page.getByRole('radio', { name: /^Coming soon/ }).check();
+  await stopTime(page);
   await button(page, 'Save').click();
   await page
     .getByRole('dialog', { name: '1 person has an open offer. It ends for them.' })
     .getByRole('button', { name: 'Leave it' })
     .click();
+  await page.clock.resume();
   expect(await visibilityOf(one.id)).toBe('live');
   await page.getByRole('radio', { name: /^Everyone, for sale now/ }).check();
   await page.getByLabel('Asking price').fill('350');
@@ -292,6 +299,7 @@ test('before a card is taken down its seller reads that open offers end', async 
   await page.goto(`/inventory/${plain.id}`);
   await takeDown();
   await expect(page.getByText('Only your shop sees it now.')).toBeVisible();
+  await page.clock.resume();
 
   await page.goto('/inventory');
   await button(page, 'Select').click();
@@ -342,8 +350,10 @@ test('on a full Wi-Fi the question about open offers comes soon, names its card,
   // Nobody hears about the offers, so the question comes without them.
   await openCard(wanted.player);
   const first = await holdBack(page, 'GET', /\/v1\/deals\?/);
+  await stopTime(page);
   await inMenu('Take it down');
   await isBusy('Take it down');
+  await page.clock.resume();
   const unsure = page.getByRole('dialog', { name: 'If somebody has an open offer, it ends.' });
   await expect(unsure).toContainText(wanted.player);
   await check(page);
@@ -351,8 +361,7 @@ test('on a full Wi-Fi the question about open offers comes soon, names its card,
   await expect(button(page, 'Sold')).toBeVisible();
 
   // They look at another card meanwhile. The answer asks nothing there, and changes nothing.
-  await page.clock.install();
-  await page.clock.pauseAt(Date.now() + 1_000); // so that a slow machine is not too late
+  await stopTime(page);
   await inMenu('Take it down');
   await isBusy('Take it down');
   await goBack();
@@ -370,9 +379,11 @@ test('on a full Wi-Fi the question about open offers comes soon, names its card,
   await goBack();
   await openCard(wanted.player);
   const second = await holdBack(page, 'PATCH', `**/v1/items/${wanted.id}`);
+  await stopTime(page);
   await inMenu('Take it down');
   const sure = page.getByRole('dialog', { name: '1 person has an open offer. It ends for them.' });
   await expect(sure).toContainText(wanted.player);
+  await page.clock.resume();
   await sure.getByRole('button', { name: 'Take it down' }).click();
   await second.isOut;
   await isBusy('Take it down');
