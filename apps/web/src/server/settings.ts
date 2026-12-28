@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { type Legal, legalFolder, readLegal } from './legal.ts';
+
 /** What the browser gets with the page. Everybody can read it. */
 export interface AppSettings {
   appEnv: 'local' | 'test' | 'staging' | 'production';
@@ -15,9 +17,9 @@ export interface AppSettings {
   sentryDsn: string | undefined;
   /** Whom people write to for help. */
   supportEmail: string;
-  /** Missing until a lawyer has written them. */
-  termsUrl: string | undefined;
-  privacyUrl: string | undefined;
+  /** The days from which our texts hold, the oldest first (src/legal.ts). Empty until a lawyer has written one. */
+  terms: string[];
+  privacy: string[];
   /** Sets off the check against bots at the sign-in (Q77). */
   turnstileKey: string | undefined;
   stripeKey: string | undefined;
@@ -33,7 +35,7 @@ const schema = z.object({
   /** Has no default: a deployment that forgets it must not run with developer settings. */
   APP_ENV: z.enum(['local', 'test', 'staging', 'production']),
   RELEASE: z.string().optional(),
-  APP_NAME: z.string().max(30, 'at most 30 characters').default('Show Floor'),
+  APP_NAME: z.string().max(30, 'at most 30 characters').default('Dealt Cards'),
   API_URL: address.optional(),
   AUTH_URL: address.optional(),
   /** Checked, because the secret key looks alike, and here everybody would get it. */
@@ -47,8 +49,15 @@ const schema = z.object({
     .regex(/^https?:\/\/\w+@[\w.-]+(:\d+)?\/(.*\/)?\d+$/, 'not a Sentry DSN')
     .optional(),
   SUPPORT_EMAIL: z.email().optional(),
-  TERMS_URL: z.url({ protocol: /^https$/ }).optional(),
-  PRIVACY_URL: z.url({ protocol: /^https$/ }).optional(),
+  /** Where people find us, and the same value as for the API. Never taken from a request: anybody can write one. */
+  APP_URL: address.optional(),
+  /** off = every page asks search engines to leave it out. They may still read it, or they would never learn of that. */
+  SEARCH_ENGINES: z.enum(['on', 'off']).default('off'),
+  /**
+   * coming-soon = the website asks people to leave their address, and leads nobody into the app. Whoever tests the app and
+   * knows where it is can use all of it.
+   */
+  WEBSITE: z.enum(['coming-soon', 'open']).default('coming-soon'),
   TURNSTILE_SITE_KEY: z.string().optional(),
   STRIPE_PUBLISHABLE_KEY: z
     .string()
@@ -75,6 +84,7 @@ const NEEDED_WHEN_DEPLOYED = [
   'STORAGE_URL',
   'SENTRY_DSN',
   'SUPPORT_EMAIL',
+  'APP_URL',
 ] as const;
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -88,10 +98,12 @@ export interface WebConfig {
   settings: AppSettings;
   isDeployed: boolean;
   hasServiceWorker: boolean;
+  /** Only for what the web server writes. A change is no new version of the app. No slash at the end of the address. */
+  site: { appUrl: string; isInSearch: boolean; isOpen: boolean };
 }
 
 /** Names the variables that are wrong, never their values. */
-export function readSettings(env: Env): WebConfig | { problems: string[] } {
+export function readSettings(env: Env, legal: Legal): WebConfig | { problems: string[] } {
   // An empty value in a file or a hosting dashboard means "not set".
   const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
   const problems = SECRETS.filter((name) => present[name] !== undefined).map(
@@ -114,7 +126,7 @@ export function readSettings(env: Env): WebConfig | { problems: string[] } {
         problems.push(`${name}: required when APP_ENV is ${values.APP_ENV}`);
       }
     }
-    for (const name of ['API_URL', 'AUTH_URL', 'STORAGE_URL', 'SENTRY_DSN'] as const) {
+    for (const name of ['API_URL', 'AUTH_URL', 'STORAGE_URL', 'SENTRY_DSN', 'APP_URL'] as const) {
       const value = values[name];
       if (value !== undefined && !isRemoteHttps(value)) {
         problems.push(`${name}: must be an https address that phones can reach`);
@@ -130,6 +142,11 @@ export function readSettings(env: Env): WebConfig | { problems: string[] } {
   return {
     isDeployed,
     hasServiceWorker: values.SERVICE_WORKER === 'on',
+    site: {
+      appUrl: new URL(values.APP_URL ?? 'http://127.0.0.1:3001').origin,
+      isInSearch: values.SEARCH_ENGINES === 'on',
+      isOpen: values.WEBSITE === 'open',
+    },
     settings: {
       appEnv: values.APP_ENV,
       release: values.RELEASE ?? 'local',
@@ -141,19 +158,26 @@ export function readSettings(env: Env): WebConfig | { problems: string[] } {
       storageOrigin: new URL(values.STORAGE_URL ?? 'http://127.0.0.1:54332').origin,
       sentryDsn: values.SENTRY_DSN,
       supportEmail: values.SUPPORT_EMAIL ?? 'help@example.com',
-      termsUrl: values.TERMS_URL,
-      privacyUrl: values.PRIVACY_URL,
+      ...legal,
       turnstileKey: values.TURNSTILE_SITE_KEY,
       stripeKey: values.STRIPE_PUBLISHABLE_KEY,
     },
   };
 }
 
+/** Of this server: its settings and the texts next to it. */
+export function readConfig(): WebConfig | { problems: string[] } {
+  const legal = readLegal(legalFolder());
+  const read = readSettings(process.env, 'problems' in legal ? { terms: [], privacy: [] } : legal);
+  const problems = [legal, read].flatMap((one) => ('problems' in one ? one.problems : []));
+  return 'problems' in read || problems.length > 0 ? { problems } : read;
+}
+
 let known: WebConfig | undefined;
-/** Of this server. start.ts has looked at them before the first request. */
+/** start.ts has looked at it before the first request. */
 export function webConfig(): WebConfig {
   if (known === undefined) {
-    const read = readSettings(process.env);
+    const read = readConfig();
     if ('problems' in read) throw new Error(read.problems.join(', '));
     known = read;
   }

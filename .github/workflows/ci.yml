@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2 # with HEAD^, for openapi:check
+          fetch-depth: 2 # with HEAD^, for openapi:check and legal:check
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -34,6 +34,7 @@ jobs:
       # Of a pull request GitHub checks out the merge into main, so HEAD^ is main without this change.
       - run: npm run openapi:check -- --since HEAD^
       - run: npm run client:check
+      - run: npm run legal:check -- --since HEAD^
       # As on a developer's machine, with enough connections for all test files at once.
       - run: docker compose up --detach --wait --quiet-pull postgres
       - run: npm test

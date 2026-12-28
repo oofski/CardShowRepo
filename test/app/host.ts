@@ -159,6 +159,7 @@ async function start(): Promise<Site> {
   });
 
   const web = await startWeb(webPort, {
+    APP_URL: appUrl,
     API_URL: apiUrl,
     AUTH_URL: config.auth.url,
     STORAGE_URL: config.storage.url,

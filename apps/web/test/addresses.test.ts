@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 import { expect, test } from 'vitest';
 
@@ -17,6 +18,24 @@ test('every address opens its own screen', async () => {
   expect(findScreen('/inventory/bids')?.screen.path).toBe('/inventory/bids');
 });
 
+// The service worker answers for every address that begins like a screen, and for no other one.
+test('no page of the website begins like a screen, and each public page of the app is one', () => {
+  const firstParts = SCREENS.map(({ path }) => path.split('/')[1]);
+  expect(firstParts).not.toContain('');
+  const app = new URL('../app/', import.meta.url);
+  const pages = globSync('**/{page,route}.{ts,tsx}', { cwd: app })
+    .map((file) => dirname(file))
+    .filter((page) => page !== '[...path]');
+  expect(pages).toContain('.');
+  const isRight = (page: string) => {
+    const path = page.replace(/^\(public\)/, '');
+    return path === page
+      ? !firstParts.includes(path.split('/')[0])
+      : findScreen(path.replaceAll(/\[\w+\]/g, 'an-id')) !== undefined;
+  };
+  expect(pages.filter((page) => !isRight(page))).toEqual([]);
+});
+
 test('each screen has a file, and says nothing private in its title', async () => {
   for (const { load, title } of SCREENS) {
     expect((await load()).default).toBeTypeOf('function');
@@ -32,6 +51,7 @@ test.each([
   '/items/%2e%2e',
   '/cards/',
   '/ITEMS/a',
+  '/',
   '',
 ])('%j is not here', (path) => {
   expect(findScreen(path)).toBeUndefined();
@@ -81,7 +101,9 @@ test.each(Object.keys(TABLE) as Audience[])('who may see a screen for: %s', (aud
 test.each([
   ['/deals?tab=pending', '/deals?tab=pending'],
   ['/items/a#b', '/items/a'],
-  ['/', '/'],
+  ['/', '/cards'], // that is the website
+  ['/?q=vale', '/cards?q=vale'],
+  ['/deals/..', '/cards'],
   [null, '/cards'],
   [undefined, '/cards'],
   ['', '/cards'],

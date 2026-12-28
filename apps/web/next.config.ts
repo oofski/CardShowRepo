@@ -32,6 +32,8 @@ const config: NextConfig = {
     // Otherwise small parts that some screens share are copied into each of them, and the app loads all screens.
     turbopackChunking: { minChunkSize: 3_000 },
   },
+  // Our legal texts, which src/server/legal.ts reads when the server starts.
+  outputFileTracingIncludes: { '/*': ['legal/**/*'] },
   // Only for resizing pictures, which our worker does.
   outputFileTracingExcludes: {
     'next-server': ['../../node_modules/sharp/**', '../../node_modules/@img/**'],

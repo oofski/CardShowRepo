@@ -4,12 +4,26 @@ import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
 import { webConfig } from '../src/server/settings.ts';
+import { version } from '../src/server/version.ts';
 
+/** For every page, also for one that is not there. A public page says more with describe(). */
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
-  const { appName } = webConfig().settings;
+  const { settings, site } = webConfig();
+  const { appName } = settings;
   return {
     title: appName,
+    metadataBase: new URL(site.appUrl),
+    robots: { index: false }, // a page has to ask for it
+    openGraph: {
+      siteName: appName,
+      title: appName,
+      type: 'website',
+      images: '/icons/icon-512.png',
+    },
+    twitter: { card: 'summary' },
+    // How the service worker knows that a page and its list of files belong together.
+    other: { version: (await version()).id },
     applicationName: appName,
     appleWebApp: { title: appName, capable: true, statusBarStyle: 'default' },
     icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },

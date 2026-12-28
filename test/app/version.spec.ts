@@ -1,3 +1,7 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import type { Locator, Page } from '@playwright/test';
 
 import type { Answer } from '../../apps/web/src/api/call.ts';
@@ -305,11 +309,63 @@ test('only the files of the app and its empty page are kept, and nothing that th
   const others = paths.filter((path) => !path.startsWith('/_next/static/'));
   expect(others).toEqual(['/shell']);
   expect(paths.filter((path) => /\.(map|wasm)$/.test(path))).toEqual([]);
-  // The pages of the website are not ours to answer.
-  const answer = await page.goto('/terms');
-  expect([answer?.status(), answer?.fromServiceWorker()]).toEqual([404, false]);
+  // What is not a screen of the app is not its to answer, whether the server has it or not.
+  for (const path of [
+    '/',
+    '/?q=a',
+    '/for-sellers',
+    '/for-buyers',
+    '/pricing',
+    '/waitlist',
+    '/sign-up',
+    '/terms',
+    '/terms/2027-03-01',
+    '/privacy',
+    '/robots.txt',
+    '/sitemap.xml',
+  ]) {
+    expect((await page.goto(path))?.fromServiceWorker(), path).toBe(false);
+  }
   expect((await page.goto('/sold'))?.fromServiceWorker()).toBe(true);
 });
+
+/** The one of a version that had "/" as a page of the app too. */
+async function startOldWorker(app: string): Promise<{ url: string; close: () => void }> {
+  const script = await (await fetch(`${app}/sw.js`)).text();
+  const server = createServer((_, answer) => {
+    answer.setHeader('content-type', 'text/javascript');
+    answer.end(script.replace('"screens":[', '"screens":["",'));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  return { url: `http://127.0.0.1:${port}`, close: () => server.close() };
+}
+
+for (const openedAt of ['/', '/shows'])
+  test(`a phone whose app had "/" gets the website there with the next version, opened at ${openedAt}`, async ({
+    host,
+    page,
+  }) => {
+    await host.deploy({ settings: { APP_NAME: 'One' } });
+    const old = await startOldWorker(host.front.app ?? '');
+    host.front.detour = (path) => (path === '/sw.js' ? old.url : undefined);
+    await install(page);
+    expect((await page.goto('/'))?.fromServiceWorker()).toBe(true);
+    await page.goto(openedAt);
+
+    await host.deploy({ settings: { APP_NAME: 'Two' } });
+    host.front.detour = () => undefined;
+    old.close();
+    await look(page);
+    await nextIsHere(page);
+    const answer = openedAt === '/' ? await page.reload() : await page.goto('/');
+    expect(answer?.fromServiceWorker()).toBe(false);
+    await expect(page.getByRole('link', { name: 'Two', exact: true })).toHaveAttribute('href', '/');
+    // And the app is where it was.
+    host.front.app = undefined;
+    expect((await page.goto('/cards'))?.fromServiceWorker()).toBe(true);
+    expect(await nameOf(page)).toBe('Two');
+  });
 
 test('an address with a slash too many leads to the same screen with the app and without it', async ({
   host,
@@ -318,14 +374,14 @@ test('an address with a slash too many leads to the same screen with the app and
 }) => {
   await host.deploy({});
   await install(page);
-  for (const [address, right] of [
-    ['/shows/?q=a%26b', '/shows?q=a%26b'],
-    ['/shows//', '/shows'],
-    ['//shows', '/shows'],
-    ['//', '/'],
+  for (const [address, right, isApp] of [
+    ['/shows/?q=a%26b', '/shows?q=a%26b', true],
+    ['/shows//', '/shows', true],
+    ['//shows', '/shows', true],
+    ['//', '/', false],
   ] as const) {
     const answer = await page.goto(host.front.url + address);
-    expect([page.url(), answer?.fromServiceWorker()]).toEqual([host.front.url + right, true]);
+    expect([page.url(), answer?.fromServiceWorker()]).toEqual([host.front.url + right, isApp]);
     expect((await request.get(host.front.url + address)).url()).toBe(host.front.url + right);
   }
   // Not an address of somebody else.

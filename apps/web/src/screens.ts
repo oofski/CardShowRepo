@@ -39,14 +39,13 @@ const at = (
 
 /**
  * Every address of the app, the more exact one first. The service worker takes the first parts from here, so nothing in
- * this file may import a screen by itself.
+ * this file may import a screen by itself, and no page of the website may begin with one of them.
  *
  * What needs payments is always reachable, because something can have begun before they were switched off. The screen
  * then says so. Links to it stand behind usePayments().
  */
 export const SCREENS: readonly ScreenEntry[] = [
   // What everybody sees
-  at('/', 'anyone', 'All cards', () => import('./screens/browse/all-cards.tsx'), 'cards'),
   at('/cards', 'anyone', 'All cards', () => import('./screens/browse/all-cards.tsx'), 'cards'),
   at('/items/{id}', 'anyone', 'Card', () => import('./screens/browse/card.tsx'), 'cards'),
   at(

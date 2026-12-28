@@ -1,6 +1,9 @@
 // Tries the image of the web app as a host runs it. `docker build -f apps/web/Dockerfile -t card-show-web .` comes first.
 // The second half of `npm run image:check`. It needs no other server: the app has to open when the API is away.
 import { match, ok, rejects, strictEqual } from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   asOptions,
@@ -29,6 +32,7 @@ const production = {
   STORAGE_URL: 'https://project.supabase.invalid/storage/v1',
   SENTRY_DSN: 'https://key@sentry.example.com/1',
   SUPPORT_EMAIL: 'help@example.com',
+  APP_URL: 'https://app.example.com',
   APP_NAME: 'Some Name',
   PORT: `${PORT}`,
 };
@@ -37,13 +41,14 @@ const runOnce = (settings: Settings, ...command: string[]) =>
 const remove = () => run('docker', ['rm', '--force', '--volumes', NAME]);
 
 say('What is in the image of the web app');
-const unwanted = ['.env*', '.git', 'test', '*.ts', '*.tsx', '@app', 'sharp'];
+const unwanted = ['.env*', '.git', 'test', '*.ts', '*.tsx', '@app', 'sharp', 'LAW.md'];
 const names = unwanted.flatMap((name) => ['-o', '-name', name]);
 // Next itself brings folders with these names.
 const ours = ['find', '/app', '-path', '/app/node_modules/next', '-prune', '-false', ...names];
 strictEqual(await runOnce({}, ...ours), '');
 strictEqual(await runOnce({}, 'ls', '/usr/local/bin'), 'docker-entrypoint.sh\nnode\nnodejs\n');
 strictEqual((await runOnce({}, 'id', '-u')).trim(), '1000');
+match(await runOnce({}, 'ls', 'apps/web/legal'), /^README\.md$/m); // and the texts of the lawyer next to it
 
 await remove(); // of a run that was stopped
 try {
@@ -65,6 +70,9 @@ try {
     ((await (await get('/manifest.webmanifest')).json()) as { name: string }).name,
     'Some Name',
   );
+  const website = await get('/');
+  strictEqual(website.status, 200);
+  match(await website.text(), /<link rel="canonical" href="https:\/\/app\.example\.com"\/>/);
 
   say('Everything that a phone keeps is there');
   const files = (await (await get('/sw.js')).text()).match(/\/_next\/static\/[^"]+/g) ?? [];
@@ -116,6 +124,23 @@ try {
       ),
     ),
   );
+
+  say('A text of the lawyer that is not finished');
+  const folder = await mkdtemp(join(tmpdir(), 'legal-'));
+  await chmod(folder, 0o755); // the user in the container is another one
+  await mkdir(join(folder, 'terms'));
+  await writeFile(join(folder, 'terms/2027-03-01.md'), 'hunter2');
+  const mount = `--volume=${folder}:/app/apps/web/legal:ro`;
+  await rejects(
+    run('docker', ['run', '--rm', ...options, mount, ...asOptions(production), IMAGE]),
+    ({ code, stderr }: Ended) => {
+      strictEqual(code, 1);
+      match(stderr, /- legal\/terms\/2027-03-01\.md: the first line/);
+      ok(!stderr.includes('hunter2'));
+      return true;
+    },
+  );
+  await rm(folder, { recursive: true });
   say('The image of the web app works.');
 } catch (error) {
   say(await run('docker', ['logs', '--tail=30', NAME]).catch(() => 'not running'));
