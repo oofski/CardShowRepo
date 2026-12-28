@@ -225,6 +225,17 @@ test('whoever sends it from the first field, far above the button, sees what hap
   }
 });
 
+test('what went wrong does not push the button out of the window', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 500 });
+  await page.goto('/waitlist');
+  await emailField(page).fill(newEmail());
+  await button(page).evaluate((node) => node.scrollIntoView({ block: 'end' }));
+  await cutConnection(page);
+  await button(page).click();
+  await expect(alert(page)).toBeInViewport({ ratio: 1 });
+  await expect(button(page)).toBeInViewport({ ratio: 1 });
+});
+
 test('a wrong field that has the focus already is read out, each time', async ({ page }) => {
   await page.goto('/waitlist');
   await emailField(page).fill('sam.example.com');
