@@ -490,6 +490,36 @@ test('somebody else signs in while a sale is on its way out: it does not go in t
   stop();
 });
 
+test('the owner has signed out on all phones: the sign-in is forgotten, and what waits stays', async () => {
+  const tab = await openTab();
+  const sale = saleOf({ itemId: 'a' });
+  await tab.keep(sale);
+  let person: { userId: string } | undefined = { userId: 'sam' };
+  const auth = {
+    read: () => person,
+    token: async (refused?: string, isOver?: boolean) => {
+      if (refused !== undefined && isOver) person = undefined;
+      return person && 'a token';
+    },
+  } as unknown as Auth;
+  vi.stubGlobal('document', {
+    visibilityState: 'visible',
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  vi.stubGlobal('removeEventListener', () => {});
+  const details = [{ path: '/authorization', issue: 'signed_out' }];
+  const error = { code: 'sign_in_required', message: '', requestId: '', details };
+  const ask = vi.fn<() => Promise<Response>>(async () => Response.json({ error }, { status: 401 }));
+  vi.stubGlobal('fetch', ask);
+  const stop = tab.startSending({ app: { apiUrl: 'http://api' } as AppSettings, auth }, queries);
+  await tab.sendNow();
+  expect(person).toBeUndefined();
+  expect(ask).toHaveBeenCalledOnce();
+  expect(kept(sale.id)).toMatchObject({ state: 'waiting' });
+  stop();
+});
+
 test('somebody else has signed in, and this page has not noticed it yet: it asks for nothing', async () => {
   const tab = await openTab();
   await tab.keep(saleOf({ itemId: 'a' }));
