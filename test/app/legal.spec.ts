@@ -245,6 +245,34 @@ test('a long text is easy to read on every screen, and is only ever text', async
   await checkAllSizes(page, 'text');
 });
 
+test('a text can be read without a script, and while the API is away', async ({
+  host,
+  browser,
+  page,
+  errors,
+}) => {
+  const legal = { ...terms(HOLDS), ...PRIVACY };
+  await host.deploy({ settings: { API_URL: 'http://127.0.0.1:9' }, legal }); // nobody is there
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const reader = await context.newPage();
+  for (const path of ['/terms', `/terms/${HOLDS}`, '/privacy']) {
+    const answer = await reader.goto(host.front.url + path);
+    expect(answer?.status()).toBe(200);
+    await expect(heading(reader)).toHaveText(path === '/privacy' ? 'Privacy' : 'Terms');
+    await expect(reader.getByRole('article')).toContainText('You pay the seller at the table');
+  }
+  await context.close();
+
+  // It leaves nothing behind, and asks nobody.
+  const asked: string[] = [];
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+  await page.goto('/terms', { waitUntil: 'networkidle' });
+  expect(asked.filter((path) => !path.startsWith('/_next/static/'))).toEqual(['/terms']);
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  expect(await page.context().cookies()).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test.describe('in the app', () => {
   // Each version of the app comes from the server at once.
   test.use({ serviceWorkers: 'block' });
@@ -483,5 +511,19 @@ test.describe('in the app', () => {
     await expect(help.getByRole('link', { name: 'Prices' })).toHaveAttribute('href', '/pricing');
     await help.getByRole('link', { name: 'Prices' }).scrollIntoViewIfNeeded();
     await takePicture(phone, 'legal/help');
+  });
+
+  test('whoever is locked out reads why, and no note about terms', async ({
+    host,
+    people,
+    world,
+  }) => {
+    await host.deploy({ legal: terms(HOLDS) });
+    const person = await people.addPerson();
+    await world.query("update app.users set status = 'suspended' where id = $1", [person.id]);
+    const phone = await person.open('/account/terms');
+    await expect(phone).toHaveURL('/account/notices');
+    await expect(heading(phone)).toHaveText('Messages from us');
+    await expect(news(phone)).toHaveCount(0);
   });
 });

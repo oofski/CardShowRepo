@@ -11,10 +11,13 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 
 import { announced, inForce, legalDay, termsToAgree } from '../src/legal.ts';
 import { legalText, readLegal } from '../src/server/legal.ts';
+import { LegalText } from '../src/site/LegalText.tsx';
 
 /** Two clauses and about 5,000 characters, with everything that a page can show. */
 const BODY = [
@@ -222,6 +225,75 @@ it('gives the text of a version in the list, without the line for us', () => {
   }
   expect(legalText('privacy', '2027-03-01')).toBeUndefined();
   vi.restoreAllMocks();
+});
+
+describe('the page of a text', () => {
+  const draw = (text: string) => renderToStaticMarkup(createElement(LegalText, { text }));
+
+  it('has every word of it, and nothing else', () => {
+    const words = (text: string) => text.split(/\s+/).filter((word) => word !== '');
+    const shown = draw(BODY).replaceAll(/<[^>]+>/g, ' ');
+    const plain = (text: string) =>
+      text.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&amp;', '&');
+    const typed = BODY.replaceAll(/^(?:#+|-) /gm, '').replaceAll('**', '');
+    // A link ends before the point after it.
+    const apart = (text: string) => words(text.replaceAll(/([.,])(?=\s|$)/g, ' $1'));
+    expect(apart(plain(shown))).toEqual(apart(typed));
+  });
+
+  it.each([
+    ['## 1. Who\nWe.', '<h2>1. Who</h2><p class="as-typed">We.</p>'],
+    ['### 1.1 Who', '<h3>1.1 Who</h3>'],
+    ['1. One\n2. Two\n(a) Three', '<p class="as-typed">1. One\n2. Two\n(a) Three</p>'],
+    [
+      'We:\n- a\n-  **b** c',
+      '<p class="as-typed">We:</p><ul class="site-list"><li>a</li><li><strong>b</strong> c</li></ul>',
+    ],
+    [
+      '- a\n\n- b\n\n\nc',
+      '<ul class="site-list"><li>a</li><li>b</li></ul><p class="as-typed">c</p>',
+    ],
+    ['  \n \n', ''],
+  ])('shows %j as it was meant', (text, html) => {
+    expect(draw(text)).toBe(html);
+  });
+
+  it.each([
+    '<script>alert(1)</script>',
+    '<img src=x onerror=alert(1)>',
+    '[x](javascript:alert(1))',
+    'javascript:alert(1) http://example.com //example.com ftp://example.com data:text/html,x',
+    '&lt;b&gt;',
+  ])('never understands it as anything but text: %s', (text) => {
+    const html = draw(`${text}\n\n- ${text}\n\n## ${text}`);
+    expect(html.match(/<\/?(\w+)/g)?.filter((tag) => !/<\/?(?:p|ul|li|h2)$/.test(tag))).toEqual([]);
+    expect(html).not.toContain('href');
+  });
+
+  it.each([
+    ['See https://example.com/a.', 'https://example.com/a', 'https://example.com/a'],
+    [
+      '(https://example.com/?a=1&b=2)',
+      'https://example.com/?a=1&amp;b=2',
+      'https://example.com/?a=1&amp;b=2',
+    ],
+    ['“https://example.com”', 'https://example.com', 'https://example.com'],
+    [
+      'Write to help.us+a@mail.example.com, please',
+      'mailto:help.us+a@mail.example.com',
+      'help.us+a@mail.example.com',
+    ],
+    ['Write to **help@example.com**.', 'mailto:help@example.com', 'help@example.com'],
+  ])('leads from %j to exactly that address', (text, href, words) => {
+    expect(draw(text)).toContain(`<a href="${href}">${words}</a>`);
+  });
+
+  it('makes an address alone in its line high enough for a finger', () => {
+    for (const text of ['help@example.com', '**help@example.com**', '- https://example.com']) {
+      expect(draw(text)).toContain('class="out"');
+    }
+    expect(draw('Us:\nhelp@example.com')).not.toContain('class="out"');
+  });
 });
 
 describe('the version that holds', () => {
