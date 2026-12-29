@@ -12,6 +12,13 @@ const TRIED = 'loaded-again-when-broken';
 export default function Broken({ error }: { error: unknown }) {
   const [isBusy, setBusy] = useState(false);
   useEffect(() => report(error), [error]);
+  useEffect(() => {
+    // The app is gone from this page, and Next does not know its steps (src/router.tsx). Else Back would only change the
+    // address.
+    const load = () => location.reload();
+    addEventListener('popstate', load);
+    return () => removeEventListener('popstate', load);
+  }, []);
 
   const tryAgain = () => {
     if (isBusy) return; // or a second tap would forget the answers before anybody knows that this was not enough

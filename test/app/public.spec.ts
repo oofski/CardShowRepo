@@ -714,6 +714,53 @@ test('who signs in from a card comes back to it, and sees it as this person', as
   expect(asked).toContain(`GET /v1/listings?cardId=${cardId}&limit=24`);
 });
 
+test('Back after the page has loaded again asks no web server, and what is typed then stays', async ({
+  people,
+}) => {
+  const { id } = await people.addItem(await people.addSeller());
+  const page = await (await people.addPerson()).open(`/items/${id}`);
+  await page.getByRole('link', { name: 'Others like this one' }).click();
+  await expect(page).toHaveURL(/\/cards\//);
+  await expect(page.getByText('1 copy')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('button.heart')).toBeVisible();
+  // Next would ask for a page of its own, and begin the app anew when the answer comes. In a full hall that takes a while.
+  const { promise: mayArrive, resolve: arrive } = Promise.withResolvers<void>();
+  const asked: string[] = [];
+  await page.route(/\/(items|cards)\/[^/]+$/, async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.startsWith('/v1/')) {
+      asked.push(url.pathname);
+      await mayArrive;
+    }
+    await route.fallback();
+  });
+
+  await page.goBack();
+  await expect(page).toHaveURL(`/items/${id}`);
+  await page.getByRole('button', { name: 'Make offer' }).click();
+  const field = page.getByLabel('Your offer');
+  await field.fill('385');
+  arrive();
+  await page.waitForLoadState('networkidle');
+  await expect(field).toHaveValue('385');
+  // Nor do the next steps from there.
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('link', { name: 'Others like this one' }).click();
+  await expect(page.getByText('1 copy')).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('link', { name: 'All cards' }).click();
+  await page.getByRole('link', { name: 'Search them' }).click();
+  const search = page.getByRole('searchbox');
+  await search.fill('Nothing like this');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/q=/);
+  await search.fill('What they type next');
+  await page.waitForLoadState('networkidle');
+  await expect(search).toHaveValue('What they type next');
+  expect(asked).toEqual([]);
+});
+
 test.describe('with the app on the phone', () => {
   test.use({ serviceWorkers: 'allow' });
   test('after a first visit by a card it opens without reception', async ({ people, page }) => {
