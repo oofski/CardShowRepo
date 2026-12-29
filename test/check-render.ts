@@ -147,8 +147,8 @@ try {
   say('The website, and what a stranger sees');
   strictEqual(await statusOf(`${web}/cards`), 200);
   const home = await (await fetch(web)).text();
-  match(home, /<a [^>]*href="\/sign-in"[^>]*>Sign in<\/a>/);
-  doesNotMatch(home, /Coming soon|waitlist|\/sign-up/i);
+  match(home, /<a [^>]*href="\/waitlist"[^>]*>Join the waitlist<\/a>/);
+  doesNotMatch(home, /Sign in|\/sign-up/i);
   match(await (await fetch(`${web}/robots.txt`)).text(), /User-agent/i);
   const states = await run('docker', [
     'inspect',
