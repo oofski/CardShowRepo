@@ -117,7 +117,7 @@ export function Site({
             Questions? Write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
           </p>
           <p>
-            The five cards in our pictures are our own. The buyers, shops, shows, prices and table
+            The six cards in our pictures are our own. The buyers, shops, shows, prices and table
             numbers around them are made up. No player, team or company on a card or its label is a
             partner of ours.
           </p>

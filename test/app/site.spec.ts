@@ -263,6 +263,32 @@ test('the one card next to the words is never cut off, on any computer', async (
   }
 });
 
+test('a very wide window does not cut what stands on a table', async ({ host, page }) => {
+  await host.deploy({ settings: { API_URL: NO_API } });
+  // How much of each picture is only ground, above and below what stands there.
+  const places = [
+    { path: '/', name: 'table', ground: 0.2 },
+    { path: '/for-sellers', name: 'table', ground: 0.2 },
+    { path: '/for-sellers', name: 'sign', ground: 0.08 },
+  ];
+  for (const width of [1_440, 1_920, 2_560, 3_440]) {
+    await page.setViewportSize({ width, height: 1_300 });
+    for (const { path, name, ground } of places) {
+      await page.goto(path);
+      const picture = page.locator(`.pic-${name} img`);
+      await picture.scrollIntoViewIfNeeded(); // it loads only when somebody comes near
+      await expect
+        .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+        .toBeGreaterThan(0);
+      const cut = await picture.evaluate((image: HTMLImageElement) => {
+        const { width: wide, height: high } = image.getBoundingClientRect();
+        return (1 - high / ((wide * image.naturalHeight) / image.naturalWidth)) / 2;
+      });
+      expect(cut, `${name} on ${path} at ${width}`).toBeLessThan(ground - 0.01);
+    }
+  }
+});
+
 test('nothing lies over the case of a card that stands on the ground of the page, also not at its edges', async ({
   host,
   page,
