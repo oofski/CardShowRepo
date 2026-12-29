@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return describe({
     path: '/waitlist',
     title: 'Join the waitlist',
-    description: `${appName} is coming soon. It is the online market for card shows. Leave your email, and we write to you when it opens.`,
+    description: `${appName} is coming soon. It is the marketplace for card shows. Leave your email, and we write to you when it opens.`,
     picture: '/site/preview.jpg',
     isIndexed: true,
   });

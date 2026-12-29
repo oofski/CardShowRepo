@@ -163,7 +163,7 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
     <div className="words">
       <h1>Join the waitlist.</h1>
       <p className="lead">
-        {appName} is coming soon. It is the online market for card shows. Leave your email, and we
+        {appName} is coming soon. It is the marketplace for card shows. Leave your email, and we
         write to you when it opens.
       </p>
       <noscript>
