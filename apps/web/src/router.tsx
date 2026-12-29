@@ -26,7 +26,8 @@ let move: 'go' | 'replace' | 'back' = 'go';
 const positions = new Map<number, number>();
 const listeners = new Set<() => void>();
 
-const place = (): number => (history.state as Partial<Entry> | null)?.place ?? 0;
+/** Of the page that is open. See Entry. */
+export const place = (): number => (history.state as Partial<Entry> | null)?.place ?? 0;
 
 /** Past Next, which has put its own functions into `history` itself. */
 const write = (how: 'pushState' | 'replaceState', entry: Entry, href: string) =>

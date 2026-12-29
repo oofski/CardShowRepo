@@ -24,13 +24,8 @@ import { SoldSheet } from '../stock/SoldSheet.tsx';
 import { AskForNews } from '../people/AskForNews.tsx';
 import { AcceptSheet } from './AcceptSheet.tsx';
 import { CounterSheet } from './CounterSheet.tsx';
-import {
-  hasAnswers,
-  isHandedOver,
-  OfferBar,
-  type OfferSheetName,
-  useAnswers,
-} from './OfferBar.tsx';
+import { isHandedOver, stepsOfOffer } from './deal-steps.ts';
+import { hasAnswers, OfferBar, type OfferSheetName, useAnswers } from './OfferBar.tsx';
 import { OfferTurns } from './OfferTurns.tsx';
 import { Said } from './Said.tsx';
 import { endOf } from './turns.ts';
@@ -99,10 +94,7 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
     paidCents: bought?.priceCents,
     isStuck,
   });
-  const steps = isOnline
-    ? ['Sent', 'Accepted', 'Paid', 'Shipped', 'Complete']
-    : ['Sent', 'Accepted', inCollection ? 'Done' : 'Sold at the table'];
-  const done = doneOf(offer);
+  const way = stepsOfOffer(offer, hasNoPayments);
   const { handledBy } = offer;
   return (
     <Frame
@@ -126,12 +118,8 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
       <Loaded by={asked}>
         {() => (
           <div className="stack narrow">
-            {done > 0 && <Steps steps={steps} done={Math.min(done, steps.length)} />}
-            <Said
-              state={state}
-              until={isAlive(offer) ? endOf({ offer }) : null}
-              onEnd={asked.reload}
-            />
+            {way && <Steps {...way} />}
+            <Said state={state} until={endOf({ offer })} onEnd={asked.reload} />
             {isStuck && (
               <Note
                 kind="info"
@@ -219,23 +207,6 @@ function tableOf(listing: ListingPage | undefined): string | undefined {
   const number = listing?.booths.find(isOn)?.tableNumber;
   return number ? tableText(number) : undefined;
 }
-
-/** How many of the steps are done. 0 = it came to nothing, and there is no next one. */
-function doneOf(offer: Offer): number {
-  const { status, hold, sale } = offer;
-  if (sale !== null) return SALE_DONE[sale.state] ?? 0;
-  if (isHandedOver(offer)) return 3;
-  if (status === 'open') return 1;
-  return hold?.isActive ? 2 : 0;
-}
-const SALE_DONE: Partial<Record<NonNullable<Offer['sale']>['state'], number>> = {
-  reserved: 2,
-  sold: 3,
-  shipped: 4,
-  delivered: 4,
-  disputed: 4,
-  completed: 5,
-};
 
 interface SoldProps {
   offer: Offer;

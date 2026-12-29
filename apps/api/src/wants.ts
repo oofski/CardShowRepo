@@ -24,9 +24,9 @@ import {
   againIfJoined,
   type CardInput,
   cleanCard,
-  describeCard,
   isCard,
   lockCatalog,
+  nameCard,
   playerProblems,
 } from './catalog.ts';
 import type { ViewDependencies } from './deal-views.ts';
@@ -187,7 +187,7 @@ async function readWants(db: Reader, where: SQL | undefined, limit?: number) {
   const query = db
     .select({
       want: wantItems,
-      known: { id: cards.id, player: cards.player },
+      known: { id: cards.id, player: cards.player, isRookie: cards.isRookie },
       microseconds: microsecondsOf(wantItems.createdAt),
     })
     .from(wantItems)
@@ -195,12 +195,11 @@ async function readWants(db: Reader, where: SQL | undefined, limit?: number) {
     .where(where)
     .orderBy(desc(wantItems.createdAt), desc(wantItems.id));
   const rows = await (limit === undefined ? query : query.limit(limit));
-  return rows.map(({ want, known, microseconds }) => ({
-    ...want,
+  return rows.map(({ want, known, microseconds }) => {
     // A number with a mistake is the card of somebody else.
-    cardId: known !== null && isSamePlayer(known, want.card) ? known.id : null,
-    microseconds,
-  }));
+    const card = known !== null && isSamePlayer(known, want.card) ? known : null;
+    return { ...want, cardId: card?.id ?? null, isRookie: card?.isRookie ?? null, microseconds };
+  });
 }
 type WantRow = Awaited<ReturnType<typeof readWants>>[number];
 
@@ -218,10 +217,9 @@ async function viewWants(db: Reader, rows: readonly WantRow[]) {
     .groupBy(offered.wantId);
   return rows.map(({ id, card, cardId, ...want }) => {
     const { count = 0, lowestPriceCents = null } = counts.find((one) => one.wantId === id) ?? {};
-    const parts = [describeCard(card), want.grader, want.grade];
     return {
       id,
-      title: parts.filter((part) => part !== null).join(' '),
+      title: nameCard({ ...card, isRookie: want.isRookie }, want),
       card,
       cardId,
       copy: want.copy,

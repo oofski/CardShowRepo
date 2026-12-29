@@ -52,6 +52,10 @@ export const adminUserSchema = z
     id: idSchema,
     ...personSchema,
     trusted: z.boolean().describe('The decision of an admin. It counts from level 2'),
+    email: z.string().nullable(),
+    emailConfirmed: z.boolean(),
+    phone: z.string().nullable().describe('+12025550100'),
+    phoneConfirmed: z.boolean(),
     createdAt: z.date(),
     notices: z
       .array(adminNoticeSchema)
@@ -112,13 +116,13 @@ const viewRecord = ({
   payouts: { ...payoutsOf(seller), checkedAt: seller.providerCheckedAt },
 });
 
-/** A person for an admin. No email address, phone number or address: whoever has to write to them sends a notice. */
+/** A person for an admin, with their email and phone number (D70), and never with their address. */
 export async function loadAdminUser(
   db: Reader,
   adminId: string,
   user: LoadedAccount['user'],
 ): Promise<z.input<typeof adminUserSchema>> {
-  const { id, handle, displayName, status, verificationLevel, createdAt } = user;
+  const { id, handle, displayName, status, verificationLevel, email, phone, createdAt } = user;
   const [seller] = await db
     .select(sellerColumns)
     .from(sellerAccounts)
@@ -142,6 +146,10 @@ export async function loadAdminUser(
     status,
     verificationLevel,
     trusted: user.trustedAt !== null,
+    email,
+    emailConfirmed: email !== null && user.emailConfirmedAt !== null,
+    phone,
+    phoneConfirmed: phone !== null && user.phoneConfirmedAt !== null,
     createdAt,
     notices: await listNoticesOf(db, adminId, id, NOTICES),
     openReports: await countOpenReports(db, adminId, id),

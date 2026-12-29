@@ -757,6 +757,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | "Team" as a main button, with a name for the company | Under Your account. The shop has the name of its owner | Five tabs fit on a phone, and most sellers are alone |
 | A row with the numbers of the tables among the filters of the list | Booths, then the table, then "Search them" | A show has hundreds of tables, and people walk from one to the next |
 | A button "View and buy" or "Make offer" on each card of the list | The whole card opens its page, and the button is there | Two things to tap in one small card are easy to miss, and nobody should offer before they have seen the photo and the seller |
+| "2024 Court Series Marcus Vale Rookie #12, Gem Mint 10" | "2024 Court Series Marcus Vale RC #12, PSA 10": year, set, player, parallel, RC, number, print number, then grader and grade. Only for reading (`nameCard`). Whatever is compared keeps the old words with "(base)" (`describeCard`), and stored names are not rewritten | "RC" and the name of the grader are what the rest of the app says. Without "(base)" a base card and its parallel could look the same to a comparison |
 | Accept, Counter and Decline in the list of deals | On the page of the offer | There stand the time that is left, the other person and what the seller gets. Accept holds the card, so it should not happen with a slip |
 | "No returns unless damaged or fake" on each card | Only on cards that ship | TRUST-3 is about parcels |
 | Pale borders, grey text | Darker ones | A hall has bright light |
@@ -842,11 +843,11 @@ What the prototype does not show:
 
 ### D50. The waitlist (2026-12-28)
 
-D69 has changed what the form asks for.
+D69 has changed what the form asks for, and D70 who sees the people.
 
 - **A table of its own with one row for each email:** whether somebody sells, buys or runs shows, a city or show, and when. No name, no network address, no browser. A second time only adds, and the answer is always the same, so nobody can find out who is on it or change what somebody else has said.
 - 1,000 a day from one address, because a whole hall shares one, and 2,000 an hour or 10,000 a day from everybody. The website asks from the phone and not from our web server, so that the API counts people. When the last limit is reached, somebody hears of it (`WaitlistFull`).
-- An email goes 365 days after the first time (Q110). An admin sees four numbers. Who the people are is only in a file, and each download and each removal is in `audit_log`, without the email.
+- An email goes 365 days after the first time (Q110). Admins see who the people are, in the app and in a file (D70). Each download and each removal is in `audit_log`, without the email.
 - A city that begins like a formula is written into the file as a text, so that a spreadsheet calculates nothing.
 - The API does not know whether the website is open, and goes on taking emails. A form that is still open on a phone keeps working, the limits hold, and the rows go by themselves.
 - **We send no mail by software.** The founder writes once, when the app opens.
@@ -1122,3 +1123,17 @@ The founder wants it to be easier to join: an email, which is needed, a phone nu
 - **A phone number is one of the United States**, however it is typed. In the database it is +12025550100, and in the file (202) 555-0100, because a spreadsheet reads a + as a formula. A second time only adds a number that was missing, so nobody can change that of somebody else.
 - **One sentence below the button** says 18+, what we use both for, and for how long. How to leave the list is said after joining.
 - **We send no text messages by software.** Before the founder writes any, the question to the lawyer in Q109 needs an answer.
+
+### D70. The founder sees who the people are (2026-12-29)
+
+The founder, who owns Dealt Cards, wants to see all users in the dashboard, above all who has joined the waitlist. Before that an admin saw only numbers and could open a person by their short name. That was a rule of our own (D50), and it is gone.
+
+- **Admins with their second step see the email and the phone number** of everybody on the waitlist and of everybody with an account: the newest 5 on the dashboard, two lists with a search, and the page of a person. Nobody else sees them: no buyer, no seller, nobody who works for a shop and no public page. The app now says "Other buyers and sellers do not see it" where it said "Nobody else".
+- **Looking at the lists is not written into the history.** Only the founder and whom they choose can, on most days they do, and a line for each look would hide what matters there. The download of the file is still in it, because a file leaves the app, and nobody can take it back or delete it after a year. So is each person who is taken off the waitlist.
+- **What an admin searches is never in an address.** It can be an email, and servers between us write addresses into their logs. So both searches are a POST that changes nothing, and the page keeps the words only in its memory. No log of ours has them.
+- **The search reads a name as everybody can type it:** O'Neal finds O’Neal, and Nunez finds Nuñez. Whoever has just the short name that was typed stands at the top, because others can have it as a part of theirs. It begins with the search key or Enter, like the search over all cards.
+- "Has an account" means that somebody with an account has confirmed the same email. Nobody has checked the emails on the waitlist.
+- "Cards for sale" is what everybody finds, so a shop that is locked has 0.
+- **Known limits:** when somebody takes over the account of an admin, nobody can say whose email they have looked at, so the [RUNBOOK](RUNBOOK.md#an-admin-account-was-taken-over) takes all of them. A search looks at every row. With 50,000 people it took half a second, and an index would need a migration.
+- **For the lawyer:** the privacy notice has to say that we see this (question 15 in [LAW.md](LAW.md)).
+- API 1.13.0, no migration.

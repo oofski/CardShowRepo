@@ -11,12 +11,13 @@ const isToPay = ({ you, channel, hold, sale }: Offer): boolean =>
 const isToArrange = ({ inCollection, hold }: Offer): boolean =>
   inCollection && hold?.isActive === true;
 
-/** When it ends by itself. */
+/** When it ends by itself. null = never, or it is over: a hold keeps its time also when it has ended before. */
 export function endOf(deal: Deal): string | null {
   if ('sale' in deal) return deal.sale.dueAt;
   const { status, expiresAt, hold, sale } = deal.offer;
   if (status === 'open') return expiresAt;
-  return sale === null ? (hold?.expiresAt ?? null) : sale.payBy;
+  if (sale !== null) return sale.payBy;
+  return hold?.isActive ? hold.expiresAt : null;
 }
 
 /** What waits for this person, with what ends first at the top, and then the rest as it came. */

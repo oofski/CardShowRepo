@@ -10,6 +10,22 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.27',
+    date: '2026-12-29',
+    points: [
+      'Each deal in your list shows how far it is, with a green bar and its steps.',
+      'The amount of a deal comes first and in bold.',
+      'The names of cards are easier to read, such as "2024 Court Series Marcus Vale RC #12, PSA 10".',
+    ],
+  },
+  {
+    version: '1.0.26',
+    date: '2026-12-29',
+    points: [
+      'The dashboard shows who joined the waitlist and who has an account, with email, phone number and date. You can search both lists.',
+    ],
+  },
+  {
     version: '1.0.25',
     date: '2026-12-29',
     points: [

@@ -17,6 +17,7 @@ async function addChange({ api }: Scene) {
 export const rows: Record<string, Route> = {
   'GET /v1/admin/business': { query: '?days=7&zone=America/Chicago', expected: admins(200) },
   'GET /v1/admin/operations': { expected: admins(200) },
+  'POST /v1/admin/people/search': { body: { q: 'pat' }, expected: admins(200) },
   'GET /v1/admin/changes': { expected: admins(200) },
   'POST /v1/admin/changes': {
     body: { clientId: randomUUID(), text: 'A larger button', place: 'phone' },

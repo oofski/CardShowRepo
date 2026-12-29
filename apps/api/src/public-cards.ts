@@ -199,6 +199,7 @@ export async function findPublicBox(db: Reader, boxId: string) {
   return box;
 }
 
-function withoutWildcards(text: string): string {
+/** For LIKE: a % or a _ that somebody has typed is only a letter. */
+export function withoutWildcards(text: string): string {
   return text.replaceAll(/[\\%_]/g, String.raw`\$&`);
 }

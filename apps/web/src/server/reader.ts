@@ -1,4 +1,4 @@
-import type { ReadRoute } from '../api/call.ts';
+import type { GetRoute } from '../api/call.ts';
 
 /** What the web server knows of something public. */
 export type Found<T> =
@@ -37,7 +37,7 @@ interface Parts {
 }
 
 /** The address of a request. undefined when an id cannot be one, or "../me" would lead to another route. */
-export function pathOf(route: ReadRoute, { path = {}, query = {} }: Parts): string | undefined {
+export function pathOf(route: GetRoute, { path = {}, query = {} }: Parts): string | undefined {
   if (!Object.values(path).every((id) => /^[\w-]+$/.test(id))) return undefined;
   const filled = route
     .slice('GET '.length)

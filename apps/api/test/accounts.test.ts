@@ -299,13 +299,22 @@ describe('admins', () => {
     expect(errorOf(response)).toEqual([409, 'own_account']);
   });
 
-  it('see no contact details, and can change nothing else', async () => {
+  it('see how to reach somebody and whether that is confirmed, and can change nothing else', async () => {
     const [admin, person] = [await api.addPerson({}, { isAdmin: true }), await api.addPerson()];
     const url = `/v1/admin/users/${person.handle}`;
-    const body = (await api.call(admin, 'GET', url)).body;
-    expect(body).toContain(person.id);
-    expect(body).not.toContain(person.email);
-    expect(body).not.toContain(person.phone);
+    const read = async () => (await api.call(admin, 'GET', url)).json<object>();
+    const { email, phone } = person;
+    expect(await read()).toMatchObject({
+      email,
+      emailConfirmed: true,
+      phone,
+      phoneConfirmed: true,
+    });
+    const isThem = eq(users.id, person.id);
+    await api.db.update(users).set({ phone: null, phoneConfirmedAt: null }).where(isThem);
+    await api.db.update(users).set({ emailConfirmedAt: null }).where(isThem);
+    const unsure = { email, emailConfirmed: false, phone: null, phoneConfirmed: false };
+    expect(await read()).toMatchObject(unsure);
     for (const change of [{}, { isAdmin: true }, { verificationLevel: 3 }]) {
       expect((await api.call(admin, 'PATCH', url, change)).statusCode).toBe(400);
     }

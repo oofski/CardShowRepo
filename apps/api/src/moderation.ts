@@ -19,7 +19,7 @@ import { z } from 'zod';
 
 import { lockForAdmin, moderateUser } from './accounts.ts';
 import { conflict } from './aftercare.ts';
-import { closeUnfitOffers, loadTitle } from './deals.ts';
+import { closeUnfitOffers, describeItem } from './deals.ts';
 import { HttpError } from './errors.ts';
 import { publicSellerSchema, textSchema } from './fields.ts';
 import { lockSeller, noSuchItem } from './items.ts';
@@ -186,6 +186,8 @@ export async function removeItem(
     .set({ removedAt: sql`now()`, visibility: 'private', version: item.version + 1 })
     .where(eq(items.id, itemId));
   const itemIds = locked.map(({ id }) => id);
+  const what = await describeItem(tx, itemId);
+  if (what === undefined) throw new Error('An item that was public does not say what it is');
   await writeAudit(tx, {
     actorId: adminId,
     action: 'item.removed',
@@ -203,12 +205,11 @@ export async function removeItem(
       certNumber: item.certNumber,
       grade: item.grade,
       serial: item.serial,
+      description: what.description,
     },
   });
-  const about = await loadTitle(tx, itemId);
-  if (about === undefined) throw new Error('An item that was public does not say what it is');
-  const to = { adminId, userId: found.personId, words };
-  const noticeId = await sendNotice(tx, { ...to, kind: 'item_removed', itemId, about });
+  const to = { adminId, userId: found.personId, words, about: what.title };
+  const noticeId = await sendNotice(tx, { ...to, kind: 'item_removed', itemId });
   await closeUnfitOffers(tx, adminId, itemIds); // once the notice is there, because the rule for a collection reads it
   return { noticeId, isNew: true };
 }

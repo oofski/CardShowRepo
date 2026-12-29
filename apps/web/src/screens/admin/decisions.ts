@@ -9,6 +9,7 @@ export const DECIDED_ABOUT = [
   'GET /v1/admin/notices',
   'GET /v1/admin/users/{handle}',
   'GET /v1/admin/overview',
+  'POST /v1/admin/people/search',
   'GET /v1/collections/{handle}',
   'GET /v1/listings',
   'GET /v1/listings/{itemId}',
