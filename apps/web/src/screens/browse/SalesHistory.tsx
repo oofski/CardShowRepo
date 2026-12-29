@@ -105,7 +105,7 @@ export default function SalesHistory(of: HistoryOf) {
         )}
       </Loaded>
       {!isBox && !of.hasAlert && by.data?.card && <Tell grade={of.grade} card={by.data.card} />}
-      <p className="muted">Sales at a table are not counted.</p>
+      <p className="muted">Sales at a booth are not counted.</p>
     </div>
   );
 }

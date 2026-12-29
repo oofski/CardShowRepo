@@ -31,8 +31,8 @@
       "text": "This barcode belongs to {known}.",
       "plain": "This barcode belongs to another box."
     },
-    "not_a_table": "Write the number on your table, such as 214 or A12.",
-    "too_many_tables": "That is too many tables. Write 214-216 for tables next to each other.",
+    "not_a_table": "Write the number of your booth, such as 214 or A12.",
+    "too_many_tables": "That is too many booths. Write 214-216 for booths next to each other.",
     "not_a_time_zone": "Choose the time zone of the city.",
     "no_such_date": "There is no such day.",
     "no_such_time": "The clock changes that night, and this time does not exist or comes twice. Choose another one.",
@@ -44,7 +44,7 @@
       "plain": "This is not a tracking number. Look at the receipt again."
     },
     "unknown": "We do not find this payment card any more. Choose another one.",
-    "not_at_a_booth": "At the table you pay the seller directly.",
+    "not_at_a_booth": "At the booth you pay the seller directly.",
     "not_for_the_seller": "Only the buyer chooses a payment card.",
     "only_when_the_buyer_pays": "Only when you pay for shipping.",
     "not_for_a_box": "A box has no grade.",

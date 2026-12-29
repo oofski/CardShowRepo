@@ -105,7 +105,7 @@ export const saleDetailSchema = z
     you: z.enum(DEAL_SIDES).describe('Which side you are on'),
     other: publicSellerSchema
       .nullable()
-      .describe('null = a buyer who paid at the table and whom the app does not know'),
+      .describe('null = a buyer who paid at the booth and whom the app does not know'),
     item: z.object({
       id: idSchema,
       title: z.string().nullable().describe('null = a slab whose card nobody has named'),

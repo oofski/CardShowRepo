@@ -19,3 +19,41 @@
 .above-cards > .note {
   margin-bottom: var(--s4);
 }
+
+/* The booths of a show. The number is what somebody looks for among hundreds, so it is as large as in no other list. */
+.booths .row-text > b {
+  font-size: var(--text-h1);
+  font-weight: 700;
+  line-height: 1.25;
+}
+/* Boxes next to each other, two or three as they fit, and fewer with large text. All of a row are equally high. */
+@media (min-width: 900px) {
+  .booths > .rows,
+  .booths .shapes {
+    display: grid;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, max(16rem, (100% - 2 * var(--s4)) / 3)), 1fr)
+    );
+    gap: var(--s4);
+  }
+  .booths > .rows {
+    margin-top: var(--s2); /* as far from the field as from each other */
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+  }
+  .booths .row {
+    align-items: stretch;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface);
+  }
+  .booths .row-main {
+    align-items: flex-start;
+    padding: var(--s4);
+    border-radius: inherit;
+  }
+}

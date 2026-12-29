@@ -65,11 +65,11 @@ export function OneBooth({ showId, booth, isOpen }: OneBoothProps) {
   return (
     <li className="panel stack tight">
       <PersonLine person={seller} href={`/sellers/${seller.handle}`}>
-        <b>{tableNumber === null ? 'No table yet' : tableText(tableNumber)}</b>
+        <b>{tableNumber === null ? 'No booth yet' : tableText(tableNumber)}</b>
       </PersonLine>
       {sharesTable && (
         <p>
-          <Badge kind="warn">Another seller has this table too</Badge>
+          <Badge kind="warn">Another seller has this booth too</Badge>
         </p>
       )}
       <p>{STATES[status]}</p>
@@ -93,14 +93,14 @@ export function OneBooth({ showId, booth, isOpen }: OneBoothProps) {
             </Button>
           )}
           <Button needsConnection onTap={() => setChanging(true)}>
-            Change table
+            Change booth
           </Button>
           <Button needsConnection isBusy={decide.isSending} onTap={refuse}>
             Do not accept
           </Button>
         </div>
       )}
-      <Sheet title="Change table" isOpen={isChanging} onClose={() => setChanging(false)}>
+      <Sheet title="Change booth" isOpen={isChanging} onClose={() => setChanging(false)}>
         <GiveTable showId={showId} booth={booth} onDone={() => setChanging(false)} />
       </Sheet>
     </li>
@@ -155,7 +155,7 @@ export function InviteSeller({ showId, onDone }: { showId: string; onDone: () =>
       const booth = roster?.booths.find(({ seller }) => seller.handle === handle);
       if (booth === undefined || !isSameTable(table, booth.tableNumber)) return;
     }
-    toast('They see it in the app, under My tables.');
+    toast('They see it in the app, under My booths.');
     onDone();
   }
   return (

@@ -106,14 +106,14 @@ test('a row begins with the amount, and says the same step as the page of the de
   await sell(seller, card, 370, id);
   await page.goto('/deals?tab=purchases');
   await expect(rowOf(page, card)).toHaveAccessibleName(
-    /Purchase · \$370 .* You bought it\. \w+ \d+ Step 3 of 3: Sold at the table$/,
+    /Purchase · \$370 .* You bought it\. \w+ \d+ Step 3 of 3: Sold at the booth$/,
   );
-  await expectSameOnPage(page, rowOf(page, card), 'Step 3 of 3: Sold at the table');
+  await expectSameOnPage(page, rowOf(page, card), 'Step 3 of 3: Sold at the booth');
   await shop.goto('/deals?tab=sales');
   await expect(rowOf(shop, card)).toHaveAccessibleName(
-    /Sale · \$370 .* Sold to Jordan Lee\. \w+ \d+ Step 3 of 3: Sold at the table$/,
+    /Sale · \$370 .* Sold to Jordan Lee\. \w+ \d+ Step 3 of 3: Sold at the booth$/,
   );
-  await expectSameOnPage(shop, rowOf(shop, card), 'Step 3 of 3: Sold at the table');
+  await expectSameOnPage(shop, rowOf(shop, card), 'Step 3 of 3: Sold at the booth');
 });
 
 test('a sale without a buyer has the step that there was, and what came to nothing has none', async ({
@@ -130,7 +130,7 @@ test('a sale without a buyer has the step that there was, and what came to nothi
 
   const shop = await seller.open('/deals?tab=sales');
   await expect(rowOf(shop, card)).toHaveAccessibleName(/Sale · \$300 .* Sold\. \w+ \d+ Step/);
-  await expectSameOnPage(shop, rowOf(shop, card), 'Step 1 of 1: Sold at the table');
+  await expectSameOnPage(shop, rowOf(shop, card), 'Step 1 of 1: Sold at the booth');
 
   await shop.goto('/deals?tab=closed');
   await expect(rowOf(shop, declined)).toHaveAccessibleName(/Offer · \$100 .* You said no\.$/);
@@ -239,7 +239,7 @@ for (const { width, text, seen } of [
         seen === 'all' ? ['Sent', 'Accepted', 'Paid', 'Shipped', 'Complete'] : ['Sent'],
       );
       expect(await names(three)).toEqual(
-        seen === 'all' ? ['Sent', 'Accepted', 'Sold at the table'] : ['Accepted'],
+        seen === 'all' ? ['Sent', 'Accepted', 'Sold at the booth'] : ['Accepted'],
       );
       expect(await findCrowded(page)).toEqual([]);
       expect(await findBroken(page)).toEqual([]);
@@ -347,9 +347,9 @@ test.describe('online', () => {
       const page = await who.open('/deals?tab=closed');
       const row = rowOf(page, card);
       await expect(row).toHaveAccessibleName(
-        new RegExp(`Offer · \\$380 .* ${words} Step 3 of 3: Sold at the table$`),
+        new RegExp(`Offer · \\$380 .* ${words} Step 3 of 3: Sold at the booth$`),
       );
-      await expectSameOnPage(page, row, 'Step 3 of 3: Sold at the table');
+      await expectSameOnPage(page, row, 'Step 3 of 3: Sold at the booth');
       await row.click();
       await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
       await expect(page.getByText(said)).toBeVisible();
@@ -358,7 +358,7 @@ test.describe('online', () => {
       await expect(page.locator('.steps li')).toHaveText([
         /^Sent/,
         /^Accepted/,
-        /^Sold at the table/,
+        /^Sold at the booth/,
       ]);
       await page.close();
     }

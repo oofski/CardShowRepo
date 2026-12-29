@@ -194,7 +194,7 @@ export function CardPage() {
           <p className="place">
             <Icon name="pin" />
             <span>
-              <b>Table 214</b>
+              <b>Booth 214</b>
               <span className="muted">Dallas Card Show, until Mon, Dec 28</span>
             </span>
           </p>
@@ -281,18 +281,18 @@ export function SellPage() {
             {
               value: 'live',
               label: 'Everyone, for sale now',
-              hint: 'Table 214 at the Dallas Card Show',
+              hint: 'Booth 214 at the Dallas Card Show',
             },
             {
               value: 'next_show',
               label: 'At my next show',
-              hint: 'Everyone sees it, with your next table',
+              hint: 'Everyone sees it, with your next booth',
             },
             { value: 'teaser', label: 'Coming soon', hint: 'Everyone sees it, without a price' },
             { value: 'private', label: 'Only my shop', hint: 'You can change this at any time' },
           ]}
         />
-        <p className="muted">At the table the buyer pays you directly. There is no fee.</p>
+        <p className="muted">At the booth the buyer pays you directly. There is no fee.</p>
       </div>
     </Frame>
   );

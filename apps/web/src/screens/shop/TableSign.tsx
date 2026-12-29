@@ -17,7 +17,7 @@ export function TableSign({ seller: { handle, displayName } }: { seller: PublicS
     heading.current?.focus();
     heading.current?.scrollIntoView(); // all of the code is in view, for somebody who scans it from this phone
   }, [isOpen]);
-  if (!isOpen) return <Button onTap={() => setOpen(true)}>QR code for my table</Button>;
+  if (!isOpen) return <Button onTap={() => setOpen(true)}>QR code for my booth</Button>;
   const address = `${location.origin}/sellers/${handle}`;
   return (
     <>
@@ -27,7 +27,7 @@ export function TableSign({ seller: { handle, displayName } }: { seller: PublicS
           text="Do not print this yet. The address of the app changes, and a printed code cannot."
         />
       )}
-      <section className="panel stack sign" aria-label="QR code for my table">
+      <section className="panel stack sign" aria-label="QR code for my booth">
         <h2 ref={heading} tabIndex={-1}>
           {displayName}
         </h2>

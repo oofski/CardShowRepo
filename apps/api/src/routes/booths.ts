@@ -58,7 +58,9 @@ const rosterBoothSchema = z
     status,
     tableNumber,
     seller: publicSellerSchema,
-    sharesTable: z.boolean().describe('Another seller has named the same table. Some share one'),
+    sharesTable: z
+      .boolean()
+      .describe('Another seller has named the same number. Some share a booth'),
   })
   .meta({ id: 'RosterBooth' });
 
@@ -94,7 +96,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
       schema: {
         summary: 'List the booths at a show',
         description:
-          'All of them, by table. Only sellers in this app, so do not call it a list of all dealers. ' +
+          'All of them, by number. Only sellers in this app, so do not call it a list of all dealers. ' +
           'Empty when the show is over or cancelled.',
         tags,
         params: showParams,
@@ -162,7 +164,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
         summary: 'Say that the seller is at a show',
         description:
           'Everyone sees it at once, as not confirmed by the show. A 409 is one of table_taken (the show has ' +
-          'confirmed another seller at this table: ask for the number again), show_moved (load the show, and ' +
+          'confirmed another seller with this number: ask for it again), show_moved (load the show, and ' +
           'ask about its new days), not_accepted (the show has invited them already: offer to accept that), ' +
           `already_there (load GET /seller/booths), ${REFUSED}, ${OVER}.`,
         tags,
@@ -191,7 +193,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
     {
       config: member,
       schema: {
-        summary: 'Change the table number',
+        summary: 'Change the number of a booth',
         description:
           'The show has to confirm the new one again. A 409 is one of table_taken (the show has confirmed ' +
           `another seller there), not_accepted (accept the invitation first), ${REFUSED}, ${OVER}.`,
@@ -219,7 +221,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
         description:
           'From now on everyone sees the booth, as confirmed. When a show that had not confirmed the ' +
           'booth has moved to other days, it is claimed again. A 409 is one of table_taken (another seller has ' +
-          'got the table by then: leave, and add the booth again with another one), show_moved (load the show, ' +
+          'got the number by then: leave, and add the booth again with another one), show_moved (load the show, ' +
           `and ask about its new days), already_there (they have accepted it already), ${REFUSED}, ${OVER}.`,
         tags,
         params: boothParams,
@@ -261,7 +263,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
       config: theShow,
       schema: {
         summary: 'List all booths for those who run the show',
-        description: 'In every state, by table. For admins and the organizer of this show.',
+        description: 'In every state, by number. For admins and the organizer of this show.',
         tags,
         params: showParams,
         response: {
@@ -285,7 +287,7 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
         summary: 'Invite a seller to the show',
         description:
           'For admins and the organizer of this show. Nobody else sees the booth until the seller ' +
-          'accepts. This is also how a refused seller can come back, without the table they had. The ' +
+          'accepts. This is also how a refused seller can come back, without the number they had. The ' +
           'app does not send a message. A 409 is one of already_there (load the roster again), not_accepted ' +
           `(they are invited already), ${OVER}.`,
         tags,
@@ -309,11 +311,11 @@ export const boothRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { 
     {
       config: theShow,
       schema: {
-        summary: 'Confirm or refuse a booth, or give it a table',
+        summary: 'Confirm or refuse a booth, or give it a number',
         description:
-          'For admins and the organizer of this show. Send the table number that you see when you ' +
+          'For admins and the organizer of this show. Send the number that you see when you ' +
           'confirm, because the seller can change it at the same moment. Two sellers can get the ' +
-          'same table. A refused seller cannot add themselves again. A 409 is one of not_accepted (the seller ' +
+          'same one. A refused seller cannot add themselves again. A 409 is one of not_accepted (the seller ' +
           'has to accept the invitation first), refused (invite the seller again instead), ' +
           `${OVER}.`,
         tags,

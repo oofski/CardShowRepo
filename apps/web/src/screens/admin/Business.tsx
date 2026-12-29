@@ -195,7 +195,7 @@ function NextShow({ show }: { show: Numbers['show'] }) {
             href={`/shows/${show.id}/manage`}
             end={
               <b className="dash-sum">
-                {countText(show.boothCount)} {show.boothCount === 1 ? 'table' : 'tables'}
+                {countText(show.boothCount)} {show.boothCount === 1 ? 'booth' : 'booths'}
               </b>
             }
           >

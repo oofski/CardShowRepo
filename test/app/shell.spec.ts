@@ -765,7 +765,7 @@ test('a form sends one offer, whatever the Wi-Fi and the finger do', async ({ pa
   await page.getByRole('button', { name: 'Try again' }).click();
   // No table is at a show in this test, so the API has a clear answer to each of them.
   await expect(page.getByRole('alert')).toHaveText(
-    'Offers for the table are possible while the show is open.',
+    'Offers for the booth are possible while the show is open.',
   );
   expect(new Set(bodies.map((body) => JSON.stringify(body))).size).toBe(1);
   await button.click();

@@ -824,7 +824,7 @@ test.describe('with payments on', () => {
     await paymentIs(seller, await buyOnline(jordan, seller, card.id), 'paid');
     await sell(page, card.player);
     await yes(page, 'Yes, sold for $420').click();
-    await button(page, 'Yes, sold at the table').click();
+    await button(page, 'Yes, sold at the booth').click();
     await expect(
       sheet(page).getByText('Jordan Lee had paid for it online, and gets all the money back.'),
     ).toBeVisible(SOON);

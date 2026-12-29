@@ -117,14 +117,14 @@ function Tables({ show }: { show: Show }) {
   const count = booths.data?.booths.length ?? show.boothCount;
   return (
     // Who stands where is no text for a search engine.
-    <section className="stack tight" data-nosnippet="">
+    <section className="stack tight booths" data-nosnippet="">
       <h2>Sellers who use this app</h2>
       {count > 0 && (
-        <p className="muted">{countText({ count, isMore: false }, ['table', 'tables'])}</p>
+        <p className="muted">{countText({ count, isMore: false }, ['booth', 'booths'])}</p>
       )}
       {/* The show has said so already, and nobody has to wait for an empty list. */}
       {count === 0 && booths.error === null ? (
-        <Empty text="No seller has added a table yet." />
+        <Empty text="No seller has added a booth yet." />
       ) : (
         <Loaded by={booths}>
           {({ booths: all }) => {
@@ -132,20 +132,20 @@ function Tables({ show }: { show: Show }) {
             return (
               <>
                 <SearchField
-                  label="Find a table or seller"
-                  placeholder="Find a table or seller"
+                  label="Find a booth or seller"
+                  placeholder="Find a booth or seller"
                   value={first}
                   onText={setText}
                   onSearch={setText}
                 />
                 {found.length === 0 ? (
-                  <p role="status">No table fits.</p>
+                  <p role="status">No booth fits.</p>
                 ) : (
                   <ul className="rows">
                     {found.map(({ id, tableNumber, seller, itemCount }) => (
                       <CardRow
                         key={id}
-                        item={tableNumber === null ? 'Table not known yet' : tableText(tableNumber)}
+                        item={tableNumber === null ? 'Booth not known yet' : tableText(tableNumber)}
                         href={`/booths/${id}`}
                       >
                         <span>{seller.displayName}</span>

@@ -165,7 +165,7 @@ function WalkAlong({ showId }: { showId: string }) {
             <Empty text="Nothing from your list is at this show." />
           ) : (
             <>
-              <p className="muted">In the order of the tables.</p>
+              <p className="muted">In the order of the booths.</p>
               <ul className="rows">
                 {matches.map(({ listing }) => {
                   const booth = listing.booths.find(({ show }) => show.id === showId);
@@ -179,7 +179,7 @@ function WalkAlong({ showId }: { showId: string }) {
                     >
                       <Price price={listing.price} />
                       <span>
-                        {booth?.tableNumber ? tableText(booth.tableNumber) : 'Table not known yet'},{' '}
+                        {booth?.tableNumber ? tableText(booth.tableNumber) : 'Booth not known yet'},{' '}
                         {listing.seller.displayName} @{listing.seller.handle}
                       </span>
                     </CardRow>

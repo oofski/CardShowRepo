@@ -524,7 +524,7 @@ test('an organizer runs one show, and sees nothing else that is for admins', asy
   const page = await organizer.open(`/shows/${showId}/manage`);
   const row = (seller: Person) =>
     page.getByRole('listitem').filter({ hasText: `@${seller.handle}` });
-  await expect(row(first)).toContainText('Another seller has this table too');
+  await expect(row(first)).toContainText('Another seller has this booth too');
   await expect(row(first)).toContainText('You have not confirmed it.');
   await check(page);
   await takePicture(page, 'manage-show');
@@ -537,7 +537,7 @@ test('an organizer runs one show, and sees nothing else that is for admins', asy
   });
   await row(first).getByRole('button', { name: 'Confirm' }).click();
   await expect(row(first)).toContainText('Confirmed.');
-  await expect(row(first)).toContainText('Table 214');
+  await expect(row(first)).toContainText('Booth 214');
 
   await row(second).getByRole('button', { name: 'Do not accept' }).click();
   await expect(page.getByText('they cannot add themselves again')).toBeVisible();
@@ -559,13 +559,13 @@ test('an organizer runs one show, and sees nothing else that is for admins', asy
     /We do not find a shop with this name./,
   );
   await sheet.getByLabel('Which seller?').fill(`@${third.handle}`);
-  await sheet.getByLabel('Table number').fill('A12');
+  await sheet.getByLabel('Booth number').fill('A12');
   await sheet.getByRole('button', { name: 'Invite them' }).click();
-  await expect(row(third)).toContainText('Table A12');
-  await row(third).getByRole('button', { name: 'Change table' }).click();
-  await dialog(page, 'Change table').getByLabel('Table number').fill('A13');
-  await dialog(page, 'Change table').getByRole('button', { name: 'Save' }).click();
-  await expect(row(third)).toContainText('Table A13');
+  await expect(row(third)).toContainText('Booth A12');
+  await row(third).getByRole('button', { name: 'Change booth' }).click();
+  await dialog(page, 'Change booth').getByLabel('Booth number').fill('A13');
+  await dialog(page, 'Change booth').getByRole('button', { name: 'Save' }).click();
+  await expect(row(third)).toContainText('Booth A13');
   // Everyone sees only who has said yes and was not refused.
   const seen = await organizer.ask('GET /v1/shows/{showId}/booths', { path });
   expect(seen.booths.map(({ seller }) => seller.handle)).toEqual([first.handle]);
@@ -597,15 +597,15 @@ test('an invitation whose answer gets lost was sent, and is no mistake', async (
   const invite = async (table: string) => {
     await page.getByRole('button', { name: 'Invite a seller' }).click();
     await sheet.getByLabel('Which seller?').fill(seller.handle);
-    await sheet.getByLabel('Table number').fill(table);
+    await sheet.getByLabel('Booth number').fill(table);
     await sheet.getByRole('button', { name: 'Invite them' }).click();
   };
   const first = await loseAnswer(page, 'POST /v1/shows/{showId}/invitations');
   await invite('table a12');
   await first.done;
   await expect(sheet).toBeHidden();
-  await expect(page.getByText('They see it in the app, under My tables.')).toBeVisible();
-  await expect(row).toContainText('Table A12');
+  await expect(page.getByText('They see it in the app, under My booths.')).toBeVisible();
+  await expect(row).toContainText('Booth A12');
 
   // With another table it is another invitation, and that one did not go out.
   await invite('99');
