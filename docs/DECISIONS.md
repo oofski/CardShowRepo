@@ -348,7 +348,7 @@ Excel files are refused with advice, because the libraries that read them have k
 | A soft reflection over the slab (optional) | Left out. It adds light to a surface that buyers judge |
 | Alpha matting with a neural model | A rounded edge that is measured in the photo. It was better and much faster |
 | A clear rim without the colour of the table | Only the outer few pixels. The table shows through clear plastic, and removing it would invent pixels. The app should suggest a plain sheet under the slab |
-| White JPEG for other marketplaces, made on demand | The white backdrop is a setting. The JPEG comes with the export |
+| White JPEG for other marketplaces, made on demand | On demand, with a button on the page of an own card. It is kept for 3 hours at most (D60) |
 | Originals move to cheap storage after 30 days | Supabase Storage has no such tier. Both sides together take 3.4 MB at most |
 | 2.5 seconds, and 0.3 seconds after dragging a corner | About 1 to 2 seconds for a side, and the worker does two at a time. New corners take 2 to 3 seconds on the server, so the app has to draw the first preview itself (M8) |
 
@@ -1005,3 +1005,20 @@ From the founder's list of eight features (Scan to look up). The part of the lis
 - A slab is remembered by its number without the hyphen and the zeros in front, because the barcode of SGC has no hyphen. So it does not open again while it still lies there, here and in the scanner.
 - SGC has no page for each slab, only a form. So its number can be copied, here, on the page of a card and beside the fields of a seller.
 - **Known limits:** the record itself needs a connection. A barcode with 7 to 13 digits that is on something else can look like the number of a slab, and then the grader does not know it. Nobody has tried it on real slabs of each grader yet.
+
+### D60. A picture on white for other stores (2026-12-29)
+
+From the founder's list of eight features (Slab capture). Other stores want a photo on a white ground.
+
+- A button on the page of an own card makes its front or back again on white: a JPEG of 1440 x 2200 pixels with at most 450 kB, drawn from the kept original with the known corners. What buyers see stays as it is. It works on hold and after a sale too, and in My collection.
+- The file is in `white/` of the storage, and no table knows of it. It goes after 3 hours, or at once when the photo is deleted or its picture is made again. It is in no backup.
+- Its link works for up to an hour, and goes from the page when the photo has another picture.
+- The first ten of each shop come before the eleventh of any, as with other photos. All jobs of the worker together open two photos at once.
+- API 1.8.0, no migration, one new queue (`photos.white`).
+
+### D61. Trying real photos of slabs (2026-12-29)
+
+- `apps/worker/scripts/rate-photos.ts` sends a folder of photos through the same way as the worker, on a computer without a server or a key. It says for each grader how many were cut out for sure, how many ask for the corners, and which numbers were read. Photos and results stay outside of the repository, and the command refuses a folder in there.
+- A number counts as wrong only when the app itself would call it another number. Any other number that was read stands in a column of its own, because it can belong to the slab next to it, a sticker or a longer code.
+- Whether a sure outline is right only a person can say, so they tick it on a page with all pictures.
+- The limits of the finder do not change here. They change later, from these numbers, in an update of their own.
