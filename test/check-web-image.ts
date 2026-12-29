@@ -2,8 +2,10 @@
 // The second half of `npm run image:check`. It needs no other server: the app has to open when the API is away.
 import { match, ok, rejects, strictEqual } from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 
 import {
   asOptions,
@@ -64,6 +66,8 @@ try {
   await waitFor('/health answers', async () => (await get('/health')).ok);
   const page = await get('/cards');
   strictEqual(page.status, 200);
+  // A host that uses a connection again in the moment in which we close it has no answer for somebody.
+  strictEqual(page.headers.get('keep-alive'), 'timeout=72');
   match(page.headers.get('content-security-policy') ?? '', /upgrade-insecure-requests/);
   match(await page.text(), /<title>Some Name<\/title>/);
   strictEqual(
@@ -88,15 +92,41 @@ try {
     strictEqual((await get(path)).status, 200, path);
   }
 
-  say('A signal does not open the debugger, and it stops at once');
+  say('A signal does not open the debugger, and nothing went wrong until now');
   const knock = `process.kill(1, 'SIGUSR1'); setTimeout(() => {}, 500)`;
   await run('docker', ['exec', NAME, 'node', '-e', knock]);
   await rejects(fetch('http://127.0.0.1:9229/json'));
   const logs = await run('docker', ['logs', NAME]);
   ok(!/error|EROFS|warn/i.test(logs), logs);
+
+  say(
+    '200 phones that open the app at once, and strangers who send a lot, do not use up its memory',
+  );
+  const crowd = Array.from({ length: 4_000 }, async (_, n) => {
+    const answer = await get(files[n % 20] ?? '');
+    await answer.arrayBuffer();
+    return answer.status;
+  });
+  ok((await Promise.all(crowd)).every((status) => status === 200));
+  const strangers = Array.from({ length: 60 }, () => {
+    const stranger = connect(PORT, '127.0.0.1').on('error', () => {});
+    stranger.write('POST /waitlist HTTP/1.1\r\nhost: a\r\ncontent-length: 90000000\r\n\r\n');
+    stranger.write(Buffer.alloc(9_500_000)); // and it never ends
+    return stranger;
+  });
+  await waitFor('all of it has arrived', async () =>
+    strangers.every(({ writableLength }) => writableLength === 0),
+  );
+  strictEqual((await get('/cards')).status, 200);
+  for (const stranger of strangers) stranger.destroy();
+
+  say('It stops at once, also while it answers somebody who keeps the connection');
+  const last = Promise.allSettled(Array.from({ length: 50 }, () => get('/')));
+  await setTimeout(20);
   const start = Date.now();
   await run('docker', ['stop', '--timeout=10', NAME]);
   ok(Date.now() - start < 5_000);
+  await last;
   // Next ends with the number of the signal and not with 0.
   match(await run('docker', ['inspect', '--format={{.State.ExitCode}}', NAME]), /^(0|143)\s*$/);
 

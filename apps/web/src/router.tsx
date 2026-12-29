@@ -10,7 +10,10 @@ import {
 
 /**
  * The addresses of the app. We never ask the web server for a page, so every screen also opens without a connection.
- * Next follows along: it watches history.pushState() and keeps what it needs in the same state.
+ *
+ * Next hears of none of our steps, though it puts itself into history.pushState() and listens to the way back. After the
+ * page has loaded again it does not know the steps from before: it asks the web server for a page of its own, and begins
+ * the app anew when it has the answer. An open sheet closes then, and what is typed in it is gone.
  */
 interface Entry {
   /** The place in the history of this tab. 0 = the page that was opened from outside. */
@@ -24,6 +27,10 @@ const positions = new Map<number, number>();
 const listeners = new Set<() => void>();
 
 const place = (): number => (history.state as Partial<Entry> | null)?.place ?? 0;
+
+/** Past Next, which has put its own functions into `history` itself. */
+const write = (how: 'pushState' | 'replaceState', entry: Entry, href: string) =>
+  History.prototype[how].call(history, entry, '', href);
 
 function tell(how: typeof move): void {
   move = how;
@@ -39,14 +46,14 @@ export function go(href: string): void {
   const entry: Entry = { place: place() + 1 };
   positions.set(place(), scrollY);
   positions.delete(entry.place);
-  history.pushState(entry, '', href);
+  write('pushState', entry, href);
   tell('go');
 }
 
 /** The same without a step, for a filter or an address that has a new id. */
 export function replace(href: string): void {
   const entry: Entry = { place: place() };
-  history.replaceState(entry, '', href);
+  write('replaceState', entry, href);
   tell('replace');
 }
 
@@ -66,17 +73,22 @@ export function restorePosition(isNewPage: boolean): void {
 }
 
 /** The browser has moved in the history. */
-const onPopState = () => tell('back');
+const onPopState = (event: PopStateEvent) => {
+  event.stopImmediatePropagation();
+  tell('back');
+};
+/** Before Next, which began to listen first. */
+const FIRST = { capture: true };
 
 function subscribe(listener: () => void): () => void {
   if (listeners.size === 0) {
     history.scrollRestoration = 'manual';
-    addEventListener('popstate', onPopState);
+    addEventListener('popstate', onPopState, FIRST);
   }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) removeEventListener('popstate', onPopState);
+    if (listeners.size === 0) removeEventListener('popstate', onPopState, FIRST);
   };
 }
 

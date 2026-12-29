@@ -5,10 +5,10 @@
 import { createRequire, registerHooks } from 'node:module';
 import { text } from 'node:stream/consumers';
 
-// Next writes this address without its ending, and only its own build understands that.
+// Next knows the headers only while it draws a page. Nobody sends any here.
+const HEADERS = 'data:text/javascript,export const headers = async () => new Headers()';
 registerHooks({
-  resolve: (name, context, next) =>
-    next(name === 'next/headers' ? 'next/headers.js' : name, context),
+  resolve: (name, context, next) => next(name === 'next/headers' ? HEADERS : name, context),
 });
 const { lookUp } = await import('../src/server/public-api.ts');
 const { createElement } = await import('react');

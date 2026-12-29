@@ -1,7 +1,5 @@
 // Made from apps/api/openapi.json by `npm run client`. Do not edit.
 
-export const API_VERSION = '1.2.0';
-
 /** Every route, by its method and path. */
 export interface Routes {
 /** Is the process running? */

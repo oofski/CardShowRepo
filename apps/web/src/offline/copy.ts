@@ -29,7 +29,10 @@ export type Table = Answer<'GET /v1/seller/booths'>['booths'][number];
 
 /** What an owner paid is on their phone too, because they need it at the table. false leaves it out. */
 const KEEPS_COST = true;
-/** Raise it when something in here changes, and every phone loads its copy again. */
+/**
+ * Raise it only when the app cannot live with a copy of before. Every phone then loads its cards again, and one that has no
+ * reception has none.
+ */
 const SHAPE = 1;
 const PAGE = 100;
 const MOST_PAGES = 50;

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -5,9 +6,11 @@ import type { AddressInfo } from 'node:net';
 import { setImmediate } from 'node:timers/promises';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
+import { Worker } from 'node:worker_threads';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { IN_A_CROWD } from '../src/server/connections.ts';
 import { createReader, MOST_REQUESTS, pathOf } from '../src/server/reader.ts';
 
 // The API of these tests answers when a test says so, and time passes only when a test lets it.
@@ -21,6 +24,13 @@ const answerWith =
   };
 const refusal = { error: { code: 'not_found', message: 'Words', requestId: 'r' } };
 
+/** One that goes on while everything in this thread stands still. Its thread ends with the tests. */
+const OTHER_API = `
+  const { parentPort } = require('node:worker_threads');
+  const server = require('node:http').createServer((_, response) => response.end('{}'));
+  server.listen(0, '127.0.0.1', () => parentPort.postMessage(server.address().port));
+`;
+
 let api: Server;
 let apiUrl: string;
 /** The addresses that were asked, in their order. */
@@ -28,13 +38,11 @@ let asked: string[];
 let requests: IncomingMessage[];
 /** What the API does with the next request. */
 let reply: (response: ServerResponse, path: string) => void;
-/** How long each request that has gone out may take. That time is never over, unless a test wants it to be. */
-let ends: number[];
 let time: number;
 let log: string;
 
 beforeEach(async () => {
-  [asked, requests, ends, time, log] = [[], [], [], 1_000_000, ''];
+  [asked, requests, time, log] = [[], [], 1_000_000, ''];
   reply = answerWith(200);
   api = createServer((request, response) => {
     asked.push(request.url ?? '');
@@ -43,11 +51,7 @@ beforeEach(async () => {
   }).listen(0, '127.0.0.1');
   await once(api, 'listening');
   apiUrl = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
-    ends.push(ms);
-    return new AbortController().signal;
-  });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   vi.spyOn(process.stderr, 'write').mockImplementation((text) => {
     log += String(text);
     return true;
@@ -197,6 +201,23 @@ describe('what the web server asks', () => {
   );
 });
 
+// 200 people open a link at the same moment, and the web server draws pages for a second. The answers of the API have
+// arrived meanwhile, and nobody could read them yet.
+it('is not away because the web server itself was busy', async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  const [other] = (await once(new Worker(OTHER_API, { eval: true }), 'message')) as [number];
+  const read = createReader(`http://127.0.0.1:${other}`);
+  for (let n = 0; n < 3; n += 1) {
+    const answers = Array.from({ length: 200 }, () => read(`/v1/shows/${n}`));
+    await setImmediate();
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1_000);
+    for (const found of await Promise.all(answers)) expect(found.state).toBe('found');
+  }
+  expect(said).not.toHaveBeenCalled();
+});
+
 describe('an API that is away', () => {
   const fail = async (read: ReturnType<typeof open>, times: number) => {
     reply = answerWith(503, refusal);
@@ -259,7 +280,7 @@ describe('a crowd', () => {
     expect(await read('/v1/shows/0')).toMatchObject({ state: 'found' }); // still kept
     time += 1;
     expect(await read(MARKET)).toMatchObject({ state: 'found' });
-    expect(log).toBe('');
+    expect(log).not.toContain('did not answer');
   });
 
   it('is counted by when a request goes out, and not by when somebody has asked for it', async () => {
@@ -285,7 +306,7 @@ describe('a crowd', () => {
     await count(1); // all others wait for their turn, and the API knows nothing of them
     reply = answerWith(200);
     const paths = Array.from({ length: MOST_REQUESTS }, (_, n) => `/v1/shows/${n}`);
-    const shows = await Promise.all(paths.map(read));
+    const shows = await Promise.all(paths.map((path) => read(path)));
     expect(shows.filter(({ state }) => state === 'found')).toHaveLength(MOST_REQUESTS - 1);
 
     // Now the share is used up, also for those that have waited since before.
@@ -294,7 +315,59 @@ describe('a crowd', () => {
     expect(first).toMatchObject({ state: 'found' });
     for (const search of others) expect(search).toEqual({ state: 'unknown' });
     expect(asked).toHaveLength(MOST_REQUESTS);
+    expect(log).not.toContain('did not answer');
+  });
+
+  // The cards of a page come with a search. A search engine would rather have the page without them than an error.
+  it('of robots leaves a share for people, and pages come before what stands on them', async () => {
+    const read = open();
+    const ask = async (count: number, name: string, isRobot: boolean) => {
+      const paths = Array.from({ length: count }, (_, n) => `${name}${n}`);
+      const all = await Promise.all(paths.map((path) => read(path, isRobot)));
+      return all.filter(({ state }) => state === 'found').length;
+    };
+    const search = (name: string) => `${LISTINGS}&cardId=${name}-`;
+    expect(await ask(60, search('robot'), true)).toBe(50);
+    expect(await ask(100, '/v1/cards/robot-', true)).toBe(20);
+    expect(await ask(1, '/v1/shows/robot-', true)).toBe(0);
+    expect(await ask(30, search('person'), false)).toBe(20);
+    expect(await ask(100, '/v1/cards/person-', false)).toBe(10);
+    expect(asked).toHaveLength(MOST_REQUESTS);
+    // What somebody has asked already is there for robots too.
+    expect(await ask(10, '/v1/cards/person-', true)).toBe(10);
+    expect(asked).toHaveLength(MOST_REQUESTS);
+  });
+
+  it('gets a search that a robot has asked for before, as a person would', async () => {
+    const read = open();
+    const { letGo, count } = holdAll();
+    const first = read(`${LISTINGS}&cardId=1`, true);
+    await count(1);
+    const second = [read(`${LISTINGS}&cardId=2`, true), read(`${LISTINGS}&cardId=2`)];
+    reply = answerWith(200);
+    // Now robots may search for no more.
+    await Promise.all(Array.from({ length: 50 }, (_, n) => read(`/v1/shows/${n}`, true)));
+    letGo(0);
+    await first;
+    for (const search of second) expect(await search).toMatchObject({ state: 'found' });
+  });
+
+  it('that has used up its share stands in the log once a minute, and not for a search', async () => {
+    const read = open();
+    const askNew = (count: number) =>
+      Promise.all(Array.from({ length: count }, () => read(`/v1/shows/${randomUUID()}`, true)));
+    await askNew(70);
+    await read(LISTINGS, true);
     expect(log).toBe('');
+    await askNew(5);
+    expect(log).toMatch(/^The website asks the API as often as it may.*\n$/);
+    const line = log;
+    time += 59_999;
+    await askNew(75);
+    expect(log).toBe(line);
+    time += 1;
+    await askNew(5);
+    expect(log).toBe(line + line);
   });
 
   it('stays below what the API lets one address ask, also with four web servers', () => {
@@ -314,10 +387,11 @@ describe('a crowd', () => {
     letGo(1);
     expect(await market).toMatchObject({ state: 'found' });
 
+    vi.advanceTimersByTime(100);
     letGo(0);
     expect(await searches[0]).toMatchObject({ state: 'found' });
     await count(3);
-    vi.advanceTimersByTime(600);
+    vi.advanceTimersByTime(500);
     for (const search of searches.slice(1)) expect(await search).toEqual({ state: 'unknown' });
 
     // The second one has gone out, and its answer is there for the next visitor. All others never had their turn.
@@ -343,7 +417,11 @@ describe('a crowd', () => {
     vi.advanceTimersByTime(1);
     expect(await second).toEqual({ state: 'unknown' });
     // Its own time begins when it goes out. Else three of these would look like an API that is away.
-    expect(ends).toEqual([600, 600]);
+    vi.advanceTimersByTime(598);
+    letGo(1);
+    await setImmediate();
+    expect(await read(`${LISTINGS}&cardId=2`)).toMatchObject({ state: 'found' });
+    expect(asked).toHaveLength(2);
     expect(log).toBe('');
   });
 
@@ -373,7 +451,7 @@ describe('a crowd', () => {
       time += 5_000;
       for (let n = 0; n < 10_000; n += 100) {
         const paths = Array.from({ length: 100 }, (_, i) => `/v1/shows/${round}-${n + i}`);
-        await Promise.all(paths.map(read));
+        await Promise.all(paths.map((path) => read(path)));
       }
     }
     expect(asked).toHaveLength(10 * MOST_REQUESTS);
@@ -405,8 +483,10 @@ describe('the address of a request', () => {
 
 describe('for a page', () => {
   /** As a server that has just started. */
-  const start = async () => {
+  const start = async (userAgent?: string, others = {}) => {
     vi.resetModules();
+    const sent = { ...(userAgent !== undefined && { 'user-agent': userAgent }), ...others };
+    vi.doMock('next/headers', () => ({ headers: async () => new Headers(sent) }));
     vi.stubEnv('APP_ENV', 'local');
     vi.stubEnv('API_URL', apiUrl);
     return import('../src/server/public-api.ts');
@@ -438,6 +518,31 @@ describe('for a page', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('looks up less for robots, so that people always get their pages', async () => {
+    for (const [userAgent, most] of [
+      ['Googlebot/2.1', 70],
+      ['Mozilla/5.0 (iPhone)', MOST_REQUESTS],
+    ] as const) {
+      asked = [];
+      const { lookUp } = await start(userAgent);
+      const ids = Array.from({ length: 150 }, (_, n) => `a${n}`);
+      await Promise.all(
+        ids.map((showId) => lookUp('GET /v1/shows/{showId}', { path: { showId } })),
+      );
+      expect(asked).toHaveLength(most);
+    }
+  });
+
+  it('goes without the answer of the API in a crowd, but not without the settings', async () => {
+    const lookUpIn = async (others: object) => {
+      const { lookUp, presentSettings } = await start(undefined, others);
+      const show = await lookUp('GET /v1/shows/{showId}', { path: { showId: 'a' } });
+      return [show.state, await presentSettings()];
+    };
+    expect(await lookUpIn({})).toEqual(['found', DATA]);
+    expect(await lookUpIn({ [IN_A_CROWD]: 'yes' })).toEqual(['unknown', DATA]);
+  });
+
   it('has the last settings that there were, and none when the API has never answered', async () => {
     const { presentSettings } = await start();
     reply = answerWith(503, refusal);
@@ -460,10 +565,7 @@ describe('for a page', () => {
     ['Mozilla/5.0 (Linux; Android 14; CUBOT X30) Chrome/130.0 Mobile Safari/537.36', false],
     [null, false],
   ])('sends a robot away, and nobody else: %s', async (name, isRobot) => {
-    vi.doMock('next/headers', () => ({
-      headers: async () => new Headers(name === null ? {} : { 'user-agent': name }),
-    }));
-    const { sendRobotsAway } = await start();
+    const { sendRobotsAway } = await start(name ?? undefined);
     const isSent = await sendRobotsAway().then(
       () => false,
       () => true,

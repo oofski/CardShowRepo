@@ -286,3 +286,38 @@ hosted('www also leads to an address with a port', async ({ host }) => {
   answer.resume();
   expect(answer.headers.location).toBe('http://cards.example.com:8080/pricing');
 });
+
+test('Back to an address that is no screen of the app any more loads what is there now', async ({
+  page,
+}) => {
+  await page.goto('/shows');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  // The app of before began at "/", and the phone still has that step.
+  await page.evaluate(() => history.replaceState(history.state, '', '/'));
+  await page.getByRole('link', { name: 'Cards', exact: true }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All cards');
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('online market');
+});
+
+for (const isLoaded of [true, false])
+  test(`Back leads out of a page that did not open, to one that ${isLoaded ? 'the browser' : 'the app'} has opened`, async ({
+    page,
+    errors,
+  }) => {
+    const title = page.getByRole('heading', { level: 1 });
+    const open = (name: string) => page.getByRole('link', { name, exact: true }).first().click();
+    await page.goto(isLoaded ? '/shows' : '/sold');
+    if (!isLoaded) await open('Booths');
+    await expect(title).toHaveText('Booths');
+    // An answer that no version of the API gives.
+    await page.route('**/v1/listings?*', async (route) =>
+      route.fulfill({ response: await route.fetch(), json: { listings: 'none' } }),
+    );
+    await open('Cards');
+    await expect(title).toHaveText('This page did not open.');
+    await page.goBack();
+    await expect(title).toHaveText('Booths');
+    await page.waitForLoadState('networkidle');
+    expect(errors.splice(0).length).toBeGreaterThan(0);
+  });
