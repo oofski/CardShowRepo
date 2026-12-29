@@ -2,6 +2,10 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.8 (2026-12-29)
+
+- An alert for a card begins with the grade that you are looking at.
+
 ## 1.0.7 (2026-12-29)
 
 - Prices and the titles of pages are larger, as in the design.

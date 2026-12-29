@@ -24,9 +24,14 @@ import { money } from '../../text/money.ts';
 type Body = Input<'POST /v1/wants'>['body'];
 type Known = NonNullable<Nameable['card']> & { id: string };
 
+/** The copy that somebody looks at: a raw one, or one in a slab. */
+export type Looked = 'raw' | { grader: Grader; grade: string | null };
+
 interface WantSheetProps {
   /** Of the catalog or of a listing. Left out when the person has to choose it first. */
   card?: Known;
+  /** The form begins with this one. All of it can be changed. */
+  like?: Looked | undefined;
   /** What somebody has searched for without finding it. */
   words?: string;
   isOpen: boolean;
@@ -36,26 +41,27 @@ interface WantSheetProps {
 }
 
 /** Puts a card on the want list: "Tell me when one is for sale". */
-export function WantSheet({ card, words, isOpen, onClose, onSaved }: WantSheetProps) {
+export function WantSheet({ card, like, words, isOpen, onClose, onSaved }: WantSheetProps) {
   const end = () => {
     onSaved?.();
     onClose();
   };
   return (
     <Sheet title="Tell me when one is for sale" isOpen={isOpen} onClose={onClose}>
-      <Want {...(card && { first: card })} {...(words && { words })} onDone={end} />
+      <Want {...(card && { first: card })} like={like} {...(words && { words })} onDone={end} />
     </Sheet>
   );
 }
 
 interface WantProps {
   first?: Known;
+  like: Looked | undefined;
   words?: string;
   onDone: () => void;
 }
 
 /** First which card, and then which copies of it. */
-function Want({ first, words, onDone }: WantProps) {
+function Want({ first, like, words, onDone }: WantProps) {
   const [card, setCard] = useState(first);
   const [isTyped, setTyped] = useState(false);
   if (card === undefined && !isTyped) {
@@ -75,6 +81,7 @@ function Want({ first, words, onDone }: WantProps) {
     <WantForm
       {...(card && { card })}
       {...(first === undefined && { onOther: other })}
+      like={like}
       onDone={onDone}
     />
   );
@@ -92,15 +99,25 @@ interface WantFormProps {
   card?: Known;
   /** Back to the search. */
   onOther?: () => void;
+  like: Looked | undefined;
   onDone: () => void;
 }
 
-function WantForm({ card, onOther, onDone }: WantFormProps) {
+/** What the form begins with. The grade in an address can be one that does not exist. */
+function firstOf(like: Looked | undefined) {
+  if (like === undefined || like === 'raw')
+    return { copy: like ?? ANY, grader: ANY, grade: ANY } as const;
+  const grade = GRADES[like.grader].find((one) => one === like.grade);
+  return { copy: 'slab', grader: like.grader, grade: grade ?? ANY } as const;
+}
+
+function WantForm({ card, onOther, like, onDone }: WantFormProps) {
   const isHere = useIsHere();
   const [draft, setDraft] = useState(EMPTY_CARD);
-  const [copy, setCopy] = useState<WantCopy>('any');
-  const [grader, setGrader] = useState<Grader | typeof ANY>(ANY);
-  const [grade, setGrade] = useState(ANY);
+  const [begin] = useState(() => firstOf(like));
+  const [copy, setCopy] = useState<WantCopy>(begin.copy);
+  const [grader, setGrader] = useState<Grader | typeof ANY>(begin.grader);
+  const [grade, setGrade] = useState<string>(begin.grade);
   const [cents, setCents] = useState<number | null | undefined>(null);
   // Each try leads to what is wrong, also when it is the same as before.
   const [tries, setTries] = useState(0);
