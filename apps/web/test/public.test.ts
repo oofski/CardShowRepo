@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Answer } from '../src/api/call.ts';
 import { createQueries } from '../src/api/queries.ts';
 import { fill, type FirstPage } from '../src/first-page.ts';
+import { collectionTitle } from '../src/screens/collection/words.ts';
 import { HEAVY_AT_ONCE, IN_A_CROWD, SILENT_MS } from '../src/server/connections.ts';
 import { handOver } from '../src/server/hand-over.ts';
 import type { Found } from '../src/server/reader.ts';
@@ -103,6 +104,14 @@ describe('what the web server hands to the app', () => {
       },
     ]);
     expect({ list, market }).toEqual(before); // every visitor gets the same object
+  });
+
+  it.each([
+    ['Casey Fox', "Casey Fox's collection"],
+    ['Northside Cards', "Northside Cards' collection"],
+    ['SLABS', "SLABS' collection"],
+  ])('names the collection of %s as people write it', (name, title) => {
+    expect(collectionTitle(name)).toBe(title);
   });
 
   it('says whose a collection is, because its owner shows it under that name', () => {

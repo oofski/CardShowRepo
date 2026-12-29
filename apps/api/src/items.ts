@@ -7,6 +7,7 @@ import {
   certLookups,
   closeOffers,
   type Database,
+  isInShownCollection,
   items,
   type JobSender,
   lockItem,
@@ -100,6 +101,9 @@ export async function addItem(
   const problems: Problem[] = [];
   const product = cleanProduct(input, problems);
   refuse(problems);
+  if (input.inCollection) {
+    refuseRemovedSlab({ ...product.copy, removedAt: null }, await findRemovedSlabs(tx, sellerId));
+  }
   const added = await tx
     .insert(items)
     .values({
@@ -214,7 +218,7 @@ const slabKey = (grader: unknown, certNumber: unknown) => `${String(grader)} ${S
 /**
  * The slabs of a seller that an admin has taken down: as they are now, and as they were then. The seller could add the
  * same one again as another item, and give the first one another number. The caller holds the seller, and so does
- * whoever takes an item down.
+ * whoever takes an item down. isInShownCollection() has the same rule for what is in a collection already.
  *
  * @returns the item that is down by the key of its slab
  */
@@ -243,8 +247,17 @@ async function findRemovedSlabs(tx: Transaction, sellerId: string): Promise<Map<
 }
 
 /** The other item that keeps this one down. undefined when it is down itself, and says why. */
-const findOtherRemoved = (item: ItemRow, removedSlabs: ReadonlyMap<string, string>) =>
+const findOtherRemoved = (
+  item: Pick<ItemRow, 'grader' | 'certNumber' | 'removedAt'>,
+  removedSlabs: ReadonlyMap<string, string>,
+) =>
   item.removedAt === null ? removedSlabs.get(slabKey(item.grader, item.certNumber)) : undefined;
+
+/** For a collection, which everybody can see at any time, so also while it is hidden. */
+function refuseRemovedSlab(...slab: Parameters<typeof findOtherRemoved>): void {
+  const other = findOtherRemoved(...slab);
+  if (other !== undefined) throw denied('removed', other);
+}
 
 /**
  * Publishes or takes down many items (LIST-3). Each item is decided on its own, in the order given, so
@@ -375,6 +388,14 @@ export async function changeItem(
     );
   }
   const { costCents, inCollection, ...rest } = change;
+  if (inCollection === false && !seller.isShop) {
+    // It would be in no list any more, because only a shop has an inventory.
+    throw new HttpError(
+      409,
+      'not_a_shop',
+      'Without a shop a card is only in the collection. Delete it instead',
+    );
+  }
   const isNewInCollection = inCollection === true && item.inCollectionSince === null;
   if (isNewInCollection) await refuseFull(tx, sellerId);
   const isSold = item.saleState !== 'available';
@@ -398,10 +419,15 @@ export async function changeItem(
     ...(inCollection === false && { inCollectionSince: null }),
   };
   if (updated.visibility !== 'private' && !seller.isShop) throw denied('not_a_shop');
+  const removedSlabs = await findRemovedSlabs(tx, sellerId);
+  const isOtherSlab =
+    slabKey(updated.grader, updated.certNumber) !== slabKey(item.grader, item.certNumber);
+  if (updated.inCollectionSince !== null && (isNewInCollection || isOtherSlab)) {
+    refuseRemovedSlab(updated, removedSlabs);
+  }
   if (changesMore) {
     // Also when only the shipping changes: a listed item must keep what its visibility needs.
     const fronts = await itemsWithFront(tx, [itemId]);
-    const removedSlabs = await findRemovedSlabs(tx, sellerId);
     const facts = factsOf(updated, seller, fronts.has(itemId), removedSlabs, payments);
     const denial = listingDenial(facts, updated.visibility);
     // Both can come while an item is live. It is not sold online then, and its price can still change.
@@ -589,6 +615,7 @@ async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, l
       item: { ...getTableColumns(items), saleState: saleStateNow },
       card: cards,
       sealedProduct: sealedProducts,
+      isShownInCollection: isInShownCollection(),
       hasDuplicateCert,
       lookup: certLookups,
       notice: notices,
@@ -609,6 +636,7 @@ async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, l
     ({ item: { costCents, inCollectionSince, ...item }, card, sealedProduct, ...row }) => ({
       ...item,
       inCollection: inCollectionSince !== null,
+      isShownInCollection: row.isShownInCollection,
       ...(isOwner ? { costCents } : {}),
       card,
       sealedProduct,

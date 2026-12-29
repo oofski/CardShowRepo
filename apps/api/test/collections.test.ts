@@ -39,6 +39,7 @@ interface Item {
   version: number;
   visibility: string;
   inCollection: boolean;
+  isShownInCollection: boolean;
   priceCents: number | null;
 }
 
@@ -181,6 +182,14 @@ describe('the collection of somebody without a shop', () => {
     expect((await meOf(person)).collection?.count).toBe(0);
   });
 
+  it('cannot be left without its cards: nobody would find them anywhere', async () => {
+    const { person, card } = await addCollector();
+    const out = await change(person, card.id, { version: 1, inCollection: false });
+    expect(errorOf(out)).toEqual([409, 'not_a_shop']);
+    expect((await read(person.handle)).total).toBe(1);
+    expect((await meOf(person)).collection?.count).toBe(1);
+  });
+
   it('cannot be put up for sale before there is a shop', async () => {
     const person = await api.addPerson();
     const { id } = await added(person);
@@ -232,7 +241,8 @@ describe('the collection of somebody without a shop', () => {
       .insert(items)
       .values(Array.from({ length: most - 1 }, () => ({ ...row, ships: false })));
     expect(errorOf(await add(person))).toEqual([409, 'collection_full']);
-    // Whoever takes one out has room again, and the switch of an own card counts as well.
+    // Whoever has a shop can take one out and has room again, and the switch of an own card counts as well.
+    expect((await api.call(person, 'POST', '/v1/seller')).statusCode).toBe(201);
     const out = await change(person, card.id, { version: 1, inCollection: false });
     expect(out.json()).toMatchObject({ inCollection: false });
     await added(person);
@@ -498,6 +508,139 @@ describe('the collection of a shop', () => {
     const after = await ask<Business>(url);
     expect(after.now.shops).toBe(before.now.shops + 1);
     expect(after.period.newShops).toBe(before.period.newShops + 1);
+  });
+});
+
+describe('whether everybody sees an own card in the collection', () => {
+  const seen = async (who: Person, id: string) => {
+    const { inCollection, isShownInCollection } = (
+      await api.call(who, 'GET', `/v1/items/${id}`)
+    ).json<Item>();
+    return [inCollection, isShownInCollection];
+  };
+
+  it('is told to its owner and to staff, also when nobody can buy it', async () => {
+    const owner = await api.addPerson();
+    const sellerId = await api.addSeller(owner, { plan: 'team' });
+    const staff = await api.addPerson();
+    await api.addStaff(sellerId, staff);
+    const itemId = await api.addItem(sellerId, { visibility: 'live' });
+    const inside = await change(owner, itemId, { version: 1, inCollection: true });
+    expect(inside.json()).toMatchObject({ inCollection: true, isShownInCollection: false });
+    expect(await seen(staff, itemId)).toEqual([true, false]);
+    await show(owner);
+    const down = await change(staff, itemId, { version: 2, visibility: 'private' });
+    expect(down.json()).toMatchObject({ visibility: 'private', isShownInCollection: true });
+    expect((await read(owner.handle)).total).toBe(1);
+    const list = await api.call(staff, 'GET', '/v1/items');
+    expect(list.json()).toMatchObject({ items: [{ id: itemId, isShownInCollection: true }] });
+    const out = await change(owner, itemId, { version: 3, inCollection: false });
+    expect(out.json()).toMatchObject({ inCollection: false, isShownInCollection: false });
+    await change(owner, itemId, { version: 4, inCollection: true });
+    await hide(owner);
+    expect(await seen(owner, itemId)).toEqual([true, false]);
+  });
+
+  it('is said about each card of its own list too', async () => {
+    const { person, card } = await addCollector();
+    const slab = { cardId: null, grader: 'PSA', certNumber: '84512278' } as const;
+    const inCollectionSince = new Date();
+    const unnamed = await api.addItem(card.sellerId, { inCollectionSince, ...slab });
+    const list = await api.call(person, 'GET', '/v1/me/collection');
+    const shown = list
+      .json<{ cards: Item[] }>()
+      .cards.map(({ id, isShownInCollection }) => [id, isShownInCollection]);
+    expect(Object.fromEntries(shown)).toEqual({ [card.id]: true, [unnamed]: false });
+  });
+});
+
+describe('a slab that we have taken down', () => {
+  let admin: Person;
+  beforeAll(async () => {
+    admin = await api.addPerson({ hasSecondFactor: true }, { isAdmin: true });
+  });
+  const urlOf = (itemId: string) => `/v1/admin/items/${itemId}/removal`;
+  async function takeDown(itemId: string): Promise<void> {
+    const words = { reason: 'stolen', note: 'Its owner has written to us' };
+    const removed = await api.call(admin, 'POST', urlOf(itemId), words);
+    expect([removed.statusCode, removed.body]).toEqual([201, expect.any(String)]);
+  }
+  /** With the id of the card that is down, so that the app can say why. */
+  const problemOf = (response: Response) => {
+    const { error } = response.json<{ error: { code: string; details?: object[] } }>();
+    return [response.statusCode, error.code, error.details];
+  };
+  const because = (issue: string) => [409, 'removed', [{ path: '/itemId', issue }]];
+  const slabOf = (certNumber: string) => ({ slab: { grader: 'PSA', grade: '9', certNumber } });
+
+  it('cannot come back into a collection as another card, in no way', async () => {
+    const person = await api.addPerson({}, { displayName: 'Casey Fox' });
+    const body = typed(slabOf('84512301'));
+    const card = await added(person, body);
+    const other = await added(person);
+    await show(person);
+    await takeDown(card.id);
+    expect((await read(person.handle)).total).toBe(1);
+
+    expect(problemOf(await add(person, body))).toEqual(because(card.id));
+    const renamed = await change(person, other.id, { version: 1, ...slabOf('84512301') });
+    expect(problemOf(renamed)).toEqual(because(card.id));
+    // Also not after the first one got another number.
+    const next = { version: 2, ...slabOf('84512302') };
+    expect((await change(person, card.id, next)).statusCode).toBe(200);
+    expect(problemOf(await add(person, body))).toEqual(because(card.id));
+    expect(problemOf(await add(person, typed(slabOf('84512302'))))).toEqual(because(card.id));
+    expect((await read(person.handle)).total).toBe(1);
+    expect((await meOf(person)).collection?.count).toBe(2);
+    // Everything else goes on.
+    expect((await change(person, other.id, { version: 1, serial: '4/25' })).statusCode).toBe(200);
+    await added(person, typed(slabOf('84512303')));
+    expect((await read(person.handle)).total).toBe(2);
+  });
+
+  it('cannot be switched on in a shop, for a card that is still private there', async () => {
+    const owner = await api.addPerson();
+    const sellerId = await api.addSeller(owner);
+    const slab = { grader: 'PSA', grade: '9', certNumber: '84512304' } as const;
+    const itemId = await api.addItem(sellerId, { ...slab, visibility: 'live' });
+    const again = await api.addItem(sellerId, slab);
+    await takeDown(itemId);
+    const refused = await change(owner, again, { version: 1, inCollection: true });
+    expect(problemOf(refused)).toEqual(because(itemId));
+    // Nobody sees it, so its owner can still correct it, as for a sale.
+    const free = { version: 1, ...slabOf('84512305'), inCollection: true };
+    expect((await change(owner, again, free)).statusCode).toBe(200);
+  });
+
+  it('takes a second card with its number out of what others see, until it is put back', async () => {
+    const owner = await api.addPerson();
+    const sellerId = await api.addSeller(owner);
+    const inCollectionSince = new Date();
+    const slab = { grader: 'PSA', grade: '9', certNumber: '84512306' } as const;
+    const itemId = await api.addItem(sellerId, { ...slab, visibility: 'live' });
+    const twin = await api.addItem(sellerId, { ...slab, inCollectionSince });
+    const free = await api.addItem(sellerId, { inCollectionSince });
+    const stranger = await api.addPerson();
+    const strangers = await api.addSeller(stranger);
+    await api.addItem(strangers, { ...slab, inCollectionSince });
+    await show(owner);
+    await show(stranger);
+    const idsOf = async () => (await read(owner.handle)).cards.map(({ id }) => id);
+    expect(new Set(await idsOf())).toEqual(new Set([twin, free]));
+
+    await takeDown(itemId);
+    expect(await idsOf()).toEqual([free]);
+    expect((await read(stranger.handle)).total).toBe(1); // of somebody else, as for a sale
+    const mine = (await api.call(owner, 'GET', `/v1/items/${twin}`)).json<Item>();
+    expect(mine).toMatchObject({ inCollection: true, isShownInCollection: false });
+    // Also when the one that is down gets another number.
+    const next = { version: 2, ...slabOf('84512307') };
+    expect((await change(owner, itemId, next)).statusCode).toBe(200);
+    expect(await idsOf()).toEqual([free]);
+
+    const back = await api.call(admin, 'DELETE', urlOf(itemId), { note: 'A mistake of ours' });
+    expect([back.statusCode, back.body]).toEqual([200, expect.any(String)]);
+    expect(new Set(await idsOf())).toEqual(new Set([twin, free]));
   });
 });
 

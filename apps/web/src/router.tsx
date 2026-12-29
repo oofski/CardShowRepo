@@ -50,6 +50,14 @@ export function go(href: string): void {
   tell('go');
 }
 
+/** A step for what opens over the page, such as one picture of many. The page below it stays where it is. */
+export function goOver(href: string): void {
+  const entry: Entry = { place: place() + 1 };
+  for (const one of [place(), entry.place]) positions.set(one, scrollY);
+  write('pushState', entry, href);
+  tell('replace');
+}
+
 /** The same without a step, for a filter or an address that has a new id. */
 export function replace(href: string): void {
   const entry: Entry = { place: place() };

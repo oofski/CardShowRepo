@@ -120,7 +120,7 @@ function OneSale({
     const back = isBuyer
       ? 'Nothing is charged. What was paid already comes back to you.'
       : state === 'sold'
-        ? 'The buyer gets all the money back. The card is in your inventory again, and only your shop sees it.'
+        ? 'The buyer gets all the money back. The card is in your inventory again, and not for sale.'
         : 'The buyer does not get the card.';
     const isSure = await ask({
       title: isBuyer ? 'Cancel the purchase?' : 'Cancel the sale?',

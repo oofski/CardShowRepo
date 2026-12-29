@@ -6,7 +6,7 @@ import { Picture } from '../../parts/Picture.tsx';
 import { askingPrice, Price } from '../../parts/Price.tsx';
 import { cardName } from '../../text/card-name.ts';
 import type { Sellable } from './SoldForm.tsx';
-import type { Line } from './stock.ts';
+import { isSeenThere, type Line } from './stock.ts';
 
 const STATES = {
   live: 'For sale',
@@ -52,7 +52,11 @@ function State({ line: { item, priceCents, sale, isHeld } }: { line: Line }) {
       ) : isHeld ? (
         <Badge kind="warn">On hold</Badge>
       ) : (
-        <span className="muted">{STATES[item.visibility]}</span>
+        <span className="muted">
+          {item.visibility === 'private' && isSeenThere(item)
+            ? 'Shown in the collection'
+            : STATES[item.visibility]}
+        </span>
       )}
     </span>
   );

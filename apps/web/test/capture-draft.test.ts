@@ -57,6 +57,7 @@ const ITEM: Item = {
   saleState: 'available',
   ships: false,
   inCollection: false,
+  isShownInCollection: false,
   photos: [],
   flags: [],
   removal: null,

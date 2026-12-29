@@ -136,7 +136,7 @@ test('an admin is asked for the code, takes a card down, the seller reads the re
   await answer.getByRole('button', { name: 'Take it back' }).click();
   await page.getByLabel(/^What do you tell @/).fill('You were right. We are sorry.');
   await expect(preview(page)).toContainText(
-    'We have taken this back. Only your shop sees the card',
+    'We have taken this back. The card is for sale again only when you say so.',
   );
   await check(page);
   await dialog(page, 'Take it back').getByRole('button', { name: 'Take it back' }).click();

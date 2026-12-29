@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { Answer } from '../../api/call.ts';
 import { useList } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
+import { mustReload } from '../../offline/copy.ts';
 import type { AddEntry } from '../../offline/entries.ts';
 import { useWaiting } from '../../offline/waiting.ts';
 import { Badge, CardBadges } from '../../parts/Badge.tsx';
@@ -19,7 +20,7 @@ import { Picture } from '../../parts/Picture.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { toast } from '../../parts/toast.tsx';
-import { useMe, useShop } from '../../person.tsx';
+import { useMe } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { cardName } from '../../text/card-name.ts';
 import { countText } from '../browse/filters.ts';
@@ -35,6 +36,7 @@ type Card = Page['cards'][number];
 const LOOK_EVERY_MS = 3_000;
 const LOOK_FOR_MS = 120_000;
 const SHOWN = 'Everyone can see it';
+const STAYS = 'What is for sale stays in your shop.';
 
 /** The cards that somebody keeps, whether they sell anything or not. */
 export default function OwnCollection() {
@@ -62,7 +64,10 @@ export default function OwnCollection() {
     (one): one is AddEntry =>
       one.kind === 'add' && one.isForCollection === true && one.state !== 'done',
   );
-  const hasShop = useShop() !== undefined;
+  /** Whoever works for the shop of somebody else has a collection of their own, and none of its cards can be there. */
+  const ownsShop = useMe()?.sellers.some(({ role }) => role === 'owner') ?? false;
+  const isEmpty = ({ count }: Page) => count === 0 && waiting.length === 0;
+  const isForSale = cards.some(({ visibility }) => visibility !== 'private');
   const take = (kind: 'main' | 'second') => (
     <Button kind={kind} icon="camera" href="/collection/new">
       Take a picture
@@ -77,57 +82,88 @@ export default function OwnCollection() {
   );
   return (
     <Frame title="My collection" under={<PartOfWatching here="/collection" />}>
-      <Loaded by={list} shapes="tiles">
-        {([page]) =>
-          page === undefined || (page.count === 0 && waiting.length === 0) ? (
-            <>
-              <Empty text="Keep the cards that you are proud of. Take a picture, and it becomes a clean studio picture.">
-                {take('main')}
-              </Empty>
-              <p className="muted center">
-                Only you see your collection, until you show it to everyone.
-              </p>
-            </>
-          ) : (
-            <div className="stack">
-              {page.count > 0 && <State isShown={page.isShown} />}
-              <div className="line">
-                <p role="status">
-                  <b>{countText({ count: page.count + waiting.length, isMore: false })}</b>
-                </p>
-                {take('second')}
+      <div className="stack">
+        <Loaded by={list} shapes="tiles">
+          {([page]) =>
+            page && (
+              <div className="stack">
+                {/* It stays shown when its last card is sold or deleted, and then everybody sees the next one. */}
+                {(page.count > 0 || page.isShown) && (
+                  <State
+                    isShown={page.isShown}
+                    isEmpty={page.count === 0}
+                    isInShop={ownsShop}
+                    isForSale={isForSale}
+                  />
+                )}
+                {isEmpty(page) ? (
+                  <>
+                    <Empty text="Keep the cards that you are proud of. Take a picture, and it becomes a clean studio picture.">
+                      {take('main')}
+                    </Empty>
+                    <p className="muted center">
+                      {page.isShown
+                        ? 'Everyone can see your collection. The next card shows at once.'
+                        : 'Only you see your collection, until you show it to everyone.'}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="line">
+                      <p role="status">
+                        <b>{countText({ count: page.count + waiting.length, isMore: false })}</b>
+                      </p>
+                      {take('second')}
+                    </div>
+                    {unsent}
+                    <ul className="grid">
+                      {cards.map((card) => (
+                        <Tile key={card.id} card={card} isAmongShown={page.isShown} />
+                      ))}
+                    </ul>
+                    <More list={list} />
+                  </>
+                )}
+                {ownsShop && (
+                  <p className={isEmpty(page) ? 'muted center' : 'muted'}>
+                    A card of your inventory can be here too. Open it in{' '}
+                    <Link href="/inventory">your inventory</Link>, and switch on “Show it in my
+                    collection”.
+                  </p>
+                )}
               </div>
-              {unsent}
-              <ul className="grid">
-                {cards.map((card) => (
-                  <Tile key={card.id} card={card} />
-                ))}
-              </ul>
-              <More list={list} />
-              {hasShop && (
-                <p className="muted">
-                  A card of your inventory can be here too. Open it there, and switch on “Show it in
-                  my collection”.
-                </p>
-              )}
-            </div>
-          )
-        }
-      </Loaded>
-      {list.data === undefined && unsent}
+            )
+          }
+        </Loaded>
+        {/* Nobody knows the other cards without a connection, and a new one waits on the phone until there is one. */}
+        {list.data === undefined && list.error !== null && (
+          <div className="center">{take('main')}</div>
+        )}
+        {list.data === undefined && unsent}
+      </div>
     </Frame>
   );
 }
 
 const isInWork = ({ photos }: Card) => photos.some(({ status }) => status === 'processing');
 
+interface StateProps {
+  isShown: boolean;
+  isEmpty: boolean;
+  /** Its owner has a shop. */
+  isInShop: boolean;
+  /** Others see one of its cards in the shop, whatever its owner says here. */
+  isForSale: boolean;
+}
+
 /** Who sees it, and the one switch for all of it. */
-function State({ isShown }: { isShown: boolean }) {
+function State({ isShown, isEmpty, isInShop, isForSale }: StateProps) {
   const me = useMe();
   const refresh = [
     'GET /v1/me',
     'GET /v1/me/collection',
     'GET /v1/collections/{handle}',
+    'GET /v1/items/{itemId}',
     'GET /v1/listings/{itemId}',
     'GET /v1/sellers/{handle}/ratings',
   ] as const;
@@ -142,11 +178,14 @@ function State({ isShown }: { isShown: boolean }) {
     const { error } = await show.send({});
     if (error !== undefined) return;
     setAsking(false);
+    if (isInShop) mustReload(); // each of its cards says who sees it
     toast('Everyone can see your collection now.');
   }
   async function hideIt(): Promise<void> {
     const { error } = await hide.send({});
-    if (error === undefined) toast('Only you see your collection now.');
+    if (error !== undefined) return;
+    if (isInShop) mustReload();
+    toast(`Only you see your collection now.${isForSale ? ` ${STAYS}` : ''}`);
   }
   return (
     <section className="panel stack tight" aria-label="Who can see it">
@@ -154,20 +193,26 @@ function State({ isShown }: { isShown: boolean }) {
         <div>
           <Icon name={isShown ? 'check' : 'lock'} />
           <div>
-            <h2>{isShown ? SHOWN : 'Only you see it'}</h2>
-            {isShown && (
+            <h2>
+              {isShown ? SHOWN : isInShop ? 'Only you see your collection' : 'Only you see it'}
+            </h2>
+            {isShown ? (
               <Link className="out" href={page.path}>
                 See it as others do
               </Link>
+            ) : (
+              isForSale && <p className="muted">{STAYS}</p>
             )}
           </div>
         </div>
         <div className="collection-ways">
           {isShown ? (
             <>
-              <Button kind="main" icon="share" onTap={() => sharePage(page)}>
-                Share
-              </Button>
+              {!isEmpty && (
+                <Button kind="main" icon="share" onTap={() => sharePage(page)}>
+                  Share
+                </Button>
+              )}
               <Button kind="second" isBusy={hide.isSending} onTap={hideIt} needsConnection>
                 Hide it
               </Button>
@@ -220,16 +265,23 @@ function Seen({ isNever = false, children }: { isNever?: boolean; children: Reac
   );
 }
 
-/** What its owner has to know about a card before anything else. */
-function badgeOf({ removal, visibility, saleState, card, sealedProduct }: Card) {
+/** What its owner has to know about a card before anything else. `isAmongShown`: everybody sees the others. */
+function badgeOf(
+  { removal, visibility, saleState, card, sealedProduct, isShownInCollection }: Card,
+  isAmongShown: boolean,
+) {
   if (removal) return <Badge kind="bad">Taken down by us</Badge>;
-  if (card === null && sealedProduct === null) return <Badge kind="warn">Only you see it</Badge>;
+  // It has no name yet, or its slab has the number of one that we have taken down.
+  const isUnnamed = card === null && sealedProduct === null;
+  if (isUnnamed || (isAmongShown && !isShownInCollection)) {
+    return <Badge kind="warn">Only you see it</Badge>;
+  }
   if (saleState === 'reserved') return <Badge kind="warn">On hold</Badge>;
   if (visibility === 'teaser') return <Badge>Coming soon</Badge>;
   return visibility !== 'private' && <Badge kind="good">For sale</Badge>;
 }
 
-function Tile({ card }: { card: Card }) {
+function Tile({ card, isAmongShown }: { card: Card; isAmongShown: boolean }) {
   const isOfShop = useMe()?.sellers.some(({ sellerId }) => sellerId === card.sellerId) ?? false;
   const { line1, line2, line3 } = cardName(card);
   const front = card.photos.find(({ kind, links }) => kind === 'front' && links !== null);
@@ -242,7 +294,7 @@ function Tile({ card }: { card: Card }) {
           ) : (
             <div className="none">We are making the picture</div>
           )}
-          {badgeOf(card)}
+          {badgeOf(card, isAmongShown)}
         </div>
         <div className="body">
           <CardBadges of={card} />

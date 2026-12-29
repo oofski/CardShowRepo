@@ -73,6 +73,12 @@ export const itemSchema = z
       .describe(
         'Its owner has it in their collection. Everybody sees it there while they show that, also when it is private',
       ),
+    isShownInCollection: z
+      .boolean()
+      .describe(
+        'Everybody sees it in the collection of its owner now: GET /collections/{handle}. So also a private item is ' +
+          'only as private as that. Say it to whoever takes one down, and to staff too',
+      ),
     photos: z.array(photoSchema),
     flags: z
       .array(z.enum(ITEM_FLAGS))
@@ -258,8 +264,10 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'visibility: not_identified, payments_off (nobody can pay online at the moment: send ships=false with it), ' +
           'photo_required, payouts_required. removed: we have taken it down, so show its "removal". With details, ' +
           '/itemId is another item of this seller with the same certificate that we have taken down: load that one, ' +
-          'and show its "removal". collection_full: with inCollection, their collection has as many cards as it can ' +
-          'have. not_a_shop: somebody without a shop wants to put it up for sale, so offer them to open one. A ' +
+          'and show its "removal". The same with inCollection, and for the slab of an item that is in the ' +
+          'collection. collection_full: with inCollection, their collection has as many cards as it can ' +
+          'have. not_a_shop: somebody without a shop wants to put it up for sale, so offer them to open one. Or ' +
+          'they want to take it out of their collection: without a shop it would be nowhere, so delete it. A ' +
           '403 is also owner_only: whoever works there can send neither costCents nor inCollection, because the ' +
           `collection is that of the owner. ${ALSO_COLLECTORS}`,
         tags,
