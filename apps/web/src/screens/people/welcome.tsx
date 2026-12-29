@@ -5,6 +5,7 @@ import { problemsOf, refusalText } from '../../api/refusals.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
 import { safePath } from '../../auth/steps.ts';
+import { legalDay } from '../../legal.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Tick } from '../../parts/Choice.tsx';
 import { Field } from '../../parts/Field.tsx';
@@ -13,7 +14,7 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { useAddress } from '../../router.tsx';
-import { Legal } from './Legal.tsx';
+import { Legal, LegalLink, useLegal } from './Legal.tsx';
 import { SignOut } from './SignOut.tsx';
 import { WishNote } from './WishNote.tsx';
 import './people.css';
@@ -24,6 +25,10 @@ export default function Welcome() {
   const [displayName, setDisplayName] = useState('');
   /** The age and not a yes: the API can want another one by the time that they send it. */
   const [tickedAge, setTickedAge] = useState<number>();
+  /** The version that they had in front of them, for the same reason. It is never ticked by us. */
+  const [tickedTerms, setTickedTerms] = useState<string>();
+  const { terms, privacy } = useLegal();
+  const hasAgreed = terms === undefined || tickedTerms === terms;
   const next = safePath(useAddress().query.get('next'));
   const settings = useAnswer('GET /v1/settings', {});
   const age = settings.data?.minimumAge;
@@ -41,7 +46,15 @@ export default function Welcome() {
           error={error}
           onSend={() =>
             // The document names the age of today, and the API says which one it takes.
-            age && send({ body: { handle, displayName, confirmedAge: age as 18 } })
+            age &&
+            send({
+              body: {
+                handle,
+                displayName,
+                confirmedAge: age as 18,
+                termsAgreed: terms && tickedTerms,
+              },
+            })
           }
         >
           <div className="handle">
@@ -76,9 +89,25 @@ export default function Welcome() {
               problem={problems('/confirmedAge')}
             />
           )}
+          {terms === undefined ? (
+            <Legal />
+          ) : (
+            <div>
+              <Tick
+                label="I agree to the terms"
+                hint={`Those of ${legalDay(terms)}.`}
+                isOn={hasAgreed}
+                onChange={(isOn) => setTickedTerms(isOn ? terms : undefined)}
+                problem={problems('/termsAgreed')}
+              />
+              <div className="line start">
+                <LegalLink to={`/terms/${terms}`}>Read the terms</LegalLink>
+                {privacy && <LegalLink to="/privacy">What we do with your data</LegalLink>}
+              </div>
+            </div>
+          )}
           {!isTaken && <Refused by={create} />}
-          <Legal />
-          <Button kind="main" isSubmit isBusy={isSending} isDisabled={!isOldEnough}>
+          <Button kind="main" isSubmit isBusy={isSending} isDisabled={!isOldEnough || !hasAgreed}>
             Create my account
           </Button>
           <SignOut />

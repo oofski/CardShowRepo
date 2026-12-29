@@ -62,15 +62,15 @@ const call = token === null ? pretend : createCall({ apiUrl: location.origin, to
 const app = {
   appEnv: 'local' as const,
   release: 'local',
-  appName: 'Show Floor',
+  appName: 'Dealt Cards',
   apiUrl: '',
   authUrl: '',
   authKey: '',
   storageOrigin: '',
   sentryDsn: undefined,
   supportEmail: 'help@example.com',
-  termsUrl: undefined,
-  privacyUrl: undefined,
+  terms: [],
+  privacy: [],
   turnstileKey: undefined,
   stripeKey: undefined,
 };

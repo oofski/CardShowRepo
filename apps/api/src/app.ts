@@ -59,11 +59,15 @@ import { scanRoutes } from './routes/scan.ts';
 import { sellerRoutes } from './routes/seller.ts';
 import { settingsRoutes } from './routes/settings.ts';
 import { showRoutes } from './routes/shows.ts';
+import { sitemapRoutes } from './routes/sitemap.ts';
 import { subscriptionRoutes } from './routes/subscriptions.ts';
+import { waitlistRoutes } from './routes/waitlist.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 
 /** Behind so many others whoever reads is better served by coming again. */
 const MOST_WAITING = 100;
+/** An answer stays in memory until it is read. The process has 1 GB, and needs up to half of it for its work. */
+const MOST_UNREAD_BYTES = 300 * 1024 * 1024;
 /** The largest that the app sends, 1,000 ids of reports, has 40 kB. A long one keeps everyone else waiting. */
 const MOST_BYTES = 64 * 1024;
 
@@ -100,6 +104,9 @@ export async function buildApp(deps: AppDependencies) {
     logController: new RequestLog(),
     genReqId: () => randomUUID(), // a request id from the client is never trusted
     requestTimeout: 30_000,
+    // Without a byte in either direction, or whoever does not read an answer would keep it in our memory for ever. An
+    // import, our longest work, takes less.
+    connectionTimeout: 60_000,
     // Whoever sends a byte a second must not keep a connection for minutes.
     http: { headersTimeout: 10_000, connectionsCheckingInterval: 5_000 },
     bodyLimit: MOST_BYTES,
@@ -128,7 +135,7 @@ export async function buildApp(deps: AppDependencies) {
       openapi: '3.1.0',
       info: {
         title: 'Card Show Marketplace API',
-        version: '1.1.0', // from here on it can only grow, see contract.ts
+        version: '1.2.0', // from here on it can only grow, see contract.ts
         description: DESCRIPTION,
       },
       components: {
@@ -151,6 +158,10 @@ export async function buildApp(deps: AppDependencies) {
     isDatabaseReady: deps.isDatabaseReady,
     pool: deps.healthPool ?? deps.pool,
   });
+  // For an API with an address of its own. On that of the website, the website answers.
+  app.get('/robots.txt', { schema: { hide: true } }, (_req, reply) =>
+    reply.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n'),
+  );
   await app.register(v1Routes, { ...deps, prefix: '/v1' });
   return app;
 }
@@ -162,15 +173,17 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   const money = { ...photos, payments };
   const db = createDatabase(pool);
   const networkFor = createNetworkReader(deps);
+  const limiter = deps.limiter ?? createLimiter();
   requireAccess(app, {
     auth,
     loadAccount: (userId) => loadAccount(db, userId),
     adminsNeedSecondFactor,
-    limiter: deps.limiter ?? createLimiter(),
+    limiter,
     limits: deps.limits,
     networkFor,
     payments,
-    isBusy: () => pool.waitingCount >= MOST_WAITING,
+    isBusy: () =>
+      pool.waitingCount >= MOST_WAITING || process.memoryUsage().arrayBuffers >= MOST_UNREAD_BYTES,
   });
   const searches = gateFor(deps.limits.searchesAtOnce);
   const imports = gateFor(deps.limits.importsAtOnce);
@@ -189,6 +202,7 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(offerRoutes, money);
   await app.register(bidRoutes, money);
   await app.register(marketRoutes, { pool });
+  await app.register(sitemapRoutes, { pool });
   await app.register(saleRoutes, money);
   await app.register(saleDetailRoutes, money);
   await app.register(paymentMethodRoutes, money);
@@ -209,6 +223,8 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   await app.register(adminCardRoutes, { pool, jobs });
   await app.register(adminDisputeRoutes, money);
   await app.register(adminSellerRoutes, money);
+  const { waitlist: limits } = deps.limits;
+  await app.register(waitlistRoutes, { pool, limiter, limits, networkFor, reportError });
   await app.register(webhookRoutes, money);
 }
 

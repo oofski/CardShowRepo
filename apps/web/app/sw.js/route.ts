@@ -4,8 +4,8 @@ import { version } from '../../src/server/version.ts';
 // It has the settings of this server and not those of the build.
 export const dynamic = 'force-dynamic';
 
-export async function GET(): Promise<Response> {
-  const { script } = await version();
+export async function GET(request: Request): Promise<Response> {
+  const { script } = await version(request.headers.get('host') ?? '');
   return new Response(script, {
     headers: {
       'content-type': 'text/javascript; charset=utf-8',

@@ -8,7 +8,7 @@ import { type WebConfig, readSettings } from '../src/server/settings.ts';
 import { describeVersion } from '../src/server/version.ts';
 
 let folder: string;
-const config = readSettings({ APP_ENV: 'local' }) as WebConfig;
+const config = readSettings({ APP_ENV: 'local' }, { terms: [], privacy: [] }) as WebConfig;
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'build-'));
@@ -45,6 +45,8 @@ it('is another version after each change that phones have to learn of', async ()
   const ids = [first.id];
   const settings = { ...config.settings, turnstileKey: '0x1' };
   ids.push((await describeVersion(folder, { ...config, settings })).id);
+  const newTerms = { ...config.settings, terms: ['2027-03-01'] };
+  ids.push((await describeVersion(folder, { ...config, settings: newTerms })).id);
   ids.push((await describeVersion(folder, { ...config, hasServiceWorker: false })).id);
   await writeFile(join(folder, 'static/chunks/new.js'), '');
   ids.push((await describeVersion(folder, config)).id);

@@ -10,10 +10,12 @@ import {
 } from 'react';
 
 import { createCall } from './api/call.ts';
+import { noteTime } from './api/clock.ts';
 import { type Need, useNeed } from './api/needs.ts';
 import { createQueries, loadChanged } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
 import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
+import { fill, type FirstPage } from './first-page.ts';
 import { NEXT_AFTER_MS } from './later.ts';
 import { tidy, watchPerson } from './leave.ts';
 import { useCopy } from './offline/copy.ts';
@@ -32,6 +34,7 @@ import { startReports } from './report.ts';
 import {
   type Address,
   AddressContext,
+  cameBack,
   replace,
   restorePosition,
   useAddressBar,
@@ -46,11 +49,17 @@ interface AppProps {
   settings: AppSettings;
   /** What the web server has drawn, until the app is ready. */
   first?: ReactNode;
+  /** What it knew when it drew that. Missing where it has drawn only the frame. */
+  page?: FirstPage | undefined;
 }
 
-/** The whole app, on one page. The server knows neither the address nor the person, so it only draws an empty frame. */
-export function App({ settings, first = <EmptyPage name={settings.appName} /> }: AppProps) {
+/**
+ * The whole app, on one page. The server does not know the person, and for most addresses it only draws an empty frame. A
+ * public page has its text from the start, and stays until its screen is there.
+ */
+export function App({ settings, first, page }: AppProps) {
   const [services] = useState(() => createServices(settings));
+  const [loadedAt] = useState(() => Date.now());
   const [isTidy, setTidy] = useState(false);
   const shown = useShown();
   const { auth } = services;
@@ -60,6 +69,10 @@ export function App({ settings, first = <EmptyPage name={settings.appName} /> }:
     () => undefined,
   );
 
+  useEffect(() => {
+    // The first screen has its answers at once, and compares them with the time.
+    if (page !== undefined) noteTime(page.madeAt, performance.timeOrigin);
+  }, [page]);
   useEffect(() => {
     startReports({ settings, screen: () => findScreen(location.pathname)?.screen.path ?? '' });
     // Nothing of the person before may be on the page, not even for a moment.
@@ -71,11 +84,23 @@ export function App({ settings, first = <EmptyPage name={settings.appName} /> }:
     return watchPerson(auth);
   }, [settings, auth]);
 
-  if (shown === undefined || !isTidy) return first;
+  const isLoading = shown?.address.path === page?.path && shown?.Content === undefined;
+  if (shown === undefined || !isTidy || isLoading) {
+    if (first === undefined) return <EmptyPage name={settings.appName} />;
+    return (
+      <>
+        {first}
+        <div className="note new-version late" data-nosnippet="">
+          <LoadAgain className="button" />
+        </div>
+      </>
+    );
+  }
   return (
     <ServicesContext value={services}>
-      <Person key={userId ?? 'nobody'}>
-        <Page {...shown} />
+      {/* The web server has asked as a stranger. What somebody sees who is signed in is for the API to say. */}
+      <Person key={userId ?? 'nobody'} loadedAt={loadedAt} page={userId ? undefined : page}>
+        <Page {...shown} page={page} />
       </Person>
       <Questions />
       <Toasts />
@@ -93,6 +118,16 @@ function createServices(app: AppSettings): Services {
  * A browser never asks again for a script that got lost, and then nothing of the app runs. So this helps without any: the
  * style shows the words after a while, and the link is a real one to the same address.
  */
+const LoadAgain = ({ className }: { className: string }) => (
+  <>
+    <p>{TOO_LONG}</p>
+    {/* oxlint-disable-next-line jsx-a11y/anchor-is-valid */}
+    <a className={className} href="">
+      Load again
+    </a>
+  </>
+);
+
 function EmptyPage({ name }: { name: string }) {
   return (
     <div className="frame">
@@ -102,11 +137,7 @@ function EmptyPage({ name }: { name: string }) {
         </div>
       </header>
       <main className="empty late">
-        <p>{TOO_LONG}</p>
-        {/* oxlint-disable-next-line jsx-a11y/anchor-is-valid */}
-        <a className="button main" href="">
-          Load again
-        </a>
+        <LoadAgain className="button main" />
       </main>
     </div>
   );
@@ -115,7 +146,7 @@ function EmptyPage({ name }: { name: string }) {
 /** The phone has closed the app while somebody looked for the code in their mail. They go on where they were. */
 function openLostSignIn(isSignedIn: boolean): void {
   const step = readSignIn();
-  const isStart = location.search === '' && ['/', '/cards'].includes(location.pathname);
+  const isStart = location.pathname + location.search === '/cards';
   if (step?.to !== undefined && isStart && !isSignedIn) replace(stepFor('/sign-in', step.next));
 }
 
@@ -206,6 +237,11 @@ function useShown(): Shown | undefined {
     };
   }, [address, id, screen, isHere]);
 
+  useEffect(() => {
+    // The app once began at "/", and a phone can still have that step. The web server has another page there now.
+    if (address.path !== '' && screen === undefined && cameBack()) location.reload();
+  }, [address, screen]);
+
   const isReady =
     shown !== undefined && (shown.screen === undefined || shown.Content !== undefined);
   useEffect(() => {
@@ -234,9 +270,18 @@ async function loadAll(): Promise<void> {
   }
 }
 
+interface PersonProps {
+  page: FirstPage | undefined;
+  loadedAt: number;
+  children: ReactNode;
+}
 /** Everything that is known about one person. With somebody else it begins anew. */
-function Person({ children }: { children: ReactNode }) {
-  const [queries] = useState(createQueries);
+function Person({ page, loadedAt, children }: PersonProps) {
+  const [queries] = useState(() => {
+    const made = createQueries();
+    if (page !== undefined) fill(made, page, loadedAt);
+    return made;
+  });
   return (
     <QueryClientProvider client={queries}>
       <WhoIsHere>
@@ -248,7 +293,7 @@ function Person({ children }: { children: ReactNode }) {
   );
 }
 
-function Page({ address, id, screen, Content }: Shown) {
+function Page({ address, id, screen, Content, page }: Shown & { page: FirstPage | undefined }) {
   const { path, query } = address;
   const { app } = useServices();
   const who = useWho();
@@ -273,7 +318,8 @@ function Page({ address, id, screen, Content }: Shown) {
   }, [elsewhere, path]);
 
   const title = admission === 'not_here' ? 'This is not here.' : (screen?.title ?? '');
-  useTitle(`${title} · ${app.appName}`);
+  // A search engine reads the title when the app is there, and it would be the same for every card.
+  useTitle(page?.path === path ? page.title : `${title} · ${app.appName}`);
   const isIn = admission === 'in' && elsewhere === undefined;
   useArrival(path, here);
 

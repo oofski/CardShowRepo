@@ -75,6 +75,7 @@ export {
   subscriptions,
   threads,
   users,
+  waitlist,
   wantItems,
   wantMatches,
   webhookEvents,

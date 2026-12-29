@@ -28,7 +28,7 @@ beforeAll(async () => {
 afterAll(() => api.close());
 
 it('has a row for every route of the API', () => {
-  const outsideV1 = ['GET /health', 'GET /ready', 'GET /status'];
+  const outsideV1 = ['GET /health', 'GET /ready', 'GET /status', 'GET /robots.txt'];
   expect(operationsOf(api.app).sort()).toEqual([...Object.keys(ROUTES), ...outsideV1].sort());
 });
 

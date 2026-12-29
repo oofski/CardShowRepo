@@ -7,6 +7,7 @@ import {
   sellerAccounts,
   sellerMembers,
   users,
+  waitlist,
   wantItems,
   wantMatches,
 } from '@app/db';
@@ -227,6 +228,22 @@ describe('news.clean', () => {
     const matches = await db.select().from(wantMatches);
     expect(matches.map(({ itemId }) => itemId).toSorted()).toEqual([listed, recent].toSorted());
     expect(await db.$count(items)).toBe(3);
+  });
+
+  it('takes people off the waitlist after the time that its page names, from the first time on', async () => {
+    const { db, pool } = inventory;
+    const joined = (days: number) => ({
+      email: `${days}@example.com`,
+      sells: true,
+      buys: false,
+      runsShows: false,
+      createdAt: minutes(-days * 24 * 60),
+      updatedAt: new Date(), // they have typed it again
+    });
+    await db.insert(waitlist).values([joined(366), joined(364), joined(0)]);
+    await cleanNews(pool, signal);
+    const left = await db.select().from(waitlist).orderBy(waitlist.createdAt);
+    expect(left.map(({ email }) => email)).toEqual(['364@example.com', '0@example.com']);
   });
 
   it('takes more than one step, and leaves what someone is changing', async () => {

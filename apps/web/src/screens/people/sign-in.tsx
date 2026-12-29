@@ -16,7 +16,7 @@ import { wishFor, WishNote } from './WishNote.tsx';
 
 /** The same for somebody new and for somebody we know, so it never says which of the two they are. */
 export default function SignIn() {
-  const { auth } = useServices();
+  const { app, auth } = useServices();
   const { query } = useAddress();
   const next = safePath(query.get('next'));
   const [step, setStep] = useState<CodeStep>(() => readSignIn() ?? {});
@@ -58,6 +58,11 @@ export default function SignIn() {
           </Button>
           <Legal />
         </ByCode>
+        {isFirst && (
+          <p className="muted">
+            New here? <a href="/">See what {app.appName} is</a>.
+          </p>
+        )}
         {isFirst && <InstallFirst />}
       </div>
     </Frame>

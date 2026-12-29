@@ -30,6 +30,7 @@ import {
   subscriptions,
   threads,
   users,
+  waitlist,
   wantItems,
   wantMatches,
   webhookEvents,
@@ -98,7 +99,7 @@ const suspend = (handle: string) =>
 /** The words after the first | are not public in a listing. Every column of every table stands here. */
 const COLUMNS: Record<string, string> = {
   users:
-    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed provider_customer_id signed_out_at',
+    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed terms_agreed terms_agreed_at provider_customer_id signed_out_at',
   seller_accounts:
     '| id created_at updated_at owner_user_id plan granted_plan provider_account_id payouts_enabled payouts_need billing_customer_id provider_version provider_checked_at',
   seller_members: '| id created_at updated_at seller_id user_id role',
@@ -165,6 +166,7 @@ const COLUMNS: Record<string, string> = {
   want_items:
     '| id created_at updated_at user_id product_key card copy grader grade max_price_cents currency',
   want_matches: 'item_id | id created_at updated_at want_id',
+  waitlist: '| id created_at updated_at email sells buys runs_shows place',
 };
 
 describe('what a listing never tells', () => {
@@ -177,6 +179,8 @@ describe('what a listing never tells', () => {
       phoneConfirmedAt: at(1992),
       trustedAt: at(1993),
       ageConfirmedAt: at(1994),
+      termsAgreed: '1970-02-03',
+      termsAgreedAt: at(1969),
       signedOutAt: at(1990),
     });
     const { owner, sellerId } = seller;
@@ -470,6 +474,8 @@ describe('what a listing never tells', () => {
       .returning({ id: wantItems.id });
     if (want === undefined) throw new Error('no want');
     await api.db.insert(wantMatches).values({ wantId: want.id, itemId: live });
+    const waiting = { email: 'hidden-waiter@example.com', place: 'Hiddenville' };
+    await api.db.insert(waitlist).values({ ...waiting, sells: true, buys: true, runsShows: true });
     for (const table of Object.keys(COLUMNS).filter((name) => name !== 'listings')) {
       await api.database.query(
         `update app.${table} set created_at = '1996-02-03T04:05:06.789123Z', updated_at = '1997-02-03T04:05:06.789123Z'`,

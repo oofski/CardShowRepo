@@ -11,16 +11,18 @@ const PRODUCTION = {
   STORAGE_URL: 'https://project.supabase.co/storage/v1',
   SENTRY_DSN: 'https://key@sentry.example.com/1',
   SUPPORT_EMAIL: 'help@example.com',
+  APP_URL: 'https://cards.example.com',
 };
+const NO_TEXTS = { terms: [], privacy: [] };
 type Env = Record<string, string | undefined>;
 
 function read(env: Env): WebConfig {
-  const found = readSettings(env);
+  const found = readSettings(env, NO_TEXTS);
   if ('problems' in found) throw new Error(found.problems.join('\n'));
   return found;
 }
 const problemsIn = (env: Env) => {
-  const found = readSettings(env);
+  const found = readSettings(env, NO_TEXTS);
   return 'problems' in found ? found.problems : [];
 };
 
@@ -30,12 +32,13 @@ describe('settings of the web app', () => {
       isDeployed: false,
       hasServiceWorker: true,
       settings: {
-        appName: 'Show Floor',
+        appName: 'Dealt Cards',
         apiUrl: 'http://127.0.0.1:3000',
         authUrl: 'http://127.0.0.1:54330',
         storageOrigin: 'http://127.0.0.1:54332',
         stripeKey: undefined,
       },
+      site: { appUrl: 'http://127.0.0.1:3001', isInSearch: false, isOpen: false, formerHosts: [] },
     });
   });
 
@@ -61,7 +64,17 @@ describe('settings of the web app', () => {
     { STORAGE_URL: 'not an address' },
     { SENTRY_DSN: 'https://sentry.example.com' },
     { SUPPORT_EMAIL: 'nobody' },
-    { TERMS_URL: 'http://example.com/terms' },
+    { APP_URL: 'http://cards.example.com' },
+    { APP_URL: 'https://cards.example.com/' },
+    { APP_URL: 'https://localhost:3001' },
+    { APP_URL: 'cards.example.com' },
+    { SEARCH_ENGINES: 'leave' },
+    { SEARCH_ENGINES: 'true' },
+    { WEBSITE: 'closed' },
+    { FORMER_APP_URLS: 'pilot.example.net' },
+    { FORMER_APP_URLS: 'https://pilot.example.net https://old.example.org/' },
+    // It would send everybody round and round.
+    { FORMER_APP_URLS: 'https://CARDS.example.com' },
     { SERVICE_WORKER: 'false' },
     { APP_NAME: 'x'.repeat(31) },
     // The keys that open everything, in the place of those that everybody may read.
@@ -83,6 +96,41 @@ describe('settings of the web app', () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(new RegExp(`^${name}: `));
     expect(problems[0]).not.toContain(value);
+  });
+
+  it('is not open, and in no search engine, until somebody says so', () => {
+    expect(read(PRODUCTION).site).toEqual({
+      appUrl: 'https://cards.example.com',
+      isInSearch: false,
+      isOpen: false,
+      formerHosts: [],
+    });
+    expect(read({ ...PRODUCTION, WEBSITE: 'coming-soon' }).site.isOpen).toBe(false);
+    expect(read({ ...PRODUCTION, WEBSITE: 'open' }).site.isOpen).toBe(true);
+    expect(read({ ...PRODUCTION, SEARCH_ENGINES: 'off' }).site.isInSearch).toBe(false);
+    expect(read({ ...PRODUCTION, SEARCH_ENGINES: 'on' }).site.isInSearch).toBe(true);
+    // As the API reads it.
+    const { site } = read({ ...PRODUCTION, APP_URL: 'https://Cards.Example.com:443/cards' });
+    expect(site.appUrl).toBe('https://cards.example.com');
+  });
+
+  it('knows the addresses of before', () => {
+    expect(read(PRODUCTION).site.formerHosts).toEqual([]);
+    const FORMER_APP_URLS = ' https://Pilot.example.net,https://old.example.org:8443 ';
+    expect(read({ ...PRODUCTION, FORMER_APP_URLS }).site.formerHosts).toEqual([
+      'pilot.example.net',
+      'old.example.org:8443',
+    ]);
+  });
+
+  it('gives the app the days of our texts, and nothing that is only for the website', () => {
+    const legal = { terms: ['2027-03-01'], privacy: ['2027-03-01', '2027-06-01'] };
+    const found = readSettings({ ...PRODUCTION, SEARCH_ENGINES: 'on', WEBSITE: 'open' }, legal);
+    expect(found).toMatchObject({ settings: legal });
+    // Else every phone would load the app again on the day when the website opens.
+    expect('settings' in found && JSON.stringify(found.settings)).not.toMatch(
+      /search|open|cards\.example\.com/i,
+    );
   });
 
   it('refuses a secret everywhere, and says all that is wrong at once', () => {

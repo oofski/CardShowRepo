@@ -55,7 +55,6 @@ const schema: z.ZodType<Schema> = z.lazy(() =>
 
 const content = z.record(z.string(), z.object({ schema })).optional();
 const document = z.object({
-  info: z.object({ version: z.string() }),
   paths: z.record(
     z.string(),
     z.record(
@@ -134,7 +133,7 @@ function objectOf(
 
 /** Writes the types. Stops at a part of the document that it does not know. */
 export function describeRoutes(openapi: unknown): string {
-  const { info, paths, components } = document.parse(openapi);
+  const { paths, components } = document.parse(openapi);
   const routes = Object.entries(paths).flatMap(([path, methods]) =>
     Object.entries(methods).map(([method, route]) => {
       const inputs = (['path', 'query'] as const).flatMap((where) => {
@@ -164,7 +163,6 @@ export function describeRoutes(openapi: unknown): string {
   );
 
   return `// Made from apps/api/openapi.json by \`npm run client\`. Do not edit.\n
-export const API_VERSION = ${quote(info.version)};\n
 /** Every route, by its method and path. */
 export interface Routes {\n${routes.join('\n')}\n}\n
 ${schemas.join('\n\n')}\n`;

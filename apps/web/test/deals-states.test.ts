@@ -520,11 +520,14 @@ test('nobody reads that their card will be charged while nobody can pay online',
 });
 
 test('a length of time in words', () => {
-  expect([30, 60, 90, 2_880, 4_320, 20_160].map(spanText)).toEqual([
+  expect([30, 60, 90, 120, 150, 2_880, 3_000, 4_320, 20_160].map(spanText)).toEqual([
     '30 minutes',
     '60 minutes',
     '90 minutes',
+    '2 hours',
+    '150 minutes',
     '48 hours',
+    '50 hours',
     '3 days',
     '14 days',
   ]);

@@ -3,7 +3,9 @@ import { constants, gzip } from 'node:zlib';
 
 import type { FastifyInstance } from 'fastify';
 
-const pack = promisify(gzip);
+const packAt = promisify(gzip);
+export const pack = (text: string): Promise<Buffer> =>
+  packAt(text, { level: constants.Z_BEST_SPEED });
 /** What is shorter fits into one packet anyway. */
 const SMALLEST = 1_024;
 
@@ -14,14 +16,14 @@ export function compressAnswers(app: FastifyInstance): void {
     if (reply.hasHeader('content-encoding') || !takesGzip(req.headers['accept-encoding'])) {
       return payload;
     }
-    const packed = await pack(payload, { level: constants.Z_BEST_SPEED });
+    const packed = await pack(payload);
     reply.header('content-encoding', 'gzip').removeHeader('content-length');
     return packed;
   });
 }
 
 /** "gzip;q=0" means: anything but gzip. */
-function takesGzip(accepted: string | string[] = ''): boolean {
+export function takesGzip(accepted: string | string[] = ''): boolean {
   return String(accepted)
     .split(',')
     .some((coding) => /^\s*gzip\s*(?:;|$)(?!\s*q=0(?:\.0*)?\s*$)/i.test(coding));

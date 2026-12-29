@@ -1,7 +1,5 @@
 // Made from apps/api/openapi.json by `npm run client`. Do not edit.
 
-export const API_VERSION = '1.1.0';
-
 /** Every route, by its method and path. */
 export interface Routes {
 /** Is the process running? */
@@ -43,6 +41,8 @@ handle: string;
 displayName: string;
 /** The minimum age that the person has confirmed to have reached */
 confirmedAge: 18;
+/** The version of the terms that the person has agreed to, as in POST /me/terms. Leave it out when there are no terms */
+termsAgreed?: string | undefined;
 };};
 answer: Me;
 };
@@ -55,6 +55,14 @@ answer: Me;
 'PATCH /v1/me': {
 input: {body: {
 displayName: string;
+};};
+answer: Me;
+};
+/** Agree to the terms */
+'POST /v1/me/terms': {
+input: {body: {
+/** The day from which this version holds, such as 2027-03-01. Not later than tomorrow */
+version: string;
 };};
 answer: Me;
 };
@@ -936,6 +944,11 @@ after?: string | undefined;
 limit?: number | undefined;
 };};
 answer: Feed;
+};
+/** List the pages for search engines */
+'GET /v1/sitemap': {
+input: {};
+answer: Sitemap;
 };
 /** Mark an item as sold at the booth */
 'POST /v1/items/{itemId}/mark-sold': {
@@ -1990,6 +2003,49 @@ grantedPlan: 'seller' | 'team' | 'corporate' | null;
 subscription: Subscription | null;
 };
 };
+/** Hear when the app opens */
+'POST /v1/waitlist': {
+input: {body: {
+email: string;
+/** Sells cards */
+sells: boolean;
+/** Buys cards */
+buys: boolean;
+/** Runs card shows */
+runsShows: boolean;
+/** A city or a show. Leave it out when they typed none */
+place?: string | undefined;
+};};
+answer: null;
+};
+/** Count who is on the waitlist */
+'GET /v1/admin/waitlist': {
+input: {};
+answer: {
+all: number;
+sells: number;
+buys: number;
+runsShows: number;
+};
+};
+/** Take the whole waitlist */
+'POST /v1/admin/waitlist/file': {
+input: {};
+answer: {
+people: number;
+csv: string;
+};
+};
+/** Take somebody off the waitlist */
+'POST /v1/admin/waitlist/removal': {
+input: {body: {
+email: string;
+};};
+answer: {
+/** false: nobody with this email is on it */
+wasThere: boolean;
+};
+};
 /** Take an event of the payment provider */
 'POST /v1/webhooks/stripe': {
 input: {};
@@ -3015,6 +3071,8 @@ isAdmin: boolean;
 hasSecondFactor: boolean;
 /** The seller accounts they own or work for */
 sellers: (SellerMembership)[];
+/** The newest version of the terms that they have agreed to. null = none */
+termsAgreed: string | null;
 createdAt: string;
 };
 
@@ -3557,6 +3615,12 @@ staffLogins: boolean;
 profitReport: boolean;
 profitByShow: boolean;
 })[];
+/** What taking a payment costs, and the seller pays. It is a part of the app fee where there is one, and when it is more than that fee, the seller pays only this */
+processing: {
+/** Of the whole charge, with shipping. 290 = 2.9% */
+rateBps: number;
+fixedCents: number;
+};
 /** How long something lasts, for a sentence before there is one. What has begun has its own end */
 times: {
 /** An offer at the table */
@@ -3574,6 +3638,8 @@ disputeAnswerMinutes: number;
 /** To rate the other side */
 ratingMinutes: number;
 };
+/** So long an email stays on the waitlist */
+waitlistDays: number;
 /** applicationServerKey for PushManager.subscribe(), see POST /me/devices. null = do not offer news while the app is closed */
 pushKey: string | null;
 };
@@ -3625,6 +3691,11 @@ isOver: boolean;
 isCancelled: boolean;
 /** Only the sellers in this app who said that they are there */
 boothCount: number;
+};
+
+export type Sitemap = {
+cards: (string)[];
+boxes: (string)[];
 };
 
 export type StaffInvite = {

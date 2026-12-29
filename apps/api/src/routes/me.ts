@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { accountOf, type SignedIn, signedInOf } from '../access.ts';
 import {
+  agreeToTerms,
   createAccount,
   endSignIns,
   type LoadedAccount,
@@ -56,9 +57,20 @@ const meSchema = z
           'the code',
       ),
     sellers: z.array(membershipSchema).describe('The seller accounts they own or work for'),
+    termsAgreed: z
+      .string()
+      .nullable()
+      .describe('The newest version of the terms that they have agreed to. null = none'),
     createdAt: z.date(),
   })
   .meta({ id: 'Me' });
+
+/** In UTC. Not today, because our clock and that of the web app can differ. */
+const tomorrow = () => new Date(Date.now() + 24 * 60 * 60 * 1_000).toISOString().slice(0, 10);
+const termsVersionSchema = z.iso
+  .date({ abort: true })
+  .refine((day) => day <= tomorrow())
+  .describe('The day from which this version holds, such as 2027-03-01. Not later than tomorrow');
 
 const RESERVED =
   'The issue reserved_name in details means that a name looks like one of ours, such as "Card Support", has a ' +
@@ -102,13 +114,19 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
           confirmedAge: z
             .literal(businessConfig.minimumAge)
             .describe('The minimum age that the person has confirmed to have reached'),
+          termsAgreed: termsVersionSchema
+            .optional()
+            .describe(
+              'The version of the terms that the person has agreed to, as in POST /me/terms. Leave it out when ' +
+                'there are no terms',
+            ),
         }),
         response: { 201: meSchema, 409: errorBodySchema },
       },
     },
     async (req, reply) => {
       const { token, claims } = signedInOf(req);
-      const { handle, displayName, confirmedAge } = req.body;
+      const { handle, displayName, confirmedAge, termsAgreed } = req.body;
       refuseReserved({ handle, displayName });
       const contacts = await auth.fetchConfirmedContacts(token);
       const user = await withTransaction(pool, (tx) =>
@@ -117,6 +135,7 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
           handle,
           displayName,
           ageConfirmed: confirmedAge,
+          termsAgreed,
           contacts,
         }),
       );
@@ -166,6 +185,29 @@ export const meRoutes: FastifyPluginAsyncZod<{ pool: Pool; auth: AuthProvider }>
       const user = await renameUser(db, id, req.body.displayName);
       // Their own shop has the new name too.
       return toMe(user, await loadMemberships(db, id), signedInOf(req).claims);
+    },
+  );
+
+  app.post(
+    '/me/terms',
+    {
+      config: { access: { who: 'account' } },
+      schema: {
+        summary: 'Agree to the terms',
+        description:
+          'After the person has said yes to a version that they could read. Without an answer, send it again: ' +
+          'the same version, or an older one than termsAgreed of GET /me, changes nothing. Whoever has not agreed ' +
+          'can use everything all the same. The API does not know which versions there are, and takes every day ' +
+          'until tomorrow in UTC: send the one that the person has seen.',
+        tags,
+        body: z.strictObject({ version: termsVersionSchema }),
+        response: { 200: meSchema },
+      },
+    },
+    async (req) => {
+      const { id, memberships } = accountOf(req);
+      const user = await withTransaction(pool, (tx) => agreeToTerms(tx, id, req.body.version));
+      return toMe(user, memberships, signedInOf(req).claims);
     },
   );
 

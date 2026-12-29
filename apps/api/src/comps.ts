@@ -16,7 +16,8 @@ const SITES: Record<CompsProvider['id'], CompsProvider> = {
 
 const { days, newestSellers, typicalFromSellers, sites } = businessConfig.comps;
 
-const isRecent = sql`${publicSales.soldAt} > now() - make_interval(days => ${days})`;
+/** What counts on the page of a card. */
+export const isRecent = sql`${publicSales.soldAt} > now() - make_interval(days => ${days})`;
 /** The day of the payment. The time would lead to one listing. */
 export const soldOn = sql<string>`to_char(${publicSales.soldAt} at time zone 'UTC', 'YYYY-MM-DD')`;
 

@@ -472,7 +472,7 @@ test('every screen opens without a server, once the app is there', async ({
     );
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expect(page.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
-    await expect(page).toHaveTitle(`${name === 'Cards' ? 'All cards' : name} · Show Floor`);
+    await expect(page).toHaveTitle(`${name === 'Cards' ? 'All cards' : name} · Dealt Cards`);
   }
   await page.getByRole('link', { name: 'Your account' }).click();
   await expect(page.getByText('Sam Field')).toBeVisible();
@@ -489,10 +489,11 @@ test('each address opens for whom it is meant, and leads the others on', async (
   test.slow(); // more than 60 pages, one after the other
   for (const { path, who, title } of SCREENS) {
     const address = path.replace('{id}', 'some_id');
-    await page.goto(APP + address);
+    // The list of shows has a title of its own from the web server, and the app keeps it. Not when a mail adds something.
+    await page.goto(APP + address + (path === '/shows' ? '?from=mail' : ''));
     const heading = page.getByRole('heading', { level: 1 });
     if (who === 'anyone' || who === 'stranger') {
-      await expect(page).toHaveTitle(`${title} · Show Floor`);
+      await expect(page).toHaveTitle(`${title} · Dealt Cards`);
     } else {
       await expect(page).toHaveURL(`${APP}/sign-in?next=${encodeURIComponent(address)}`);
       await expect(heading).toHaveText('Sign in or sign up');

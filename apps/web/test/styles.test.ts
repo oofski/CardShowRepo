@@ -29,7 +29,7 @@ it('no part changes how something of another part looks', () => {
     }
   }
   const foreign = files
-    .filter(({ file }) => file.startsWith('screens/'))
+    .filter(({ file }) => !file.startsWith('look/'))
     .flatMap(({ file, selectors }) =>
       selectors
         .filter((selector) => !classesOf(selector).some((name) => filesOf.get(name)?.size === 1))

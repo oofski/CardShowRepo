@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import type { Answer } from '../src/api/call.ts';
-import { API_VERSION } from '../src/api/schema.ts';
+import { KEPT_SINCE } from '../src/kept.ts';
 import { run } from '../src/run.ts';
 import {
   disk,
@@ -299,11 +299,11 @@ test.each([
   expect(app.presentCopy().items).toEqual([]);
 });
 
-test('a copy of another version of the API or of the app counts as none', async () => {
+test('a copy that is too old for the app counts as none, and one of another form too', async () => {
   const app = await openApp();
   await app.openCopy(apiWith([[itemOf(1)]]).call, 'shop');
   const { 'u:sam:copy': about = '' } = localStorage as unknown as Record<string, string>;
-  const others = [about.replace(API_VERSION, '0.9'), about.replace('"shape":1', '"shape":0')];
+  const others = [about.replace(KEPT_SINCE, '0.9'), about.replace('"shape":1', '"shape":0')];
   for (const [index, other] of others.entries()) {
     expect(other).not.toBe(about);
     localStorage.setItem('u:sam:copy', other);

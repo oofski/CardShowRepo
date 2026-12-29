@@ -12,9 +12,9 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import { ApiError, type Call, type Route } from '../src/api/call.ts';
 import { askAgain, createQueries, loadChanged, lookAgain } from '../src/api/queries.ts';
-import { API_VERSION } from '../src/api/schema.ts';
 import { pauseOf, watching } from '../src/api/use-answer.ts';
 import { createAuth } from '../src/auth/session.ts';
+import { KEPT_SINCE } from '../src/kept.ts';
 import { loadNewVersion } from '../src/offline/start.tsx';
 import { usePayments } from '../src/person.tsx';
 import { type Services, ServicesContext } from '../src/services.tsx';
@@ -315,11 +315,11 @@ function saysPayments(kept: Record<string, string>): string {
 
 test('nobody reads about payments before the API has said once that there are any', () => {
   expect(saysPayments({})).toBe('no');
-  const saysAfter = (onlinePayments: boolean, api = API_VERSION) =>
+  const saysAfter = (onlinePayments: boolean, api = KEPT_SINCE) =>
     saysPayments({ settings: JSON.stringify({ api, answer: { onlinePayments } }) });
   expect(saysAfter(false)).toBe('no');
   expect(saysAfter(true)).toBe('yes');
-  // What another version has said is not read: something new could be missing in it.
+  // What a version has said that is too old for the app is not read: something could be missing in it.
   expect(saysAfter(true, '0.9.0')).toBe('no');
 });
 
@@ -330,6 +330,6 @@ test('the settings stay on the phone for the next start', async () => {
   await load('GET /v1/settings');
   await load('GET /v1/deals');
   expect(kept).toEqual({
-    settings: JSON.stringify({ api: API_VERSION, answer: { of: 'GET /v1/settings' } }),
+    settings: JSON.stringify({ api: KEPT_SINCE, answer: { of: 'GET /v1/settings' } }),
   });
 });

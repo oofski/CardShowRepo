@@ -82,7 +82,10 @@ export function signInFirst(next: string, wish: Wish): string {
   return stepFor('/sign-in', next);
 }
 
-/** An address can come from anywhere. Only a path of this app is good, so nobody is sent to another page after signing in. */
+/**
+ * An address can come from anywhere. Only a path of this app is good, so nobody is sent to another page after signing in.
+ * "/" is the website: whoever wants to go there means the start of the app.
+ */
 export function safePath(path: string | null | undefined): string {
   const start = '/cards';
   if (!path?.startsWith('/')) return start;
@@ -90,5 +93,6 @@ export function safePath(path: string | null | undefined): string {
   const here = 'https://here.invalid';
   if (!URL.canParse(path, here)) return start;
   const url = new URL(path, here);
-  return url.origin === here && !url.pathname.startsWith('//') ? url.pathname + url.search : start;
+  if (url.origin !== here || url.pathname.startsWith('//')) return start;
+  return (url.pathname === '/' ? start : url.pathname) + url.search;
 }

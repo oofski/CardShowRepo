@@ -70,7 +70,8 @@ The worker has no address of its own. It ends when it cannot go on, so the host 
 | Somebody holds a lock in the database | Whoever needs the same rows gets "try again" after some seconds. The rest goes on | Nothing |
 | Stripe is slow or away | No new cards, bids or online offers. What was accepted is charged later | Nothing |
 | More people than we can serve | Whoever looks gets "try again". Sales, offers and messages go first and take some seconds | Nothing |
-| The web app is away | Phones that have the app go on. Nobody new can open it | Nothing |
+| The web app is away | Phones that have the app go on. Nobody new can open it, and the website is away | Nothing |
+| The API is away, the web app is not | The website is there without prices, times and cards. A link to a card opens the app, which says "Try again". Search engines get an error and come again | Whoever wants to join the waitlist has to send it again. The form keeps what they typed |
 | A phone has no reception | "No connection." The app opens, and sellers go on selling. Everything else waits for a connection | Nothing. What sellers do waits on their phone |
 
 `test/restart.test.ts` and `npm run load:quick` try the first three on each pull request.
@@ -137,6 +138,12 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 | `55P03` | [Somebody holds a lock](#somebody-holds-a-lock) |
 | `25006`, `53100` | [The database is full](#the-database-is-full) |
 | `28P01` | The password in `DATABASE_URL` is wrong |
+| `The API did not answer in time` in the log of the web app | Three answers in a row did not come within 0.6 seconds. The website leaves the API alone for 5 seconds each time, and shows no numbers meanwhile. Look at the API |
+| `The website asks the API as often as it may` there, once a minute at most | 100 times in 5 seconds, of which robots may use 70. The API is well. Mostly a search engine opens more than 10 cards a second. It gets a 500 for some, comes again, and goes slower by itself, so there is nothing to do. When it stays for hours and people miss the text of the pages, somebody opens made-up addresses: [Someone floods us](#someone-floods-us), step 3 |
+| `There is no answer of the API for a robot` there | A search engine or a chat asked for a public page, and got a 500 on purpose. It comes again. Either the API was away, or robots had used up their share: then the line above is there too. Or more than 200 pages were on their way at the same moment |
+| `the sitemap is cut` in the log of the API | More cards than one sitemap may have (50,000 addresses). Which ones are missing is chance. Nothing breaks |
+| Many 503 for reads, none for sales | Somebody asks for a lot and does not read the answers: [Someone floods us](#someone-floods-us), step 3 |
+| `too many people join the waitlist` | [The waitlist](#the-waitlist) |
 | `53300`, or `XX000` many times | The database, or the pooler in front of it, has no connection left: [Connections](#connections) |
 
 ## Someone floods us
@@ -161,6 +168,13 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 3. **Strangers from many addresses:** only the host can stop them, before they reach us. Switch on its protection against attacks, or put one in front, such as Cloudflare. Then [The address of the caller](#the-address-of-the-caller) changes too. Not tried. We never write an address into the log, so look for it at the host.
 4. **Honest people are refused:** they read "That was a lot in a short time", and from when on they can go on. A hall shares one address, and those who are signed in have a limit of their own. Tell them to sign in or to use mobile data. A limit that is too low is one number in `business.ts`, and a new version.
 5. **Somebody uses up the mails or the text messages of the sign-in:** both have a limit for all people together and an hour. Without mails nobody can sign in for the rest of it, and without text messages nobody new can confirm a phone number, which an offer needs. Whoever is signed in goes on. Switch on [The check against bots](#the-check-against-bots).
+6. **The website goes away again and again, and the API is well:** then it is about the web app. It does not count callers and writes no line about them, so ask Docker how often it had to start it again:
+
+   ```bash
+   docker inspect --format '{{.RestartCount}}' web-<version>
+   ```
+
+   A number that grows means that its memory was full, when `docker logs` ends without an error or with `heap out of memory`. It is back after a second, and phones that have the app notice nothing. 400 phones that open the app in the same second do not do that, nor 1,000 people who open the same link, 200 requests that send a lot and never end, or 1,500 readers who never read (tried with 512 MB). With 2,000 of those it was gone in some tries, and with 3,500 each time. So somebody means it, and only the host can stop them, as in 3. More memory helps meanwhile: `--memory=1g` in [Host](#host).
 
 ## Deploy
 
@@ -213,7 +227,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
    `ready` = let the proxy of the host send the traffic to this port, and stop the old one: `docker stop --timeout=10 api-$former`. `migration` = step 4 is missing. It goes away by itself after the migration.
 6. **Start the new worker** with the last two lines there, and stop the old one: `docker stop --timeout=10 worker-$former`. Two at the same time do no harm: each job is done by one of them.
 7. **Look:** `/status` is 200 within two minutes. Sign in, search, open a photo. No new problem in Sentry. The API and the worker report at their start what is not set up right.
-8. **Start the new web app** with the last lines in [Host](#host), and only now: it can need a route that only the new API has. When `/health` answers, let the proxy send the traffic to its port, and stop the old one: `docker stop web-$former`. For a way back it is the other way around. Phones take the new version when the app is put away, or when somebody taps "Load it". What somebody has typed stays.
+8. **Start the new web app** with the last lines in [Host](#host), and only now: it can need a route that only the new API has. When `/health` answers, let the proxy send the traffic to its port, and stop the old one: `docker stop web-$former`. For a way back it is the other way around. Phones take the new version when the app is put away, or when somebody taps "Load it". What somebody has typed stays. Then look whether the website reads the API: `curl -s https://<our address>/shows | grep -c '<h1'` has to say 1.
 
 **The very first time** there is nothing to back up, so leave out step 3. After step 4 come two steps that are never needed again: the password of the app and the bucket for the photos (steps 4 and 5 of [Set up the Supabase project](#set-up-the-supabase-project)).
 
@@ -390,7 +404,7 @@ After the sign-in an admin can also be asked for the code of their authenticator
 - **"This takes long. The Wi-Fi may be full." on an otherwise empty page:** a file of the app did not arrive, or the network is slow. "Load again" repairs it. When many people read it with good reception, look whether the web server sends the files under `/_next/static`.
 - **The app does not even show that page:** put `SERVICE_WORKER=off` into `web.env` and start the web app anew, as in [Host](#host). Every phone then forgets the files that it has kept and loads the app from the server again. What waits on a phone to be sent stays there. An app that does not start at all is still broken the first time that somebody opens it, because the phone only hears of the change then: leave it open for a moment, close it, and open it again. Take the line out with the next version that works.
 - Phones look for a new version at each start, and an open app once an hour when somebody comes back to it. Nobody has to install anything again. **Never tell people to delete the app or its data:** what waits there would be lost.
-- **Which version does a phone run?** The last line of Your account says it, such as `Show Floor, version 41b1cc9`: the first 7 letters of the commit. In a browser on a computer there is also the element `<meta name="version">` of the page. That number changes with a setting too. The phone also has the files of the version before, in a cache `app-<version>` with `/replaced` in it. The cache without that is the one that opens next.
+- **Which version does a phone run?** The last line of Your account says it, such as `Dealt Cards, version 41b1cc9`: the first 7 letters of the commit. In a browser on a computer there is also the element `<meta name="version">` of the page. That number changes with a setting too. The phone also has the files of the version before, in a cache `app-<version>` with `/replaced` in it. The cache without that is the one that opens next.
 
 ## Backup
 
@@ -401,7 +415,7 @@ docker build --tag card-show-backup backup   # once for each version
 docker run --rm --env-file ../backup.env card-show-backup
 ```
 
-It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 44 tables`. Any other end is an error, and the exit code is not 0. It does not disturb anybody. The host starts it by a schedule, for example at 09:47 UTC, before the shows open in the United States.
+It ends with a line such as `backup 2027-03-01T094700Z-17432: 26412032 bytes, 45 tables`. Any other end is an error, and the exit code is not 0. It does not disturb anybody. The host starts it by a schedule, for example at 09:47 UTC, before the shows open in the United States.
 
 | In it | Not in it |
 | --- | --- |
@@ -669,8 +683,11 @@ Two files with secrets, both only in the secret store of the host and in a passw
 | --- | --- |
 | `APP_ENV` *, `API_URL` *, `AUTH_URL` *, `AUTH_PUBLISHABLE_KEY` *, `STORAGE_URL` *, `SENTRY_DSN` * | As above. `API_URL` is where phones reach the API. The app should have its own project at Sentry |
 | `SUPPORT_EMAIL` * | Where people write to when they need help |
-| `APP_NAME` | The name under the icon, at most 30 characters. "Show Floor" when it is missing (Q15) |
-| `TERMS_URL`, `PRIVACY_URL` | The pages for them, once a lawyer has written them. With them a line with both links stands on the sign-in, on the page for a new name and under Your account |
+| `APP_NAME` | The name under the icon, at most 30 characters. "Dealt Cards" when it is missing |
+| `APP_URL` * | The address of the site, the same value as for the API. **Put it into `web.env` before the first deploy of M9,** or the web app does not start |
+| `FORMER_APP_URLS` | Addresses that the site had before, such as `https://<name>.onrender.com`, with a space between them. They lead to `APP_URL`: [A new address](#a-new-address) |
+| `WEBSITE` | `coming-soon` when it is missing: a waitlist, and no way into the app. `open`: everybody may come |
+| `SEARCH_ENGINES` | `off` when it is missing: every page asks search engines to leave it out. `on`: they are let in at once, also while the website is coming soon: [The website](#the-website) |
 | `TURNSTILE_SITE_KEY` | [The check against bots](#the-check-against-bots) at the sign-in (Q77) |
 | `STRIPE_PUBLISHABLE_KEY` | Begins with `pk_test_`. Only in staging, for the form of a payment card |
 | `SERVICE_WORKER=off` | [The app is broken on phones](#the-app-is-broken-on-phones) |
@@ -683,7 +700,66 @@ An empty value counts as missing. After a change start the API and then the work
 docker ps --all --quiet --filter status=exited --filter name=^api- --filter name=^worker- --filter name=^web- | xargs -r docker rm
 ```
 
-**A change in `web.env` reaches every phone** as a new version, when it looks for one the next time. A setting that is wrong stops the web app at its start, and it names it.
+**A change in `web.env` reaches every phone** as a new version, when it looks for one the next time. All but `APP_URL`, `FORMER_APP_URLS`, `WEBSITE` and `SEARCH_ENGINES`, which only the web server uses. A setting that is wrong stops the web app at its start, and it names it.
+
+## A new address
+
+**For the move from the address of the pilot to our own domain.** Printed codes and installed apps keep the old address, so it has to stay switched on for as long as somebody has one of them. Not on the day of a show.
+
+1. **A day before,** ask everybody who sells to open the app with reception once and to look whether anything "waits to be sent". What still waits on a phone at the old address stays behind there. When nothing waits, they sign out. That also takes their cards and what these have cost off the phone, which nobody can do any more after the move.
+2. Point the domain to the web app, also `www.<domain>`, and wait until it answers with https.
+3. Set `APP_URL` to the new address, for the API, the worker and the web app. Set `FORMER_APP_URLS` of the web app to the old one. Start all three anew, the API first. Then end every sign-in that is still at the old address. Everybody signs in again anyway:
+
+   ```sql
+   update app.users set signed_out_at = now();
+   ```
+
+4. Set the new address in Supabase too (Authentication, URL Configuration).
+5. Look: `curl -sI https://<old address>/shows | grep -i -E '^HTTP|^location'` has to say 308 and the new address. Scan a printed code.
+6. Everybody signs in once more and puts the new app on their home screen. The old one opens the new address in the browser after a start or two, and can be removed.
+
+**Never give the old address up to somebody else.** Their page could read what is still on the phones.
+
+## The website
+
+- **Before it goes online:** a lawyer has looked at the waitlist and at the cards in the pictures (Q109, Q113), somebody reads the help address every day, and `APP_URL` is the address that stays.
+- **The day of the opening:** try the sign-up once with a new email. Admin, Waitlist, "Download the list", on a computer. Set `WEBSITE=open` for the web app and start it anew. Write to everybody on the list once, say how the address got there and how to leave, and delete the file. The rows go by themselves.
+- **`SEARCH_ENGINES=on` lets search engines in at once.** While the website is coming soon they find only its own pages, with the planned prices and the waitlist. With `WEBSITE=open` they also find cards, boxes and shows. So leave it off until the address is final and the lawyer has answered (Q104, Q109, Q113). `/sitemap.xml` has everything that may be found. It is made once in ten minutes. A 503 there means that the API did not answer, and the next request tries again.
+- **Take a card down before you do anything else about it.** Its page is gone after about 5 seconds. The sitemap can have the address for up to 20 minutes more.
+- **Another picture:** put its files into `apps/web/public/site` under the same names, change its lines in `apps/web/src/site/Picture.tsx`, read what the foot says about the pictures (`apps/web/src/site/Site.tsx`), run `npx vitest run apps/web/test/site.test.ts`, and deploy. Some visitors see the old one for up to an hour. When it shows a slab, cover the certificate number and the bar code before you do anything else, and never put the photo itself into the repository. In place of the first picture there is another one in `apps/web/other-pictures`, with a card of 1888. The pictures from before 2026-12-29, with drawn cards and cards of 1888, are in the history: `git log -- apps/web/public/site` finds them. With them the foot and the test need their old sentences too.
+
+### New terms
+
+A text of the lawyer needs a new version of the web app only, no migration and no new API. [How to put it in](../apps/web/legal/README.md). On its day the app tells everybody who has an account that there are new terms. The web app stops at its start with a line such as `legal/terms/2027-03-01.md: lines 14, 16: there is ...` when the text is not finished. The version before goes on.
+
+How many have agreed, and what one person has agreed to:
+
+```sql
+select coalesce(terms_agreed, 'none') as version, count(*) from app.users group by 1 order by 1;
+
+select created_at, after->>'termsAgreed' as version from app.audit_log
+where entity_id = '<userId>' and action in ('user.created', 'user.terms_agreed') order by 1;
+```
+
+### The waitlist
+
+- **Somebody wants to leave it:** only when the mail came from that very address, or a stranger could take others off. Admin, Waitlist, "Take somebody off". The history keeps that it was done, without the email. Is it in a file that you have downloaded? Take it out there too.
+- **After a restore** people are back who left after the backup was made. Look through the help mailbox since that day, and take them off again.
+- **`WaitlistFull`:** so many joined that we take no more for now: 2,000 at once and then one every two seconds, or 10,000 on one day. The report comes once an hour while it goes on. Look whether they are people:
+
+  ```sql
+  select date_trunc('hour', created_at at time zone 'UTC') as hour_utc, split_part(email, '@', 2) as at,
+    count(*), min(email) as one_of_them
+  from app.waitlist where created_at > now() - interval '3 days'
+  group by 1, 2 order by 3 desc limit 30;
+  ```
+
+  A robot: delete its rows, after a second person has looked at the hours and the domain. Real people: raise `limits.waitlist.everybody` in `packages/config/src/business.ts`, and deploy.
+
+  ```sql
+  delete from app.waitlist
+  where created_at >= '<from, such as 2027-03-01 14:00+00>' and created_at < '<to>' and email like '%@<domain>';
+  ```
 
 ## The check against bots
 
@@ -728,6 +804,8 @@ Then try it:
 3. While the first one runs again, open the app on a phone with mobile data a few times. If it is refused too, everybody shares one address.
 
 Tried here with answers that take 5 to 600 ms, and not on a real host.
+
+Our own web server calls itself `card-show-web`. When it reaches the API from a private address, that raises no alarm and it is not counted. Every other private address still does.
 
 ## Connections
 
@@ -823,6 +901,8 @@ docker run --detach --restart=unless-stopped --env-file ../web.env --read-only -
 curl http://127.0.0.1:$webport/health
 ```
 
+- **The proxy has to pass on the `Host` header,** and `www.<domain>` and each former address have to lead to the web app too: it sends them on to `APP_URL`.
+- The API and the web app end a connection after a minute in which nothing moves, and a kept one after 72 seconds without a request. A proxy has to let go of a kept one sooner than that, or now and then it uses one that we are just closing, and somebody gets a 502.
 - **One address for the app and the API** is the easiest (D46): the proxy sends `/v1`, `/ready` and `/status` to the API, and everything else to the web app. With two addresses it works too, and each page asks twice as often.
 - Wait for `/health` of the web app and not for its port: Next opens the port before it has looked at the settings. No cache may keep this answer. After `docker stop` it ends with 143, and that is fine.
 - **The worker must reach** `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com` over https, for news on phones.
@@ -1510,7 +1590,7 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 **What people have on their phones is older than what you write.** So the queue of an old app and the one of a new app have to read the same things.
 
 - **The database `waiting` in the browser holds what nobody else knows.** Never raise its version, never delete it, never rename a field in it, and only add fields that can be missing (`apps/web/src/offline/store.ts` and `entries.ts`; `verdicts.ts` says what goes out next and what an answer means). Otherwise sales are lost, on the way back to a former version too.
-- **The copy of the inventory can be loaded again.** When something in it changes, raise `SHAPE` in `apps/web/src/offline/copy.ts`, and each phone loads its copy anew.
+- **The app starts with what the API has said last:** the person, the settings and the inventory. A new version is often opened for the first time without reception, so it has to live with the answers that the version before has kept. Let it do without a new field, as it does without `termsAgreed`. When that is impossible, raise `KEPT_SINCE` in `apps/web/src/kept.ts`, or `SHAPE` in `apps/web/src/offline/copy.ts` for the inventory alone. **Then every phone has to be online once before somebody can sell with it,** so do it days before the next show, and tell the sellers.
 - **Before a change of `apps/web/src/offline` or of the page of a card (`apps/web/src/screens/capture/ItemForm.tsx`) goes out,** let the random tests run for longer than CI does. They need the containers of `npm run dev`:
 
   ```bash
@@ -1536,7 +1616,7 @@ When the check names a break, do not change the old way. Add a new one next to i
 
 What was added after the last freeze can still change. So freeze again when an app that uses it goes out:
 
-1. Raise the version in `apps/api/src/app.ts`: 1.1.0 after 1.0.0.
+1. Raise the version in `apps/api/src/app.ts`: 1.1.0 after 1.0.0. That changes nothing on the phones. `KEPT_SINCE` is a number of its own ([Change the app](#change-the-app)).
 2. Freeze it. This refuses a break:
 
    ```bash

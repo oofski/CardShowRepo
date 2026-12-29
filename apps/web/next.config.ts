@@ -29,9 +29,14 @@ const config: NextConfig = {
   agentRules: false,
   experimental: {
     agentUpgrade: false,
+    // Bytes. No page of ours takes a body, and Next keeps what somebody sends until the request ends: 10 MB of it otherwise,
+    // so that 45 requests which never end stop the server.
+    proxyClientMaxBodySize: 1_000,
     // Otherwise small parts that some screens share are copied into each of them, and the app loads all screens.
     turbopackChunking: { minChunkSize: 3_000 },
   },
+  // Our legal texts, which src/server/legal.ts reads when the server starts.
+  outputFileTracingIncludes: { '/*': ['legal/**/*'] },
   // Only for resizing pictures, which our worker does.
   outputFileTracingExcludes: {
     'next-server': ['../../node_modules/sharp/**', '../../node_modules/@img/**'],
@@ -49,6 +54,8 @@ const config: NextConfig = {
         'permissions-policy': 'camera=(self), microphone=(), geolocation=(), usb=()',
       }),
     },
+    // The pictures of the website have no hash in their name. When one is exchanged, the old one is gone within an hour.
+    { source: '/site/:file', headers: headersOf({ 'cache-control': 'public, max-age=3600' }) },
     ...(process.env.NODE_ENV === 'production'
       ? [
           {

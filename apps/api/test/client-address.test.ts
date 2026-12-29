@@ -135,6 +135,28 @@ describe('when everybody seems to come from a machine of the host', () => {
     ]);
   });
 
+  it.each<ClientAddress>([
+    { from: 'socket' },
+    { from: 'forwarded', trusted: ['uniquelocal'] },
+    { from: 'header', name: 'fly-client-ip' },
+  ])('is right for our web server, and only for that: $from', async (setting) => {
+    await start(setting);
+    const from = (address: string, name: string): [string, Record<string, string>] => [
+      address,
+      { ...forwarded(address), 'fly-client-ip': address, 'user-agent': name },
+    ];
+    const web = from('10.1.2.3', 'card-show-web');
+    // It is not counted, like every machine next to us.
+    expect(await askAll([web, web, web])).toEqual([401, 401, 401]);
+    // A stranger who calls themselves like it counts like all others.
+    const stranger = from('203.0.113.7', 'card-show-web');
+    expect(await askAll([stranger, stranger, stranger])).toEqual([401, 401, 429]);
+    expect([complaints(), bare.reportError.mock.calls.length]).toEqual([0, 0]);
+    // And it has not used up the one alarm.
+    expect(await askAll([from('10.1.2.3', 'Mozilla/5.0 card-show-web')])).toEqual([401]);
+    expect([complaints(), bare.reportError.mock.calls.length]).toEqual([1, 1]);
+  });
+
   it('is right on the machine of a developer', async () => {
     await start({ from: 'socket' }, { isLocal: true });
     expect(await askAll([['127.0.0.1'], ['127.0.0.1'], ['127.0.0.1']])).toEqual([401, 401, 429]);

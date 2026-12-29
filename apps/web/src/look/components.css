@@ -1,3 +1,17 @@
+/* Where Inter does not come in time (inter.css), Arial stands in for it, made as wide as Inter is. */
+@font-face {
+  font-family: 'Inter Stand-in';
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans');
+  font-weight: 100 500;
+  size-adjust: 106.7%;
+}
+@font-face {
+  font-family: 'Inter Stand-in';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  font-weight: 501 900;
+  size-adjust: 102.5%;
+}
+
 *,
 *::before,
 *::after {
@@ -18,6 +32,7 @@ body {
   color: var(--ink);
   font:
     400 var(--text-m) / 1.45 'Inter Variable',
+    'Inter Stand-in',
     system-ui,
     sans-serif;
   overflow-wrap: break-word;
@@ -121,6 +136,23 @@ h2:focus {
   justify-content: space-between;
   align-items: center;
   gap: var(--s2) var(--s3);
+}
+/* A line that begins at the left and does not spread. */
+.line.start {
+  justify-content: flex-start;
+}
+/* A link to another page or site in a line of its own, high enough for a finger. */
+.out {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+.out.plain {
+  color: inherit;
+}
+.as-typed {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .two {
   display: grid;
@@ -1098,6 +1130,10 @@ details[open] > summary::after {
 .late {
   animation: late 0s 8s both !important;
 }
+/* As much room as it can need, or it would cover the end of the page. */
+.frame:has(~ .late) main {
+  padding-bottom: 9rem;
+}
 @keyframes late {
   from {
     visibility: hidden;
@@ -1112,7 +1148,7 @@ details[open] > summary::after {
 }
 .has-bar ~ .toasts,
 .has-bar ~ .new-version {
-  bottom: calc(80px + var(--safe-bottom) + var(--s3));
+  bottom: calc(5rem + var(--safe-bottom) + var(--s3)); /* the button grows with the text */
 }
 .toasts {
   display: flex;
@@ -1120,11 +1156,15 @@ details[open] > summary::after {
   pointer-events: none;
 }
 .new-version {
+  flex-wrap: wrap; /* with a large text the button goes below it */
   align-items: center;
   justify-content: space-between;
   max-width: 560px;
   margin: 0 auto;
   box-shadow: var(--shadow-sheet);
+}
+.new-version p {
+  flex: 1 1 7rem;
 }
 .new-version .button {
   flex: none;

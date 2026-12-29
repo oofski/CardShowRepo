@@ -1,9 +1,13 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import type { Locator, Page } from '@playwright/test';
 
 import type { Answer } from '../../apps/web/src/api/call.ts';
 import { keepOn, readEntries, slabOf } from '../../apps/web/test/stock-waiting.ts';
 import { test } from './front.ts';
-import { expect, refuse, talkNonsense } from './person.ts';
+import { cutConnection, expect, refuse, talkNonsense } from './person.ts';
 
 // How a phone gets the app, keeps it and gets the next version. Each step is one that went wrong in a trial, or that
 // nobody could take back: a phone with a broken app cannot be reached any more.
@@ -305,11 +309,63 @@ test('only the files of the app and its empty page are kept, and nothing that th
   const others = paths.filter((path) => !path.startsWith('/_next/static/'));
   expect(others).toEqual(['/shell']);
   expect(paths.filter((path) => /\.(map|wasm)$/.test(path))).toEqual([]);
-  // The pages of the website are not ours to answer.
-  const answer = await page.goto('/terms');
-  expect([answer?.status(), answer?.fromServiceWorker()]).toEqual([404, false]);
+  // What is not a screen of the app is not its to answer, whether the server has it or not.
+  for (const path of [
+    '/',
+    '/?q=a',
+    '/for-sellers',
+    '/for-buyers',
+    '/pricing',
+    '/waitlist',
+    '/sign-up',
+    '/terms',
+    '/terms/2027-03-01',
+    '/privacy',
+    '/robots.txt',
+    '/sitemap.xml',
+  ]) {
+    expect((await page.goto(path))?.fromServiceWorker(), path).toBe(false);
+  }
   expect((await page.goto('/sold'))?.fromServiceWorker()).toBe(true);
 });
+
+/** The one of a version that had "/" as a page of the app too. */
+async function startOldWorker(app: string): Promise<{ url: string; close: () => void }> {
+  const script = await (await fetch(`${app}/sw.js`)).text();
+  const server = createServer((_, answer) => {
+    answer.setHeader('content-type', 'text/javascript');
+    answer.end(script.replace('"screens":[', '"screens":["",'));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  return { url: `http://127.0.0.1:${port}`, close: () => server.close() };
+}
+
+for (const openedAt of ['/', '/shows'])
+  test(`a phone whose app had "/" gets the website there with the next version, opened at ${openedAt}`, async ({
+    host,
+    page,
+  }) => {
+    await host.deploy({ settings: { APP_NAME: 'One' } });
+    const old = await startOldWorker(host.front.app ?? '');
+    host.front.detour = (path) => (path === '/sw.js' ? old.url : undefined);
+    await install(page);
+    expect((await page.goto('/'))?.fromServiceWorker()).toBe(true);
+    await page.goto(openedAt);
+
+    await host.deploy({ settings: { APP_NAME: 'Two' } });
+    host.front.detour = () => undefined;
+    old.close();
+    await look(page);
+    await nextIsHere(page);
+    const answer = openedAt === '/' ? await page.reload() : await page.goto('/');
+    expect(answer?.fromServiceWorker()).toBe(false);
+    await expect(page.getByRole('link', { name: 'Two', exact: true })).toHaveAttribute('href', '/');
+    // And the app is where it was.
+    host.front.app = undefined;
+    expect((await page.goto('/cards'))?.fromServiceWorker()).toBe(true);
+    expect(await nameOf(page)).toBe('Two');
+  });
 
 test('an address with a slash too many leads to the same screen with the app and without it', async ({
   host,
@@ -318,14 +374,14 @@ test('an address with a slash too many leads to the same screen with the app and
 }) => {
   await host.deploy({});
   await install(page);
-  for (const [address, right] of [
-    ['/shows/?q=a%26b', '/shows?q=a%26b'],
-    ['/shows//', '/shows'],
-    ['//shows', '/shows'],
-    ['//', '/'],
+  for (const [address, right, isApp] of [
+    ['/shows/?q=a%26b', '/shows?q=a%26b', true],
+    ['/shows//', '/shows', true],
+    ['//shows', '/shows', true],
+    ['//', '/', false],
   ] as const) {
     const answer = await page.goto(host.front.url + address);
-    expect([page.url(), answer?.fromServiceWorker()]).toEqual([host.front.url + right, true]);
+    expect([page.url(), answer?.fromServiceWorker()]).toEqual([host.front.url + right, isApp]);
     expect((await request.get(host.front.url + address)).url()).toBe(host.front.url + right);
   }
   // Not an address of somebody else.
@@ -782,6 +838,43 @@ test('whoever closes the app while a new version arrives is not left with the ol
   await expect(next.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
+test('a new version that came in the background has all cards in a hall without reception', async ({
+  host,
+  people,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  const seller = await people.addSeller();
+  const { player } = await people.addItem(seller);
+  const page = await seller.open('about:blank');
+  await install(page);
+  await page.goto('/inventory');
+  const card = (of: Page) => of.getByRole('listitem').filter({ hasText: player });
+  await expect(card(page)).toBeVisible();
+  const kept = () => page.evaluate(() => Object.keys(localStorage).join());
+  await expect.poll(kept).toMatch(/:copy/);
+  // As the first app has kept it, whose API did not know some of the fields yet.
+  await page.evaluate(() => {
+    for (const [key, text] of Object.entries(localStorage as Record<string, string>)) {
+      if (!/^settings$|:(me|copy)$/.test(key)) continue;
+      const { answer } = JSON.parse(text) as { answer: Record<string, unknown> };
+      for (const name of ['termsAgreed', 'processing', 'waitlistDays']) delete answer[name];
+      localStorage.setItem(key, JSON.stringify({ api: '1.1.0', answer }));
+    }
+  });
+
+  await host.deploy({ settings: { APP_NAME: 'Two' } });
+  await look(page);
+  await nextIsHere(page);
+  await page.close();
+  await cutConnection(page);
+  const next = await page.context().newPage();
+  await next.goto('/inventory');
+  expect(await nameOf(next)).toBe('Two');
+  await expect(card(next)).toBeVisible();
+  await next.getByRole('link', { name: 'Sell', exact: true }).click();
+  await expect(next.getByRole('link', { name: 'Scan a slab' })).toBeVisible();
+});
+
 /** The phone opens the page of a version that is no longer in charge. */
 const openOther = (page: Page) =>
   page.evaluate(async () => {
@@ -989,6 +1082,27 @@ test('SERVICE_WORKER=off: everything comes from the server again, and what waits
   await expect.poll(() => nameOf(page)).toBe('Three');
   expect((await page.goto('/cards'))?.fromServiceWorker()).toBe(true);
   expect(await readEntries(page)).toEqual([waiting]);
+});
+
+test('at an address of before a phone forgets the app, and is led to the present address', async ({
+  host,
+  page,
+}) => {
+  await host.deploy({ settings: { APP_NAME: 'One' } });
+  await install(page);
+  expect((await page.goto('/cards'))?.fromServiceWorker()).toBe(true);
+  // The same server under its other name.
+  const present = host.front.url.replace('127.0.0.1', 'localhost');
+  await host.deploy({
+    settings: { APP_URL: present, API_URL: present, FORMER_APP_URLS: host.front.url },
+  });
+  const open = async () => {
+    // The app may load itself again in the middle of it.
+    await page.goto('/cards?q=vale', { timeout: 5_000 }).catch(() => {});
+    return page.url();
+  };
+  await expect.poll(open, TAKES_OVER).toBe(`${present}/cards?q=vale`);
+  await expect(page.getByRole('searchbox')).toBeVisible();
 });
 
 test('the API refuses this version: the new one comes at once, and only once', async ({

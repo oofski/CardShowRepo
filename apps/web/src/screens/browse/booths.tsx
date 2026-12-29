@@ -114,44 +114,53 @@ function Tables({ show }: { show: Show }) {
   useEffect(() => {
     typed.set(show.id, text);
   }, [show.id, text]);
+  const count = booths.data?.booths.length ?? show.boothCount;
   return (
-    <section className="stack tight">
+    // Who stands where is no text for a search engine.
+    <section className="stack tight" data-nosnippet="">
       <h2>Sellers who use this app</h2>
-      <Loaded by={booths}>
-        {({ booths: all }) => {
-          if (all.length === 0) return <Empty text="No seller has added a table yet." />;
-          const found = all.filter((booth) => fitsTable(booth, text));
-          return (
-            <>
-              <SearchField
-                label="Find a table or seller"
-                placeholder="Find a table or seller"
-                value={first}
-                onText={setText}
-                onSearch={setText}
-              />
-              {found.length === 0 ? (
-                <p role="status">No table fits.</p>
-              ) : (
-                <ul className="rows">
-                  {found.map(({ id, tableNumber, seller, itemCount }) => (
-                    <CardRow
-                      key={id}
-                      item={tableNumber === null ? 'Table not known yet' : tableText(tableNumber)}
-                      href={`/booths/${id}`}
-                    >
-                      <span>{seller.displayName}</span>
-                      <span className="muted">
-                        @{seller.handle} · {countText({ count: itemCount, isMore: false })}
-                      </span>
-                    </CardRow>
-                  ))}
-                </ul>
-              )}
-            </>
-          );
-        }}
-      </Loaded>
+      {count > 0 && (
+        <p className="muted">{countText({ count, isMore: false }, ['table', 'tables'])}</p>
+      )}
+      {/* The show has said so already, and nobody has to wait for an empty list. */}
+      {count === 0 && booths.error === null ? (
+        <Empty text="No seller has added a table yet." />
+      ) : (
+        <Loaded by={booths}>
+          {({ booths: all }) => {
+            const found = all.filter((booth) => fitsTable(booth, text));
+            return (
+              <>
+                <SearchField
+                  label="Find a table or seller"
+                  placeholder="Find a table or seller"
+                  value={first}
+                  onText={setText}
+                  onSearch={setText}
+                />
+                {found.length === 0 ? (
+                  <p role="status">No table fits.</p>
+                ) : (
+                  <ul className="rows">
+                    {found.map(({ id, tableNumber, seller, itemCount }) => (
+                      <CardRow
+                        key={id}
+                        item={tableNumber === null ? 'Table not known yet' : tableText(tableNumber)}
+                        href={`/booths/${id}`}
+                      >
+                        <span>{seller.displayName}</span>
+                        <span className="muted">
+                          @{seller.handle} · {countText({ count: itemCount, isMore: false })}
+                        </span>
+                      </CardRow>
+                    ))}
+                  </ul>
+                )}
+              </>
+            );
+          }}
+        </Loaded>
+      )}
     </section>
   );
 }

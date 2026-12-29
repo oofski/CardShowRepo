@@ -22,10 +22,9 @@ export const NOT_KNOWN = 'Something is new here. Load the app again to see it.';
 /** 30 minutes, 48 hours, 3 days. From the settings of the API, which are minutes. */
 export function spanText(minutes: number | undefined): string {
   if (minutes === undefined) return 'a short time';
-  if (minutes < 120) return `${minutes} minutes`;
-  return minutes <= 2_880
-    ? `${Math.round(minutes / 60)} hours`
-    : `${Math.round(minutes / 1_440)} days`;
+  // Never rounded: somebody may count on it.
+  if (minutes > 2_880 && minutes % 1_440 === 0) return `${minutes / 1_440} days`;
+  return minutes >= 120 && minutes % 60 === 0 ? `${minutes / 60} hours` : `${minutes} minutes`;
 }
 
 /** What a buyer pays in all. */

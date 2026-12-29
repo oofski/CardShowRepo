@@ -39,14 +39,13 @@ const at = (
 
 /**
  * Every address of the app, the more exact one first. The service worker takes the first parts from here, so nothing in
- * this file may import a screen by itself.
+ * this file may import a screen by itself, and no page of the website may begin with one of them.
  *
  * What needs payments is always reachable, because something can have begun before they were switched off. The screen
  * then says so. Links to it stand behind usePayments().
  */
 export const SCREENS: readonly ScreenEntry[] = [
   // What everybody sees
-  at('/', 'anyone', 'All cards', () => import('./screens/browse/all-cards.tsx'), 'cards'),
   at('/cards', 'anyone', 'All cards', () => import('./screens/browse/all-cards.tsx'), 'cards'),
   at('/items/{id}', 'anyone', 'Card', () => import('./screens/browse/card.tsx'), 'cards'),
   at(
@@ -84,6 +83,7 @@ export const SCREENS: readonly ScreenEntry[] = [
     'Messages from us',
     () => import('./screens/people/notices.tsx'),
   ),
+  at('/account/terms', 'account', 'Terms', () => import('./screens/people/terms.tsx')),
   at('/admin/code', 'admin', 'Second step', () => import('./screens/people/admin-code.tsx')),
 
   // Selling
@@ -158,6 +158,7 @@ export const SCREENS: readonly ScreenEntry[] = [
   at('/admin/items/{id}', 'admin', 'Card of a seller', () => import('./screens/admin/item.tsx')),
   at('/admin/cards', 'admin', 'Cards of the catalog', () => import('./screens/admin/cards.tsx')),
   at('/admin/cards/{id}', 'admin', 'Card of the catalog', () => import('./screens/admin/card.tsx')),
+  at('/admin/waitlist', 'admin', 'Waitlist', () => import('./screens/admin/waitlist.tsx')),
   at('/admin/shows/new', 'admin', 'New show', () => import('./screens/admin/new-show.tsx')),
 ];
 

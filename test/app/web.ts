@@ -29,6 +29,7 @@ export const BUILT_APP = join(BUILD, 'standalone/apps/web');
 /** What `next build` reads. */
 const SOURCES = [
   'apps/web/app',
+  'apps/web/legal',
   'apps/web/src',
   'apps/web/instrumentation.ts',
   'apps/web/next.config.ts',

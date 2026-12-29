@@ -6,6 +6,9 @@ import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import type { ReportError } from './errors.ts';
 import { isOwnNetwork, networkOf } from './limits.ts';
 
+/** What the web server calls itself when it asks for a page (apps/web/src/server/public-api.ts). */
+const WEB_SERVER = 'card-show-web';
+
 /** We do not see where people come from. It names no address: that is personal, or tells how our network is made. */
 class ClientAddressWrong extends Error {
   constructor() {
@@ -55,8 +58,11 @@ export function createNetworkReader({
       return { name: networkOf(socketAddress), isOurs: false };
     }
     const isOurs = !isLocal && isOwnNetwork(address);
-    // Everybody would share one limit, and a full hall would lock itself out.
-    if (isOurs) tellOnce('the address is in a private network');
+    // Everybody would share one limit, and a full hall would lock itself out. But our web server can really be a
+    // machine next to us. Whoever only calls themselves like it hides nothing: all others still raise the alarm.
+    if (isOurs && !req.headers['user-agent']?.startsWith(WEB_SERVER)) {
+      tellOnce('the address is in a private network');
+    }
     return { name: networkOf(address), isOurs };
   };
 }

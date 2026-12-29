@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
-import { API_VERSION } from './api/schema.ts';
 import { signedInId } from './auth/session.ts';
 
 /**
@@ -48,17 +47,22 @@ export function writeOwn(name: string, value: unknown): void {
 }
 
 /**
- * What the API has said last, so that the app knows it without a connection. The answer of another version is none: a
- * new list could be missing in it, and the app would break at each start.
+ * The version of the API that last added something to me, the settings or the inventory without which the app breaks at
+ * its start. An answer from before it counts as none. Raise it only for that: a new version of the app comes in the
+ * background, and whoever opens it for the first time in a hall without reception would stand there without their cards.
+ * So better let the app live without what is new, as it does without termsAgreed.
  */
+export const KEPT_SINCE = '1.1.0';
+
+/** What the API has said last, so that the app knows it without a connection. */
 interface KeptAnswer<T> {
   api: string;
   answer: T;
 }
 const answerOf = <T>(kept: KeptAnswer<T> | undefined) =>
-  kept?.api === API_VERSION ? kept.answer : undefined;
+  kept?.api === KEPT_SINCE ? kept.answer : undefined;
 const withVersion = (answer: unknown) =>
-  answer === undefined ? undefined : { api: API_VERSION, answer };
+  answer === undefined ? undefined : { api: KEPT_SINCE, answer };
 
 const SETTINGS = 'settings';
 const ME = 'me';

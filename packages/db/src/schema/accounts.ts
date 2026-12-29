@@ -41,6 +41,12 @@ export const users = appSchema.table(
     /** When they confirmed to be of age, and the minimum age that they confirmed. */
     ageConfirmedAt: moment().notNull(),
     ageConfirmed: integer().notNull(),
+    /**
+     * The version of the terms that they have agreed to: the day from which it holds. null = none. The earlier ones
+     * are in the history.
+     */
+    termsAgreed: text(),
+    termsAgreedAt: moment(),
     /** Their customer at the payment provider, with the cards that they pay with. */
     providerCustomerId: text().unique('users_provider_customer_id_unique'),
     /** When they have signed out on all phones. A sign-in from before that does not count any more. */

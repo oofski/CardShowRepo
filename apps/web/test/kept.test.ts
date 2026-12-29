@@ -1,7 +1,15 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { API_VERSION } from '../src/api/schema.ts';
-import { forgetAnswers, readMe, readOwn, writeMe, writeOwn, writeSettings } from '../src/kept.ts';
+import {
+  forgetAnswers,
+  readCopied,
+  readMe,
+  readOwn,
+  readSettings,
+  writeMe,
+  writeOwn,
+  writeSettings,
+} from '../src/kept.ts';
 import { pretendBrowser } from './browser.ts';
 
 const session = '{"userId":"sam"}';
@@ -9,13 +17,30 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// It comes in the background, and somebody opens it for the first time in a hall without reception. Whoever changes the
+// number here says that all of them then have no cards on their phones, and cannot sell.
+test('a new version of the app goes on with what the one before has kept, and the other way round', () => {
+  const kept = pretendBrowser({
+    session,
+    settings: '{"api":"1.1.0","answer":{"onlinePayments":true}}',
+    'u:sam:me': '{"api":"1.1.0","answer":{"handle":"sam"}}',
+    'u:sam:copy': '{"api":"1.1.0","answer":{"sellerId":"shop"}}',
+  });
+  expect(readSettings()).toEqual({ onlinePayments: true });
+  expect(readMe()).toEqual({ handle: 'sam' });
+  expect(readCopied()).toEqual({ sellerId: 'shop' });
+  const before = kept['u:sam:me'];
+  writeMe({ handle: 'sam' });
+  expect(kept['u:sam:me']).toBe(before);
+});
+
 // A new field that the app needs is missing in the answer of an older API, and the page would break at each start.
-test('the app starts with what the same version of the API has said about the person', () => {
+test('the app does not start with an answer that is too old for it', () => {
   const kept = pretendBrowser({ session });
   writeMe({ handle: 'sam' });
   expect(readMe()).toEqual({ handle: 'sam' });
 
-  kept['u:sam:me'] = JSON.stringify({ api: `${API_VERSION}-old`, answer: { handle: 'sam' } });
+  kept['u:sam:me'] = '{"api":"1.0.0","answer":{"handle":"sam"}}';
   expect(readMe()).toBeUndefined();
   kept['u:sam:me'] = '{"handle":"sam"}';
   expect(readMe()).toBeUndefined();

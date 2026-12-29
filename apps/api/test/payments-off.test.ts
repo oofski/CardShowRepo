@@ -415,6 +415,8 @@ describe('GET /v1/settings', () => {
         disputeAnswerMinutes: 72 * 60,
         ratingMinutes: 14 * 24 * 60,
       },
+      processing: { rateBps: 290, fixedCents: 30 },
+      waitlistDays: 365,
       pushKey: null, // there is no key here
     };
     expect([JSON.parse(on), JSON.parse(off)]).toEqual([

@@ -1,0 +1,886 @@
+/* The website of Dealt Cards. It stands on tokens.css and components.css of the app. No script, no colour of its own
+   except the ground of the pictures. Written for 390 px first, wider screens at the end of each part. No style
+   attribute anywhere: the policy of the web server refuses them. */
+.site {
+  /* The ground on which the pictures stand. It is the colour of their background, so a picture has no edge. */
+  --case: #e8e9eb;
+  /* Larger than the app: here a person looks, there a person works. rem and vw, so that 200% text still grows them. */
+  --show-1: clamp(2.5rem, 1.35rem + 4.9vw, 4.75rem); /* 40 to 76, h1 */
+  /* 40 to 76, only the first line of the home page. On a phone "for card shows." fits, and "marketplace" with a large text */
+  --show-0: min(clamp(2.5rem, 12.4vw, 4.75rem), 15vw);
+  --show-2: clamp(2rem, 1.35rem + 2.8vw, 3.375rem); /* 32 to 54, h2 */
+  --show-3: clamp(1.25rem, 1.15rem + 0.4vw, 1.5rem); /* 20 to 24, h3 */
+  --lead: clamp(1.125rem, 1.05rem + 0.35vw, 1.3125rem); /* 18 to 21, the sentence below a heading */
+  --gap: clamp(72px, 10vw, 136px); /* between two parts of a page */
+  /* What a phone that lies on its side has cut out of its screen. */
+  --notch: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --side: max(20px, var(--notch)); /* 16 in the app. Large letters need a little more */
+  --wide: 1240px;
+}
+@media (min-width: 900px) {
+  .site {
+    --side: max(40px, var(--notch));
+  }
+}
+
+/* The frame */
+.site {
+  background: var(--page);
+  overflow-x: clip;
+  /* On a short page the foot stands at the lower edge of the window. */
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.site main {
+  max-width: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.in {
+  width: 100%;
+  max-width: calc(var(--wide) + 2 * var(--side));
+  margin-inline: auto;
+  padding-inline: var(--side);
+}
+.site a {
+  text-underline-offset: 0.2em;
+}
+/* An address can be longer than the line, and .site cuts off what stands over. */
+.site p,
+.site li,
+.site dd {
+  overflow-wrap: anywhere;
+}
+.site nav li {
+  overflow-wrap: normal;
+}
+.site h1,
+.site h2,
+.site h3 {
+  text-wrap: balance;
+}
+.site h1 {
+  font-size: var(--show-1);
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+}
+.site h1.tagline {
+  font-size: var(--show-0);
+  line-height: 0.98;
+}
+.site h2 {
+  font-size: var(--show-2);
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+.site h3 {
+  font-size: var(--show-3);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.lead {
+  font-size: var(--lead);
+  line-height: 1.42;
+  max-width: 34rem;
+  text-wrap: pretty;
+}
+.text {
+  font-size: var(--text-button);
+  line-height: 1.5;
+  max-width: 34rem;
+  text-wrap: pretty;
+}
+.more-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-size: var(--text-button);
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration-thickness: 2px;
+}
+/* Not the price of a tile, which has this name too. */
+.site div.words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s4);
+}
+
+/* The head */
+.head {
+  background: var(--case);
+}
+.head .in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+  padding-block: var(--s2) 0;
+}
+/* On 320 px the name and the button still stand next to each other. */
+.head .button {
+  padding-inline: clamp(12px, 4vw, 20px);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  margin-right: auto;
+  color: inherit;
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  text-decoration: none;
+}
+.head-links {
+  order: 3;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 clamp(9px, 19vw - 51px, 24px); /* so that four links fit next to each other on 320 px */
+}
+.head-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.head-links a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.45em;
+}
+.head-in {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+@media (min-width: 900px) {
+  .head .in {
+    flex-wrap: nowrap;
+    min-height: 72px;
+    padding-block: 0;
+    gap: var(--s6);
+  }
+  .brand {
+    margin-right: 0;
+    font-size: 1.5rem;
+  }
+  .head-links {
+    order: 0;
+    width: auto;
+    margin-right: auto;
+    gap: 0 28px;
+  }
+}
+
+/* A picture. The place is there before the picture is, so nothing moves. */
+.pic {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: var(--case);
+}
+/* Out of the flow: the picture for wide screens has another shape than its width and height say. */
+.pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pic-tile {
+  aspect-ratio: 7 / 10;
+}
+
+/* The shape of each picture on a phone. By name, because our policy refuses style attributes. */
+.pic-slab {
+  --small: 5 / 7;
+}
+.pic-table {
+  --small: 4 / 5;
+}
+.pic-end-buyers {
+  --small: 10 / 9;
+}
+.pic-end-sellers {
+  --small: 10 / 13;
+}
+
+/* How high it is at least on a very wide window, so that nothing that stands on the table is cut. */
+.pic-table {
+  --least: 27vw;
+}
+.pic-sign {
+  --least: 36vw;
+}
+
+/* The upper edge, and on a wide screen the left one, go over into the ground, and end before a slab begins. */
+.pic-piles {
+  mask-image: linear-gradient(to bottom, transparent, #000 12%);
+}
+/* These show a slab that almost fills them. Nothing may lie over its dark edge, so the ground ends above and below it. */
+.pic-slab,
+.pic-end-buyers,
+.pic-end-sellers {
+  mask-image: linear-gradient(to bottom, transparent, #000 2.5%);
+}
+
+/* Its thing stands right of the middle, for wide screens. A phone cuts off the empty left. */
+.pic-end-sellers img {
+  object-position: 100% 50%;
+}
+.pic-end-sellers {
+  --whole: 12 / 13;
+}
+/* A wide card, in the middle. A phone cuts off the same on both sides. */
+.pic-end-buyers {
+  --whole: 4 / 3;
+}
+
+/* The show case: one card, and next to it the few words */
+.case {
+  background: var(--case);
+}
+.case .words {
+  padding-block: var(--s5) 20px;
+}
+.case .button.main {
+  padding-inline: 28px;
+}
+.case .pic,
+.piles .pic {
+  aspect-ratio: var(--small, 4 / 5);
+}
+/* On a phone a picture has the whole width. */
+.case.beside .pic,
+.piles .pic {
+  margin-inline: calc(-1 * var(--side));
+}
+@media (min-width: 900px) {
+  .case.beside > .in {
+    display: grid;
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1fr);
+    align-items: center;
+    min-height: min(720px, 86vh);
+  }
+  .case.beside .words {
+    gap: var(--s5);
+    padding-block: var(--s6) 72px;
+  }
+  .case.beside .pic {
+    aspect-ratio: auto;
+    align-self: stretch;
+    min-height: 640px;
+    /* to the edge of the window */
+    margin-left: 0;
+    margin-right: calc(-1 * max(var(--side), (100vw - var(--wide)) / 2));
+  }
+  /* The words have less than half of the window here, and "marketplace" must not go under the picture next to it. */
+  .case.beside h1.tagline {
+    font-size: min(4.75rem, 7.2vw, 100px);
+  }
+  /* On a very wide window it grows, or the upper edge of the card in its middle would be cut off. */
+  .case.beside .pic-field {
+    min-height: max(640px, 33vw + 32px);
+  }
+  /* One thing, and all of it is there, however wide and low the window is. The ground goes on around it. */
+  .case.beside .pic:not(.pic-field) {
+    align-self: center;
+    justify-self: center;
+    width: min(100% + max(var(--side), (100vw - var(--wide)) / 2), clamp(640px, 86vh, 720px));
+    aspect-ratio: var(--whole, 35 / 36);
+    min-height: 0;
+    mask-image:
+      linear-gradient(to right, transparent, #000 12%),
+      linear-gradient(to bottom, transparent, #000 2.5%, #000 95.5%, transparent);
+    mask-composite: intersect;
+  }
+  .case.above .words {
+    padding-block: 40px 28px;
+  }
+  /* One line, as wide as the table below it. */
+  .case.above h1 {
+    font-size: clamp(2.5rem, 5.3vw, 4.75rem);
+  }
+  .case.above .pic {
+    aspect-ratio: 24 / 10;
+    max-height: max(640px, var(--least, 0px));
+    width: 100%;
+  }
+}
+
+/* The other parts */
+.part {
+  padding-block: calc(var(--gap) / 2);
+}
+.site main > .case + .part,
+.site main > .full + .part {
+  padding-top: calc(var(--gap) * 0.72);
+}
+.part:last-child {
+  padding-bottom: var(--gap);
+}
+.full > .pic {
+  aspect-ratio: var(--small, 1 / 1);
+  margin-top: 28px;
+}
+.pair {
+  display: grid;
+  gap: var(--s6);
+}
+.pair .pic {
+  border-radius: var(--r-sheet);
+  aspect-ratio: var(--small, 1 / 1);
+}
+@media (min-width: 900px) {
+  .full > .pic {
+    aspect-ratio: 24 / 10;
+    max-height: max(640px, var(--least, 0px));
+    width: 100%;
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(48px, 7vw, 112px);
+  }
+  .pair.start {
+    align-items: start;
+  }
+  .pair.turned > :first-child {
+    order: 2;
+  }
+}
+/* It belongs to what stands above it. */
+.site .part.close {
+  padding-top: 0;
+}
+
+/* Good to know: short sentences in two columns */
+.know .in {
+  display: grid;
+  gap: var(--s5);
+}
+.site-list {
+  display: grid;
+  gap: var(--s3);
+  padding-left: 1.2em;
+  list-style: disc;
+  font-size: var(--text-button);
+  line-height: 1.5;
+}
+@media (min-width: 900px) {
+  .know .in {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--s5) clamp(48px, 7vw, 112px);
+  }
+  .know .text {
+    grid-column: 2;
+  }
+}
+
+/* A picture of the app. Only the screen: no drawn phone around it. */
+.screen {
+  background: var(--case);
+  border-radius: var(--r-sheet);
+  padding: 28px 28px 0;
+  display: grid;
+  justify-items: center;
+  overflow: hidden;
+}
+.screen picture {
+  display: block;
+  width: 100%;
+  max-width: 330px;
+}
+/* Its shape comes from its width and height, so the place is there before the picture. */
+.screen img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 18px 50px rgb(17 17 17 / 0.16);
+}
+.screen.whole {
+  padding-bottom: 28px;
+}
+.screen.whole picture {
+  max-width: 420px;
+}
+.screen.whole img {
+  border-radius: 14px;
+}
+
+/* Steps, one after the other */
+.steps-large {
+  counter-reset: step;
+  display: grid;
+  gap: 28px;
+}
+.steps-large li {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  gap: 4px 0;
+}
+.steps-large li::before {
+  counter-increment: step;
+  content: counter(step);
+  grid-row: span 2;
+  font-size: var(--show-3);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.steps-large .text {
+  color: var(--ink-2);
+}
+
+/* The four things of the home page, as one group. Next to a picture they stand below each other, on a tablet two by two. */
+.four {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 24px var(--s6);
+  margin-top: 32px;
+}
+.four li {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.four .text {
+  color: var(--ink-2);
+}
+
+/* A sentence that stands alone, large */
+.loud h2 {
+  font-size: clamp(2.25rem, 1.2rem + 4.9vw, 4.75rem);
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+}
+.loud h2 span {
+  display: block;
+}
+.loud .words {
+  gap: var(--s4);
+}
+
+/* Two short things next to each other, with a line above each */
+.two-things {
+  display: grid;
+  gap: 40px;
+}
+.two-things > div {
+  border-top: 2px solid var(--ink);
+  padding-top: var(--s4);
+  display: grid;
+  gap: var(--s2);
+  align-content: start;
+}
+.two-things h2 {
+  font-size: var(--show-3);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.two-things .text {
+  color: var(--ink-2);
+}
+@media (min-width: 700px) {
+  .two-things {
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(32px, 6vw, 96px);
+  }
+}
+
+/* Prices */
+/* rem, so that with 200% text there are two next to each other and not four */
+.plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 44px 32px;
+}
+.plan {
+  border-top: 2px solid var(--ink);
+  padding-top: var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.plan h3 {
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  font-size: min(2.5rem, 12.5vw); /* "Corporate" stays whole, also with 200% text */
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.plan h3 small {
+  font-size: var(--text-button);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+.plan ul {
+  display: grid;
+  gap: 10px;
+  font-size: var(--text-button);
+  line-height: 1.4;
+}
+.plan li small {
+  display: block;
+  font-size: var(--text-m);
+  color: var(--ink-2);
+}
+.piles {
+  background: var(--case);
+}
+.piles .words {
+  padding-block: var(--s5) 20px;
+}
+.piles .pic {
+  --small: 3 / 2;
+}
+@media (min-width: 900px) {
+  .piles .in {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    align-items: end;
+  }
+  .piles .words {
+    padding-block: 72px;
+    align-self: center;
+  }
+  .piles .pic {
+    aspect-ratio: 5 / 4;
+    margin-left: 0;
+    margin-right: calc(-1 * max(var(--side), (100vw - var(--wide)) / 2));
+    mask-image:
+      linear-gradient(to right, transparent, #000 8%),
+      linear-gradient(to bottom, transparent, #000 12%);
+    mask-composite: intersect;
+  }
+}
+/* A phone shows the sums before the sentences that explain them. */
+.fees {
+  display: grid;
+  gap: var(--s5);
+}
+@media (min-width: 900px) {
+  .fees {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: var(--s5) clamp(48px, 7vw, 112px);
+  }
+  .fees .sums {
+    grid-area: 1 / 2 / span 2;
+  }
+}
+.sums {
+  display: grid;
+}
+/* The amount stands at the right end, and with large text in a line of its own. */
+.sums div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--s4);
+  padding-block: 18px;
+  border-top: 1px solid var(--field-line);
+}
+.sums div:last-child {
+  border-bottom: 1px solid var(--field-line);
+}
+.sums dt {
+  flex: 1 1 8.5rem;
+  font-size: var(--text-button);
+  font-weight: 600;
+}
+.sums dt span {
+  display: block;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.sums dd {
+  margin-left: auto;
+  text-align: right;
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sums dd span {
+  display: block;
+  font-size: var(--text-m);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+/* A page of text: sign up, terms, privacy. Lines that are not too long to read */
+.site-text {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s4);
+  padding: var(--s5) max(var(--side), (100% - 640px) / 2) var(--gap);
+  font-size: var(--text-button);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.site-text h2 {
+  margin-top: var(--s5);
+  font-size: 1.75rem;
+}
+.both {
+  display: grid;
+  gap: var(--s3);
+}
+@media (min-width: 640px) {
+  .both {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 900px) {
+  .site-text {
+    padding-top: 56px;
+  }
+}
+
+/* The waitlist */
+.join {
+  display: grid;
+  gap: 22px;
+  width: 100%;
+  max-width: 29rem;
+}
+.join .field label,
+.join .legend {
+  font-size: var(--text-l);
+}
+.join .field input {
+  min-height: 52px;
+}
+.join .choices {
+  display: grid;
+  gap: var(--s2);
+}
+.join .choice {
+  align-items: center;
+  font-size: var(--text-l);
+}
+.join .choice input {
+  margin: 0;
+}
+.join .button.main {
+  width: 100%;
+}
+.join .optional {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.join-notes {
+  display: grid;
+  gap: var(--s2);
+  max-width: 29rem;
+  padding-bottom: var(--s6);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.email {
+  overflow-wrap: anywhere;
+}
+.done-mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--surface);
+}
+.done-mark .icon {
+  width: 30px;
+  height: 30px;
+  stroke-width: 2.6;
+}
+@media (min-width: 900px) {
+  .case.form .words {
+    gap: var(--s4);
+    padding-block: var(--s5) 20px;
+  }
+  .case.form h1 {
+    font-size: 3.5rem;
+  }
+  /* The form is taller than the picture. */
+  .case.beside.form .pic:not(.pic-field) {
+    align-self: start;
+  }
+}
+/* From here on such a picture ends before the window does. */
+@media (min-width: 1300px) {
+  .case.beside .pic:not(.pic-field) {
+    mask-image:
+      linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+      linear-gradient(to bottom, transparent, #000 2.5%, #000 95.5%, transparent);
+  }
+}
+
+/* Only when it is open: the search, the show and the cards */
+.find {
+  display: grid;
+  gap: var(--s2);
+  width: 100%;
+  max-width: 34rem;
+}
+.find .search input {
+  height: var(--tap-main);
+}
+.find .search .icon {
+  top: 15px;
+}
+@media (min-width: 640px) {
+  .find {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+.site .tile .where {
+  padding-right: 0;
+}
+.site .tile .price::after {
+  content: none;
+}
+.site .tile .name {
+  font-size: var(--text-m);
+  letter-spacing: 0;
+}
+.over {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--s4);
+  margin-bottom: var(--s5);
+}
+.next-show {
+  display: grid;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+  border-block: 2px solid var(--ink);
+  padding-block: 18px;
+}
+.next-show + .next-show {
+  border-top: 0;
+}
+.next-show b {
+  font-size: var(--show-3);
+  letter-spacing: -0.02em;
+}
+.next-show .go {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+@media (min-width: 700px) {
+  .next-show {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--s6);
+  }
+}
+@media (min-width: 1000px) {
+  .site .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* The foot */
+.foot {
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding-block: 36px calc(36px + var(--safe-bottom));
+}
+.foot .in {
+  display: grid;
+  gap: var(--s4);
+}
+.foot ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s5);
+}
+.foot li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.foot p {
+  color: var(--ink-2);
+  max-width: 46rem;
+  text-wrap: pretty;
+}
+.foot a:hover,
+.head-links a:hover {
+  text-decoration: underline;
+}
+
+/* Card after card, to the edges of the window. A wide one shows all five at once */
+.strip {
+  margin-top: 28px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.strip ul {
+  display: flex;
+  gap: var(--s4);
+  width: max-content;
+  padding-inline: max(var(--side), (100vw - var(--wide)) / 2);
+}
+.strip li {
+  width: min(56vw, 240px); /* so that a phone shows the edge of the next one */
+}
+.strip .pic {
+  aspect-ratio: 7 / 10;
+  border-radius: var(--r-card);
+}
+/* The pictures have more ground around the card than this row needs. */
+.strip .pic img {
+  transform: scale(1.2);
+}
+.strip:focus-visible {
+  outline-offset: -4px;
+}
+@media (min-width: 900px) {
+  .strip ul {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: clamp(var(--s4), 2vw, var(--s5));
+    width: auto;
+    padding-inline: max(var(--side), (100% - var(--wide)) / 2);
+  }
+  .strip li {
+    width: auto;
+  }
+}

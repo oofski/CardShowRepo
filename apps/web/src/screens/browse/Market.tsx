@@ -100,13 +100,17 @@ function Copies({ market }: { market: Data }) {
         <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
       </section>
       {card && (grades.length > 1 || !isAll) && <Chips label="Grade" chips={[all, ...chips]} />}
-      {payments && <Bids market={market} groups={chosen ? [chosen] : grades} />}
+      {/* What the web server has handed over has no bids, see hand-over.ts. They come with the answer to the app. */}
+      {payments && market.bidsShownAt !== '' && (
+        <Bids market={market} groups={chosen ? [chosen] : grades} />
+      )}
       <Loaded by={list} shapes="tiles">
         {([page]) =>
           !page || page.total.count === 0 ? (
             <Empty text="Nobody has one for sale at the moment." />
           ) : (
-            <div className="stack tight">
+            // The prices of today are no text for a search engine: it would show them for weeks.
+            <section className="stack tight" data-nosnippet="">
               <p role="status">
                 {/* Not "for sale": one that is "Coming soon" counts too. */}
                 <b>{countText(page.total, ['copy', 'copies'])}</b>
@@ -115,7 +119,7 @@ function Copies({ market }: { market: Data }) {
                 )}
               </p>
               <FoundCards list={list} />
-            </div>
+            </section>
           )
         }
       </Loaded>
@@ -132,7 +136,7 @@ function Bids({ market, groups }: { market: Data; groups: readonly Group[] }) {
   const slabs = card ? groups.filter(({ slab }) => slab !== null) : groups;
   if (slabs.length === 0) return null;
   return (
-    <section className="panel stack">
+    <section className="panel stack" data-nosnippet="">
       <h2>Bids</h2>
       {slabs.map(({ slab, bids, sales }) => {
         const about = card && slab ? { cardId: card.id, slab } : undefined;

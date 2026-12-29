@@ -283,6 +283,15 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     setMet(true);
     setStart(after);
   }
+  /** Whether a colleague has changed something that is typed or chosen here and not saved. They have to see that first. */
+  function isAboutTyped(before: Item | FullItem, after: FullItem): boolean {
+    const now = isHere.current ? latest.current : readUnsaved<Left>(form);
+    const [old, present] = [fieldsOf(before), fieldsOf(after)];
+    const isOther =
+      after.card?.id !== before.card?.id || after.sealedProduct?.id !== before.sealedProduct?.id;
+    const isChosen = which !== undefined && !isSaved(idsOf(which), shortOf(after));
+    return changedMeanwhile(now?.typed ?? {}, old, present).size > 0 || (isOther && isChosen);
+  }
   async function send(
     by: typeof change,
     body: NonNullable<ReturnType<typeof changeOf>>,
@@ -306,9 +315,12 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     const { answer: latest, error: unknown } = await look.send({ path });
     sent.state = 'over'; // what follows is a request of its own
     if (latest === undefined) return { error: unknown };
-    // The answer to an earlier try got lost, and the one who was quicker was this phone.
-    if (isSaved(body, shortOf(latest))) return { answer: latest };
-    if (isAllOurs(itemId, from, latest)) {
+    const isOurs = isAllOurs(itemId, from, latest);
+    // The answer to an earlier try got lost, or a colleague wanted the same.
+    if (isSaved(body, shortOf(latest)) && (isOurs || !isAboutTyped(from, latest))) {
+      return { answer: latest };
+    }
+    if (isOurs) {
       const rest = withoutLater(itemId, sent);
       if (Object.keys(rest).length === 0) return { answer: latest };
       return send(by, rest, latest, sent.order);
