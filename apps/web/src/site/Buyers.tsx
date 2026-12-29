@@ -14,8 +14,8 @@ import {
 import { Picture, Screen } from './Picture.tsx';
 import { type Known, Site } from './Site.tsx';
 
-/** Samples, and never the cards of somebody. */
-const ROW = ['tile-1', 'tile-2', 'tile-3', 'tile-4', 'tile-5', 'tile-6', 'tile-7'] as const;
+/** Our own cards, and never those of a seller. A computer shows all of them next to each other. */
+const ROW = ['tile-1', 'tile-2', 'tile-3', 'tile-4', 'tile-5'] as const;
 /** With the tick that the waitlist sets. */
 const WAITLIST = '/waitlist#buying';
 
@@ -78,12 +78,12 @@ export function Buyers({ known }: { known: Known }) {
             </p>
           </div>
         </div>
-        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls, also for somebody without a mouse */}
-        <div className="strip" tabIndex={0} role="group" aria-label="Some cards">
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- on a phone it scrolls, also for somebody without a mouse */}
+        <div className="strip" tabIndex={0} role="group" aria-label="Five graded cards">
           <ul>
             {ROW.map((name) => (
               <li key={name}>
-                <Picture name={name} sizes="64vw" wide="300px" />
+                <Picture name={name} sizes="min(68vw, 288px)" wide="min(22vw, 283px)" />
               </li>
             ))}
           </ul>

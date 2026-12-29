@@ -217,12 +217,15 @@
   --small: 10 / 13;
 }
 
-/* The upper edge, and on a wide screen the left one, go over into the ground. So a real photo fits in too. */
-.pic-slab,
-.pic-end-buyers,
-.pic-end-sellers,
+/* The upper edge, and on a wide screen the left one, go over into the ground, and end before a slab begins. */
 .pic-piles {
   mask-image: linear-gradient(to bottom, transparent, #000 12%);
+}
+/* These show a slab that almost fills them. Nothing may lie over its dark edge, so the ground ends above and below it. */
+.pic-slab,
+.pic-end-buyers,
+.pic-end-sellers {
+  mask-image: linear-gradient(to bottom, transparent, #000 2.5%);
 }
 
 /* Its thing stands right of the middle, for wide screens. A phone cuts off the empty left. */
@@ -282,7 +285,7 @@
     min-height: 0;
     mask-image:
       linear-gradient(to right, transparent, #000 12%),
-      linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+      linear-gradient(to bottom, transparent, #000 2.5%, #000 95.5%, transparent);
     mask-composite: intersect;
   }
   .case.above .words {
@@ -547,7 +550,7 @@
     margin-left: 0;
     margin-right: calc(-1 * max(var(--side), (100vw - var(--wide)) / 2));
     mask-image:
-      linear-gradient(to right, transparent, #000 12%),
+      linear-gradient(to right, transparent, #000 8%),
       linear-gradient(to bottom, transparent, #000 12%);
     mask-composite: intersect;
   }
@@ -715,7 +718,7 @@
   .case.beside .pic:not(.pic-field) {
     mask-image:
       linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
-      linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+      linear-gradient(to bottom, transparent, #000 2.5%, #000 95.5%, transparent);
   }
 }
 
@@ -815,13 +818,14 @@
 .foot p {
   color: var(--ink-2);
   max-width: 46rem;
+  text-wrap: pretty;
 }
 .foot a:hover,
 .head-links a:hover {
   text-decoration: underline;
 }
 
-/* Card after card, to the edges of the window */
+/* Card after card, to the edges of the window. A wide one shows all five at once */
 .strip {
   margin-top: 28px;
   overflow-x: auto;
@@ -834,12 +838,28 @@
   padding-inline: max(var(--side), (100vw - var(--wide)) / 2);
 }
 .strip li {
-  width: min(64vw, 300px);
+  width: min(56vw, 240px); /* so that a phone shows the edge of the next one */
 }
 .strip .pic {
   aspect-ratio: 7 / 10;
   border-radius: var(--r-card);
 }
+/* The pictures have more ground around the card than this row needs. */
+.strip .pic img {
+  transform: scale(1.2);
+}
 .strip:focus-visible {
   outline-offset: -4px;
+}
+@media (min-width: 900px) {
+  .strip ul {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: clamp(var(--s4), 2vw, var(--s5));
+    width: auto;
+    padding-inline: max(var(--side), (100% - var(--wide)) / 2);
+  }
+  .strip li {
+    width: auto;
+  }
 }
