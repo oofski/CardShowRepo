@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { Icon, type IconName } from '../parts/icons.tsx';
 import type { Tab } from '../screens.ts';
+import { VERSION } from '../version.ts';
 
 /** As <Frame> shows them to a stranger. */
 const TABS: { tab: Tab; label: string; icon: IconName; href: string }[] = [
@@ -14,6 +15,7 @@ const TABS: { tab: Tab; label: string; icon: IconName; href: string }[] = [
 ];
 
 interface ShellProps {
+  appName: string;
   title: string;
   tab: Tab;
   /** Where the arrow leads. Without it, the person is there. */
@@ -30,10 +32,13 @@ interface ShellProps {
  * Nothing in this folder uses a part of the app that has 'use client', but only <App> itself. Else the build cuts the app
  * into other pieces, and every phone loads a hundred kilobytes more.
  */
-export function Shell({ title, tab, back, icons, bar, children }: ShellProps) {
+export function Shell({ appName, title, tab, back, icons, bar, children }: ShellProps) {
   return (
     <div className={bar ? 'frame has-bar' : 'frame'}>
       <nav className="tabs" aria-label="Main">
+        <a className="brand-app" href="/">
+          {appName}
+        </a>
         <ul>
           {TABS.map((one) => (
             <li key={one.tab}>
@@ -44,6 +49,9 @@ export function Shell({ title, tab, back, icons, bar, children }: ShellProps) {
             </li>
           ))}
         </ul>
+        <a className="version-app" href="/whats-new">
+          Version {VERSION}
+        </a>
       </nav>
       <header className="top">
         <div className="top-row">

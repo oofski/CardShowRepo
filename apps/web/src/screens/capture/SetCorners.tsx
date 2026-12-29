@@ -1,5 +1,6 @@
 'use client';
 import type { Corners } from '@app/domain';
+import type { Shape } from '@app/slab';
 import { useRef, useState } from 'react';
 
 import { useSend } from '../../api/use-send.ts';
@@ -17,11 +18,13 @@ const BUSY = { waitMs: 3_000, times: 5 };
 export function SetCorners({
   itemId,
   photo,
+  shape,
   onReload,
   onDone,
 }: {
   itemId: string;
   photo: Photo;
+  shape: Shape;
   /** Asks the API for the photo again, because its link is good for an hour only. */
   onReload: () => void;
   onDone: () => void;
@@ -61,7 +64,8 @@ export function SetCorners({
       <CornerEditor
         photo={opened.url}
         size={opened.size}
-        first={startCorners(found, opened.size)}
+        first={startCorners(found, opened.size, shape)}
+        shape={shape}
         isBusy={isWaiting}
         onFits={save}
       />

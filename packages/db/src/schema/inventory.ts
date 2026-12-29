@@ -100,7 +100,7 @@ export const items = appSchema.table(
     ),
     check(
       'items_incomplete_slab_check',
-      sql`${table.grader} is null or num_nonnulls(${table.certNumber}, ${table.grade}) = 2 or ${table.visibility} = 'private'`,
+      sql`${table.grader} is null or ${table.grade} is not null or ${table.visibility} = 'private'`,
     ),
   ],
 );

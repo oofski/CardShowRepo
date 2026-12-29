@@ -1,4 +1,4 @@
-import { auditLog, itemPhotos, users } from '@app/db';
+import { auditLog, itemPhotos, items, sealedProducts, users } from '@app/db';
 import type { Corners, FoundNumber, PhotoChecks } from '@app/domain';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -219,10 +219,33 @@ describe('the studio picture of a slab', () => {
     });
   });
 
-  it('cannot be changed once the item is no slab', async () => {
+  it('is there for a card without a case too, but not for a sealed box', async () => {
     const { owner, itemId } = await createScene();
     const id = await api.addPhoto(itemId, { originalType: 'image/jpeg' });
     const url = `/v1/items/${itemId}/photos/${id}`;
+    const changed = await api.call(owner, 'PATCH', url, { corners });
+    expect([changed.statusCode, changed.json()]).toEqual([
+      200,
+      expect.objectContaining({ status: 'processing', corners }),
+    ]);
+
+    const [box] = await api.db
+      .insert(sealedProducts)
+      .values({
+        sport: 'baseball',
+        brand: 'Topps',
+        year: '2024',
+        name: 'A',
+        boxType: 'hobby_box',
+        source: 'seller',
+        searchWords: ['topps'],
+      })
+      .returning();
+    await api.db
+      .update(items)
+      .set({ cardId: null, sealedProductId: box?.id })
+      .where(eq(items.id, itemId));
+    await api.db.update(itemPhotos).set({ status: 'ready' }).where(eq(itemPhotos.id, id));
     expect(errorOf(await api.call(owner, 'PATCH', url, { corners }))).toEqual([409, 'not_a_slab']);
   });
 

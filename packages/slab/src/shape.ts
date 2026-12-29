@@ -1,0 +1,70 @@
+import type { Corners } from '@app/domain';
+
+import { trueShape } from './geometry.ts';
+
+/** A graded slab, or a card without a case: upright, on its side, old and narrow, or in a sleeve or a toploader. */
+export type Shape = 'slab' | 'card';
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+/** Every studio picture has this size, so that all of them look alike next to each other. */
+export const STAGE: Size = { width: 1440, height: 2200 };
+const SLAB: Size = { width: 1200, height: 1980 };
+/** 63.5 x 88.9 mm. */
+const CARD = 1.4;
+/** So large is a card on the stage at most, upright and on its side. */
+const UPRIGHT: Size = { width: 1120, height: 1840 };
+const ON_ITS_SIDE: Size = { width: 1260, height: 1100 };
+
+/** Height divided by width of the thing in the photo. The focal length is not known, so the best right angles win. */
+export function likelyShape(
+  corners: Corners,
+  photo: Size,
+  long: number,
+): { aspect: number; skew: number } {
+  return [0.75, 1.05, 1.5]
+    .map((f) => trueShape(corners, photo, f * long))
+    .reduce((a, b) => (Math.abs(b.skew) < Math.abs(a.skew) ? b : a));
+}
+
+const USUAL = [CARD, 1 / CARD, SLAB.height / SLAB.width];
+/** How far an aspect is from a usual one. 0.05 = five hundredths too long or too short. */
+const farFrom = (usual: number, aspect: number) => Math.abs(Math.log(aspect / usual));
+const farFromUsual = (aspect: number) => Math.min(...USUAL.map((one) => farFrom(one, aspect)));
+
+/**
+ * Every shape that the corners can have. When a phone is only tilted forwards or back, each focal length gives right
+ * angles, and a few pixels would decide by chance between a card and one that is a fifth longer.
+ */
+function possibleShapes(corners: Corners, photo: Size): number[] {
+  const long = Math.max(photo.width, photo.height);
+  const all = [0.75, 1.05, 1.5].map((f) => trueShape(corners, photo, f * long));
+  const least = Math.min(...all.map(({ skew }) => Math.abs(skew)));
+  return all.filter(({ skew }) => Math.abs(skew) < least + 0.015).map(({ aspect }) => aspect);
+}
+
+/** Whoever sets the corners of a graded item can have put them on the card alone. */
+export const shapeOf = (corners: Corners, photo: Size): Shape =>
+  possibleShapes(corners, photo).some((aspect) => aspect > 1.52 && aspect < 1.8) ? 'slab' : 'card';
+
+/** The size of the straight picture for these corners. A slab always has the same, a card its own shape. */
+export function plateSize(corners: Corners, photo: Size, shape: Shape): Size {
+  if (shape === 'slab') return SLAB;
+  const aspect = possibleShapes(corners, photo).reduce((a, b) =>
+    farFromUsual(b) < farFromUsual(a) ? b : a,
+  );
+  // Nobody measures so well by eye, so what is nearly a usual card is one.
+  const tall = [CARD, 1 / CARD].find((usual) => farFrom(usual, aspect) < 0.05) ?? aspect;
+  const most = tall > 1 ? UPRIGHT : ON_ITS_SIDE;
+  const width = Math.min(most.width, most.height / tall);
+  return { width: Math.round(width), height: Math.round(width * tall) };
+}
+
+/** In the middle of the stage. */
+export const placeOnStage = ({ width, height }: Size): { left: number; top: number } => ({
+  left: Math.round((STAGE.width - width) / 2),
+  top: Math.round((STAGE.height - height) / 2),
+});

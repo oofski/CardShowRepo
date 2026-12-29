@@ -2,23 +2,38 @@ import type {
   Corners,
   FoundNumber,
   PhotoChecks,
+  PhotoWarning,
   Point,
   SlabNumber,
   StudioSettings,
 } from '@app/domain';
-import { areUsable, measure, type Raster, scaleCorners, warningsFor, warp } from '@app/slab';
+import {
+  areUsable,
+  cardWidth,
+  SMALL_CARD,
+  measure,
+  plateSize,
+  type Raster,
+  scaleCorners,
+  type Shape,
+  shapeOf,
+  warningsFor,
+  warp,
+} from '@app/slab';
 
 import { decodePhoto, type DecodedPhoto } from './decode.ts';
 import { encode, MOST_BYTES } from './encode.ts';
 import { barePhotoFile } from './photo-file.ts';
 import { readPhoto, readPlate } from './slab/check-plate.ts';
 import { findSlab } from './slab/find-slab.ts';
-import { compose, plateSize } from './slab/studio.ts';
+import { compose } from './slab/studio.ts';
 
 export interface PictureRequest {
   file: Buffer;
-  /** null for everything that is not the front or back of a slab. */
+  /** null for everything that is not the front or back of a card: a sealed box, or another photo. */
   slab: {
+    /** 'card': it has no case, and no number to read. */
+    shape: Shape;
     /** null when the seller has not given the number yet. */
     number: SlabNumber | null;
     /** In pixels of the upright file. null = look for them. */
@@ -61,15 +76,30 @@ export async function makePictures(
   }
   const photo = await decodePhoto(file, ORIGINAL_SIDE);
   const original = await keepOriginal(file, photo);
-  const located = await locate(photo, slab.corners);
+  const located = await locate(photo, slab.corners, slab.shape);
   if (located.state === 'unsure' || located.state === 'not_found') {
     const { state: cornerState, corners: foundCorners } = located;
     const checks = { cornerState, foundCorners, warnings: [], measured: null };
     give({ pictures: { ...(await plainPictures(photo)), original, corners: null, checks } });
-    give({ numbers: await readPhoto(slab.number, photo) });
+    give({ numbers: slab.shape === 'card' ? [] : await readPhoto(slab.number, photo) });
     return;
   }
   const { state, corners } = located;
+  // Somebody can have put the corners of a graded one on the card alone. It must not be stretched into a slab.
+  if (slab.shape === 'card' || (state === 'set' && shapeOf(corners, photo) === 'card')) {
+    const { width, height } = plateSize(corners, photo, 'card');
+    const plate = warp(photo, corners, width, height);
+    const { large, thumbnail, quality } = await studioPictures(plate, slab.settings, 'card');
+    const warnings: PhotoWarning[] = [];
+    if (cardWidth(corners) < SMALL_CARD) warnings.push('too_small');
+    if (quality < GOOD_QUALITY) warnings.push('grainy');
+    const checks = { cornerState: state, foundCorners: corners, warnings, measured: null };
+    const set = state === 'set' ? corners : null;
+    give({ pictures: { large, thumbnail, original, corners: set, checks } });
+    // On a slab that lies on its side there is still a number to compare.
+    give({ numbers: slab.shape === 'card' ? [] : await readPhoto(slab.number, photo) });
+    return;
+  }
 
   const render = async (plate: Raster, at: Corners) => {
     const measured = measure(plate, at);
@@ -80,7 +110,10 @@ export async function makePictures(
     const set = state === 'set' ? at : null;
     give({ pictures: { large, thumbnail, original, corners: set, checks } });
   };
-  const straighten = (at: Corners) => warp(photo, at, plateSize.width, plateSize.height);
+  const straighten = (at: Corners) => {
+    const { width, height } = plateSize(at, photo, 'slab');
+    return warp(photo, at, width, height);
+  };
   const plate = straighten(corners);
   await render(plate, corners);
   const { numbers, isUpsideDown } = await readPlate(slab.number, plate, state === 'set');
@@ -101,14 +134,16 @@ type Located =
 async function locate(
   photo: DecodedPhoto,
   known: NonNullable<PictureRequest['slab']>['corners'],
+  shape: Shape,
 ): Promise<Located> {
   if (known !== null) {
     const corners = scaleCorners(known.corners, photo.uploaded, photo);
-    return areUsable(corners, photo)
+    // The photo can come before anybody has said that the card is graded, and a slab can lie on its side.
+    return areUsable(corners, photo, shape) || areUsable(corners, photo, 'card')
       ? { state: known.state, corners }
       : { state: 'unsure', corners: null };
   }
-  const found = await findSlab(photo);
+  const found = await findSlab(photo, shape);
   if (found === undefined) return { state: 'not_found', corners: null };
   if (found.isSure) return { state: 'found', corners: found.corners };
   // A slab that is cut off has corners outside the photo, where nobody can drag them from.
@@ -119,8 +154,8 @@ async function locate(
 
 const clamp = (value: number, most: number) => Math.max(0, Math.min(most, value));
 
-async function studioPictures(plate: Raster, settings: StudioSettings) {
-  const picture = await compose(plate, settings);
+async function studioPictures(plate: Raster, settings: StudioSettings, shape: Shape = 'slab') {
+  const picture = await compose(plate, settings, shape);
   const [large, thumbnail] = await Promise.all([
     encode(picture, { quality: 86, mostBytes: MOST_BYTES.large }),
     encode(picture, {

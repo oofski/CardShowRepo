@@ -1,11 +1,12 @@
 'use client';
 import type { Corners, Grader } from '@app/domain';
+import type { Shape } from '@app/slab';
 import { useEffect, useRef, useState } from 'react';
 
 import { otherText } from '../../api/refusals.ts';
 import { otherSlab } from '../../capture/accept.ts';
 import type { Camera } from '../../capture/camera.ts';
-import { startCorners } from '../../capture/corners.ts';
+import { startCorners, turn } from '../../capture/corners.ts';
 import { keepPhoto, type PhotoOf } from '../../capture/keep.ts';
 import type { Reader } from '../../capture/reader.ts';
 import { ANSWER_MS } from '../../capture/settings.ts';
@@ -22,6 +23,7 @@ import './capture.css';
 import { CornerEditor } from './CornerEditor.tsx';
 import { WARNINGS } from './photo-text.ts';
 import { Shot } from './Shot.tsx';
+import { Studio } from './Studio.tsx';
 import { useIsHere } from '../../here.ts';
 import { within } from '../../within.ts';
 
@@ -33,12 +35,14 @@ export interface Photographed extends PhotoOf {
   slab?: { grader: Grader; certNumber: string | null };
 }
 
-interface PhotoSheetProps {
+export interface PhotoSheetProps {
   of: Photographed;
   /** One after the other. */
   sides: readonly Side[];
   camera: Camera;
   reader: Reader;
+  /** Where a photo goes. Without it, into the queue of the phone, for a card that is there already. */
+  keep?: (side: Side, photo: Shrunk, corners?: Corners) => Promise<string>;
   onKept?: () => void;
   onClose: () => void;
 }
@@ -46,7 +50,15 @@ interface PhotoSheetProps {
 const SIDES: Record<Side, string> = { front: 'Front', back: 'Back', other: 'Photo' };
 
 /** Takes the photos of one card and keeps them on the phone. The camera belongs to the page that opens it. */
-export function PhotoSheet({ of, sides, camera, reader, onKept, onClose }: PhotoSheetProps) {
+export function PhotoSheet({
+  of,
+  sides,
+  camera,
+  reader,
+  keep = (side, photo, corners) => keepPhoto(of, side, photo.file, corners),
+  onKept,
+  onClose,
+}: PhotoSheetProps) {
   const [step, setStep] = useState(0);
   /** The front that was just taken, for somebody who is not happy with it. */
   const [before, setBefore] = useState<string>();
@@ -65,10 +77,11 @@ export function PhotoSheet({ of, sides, camera, reader, onKept, onClose }: Photo
         side={side}
         camera={camera}
         reader={reader}
+        keep={keep}
         onDone={goOn}
         {...(step > 0 && {
           onAgain: async () => {
-            if (before !== undefined) await changeEntry(before, 'delete');
+            if (before !== undefined && before !== '') await changeEntry(before, 'delete');
             setStep(step - 1);
           },
         })}
@@ -84,6 +97,8 @@ interface Taken {
   /** Its address, which only this page has. */
   url: string;
   corners: Corners | undefined;
+  /** The phone has found it by itself, so the finished picture comes first and not the corners. */
+  isSure: boolean;
   /** Why it would be better to take it again. */
   doubts: string[];
   /** It shows the number of another slab. */
@@ -92,14 +107,16 @@ interface Taken {
 
 interface OneSideProps extends Pick<PhotoSheetProps, 'of' | 'camera' | 'reader'> {
   side: Side;
+  keep: NonNullable<PhotoSheetProps['keep']>;
   onDone: (entryId: string) => void;
   /** Takes the side before once more. */
   onAgain?: () => Promise<void>;
   onLeaveOut: () => void;
 }
 
-function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneSideProps) {
-  const hasCorners = of.kind === 'slab' && side !== 'other';
+function OneSide({ of, side, camera, reader, keep, onDone, onAgain, onLeaveOut }: OneSideProps) {
+  const shape: Shape = of.kind === 'slab' ? 'slab' : 'card';
+  const hasCorners = of.kind !== 'box' && side !== 'other';
   const [taken, setTaken] = useState<Taken>();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -120,7 +137,7 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
   async function save(photo: Shrunk, corners?: Corners): Promise<void> {
     setBusy(true);
     try {
-      onDone(await keepPhoto(of, side, photo.file, corners));
+      onDone(await keep(side, photo, corners));
     } catch {
       setBusy(false);
       setProblem('This phone could not keep the photo. It may be full.');
@@ -134,12 +151,12 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
       const photo = await make();
       if (!isHere.current) return; // or the reader would start again for nobody
       if (!hasCorners) {
-        present(photo, { corners: undefined, doubts: [], isOther: false });
+        present(photo, { corners: undefined, isSure: false, doubts: [], isOther: false });
         return;
       }
       const picture = await createImageBitmap(photo.file);
       // Without the reader a person looks at every photo.
-      const answer = within(ANSWER_MS, reader.ask('check', { picture }));
+      const answer = within(ANSWER_MS, reader.ask('check', { picture, shape }));
       const checked = await answer.catch(() => undefined);
       if (!isHere.current) return;
       const { slab } = of;
@@ -150,10 +167,12 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
           `This photo shows ${other}, and the card is ${slab.grader} ${slab.certNumber}.`,
         );
       }
-      if (checked?.isSure && doubts.length === 0) await save(photo);
+      // Somebody looks at each card without a case: its edge is harder to find, and it is their first look at it.
+      if (shape === 'slab' && checked?.isSure && doubts.length === 0) await save(photo);
       else {
-        const corners = startCorners(checked?.corners, photo);
-        present(photo, { corners, doubts, isOther: other !== undefined });
+        const corners = startCorners(checked?.corners, photo, shape);
+        const isSure = shape === 'card' && checked?.corners !== undefined;
+        present(photo, { corners, isSure, doubts, isOther: other !== undefined });
       }
     } catch (error) {
       if (error instanceof NoPhoto) setProblem(otherText('photo', error.problem));
@@ -186,13 +205,14 @@ function OneSide({ of, side, camera, reader, onDone, onAgain, onLeaveOut }: OneS
           kind={of.kind}
           camera={camera}
           reader={reader}
-          hasHints={hasCorners && !isBusy}
+          hasHints={of.kind === 'slab' && hasCorners && !isBusy}
           isBusy={isBusy}
           onTake={(make) => run(() => look(make))}
         />
       ) : (
         <Look
           taken={taken}
+          shape={shape}
           isBusy={isBusy}
           onTurn={() => turnIt(taken)}
           onSave={async (corners) => {
@@ -229,26 +249,63 @@ const isMeant = (text: string | undefined): Promise<boolean> =>
 
 /** A person decides about the photo. */
 function Look({
-  taken: { photo, url, corners, doubts },
+  taken: { photo, url, corners: first, isSure, doubts },
+  shape,
   isBusy,
   onSave,
   onTurn,
   onAgain,
 }: {
   taken: Taken;
+  shape: Shape;
   isBusy: boolean;
   onSave: (corners?: Corners) => unknown;
   onTurn: () => unknown;
   onAgain: () => void;
 }) {
   const again = <Button onTap={onAgain}>Take it again</Button>;
+  const [corners, setCorners] = useState(first);
+  const [isSetting, setSetting] = useState(!isSure);
+  if (corners !== undefined && !isSetting) {
+    return (
+      <>
+        {doubts.map((text) => (
+          <Note key={text} kind="warn" text={text} />
+        ))}
+        <Studio photo={url} size={photo} corners={corners} shape={shape} />
+        <p className="muted center">This is how buyers will see it.</p>
+        <div className="fit-bar done">
+          <Button kind="main" isBusy={isBusy} onTap={() => onSave(corners)}>
+            Looks good
+          </Button>
+          <Button icon="turn" onTap={() => setCorners(turn(corners, photo, shape))}>
+            Turn
+          </Button>
+          <Button onTap={() => setSetting(true)}>Set the corners</Button>
+          {again}
+        </div>
+      </>
+    );
+  }
   return (
     <>
       {doubts.map((text) => (
         <Note key={text} kind="warn" text={text} />
       ))}
       {corners ? (
-        <CornerEditor photo={url} size={photo} first={corners} isBusy={isBusy} onFits={onSave}>
+        <CornerEditor
+          photo={url}
+          size={photo}
+          first={corners}
+          shape={shape}
+          isBusy={isBusy}
+          onFits={(set) => {
+            if (shape === 'slab') return onSave(set);
+            setCorners(set);
+            setSetting(false); // to the finished picture
+            return undefined;
+          }}
+        >
           {again}
         </CornerEditor>
       ) : (

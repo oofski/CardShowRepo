@@ -71,7 +71,7 @@ There is no password. People get a code by email or by text message. Supabase Au
 | Cards and boxes that a seller has typed in, with the person who did it: `app.cards`, `app.sealed_products`. Two that were the same: `app.card_joins` | The seller, or an admin | As long as something uses them | Everybody once a copy is published. Only admins see who typed it in | With the last thing that uses them | `apps/api/src/catalog.ts`, `apps/api/src/admin-cards.ts`, `packages/db/src/schema/catalog.ts` |
 | That a file with a list of cards was imported, by whom, and a number that is made from the file: `app.item_imports` | The seller. So that the same file does not count twice | No end | We | Not at all | `packages/db/src/schema/inventory.ts` |
 | Photos of cards: `app.item_photos`, and the files in Supabase Storage | The seller | No end | Everybody those of published cards. The link to a photo works for an hour (`photos.viewLinkMinutes` = 60) | The seller, at once. In the backups up to 31 days more | `apps/worker/src/photos/process.ts`, `apps/api/src/photos.ts` |
-| Of a slab also the whole photo, with everything around the slab, such as a room or a hand | The seller. To make the picture of the slab again | As long as the photo | Only the shop | With the photo | `packages/domain/src/photos.ts` |
+| Of the front and back of every card, in a slab or not, also the whole photo, with everything around it, such as a room or a hand | The seller. To make the picture again | As long as the photo | Only the shop | With the photo | `packages/domain/src/photos.ts` |
 | At which show and table a seller stands: `app.booths` | The seller, or the show | No end | Everybody, from the moment when the seller says it until the show is over, so also days before the show (Q28) | The seller, until the show is over | `apps/api/src/booths.ts`, `packages/db/src/schema/shows.ts` |
 
 When and where a photo was taken is removed from the file (`apps/worker/src/photos/pictures.ts`). The software compares numbers of slabs, and never faces or places.
@@ -204,7 +204,7 @@ Links to eBay and Fanatics Collect only open when somebody taps them. They get t
 5. How can somebody have their account deleted, or get a copy of their data (Q88)? For the answer: sales, offers, messages, ratings and problems belong to the other side too. The sign-in can be deleted by itself. The name, email address, phone number and addresses can be emptied, and the rest can stay without a name. The backups forget after 31 days. Stripe has to be asked on its own. None of this is built.
 6. Which name and address have to stand on the website? Does it need a registered person for complaints about copied photos, and how fast do we have to act on these and on fakes?
 7. May everybody see before a show at which table somebody stands with which cards (Q28)? Must the notice say so?
-8. The whole photo of a slab can show a home or a person. Is it enough that only the shop sees it?
+8. The whole photo of a card can show a home or a person. Is it enough that only the shop sees it?
 9. Who pays when a fake card goes back, and may it go back at all (Q54)? **[payments]**
 10. Do the terms for sellers say that the price of each sale online is public (Q67), and that we can take money back from them (Q53)? **[payments]**
 11. Which rules for marketplaces apply to us, such as the INFORM Consumers Act (Q68), sales tax and the rules for holding money of others (Q12)? **[payments]**

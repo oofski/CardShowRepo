@@ -2,6 +2,7 @@ import './site.css';
 import type { ReactNode } from 'react';
 
 import type { Answer } from '../api/call.ts';
+import { VERSION } from '../version.ts';
 
 type Settings = Answer<'GET /v1/settings'>;
 
@@ -106,6 +107,7 @@ export function Site({
             numbers around them are made up. No player, team or company on a card or its label is a
             partner of ours.
           </p>
+          <p>{`Version ${VERSION}`}</p>
           {!isOpen && (
             <p>
               Do you test the app for us? <a href="/cards">Open it here</a>.

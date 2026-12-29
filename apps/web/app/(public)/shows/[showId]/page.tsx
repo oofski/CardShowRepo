@@ -51,7 +51,13 @@ export default async function OneShowPage(props: Props) {
     { route: 'GET /v1/shows', input: {}, found: list },
   ]);
   const first = (
-    <Shell title={show.data.name} tab="booths" back="/shows" icons={<StillHeart isInTop />}>
+    <Shell
+      appName={settings.appName}
+      title={show.data.name}
+      tab="booths"
+      back="/shows"
+      icons={<StillHeart isInTop />}
+    >
       <ShowPage show={show.data} shows={list.state === 'found' ? list.data.shows : []} now={now} />
     </Shell>
   );

@@ -41,7 +41,12 @@ export async function processPhoto(
 ): Promise<void> {
   const db = createDatabase(pool);
   const [row] = await db
-    .select({ photo: itemPhotos, grader: items.grader, certNumber: items.certNumber })
+    .select({
+      photo: itemPhotos,
+      grader: items.grader,
+      certNumber: items.certNumber,
+      sealedProductId: items.sealedProductId,
+    })
     .from(itemPhotos)
     .innerJoin(items, eq(items.id, itemPhotos.itemId))
     .where(and(eq(itemPhotos.id, photoId), eq(itemPhotos.status, 'processing')));
@@ -52,11 +57,11 @@ export async function processPhoto(
     }
     return;
   }
-  const { photo, grader, certNumber } = row;
+  const { photo, grader, certNumber, sealedProductId } = row;
   const old = photoKeys(photoId, photo.rendering);
   const isAgain = photo.originalType !== null;
-  if (isAgain && grader === null) {
-    // The item is no slab any more. Keep the picture and the original, in case that was a mistake.
+  if (isAgain && sealedProductId !== null) {
+    // The item is no card any more. Keep the picture and the original, in case that was a mistake.
     await db.update(itemPhotos).set({ status: 'ready' }).where(eq(itemPhotos.id, photoId));
     return;
   }
@@ -64,10 +69,11 @@ export async function processPhoto(
   let made: Made;
   try {
     const slab =
-      grader === null || photo.kind === 'other'
+      sealedProductId !== null || photo.kind === 'other'
         ? null
         : {
-            number: certNumber === null ? null : { grader, certNumber },
+            shape: grader === null ? ('card' as const) : ('slab' as const),
+            number: grader === null || certNumber === null ? null : { grader, certNumber },
             corners: knownCorners(photo),
             settings: photo.settings ?? DEFAULT_STUDIO_SETTINGS,
           };

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { itemPhotos, items, type JobSender } from '@app/db';
+import { itemPhotos, items, type JobSender, sealedProducts } from '@app/db';
 import { sendTestJob } from '@app/db/testing';
 import { createSupabaseStorage, type PhotoStorage } from '@app/providers';
 import { type FakeStorage, startFakeStorage } from '@app/providers/testing';
@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 
 import { cleanPhotos, processPhoto, removePhotos } from '../src/photos/process.ts';
 import * as pictures from '../src/photos/run.ts';
-import { cornersAt, photograph, psaLabel, slab, toJpeg } from './slab/draw.ts';
+import { cornersAt, photograph, psaLabel, rawCard, slab, toJpeg } from './slab/draw.ts';
 import { startTestInventory, type TestInventory } from './test-worker.ts';
 
 vi.mock(import('../src/photos/run.ts'), { spy: true });
@@ -68,14 +68,42 @@ async function upload(
   return id;
 }
 const RAW = { grader: null, grade: null };
+async function makeBox(itemId: string): Promise<void> {
+  const [box] = await inventory.db
+    .insert(sealedProducts)
+    .values({
+      sport: 'baseball',
+      brand: 'Topps',
+      year: '2024',
+      name: 'A',
+      boxType: 'hobby_box',
+      source: 'seller',
+      searchWords: ['topps'],
+    })
+    .returning();
+  await inventory.db
+    .update(items)
+    .set({ cardId: null, sealedProductId: box?.id })
+    .where(eq(items.id, itemId));
+}
 
 describe('processing a photo', () => {
   it('makes the pictures and deletes the upload', async () => {
     const id = await upload(await inventory.addItem(RAW));
     await process(id);
-    expect(files()).toEqual([`photos/${id}/1-large.webp`, `photos/${id}/1-thumbnail.webp`]);
+    // The photo itself stays too, so that somebody can still show us the corners.
+    expect(files()).toEqual([
+      `photos/${id}/1-large.webp`,
+      `photos/${id}/1-thumbnail.webp`,
+      `photos/${id}/original`,
+    ]);
     const row = await rowOf(id);
-    expect(row).toMatchObject({ status: 'ready', rendering: 1, originalType: null, problem: null });
+    expect(row).toMatchObject({
+      status: 'ready',
+      rendering: 1,
+      originalType: 'image/jpeg',
+      problem: null,
+    });
     const total = [...server.files.values()].reduce((sum, file) => sum + file.body.length, 0);
     expect(row?.storedBytes).toBe(total);
     // The same job again changes nothing.
@@ -137,14 +165,38 @@ describe('processing a photo', () => {
     expect(row).toMatchObject({ corners: null, checks: { cornerState: 'found', foundCorners } });
   });
 
-  it('keeps the studio picture when the slab was taken off the item for a moment', async () => {
+  it('keeps the studio picture when the item became a sealed box for a moment', async () => {
     const itemId = await inventory.addItem(RAW);
+    await makeBox(itemId);
     const id = await upload(itemId, { rendering: 1, originalType: 'image/jpeg' }, null);
     await storage.upload(`photos/${id}/original`, photo, 'image/jpeg');
     await process(id);
     const kept = { status: 'ready', rendering: 1, originalType: 'image/jpeg' };
     expect(await rowOf(id)).toMatchObject(kept);
     expect(files()).toEqual([`photos/${id}/original`]);
+  });
+
+  it('makes a studio picture of a card without a case, and reads no number on it', async () => {
+    const itemId = await inventory.addItem(RAW);
+    const card = await toJpeg(await photograph(rawCard(300, 300)));
+    const id = await upload(itemId, {}, new Uint8Array(card));
+    await process(id);
+    const row = await rowOf(id);
+    expect(row).toMatchObject({
+      status: 'ready',
+      originalType: 'image/jpeg',
+      corners: null,
+      checks: { cornerState: 'found', warnings: [], measured: null, numbers: [] },
+    });
+    expect(files()).toContain(`photos/${id}/original`);
+  });
+
+  it('shows the whole photo of a sealed box', async () => {
+    const itemId = await inventory.addItem(RAW);
+    await makeBox(itemId);
+    const id = await upload(itemId, {});
+    await process(id);
+    expect(await rowOf(id)).toMatchObject({ status: 'ready', originalType: null, checks: null });
   });
 
   it('makes no studio picture of other photos of a slab', async () => {

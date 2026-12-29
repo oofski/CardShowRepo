@@ -24,7 +24,7 @@ export function SlabFields({ value, onChange, problems, now = () => undefined }:
     <>
       <div className="two">
         <Select
-          label="Who graded it?"
+          label="Is it graded?"
           value={grader === '' ? RAW : grader}
           onValue={(next) =>
             onChange({
@@ -34,7 +34,7 @@ export function SlabFields({ value, onChange, problems, now = () => undefined }:
             })
           }
           options={[
-            { value: RAW, label: 'Nobody' },
+            { value: RAW, label: 'No' },
             ...GRADERS.map((name) => ({ value: name, label: name })),
           ]}
           problem={problems('/slab/grader')}
@@ -56,6 +56,7 @@ export function SlabFields({ value, onChange, problems, now = () => undefined }:
         <div>
           <Field
             label="Number of the slab"
+            hint="If you have it. You can leave it out"
             inputMode={grader === 'TAG' ? 'text' : 'numeric'}
             autoCapitalize="characters"
             maxLength={20}

@@ -829,6 +829,13 @@ describe('a change of the item', () => {
     expect(await states()).toEqual(expected);
   });
 
+  it('stay when only the number of the slab is added', async () => {
+    const { owner, itemId, states } = await addBoth({ certNumber: null });
+    const change = { version: 1, slab };
+    expect(outcome(await api.call(owner, 'PATCH', `/v1/items/${itemId}`, change))).toBe(200);
+    expect(await states()).toEqual(open);
+  });
+
   it.each([
     ['private', both('unavailable')],
     ['teaser', both('unavailable')],

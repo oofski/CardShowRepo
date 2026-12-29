@@ -64,8 +64,13 @@ function Ways({ shop: { sellerId } }: { shop: Shop }) {
   return (
     <>
       <div className="stack tight">
-        <Button kind="main" icon="scan" href="/sell/scan">
+        <Button kind="main" icon="camera" href="/sell/photo">
+          Take a picture
+          <small>Any card, graded or not</small>
+        </Button>
+        <Button kind="second" icon="scan" href="/sell/scan">
           Scan a slab
+          <small>Reads the number of a graded card</small>
         </Button>
         <Button kind="second" icon="box" href="/sell/scan?what=box">
           Scan a sealed box

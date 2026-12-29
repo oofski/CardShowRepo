@@ -4,7 +4,9 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
 import { encode } from '../../src/photos/encode.ts';
-import { compose, plateSize } from '../../src/photos/slab/studio.ts';
+import { compose } from '../../src/photos/slab/studio.ts';
+
+const plateSize = { width: 1200, height: 1980 };
 import { draw, plain } from './draw.ts';
 
 async function noise(width: number, height: number, sigma: number): Promise<Raster> {

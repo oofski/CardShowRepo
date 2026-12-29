@@ -165,6 +165,19 @@ h2:focus {
   margin: 0 auto;
 }
 
+/* What is new in a version */
+.points {
+  margin: 0;
+  padding-left: 1.2em;
+  list-style: disc;
+}
+.points li + li {
+  margin-top: var(--s2);
+}
+.center {
+  text-align: center;
+}
+
 /* The frame of each page */
 .frame {
   display: flex;
@@ -349,35 +362,89 @@ main {
   height: var(--tap-main);
   border: 1px solid var(--field-line);
 }
+/* On a computer the way through the app is on the left, and the page beside it. */
+.tabs .brand-app,
+.tabs .version-app {
+  display: none;
+}
 @media (min-width: 900px) {
+  :root {
+    --side-bar: 232px;
+  }
   .frame {
     padding-bottom: 0;
   }
+  .frame:has(> .tabs) {
+    padding-left: var(--side-bar);
+  }
   .tabs,
   .has-bar > .tabs {
-    display: block;
-    position: sticky;
-    inset: 0 0 auto;
-    padding: var(--safe-top) 0 0;
-    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    inset: 0 auto 0 0;
+    width: var(--side-bar);
+    padding: calc(var(--safe-top) + var(--s4)) var(--s3) var(--s4);
+    border-right: 1px solid var(--line);
     box-shadow: none;
+    overflow-y: auto;
   }
-  .tabs a {
+  .tabs .brand-app {
+    display: block;
+    flex: none;
+    height: auto;
+    min-height: var(--tap);
+    padding: var(--s2) var(--s3) var(--s4);
+    color: var(--ink);
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+  }
+  .tabs ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s1);
+    margin: 0;
+  }
+  .tabs .version-app {
+    display: flex;
+    align-items: flex-start;
+    flex: none;
+    height: auto;
+    min-height: var(--tap);
+    margin-top: auto;
+    padding: 0 var(--s3);
+    font-size: var(--text-s);
+    font-weight: 500;
+  }
+  .tabs li a {
     flex-direction: row;
-    gap: var(--s2);
+    justify-content: flex-start;
+    gap: var(--s3);
+    height: 48px;
+    padding: 0 var(--s3);
+    border-radius: var(--r-field);
     font-size: var(--text-m);
   }
+  .tabs li a:hover,
+  .tabs a[aria-current] {
+    background: var(--chip);
+  }
   .tabs a[aria-current]::before {
-    top: auto;
-    bottom: 0;
-    border-radius: 3px 3px 0 0;
+    display: none;
   }
   .tabs .count {
     position: static;
+    margin-left: auto;
   }
-  .tabs + .top {
-    top: calc(var(--tabbar) + var(--safe-top) + 1px);
-    padding-top: 0;
+  .frame:has(> .tabs) ~ .toasts,
+  .frame:has(> .tabs) ~ .new-version {
+    left: calc(var(--side-bar) + var(--s4));
+    bottom: var(--s4);
+  }
+  .has-bar:has(> .tabs) ~ .toasts,
+  .has-bar:has(> .tabs) ~ .new-version {
+    bottom: calc(5rem + var(--s3));
   }
 }
 

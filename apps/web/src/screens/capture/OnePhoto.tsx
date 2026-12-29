@@ -24,7 +24,7 @@ interface OnePhotoProps {
 /** What there is to say about a photo of an own card, and what somebody can do about it. */
 export function OnePhoto({ photo, slab, isLocked, isDeleting, onDelete, onWay }: OnePhotoProps) {
   const notes = notesOf(photo, slab);
-  const ways = new Set([...notes.flatMap((note) => note.ways), ...waysOf(photo, slab)]);
+  const ways = new Set([...notes.flatMap((note) => note.ways), ...waysOf(photo)]);
   const name = SIDE_NAMES[photo.kind];
   return (
     <div className="stack tight" role="group" aria-label={name}>

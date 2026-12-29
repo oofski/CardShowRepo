@@ -40,7 +40,8 @@ const corners = z.tuple([point, point, point, point]).readonly();
 // In an answer without limits: a value that we have stored must never keep an inventory from loading.
 const anyPoint = z.tuple([z.number(), z.number()]).readonly();
 const storedCorners = z.tuple([anyPoint, anyPoint, anyPoint, anyPoint]).readonly();
-const CORNERS = 'The outer corners of the slab, clockwise, in pixels of the upright';
+const CORNERS =
+  'The outer corners of the slab, or of a card without one, clockwise, in pixels of the upright';
 const FIRST_CORNER =
   'The first one is the top left of the slab and not of the photo: it decides which way is up. Only a ' +
   'link in a code on the label can still turn the slab';
@@ -68,7 +69,7 @@ export const photoSchema = z
           .url()
           .nullable()
           .describe(
-            'The photo of a slab as it was uploaded. Everything around the slab is on it. null = there is ' +
+            'The front or back of a card as it was uploaded, with everything around it. null = there is ' +
               'none, or it cannot be shown at the moment',
           ),
       })
@@ -223,11 +224,11 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
     {
       config: { ...member, limit: 'photos' },
       schema: {
-        summary: 'Set the corners of a slab, or change its studio picture',
+        summary: 'Set the corners of a card or slab, or change its studio picture',
         description:
           'The present picture shows until the new one is ready, after a few seconds. corners null: find them. A ' +
           '409 is photo_busy (the last change is still being made: try again after a few seconds), not_a_slab ' +
-          `(only the front and back of a slab have a studio picture), ${TOO_MANY} or ${NOT_AVAILABLE}.`,
+          `(only the front and back of a card have a studio picture, graded or not), ${TOO_MANY} or ${NOT_AVAILABLE}.`,
         tags,
         params: ofPhoto,
         body: z

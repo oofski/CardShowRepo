@@ -83,6 +83,7 @@ export const SCREENS: readonly ScreenEntry[] = [
     'Messages from us',
     () => import('./screens/people/notices.tsx'),
   ),
+  at('/whats-new', 'anyone', 'What is new', () => import('./screens/people/whats-new.tsx')),
   at('/account/terms', 'account', 'Terms', () => import('./screens/people/terms.tsx')),
   at('/admin/code', 'admin', 'Second step', () => import('./screens/people/admin-code.tsx')),
 
@@ -90,6 +91,13 @@ export const SCREENS: readonly ScreenEntry[] = [
   at('/sell', 'account', 'Sell', () => import('./screens/capture/sell.tsx'), 'sell'),
   at('/sell/scan', 'account', 'Scan', () => import('./screens/capture/scan.tsx'), 'sell'),
   at('/sell/type', 'account', 'New card', () => import('./screens/capture/type-in.tsx'), 'sell'),
+  at(
+    '/sell/photo',
+    'account',
+    'New card',
+    () => import('./screens/capture/take-picture.tsx'),
+    'sell',
+  ),
   at('/sell/import', 'shop', 'Add a list', () => import('./screens/shop/import.tsx'), 'sell'),
   at('/inventory', 'shop', 'Inventory', () => import('./screens/stock/inventory.tsx'), 'inventory'),
   // Not "bids", and below not "address" or "payment cards": these also open while nobody can pay online.

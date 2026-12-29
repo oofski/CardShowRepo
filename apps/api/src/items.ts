@@ -156,15 +156,14 @@ async function countPublicationsLeft(tx: Transaction, seller: Seller): Promise<n
 
 const isIdentified = (item: ItemRow) =>
   (item.cardId !== null || item.sealedProductId !== null) &&
-  (item.grader === null || (item.grade !== null && item.certNumber !== null));
+  (item.grader === null || item.grade !== null);
 
 type Refusal = ListingDenial | 'plan_limit' | 'catalog_conflict';
 const DENIALS: Record<Refusal | 'has_offers', string> = {
   not_available: 'This item is reserved or sold',
   removed:
     'We have taken this item down, or another one with this certificate. You can answer our message about it',
-  not_identified:
-    'First say which card this is. A slab also needs its grade and certificate number',
+  not_identified: 'First say which card this is. A graded one also needs its grade',
   payments_off: 'Nothing can be sold online at the moment. Switch off shipping',
   photo_required: 'An item that you ship needs a photo of the front',
   payouts_required: 'To sell online, first finish the ID and payout check',
@@ -391,8 +390,8 @@ export async function changeItem(
     .set({ ...columns, version: item.version + 1 })
     .where(eq(items.id, itemId));
   if (isPublished) await shareProducts(tx, sellerId, [updated]);
-  if (updated.certNumber !== item.certNumber) {
-    // The same card in another slab.
+  if (item.certNumber !== null && updated.certNumber !== item.certNumber) {
+    // The same card in another slab. Whoever only adds the number has the same one.
     await closeOffers(tx, userId, eq(offers.itemId, itemId), 'item_changed');
   }
   if (changesMore) {

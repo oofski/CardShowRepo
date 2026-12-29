@@ -41,7 +41,7 @@ export default async function ShowsPage({ searchParams }: { searchParams: Promis
     { route: 'GET /v1/shows', input: {}, found: list },
   ]);
   const first = (
-    <Shell title="Booths" tab="booths">
+    <Shell appName={settings.appName} title="Booths" tab="booths">
       {show === undefined ? (
         <Empty text="No show is planned yet." />
       ) : (
