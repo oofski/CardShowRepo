@@ -116,19 +116,23 @@ export function Frame({
 /** The tab that the present screen belongs to, from screens.ts. */
 export const CurrentTab = createContext<Tab | undefined>(undefined);
 
-/** As in components.css. */
-const WIDE = '(min-width: 900px)';
-function watchWidth(listener: () => void): () => void {
-  const query = matchMedia(WIDE);
-  query.addEventListener('change', listener);
-  return () => query.removeEventListener('change', listener);
+/** Whether the window is at least so wide, as a hook. The styles have the same width. */
+export function fromWidth(pixels: number): () => boolean {
+  const query = `(min-width: ${pixels}px)`;
+  const watch = (listener: () => void) => {
+    const width = matchMedia(query);
+    width.addEventListener('change', listener);
+    return () => width.removeEventListener('change', listener);
+  };
+  return function useIsWide() {
+    return useSyncExternalStore(
+      watch,
+      () => matchMedia(query).matches,
+      () => false,
+    );
+  };
 }
-const useIsWide = (): boolean =>
-  useSyncExternalStore(
-    watchWidth,
-    () => matchMedia(WIDE).matches,
-    () => false,
-  );
+const useIsWide = fromWidth(900);
 
 function Tabs() {
   const tab = use(CurrentTab);

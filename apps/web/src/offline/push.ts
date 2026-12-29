@@ -10,7 +10,6 @@ import { useSettings, useWho } from '../person.tsx';
 import { go } from '../router.tsx';
 import { run } from '../run.ts';
 import { useServices } from '../services.tsx';
-import './install.ts'; // hears the browser from the first page on
 
 export type Push =
   /** The API sends none, or this browser cannot show it. Offer nothing. */

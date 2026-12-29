@@ -13,7 +13,7 @@ import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { chooseSide, type Shop, useMe, useSettings, useShop } from '../../person.tsx';
 import { Link } from '../../router.tsx';
-import { AskForNews } from '../people/PhoneNews.tsx';
+import { AskForNews } from '../people/AskForNews.tsx';
 import { linesOf } from '../stock/stock.ts';
 
 /** How cards come into the shop, and how somebody gets a shop. */

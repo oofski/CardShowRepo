@@ -100,6 +100,8 @@ interface MoneyFieldProps extends Around {
   cents: number | null | undefined;
   onCents: (cents: number | null | undefined) => void;
   isRequired?: boolean;
+  /** Whether to say what is wrong. Without it that shows as soon as somebody leaves the field. */
+  isSettled?: boolean | undefined;
 }
 
 const inField = (cents: number | null | undefined) =>
@@ -110,6 +112,7 @@ export function MoneyField({
   cents,
   onCents,
   isRequired = false,
+  isSettled,
   problem,
   ...around
 }: MoneyFieldProps) {
@@ -117,7 +120,7 @@ export function MoneyField({
   const [isTyping, setTyping] = useState(false);
   // The page can also set it, with a button for the full price.
   const shown = readMoney(text) === cents ? text : inField(cents);
-  const isWrong = !isTyping && cents === undefined && shown !== '';
+  const isWrong = (isSettled ?? !isTyping) && cents === undefined && shown !== '';
   return (
     <Labelled {...around} problem={isWrong ? moneyProblem(shown) : problem}>
       {(props) => (

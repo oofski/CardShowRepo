@@ -8,7 +8,7 @@ import { useWaiting } from '../../offline/waiting.ts';
 import { Button } from '../../parts/Button.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
 import { Note } from '../../parts/Note.tsx';
-import { AskForNews } from '../people/PhoneNews.tsx';
+import { AskForNews } from '../people/AskForNews.tsx';
 import { nameOf } from '../stock/stock.ts';
 import { useStockParts } from './later-parts.ts';
 import { photosOfNew } from './photo-text.ts';

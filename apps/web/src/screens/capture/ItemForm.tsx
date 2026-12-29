@@ -34,7 +34,7 @@ import { money } from '../../text/money.ts';
 import { formOf, readUnsaved, writeUnsaved } from '../../unsaved.ts';
 import { CardOffers } from '../collection/CardOffers.tsx';
 import { collectionOf } from '../collection/words.ts';
-import { AskForNews } from '../people/PhoneNews.tsx';
+import { AskForNews } from '../people/AskForNews.tsx';
 import { isSeenThere, linesOf } from '../stock/stock.ts';
 import './capture.css';
 import { CostField } from './CostField.tsx';

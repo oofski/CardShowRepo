@@ -19,7 +19,7 @@ import { toast } from '../../parts/toast.tsx';
 import { useAddress } from '../../router.tsx';
 import { money } from '../../text/money.ts';
 import { tableText } from '../../text/place.ts';
-import { AskForNews } from '../people/PhoneNews.tsx';
+import { AskForNews } from '../people/AskForNews.tsx';
 import { TILES } from './filters.ts';
 import { useTheShow } from './the-show.ts';
 import { Tiles } from './Tiles.tsx';

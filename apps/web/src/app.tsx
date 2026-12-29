@@ -1,43 +1,26 @@
 'use client';
-import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import {
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 
 import { createCall } from './api/call.ts';
 import { noteTime } from './api/clock.ts';
 import { type Need, useNeed } from './api/needs.ts';
-import { createQueries, loadChanged } from './api/queries.ts';
+import { createQueries } from './api/queries.ts';
 import { createAuth } from './auth/session.ts';
-import { readSignIn, safePath, stepFor, takeWish } from './auth/steps.ts';
+import { readSignIn, safePath, stepFor } from './auth/steps.ts';
 import { fill, type FirstPage } from './first-page.ts';
-import { NEXT_AFTER_MS } from './later.ts';
+import { later, NEXT_AFTER_MS } from './later.ts';
 import { tidy, watchPerson } from './leave.ts';
-import { useCopy } from './offline/copy.ts';
-import { useNewsOnPhone } from './offline/push.ts';
-import { useSending } from './offline/sender.ts';
-import { keepReader, loadAgain, Start } from './offline/start.tsx';
+import './offline/install.ts'; // hears the browser from the first page on
+import { loadAgain, Start } from './offline/start.tsx';
 import { Questions } from './parts/ask.tsx';
 import { Button } from './parts/Button.tsx';
 import { Empty } from './parts/Empty.tsx';
-import { CurrentTab, Frame, useNewsCount } from './parts/Frame.tsx';
+import { CurrentTab, Frame } from './parts/Frame.tsx';
 import { Loading, TOO_LONG } from './parts/Loaded.tsx';
 import { Refused } from './parts/Refused.tsx';
 import { Toasts } from './parts/toast.tsx';
-import {
-  admit,
-  useCollection,
-  useSettings,
-  useShop,
-  useSide,
-  useWho,
-  WhoIsHere,
-} from './person.tsx';
+import { admit, useSettings, useShop, useSide, useWho, WhoIsHere } from './person.tsx';
 import { startReports } from './report.ts';
 import {
   type Address,
@@ -163,7 +146,8 @@ function openLostSignIn(isSignedIn: boolean): void {
 const nothingIsLost = (): boolean =>
   !hasUnsaved() &&
   document.querySelector('dialog[open], video, [aria-busy="true"]:not(.more *)') === null &&
-  [...document.querySelectorAll('textarea, input:not([type="search"])')].every(
+  // What is typed beside the cards stands in the address.
+  [...document.querySelectorAll('textarea, input:not([type="search"], .filter-side *)')].every(
     // Both have a value.
     (field) => (field as HTMLInputElement).value === '',
   );
@@ -423,51 +407,11 @@ function Asked({ Content, onEnd }: { Content: NeedSheet; onEnd: (isDone: boolean
   return <Content isOpen onClose={() => onEnd(false)} onDone={() => onEnd(true)} />;
 }
 
-/** What can be different when there is news. */
-const NEWS_ABOUT = [
-  'GET /v1/deals',
-  'GET /v1/offers/{offerId}',
-  'GET /v1/sales',
-  'GET /v1/sales/{saleId}',
-  'GET /v1/bids',
-  'GET /v1/seller/bids',
-  'GET /v1/threads',
-  'GET /v1/threads/{threadId}/messages',
-  'GET /v1/notifications',
-  'GET /v1/follows/ids',
-] as const;
+/** Whoever is signed in needs it at once: it sends what waits, and keeps the cards of a seller on the phone. */
+const useBackground = later(() => import('./background.tsx'));
 
-/** What goes on whatever screen is open. */
 function InBackground() {
-  const { call } = useServices();
-  const queries = useQueryClient();
-  const isIn = useWho().state === 'account';
-  const [hasShop, hasCollection] = [useShop() !== undefined, useCollection() !== undefined];
-  const unread = useNewsCount()?.unread;
-  const known = useRef(unread);
   useSettings(); // so that the first screen that needs them has them
-  useNewsOnPhone();
-  useCopy(); // so that a seller has their cards in the hall, whatever they have looked at before
-  useSending();
-
-  useEffect(() => {
-    if (known.current !== undefined && known.current !== unread) {
-      run(() => loadChanged(queries, NEWS_ABOUT));
-    }
-    known.current = unread;
-  }, [unread, queries]);
-
-  useEffect(() => {
-    if (hasShop || hasCollection) keepReader();
-  }, [hasShop, hasCollection]);
-
-  useEffect(() => {
-    const wish = isIn ? takeWish('follow') : undefined;
-    if (wish === undefined) return;
-    const { what: _what, ...body } = wish;
-    call('POST /v1/follows', { body })
-      .then(() => loadChanged(queries, ['GET /v1/follows/ids']))
-      .catch(() => {}); // the heart stays empty, and the person sees it
-  }, [isIn, call, queries]);
-  return null;
+  const part = useBackground(useWho().state !== 'nobody');
+  return part && <part.Background />;
 }

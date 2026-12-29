@@ -14,7 +14,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { type Shop, useShop, useSide } from '../../person.tsx';
 import { tableText } from '../../text/place.ts';
-import { AskForNews } from '../people/PhoneNews.tsx';
+import { AskForNews } from '../people/AskForNews.tsx';
 import { AddShow, type TypedTable } from './AddShow.tsx';
 import { cardsText } from './cards-text.ts';
 import { isSameTable, OneTable } from './OneTable.tsx';
