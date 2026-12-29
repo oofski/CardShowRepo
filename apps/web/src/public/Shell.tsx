@@ -1,18 +1,10 @@
 import '../screens/browse/browse.css';
 import type { ReactNode } from 'react';
 
-import { Icon, type IconName } from '../parts/icons.tsx';
+import { Icon } from '../parts/icons.tsx';
 import type { Tab } from '../screens.ts';
+import { menuOf } from '../side.ts';
 import { VERSION } from '../version.ts';
-
-/** As <Frame> shows them to a stranger. */
-const TABS: { tab: Tab; label: string; icon: IconName; href: string }[] = [
-  { tab: 'cards', label: 'Cards', icon: 'grid', href: '/cards' },
-  { tab: 'booths', label: 'Booths', icon: 'booth', href: '/shows' },
-  { tab: 'sell', label: 'Sell', icon: 'scan', href: '/sell' },
-  { tab: 'watching', label: 'Watching', icon: 'heart', href: '/watching' },
-  { tab: 'deals', label: 'Deals', icon: 'deals', href: '/deals' },
-];
 
 interface ShellProps {
   appName: string;
@@ -36,11 +28,13 @@ export function Shell({ appName, title, tab, back, icons, bar, children }: Shell
   return (
     <div className={bar ? 'frame has-bar' : 'frame'}>
       <nav className="tabs" aria-label="Main">
-        <a className="brand-app" href="/">
-          {appName}
-        </a>
+        <div className="brand-line">
+          <a className="brand-app" href="/">
+            {appName}
+          </a>
+        </div>
         <ul>
-          {TABS.map((one) => (
+          {menuOf().map((one) => (
             <li key={one.tab}>
               <a href={one.href} aria-current={one.tab === tab ? 'page' : undefined}>
                 <Icon name={one.icon} />

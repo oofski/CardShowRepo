@@ -13,13 +13,15 @@ import { useAnswer } from '../api/use-answer.ts';
 import { stepFor } from '../auth/steps.ts';
 import { needsYou } from '../offline/entries.ts';
 import { useOthersWait, useReading, useWaiting } from '../offline/waiting.ts';
-import { useMe, useShop, useWho } from '../person.tsx';
+import { useMe, useShop, useSide, useWho } from '../person.tsx';
 import { back as goBack, Link } from '../router.tsx';
 import type { Tab } from '../screens.ts';
 import { useServices } from '../services.tsx';
+import { menuOf } from '../side.ts';
 import { VERSION } from '../version.ts';
 import { IconButton, useIsOffline } from './Button.tsx';
-import { Icon, type IconName } from './icons.tsx';
+import { Icon } from './icons.tsx';
+import { SideChip } from './Side.tsx';
 
 interface FrameProps {
   /** The heading of the page. A screen reader begins here. */
@@ -108,35 +110,23 @@ export function Frame({
 /** The tab that the present screen belongs to, from screens.ts. */
 export const CurrentTab = createContext<Tab | undefined>(undefined);
 
-const TABS: { tab: Tab; label: string; icon: IconName; href: string }[] = [
-  { tab: 'cards', label: 'Cards', icon: 'grid', href: '/cards' },
-  { tab: 'booths', label: 'Booths', icon: 'booth', href: '/shows' },
-  { tab: 'sell', label: 'Sell', icon: 'scan', href: '/sell' },
-  { tab: 'inventory', label: 'Inventory', icon: 'box', href: '/inventory' },
-  { tab: 'watching', label: 'Watching', icon: 'heart', href: '/watching' },
-  { tab: 'deals', label: 'Deals', icon: 'deals', href: '/deals' },
-  // Only for an admin, and only on a computer (.only-wide). The bar of a phone has room for five.
-  { tab: 'dashboard', label: 'Dashboard', icon: 'chart', href: '/admin' },
-];
-
 function Tabs() {
   const current = use(CurrentTab);
   const hasShop = useShop() !== undefined;
   const isAdmin = useMe()?.isAdmin === true;
+  const tabs = menuOf(useSide(), { hasShop, isAdmin });
   const waiting = useDealsCount();
   const isLocked = useWho().state === 'suspended';
   const { app } = useServices();
-  const others: Tab[] = [
-    hasShop ? 'watching' : 'inventory',
-    ...(isAdmin ? [] : (['dashboard'] as const)),
-  ];
-  const tabs = TABS.filter(({ tab }) => !others.includes(tab));
   if (isLocked) return null; // each of them would lead back to the one page that they have
   return (
     <nav className="tabs" aria-label="Main">
-      <a className="brand-app" href="/">
-        {app.appName}
-      </a>
+      <div className="brand-line">
+        <a className="brand-app" href="/">
+          {app.appName}
+        </a>
+        <SideChip />
+      </div>
       <ul>
         {tabs.map(({ tab, label, icon, href }) => (
           <li key={tab} className={tab === 'dashboard' ? 'only-wide' : undefined}>
@@ -180,7 +170,7 @@ export function useNewsCount(): { unread: number; isMore: boolean } | undefined 
     .data;
 }
 
-/** The bell and the person, for the top of a page. */
+/** On which side somebody is, the bell and the person, for the top of a page. On a computer the menu has the side. */
 export function PersonIcons() {
   const news = useNewsCount();
   const isIn = useMe() !== undefined;
@@ -188,6 +178,7 @@ export function PersonIcons() {
   const count = news?.unread ? `${news.unread}${news.isMore ? '+' : ''}` : undefined;
   return (
     <>
+      <SideChip />
       <IconButton
         icon="bell"
         label={count === undefined ? 'News' : `News, ${count} new`}

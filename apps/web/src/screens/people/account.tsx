@@ -10,6 +10,7 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Icon } from '../../parts/icons.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
+import { SideRow } from '../../parts/Side.tsx';
 import { useMe, usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
@@ -41,6 +42,7 @@ export default function Account() {
           />
         )}
         <ul className="rows">
+          <SideRow />
           <Row href="/account/profile">My name</Row>
           <Row href="/watching">Watching</Row>
           <Row href="/account/blocked">Blocked people</Row>

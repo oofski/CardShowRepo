@@ -237,8 +237,8 @@ test('a card that was named and shown holds up no new version, also when its sel
   await save();
   await isOut;
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('link', { name: 'Booths' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await page.getByRole('link', { name: 'Deals' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
   arrive();
   await expect(page.getByText(/^Saved\. Everyone sees/)).toBeVisible();
   await host.deploy({ settings: { APP_NAME: 'Two' } });
@@ -286,8 +286,8 @@ for (const how of ['sold', 'deleted', 'sold by a colleague', 'deleted by a colle
       await page.getByRole('button', { name: /^Yes, sold/ }).click();
       await expect(page.getByRole('listitem').filter({ hasText: card.player })).toHaveCount(0);
     }
-    await page.getByRole('link', { name: 'Booths' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+    await page.getByRole('link', { name: 'Deals' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
     await host.deploy({ settings: { APP_NAME: 'Two' } });
     await look(page);
     await nextIsHere(page);
@@ -744,8 +744,8 @@ test('a scanned slab, and what somebody has typed about a card, hold up a new ve
   await expect.poll(() => nameOf(page)).toBe('Two');
   await page.getByLabel('Asking price').fill('395');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('link', { name: 'Booths' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await page.getByRole('link', { name: 'Deals' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
   await host.deploy({ settings: { APP_NAME: 'Three' } });
   await look(page);
   await nextIsHere(page);
@@ -757,8 +757,8 @@ test('a scanned slab, and what somebody has typed about a card, hold up a new ve
   // Nothing is typed any more.
   await page.getByRole('button', { name: 'Undo my changes' }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('link', { name: 'Booths' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await page.getByRole('link', { name: 'Deals' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
   await putAway(page);
   await expect.poll(() => nameOf(page), TAKES_OVER).toBe('Three');
 
@@ -772,8 +772,8 @@ test('a scanned slab, and what somebody has typed about a card, hold up a new ve
   await page.getByLabel('Asking price').fill('385');
   await page.getByRole('button', { name: 'Save' }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('link', { name: 'Booths' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await page.getByRole('link', { name: 'Deals' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
   arrive();
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
   await host.deploy({ settings: { APP_NAME: 'Four' } });

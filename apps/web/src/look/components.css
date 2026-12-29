@@ -362,8 +362,57 @@ main {
   height: var(--tap-main);
   border: 1px solid var(--field-line);
 }
+/* Whether somebody buys or sells. The colour says nothing that the word does not say. */
+.side {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-pill);
+  font-size: var(--text-s);
+  font-weight: 700;
+}
+.side.buyer {
+  background: var(--blue-tint);
+  color: var(--blue-ink);
+}
+.side.seller {
+  background: var(--green-tint);
+  color: var(--green-ink);
+}
+.side .icon {
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: -3px;
+  stroke-width: 2.5;
+}
+/* A finger hits more than the eye sees. */
+.side-chip {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+}
+.side-choice {
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s4);
+  text-align: left;
+}
+.side-choice[aria-pressed='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
 /* On a computer the way through the app is on the left, and the page beside it. */
-.tabs .brand-app,
+.brand-line,
 .tabs .version-app,
 .tabs .only-wide {
   display: none;
@@ -378,6 +427,9 @@ main {
   .frame:has(> .tabs) {
     padding-left: var(--side-bar);
   }
+  .top-end .side-chip {
+    display: none;
+  }
   .tabs,
   .has-bar > .tabs {
     display: flex;
@@ -389,12 +441,18 @@ main {
     box-shadow: none;
     overflow-y: auto;
   }
+  .brand-line {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap; /* below a long name, or a large one */
+    align-items: center;
+    padding: 0 0 var(--s2) var(--s3);
+  }
   .tabs .brand-app {
     display: block;
-    flex: none;
     height: auto;
     min-height: var(--tap);
-    padding: var(--s2) var(--s3) var(--s4);
+    padding: var(--s2) var(--s2) var(--s2) 0;
     color: var(--ink);
     font-size: 1.25rem;
     font-weight: 800;
@@ -467,8 +525,13 @@ main {
   border: 1px solid var(--field-line);
   border-radius: var(--r-pill);
   background: var(--surface);
-  padding: 0 var(--s4) 0 42px;
+  padding: 0 var(--s3) 0 42px;
   font-size: var(--text-l);
+  text-overflow: ellipsis;
+}
+/* Chrome keeps the room of its X also while there is nothing to clear. */
+.search input:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
 }
 .search .icon {
   position: absolute;

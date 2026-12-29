@@ -23,6 +23,7 @@ export type Tab =
   | 'booths'
   | 'sell'
   | 'inventory'
+  | 'tables'
   | 'watching'
   | 'deals'
   /** Only for admins, and only in the menu of a computer. */
@@ -146,7 +147,7 @@ export const SCREENS: readonly ScreenEntry[] = [
   ),
 
   // The shop
-  at('/seller/tables', 'shop', 'My tables', () => import('./screens/shop/tables.tsx')),
+  at('/seller/tables', 'shop', 'My tables', () => import('./screens/shop/tables.tsx'), 'tables'),
   at('/seller/team', 'owner', 'Team', () => import('./screens/shop/team.tsx')),
   at('/seller/money', 'owner', 'Money', () => import('./screens/shop/money.tsx')),
   at('/seller/plan', 'owner', 'Plan', () => import('./screens/shop/plan.tsx')),

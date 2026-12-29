@@ -459,8 +459,8 @@ test('whoever leaves the page of a card before the answer hears what did not wor
   };
   const leave = async () => {
     await button('Back').click();
-    await page.getByRole('link', { name: 'Booths' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+    await page.getByRole('link', { name: 'Deals' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
   };
   const goBack = () => page.getByRole('link', { name: 'Sell', exact: true }).click();
   const takeDown = async () => {
@@ -539,8 +539,8 @@ test('a photo that was not deleted is named on the next page', async ({ people }
   await page.getByRole('button', { name: 'Delete it' }).click();
   await isOut;
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('link', { name: 'Booths' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await page.getByRole('link', { name: 'Deals' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
   arrive();
   const told = page.getByRole('dialog', { name: 'The photo was not deleted' });
   await expect(told).toContainText(card.player);

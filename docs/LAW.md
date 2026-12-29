@@ -126,7 +126,7 @@ Whoever has the phone in their hand and can open it can read this. Nothing here 
 | What | How long | Read in |
 | --- | --- | --- |
 | The sign-in. The confirmed email address and phone number are a part of it | Until the sign-out | `apps/web/src/auth/session.ts`, `packages/providers/src/auth.ts` |
-| Name, short name and shops of the person. Which shop was chosen, and other small choices, such as who may see a new card | Until the sign-out | `apps/web/src/kept.ts`, `apps/web/src/person.tsx`, `apps/web/src/screens/capture/ItemForm.tsx`, `apps/web/src/screens/capture/type-in.tsx`, `apps/web/src/screens/capture/scan.tsx` |
+| Name, short name and shops of the person. Which shop was chosen, whether they buy or sell now, and other small choices, such as who may see a new card | Until the sign-out | `apps/web/src/kept.ts`, `apps/web/src/person.tsx`, `apps/web/src/screens/capture/ItemForm.tsx`, `apps/web/src/screens/capture/type-in.tsx`, `apps/web/src/screens/capture/scan.tsx` |
 | For sellers a copy of what they have for sale, for the owner with what they have paid for it, and the names of buyers who have a card on hold | Until the sign-out | `apps/web/src/offline/copy.ts` |
 | Messages that somebody has begun to write | Until they are sent, or the sign-out | `apps/web/src/screens/deals/conversation.tsx` |
 | What was sent and has no clear answer yet, with its text. So that nothing goes out twice | It counts for an hour, and goes at the sign-out at the latest | `apps/web/src/api/unanswered.ts` |

@@ -2,6 +2,13 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.5 (2026-12-29)
+
+- A small chip says whether you are a buyer or a seller now: blue for buying, green for selling.
+- Tap it and choose the other side. It is one account, and the menu changes with it.
+- Sellers have their inventory and their tables in the menu, and buyers have cards, booths and what they watch.
+- Whoever is new says at the start what they want to do first.
+
 ## 1.0.3 (2026-12-29)
 
 - For the owner: a dashboard with new people, shops, cards, offers and sales of the last 7, 30 or 90 days.
