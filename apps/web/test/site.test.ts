@@ -498,6 +498,21 @@ describe('what the website is about', () => {
     { website: 'coming-soon', payments: true, path: '/waitlist' } as const,
   ];
   it.each(ALL)(`is cards, and boxes are one small sentence: ${NAME}`, async (where) => {
+    // A seller may have one, and it is only in the search.
+    const box = listing({
+      id: 'a-box',
+      card: null,
+      sealedProduct: {
+        id: 'a-product',
+        upc: null,
+        sport: 'football',
+        brand: 'Larkfield',
+        year: '2026',
+        name: 'Box Of Somebody',
+        boxType: 'hobby_box',
+      },
+    });
+    api.listings = [box, listing()];
     const { html, blocks, words, metadata } = await open(where);
     const large = [
       JSON.stringify(metadata.title),
@@ -510,7 +525,7 @@ describe('what the website is about', () => {
     ];
     expect(large.length).toBeGreaterThan(4);
     expect(large.filter((text) => /\bwax\b|\bsealed\b|\bbox(?:es)?\b/i.test(text))).toEqual([]);
-    expect(words).not.toMatch(/\bwax\b/i);
+    expect(words).not.toMatch(/\bwax\b|Box Of Somebody/i);
     const small = blocks.filter((text) => /\bsealed\b/i.test(text));
     expect(small).toHaveLength(where.path === '/for-sellers' ? 1 : 0);
   });

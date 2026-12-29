@@ -63,9 +63,8 @@ export function Sellers({ known }: { known: Known }) {
             Scan a slab, type a card in, or add a whole list from a spreadsheet.
           </p>
           <p className="text muted">
-            The scan reads the number of a slab. You add the name, the grade, the price and a photo,
-            and what the card cost you. Only you see the cost. A list has to be saved as CSV. The
-            app also takes sealed boxes.
+            The scan reads the number of a slab, and you add the rest. Only you see what a card cost
+            you. A list has to be saved as CSV. The app also takes sealed boxes.
           </p>
         </div>
         <Picture name="scan" sizes="92vw" wide="46vw" />
@@ -95,11 +94,10 @@ export function Sellers({ known }: { known: Known }) {
         <div className="words">
           <h2>All your deals in one place.</h2>
           <p className="lead">
-            Buyers send you offers while you stand at your booth. Accept, name another price, or say
-            no. When you accept, the card is held for {spanText(times?.boothHoldMinutes)}, and the
-            buyer comes to your booth.
+            Offers, messages and sales. Buyers write to you while you stand at your booth. You
+            accept, name another price, or say no. When you accept, the card is held for{' '}
+            {spanText(times?.boothHoldMinutes)}, and the buyer comes to you.
           </p>
-          <p className="text muted">Your messages, your sales and your old offers are there too.</p>
         </div>
         <Screen name="app-offer" isWhole />
       </Pair>
@@ -193,7 +191,7 @@ export function Sellers({ known }: { known: Known }) {
               NO_SIGNAL,
               {
                 title: 'Selling online comes later.',
-                text: 'Later you can also get offers and bids from home. The buyer pays online, you send the card, and you get your money after they have had time to look at it.',
+                text: 'Later you can also get offers and bids from home, and send the card.',
               },
             ]}
           />

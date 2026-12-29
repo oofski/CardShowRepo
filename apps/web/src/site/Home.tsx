@@ -106,7 +106,7 @@ export function Home({
               },
               {
                 title: 'Deals',
-                text: 'At the show, buyers send offers, and sellers accept, name another price or say no.',
+                text: `${isOpen && payments === true ? 'Buyers' : 'At the show, buyers'} send offers, and sellers accept, name another price or say no.`,
               },
               {
                 title: 'Want lists',

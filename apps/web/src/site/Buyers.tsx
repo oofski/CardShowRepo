@@ -29,9 +29,7 @@ export function Buyers({ known }: { known: Known }) {
       ? `${offer} to answer`
       : `${offer} to answer an offer, and ${bid} to answer a bid`;
   const later = isOpen
-    ? isSoldOnline
-      ? ' Some cards also ship.'
-      : ''
+    ? ''
     : ' Later you can also pay online, have cards sent to you, and bid on the card and the grade that you want.';
   const start = isOpen ? (
     <MainLink href="/cards">See all cards</MainLink>
@@ -116,7 +114,7 @@ export function Buyers({ known }: { known: Known }) {
               steps={[
                 {
                   title: 'Make an offer, or bid',
-                  text: `You can also bid on a graded card in one exact grade. Sellers have ${answer}. Nothing is charged until the seller says yes.`,
+                  text: `You can do this from home, also when there is no show. Bids are for a graded card in one exact grade. Sellers have ${answer}. Nothing is charged until the seller says yes.`,
                 },
                 {
                   title: 'Pay',
