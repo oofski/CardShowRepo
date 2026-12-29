@@ -145,7 +145,8 @@ it('charges a card once when the worker is killed while Stripe does it', async (
     `update pgboss.job set started_on = started_on - interval '2 minutes' where state = 'active'`,
   );
   await takeBackTestJobs(api.database, 'payments.step');
-  await expect.poll(saleNow, { timeout: 20_000 }).toBe('paid');
+  // Nobody tells the worker of a job that was taken back. It looks for one every 30 seconds.
+  await expect.poll(saleNow, { timeout: 45_000 }).toBe('paid');
   expect(confirmations).toBe(1);
   expect(api.payments.payments()).toMatchObject([{ status: 'paid', paidCents: 5_000 }]);
   expect(await api.database.query('select kind, status from app.money_moves')).toEqual([
