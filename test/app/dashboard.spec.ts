@@ -702,6 +702,8 @@ test('the way there is in the menu of a computer, and under the account on a pho
   const entries = menu(page).getByRole('listitem');
   await expect(entries).toHaveCount(5);
   await expect(menu(page).getByRole('link', { name: 'Dashboard' })).toHaveCount(0); // not for a screen reader either
+  // The menu of the web server is that of a stranger. While the app puts its own in place, an entry can go.
+  await expect(menu(page).getByRole('link', { name: 'Collection' })).toBeVisible();
   const boxes = await entries.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().y));
   expect(new Set(boxes).size).toBe(1); // all in one line
   await page.goto('/account');
