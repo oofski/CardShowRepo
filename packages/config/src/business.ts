@@ -148,7 +148,7 @@ export const businessConfigSchema = z.strictObject({
   }),
   comps: z
     .strictObject({
-      /** How far back sales count. */
+      /** How far back sales count: today and the days before, in UTC. */
       days: z.int().positive(),
       /** The typical price is made of the newest sale of so many sellers at most. */
       newestSellers: z.int().positive(),
@@ -156,6 +156,8 @@ export const businessConfigSchema = z.strictObject({
       typicalFromSellers: z.int().positive(),
       /** Other sites that we link to. We take nothing from them (Q14). */
       sites: z.array(z.enum(['ebay', 'fanatics_collect'])),
+      /** The history of sales has so many at most, the newest. Its numbers are always about all of them. */
+      historyPoints: z.int().positive(),
     })
     .refine((comps) => comps.typicalFromSellers <= comps.newestSellers, {
       message: 'There would never be a typical price',
@@ -407,6 +409,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     newestSellers: 20,
     typicalFromSellers: 5,
     sites: ['ebay', 'fanatics_collect'],
+    historyPoints: 500,
   },
   wants: { perPerson: 500 },
   follows: { perPerson: 500 },

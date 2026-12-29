@@ -22,6 +22,7 @@ describe('business config', () => {
       'a typical price that never comes',
       withChange((c) => (c.comps.typicalFromSellers = c.comps.newestSellers + 1)),
     ],
+    ['a list of sales without one', withChange((c) => (c.comps.historyPoints = 0))],
     ['a limit of nothing', withChange((c) => (c.limits.routes.offers = [{ max: 0, seconds: 60 }]))],
     ['a kind of request without a limit', withChange((c) => (c.limits.routes.messages = []))],
     [

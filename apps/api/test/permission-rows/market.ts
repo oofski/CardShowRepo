@@ -24,6 +24,16 @@ export const rows: Record<string, Route> = {
   'GET /v1/cards/{cardId}/market': { params: card, expected: everyone(200) },
   'GET /v1/boxes/{boxId}/market': { params: box, expected: everyone(200) },
   'GET /v1/cards/{cardId}/comps': { params: card, expected: everyone(200) },
+  'GET /v1/cards/{cardId}/sales-history': {
+    params: card,
+    query: '?range=30d&raw=true',
+    expected: everyone(200),
+  },
+  'GET /v1/boxes/{boxId}/sales-history': {
+    params: box,
+    query: '?range=30d',
+    expected: everyone(200),
+  },
   'GET /v1/feed': { expected: everyone(200) },
   'GET /v1/sitemap': { expected: everyone(200) },
   'PATCH /v1/sales/{saleId}': {

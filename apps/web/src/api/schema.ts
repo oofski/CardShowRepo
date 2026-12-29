@@ -1077,6 +1077,29 @@ limit?: number | undefined;
 };};
 answer: Comps;
 };
+/** Show what a card was sold for over time */
+'GET /v1/cards/{cardId}/sales-history': {
+input: {path: {
+cardId: string;
+};
+query: {
+range: '30d' | '90d' | '1y';
+grader?: 'PSA' | 'BGS' | 'SGC' | 'CGC' | 'TAG' | undefined;
+grade?: string | undefined;
+raw?: 'true' | undefined;
+};};
+answer: SalesHistory;
+};
+/** Show what a sealed box was sold for over time */
+'GET /v1/boxes/{boxId}/sales-history': {
+input: {path: {
+boxId: string;
+};
+query: {
+range: '30d' | '90d' | '1y';
+};};
+answer: SalesHistory;
+};
 /** List what was sold online */
 'GET /v1/feed': {
 input: {query?: {
@@ -3986,6 +4009,65 @@ processingCents: number;
 appFeeCents: number;
 /** What the seller gets */
 sellerCents: number;
+};
+
+export type SalesHistory = {
+card: {
+id: string;
+sport: 'baseball' | 'basketball' | 'football' | 'hockey' | 'soccer' | 'golf' | 'tennis' | 'boxing' | 'mma' | 'wrestling' | 'racing' | 'cricket' | 'multi_sport' | 'other';
+brand: string;
+year: string;
+setName: string;
+insertName: string;
+cardNumber: string;
+variation: string;
+parallel: string;
+player: string;
+/** null = nobody has said */
+isAutograph: boolean | null;
+/** null = nobody has said */
+isRookie: boolean | null;
+} | null;
+sealedProduct: {
+id: string;
+/** 14 digits */
+upc: string | null;
+sport: 'baseball' | 'basketball' | 'football' | 'hockey' | 'soccer' | 'golf' | 'tennis' | 'boxing' | 'mma' | 'wrestling' | 'racing' | 'cricket' | 'multi_sport' | 'other';
+brand: string;
+year: string;
+name: string;
+boxType: 'hobby_box' | 'jumbo_box' | 'blaster' | 'mega_box' | 'hanger' | 'fat_pack' | 'cello_pack' | 'retail_box' | 'tin' | 'pack' | 'case' | 'factory_set' | 'other';
+} | null;
+currency: 'USD';
+/** Whole days in UTC: 30d is today and the 29 days before. 1y is 365 days */
+range: '30d' | '90d' | '1y';
+/** The first day that counts, in UTC */
+from: string;
+/** Today, in UTC */
+to: string;
+/** All sales of these days, also those that are not in points */
+count: number;
+/** Of all of them. null = there is no sale */
+highCents: number | null;
+lowCents: number | null;
+/** The highest price of the newest day with a sale, the same as the first of points */
+last: {
+/** What the buyer paid, with shipping and without tax */
+totalCents: number;
+/** The day of the payment, in UTC */
+soldOn: string;
+} | null;
+/** The newest day first, and within a day the highest price first */
+points: ({
+/** The day of the payment, in UTC */
+soldOn: string;
+/** What the buyer paid, with shipping and without tax */
+totalCents: number;
+/** own = made in this app */
+source: 'own';
+})[];
+/** How many older sales are not in points */
+leftOut: number;
 };
 
 export type SameCertificate = {
