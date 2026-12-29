@@ -2,6 +2,12 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.28 (2026-12-29)
+
+- The app says "Booth" everywhere, also on each card. Sellers find "Booths" in their menu.
+- On a computer the booths of a show stand next to each other as boxes.
+- The number of a booth is large, so you find it at a glance.
+
 ## 1.0.27 (2026-12-29)
 
 - Each deal in your list shows how far it is, with a green bar and its steps.
