@@ -480,6 +480,9 @@
     "own_account": {
       "text": "Another admin has to do this for your account."
     },
+    "change_not_new": {
+      "text": "We have begun with this already, so it stays as it is. Is something different now? Then add a new one."
+    },
     "own_case": {
       "text": "You are part of this case. Another admin has to look at it."
     },

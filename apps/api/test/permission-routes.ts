@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import { rows as adminRows } from './permission-rows/admin.ts';
 import { rows as aftercareRows } from './permission-rows/aftercare.ts';
 import { rows as bidRows } from './permission-rows/bids.ts';
+import { rows as dashboardRows } from './permission-rows/dashboard.ts';
 import { rows as marketRows } from './permission-rows/market.ts';
 import { rows as moneyRows } from './permission-rows/money.ts';
 import { rows as newsRows } from './permission-rows/news.ts';
@@ -205,6 +206,7 @@ export const ROUTES: Record<string, Route> = {
   ...marketRows,
   ...newsRows,
   ...adminRows,
+  ...dashboardRows,
   ...waitlistRows,
   'POST /v1/me': {
     body: { handle: 'new_handle', displayName: 'New', confirmedAge: businessConfig.minimumAge },

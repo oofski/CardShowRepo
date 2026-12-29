@@ -51,6 +51,7 @@
     "not_with_a_grade": "Choose a grade, or cards without a slab.",
     "only_for_a_slab": "Only a slab has a grader.",
     "too_old": "This is too long ago.",
+    "only_when_live": "Only a change that is live has a version.",
     "before_from": "The last day is before the first one.",
     "not_a_cursor": "The list has changed.",
     "not_about_this": "A report belongs to another case. Load it again.",

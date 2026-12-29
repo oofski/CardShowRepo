@@ -2,7 +2,7 @@
 
 **Signed off by the founder on 2026-12-28,** as a whole: "can you also mark M7 as done I am good on it". So M7 is passed.
 
-The points below are not ticked one by one, because the founder has not named them one by one. **What is still left before the first show:** the blanks in part 2, such as the place of the backups and who has the password, and parts 3 and 4, which need a real server. It does not exist yet.
+The points below are not ticked one by one, because the founder has not named them one by one. **What is still left before the first show:** the blanks in part 2, such as the place of the backups and who has the password, and parts 3 and 4, which need a real server. A version for trying things out runs at Render since 2026-12-29. The server for the pilot is still to come.
 
 ## 1. Look at it (about 20 minutes)
 
@@ -46,7 +46,7 @@ Every change goes through a row of checks. Open [the checks of the pull request 
 | [ ] | Set up Supabase as in the [RUNBOOK](RUNBOOK.md#set-up-the-supabase-project) | No line of `npm run supabase:diff` then says `[update]`. Lines with `[remote-only]` are what was set by hand |
 | [ ] | Raise the limit for emails to 1,000 an hour, and let a code by text message work for 5 minutes | At Supabase: Authentication, Rate Limits, and the settings for phone numbers. The first one is only possible once there is a mail service. Without one only a few people an hour can sign in |
 | [ ] | Wrong passwords are slowed down there too | The command in the [RUNBOOK](RUNBOOK.md#set-up-the-supabase-project), step 7. It sends 60 wrong ones. About 30 are answered with 400, and the others are refused with 429. A phone on mobile data can still sign in |
-| [ ] | Two admins with a code on their phone | "Make someone an admin" in the [RUNBOOK](RUNBOOK.md#accounts), for both. Then both sign out, sign in again, and open "Reports, people and shows" under Your account. The app asks for the code and takes it |
+| [ ] | Two admins with a code on their phone | "Make someone an admin" in the [RUNBOOK](RUNBOOK.md#accounts), for both. Then both sign out, sign in again, and open "Owner dashboard" under Your account. The app asks for the code and takes it |
 | [ ] | Put the app on the real host and take it back once | With the [RUNBOOK](RUNBOOK.md), "Deploy" and "Roll back". A person does it |
 | [ ] | Bring back a real backup | [RUNBOOK](RUNBOOK.md#restore-drill), "Restore drill". People go on using the app meanwhile. It took ____ minutes. Sign-in and a photo worked, and the drill project is deleted again |
 | [ ] | The backups have a place of their own | A bucket that you made by hand, with a key that may only use this bucket. A project for trying things out has another one |
@@ -63,16 +63,16 @@ Every change goes through a row of checks. Open [the checks of the pull request 
 
 - **The seller,** on the iPhone and on the computer.
 - **The buyer,** on the Android phone.
-- **An admin,** who is neither of the two, because nobody may decide about their own case. Before you begin, the admin adds a show that is open today: Your account, "Reports, people and shows", "Add a show".
+- **An admin,** who is neither of the two, because nobody may decide about their own case. Before you begin, the admin adds a show that is open today: Your account, "Owner dashboard", "Add a show".
 
 Go from top to bottom. Each line needs what was done before.
 
 | | Do this | This has to happen |
 | --- | --- | --- |
 | | **Begin** | |
-| [ ] | iPhone: open the address in Safari and tap the person at the top. Do what the app says: put it on the home screen, and open it from there | The icon is on the home screen, with the name of the app |
+| [ ] | iPhone: open the address with `/cards` behind it in Safari and tap the person at the top. Without it you see the website. Do what the app says: put it on the home screen, and open it from there | The icon is on the home screen, with the name of the app |
 | [ ] | iPhone: sign in with your email. Go to your mail for the code, and come back | The mail has 8 numbers and no link. The app still waits for the code. Write down whether the iPhone offers to fill it in |
-| [ ] | Android: open the address in Chrome and sign in. Then Your account, "Put the app on your home screen" | Chrome asks, and then the icon is there |
+| [ ] | Android: open the address with `/cards` behind it in Chrome and sign in. Then Your account, "Put the app on your home screen" | Chrome asks, and then the icon is there |
 | [ ] | Both: Your account, "Confirm it", and type your phone number. Best where the reception is bad | A text message with 6 numbers comes, and the app takes them |
 | [ ] | Both: Your account, switch on "News on this phone", and lock the phone | Within a minute "This phone gets your news now" is on the locked screen |
 | | **The seller gets ready** | |
@@ -116,9 +116,9 @@ Go from top to bottom. Each line needs what was done before.
 | [ ] | On the smaller phone: look at the card for more than $10,000 in a list. Open a card that has a photo, and make it larger with two fingers | The price stands in one line. The photo follows your fingers |
 | [ ] | iPhone, with VoiceOver on (Settings, Accessibility): tap "Sold" on a card and close it with "No". Open an offer whose time runs. Choose a second, short list on the page "Add a list" | It goes on at the button where you were. It reads the time that is left once, and not every second. It reads "We found" and the number of cards |
 | | **The admin and the server** | |
-| [ ] | Android: tap the three dots on a card and report it. The admin takes it down under "Reports, people and shows" | Nobody finds the card any more. The seller finds "There is a message from us" behind the bell, reads why, and can answer once |
+| [ ] | Android: tap the three dots on a card and report it. The admin takes it down under "Owner dashboard" | Nobody finds the card any more. The seller finds "There is a message from us" behind the bell, reads why, and can answer once |
 | [ ] | Android: write to the seller about 21 cards, quickly one after the other | The 21st message has to wait about three minutes, and the app says until when. The iPhone goes on |
-| [ ] | The admin opens "Reports, people and shows" on a phone without Wi-Fi | "Your network" at the bottom is the number that a page like "what is my IP" shows. When that is a long one with colons, it is the first half of it. Otherwise all visitors would share one limit |
+| [ ] | The admin opens "Owner dashboard" on a phone without Wi-Fi | "Your network" at the bottom is the number that a page like "what is my IP" shows. When that is a long one with colons, it is the first half of it. Otherwise all visitors would share one limit |
 | [ ] | Computer: open a card, and choose a PDF as its photo | The app says that this is not a photo |
 | [ ] | Think back: did you read anything about shipping, bids, payment cards or prices for a plan? | No, as long as nobody can pay online |
 | [ ] | iPhone: begin to type a message, and put the phone away for an hour. Meanwhile whoever looks after the server puts out another version. Open the app again | What you have typed is still there. After a moment the app says "There is a new version", and "Load it" brings it |

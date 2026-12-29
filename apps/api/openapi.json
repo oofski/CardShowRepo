@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Card Show Marketplace API",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "Every refusal has the body Error. The code is for the app, the message can be shown to the person, and requestId is for our support. The description of a route names its own codes. These can come from every route, and those with 401 and 403 only where a sign-in is needed:\n\n- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send the request again, once. When details has the issue signed_out, this person has ended the sign-in with POST /me/sign-out, here or on another phone, and no new token helps: forget the sign-in, and let them sign in again. When a new token is refused without that, the mistake can be ours, so sign nobody out.\n- 403 account_required: they are signed in and have no account yet. Send POST /me.\n- 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.\n- 403 verification_required: they are not on the level that the description of the route names. See verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST /seller/onboarding. 3 comes from us.\n- 403 second_factor_required: an admin has not typed the code of their second factor in the last 12 hours, also when the access token still says aal2. Ask for the code, and send the request again with the new access token.\n- 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.\n- 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.\n- 400 invalid_request: details have the path of each wrong field, and what is wrong with it. With 413 the body is too large, and with 415 it has the wrong content type.\n- 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.\n- 429 too_many_requests: that was too often, from this person or, without a sign-in, from everyone in the same network. Nothing was done. The header retry-after has the seconds until the next one, and the message says it in words. Up to a minute, wait, and then send what is left one after the other. It can also be more than an hour, such as after many reports in a day: then show the message and let the person send it again later. Never wait that long without a word. Whoever signs in has a limit of their own.\n- 503 unavailable: a service behind us does not answer, or too many people ask at the same moment. Wait for the seconds in the header retry-after, and try again.\n- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.\n\nA route that names 409 payments_off needs somebody who pays online, and nobody can at the moment. Load GET /settings again: its onlinePayments says what to hide.\n\nAn answer without this body, such as 408 or 431, or one from a server in front of us, means the same as 503. The status 426 with update_required is kept for later: this version of the app is too old, so load it again."
   },
   "components": {
@@ -2643,6 +2643,70 @@
           "isAutograph",
           "isRookie",
           "source"
+        ],
+        "additionalProperties": false
+      },
+      "ChangeRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "text": {
+            "type": "string"
+          },
+          "place": {
+            "type": "string",
+            "enum": [
+              "phone",
+              "computer",
+              "both"
+            ],
+            "description": "Where it should be different"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "doing",
+              "live",
+              "later"
+            ],
+            "description": "new: nobody has begun, and only now its text can change. later: not now"
+          },
+          "version": {
+            "description": "The version of the app that brought it. Only with live",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answer": {
+            "description": "What whoever works on the app says about it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "madeBy": {
+            "$ref": "#/components/schemas/PublicSeller"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "place",
+          "state",
+          "version",
+          "answer",
+          "createdAt",
+          "madeBy"
         ],
         "additionalProperties": false
       },
@@ -29614,6 +29678,1183 @@
             }
           },
           "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/business": {
+      "get": {
+        "summary": "See how the business does",
+        "tags": [
+          "Admin"
+        ],
+        "description": "The numbers of the last days, with today, and of as many days before them. What a seller has paid for a card or earned with it is never in here.",
+        "parameters": [
+          {
+            "schema": {
+              "default": "30",
+              "type": "string",
+              "enum": [
+                "7",
+                "30",
+                "90"
+              ]
+            },
+            "in": "query",
+            "name": "days",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "in": "query",
+            "name": "zone",
+            "required": true,
+            "description": "Whose days these are: America/Chicago"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                      "description": "Today on the clock of zone. It is not over yet"
+                    },
+                    "period": {
+                      "type": "object",
+                      "properties": {
+                        "newPeople": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Accounts"
+                        },
+                        "newShops": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "listed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Cards and boxes that were put up for sale for the first time"
+                        },
+                        "offers": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "A counteroffer belongs to the offer that it answers, and is not counted"
+                        },
+                        "sales": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "On the day when they were sold. Without those that were paid back"
+                        },
+                        "salesCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "What these cards were sold for, without shipping"
+                        }
+                      },
+                      "required": [
+                        "newPeople",
+                        "newShops",
+                        "listed",
+                        "offers",
+                        "sales",
+                        "salesCents"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "before": {
+                      "type": "object",
+                      "properties": {
+                        "newPeople": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Accounts"
+                        },
+                        "newShops": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "listed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Cards and boxes that were put up for sale for the first time"
+                        },
+                        "offers": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "A counteroffer belongs to the offer that it answers, and is not counted"
+                        },
+                        "sales": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "On the day when they were sold. Without those that were paid back"
+                        },
+                        "salesCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "What these cards were sold for, without shipping"
+                        }
+                      },
+                      "required": [
+                        "newPeople",
+                        "newShops",
+                        "listed",
+                        "offers",
+                        "sales",
+                        "salesCents"
+                      ],
+                      "additionalProperties": false,
+                      "description": "The same for as many days right before that"
+                    },
+                    "slots": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                          },
+                          "newPeople": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "Accounts"
+                          },
+                          "newShops": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "listed": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "Cards and boxes that were put up for sale for the first time"
+                          },
+                          "offers": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "A counteroffer belongs to the offer that it answers, and is not counted"
+                          },
+                          "sales": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "On the day when they were sold. Without those that were paid back"
+                          },
+                          "salesCents": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "What these cards were sold for, without shipping"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to",
+                          "newPeople",
+                          "newShops",
+                          "listed",
+                          "offers",
+                          "sales",
+                          "salesCents"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The period in pieces, the oldest first, also those without anything: days, and for 90 days weeks. The first of these weeks has only 6 days"
+                    },
+                    "now": {
+                      "type": "object",
+                      "properties": {
+                        "forSale": {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "What everybody can find, as in GET /listings"
+                            },
+                            "askCents": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "What they ask together"
+                            },
+                            "withoutPrice": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "Ask me, or coming soon. They are not in askCents"
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "askCents",
+                            "withoutPrice"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "people": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "shops": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "waitlist": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "forSale",
+                        "people",
+                        "shops",
+                        "waitlist"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "topShops": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "sales": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "salesCents": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "handle",
+                          "displayName",
+                          "sales",
+                          "salesCents"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Of the period, by the number of sales. 5 at most"
+                    },
+                    "show": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Show"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The one that is on, or the next one. null = none is planned"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "period",
+                    "before",
+                    "slots",
+                    "now",
+                    "topShops",
+                    "show"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/operations": {
+      "get": {
+        "summary": "See whether everything runs",
+        "tags": [
+          "Admin"
+        ],
+        "description": "What waits for a person is in GET /admin/overview.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "object",
+                      "properties": {
+                        "database": {
+                          "type": "string",
+                          "enum": [
+                            "ok",
+                            "read_only",
+                            "down"
+                          ],
+                          "description": "read_only = its disk is nearly full. People can look, and nobody can save anything"
+                        },
+                        "worker": {
+                          "type": "string",
+                          "enum": [
+                            "ok",
+                            "late"
+                          ],
+                          "description": "late = it has done nothing for five minutes"
+                        },
+                        "jobs": {
+                          "type": "string",
+                          "enum": [
+                            "ok",
+                            "late"
+                          ],
+                          "description": "late = one is due for more than ten minutes"
+                        }
+                      },
+                      "required": [
+                        "database",
+                        "worker",
+                        "jobs"
+                      ],
+                      "additionalProperties": false,
+                      "description": "As in GET /status"
+                    },
+                    "photos": {
+                      "type": "object",
+                      "properties": {
+                        "working": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Uploaded, and their pictures are being made or wait for that"
+                        },
+                        "oldestAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Since when the oldest of them waits"
+                        },
+                        "refused": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "In the last 7 days"
+                        },
+                        "storedBytes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "All files of the photos of cards"
+                        }
+                      },
+                      "required": [
+                        "working",
+                        "oldestAt",
+                        "refused",
+                        "storedBytes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "photos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/changes": {
+      "get": {
+        "summary": "List what should be different in the app",
+        "tags": [
+          "Admin"
+        ],
+        "description": "Those that are new or in work come first, and then the rest. The newest first.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "after",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ChangeRequest"
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "changes",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Ask for a change of the app",
+        "tags": [
+          "Admin"
+        ],
+        "description": "For whoever works on the app, who reads the list each time. The same clientId again adds nothing, and answers 200 with what was saved first.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "A new one for each change"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "allOf": [
+                      {
+                        "pattern": "^(?:[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]|[\\n\\t])*$"
+                      },
+                      {
+                        "pattern": "[^\\p{DI}\\p{Cc}\\p{Cf}\\p{Z}\\u2800]"
+                      }
+                    ],
+                    "description": "What should be different, in the words of the owner"
+                  },
+                  "place": {
+                    "type": "string",
+                    "enum": [
+                      "phone",
+                      "computer",
+                      "both"
+                    ]
+                  }
+                },
+                "required": [
+                  "clientId",
+                  "text",
+                  "place"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequest"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/changes/{changeId}": {
+      "patch": {
+        "summary": "Correct a change, or say how far it is",
+        "tags": [
+          "Admin"
+        ],
+        "description": "text and place only as long as it is new, or 409 change_not_new: load the list again. state, version and answer are for whoever works on the app.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "allOf": [
+                      {
+                        "pattern": "^(?:[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]|[\\n\\t])*$"
+                      },
+                      {
+                        "pattern": "[^\\p{DI}\\p{Cc}\\p{Cf}\\p{Z}\\u2800]"
+                      }
+                    ]
+                  },
+                  "place": {
+                    "type": "string",
+                    "enum": [
+                      "phone",
+                      "computer",
+                      "both"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "doing",
+                      "live",
+                      "later"
+                    ]
+                  },
+                  "version": {
+                    "description": "1.2.0. Needed with live, and only possible then. It goes when the state changes again",
+                    "type": "string",
+                    "pattern": "^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$"
+                  },
+                  "answer": {
+                    "description": "null takes it away",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000,
+                        "allOf": [
+                          {
+                            "pattern": "^(?:[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]|[\\n\\t])*$"
+                          },
+                          {
+                            "pattern": "[^\\p{DI}\\p{Cc}\\p{Cf}\\p{Z}\\u2800]"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "changeId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "admin",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a change that is new",
+        "tags": [
+          "Admin"
+        ],
+        "description": "Later it can only be answered, and this is 409 change_not_new.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "changeId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "admin",
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "Default Response",
             "content": {
               "application/json": {

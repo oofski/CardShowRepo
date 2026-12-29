@@ -263,6 +263,38 @@ test('the one card next to the words is never cut off, on any computer', async (
   }
 });
 
+test('the first line of the home page never goes under the picture next to it', async ({
+  host,
+  page,
+}) => {
+  await host.deploy({ settings: { API_URL: NO_API } });
+  await page.goto('/');
+  for (const [width, percent] of [
+    [900, 100],
+    [960, 100],
+    [1_024, 100],
+    [1_200, 100],
+    [1_440, 100],
+    [1_024, 200],
+    [1_200, 200],
+    [1_440, 200],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    const room = await page.evaluate((text) => {
+      document.documentElement.style.fontSize = `${text}%`;
+      const [line, picture] = ['h1.tagline', '.case.beside .pic'].map((one) =>
+        document.querySelector(one),
+      );
+      if (!line || !picture) throw new Error('The page has changed');
+      const words = document.createRange();
+      words.selectNodeContents(line);
+      const rights = Array.from(words.getClientRects(), ({ right }) => right);
+      return picture.getBoundingClientRect().left - Math.max(...rights);
+    }, percent);
+    expect(room, `at ${width} with ${percent}% text`).toBeGreaterThan(0);
+  }
+});
+
 test('a very wide window does not cut what stands on a table', async ({ host, page }) => {
   await host.deploy({ settings: { API_URL: NO_API } });
   // How much of each picture is only ground, above and below what stands there.

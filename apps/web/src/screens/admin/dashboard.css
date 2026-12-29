@@ -1,0 +1,226 @@
+/* Only what the parts do not have. */
+
+.dash {
+  container-type: inline-size;
+}
+.dash > section + section {
+  margin-top: calc(2 * var(--s5));
+}
+.dash h2 {
+  font-size: var(--text-h1);
+  letter-spacing: -0.01em;
+}
+/* What belongs together is closer than what does not. */
+.dash-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+}
+
+/* Numbers beside each other, with thin lines between them. Name, number and word stand on the same lines in all of them. */
+.dash-tiles {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--line);
+}
+.dash-tiles > div {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  align-content: start;
+  padding: var(--s4);
+  background: var(--surface);
+}
+@container (min-width: 17rem) {
+  .dash-tiles {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@container (min-width: 40rem) {
+  .dash-tiles {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .dash-tiles.dash-now {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+.dash-tiles dt {
+  font-weight: 600;
+}
+.dash-number {
+  margin: 2px 0;
+  font-size: min(2rem, 11vw);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.dash-tiles.dash-now .dash-number {
+  font-size: 1.5rem;
+}
+.dash-change {
+  color: var(--ink-2);
+  font-size: var(--text-s);
+  line-height: 1.38;
+}
+.dash-waits {
+  opacity: 0.55;
+}
+
+/* Two parts beside each other where there is room for both. */
+.dash-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: var(--s4);
+}
+/* The same for parts with a heading of their own. */
+.dash-two.dash-headed {
+  row-gap: var(--s5);
+}
+.dash-sum {
+  padding-right: var(--s1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A small chart: one ink, thin lines, and words in the second ink. */
+.dash-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+  margin: 0;
+}
+.dash-plot {
+  position: relative;
+  height: 11rem; /* BarChart.tsx counts on it */
+}
+/* As wide as its place, also in the moment before it is drawn anew for another width. Else the page would be too wide. */
+.dash-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.dash-plot text {
+  fill: var(--ink-2);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.dash-plot .dash-mark {
+  font-weight: 600;
+  /* A thin line behind it does not go through it. */
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.dash-line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1px;
+}
+.dash-bar {
+  fill: var(--ink);
+}
+.dash-bar.dash-on {
+  fill: var(--ink-2);
+}
+.dash-slot {
+  fill: transparent;
+}
+/* Inside of the bar's place, or the sides of the chart cut a part of it off. */
+.dash-slot:focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+.dash-nothing {
+  display: grid;
+  place-items: center;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+}
+/* From just below the title of a chart down to the bar. The tooltip is at its lower end, and grows down when it needs more. */
+.dash-above {
+  position: absolute;
+  z-index: 1;
+  inset: calc(-1 * var(--s3)) 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.dash-tip {
+  position: relative;
+  max-width: 100%;
+  margin-top: auto;
+  padding: var(--s1) 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: var(--text-s);
+}
+/* On a second line only as a whole. */
+.dash-tip > * {
+  display: inline-block;
+}
+.dash-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.dash-table :is(th, td) {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+}
+.dash-table thead th {
+  border-top: 0;
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+.dash-table :is(th, td):last-child {
+  text-align: right;
+}
+
+/* A word on how something is, with its sign. */
+.dash-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green-ink);
+}
+.dash-state.dash-wrong {
+  color: var(--red-ink);
+}
+.dash-state .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* What should be different, and where. */
+.dash-where {
+  container-type: inline-size;
+}
+@container (min-width: 22rem) {
+  .dash-where fieldset {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .dash-where .choice {
+    flex: 1 1 6.75rem;
+  }
+}
+.dash-wish {
+  padding: var(--s4);
+}
+.dash-wish + .dash-wish {
+  border-top: 1px solid var(--line);
+}
+.dash-answer {
+  padding-left: var(--s3);
+  border-left: 3px solid var(--ink);
+}

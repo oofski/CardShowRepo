@@ -115,15 +115,22 @@ const TABS: { tab: Tab; label: string; icon: IconName; href: string }[] = [
   { tab: 'inventory', label: 'Inventory', icon: 'box', href: '/inventory' },
   { tab: 'watching', label: 'Watching', icon: 'heart', href: '/watching' },
   { tab: 'deals', label: 'Deals', icon: 'deals', href: '/deals' },
+  // Only for an admin, and only on a computer (.only-wide). The bar of a phone has room for five.
+  { tab: 'dashboard', label: 'Dashboard', icon: 'chart', href: '/admin' },
 ];
 
 function Tabs() {
   const current = use(CurrentTab);
   const hasShop = useShop() !== undefined;
+  const isAdmin = useMe()?.isAdmin === true;
   const waiting = useDealsCount();
   const isLocked = useWho().state === 'suspended';
   const { app } = useServices();
-  const tabs = TABS.filter(({ tab }) => tab !== (hasShop ? 'watching' : 'inventory'));
+  const others: Tab[] = [
+    hasShop ? 'watching' : 'inventory',
+    ...(isAdmin ? [] : (['dashboard'] as const)),
+  ];
+  const tabs = TABS.filter(({ tab }) => !others.includes(tab));
   if (isLocked) return null; // each of them would lead back to the one page that they have
   return (
     <nav className="tabs" aria-label="Main">
@@ -132,7 +139,7 @@ function Tabs() {
       </a>
       <ul>
         {tabs.map(({ tab, label, icon, href }) => (
-          <li key={tab}>
+          <li key={tab} className={tab === 'dashboard' ? 'only-wide' : undefined}>
             <Link href={href} aria-current={tab === current ? 'page' : undefined}>
               <Icon name={icon} />
               {label}

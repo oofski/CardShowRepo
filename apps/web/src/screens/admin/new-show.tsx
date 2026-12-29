@@ -41,7 +41,7 @@ export default function NewShow() {
           />
           {!isNobody && <Refused by={add} />}
           {add.error && isUnclear(add.error) && (
-            <Button kind="second" href="/admin">
+            <Button kind="second" href="/admin?shows=all">
               Look at the shows
             </Button>
           )}

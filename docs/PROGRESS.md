@@ -11,7 +11,7 @@
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
 | M7 Harden | Passed, signed off by the founder on 2026-12-28. What needs a real server is still to do before the first show ([list](SIGN_OFF.md)). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
 | M8 The app | Passed on 2026-12-28. Payments in the app only ran against our stand-in for Stripe, and nobody has tried it on a real phone yet. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
-| M9 Website | In progress since 2026-12-28. Branch `m9-website` |
+| M9 Website | Passed on 2026-12-29. What only a person can try, and what a lawyer has to read, is in [FOUNDER.md](FOUNDER.md). Branch `m9-website`, [pull request 10](https://github.com/oofski/CardShowRepo/pull/10) |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
 
@@ -356,7 +356,7 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 
 **Next:** M9, the website. Its first small task is the rare way that is left in D44.
 
-## M9 The website (in progress since 2026-12-28)
+## M9 The website (2026-12-29)
 
 **Requirements:** the M9 row of AGENTS.md section 12, and "Website: public pages, plans and sign-up" in the build order of the PRD.
 
@@ -374,7 +374,7 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 **The pages** (D47 to D50), each part built by one agent and reviewed by another who had not built it. The reviewers found 25 points, and all are corrected with a test:
 
 - Home, for sellers, for buyers, pricing and sign-up in both states, compared word for word and picture by picture with the design that the founder chose.
-- The founder then changed the message: the online market for card shows, with one place for inventory, deals, want lists and payments (D47). Words, titles and one picture changed, the look did not, and a test holds the new message.
+- The founder then changed the message, and its first words once more on 2026-12-29: the marketplace for card shows, with one place for inventory, deals, want lists and payments (D47). Words, titles and one picture changed, the look did not, and a test holds the new message.
 - On 2026-12-29 the founder's own graded cards took the place of the drawn cards and those of 1888 in every picture (D47). The row on the page for buyers has five cards now, and a computer shows all of them at once. Three new tests look for data that a photo keeps in its file, for the names of the cards that are gone, and whether each card of the row stands in its middle. Two others then looked at the result. After that the last drawn cards went, backs that lay face down. On the table no slab lies flat any more, none is blurred, and the page fades none at its edge. A fourth test looks for the edges. On the same day the founder confirmed that all six cards and all photos are theirs, and the sixth one came in: a wide card of Kobe Bryant and Michael Jordan with two signatures. It is the last picture of the page for buyers and the one of the waitlist, and stands on the table and in the preview of a link. What a lawyer has to say is Q113.
 - The waitlist: a form, limits, a clean-up after a year, and a page where an admin sees four numbers, downloads the list and takes somebody off. Migration 0014 adds its table.
 - Public pages of cards, boxes and shows with their text for search engines, which stay out until somebody lets them in, and a sitemap.
@@ -387,4 +387,8 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 
 **Tried on real servers** (2026-12-29, branch `render-setup`, D51 there): the website and the app run at Render with a hosted Supabase project. Two test accounts went from the sign-in to a sale with a photo, an offer and another price.
 
-**Next:** the gate.
+**The last full run** (2026-12-29, GitHub, commit 617c7b8): 9,031 tests in 224 files and 584 in a browser, all green and none skipped.
+
+**The gate:** GO of the project manager agent on 2026-12-29, after two times NO-GO. Missing were the list of what a person has to try, right first steps in the list for two phones, and a review of the last changes. That review found that the first line of the home page went under its picture on some windows, which is corrected with a test.
+
+**The state of the website** (the founder, 2026-12-29): it asks people to join the waitlist. Whoever tests the app opens `/cards`.
