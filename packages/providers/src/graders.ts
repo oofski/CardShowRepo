@@ -24,6 +24,9 @@ export type CertAnswer =
  */
 export interface GraderProvider {
   grader: Grader;
-  /** Throws when there is no clear answer. Then we ask again later. */
+  /**
+   * Throws when there is no clear answer, also when the signal ends it. Then we ask again later. Its error never has
+   * anything of an answer in it.
+   */
   lookUp(certNumber: string, signal: AbortSignal): Promise<CertAnswer>;
 }

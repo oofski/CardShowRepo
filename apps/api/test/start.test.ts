@@ -108,6 +108,8 @@ describe('the process', () => {
       body: '{}',
     });
     expect(await bid.json()).toMatchObject({ error: { code: 'payments_off' } });
+    // And no grader has allowed us to ask, so the app offers it for none.
+    expect(await (await fetch(`${url}/v1/settings`)).json()).toMatchObject({ graderChecks: [] });
 
     const holder = new Client({ connectionString: database.owner.url });
     await holder.connect();

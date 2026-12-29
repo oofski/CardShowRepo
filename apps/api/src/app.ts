@@ -4,7 +4,7 @@ import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import type { BusinessConfig, ClientAddress, GateSize } from '@app/config';
 import { createDatabase, type JobSender, type Queryable } from '@app/db';
-import type { AuthProvider, PaymentProvider, PhotoStorage } from '@app/providers';
+import type { AuthProvider, GraderProvider, PaymentProvider, PhotoStorage } from '@app/providers';
 import { fastify, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import {
   jsonSchemaTransform,
@@ -82,6 +82,8 @@ export interface AppDependencies {
   healthPool?: Queryable;
   auth: AuthProvider;
   payments: PaymentProvider;
+  /** Whom a seller can ask about the number of a slab. Without any the app does not offer that. */
+  graders?: readonly GraderProvider[];
   storage: PhotoStorage;
   jobs: JobSender;
   /** For news on phones while the app is closed. Without it the app does not offer that. */
@@ -137,7 +139,7 @@ export async function buildApp(deps: AppDependencies) {
       openapi: '3.1.0',
       info: {
         title: 'Card Show Marketplace API',
-        version: '1.10.0', // from here on it can only grow, see contract.ts
+        version: '1.11.0', // from here on it can only grow, see contract.ts
         description: DESCRIPTION,
       },
       components: {
@@ -171,6 +173,7 @@ export async function buildApp(deps: AppDependencies) {
 /** Everything that clients use. Nothing in here can be reached without passing requireAccess. */
 async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<void> {
   const { pool, auth, payments, storage, jobs, reportError, adminsNeedSecondFactor } = deps;
+  const { graders = [] } = deps;
   const photos = { pool, storage, jobs, reportError };
   const money = { ...photos, payments };
   const db = createDatabase(pool);
@@ -189,13 +192,13 @@ async function v1Routes(app: FastifyInstance, deps: AppDependencies): Promise<vo
   });
   const searches = gateFor(deps.limits.searchesAtOnce);
   const imports = gateFor(deps.limits.importsAtOnce);
-  await app.register(settingsRoutes, { payments, pushKey: deps.pushKey });
+  await app.register(settingsRoutes, { payments, graders, pushKey: deps.pushKey });
   await app.register(meRoutes, { pool, auth });
   await app.register(sellerRoutes, money);
   await app.register(inviteRoutes, { pool, auth });
   await app.register(cardRoutes, { pool, searches });
   await app.register(listingRoutes, { ...photos, searches });
-  await app.register(itemRoutes, money);
+  await app.register(itemRoutes, { ...money, graders });
   await app.register(photoRoutes, photos);
   await app.register(collectionRoutes, money);
   await app.register(importRoutes, { pool, payments, imports });

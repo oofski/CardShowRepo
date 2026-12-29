@@ -3,6 +3,7 @@ import { cleanCertNumber, GRADERS, GRADES } from '@app/domain';
 
 import { Field, Select } from '../../parts/Field.tsx';
 import { GraderLink } from '../../parts/GraderLink.tsx';
+import { CheckNumber } from './CheckNumber.tsx';
 import type { Fields } from './item-draft.ts';
 
 type SlabFieldNames = 'grader' | 'certNumber' | 'grade' | 'serial';
@@ -13,12 +14,20 @@ interface SlabFieldsProps {
   problems: (path: string) => string | undefined;
   /** What somebody else has saved meanwhile. */
   now?: (name: SlabFieldNames) => string | undefined;
+  /** The card of a shop whose slab is saved like this. Then its seller can ask the grader about it. */
+  savedAs?: string | undefined;
 }
 
 const RAW = 'raw';
 
 /** Whether it is in a slab, its number and grade, and the number of the copy. */
-export function SlabFields({ value, onChange, problems, now = () => undefined }: SlabFieldsProps) {
+export function SlabFields({
+  value,
+  onChange,
+  problems,
+  now = () => undefined,
+  savedAs,
+}: SlabFieldsProps) {
   const { grader, certNumber, grade, serial } = value;
   const clean = grader === '' ? undefined : cleanCertNumber(grader, certNumber);
   return (
@@ -66,7 +75,17 @@ export function SlabFields({ value, onChange, problems, now = () => undefined }:
             problem={problems('/slab/certNumber')}
             now={now('certNumber')}
           />
-          {clean !== undefined && <GraderLink grader={grader} certNumber={clean} />}
+          {clean !== undefined &&
+            (savedAs === undefined ? (
+              <GraderLink grader={grader} certNumber={clean} />
+            ) : (
+              <CheckNumber
+                key={`${savedAs} ${grader} ${clean} ${grade}`} // an answer is about one slab with one grade
+                itemId={savedAs}
+                grader={grader}
+                certNumber={clean}
+              />
+            ))}
         </div>
       )}
       <Field

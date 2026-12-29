@@ -1,12 +1,14 @@
 import { businessConfig } from '@app/config';
 import { createDatabase, withTransaction } from '@app/db';
 import { GRADERS, REPORT_REASONS, SALE_STATES, VISIBILITIES } from '@app/domain';
+import type { GraderProvider } from '@app/providers';
 import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { accountOf, membershipOf } from '../access.ts';
 import type { Membership } from '../accounts.ts';
+import { checkCert } from '../cert-check.ts';
 import { loadItemComps } from '../comps.ts';
 import { errorBodySchema, HttpError } from '../errors.ts';
 import {
@@ -31,6 +33,7 @@ import {
   setVisibility,
   withPhotos,
 } from '../items.ts';
+import { inWords } from '../openapi.ts';
 import { compsPageQuery, itemCompsSchema } from './market.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 import { photoSchema } from './photos.ts';
@@ -120,6 +123,25 @@ export const itemSchema = z
   })
   .meta({ id: 'Item' });
 
+const certAnswerSchema = z.object({
+  grader: z.enum(GRADERS),
+  certNumber: z.string(),
+  status: certCheckSchema
+    .exclude(['not_checked'])
+    .describe(
+      'found does not prove that the slab is real, because fakes copy real numbers: say so with each answer. ' +
+        'inactive: the grader has withdrawn it',
+    ),
+  grade: z
+    .string()
+    .nullable()
+    .describe('What the grader says, in the words of our own list when we can read it'),
+  gradeFits: z
+    .boolean()
+    .nullable()
+    .describe('Whether that is the saved grade. null = we cannot say, so let the person compare'),
+});
+
 const sellerId = idSchema
   .optional()
   .describe('Required for someone who belongs to several sellers');
@@ -159,9 +181,13 @@ const itemOwner = {
 const ALSO_COLLECTORS =
   'Also for the cards of the own collection, when somebody has no shop: see POST /me/collection.';
 
-export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
+interface ItemRouteOptions extends MoneyRouteOptions {
+  graders: readonly GraderProvider[];
+}
+
+export const itemRoutes: FastifyPluginAsyncZod<ItemRouteOptions> = async (
   app,
-  { pool, storage, jobs, payments, reportError },
+  { pool, storage, jobs, payments, graders, reportError },
 ) => {
   const db = createDatabase(pool);
 
@@ -287,6 +313,31 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       const comps = await loadItemComps(db, itemId, req.query);
       if (comps === undefined) throw noSuchItem();
       return comps;
+    },
+  );
+
+  app.post(
+    '/items/:itemId/cert-check',
+    {
+      config: { ...member, limit: 'graderChecks' },
+      schema: {
+        summary: 'Ask the grader about the number of an own slab',
+        description:
+          'Once, about the grader and the number that are saved. We keep nothing of the answer, so show it, and do not ' +
+          `save it either. ${businessConfig.certLookupsPerDay} a day of each grader for all sellers together, and ` +
+          `${inWords(businessConfig.limits.routes.graderChecks)} for each person, also when no answer came. So send it ` +
+          'only after a tap, and never again by itself. A 409 is one of check_off (this grader is not in graderChecks ' +
+          'of GET /settings), no_number (no slab or no number is saved) and check_limit (all of today are used). With ' +
+          '503 the grader does not answer.',
+        tags,
+        params,
+        response: { 200: certAnswerSchema, 404: errorBodySchema, 409: errorBodySchema },
+      },
+    },
+    async (req) => {
+      const { itemId } = req.params;
+      await membershipForItem(db, req, itemId);
+      return checkCert(db, graders, itemId);
     },
   );
 

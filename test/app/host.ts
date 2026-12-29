@@ -15,8 +15,10 @@ import { createTestDatabase } from '@app/db/testing';
 import { createLogger, exitOnFatalError } from '@app/observability';
 import { createPush, createSupabaseStorage } from '@app/providers';
 import {
+  createFakeGrader,
   createFakePayments,
   type FakeCard,
+  type FakeCert,
   type FakePhone,
   startFakePushService,
 } from '@app/providers/testing';
@@ -82,9 +84,16 @@ async function start(): Promise<Site> {
     startSavingCard,
   });
 
+  // Without payments the app is as it is online, where no grader has said yet that we may ask it.
+  const grader = createFakeGrader('PSA');
   const api = await startApi(
     { ...config, database: database.config },
-    { logger, reportError, payments: provider },
+    {
+      logger,
+      reportError,
+      payments: provider,
+      graders: hasPayments ? [grader.provider] : [],
+    },
   );
   undo.push(() => api.stop());
   // In place of Google and Apple. The API takes only their addresses, so a test writes the phone into the table itself.
@@ -140,6 +149,8 @@ async function start(): Promise<Site> {
     if (name === 'sendForm') return sendForm(args[0] as Form);
     if (name === 'addPhone') return phones[phones.push(push.addPhone()) - 1];
     if (name === 'phones') return phones; // with the messages that each one got
+    if (name === 'sayAsGrader') return grader.say(args[0] as string, args[1] as FakeCert);
+    if (name === 'askedOfGrader') return grader.asked;
     const work: unknown = Reflect.get(payments, name);
     if (typeof work !== 'function') throw new Error(`The stand-in cannot do ${name}`);
     return Reflect.apply(work, payments, args);

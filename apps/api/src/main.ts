@@ -32,6 +32,11 @@ const payments = createStripePayments({
   timeoutMs: 8_000,
   retries: 1,
 });
-const { stop } = await startApi(config, { logger, reportError, payments });
+const { stop } = await startApi(config, {
+  logger,
+  reportError,
+  payments,
+  graders: [], // PSA has not said yet that we may ask it (Q3)
+});
 exitOnSignal({ logger, deadlineMs: 8_000, stop });
 logger.info('api ready'); // scripts/dev.mjs waits for this line

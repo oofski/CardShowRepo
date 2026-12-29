@@ -420,6 +420,7 @@ describe('GET /v1/settings', () => {
       processing: { rateBps: 290, fixedCents: 30 },
       waitlistDays: 365,
       pushKey: null, // there is no key here
+      graderChecks: ['PSA'], // and an invented grader, unlike online
     };
     expect([JSON.parse(on), JSON.parse(off)]).toEqual([
       { onlinePayments: true, ...same },

@@ -374,6 +374,9 @@ main:has(> .scan-page) {
 }
 
 /* The page of one card */
+.asked-grader {
+  margin-top: var(--s2);
+}
 .row-of-ways {
   display: flex;
   flex-wrap: wrap;
