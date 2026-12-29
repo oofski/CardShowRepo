@@ -10,6 +10,16 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.24',
+    date: '2026-12-29',
+    points: [
+      'Your inventory shows how many cards you have not sold yet in a large number, with "Add item" next to it.',
+      'Each card in the inventory has the button "Sold at booth", and you publish the cards that you select.',
+      'Under Sell, the two scans are large areas that are easy to hit.',
+      'Team says what the owner and the staff may do.',
+    ],
+  },
+  {
     version: '1.0.23',
     date: '2026-12-29',
     points: [

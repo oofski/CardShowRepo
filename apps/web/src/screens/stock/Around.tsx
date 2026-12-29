@@ -39,31 +39,46 @@ export function Filters({
 }
 
 /**
- * 214 cards on this phone, as of 9:12 AM. And for the owner how many of them others see. Both are counted here, and not by
- * the API, so that they are of the same moment.
+ * How many cards are not sold, large enough for one look. Nothing about money stands here: a buyer often sees the screen
+ * too (D45). Without lines, which is also when the phone cannot read what waits, and before the cards were ever loaded
+ * nobody knows it, and the box keeps its place.
+ */
+export function Unsold({
+  copy: { loadedAt, isWhole },
+  lines,
+}: {
+  copy: Copy;
+  lines: readonly Line[] | undefined;
+}) {
+  const count = lines?.filter(({ sale }) => sale === undefined).length;
+  const isKnown = count !== undefined && loadedAt > 0;
+  return (
+    <p className="panel unsold">
+      Unsold cards <b>{isKnown ? `${count.toLocaleString('en-US')}${isWhole ? '' : '+'}` : '–'}</b>
+    </p>
+  );
+}
+
+/**
+ * As of 9:12 AM. And for the owner how many of the cards others see. It is counted here, and not by the API, so that it is
+ * of the same moment as the number above it.
  */
 export function About({ copy: { loadedAt }, lines }: { copy: Copy; lines: readonly Line[] }) {
   const isOwner = useShop()?.role === 'owner';
   const { data } = useAnswer('GET /v1/subscriptions', isOwner ? {} : 'skip');
   if (loadedAt === 0) return <p />;
-  const count = lines.length;
-  const shown = lines.filter(
+  const published = lines.filter(
     ({ item, sale }) => item && item.visibility !== 'private' && !sale,
   ).length;
   const limit = data?.published.limit;
   return (
     <div>
-      <p>
-        <b>
-          {count.toLocaleString('en-US')} {count === 1 ? 'card' : 'cards'}
-        </b>{' '}
-        <span className="muted">as of {timeText(loadedAt)}</span>
-      </p>
+      <p className="muted">As of {timeText(loadedAt)}</p>
       {data !== undefined && (
         <p className="muted">
           {limit
-            ? `${shown} of ${limit} cards are shown`
-            : `Buyers see ${shown.toLocaleString('en-US')} of them`}
+            ? `${published} of ${limit} cards published`
+            : `Buyers see ${published.toLocaleString('en-US')} of them`}
         </p>
       )}
     </div>

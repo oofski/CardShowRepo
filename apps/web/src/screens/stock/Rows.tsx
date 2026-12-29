@@ -28,7 +28,7 @@ export function Row({ line, onSell }: { line: Line; onSell: (sold: Sellable) => 
       end={
         sale === undefined && (
           <Button onTap={() => onSell({ item: ref, sellerId, name, photo, priceCents })}>
-            Sold<span className="sr"> {title}</span>
+            Sold at booth<span className="sr"> {title}</span>
           </Button>
         )
       }
@@ -41,7 +41,7 @@ export function Row({ line, onSell }: { line: Line; onSell: (sold: Sellable) => 
 /** What it costs and who sees it. Never what the seller has paid: they hold the phone towards the buyer. */
 function State({ line: { item, priceCents, sale, isHeld } }: { line: Line }) {
   return (
-    <span className="state">
+    <span className={priceCents === null ? 'state' : 'state has-amount'}>
       <Price price={askingPrice(priceCents)} />
       {sale ? (
         <Badge kind="warn">{sale.state === 'stuck' ? 'Sold, needs you' : 'Sold, waiting'}</Badge>

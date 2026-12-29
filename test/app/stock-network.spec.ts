@@ -259,6 +259,8 @@ test('the network hangs while a new phone loads the inventory: what has arrived 
   const next = await reopen(page);
   await expect(next.getByText(words)).toBeVisible();
   await expect(next.getByRole('listitem').first()).toBeVisible();
+  // The large number does not say that these are all.
+  await expect(next.getByText(/^Unsold cards/)).toHaveText('Unsold cards 200+');
 });
 
 test('a photo on a weak connection gets as long as it needs', async ({ people }) => {

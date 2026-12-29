@@ -422,7 +422,7 @@ for (const way of ['stays on the page', 'comes back to it'] as const)
   }) => {
     const seller = await people.addSeller();
     const staff = await people.addStaff(seller);
-    const { id } = await people.addItem(seller); // for sale already, so "Show" changes nothing about it
+    const { id } = await people.addItem(seller); // for sale already, so "Publish" changes nothing about it
     await people.addItem(seller, { visibility: 'private' });
     const path = { itemId: id };
     const page = await seller.open('/inventory');
@@ -434,9 +434,9 @@ for (const way of ['stays on the page', 'comes back to it'] as const)
     }
     await button(page, 'Select').click();
     await button(page, 'Select all 2').click();
-    await button(page, 'Show 2').click();
-    await button(page, 'Show 2 cards').click();
-    await expect(page.getByText('2 are shown now.')).toBeVisible();
+    await button(page, 'Publish 2').click();
+    await button(page, 'Publish 2 cards').click();
+    await expect(page.getByText('2 are published now.')).toBeVisible();
     if (way === 'stays on the page') {
       await openIt();
       await price(page).fill('395');
