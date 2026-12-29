@@ -373,8 +373,9 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 
 **The pages** (D47 to D50), each part built by one agent and reviewed by another who had not built it. The reviewers found 25 points, and all are corrected with a test:
 
-- Home, for sellers, for buyers, pricing and sign-up in both states, compared word for word and picture by picture with the design that the founder chose. The first picture is the founder's own photo of their Mickey Mantle card. Nine public domain cards of 1888 stand next to made-up ones.
+- Home, for sellers, for buyers, pricing and sign-up in both states, compared word for word and picture by picture with the design that the founder chose.
 - The founder then changed the message: the online market for card shows, with one place for inventory, deals, want lists and payments (D47). Words, titles and one picture changed, the look did not, and a test holds the new message.
+- On 2026-12-29 the founder's own graded cards took the place of the drawn cards and those of 1888 in every picture (D47). The row on the page for buyers has five cards now, and a computer shows all of them at once. Three new tests look for data that a photo keeps in its file, for the names of the cards that are gone, and whether each card of the row stands in its middle. Two others then looked at the result. After that the last drawn cards went, backs that lay face down. On the table no slab lies flat any more, none is blurred, and the page fades none at its edge. A fourth test looks for the edges. Who took the photos and what a lawyer has to say is Q113.
 - The waitlist: a form, limits, a clean-up after a year, and a page where an admin sees four numbers, downloads the list and takes somebody off. Migration 0014 adds its table.
 - Public pages of cards, boxes and shows with their text for search engines, which stay out until somebody lets them in, and a sitemap.
 - Terms and privacy: the texts of a lawyer are files, and the app asks for a yes as soon as there is one. There is none yet. [LAW.md](LAW.md) tells the lawyer what the software keeps and which rules it has.

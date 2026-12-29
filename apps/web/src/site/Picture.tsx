@@ -13,6 +13,9 @@ interface Drawn {
  * All pictures of the website, by their place and not by what they show. To put another one there, exchange its files in
  * public/site and its lines here. The files: slab-640.avif in each width, slab-wide-1400.avif for the other cut, and
  * slab-1000.webp in the largest width for browsers without AVIF. site.css has the shape on the page.
+ *
+ * The cards in them are the founder's own. The number and the bar code on every label are covered, because fakes copy them,
+ * and no file says where or when it was made (D47).
  */
 const PICTURES = {
   slab: {
@@ -27,46 +30,46 @@ const PICTURES = {
     height: 1250,
     widths: [640, 1000],
     wideWidths: [1400, 2000],
-    alt: 'Table 214 at a card show: old and new cards in clear cases, some standing and some lying in front.',
+    alt: 'Table 214 at a card show with five graded cards: LeBron James, James Harden, Mickey Mantle, Bryce Young and Rui Hachimura.',
   },
   field: {
     width: 1000,
     height: 1250,
     widths: [640, 1000],
     wideWidths: [1000, 1400],
-    alt: 'Many cards that lie face down. One shows its face: a small baseball card from 1888, Geo. F. Miller of Pittsburg.',
+    alt: 'A James Harden basketball card from 2025 in a clear, graded case. Next to it lie cards of Mickey Mantle, LeBron James and Bryce Young.',
   },
   piles: {
     width: 1000,
     height: 667,
     widths: [640, 1000],
     wideWidths: [1000, 1400],
-    alt: 'One card in a clear case, a small pile of them, and a tall one.',
+    alt: 'One graded card of Rui Hachimura, a small pile with James Harden on top, and a tall one with LeBron James.',
   },
   sign: {
     width: 1000,
     height: 1000,
     widths: [640, 1000],
     wideWidths: [1400, 2000],
-    alt: 'A sign with a QR code between cards on a table: “Second Row Cards. Scan it to see all my cards.”',
+    alt: 'A sign on a table, next to a LeBron James card in a clear, graded case. It has a QR code and says: “Second Row Cards. Scan it to see all my cards.”',
   },
   scan: {
     width: 1100,
     height: 1100,
     widths: [640, 1100],
-    alt: 'The label at the top of a graded card, very close.',
+    alt: 'The label at the top of a graded Mickey Mantle card from 1952, very close.',
   },
   'end-buyers': {
     width: 1200,
     height: 1300,
     widths: [640, 1200],
-    alt: 'A tennis card from 1888 in a clear case: H. W. Slocum, Jr., with a red cap and a racket.',
+    alt: 'A LeBron James basketball card from 2025 in a clear, graded case.',
   },
   'end-sellers': {
     width: 1200,
     height: 1300,
     widths: [640, 1200],
-    alt: 'A baseball card from 1888 in a clear case: Wm. Ewing, catcher, New York.',
+    alt: 'A Bryce Young football card from 2023 in a clear, graded case.',
   },
   // Side by side on the page for buyers. That row has a name of its own.
   'tile-1': { width: 600, height: 857, widths: [320, 600], alt: '' },
@@ -74,13 +77,11 @@ const PICTURES = {
   'tile-3': { width: 600, height: 857, widths: [320, 600], alt: '' },
   'tile-4': { width: 600, height: 857, widths: [320, 600], alt: '' },
   'tile-5': { width: 600, height: 857, widths: [320, 600], alt: '' },
-  'tile-6': { width: 600, height: 857, widths: [320, 600], alt: '' },
-  'tile-7': { width: 600, height: 857, widths: [320, 600], alt: '' },
   'app-card': {
     width: 780,
     height: 1688,
     widths: [780],
-    alt: 'The app: a baseball card for $260, at table 214 of the Lakeport Card Show, with the button “Make offer”.',
+    alt: 'The app: a Bryce Young football card with the grade 10 for $85, at table 214 of the Lakeport Card Show, with the button “Make offer”.',
   },
   'app-who': {
     width: 780,
@@ -92,7 +93,7 @@ const PICTURES = {
     width: 780,
     height: 1280,
     widths: [780],
-    alt: 'The app: “Marta K. offers $380. You ask $420.” with the buttons “Accept $380”, “Other price” and “No thanks”.',
+    alt: 'The app: “Marta K. offers $210. You ask $240.” for a James Harden card, with the buttons “Accept $210”, “Other price” and “No thanks”.',
   },
   'app-money': {
     width: 780,

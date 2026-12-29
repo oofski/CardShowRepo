@@ -715,11 +715,11 @@ docker ps --all --quiet --filter status=exited --filter name=^api- --filter name
 
 ## The website
 
-- **Before it goes online:** a lawyer has looked at the waitlist and at the first picture (Q109, Q113), somebody reads the help address every day, and `APP_URL` is the address that stays.
+- **Before it goes online:** a lawyer has looked at the waitlist and at the cards in the pictures (Q109, Q113), somebody reads the help address every day, and `APP_URL` is the address that stays.
 - **The day of the opening:** try the sign-up once with a new email. Admin, Waitlist, "Download the list", on a computer. Set `WEBSITE=open` for the web app and start it anew. Write to everybody on the list once, say how the address got there and how to leave, and delete the file. The rows go by themselves.
 - **`SEARCH_ENGINES=on` lets search engines in at once.** While the website is coming soon they find only its own pages, with the planned prices and the waitlist. With `WEBSITE=open` they also find cards, boxes and shows. So leave it off until the address is final and the lawyer has answered (Q104, Q109, Q113). `/sitemap.xml` has everything that may be found. It is made once in ten minutes. A 503 there means that the API did not answer, and the next request tries again.
 - **Take a card down before you do anything else about it.** Its page is gone after about 5 seconds. The sitemap can have the address for up to 20 minutes more.
-- **Another picture:** put its files into `apps/web/public/site` under the same names, change its lines in `apps/web/src/site/Picture.tsx`, read what the foot says about the pictures (`apps/web/src/site/Site.tsx`), run `npx vitest run apps/web/test/site.test.ts`, and deploy. Some visitors see the old one for up to an hour. In place of the first picture there is another one in `apps/web/other-pictures`, with a card of 1888.
+- **Another picture:** put its files into `apps/web/public/site` under the same names, change its lines in `apps/web/src/site/Picture.tsx`, read what the foot says about the pictures (`apps/web/src/site/Site.tsx`), run `npx vitest run apps/web/test/site.test.ts`, and deploy. Some visitors see the old one for up to an hour. When it shows a slab, cover the certificate number and the bar code before you do anything else, and never put the photo itself into the repository. In place of the first picture there is another one in `apps/web/other-pictures`, with a card of 1888. The pictures from before 2026-12-29, with drawn cards and cards of 1888, are in the history: `git log -- apps/web/public/site` finds them. With them the foot and the test need their old sentences too.
 
 ### New terms
 
