@@ -3131,8 +3131,12 @@ boxType: 'hobby_box' | 'jumbo_box' | 'blaster' | 'mega_box' | 'hanger' | 'fat_pa
 currency: 'USD';
 /** null = anonymous. Show no number or colour that would tell two of them apart */
 buyer: PublicSeller | null;
+/** What was paid the time before for the same card in the same grade, or for the same box. It need not be in this list. null = there is no such sale, or it is a card without a slab */
+earlierCents: number | null;
 })[];
 next: string | null;
+/** Whether enough was sold for the bar on All cards: 10 sales in 30 days, today and the days before in UTC, by the payment */
+showBar: boolean;
 };
 
 export type Follow = {

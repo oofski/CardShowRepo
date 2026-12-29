@@ -124,6 +124,9 @@ it('gives everyone the same bytes, whoever is behind the anonymous bids and sale
   }
   expect(before.join()).not.toContain('Hidden Person');
   expect(before.join()).toContain(named.handle);
+  // Both are about sales of people who want no name too.
+  expect(before.join()).toContain('"showBar":true');
+  expect(before.join()).toMatch(/"earlierCents":1000\d/);
 
   const [owner, buyer] = [owners[0], hidden[0]];
   if (owner === undefined || buyer === undefined) throw new Error('nobody');
