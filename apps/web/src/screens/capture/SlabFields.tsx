@@ -1,7 +1,8 @@
 'use client';
-import { certPage, cleanCertNumber, GRADERS, GRADES } from '@app/domain';
+import { cleanCertNumber, GRADERS, GRADES } from '@app/domain';
 
 import { Field, Select } from '../../parts/Field.tsx';
+import { GraderLink } from '../../parts/GraderLink.tsx';
 import type { Fields } from './item-draft.ts';
 
 type SlabFieldNames = 'grader' | 'certNumber' | 'grade' | 'serial';
@@ -65,16 +66,7 @@ export function SlabFields({ value, onChange, problems, now = () => undefined }:
             problem={problems('/slab/certNumber')}
             now={now('certNumber')}
           />
-          {clean !== undefined && (
-            <a
-              className="grader-page"
-              href={certPage(grader, clean)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Look it up at {grader}
-            </a>
-          )}
+          {clean !== undefined && <GraderLink grader={grader} certNumber={clean} />}
         </div>
       )}
       <Field
