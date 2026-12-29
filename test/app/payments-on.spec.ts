@@ -127,10 +127,11 @@ test('the check for payouts goes on after a link that was too old', async ({ peo
   await expect(ready.getByRole('link', { name: 'help@example.com' })).toBeVisible();
   const admin = await people.addAdmin();
   const office = await admin.open('/admin');
-  await expect(
-    office.getByRole('heading', { name: 'Stripe has closed their account' }),
-  ).toBeVisible();
-  await expect(office.getByText(`@${seller.handle}`)).toBeVisible();
+  // They are also among the new people, so only the part that says what is wrong.
+  const closed = office.locator('section.panel').filter({
+    has: office.getByRole('heading', { name: 'Stripe has closed their account' }),
+  });
+  await expect(closed.getByText(`@${seller.handle}`)).toBeVisible();
 });
 
 test('we ask Stripe what has happened there until we know it, and only for the page that asked', async ({

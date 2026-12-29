@@ -1,6 +1,6 @@
-import { type items, notices } from '@app/db';
+import { auditLog, cards, type items, notices } from '@app/db';
 import { photoKeys } from '@app/domain';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
@@ -17,6 +17,7 @@ afterAll(() => api.close());
 type Body = Record<string, unknown>;
 const WORDS = { reason: 'fake', note: 'The label is not real' };
 const SLAB = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
+const NO_SLAB = { grader: null, certNumber: null, grade: null };
 async function send(
   who: Person,
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
@@ -92,7 +93,7 @@ const NOTHING = {
   photos: [],
   sameCert: [],
 };
-const TITLE = '2024 Topps Chrome #1 Zebedee Quokka (base) 7/99 PSA 9';
+const TITLE = '2024 Topps Chrome Zebedee Quokka #1 7/99, PSA 9';
 
 describe('the page of an item for an admin', () => {
   it('has a price only where everyone sees one', async () => {
@@ -191,10 +192,43 @@ describe('the page of an item for an admin', () => {
     const card = { sport: 'golf', ...names, cardNumber: '' };
     const { id: itemId } = await send(owner, 'POST', '/items', { card, ships: false });
     await send(owner, 'PATCH', `/items/${itemId}`, { version: 1, visibility: 'live' });
-    const seen = { title: '2002 Upper Deck Golf Annika Sorenstam (base)', card: names };
+    const seen = { title: '2002 Upper Deck Golf Annika Sorenstam', card: names };
     expect(await look(itemId)).toMatchObject(seen);
-    // The notice keeps the name, and it is compared with that of the card.
+    // What it was then is kept, and it is compared with the card.
     expect(await remove(itemId)).toMatchObject({ ...seen, visibility: 'private' });
+  });
+
+  it('still knows the card of an item that was taken down before names had a new order', async () => {
+    const { cardId, addItem } = await addShop();
+    const { itemId } = await addItem();
+    await remove(itemId);
+    // As it was written then: the old order in the notice, and no more than the parts of the slab in the history.
+    const about = '2024 Topps Chrome #1 Zebedee Quokka (base) 7/99 PSA 9';
+    await api.db.update(notices).set({ about }).where(eq(notices.itemId, itemId));
+    const isIt = and(eq(auditLog.entityId, itemId), eq(auditLog.action, 'item.removed'));
+    const [removal] = await api.db.select().from(auditLog).where(isIt);
+    if (removal === undefined) throw new Error('Nothing says that it was taken down');
+    const { actorId, action, entity, entityId, before, after } = removal;
+    const { description, ...then } = after ?? {};
+    expect(description).toBe(about); // the same words, so what comes next is really how it was before
+    const entry = { actorId, action, entity, entityId, before, after: then };
+    await api.db.insert(auditLog).values(entry);
+    expect(await look(itemId)).toMatchObject({ title: about, card: { id: cardId }, slab: SLAB });
+    await api.db.update(cards).set({ parallel: 'Gold' }).where(eq(cards.id, cardId));
+    expect(await look(itemId)).toMatchObject({ title: about, card: null });
+  });
+
+  it('never takes a parallel for the base card that was taken down, and a rookie stays the same card', async () => {
+    const { addItem } = await addShop();
+    // Without a number, a serial or a slab the name of the one is how that of the other begins.
+    const cardId = await api.addCard({ player: 'Zebedee Quokka', cardNumber: '' });
+    const { itemId } = await addItem({ ...NO_SLAB, cardId, serial: null });
+    const title = '2024 Topps Chrome Zebedee Quokka';
+    expect(await remove(itemId)).toMatchObject({ title, card: { id: cardId } });
+    await api.db.update(cards).set({ isRookie: true }).where(eq(cards.id, cardId));
+    expect(await look(itemId)).toMatchObject({ title, card: { id: cardId } });
+    await api.db.update(cards).set({ parallel: 'Gold' }).where(eq(cards.id, cardId));
+    expect(await look(itemId)).toMatchObject({ title, card: null });
   });
 
   it('does not show the text of a card or a box that only its seller has corrected since', async () => {
@@ -206,7 +240,7 @@ describe('the page of an item for an admin', () => {
       [
         { card: { ...card, cardNumber: '1', player: 'Tiger Woods' } },
         { card: { ...card, cardNumber: '1', player: 'Secret' } },
-        '2001 Upper Deck Golf #1 Tiger Woods (base)',
+        '2001 Upper Deck Golf Tiger Woods #1',
       ],
       [
         { sealedProduct: { ...box, name: 'Golf' } }, // without a barcode

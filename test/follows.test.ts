@@ -427,7 +427,7 @@ describe('what someone follows', () => {
     expect(cards.follows).toMatchObject([
       {
         ...nothing,
-        itemTitle: '2024 Topps Chrome #1 Shohei Ohtani (base)',
+        itemTitle: '2024 Topps Chrome Shohei Ohtani #1',
         listing: { id: itemId },
       },
     ]);
@@ -436,7 +436,7 @@ describe('what someone follows', () => {
 
     await change(itemId, { visibility: 'private', priceCents: 1 });
     expect((await list(reader, 'items')).follows).toMatchObject([
-      { itemTitle: '2024 Topps Chrome #1 Shohei Ohtani (base)', listing: null },
+      { itemTitle: '2024 Topps Chrome Shohei Ohtani #1', listing: null },
     ]);
     for (const { id } of mine) {
       await send(await api.addPerson(), 'DELETE', `/follows/${id}`, undefined, 404);
@@ -561,7 +561,7 @@ describe('what someone follows', () => {
     };
     const without = async () =>
       (await Promise.all(both.map(seen))).map(({ since: _since, ...rest }) => rest);
-    const itemTitle = '2024 Topps Chrome #1 Shohei Ohtani (base)';
+    const itemTitle = '2024 Topps Chrome Shohei Ohtani #1';
     const gone = { id: true, itemTitle, listing: null, seller: null, show: null, statusCode: 404 };
     expect(await without()).toEqual([gone, gone]);
     expect(await newsOf(reader)).toEqual([]);

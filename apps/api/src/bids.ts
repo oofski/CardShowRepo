@@ -23,7 +23,7 @@ import { and, eq, gte, inArray, lte, ne, not, notInArray, or, type SQL, sql } fr
 
 import type { LoadedAccount } from './accounts.ts';
 import { findAddress } from './addresses.ts';
-import { againIfJoined, describeBox, describeCard, isCard } from './catalog.ts';
+import { againIfJoined, describeBox, isCard, nameCard } from './catalog.ts';
 import { buyers, isClosed, owners } from './contacts.ts';
 import { badField, HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
@@ -181,7 +181,7 @@ async function lockTarget(
     };
     const card = await againIfJoined(find);
     if (card === undefined) throw noSuch('card');
-    const title = `${describeCard(card)} ${grader} ${grade}`;
+    const title = nameCard(card, { grader, grade });
     return { cardId: card.id, sealedProductId: null, grader, grade, title };
   }
   if (sealedProductId === undefined) throw badField('/cardId', 'required');

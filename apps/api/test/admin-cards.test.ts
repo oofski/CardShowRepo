@@ -248,6 +248,21 @@ describe('correcting a card', () => {
     expect(await findWrongListings(api.database)).toEqual([]);
   });
 
+  it('closes nothing when a card is called a rookie, and all when it was a parallel of it', async () => {
+    const seller = await addSeller();
+    const card = nextCard({ cardNumber: '' }); // then the name of the one is how that of the other begins
+    const { itemId, cardId } = await typeCard(seller, card);
+    const offerId = await api.addOffer(itemId);
+    const bidId = await api.addBid({ cardId });
+    const states = async () => [await statusOf(offers, offerId), await statusOf(bids, bidId)];
+    const rookie = await correct(cardId, { ...card, isRookie: true });
+    expect(rookie.json()).toMatchObject({ card: { isRookie: true } });
+    expect(await states()).toEqual(['open', 'open']);
+    const parallel = { ...card, isRookie: true, parallel: 'Gold', oldNameExists: false };
+    expect(codeOf(await correct(cardId, parallel))).toBe('200');
+    expect(await states()).toEqual(['expired', 'expired']);
+  });
+
   it('asks whether there is a card with the old name too, and changes nothing before it knows', async () => {
     const seller = await addSeller();
     const card = nextCard();

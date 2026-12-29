@@ -21,6 +21,7 @@ import { toast } from '../../parts/toast.tsx';
 import { useSettings } from '../../person.tsx';
 import { actionLabel, saleState, spanText } from '../../text/states.ts';
 import { AnswerSheet, type DisputeAnswer } from './AnswerSheet.tsx';
+import { stepsOfSale } from './deal-steps.ts';
 import { PaySheet } from './PaySheet.tsx';
 import { ProblemSheet } from './ProblemSheet.tsx';
 import { RatingSheet } from './RatingSheet.tsx';
@@ -76,9 +77,8 @@ function OneSale({
   sale: SaleDetail;
   asked: ReturnType<typeof useWatched<typeof ROUTE>>;
 }) {
-  const { id, you, other, item, channel, state, actions, dispute, threadId, dueAt } = sale;
+  const { id, you, other, item, state, actions, dispute, threadId, dueAt } = sale;
   const isBuyer = you === 'buyer';
-  const isOnline = channel === 'online';
   const inspection = spanText(useSettings()?.times.inspectionMinutes);
   const look = useLook();
   const [isLooking, setLooking] = useState(false);
@@ -200,7 +200,7 @@ function OneSale({
     (action) => action !== main && !ELSEWHERE.includes(action) && !isTwice(action),
   );
   const parcel = isBuyer ? sale.returnShipment : sale.shipment;
-  const done = STEPS_DONE[state];
+  const way = stepsOfSale(sale);
   /** The card must not go now, so there is no time for it either. */
   const isStopped = state === 'sold' && sale.isBankDisputeOpen && !actions.includes('ship');
   // These waits have no end that means something.
@@ -232,9 +232,7 @@ function OneSale({
       <Loaded by={asked}>
         {() => (
           <div className="stack narrow">
-            {isOnline && done !== undefined && (
-              <Steps steps={['Accepted', 'Paid', 'Shipped', 'Complete']} done={done} />
-            )}
+            {way && <Steps {...way} />}
             <Said
               state={saleState(sale, now())}
               until={isEndless ? null : dueAt}
@@ -298,13 +296,3 @@ function OneSale({
     </Frame>
   );
 }
-
-/** None for a sale that came to nothing: it has no next step. */
-const STEPS_DONE: Partial<Record<SaleDetail['state'], number>> = {
-  reserved: 1,
-  sold: 2,
-  shipped: 3,
-  delivered: 3,
-  disputed: 3,
-  completed: 4,
-};

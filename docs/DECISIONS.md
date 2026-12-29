@@ -757,6 +757,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | "Team" as a main button, with a name for the company | Under Your account. The shop has the name of its owner | Five tabs fit on a phone, and most sellers are alone |
 | A row with the numbers of the tables among the filters of the list | Booths, then the table, then "Search them" | A show has hundreds of tables, and people walk from one to the next |
 | A button "View and buy" or "Make offer" on each card of the list | The whole card opens its page, and the button is there | Two things to tap in one small card are easy to miss, and nobody should offer before they have seen the photo and the seller |
+| "2024 Court Series Marcus Vale Rookie #12, Gem Mint 10" | "2024 Court Series Marcus Vale RC #12, PSA 10": year, set, player, parallel, RC, number, print number, then grader and grade. Only for reading (`nameCard`). Whatever is compared keeps the old words with "(base)" (`describeCard`), and stored names are not rewritten | "RC" and the name of the grader are what the rest of the app says. Without "(base)" a base card and its parallel could look the same to a comparison |
 | Accept, Counter and Decline in the list of deals | On the page of the offer | There stand the time that is left, the other person and what the seller gets. Accept holds the card, so it should not happen with a slip |
 | "No returns unless damaged or fake" on each card | Only on cards that ship | TRUST-3 is about parcels |
 | Pale borders, grey text | Darker ones | A hall has bright light |

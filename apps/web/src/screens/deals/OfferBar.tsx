@@ -13,6 +13,7 @@ import { money } from '../../text/money.ts';
 import { totalOf } from '../../text/states.ts';
 import { useOwnCard } from '../capture/own-list.ts';
 import { collectionHref, collectionOf } from '../collection/words.ts';
+import { isHandedOver } from './deal-steps.ts';
 
 /** Everything that is sent with one tap. */
 export function useAnswers() {
@@ -41,10 +42,6 @@ interface OfferBarProps {
   by: ReturnType<typeof useAnswers>;
   onOpen: (sheet: OfferSheetName) => void;
 }
-
-/** Its owner has said that the buyer has the card, which was only shown. */
-export const isHandedOver = ({ inCollection, hold }: Offer): boolean =>
-  inCollection && hold?.endedBecause === 'sold';
 
 /** Whether there is anything to do. Only a seller has nothing left once an offer came to nothing. */
 export const hasAnswers = (offer: Offer): boolean => {
