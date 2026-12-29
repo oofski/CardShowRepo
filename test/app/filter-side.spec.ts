@@ -107,6 +107,11 @@ test('each switch beside the cards works at once, and stands in the address', as
   // Whoever has opened the page of a show while it is on is there.
   await page.goto(`/shows/${seller.showId}`);
   await expect(page.getByText('Sellers who use this app')).toBeVisible();
+  // The web server sends these words. The phone only knows the show once the app runs.
+  await page.waitForFunction(
+    (id) => localStorage.getItem('phone:show')?.includes(id),
+    seller.showId,
+  );
   await open(page, list);
   await expect(count(page, '4 cards')).toBeVisible();
   await expect(cards(page)).toHaveCount(4);
