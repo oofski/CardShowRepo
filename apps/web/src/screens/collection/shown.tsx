@@ -2,7 +2,7 @@
 import '../browse/browse.css';
 import './collection.css';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useList } from '../../api/use-answer.ts';
 import { Badge, CardBadges } from '../../parts/Badge.tsx';
@@ -16,7 +16,7 @@ import { Photos } from '../../parts/Photos.tsx';
 import { Picture } from '../../parts/Picture.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { useMe } from '../../person.tsx';
-import { Link, replace, useAddress } from '../../router.tsx';
+import { back, goOver, Link, replace, useAddress } from '../../router.tsx';
 import { cardName } from '../../text/card-name.ts';
 import { useAccountFirst } from '../browse/account-first.ts';
 import { countText } from '../browse/filters.ts';
@@ -31,6 +31,8 @@ export default function ShownCollection({ id }: { id: string }) {
   const list = useList('GET /v1/collections/{handle}', askFor(handle));
   const isOwn = useMe()?.handle === handle;
   const [reporting, setReporting] = useState<{ handle: string } | { itemId: string }>();
+  /** Whether the large look is a step of this page. Somebody can also come with the link to one card. */
+  const isStep = useRef(false);
   const [first] = list.data ?? [];
   const cardId = query.get('card');
   const cards = [
@@ -62,7 +64,11 @@ export default function ShownCollection({ id }: { id: string }) {
     );
   }
   const title = first ? collectionTitle(first.owner.displayName) : 'Collection';
-  const close = () => replace(collectionHref(handle));
+  const close = () => {
+    if (isStep.current) back(collectionHref(handle));
+    else replace(collectionHref(handle));
+    isStep.current = false; // a second tap must not leave the collection
+  };
   return (
     <Frame
       title={title}
@@ -98,7 +104,12 @@ export default function ShownCollection({ id }: { id: string }) {
               ) : (
                 <ul className="grid">
                   {cards.map((card) => (
-                    <Tile key={card.id} card={card} href={collectionHref(handle, card.id)} />
+                    <Tile
+                      key={card.id}
+                      card={card}
+                      href={collectionHref(handle, card.id)}
+                      onOpen={() => (isStep.current = true)}
+                    />
                   ))}
                 </ul>
               )}
@@ -154,8 +165,8 @@ function CollectionMenu({
   );
 }
 
-/** As in public/collection.tsx. A tap opens the large look, which is no step back in the history, like other sheets. */
-function Tile({ card, href }: { card: Collected; href: string }) {
+/** As in public/collection.tsx. A tap opens the large look. It has an address, so the back button closes it. */
+function Tile({ card, href, onOpen }: { card: Collected; href: string; onOpen: () => void }) {
   const { line1, line2, line3 } = cardName(card);
   const front = card.photos.find(({ kind }) => kind === 'front');
   return (
@@ -165,7 +176,8 @@ function Tile({ card, href }: { card: Collected; href: string }) {
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();
-          replace(href);
+          onOpen();
+          goOver(href);
         }}
       >
         <div className="photo">
@@ -198,29 +210,31 @@ function LargeCard({
   const { line2, line3 } = cardName({ ...card, serial: null }); // it stands below
   const first = useAccountFirst();
   return (
-    <div className="stack collected-large">
+    <div className="collected-large">
       <Photos name={spoken} photos={card.photos} onBroken={onBroken} />
-      <p>{[line2, line3].filter(Boolean).join(' · ')}</p>
-      <dl className="facts">
-        {factsOf(card).map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {card.listingId === null ? (
-        <p className="muted">It is only shown here, and not for sale.</p>
-      ) : (
-        <Button kind="main" href={`/items/${card.listingId}`}>
-          For sale: see the price
-        </Button>
-      )}
-      {!isOwn && (
-        <Button icon="flag" onTap={() => first(onReport)}>
-          Report this card
-        </Button>
-      )}
+      <div className="stack">
+        <p>{[line2, line3].filter(Boolean).join(' · ')}</p>
+        <dl className="facts">
+          {factsOf(card).map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {card.listingId === null ? (
+          <p className="muted">It is only shown here, and not for sale.</p>
+        ) : (
+          <Button kind="main" href={`/items/${card.listingId}`}>
+            For sale: see the price
+          </Button>
+        )}
+        {!isOwn && (
+          <Button icon="flag" onTap={() => first(onReport)}>
+            Report this card
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

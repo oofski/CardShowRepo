@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { pictureOf } from '../../apps/web/test/capture-camera.ts';
 import { photograph, psaLabel, rawCard, slab, toJpeg } from '../../apps/worker/test/slab/draw.ts';
@@ -7,6 +7,7 @@ import {
   cutConnection,
   expect as expectSoon,
   type Person,
+  reopen,
   restoreConnection,
   takePicture,
   test,
@@ -81,6 +82,26 @@ const reloadUntil = (page: Page, text: string) =>
     await page.reload();
     await expect(page.getByText(text)).toBeVisible({ timeout: 3_000 });
   }).toPass(SOON);
+/** With large letters an entry of two words takes two lines, and has to stay in its own field. */
+async function checkMenu(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1_440, height: 900 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const entries = page.getByRole('navigation', { name: 'Main' }).getByRole('listitem');
+  const heights = await entries.evaluateAll((all) =>
+    all.map((one) => [one.firstElementChild?.scrollHeight, one.firstElementChild?.clientHeight]),
+  );
+  expect(heights.length).toBeGreaterThan(4);
+  expect(heights.filter(([text = 0, field = 0]) => text > field)).toEqual([]);
+  await takePicture(page, 'collection-menu-200');
+  await page.evaluate(() => document.documentElement.removeAttribute('style'));
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+const heightOf = async (picture: Locator) => (await picture.boundingBox())?.height ?? 0;
+const golfCard = (player: string) => ({
+  body: {
+    card: { sport: 'golf' as const, brand: 'Upper Deck', year: '2001', setName: 'Golf', player },
+  },
+});
 const NOTHING = 'There is no collection here. Perhaps its owner does not show it any more.';
 
 test('somebody without a shop shows two cards, a stranger sees them, and then nobody does @iphone', async ({
@@ -141,6 +162,7 @@ test('somebody without a shop shows two cards, a stranger sees them, and then no
   await expect(page.getByRole('heading', { name: 'Everyone can see it' })).toBeVisible();
   await expect(sheet).toHaveCount(0);
   await checkSizes(page, 'collection-shown');
+  await checkMenu(page);
 
   // A stranger with the link: clean pictures, and nothing else about the person or the number of the slab.
   await reloadUntil(stranger, 'Marcus Vale');
@@ -154,6 +176,12 @@ test('somebody without a shop shows two cards, a stranger sees them, and then no
   await expect(large.getByText('4/25').first()).toBeVisible();
   await expect(large.getByText('It is only shown here, and not for sale.')).toBeVisible();
   await checkSizes(stranger, 'collection-card');
+  // On a computer the picture is the largest thing in the window, and much larger than in the list.
+  await stranger.setViewportSize({ width: 1_440, height: 900 });
+  const front = large.getByRole('img', { name: /^Front of/ });
+  expect(await heightOf(front)).toBeGreaterThan(600);
+  expect(await heightOf(front)).toBeGreaterThan(1.4 * (await heightOf(pictures(stranger).first())));
+  await stranger.setViewportSize({ width: 390, height: 844 });
   const said = await stranger.locator('body').innerText();
   const [{ sellerId }] = [(await casey.ask('GET /v1/me')).collection ?? { sellerId: 'none' }];
   const html = await (await stranger.request.get(hrefOf(casey))).text();
@@ -164,8 +192,16 @@ test('somebody without a shop shows two cards, a stranger sees them, and then no
   // What a chat shows of the link.
   expect(html).toMatch(/<title>Casey Fox(?:'|&#x27;)s collection · /);
   expect(html).toMatch(/<meta property="og:image" content="[^"]*\.webp[^"]*"/);
-  await large.getByRole('button', { name: 'Close' }).click();
+  // The back button closes the picture, and nobody leaves the collection with it.
+  await stranger.goBack();
   await expect(large).toHaveCount(0);
+  await expect(stranger).toHaveURL(hrefOf(casey));
+  await stranger.getByRole('link', { name: /Theo Marsh/ }).click();
+  await expect(stranger).toHaveURL(/\?card=/);
+  await stranger.getByRole('button', { name: 'Close' }).click();
+  await expect(stranger.getByRole('dialog')).toHaveCount(0);
+  await expect(stranger).toHaveURL(hrefOf(casey));
+  await expect(stranger.getByRole('link', { name: /Theo Marsh/ })).toBeFocused();
 
   // The owner sees the same, and hides it.
   await page.getByRole('link', { name: 'See it as others do' }).click();
@@ -183,10 +219,7 @@ test('a card of the collection is corrected, sold and deleted from its own page'
   people,
 }) => {
   const casey = await people.addPerson({ displayName: 'Casey Fox' });
-  const add = (player: string) =>
-    casey.ask('POST /v1/me/collection', {
-      body: { card: { sport: 'golf', brand: 'Upper Deck', year: '2001', setName: 'Golf', player } },
-    });
+  const add = (player: string) => casey.ask('POST /v1/me/collection', golfCard(player));
   const [first, second] = [await add('Theo Marsh'), await add('Marcus Vale')];
   for (const side of ['front', 'back'] as const) await people.addPhoto(first.id, side);
   const page = await casey.open('/collection');
@@ -195,6 +228,7 @@ test('a card of the collection is corrected, sold and deleted from its own page'
   await expect(page.getByRole('heading', { name: 'Photos' })).toBeVisible();
   await expect(page.getByText(/asking price|what you paid|who can see it/i)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sold' })).toHaveCount(0);
+  await expect(page.getByText('Only you see this card. Nobody can buy it.')).toBeVisible();
   await checkSizes(page, 'collection-own-card');
   await page.getByLabel('Serial number').fill('7/50');
   await save(page);
@@ -230,7 +264,13 @@ test('a seller shows a card of the inventory in the collection, and it is gone w
 }) => {
   const seller = await people.addSeller({ displayName: 'Northside Cards', table: '214' });
   const card = await people.addItem(seller, { hasPhoto: true });
-  const page = await seller.open(`/inventory/${card.id}`);
+  const page = await seller.open('/collection');
+  // They have the card already, and must not photograph it a second time.
+  await expect(page.getByText(/^A card of your inventory can be here too\./)).toBeVisible();
+  await checkSizes(page, 'collection-empty-seller');
+  await page.getByRole('link', { name: 'your inventory' }).click();
+  await page.getByRole('link', { name: new RegExp(card.player) }).click();
+  await expect(page).toHaveURL(`/inventory/${card.id}`);
   const toggle = page.getByRole('switch', { name: /^Show it in my collection/ });
   await expect(toggle).not.toBeChecked();
   await toggle.check();
@@ -243,6 +283,10 @@ test('a seller shows a card of the inventory in the collection, and it is gone w
   await page.goto('/account');
   await page.getByRole('link', { name: 'My collection' }).last().click();
   await expect(page.getByRole('link', { name: new RegExp(card.player) })).toBeVisible();
+  // The collection is hidden, and everybody sees the card in the shop.
+  await expect(page.getByRole('heading', { name: 'Only you see your collection' })).toBeVisible();
+  await expect(page.getByText('What is for sale stays in your shop.')).toBeVisible();
+  await checkSizes(page, 'collection-private-seller');
   await page.getByRole('button', { name: 'Show it to everyone' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Show it to everyone' }).click();
   await expect(page.getByRole('heading', { name: 'Everyone can see it' })).toBeVisible();
@@ -251,6 +295,9 @@ test('a seller shows a card of the inventory in the collection, and it is gone w
   await stranger.goto(`/sellers/${seller.handle}`);
   await stranger.getByRole('link', { name: 'See the collection of this seller' }).click();
   await expect(stranger).toHaveURL(hrefOf(seller));
+  await expect(stranger.getByRole('heading', { level: 1 })).toHaveText(
+    "Northside Cards' collection",
+  );
   await expect(stranger.getByRole('main')).not.toContainText('$');
   await stranger.getByRole('link', { name: new RegExp(card.player) }).click();
   await check(stranger);
@@ -270,31 +317,169 @@ test('a seller shows a card of the inventory in the collection, and it is gone w
   await reloadUntil(stranger, 'No card is here right now.');
 });
 
+test('a card that is taken down is still in the collection, and whoever does it reads that', async ({
+  people,
+  page: stranger,
+}) => {
+  test.setTimeout(100_000);
+  const seller = await people.addSeller({ displayName: 'Northside Cards' });
+  const staff = await people.addStaff(seller);
+  const card = await people.addItem(seller, { hasPhoto: true });
+  const { version } = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: card.id } });
+  await seller.ask('PATCH /v1/items/{itemId}', {
+    path: { itemId: card.id },
+    body: { version, inCollection: true },
+  });
+  await seller.ask('POST /v1/me/collection/show');
+  const page = await seller.open(`/inventory/${card.id}`);
+  const takeDown = async (phone: Page) => {
+    await phone.getByRole('button', { name: 'More', exact: true }).click();
+    await phone.getByRole('button', { name: 'Take it down' }).click();
+  };
+  const STILL = 'It is not for sale any more. Everyone still sees it in your collection.';
+  const question = page.getByRole('dialog', { name: 'Take it out of your collection too?' });
+  const down = page.getByRole('radio', { name: /^Not for sale/ });
+  await takeDown(page);
+  await expect(question).toContainText(STILL);
+  await check(page);
+  await takePicture(page, 'collection-take-down');
+  await question.getByRole('button', { name: 'Leave it there' }).click();
+  await expect(page.getByText(STILL)).toBeVisible();
+  await expect(down).toBeChecked();
+  await expect(page.getByText('Everyone still sees it in my collection')).toBeVisible();
+  await expect(page.getByText(/only (?:your|my) shop/i)).toHaveCount(0);
+  await expect(page.getByText(STILL)).toBeHidden({ timeout: 10_000 });
+  await down.scrollIntoViewIfNeeded();
+  await check(page);
+  await takePicture(page, 'collection-not-for-sale');
+  await stranger.goto(hrefOf(seller));
+  await expect(stranger.getByRole('link', { name: new RegExp(card.player) })).toBeVisible();
+
+  // The list says the same, to everybody who works there.
+  const second = await staff.open('/inventory');
+  for (const phone of [page, second]) {
+    await phone.goto('/inventory');
+    const row = phone.getByRole('listitem').filter({ hasText: card.player });
+    await expect(row).toContainText('Shown in the collection');
+    await expect(phone.getByRole('button', { name: 'Shown in the collection (1)' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: /^Only my shop/ })).toHaveCount(0);
+  }
+  await check(second);
+  await takePicture(second, 'collection-inventory');
+  await second.getByRole('link', { name: new RegExp(card.player) }).click();
+  await expect(
+    second.getByText(/^Everyone sees it in the collection of the owner, also when/),
+  ).toBeVisible();
+  await expect(second.getByRole('switch', { name: /my collection/ })).toHaveCount(0);
+  await second.getByRole('radio', { name: /^Everyone, for sale now/ }).check();
+  await save(second);
+  await expect(second.getByText('Saved. Everyone sees it now.')).toBeVisible();
+  // Many at once.
+  await page.goto('/inventory');
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('button', { name: 'Select all 1' }).click();
+  await page.getByRole('button', { name: 'Take down' }).click();
+  const many = page.getByRole('dialog', { name: 'Take down 1 card?' });
+  await expect(many).toContainText(
+    'Nobody can buy them then, but everyone still sees them in your collection.',
+  );
+  await many.getByRole('button', { name: 'No' }).click();
+
+  await page.goto(`/inventory/${card.id}`);
+  await takeDown(page);
+  await question.getByRole('button', { name: 'Take it out' }).click();
+  await expect(page.getByText('Only your shop sees it now.')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^Only my shop/ })).toBeChecked();
+  await expect(page.getByRole('switch', { name: /my collection/ })).not.toBeChecked();
+  await reloadUntil(stranger, 'No card is here right now.');
+});
+
+test('an empty collection that is shown says so, and can be hidden', async ({ people }) => {
+  const casey = await people.addPerson({ displayName: 'Casey Fox' });
+  const card = await casey.ask('POST /v1/me/collection', golfCard('Theo Marsh'));
+  await people.addPhoto(card.id);
+  await casey.ask('POST /v1/me/collection/show');
+  const page = await casey.open(`/collection/${card.id}`);
+  await expect(
+    page.getByText('Everyone sees this card in your collection. Nobody can buy it.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete it' }).click();
+  await expect(page).toHaveURL('/collection');
+  await expect(page.getByRole('heading', { name: 'Everyone can see it' })).toBeVisible();
+  await expect(
+    page.getByText('Everyone can see your collection. The next card shows at once.'),
+  ).toBeVisible();
+  await expect(page.getByText(/^Only you see/)).toHaveCount(0);
+  await expect(page.getByText('Theo Marsh is deleted.')).toBeHidden({ timeout: 10_000 });
+  await checkSizes(page, 'collection-shown-empty');
+  await page.getByRole('button', { name: 'Hide it' }).click();
+  await expect(
+    page.getByText('Only you see your collection, until you show it to everyone.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hide it' })).toHaveCount(0);
+  expect(await casey.ask('GET /v1/me')).toMatchObject({ collection: { isShown: false } });
+});
+
+test('a slab that we have taken down cannot be shown as another card', async ({ people }) => {
+  const seller = await people.addSeller({ displayName: 'Northside Cards' });
+  const slab = { grader: 'PSA' as const, certNumber: '84512388', grade: '9' };
+  const first = await people.addItem(seller, { slab });
+  const again = await people.addItem(seller, { slab, visibility: 'private' });
+  const admin = await people.addAdmin();
+  await admin.ask('POST /v1/admin/items/{itemId}/removal', {
+    path: { itemId: first.id },
+    body: { reason: 'stolen', note: 'Its owner has written to us.' },
+  });
+  const page = await seller.open(`/inventory/${again.id}`);
+  await page.getByRole('switch', { name: /^Show it in my collection/ }).check();
+  await save(page);
+  await expect(page.getByText(/^We have taken down another card with this number/)).toBeVisible();
+  await check(page);
+  await takePicture(page, 'collection-refused');
+  await page.getByRole('link', { name: 'See why' }).click();
+  await expect(page).toHaveURL(`/inventory/${first.id}`);
+  await expect(page.getByText('Its owner has written to us.')).toBeVisible();
+});
+
 test('the first card of a collection waits on the phone until there is a connection', async ({
   people,
 }) => {
   const casey = await people.addPerson({ displayName: 'Casey Fox' });
-  const page = await casey.open('/collection');
-  await page.getByRole('link', { name: 'Take a picture' }).click();
-  await addCard(page, await pictureOf(rawCard(90, 330)), {
+  const before = await casey.open('/collection');
+  // So that the app opens without a connection too.
+  await before.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await before.getByRole('link', { name: 'Take a picture' }).click();
+  await addCard(before, await pictureOf(rawCard(90, 330)), {
     player: 'Theo Marsh',
     year: '2023-24',
     brand: 'Panini',
     set: 'Prizm',
   });
-  await cutConnection(page);
-  await save(page);
+  await cutConnection(before);
+  await save(before);
   await expect(
-    page.getByText('Saved on this phone. It is sent when there is a connection.'),
+    before.getByText('Saved on this phone. It is sent when there is a connection.'),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Back' }).click();
-  await expect(page).toHaveURL('/collection');
+  await before.getByRole('button', { name: 'Back' }).click();
+  await expect(before).toHaveURL('/collection');
+  await expect(before.getByRole('link', { name: /Theo Marsh/ })).toContainText('Not sent yet');
+  await expect(before.getByText('1 card', { exact: true })).toBeVisible();
+  await check(before);
+  await takePicture(before, 'collection-unsent');
+
+  // Closed and opened again. Nobody knows the other cards now, and there is still a way to add one.
+  const page = await reopen(before);
   const tile = page.getByRole('link', { name: /Theo Marsh/ });
   await expect(tile).toContainText('Not sent yet');
-  await expect(page.getByText('1 card', { exact: true })).toBeVisible();
   await expect(page.getByText(/^No connection\. You can add cards/)).toHaveCount(0); // not begun yet
-  await check(page);
-  await takePicture(page, 'collection-unsent');
+  await expect(page.getByText('No connection. Try again when you are back online.')).toBeVisible();
+  await checkSizes(page, 'collection-offline');
+  await page.getByRole('link', { name: 'Take a picture' }).click();
+  await expect(page.getByRole('heading', { name: /^Front of/ })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
   await tile.click();
   await expect(
     page.getByText(/^It is saved on this phone, and nobody else sees it yet\./),
@@ -334,17 +519,7 @@ test('a card and a collection can be reported, and nobody can ask for a price', 
   people,
 }) => {
   const casey = await people.addPerson({ displayName: 'Casey Fox' });
-  const card = await casey.ask('POST /v1/me/collection', {
-    body: {
-      card: {
-        sport: 'golf',
-        brand: 'Upper Deck',
-        year: '2001',
-        setName: 'Golf',
-        player: 'Theo Marsh',
-      },
-    },
-  });
+  const card = await casey.ask('POST /v1/me/collection', golfCard('Theo Marsh'));
   await casey.ask('POST /v1/me/collection/show');
   const reader = await people.addPerson();
   // The link to one card.

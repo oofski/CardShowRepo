@@ -140,8 +140,9 @@ export const collectionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
           'The collection begins with the first one, and needs no shop. The card is private until the person ' +
           'shows the whole collection. In a shop it is an item like the others too, for its owner. Name what it ' +
           'is as in POST /items. An app that was offline can send a clientId of its own: the same one again adds ' +
-          `nothing and answers 200. A 409 is collection_full (${most} cards at most) or catalog_conflict (as in ` +
-          'POST /items).',
+          `nothing and answers 200. A 409 is collection_full (${most} cards at most), removed (we have taken down ` +
+          'another card of theirs with this certificate: its id is in details, as in PATCH /items/{itemId}) or ' +
+          'catalog_conflict (as in POST /items).',
         tags,
         body: z.strictObject({ clientId: idSchema.optional(), ...productInput }),
         response: { 200: itemSchema, 201: itemSchema, 409: errorBodySchema },

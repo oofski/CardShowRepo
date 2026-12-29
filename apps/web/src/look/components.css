@@ -502,10 +502,12 @@ main {
     flex-direction: row;
     justify-content: flex-start;
     gap: var(--s3);
-    height: 48px;
-    padding: 0 var(--s3);
+    height: auto; /* with a large text an entry of two words takes two lines */
+    min-height: 48px;
+    padding: var(--s2) var(--s3);
     border-radius: var(--r-field);
     font-size: var(--text-m);
+    line-height: 1.25;
   }
   .tabs li a:hover,
   .tabs a[aria-current] {
@@ -1431,6 +1433,15 @@ details[open] > summary::after {
   border-radius: var(--r-card);
   background: none;
   scroll-snap-align: center;
+}
+@media (hover: hover) {
+  .sides button,
+  .large > button:last-child {
+    cursor: zoom-in;
+  }
+  .large > .near:last-child {
+    cursor: zoom-out;
+  }
 }
 .sides img,
 .sides .none {

@@ -13,7 +13,8 @@ const WHAT_WE_DID: Record<AdminNotice['kind'], string> = {
 };
 /** What happens when we take it back. */
 export const UNDONE: Record<AdminNotice['kind'], string> = {
-  item_removed: 'The seller can show the card again. Until then only they see it.',
+  item_removed:
+    'Its owner can put the card up for sale again. If it is in a collection that they show, everyone sees it there at once.',
   rating_removed: 'Everyone sees the rating again, and it counts.',
   warning: 'The warning is gone.',
   suspended: 'Their account is open again.',

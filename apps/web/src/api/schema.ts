@@ -3087,6 +3087,8 @@ saleState: 'available' | 'reserved' | 'sold' | 'shipped' | 'delivered' | 'comple
 ships: boolean;
 /** Its owner has it in their collection. Everybody sees it there while they show that, also when it is private */
 inCollection: boolean;
+/** Everybody sees it in the collection of its owner now: GET /collections/{handle}. So also a private item is only as private as that. Say it to whoever takes one down, and to staff too */
+isShownInCollection: boolean;
 photos: (Photo)[];
 /** Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: the grader knows it with another grade. photo_differs: a photo shows another certificate */
 flags: ('duplicate_cert' | 'cert_not_found' | 'cert_inactive' | 'grade_differs' | 'photo_differs')[];

@@ -159,6 +159,13 @@
     "has_offers": {
       "text": "Somebody has made an offer for this card, so it cannot be deleted. Take it down instead. An open offer ends then."
     },
+    "POST /v1/me/collection removed": {
+      "text": "We have taken down a card of yours with this number, so this one cannot be in your collection. The message from us says why, and you can answer.",
+      "todo": {
+        "label": "Read why",
+        "href": "/account/notices"
+      }
+    },
     "collection_full": {
       "text": "Your collection has as many cards as it can have. Take one out first."
     },

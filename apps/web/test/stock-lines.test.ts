@@ -12,6 +12,7 @@ import {
   placesOf,
   readFilter,
   search,
+  takenDownText,
 } from '../src/screens/stock/stock.ts';
 import { addOf, photoOf, saleOf } from './stock-phone.ts';
 
@@ -46,6 +47,7 @@ const itemOf = (id: string, more: Partial<Item> = {}): Item => ({
   saleState: 'available',
   ships: true,
   inCollection: false,
+  isShownInCollection: false,
   photos: [],
   flags: [],
   removal: null,
@@ -139,6 +141,8 @@ test('each filter has its cards', () => {
     itemOf('teaser', { visibility: 'teaser' }),
     itemOf('private', { visibility: 'private' }),
     itemOf('unnamed', { visibility: 'private', card: null }),
+    itemOf('collected', { visibility: 'private', inCollection: true, isShownInCollection: true }),
+    itemOf('hidden', { visibility: 'private', inCollection: true }),
     itemOf('flag', { flags: ['duplicate_cert'] }),
     itemOf('removed', { visibility: 'private', removal: notice }),
     itemOf('photo', { photos: [{ ...photo, status: 'rejected', certCheck: null }] }),
@@ -147,18 +151,30 @@ test('each filter has its cards', () => {
   const { id: fresh, ...entry } = addOf();
   const lines = linesOf(copyOf(items), [{ ...entry, id: fresh }], 'shop', START);
   const shown = (name: string) => idsOf(lines.filter((line) => fits(line, readFilter(name))));
-  expect(shown('all')).toHaveLength(11);
+  expect(shown('all')).toHaveLength(13);
   expect(shown('live')).toEqual(['live', 'hold', 'flag', 'photo', 'number']);
   expect(shown('hold')).toEqual(['hold']);
   expect(shown('next_show')).toEqual(['next_show']);
   expect(shown('teaser')).toEqual(['teaser']);
-  expect(shown('private')).toEqual([fresh, 'private', 'unnamed', 'removed']);
+  // What everybody sees in the collection is not only for the shop.
+  expect(shown('private')).toEqual([fresh, 'private', 'unnamed', 'hidden', 'removed']);
+  expect(shown('collection')).toEqual(['collected']);
   expect(shown('unnamed')).toEqual([fresh, 'unnamed']);
   expect(shown('look')).toEqual(['flag', 'removed', 'photo', 'number']);
   // What is sold on this phone stands under "All" only.
   const [sold] = linesOf(copyOf([itemOf('live')]), [saleOf({ itemId: 'live' })], 'shop', START);
   expect(FILTERS.filter(({ name }) => sold && fits(sold, name))).toMatchObject([{ name: 'all' }]);
   expect(readFilter('something else')).toBe('all');
+});
+
+test('whoever takes cards down reads which of them everybody still sees', () => {
+  expect(takenDownText(3, 0, 'your collection')).toBe('Only your shop sees them then.');
+  expect(takenDownText(3, 1, 'your collection')).toBe(
+    'Only your shop sees them then, but everyone still sees 1 of them in your collection.',
+  );
+  expect(takenDownText(2, 2, 'the collection of the owner')).toBe(
+    'Nobody can buy them then, but everyone still sees them in the collection of the owner.',
+  );
 });
 
 test('a card that is added again has everything but its cost', () => {

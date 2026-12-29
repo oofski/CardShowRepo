@@ -6,7 +6,13 @@ import { gradeText } from '../../text/card-name.ts';
 export type Collection = Answer<'GET /v1/collections/{handle}'>;
 export type Collected = Collection['cards'][number];
 
-export const collectionTitle = (displayName: string): string => `${displayName}'s collection`;
+/** Many shops are called "... Cards". */
+export const collectionTitle = (displayName: string): string =>
+  `${displayName}${/s$/i.test(displayName) ? "'" : "'s"} collection`;
+
+/** For whoever works in a shop. The collection is always that of its owner. */
+export const collectionOf = (isOwner: boolean): string =>
+  isOwner ? 'your collection' : 'the collection of the owner';
 
 export const collectionHref = (handle: string, cardId?: string): string =>
   `/collections/${handle}${cardId === undefined ? '' : `?card=${cardId}`}`;
