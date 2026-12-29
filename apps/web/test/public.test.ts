@@ -1,6 +1,13 @@
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { Agent, createServer, get, type IncomingMessage, type Server } from 'node:http';
+import {
+  Agent,
+  createServer,
+  get,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { promisify } from 'node:util';
 
@@ -10,7 +17,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Answer } from '../src/api/call.ts';
 import { createQueries } from '../src/api/queries.ts';
 import { fill, type FirstPage } from '../src/first-page.ts';
-import { SILENT_MS } from '../src/server/connections.ts';
+import { PACKED_AT_ONCE, SILENT_MS } from '../src/server/connections.ts';
 import { handOver } from '../src/server/hand-over.ts';
 import type { Found } from '../src/server/reader.ts';
 import { pretendBrowser } from './browser.ts';
@@ -178,10 +185,15 @@ describe('what the app takes from it', () => {
   });
 });
 
-it('in our web server a connection on which nothing moves ends after a minute, also one that is used again', async () => {
+/** As Next does it before the first request. */
+async function startOurServer() {
   vi.stubEnv('APP_ENV', 'local');
-  await import('../src/server/start.ts'); // as Next does it before the first request
+  await import('../src/server/start.ts');
   vi.unstubAllEnvs();
+}
+
+it('in our web server a connection on which nothing moves ends after a minute, also one that is used again', async () => {
+  await startOurServer();
   const limits: (number | undefined)[] = [];
   const server = createServer(({ socket }, response) => {
     limits.push(socket.timeout);
@@ -196,6 +208,40 @@ it('in our web server a connection on which nothing moves ends after a minute, a
   }
   expect(limits).toEqual([SILENT_MS, SILENT_MS]);
   agent.destroy();
+  server.close();
+});
+
+// To pack an answer takes half a megabyte until it is read. 200 phones that opened the app at once ended the server.
+it('our web server packs only some answers at the same time, and refuses nobody', async () => {
+  await startOurServer();
+  const wishes: (string | undefined)[] = [];
+  const answers: ServerResponse[] = [];
+  const server = createServer(({ headers }, response) => {
+    wishes.push(headers['accept-encoding']);
+    answers.push(response);
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  /** Of so many who ask at the same moment, how many get a packed answer. */
+  const packedOf = async (count: number) => {
+    const before = wishes.length;
+    for (let n = 0; n < count; n += 1) {
+      // Whoever leaves gets an error.
+      get({ port, agent: false, headers: { 'accept-encoding': 'gzip' } }).on('error', () => {});
+    }
+    await vi.waitFor(() => expect(wishes).toHaveLength(before + count));
+    return wishes.slice(before).filter((wish) => wish === 'gzip').length;
+  };
+  expect(await packedOf(PACKED_AT_ONCE + 50)).toBe(PACKED_AT_ONCE);
+  expect(await packedOf(10)).toBe(0);
+
+  // 70 are over: some have their answer, and the others did not wait for it.
+  answers.splice(0, 35).forEach((answer) => answer.end('ok'));
+  const gone = answers.splice(0, 35);
+  gone.forEach(({ req }) => req.socket.destroy());
+  await vi.waitFor(() => expect(gone.every(({ closed }) => closed)).toBe(true));
+  expect(await packedOf(20)).toBe(10);
+  server.closeAllConnections();
   server.close();
 });
 

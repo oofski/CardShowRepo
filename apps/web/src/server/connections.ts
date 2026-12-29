@@ -37,3 +37,21 @@ export function letGoAtTheEnd(): void {
     setInterval(() => server?.closeIdleConnections(), 250).unref();
   });
 }
+
+/** Each takes half a megabyte until it is read, and the RUNBOOK gives this server 512. */
+export const PACKED_AT_ONCE = 200;
+
+/**
+ * Sends the others unpacked. Next packs a file anew for each reader, so 200 phones that opened the app in the same second
+ * ended the server. A limit for the connections would keep these people out, and a host can pack by itself.
+ */
+export function packFewAtOnce(): void {
+  let open = 0;
+  onRequest(({ request, response }) => {
+    open += 1;
+    response.once('close', () => {
+      open -= 1;
+    });
+    if (open > PACKED_AT_ONCE) delete request.headers['accept-encoding'];
+  });
+}

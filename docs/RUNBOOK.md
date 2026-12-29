@@ -167,6 +167,13 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 3. **Strangers from many addresses:** only the host can stop them, before they reach us. Switch on its protection against attacks, or put one in front, such as Cloudflare. Then [The address of the caller](#the-address-of-the-caller) changes too. Not tried. We never write an address into the log, so look for it at the host.
 4. **Honest people are refused:** they read "That was a lot in a short time", and from when on they can go on. A hall shares one address, and those who are signed in have a limit of their own. Tell them to sign in or to use mobile data. A limit that is too low is one number in `business.ts`, and a new version.
 5. **Somebody uses up the mails or the text messages of the sign-in:** both have a limit for all people together and an hour. Without mails nobody can sign in for the rest of it, and without text messages nobody new can confirm a phone number, which an offer needs. Whoever is signed in goes on. Switch on [The check against bots](#the-check-against-bots).
+6. **The website goes away again and again, and the API is well:** then it is about the web app. It does not count callers and writes no line about them, so ask Docker how often it had to start it again:
+
+   ```bash
+   docker inspect --format '{{.RestartCount}}' web-<version>
+   ```
+
+   A number that grows, without an error at the end of `docker logs`, means that its memory was full. It is back after a second, and phones that have the app notice nothing. 400 phones that open the app in the same second do not do that, nor 200 requests that send a lot and never end, nor 2,000 readers who never read (tried with 512 MB). With 3,500 of those it was gone. So somebody means it, and only the host can stop them, as in 3. More memory helps meanwhile: `--memory=1g` in [Host](#host).
 
 ## Deploy
 

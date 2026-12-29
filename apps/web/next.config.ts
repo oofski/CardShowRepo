@@ -29,6 +29,9 @@ const config: NextConfig = {
   agentRules: false,
   experimental: {
     agentUpgrade: false,
+    // Bytes. No page of ours takes a body, and Next keeps what somebody sends until the request ends: 10 MB of it otherwise,
+    // so that 45 requests which never end stop the server.
+    proxyClientMaxBodySize: 1_000,
     // Otherwise small parts that some screens share are copied into each of them, and the app loads all screens.
     turbopackChunking: { minChunkSize: 3_000 },
   },
