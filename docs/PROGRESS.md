@@ -381,4 +381,10 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 - Terms and privacy: the texts of a lawyer are files, and the app asks for a yes as soon as there is one. There is none yet. [LAW.md](LAW.md) tells the lawyer what the software keeps and which rules it has.
 - `test/app/milestone-9.spec.ts` goes from the first look at the website over the waitlist to an account on the day of the opening.
 
-**Next:** the final review and the gate.
+**The final review:** four agents who had built none of it looked at privacy, at words and looks, at the way of a visitor from the first page to an account, and at reliability and speed. They reported 18 points, 3 of them major. All are corrected with a test or stand as a known limit in D46 and D48. The three major ones: a picture that was cut off on wide windows, an app that had no inventory without reception after a new version, and requests that could fill the memory of the web server.
+
+**Two more things came up on GitHub's machines:** a line of text could break somewhere else when our letters came late, and a test threw away the words of an error of Safari. Both are corrected (D47).
+
+**Tried on real servers** (2026-12-29, branch `render-setup`, D51 there): the website and the app run at Render with a hosted Supabase project. Two test accounts went from the sign-in to a sale with a photo, an offer and another price.
+
+**Next:** the gate.
