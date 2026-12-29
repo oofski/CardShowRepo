@@ -1,0 +1,1 @@
+ALTER TABLE "app"."waitlist" ADD COLUMN "phone" text;

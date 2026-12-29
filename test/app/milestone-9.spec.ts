@@ -28,14 +28,13 @@ test('from the first look at the website to an account on the day of the opening
   await expect(page).toHaveURL('/for-sellers');
   await main.getByRole('link', { name: 'Join the waitlist' }).first().click();
   await expect(page).toHaveURL('/waitlist');
-  await expect(page.getByLabel('I sell at shows')).toBeChecked();
-  await expect(page.getByLabel('I buy')).not.toBeChecked();
-  await page.getByLabel('Your email').fill(email);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel(/^Phone number/).fill('(202) 555-0100');
   await main.getByRole('button', { name: 'Join the waitlist' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('You are on the list.');
-  expect(
-    await world.query('select sells, buys from app.waitlist where email = $1', [email]),
-  ).toEqual([{ sells: true, buys: false }]);
+  expect(await world.query('select phone from app.waitlist where email = $1', [email])).toEqual([
+    { phone: '+12025550100' },
+  ]);
 
   // The founder has everybody in a file.
   const admin = await people.addAdmin();
@@ -48,7 +47,7 @@ test('from the first look at the website to an account on the day of the opening
       .getByRole('button', { name: /^Download [\d,]+ address/ })
       .click(),
   ]);
-  expect(await readFile(await download.path(), 'utf8')).toContain(`"${email}","yes"`);
+  expect(await readFile(await download.path(), 'utf8')).toContain(`"${email}","(202) 555-0100"`);
 
   // The day of the opening. The address in the mail or in a chat is still that of the waitlist.
   const terms = '2026-03-01';

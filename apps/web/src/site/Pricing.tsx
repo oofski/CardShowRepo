@@ -32,7 +32,7 @@ export function Pricing({ known }: { known: Known }) {
           <MainLink href="/sell">Start selling</MainLink>
         </End>
       ) : (
-        <EndSoon appName={appName} href="/waitlist#selling" picture="end-sellers" />
+        <EndSoon appName={appName} picture="end-sellers" />
       )}
     </Site>
   );
