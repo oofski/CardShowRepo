@@ -388,8 +388,10 @@ export async function changeItem(
     );
   }
   const { costCents, inCollection, ...rest } = change;
-  if (inCollection === false && !seller.isShop) {
-    // It would be in no list any more, because only a shop has an inventory.
+  const isTakenOut = inCollection === false && item.inCollectionSince !== null;
+  if (isTakenOut && !seller.isShop && (await tx.$count(offers, eq(offers.itemId, itemId))) === 0) {
+    // It would be in no list any more, because only a shop has an inventory. One with an offer cannot be deleted, so
+    // its owner can take it out: both sides still find the offer and what they have written.
     throw new HttpError(
       409,
       'not_a_shop',
@@ -455,9 +457,9 @@ export async function changeItem(
     // The same card in another slab. Whoever only adds the number has the same one.
     await closeOffers(tx, userId, eq(offers.itemId, itemId), 'item_changed');
   }
+  if (changesMore) await closeMistakenOffers(tx, userId, before);
+  if (changesMore || isTakenOut) await closeUnfitOffers(tx, userId, [itemId]);
   if (changesMore) {
-    await closeMistakenOffers(tx, userId, before);
-    await closeUnfitOffers(tx, userId, [itemId]);
     // The copies too: a correction makes all of them what somebody else looks for.
     const listed = copies.filter(({ id, ...copy }) =>
       id === itemId ? isPublished : copy.visibility !== 'private',
@@ -633,10 +635,16 @@ async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, l
     .orderBy(sql`${items.createdAt} desc`, sql`${items.id} desc`)
     .limit(limit);
   return rows.map(
-    ({ item: { costCents, inCollectionSince, ...item }, card, sealedProduct, ...row }) => ({
+    ({
+      item: { costCents, inCollectionSince, collectionOffersOffAt, ...item },
+      card,
+      sealedProduct,
+      ...row
+    }) => ({
       ...item,
       inCollection: inCollectionSince !== null,
       isShownInCollection: row.isShownInCollection,
+      takesCollectionOffers: collectionOffersOffAt === null,
       ...(isOwner ? { costCents } : {}),
       card,
       sealedProduct,

@@ -410,6 +410,8 @@ describe('GET /v1/settings', () => {
         boothHoldMinutes: 30,
         onlineOfferMinutes: 48 * 60,
         bidMinutes: 48 * 60,
+        collectionOfferMinutes: 48 * 60,
+        collectionHoldMinutes: 7 * 24 * 60,
         inspectionMinutes: 48 * 60,
         notReceivedAfterMinutes: 7 * 24 * 60,
         disputeAnswerMinutes: 72 * 60,

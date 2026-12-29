@@ -58,6 +58,7 @@ const ITEM: Item = {
   ships: false,
   inCollection: false,
   isShownInCollection: false,
+  takesCollectionOffers: true,
   photos: [],
   flags: [],
   removal: null,

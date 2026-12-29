@@ -9,7 +9,7 @@ import {
 import type { AccessToken, AuthProvider, PaymentProvider } from '@app/providers';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import type { LoadedAccount, Membership } from './accounts.ts';
+import { answersFor, type LoadedAccount, type Membership } from './accounts.ts';
 import type { NetworkReader } from './client-address.ts';
 import {
   BusyError,
@@ -220,9 +220,9 @@ export function ownSellerIdOf(req: FastifyRequest): string {
  * their own collection.
  */
 export function actsFor(req: FastifyRequest): Membership[] {
-  const { memberships, collector } = accountOf(req);
+  const account = accountOf(req);
   const isAlso = req.routeOptions.config.access?.evenCollector === true;
-  return isAlso && collector !== undefined ? [...memberships, collector] : memberships;
+  return isAlso ? answersFor(account) : account.memberships;
 }
 
 /** The seller that a request is for, on a route for owners and staff. */
@@ -237,4 +237,15 @@ export function membershipOf(req: FastifyRequest, sellerId: string | undefined):
   }
   if (membership === 'not_found') throw new HttpError(404, 'not_found', 'There is no such seller');
   return membership;
+}
+
+/**
+ * The same for offers and conversations, which somebody without a shop has about the cards of their collection too.
+ * Whoever works for a shop and has a collection of their own has to name that.
+ */
+export function answererOf(req: FastifyRequest, sellerId: string | undefined): Membership {
+  const { memberships, collector } = accountOf(req);
+  const isTheirs =
+    sellerId === undefined ? memberships.length === 0 : sellerId === collector?.sellerId;
+  return isTheirs && collector !== undefined ? collector : membershipOf(req, sellerId);
 }

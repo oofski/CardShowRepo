@@ -5,6 +5,7 @@ import {
   items,
   type JobSender,
   lockItem,
+  lockItems,
   notices,
   ratings,
   sellerAccounts,
@@ -162,7 +163,15 @@ export async function removeItem(
   if (found === undefined) throw noSuchItem();
   // Or the seller could publish another item with the same certificate at this moment.
   await lockSeller(tx, found.sellerId);
-  const item = await lockItem(tx, itemId);
+  // With other cards of theirs that have the same number: nobody sees those in their collection any more, see
+  // isInShownCollection(), so an open offer for one of them ends too.
+  const isTwin = sql`${items.inCollectionSince} is not null and (${items.grader}, ${items.certNumber}) =
+    (select same.grader, same.cert_number from app.items same where same.id = ${itemId})`;
+  const locked = await lockItems(
+    tx,
+    and(eq(items.sellerId, found.sellerId), or(eq(items.id, itemId), isTwin)),
+  );
+  const item = locked.find(({ id }) => id === itemId);
   if (item === undefined) throw noSuchItem();
   if (item.removedAt !== null) {
     return { noticeId: await findNoticeId(tx, isRemovalOf(itemId)), isNew: false };
@@ -172,7 +181,7 @@ export async function removeItem(
     .update(items)
     .set({ removedAt: sql`now()`, visibility: 'private', version: item.version + 1 })
     .where(eq(items.id, itemId));
-  await closeUnfitOffers(tx, adminId, [itemId]);
+  const itemIds = locked.map(({ id }) => id);
   await writeAudit(tx, {
     actorId: adminId,
     action: 'item.removed',
@@ -196,6 +205,7 @@ export async function removeItem(
   if (about === undefined) throw new Error('An item that was public does not say what it is');
   const to = { adminId, userId: found.personId, words };
   const noticeId = await sendNotice(tx, { ...to, kind: 'item_removed', itemId, about });
+  await closeUnfitOffers(tx, adminId, itemIds); // once the notice is there, because the rule for a collection reads it
   return { noticeId, isNew: true };
 }
 

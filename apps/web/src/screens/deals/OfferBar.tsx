@@ -2,6 +2,7 @@
 import { ABOUT_SALES } from '../../api/about-items.ts';
 import type { Offer } from '../../api/schema.ts';
 import { useSend } from '../../api/use-send.ts';
+import { dropItem } from '../../offline/copy.ts';
 import { ask } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { Refused } from '../../parts/Refused.tsx';
@@ -19,6 +20,10 @@ export function useAnswers() {
     decline: useSend('POST /v1/offers/{offerId}/decline', { refresh }),
     withdraw: useSend('POST /v1/offers/{offerId}/withdraw', { refresh }),
     letGo: useSend('POST /v1/reservations/{reservationId}/cancel', { refresh: all }),
+    // The number of cards in the own collection too.
+    done: useSend('POST /v1/reservations/{reservationId}/done', {
+      refresh: [...all, 'GET /v1/me'],
+    }),
   };
 }
 
@@ -50,7 +55,7 @@ export function OfferBar({
   /** What the card costs, when that is known. */
   priceCents: number | null;
 }) {
-  const { status, isYourTurn, hold, sale, you, itemId, channel } = offer;
+  const { status, isYourTurn, hold, sale, you, itemId, channel, inCollection } = offer;
   const isBuyer = you === 'buyer';
   let content;
   if (status === 'open') {
@@ -59,6 +64,8 @@ export function OfferBar({
     ) : (
       <TakeBack offer={offer} by={by} />
     );
+  } else if (hold?.isActive && inCollection) {
+    content = <HeldCard offer={offer} by={by} />;
   } else if (hold?.isActive && channel === 'booth') {
     content = <Held offer={offer} by={by} onOpen={onOpen} />;
   } else if (sale !== null) {
@@ -163,6 +170,66 @@ function Held({ offer: { you, hold, amountCents }, by: { letGo }, onOpen }: Offe
         </Button>
       )}
       <Button kind="second" isBusy={letGo.isSending} onTap={end} needsConnection>
+        {isBuyer ? 'Let it go' : 'End the hold'}
+      </Button>
+    </>
+  );
+}
+
+/** A card that was only shown. The two write to each other how they pay, and its owner says when the buyer has it. */
+function HeldCard({
+  offer: { you, other, hold, itemId, threadId },
+  by: { letGo, done },
+}: Pick<OfferBarProps, 'offer' | 'by'>) {
+  const isBuyer = you === 'buyer';
+  async function end() {
+    if (hold === null) return;
+    const isSure = await ask({
+      title: isBuyer ? 'Let it go?' : 'End the hold?',
+      text: 'The card stays in the collection, and others can make an offer for it again.',
+      yes: isBuyer ? 'Let it go' : 'End the hold',
+      no: 'Keep it',
+      careful: true,
+    });
+    if (isSure) await letGo.send({ path: { reservationId: hold.id } });
+  }
+  async function finish() {
+    if (hold === null) return;
+    const isSure = await ask({
+      title: `Does ${other.displayName} have the card?`,
+      text: 'It then leaves your collection for good. You cannot take this back.',
+      yes: 'It is done',
+      no: 'Not yet',
+    });
+    if (!isSure) return;
+    const { answer } = await done.send({ path: { reservationId: hold.id } });
+    if (answer !== undefined && itemId !== null) await dropItem(itemId);
+  }
+  return (
+    <>
+      {threadId !== null && (
+        <Button kind="main" href={`/deals/messages/${threadId}`}>
+          Write to {other.displayName}
+        </Button>
+      )}
+      {!isBuyer && (
+        <Button
+          kind="second"
+          isBusy={done.isSending}
+          isDisabled={letGo.isSending}
+          onTap={finish}
+          needsConnection
+        >
+          It is done
+        </Button>
+      )}
+      <Button
+        kind="second"
+        isBusy={letGo.isSending}
+        isDisabled={done.isSending}
+        onTap={end}
+        needsConnection
+      >
         {isBuyer ? 'Let it go' : 'End the hold'}
       </Button>
     </>

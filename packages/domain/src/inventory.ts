@@ -17,13 +17,15 @@ export const SALE_STATES = [
 export type SaleState = (typeof SALE_STATES)[number];
 
 /** What happens to an item that is for sale. After an online payment it follows its sale, see sales.ts. */
-export type SaleEvent = 'offer_accepted' | 'hold_ended' | 'sold_at_booth';
+export type SaleEvent = 'offer_accepted' | 'hold_ended' | 'sold_at_booth' | 'handed_over';
 
 const AFTER: Record<SaleEvent, Partial<Record<SaleState, SaleState>>> = {
   offer_accepted: { available: 'reserved' },
   hold_ended: { reserved: 'available' },
   // Also when it is held for someone: the card has left the table (AGENTS.md section 6).
   sold_at_booth: { available: 'completed', reserved: 'completed' },
+  // A card that was only shown in a collection. Its owner says so once the two have settled it between them (D57).
+  handed_over: { reserved: 'completed' },
 };
 
 /** The state after an event, or undefined when it is not possible. */

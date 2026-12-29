@@ -253,6 +253,12 @@
     "POST /v1/bids/{bidId}/accept above_price": {
       "text": "Your price is lower than this bid. Raise it first, so nobody buys it for less."
     },
+    "for_sale": {
+      "text": "This card is for sale now. Close this and look at its price."
+    },
+    "no_offers": {
+      "text": "The owner takes no offers for this card at the moment."
+    },
     "offer_open": {
       "text": "You have an open offer for this card already."
     },

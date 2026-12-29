@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
-import { blocks, expenses, items, messages, threads, users } from '@app/db';
+import { blocks, expenses, items, messages, offers, threads, users } from '@app/db';
 import { eq } from 'drizzle-orm';
 
 import { rows as adminRows } from './permission-rows/admin.ts';
@@ -107,6 +107,15 @@ const OFFER_ROUTES: Record<string, Route> = {
       return { reservationId: await scene.api.holdItem(itemId, { buyerId }) };
     },
     expected: thisDeal(200, 200),
+  },
+  'POST /v1/reservations/{reservationId}/done': {
+    params: async ({ api, sellerId, bystander }) => {
+      const itemId = await api.addItem(sellerId, { inCollectionSince: new Date() });
+      const reservationId = await api.holdItem(itemId, { buyerId: bystander.id });
+      await api.db.update(offers).set({ inCollection: true }).where(eq(offers.itemId, itemId));
+      return { reservationId };
+    },
+    expected: thisDeal(200, '409 not_your_turn'),
   },
   'GET /v1/deals': { query: '?tab=pending', expected: accounts(200) },
 };

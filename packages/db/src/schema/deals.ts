@@ -70,6 +70,11 @@ export const offers = appSchema.table(
     /** What it was when the negotiation began. The item can be private or another card later. */
     itemTitle: text().notNull(),
     channel: text({ enum: OFFER_CHANNELS }).notNull(),
+    /**
+     * For a card that its owner only showed in their collection. The two settle it between them as at a table, so it has
+     * no shipping and no payment card, but its own times and no sale at the end (D57). Its turns all have it.
+     */
+    inCollection: boolean().notNull().default(false),
     /** The price of the item. What the buyer pays for shipping comes on top. */
     amountCents: integer().notNull(),
     currency: currency(),
@@ -116,6 +121,10 @@ export const offers = appSchema.table(
     check(
       'offers_payment_method_check',
       sql`(${table.channel} = 'online' and ${table.madeBy} = 'buyer') = (${table.paymentMethodRef} is not null)`,
+    ),
+    check(
+      'offers_collection_check',
+      sql`not ${table.inCollection} or ${table.channel} = 'booth'`, // so nothing can charge a card for it
     ),
     check(
       'offers_first_check',

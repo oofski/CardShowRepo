@@ -5,13 +5,15 @@ import { askPending, type Item } from '../../offline/copy.ts';
 import { ask } from '../../parts/ask.tsx';
 import { useServices } from '../../services.tsx';
 import { cardName } from '../../text/card-name.ts';
+import { isSeenThere } from '../stock/stock.ts';
 import { LOOK_MS, within } from '../../within.ts';
 
-type Shown = Pick<Item, 'visibility' | 'ships'>;
+type Shown = Pick<Item, 'visibility' | 'ships' | 'inCollection'>;
 
 /**
  * An offer ends for good when its buyer cannot get the card any more in the way that they have asked for. So the seller
- * reads that before a card is taken down or sold in another way.
+ * reads that before a card is taken down or sold in another way. One for a card that is only shown in the collection ends
+ * when that is put up for sale or taken out.
  */
 export function useOpenOffers() {
   const { call } = useServices();
@@ -20,9 +22,11 @@ export function useOpenOffers() {
 
   /** false: they leave it as it is, or have left the page before there was a question. */
   async function mayEnd(item: Item, next: Partial<Shown>, yes: string): Promise<boolean> {
-    const { id, sellerId, visibility, ships } = item;
-    if (visibility === 'private' || visibility === 'teaser') return true; // nobody can make one
-    const after: Shown = { visibility, ships, ...next };
+    const { id, sellerId, visibility, ships, inCollection } = item;
+    // Nobody can make one.
+    if (visibility === 'teaser' || (visibility === 'private' && !isSeenThere(item))) return true;
+    const after: Shown = { visibility, ships, inCollection, ...next };
+    const isOnlyShown = after.visibility === 'private' && after.inCollection;
     const isSeen = after.visibility === 'live' || after.visibility === 'next_show';
     const isOnline = after.visibility === 'live' && after.ships;
     setLooking(true);
@@ -30,8 +34,10 @@ export function useOpenOffers() {
       .catch(() => undefined)
       .finally(() => setLooking(false));
     const over = offers?.filter(
-      ({ itemId, status, channel }) =>
-        itemId === id && status === 'open' && !(channel === 'online' ? isOnline : isSeen),
+      ({ itemId, status, channel, inCollection: isForShown }) =>
+        itemId === id &&
+        status === 'open' &&
+        !(isForShown ? isOnlyShown : channel === 'online' ? isOnline : isSeen),
     );
     if (over?.length === 0) return true;
     if (!isHere.current) return false;

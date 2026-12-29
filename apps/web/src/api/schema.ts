@@ -482,6 +482,8 @@ limit?: number | undefined;
 answer: {
 isShown: boolean;
 count: number;
+/** People can make an offer for the cards that are only shown there. PATCH /me/collection changes it for all of them, and PATCH /me/collection/cards/{itemId} for one */
+takesOffers: boolean;
 cards: (Item)[];
 next: string | null;
 };
@@ -534,6 +536,23 @@ grade?: string | undefined;
 } | null | undefined;
 /** 12/99, or /99 */
 serial?: string | null | undefined;
+};};
+answer: Item;
+};
+/** Take offers for the own collection, or none */
+'PATCH /v1/me/collection': {
+input: {body: {
+takesOffers: boolean;
+};};
+answer: OwnCollection | null;
+};
+/** Take offers for one card of the own collection, or none */
+'PATCH /v1/me/collection/cards/{itemId}': {
+input: {path: {
+itemId: string;
+};
+body: {
+takesOffers: boolean;
 };};
 answer: Item;
 };
@@ -848,6 +867,8 @@ shippingCents?: number | undefined;
 channel: 'booth' | 'online';
 /** Required online: the saved card to pay with */
 paymentMethodId?: string | undefined;
+/** For a card that its owner only shows in their collection. Say before they send it that the two agree themselves how to pay and hand it over, and that the app takes no money and does not hold it */
+inCollection?: boolean | undefined;
 };};
 answer: Offer;
 };
@@ -904,6 +925,13 @@ answer: Offer;
 };
 /** End a hold early */
 'POST /v1/reservations/{reservationId}/cancel': {
+input: {path: {
+reservationId: string;
+};};
+answer: Offer;
+};
+/** Say that the buyer has a card that was only shown */
+'POST /v1/reservations/{reservationId}/done': {
 input: {path: {
 reservationId: string;
 };};
@@ -2828,6 +2856,8 @@ thumbnail: string;
 })[];
 /** It is for sale too: GET /listings/{itemId}. null = it is only shown here */
 listingId: string | null;
+/** Somebody can make an offer for it although it is not for sale: POST /items/{itemId}/offers with inCollection. false says nothing about why, so do not guess */
+takesOffers: boolean;
 };
 
 export type Comps = {
@@ -3089,6 +3119,8 @@ ships: boolean;
 inCollection: boolean;
 /** Everybody sees it in the collection of its owner now: GET /collections/{handle}. So also a private item is only as private as that. Say it to whoever takes one down, and to staff too */
 isShownInCollection: boolean;
+/** The owner takes offers for it while it is only shown in the collection. Whether they take any at all is collection.takesOffers in GET /me */
+takesCollectionOffers: boolean;
 photos: (Photo)[];
 /** Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: the grader knows it with another grade. photo_differs: a photo shows another certificate */
 flags: ('duplicate_cert' | 'cert_not_found' | 'cert_inactive' | 'grade_differs' | 'photo_differs')[];
@@ -3474,14 +3506,16 @@ displayName: string;
 /** How others have rated them, as a seller or as a buyer. null = nobody has yet */
 rating: RatingSummary | null;
 };
-/** null for the buyer when the item is not public any more or the two cannot write to each other, unless they hold or bought it */
+/** null for the buyer when the item is not public any more or the two cannot write to each other, unless they hold or bought it. With inCollection always null for the buyer, because no listing shows it */
 itemId: string | null;
 /** What the item was when the offer was made */
 title: string;
 /** The front, small. The link works for at least 30 minutes */
 photo: string | null;
-/** booth: you meet and pay there. online: it is sent */
+/** booth: you meet and pay there. online: it is sent. With inCollection it is booth too, and there is no table */
 channel: 'booth' | 'online';
+/** For a card that its owner only showed in their collection. The two agree themselves how to pay and hand it over: say that the app takes no money and does not hold it. The owner ends it with POST /reservations/{id}/done */
+inCollection: boolean;
 /** For the item, without shipping */
 amountCents: number;
 currency: 'USD';
@@ -3520,9 +3554,9 @@ payBy: string | null;
 /** Only for the buyer. declined: try another card. confirm: the bank wants to ask you. Both with POST /sales/{id}/pay */
 problem: 'declined' | 'confirm' | null;
 } | null;
-/** What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account */
+/** What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account, and null with inCollection */
 youGetCents: number | null;
-/** What the item costs now. Only for the seller, and null for the buyer or without a price */
+/** What the item costs now. Only for the seller, and null for the buyer, without a price or with inCollection */
 askingPriceCents: number | null;
 /** Who of the seller made this offer or answered it. A block does not change it. Always null for the buyer */
 handledBy: PublicSeller | null;
@@ -3541,14 +3575,16 @@ displayName: string;
 /** How others have rated them, as a seller or as a buyer. null = nobody has yet */
 rating: RatingSummary | null;
 };
-/** null for the buyer when the item is not public any more or the two cannot write to each other, unless they hold or bought it */
+/** null for the buyer when the item is not public any more or the two cannot write to each other, unless they hold or bought it. With inCollection always null for the buyer, because no listing shows it */
 itemId: string | null;
 /** What the item was when the offer was made */
 title: string;
 /** The front, small. The link works for at least 30 minutes */
 photo: string | null;
-/** booth: you meet and pay there. online: it is sent */
+/** booth: you meet and pay there. online: it is sent. With inCollection it is booth too, and there is no table */
 channel: 'booth' | 'online';
+/** For a card that its owner only showed in their collection. The two agree themselves how to pay and hand it over: say that the app takes no money and does not hold it. The owner ends it with POST /reservations/{id}/done */
+inCollection: boolean;
 /** For the item, without shipping */
 amountCents: number;
 currency: 'USD';
@@ -3587,9 +3623,9 @@ payBy: string | null;
 /** Only for the buyer. declined: try another card. confirm: the bank wants to ask you. Both with POST /sales/{id}/pay */
 problem: 'declined' | 'confirm' | null;
 } | null;
-/** What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account */
+/** What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account, and null with inCollection */
 youGetCents: number | null;
-/** What the item costs now. Only for the seller, and null for the buyer or without a price */
+/** What the item costs now. Only for the seller, and null for the buyer, without a price or with inCollection */
 askingPriceCents: number | null;
 /** Who of the seller made this offer or answered it. A block does not change it. Always null for the buyer */
 handledBy: PublicSeller | null;
@@ -3607,6 +3643,8 @@ sellerId: string;
 isShown: boolean;
 /** Cards, also those that only the person sees */
 count: number;
+/** People can make an offer for the cards that are only shown there. PATCH /me/collection changes it for all of them, and PATCH /me/collection/cards/{itemId} for one */
+takesOffers: boolean;
 };
 
 export type ParcelAddress = {
@@ -3954,6 +3992,10 @@ boothOfferMinutes: number;
 boothHoldMinutes: number;
 onlineOfferMinutes: number;
 bidMinutes: number;
+/** An offer for a card that is only shown in a collection */
+collectionOfferMinutes: number;
+/** So long such a card is held once the two have agreed */
+collectionHoldMinutes: number;
 /** To report a problem, from the delivery */
 inspectionMinutes: number;
 /** From when it was sent. Only then a buyer can say that it never came */

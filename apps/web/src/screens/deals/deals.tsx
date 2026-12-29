@@ -17,7 +17,7 @@ import { More } from '../../parts/More.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
-import { useMe, useSettings, useShop } from '../../person.tsx';
+import { useCollection, useMe, useSettings, useShop } from '../../person.tsx';
 import { useAddress } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { useServices } from '../../services.tsx';
@@ -107,17 +107,23 @@ function useOpenSales() {
   return { all, bought, sold: sold[shops.findIndex(({ sellerId }) => sellerId === chosen)] };
 }
 
+/** Who writes about what: this person to sellers, others to their shop, or others about the cards that they only show. */
+type Talk = 'buying' | 'selling' | 'own';
+/** What keeps the cards of somebody without a shop of their own. What people write about those is in no shop. */
+function useOwnCards(): string | undefined {
+  const sellerId = useCollection()?.sellerId;
+  const isShop = useMe()?.sellers.some((shop) => shop.sellerId === sellerId) ?? false;
+  return isShop ? undefined : sellerId;
+}
 /** `watched`: the side that somebody looks at. */
-function useThreads(watched?: 'buying' | 'selling') {
-  const sellerId = useShop()?.sellerId;
-  const how = (side: typeof watched) => ({ every: watched === side ? WATCH_MS : undefined });
+function useThreads(watched?: Talk) {
+  const ofSeller = (sellerId: string | undefined) =>
+    sellerId === undefined ? 'skip' : ({ query: { side: 'selling', sellerId, limit } } as const);
+  const how = (side: Talk) => ({ every: watched === side ? WATCH_MS : undefined });
   return {
     buying: useList('GET /v1/threads', { query: { side: 'buying', limit } }, how('buying')),
-    selling: useList(
-      'GET /v1/threads',
-      sellerId === undefined ? 'skip' : { query: { side: 'selling', sellerId, limit } },
-      how('selling'),
-    ),
+    selling: useList('GET /v1/threads', ofSeller(useShop()?.sellerId), how('selling')),
+    own: useList('GET /v1/threads', ofSeller(useOwnCards()), how('own')),
   };
 }
 const unanswered = ({ data = [] }: ReturnType<typeof useThreads>['buying']): number =>
@@ -127,14 +133,14 @@ const unanswered = ({ data = [] }: ReturnType<typeof useThreads>['buying']): num
 function useWaitingNow(): Record<(typeof LABELS)[number][0], number> {
   const { data } = useAnswer('GET /v1/deals', { query: { tab: 'pending', limit: 1 } }); // as for the tab below
   const { bought, sold } = useOpenSales();
-  const { buying, selling } = useThreads();
+  const { buying, selling, own } = useThreads();
   const turns = (of: typeof bought) =>
     of?.data?.sales.filter(({ isYourTurn }) => isYourTurn).length ?? 0;
   return {
     pending: data === undefined ? 0 : data.waiting + data.waitingSales + data.paymentProblems,
     purchases: turns(bought),
     sales: turns(sold),
-    messages: unanswered(buying) + unanswered(selling),
+    messages: unanswered(buying) + unanswered(selling) + unanswered(own),
   };
 }
 
@@ -286,28 +292,33 @@ function SalesList({
 function Messages() {
   const hasShop = useShop() !== undefined;
   const asked = useAddress().query.get('side');
-  const side = asked === 'buying' || !hasShop ? 'buying' : 'selling';
-  const { buying, selling } = useThreads(side);
-  const list = side === 'buying' ? buying : selling;
-  const label = (text: string, count: number) => (count > 0 ? `${text} (${count})` : text);
+  // The same three requests as for the numbers on the tabs.
+  const { own: known } = useThreads();
+  const hasOwn = known.data?.some(({ threads }) => threads.length > 0) ?? false;
+  const talks: { talk: Talk; text: string }[] = [
+    ...(hasShop ? [{ talk: 'selling', text: 'To my shop' } as const] : []),
+    ...(hasOwn ? [{ talk: 'own', text: 'About my cards' } as const] : []),
+    { talk: 'buying', text: 'To sellers' },
+  ];
+  const side = (talks.find(({ talk }) => talk === asked) ?? talks[0])?.talk ?? 'buying';
+  const all = useThreads(side);
+  const list = all[side];
+  // Which list comes first depends on whether anybody has written about the own cards. It must not change under a finger.
+  if (!hasShop && known.data === undefined && known.isLoading) return <Loading />;
   return (
     <>
-      {hasShop && (
+      {talks.length > 1 && (
         <Chips
           label="Which conversations"
           isWrapped
-          chips={[
-            {
-              label: label('To my shop', unanswered(selling)),
-              isOn: side === 'selling',
-              href: '/deals?tab=messages',
-            },
-            {
-              label: label('To sellers', unanswered(buying)),
-              isOn: side === 'buying',
-              href: '/deals?tab=messages&side=buying',
-            },
-          ]}
+          chips={talks.map(({ talk, text }, index) => {
+            const count = unanswered(all[talk]);
+            return {
+              label: count > 0 ? `${text} (${count})` : text,
+              isOn: side === talk,
+              href: `/deals?tab=messages${index === 0 ? '' : `&side=${talk}`}`,
+            };
+          })}
         />
       )}
       {side === 'selling' && <WorkingFor />}

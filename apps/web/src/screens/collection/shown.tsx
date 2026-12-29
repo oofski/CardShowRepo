@@ -18,19 +18,22 @@ import { Sheet } from '../../parts/Sheet.tsx';
 import { useMe } from '../../person.tsx';
 import { back, goOver, Link, replace, useAddress } from '../../router.tsx';
 import { cardName } from '../../text/card-name.ts';
-import { useAccountFirst } from '../browse/account-first.ts';
+import { useAccountFirst, useWish } from '../browse/account-first.ts';
 import { countText } from '../browse/filters.ts';
 import { Line, Menu, sharePage } from '../browse/Menu.tsx';
 import { ReportSheet } from '../browse/ReportSheet.tsx';
+import { CollectionOffer } from './CollectionOffer.tsx';
 import { askFor, type Collected, collectionHref, collectionTitle, factsOf } from './words.ts';
 
-/** What somebody shows to everybody. It is no shop: nothing here has a price, and nobody can make an offer. */
+/** What somebody shows to everybody. It is no shop: nothing here has a price. Whoever wants a card makes an offer. */
 export default function ShownCollection({ id }: { id: string }) {
   const handle = id.toLowerCase();
   const { query } = useAddress();
   const list = useList('GET /v1/collections/{handle}', askFor(handle));
   const isOwn = useMe()?.handle === handle;
   const [reporting, setReporting] = useState<{ handle: string } | { itemId: string }>();
+  /** The offer sheet is open for the card that is open, with what was typed before the sign-in. */
+  const [offering, setOffering] = useState<{ amountCents?: number }>();
   /** Whether the large look is a step of this page. Somebody can also come with the link to one card. */
   const isStep = useRef(false);
   const [first] = list.data ?? [];
@@ -39,6 +42,14 @@ export default function ShownCollection({ id }: { id: string }) {
     ...new Map(list.data?.flatMap((page) => page.cards).map((card) => [card.id, card])).values(),
   ];
   const open = cards.find((card) => card.id === cardId);
+  const mayOffer = open !== undefined && takesOffers(open) && !isOwn;
+  useWish(
+    cardId ?? undefined,
+    (wish) => {
+      if (wish.what === 'offer' && mayOffer) setOffering(wish);
+    },
+    open !== undefined,
+  );
   const { hasMore, isLoadingMore, isMoreMissing, loadMore } = list;
   // The link to one card can be to one of the last.
   const isFurther = cardId !== null && open === undefined;
@@ -120,7 +131,7 @@ export default function ShownCollection({ id }: { id: string }) {
       </Loaded>
       <Sheet
         title={open ? cardName(open).line1 : ''}
-        isOpen={open !== undefined && reporting === undefined}
+        isOpen={open !== undefined && reporting === undefined && offering === undefined}
         onClose={close}
       >
         {open && (
@@ -129,9 +140,19 @@ export default function ShownCollection({ id }: { id: string }) {
             isOwn={isOwn}
             onBroken={list.reload}
             onReport={() => setReporting({ itemId: open.id })}
+            onOffer={() => setOffering({})}
           />
         )}
       </Sheet>
+      {open && first && (
+        <CollectionOffer
+          itemId={open.id}
+          name={first.owner.displayName}
+          amountCents={offering?.amountCents}
+          isOpen={offering !== undefined}
+          onClose={() => setOffering(undefined)}
+        />
+      )}
       {reporting && (
         <ReportSheet about={reporting} isOpen isShownOnly onClose={() => setReporting(undefined)} />
       )}
@@ -195,16 +216,21 @@ function Tile({ card, href, onOpen }: { card: Collected; href: string; onOpen: (
   );
 }
 
+/** An answer that this phone has from before has no word about it. */
+const takesOffers = (card: Collected): boolean => Boolean(card.takesOffers);
+
 function LargeCard({
   card,
   isOwn,
   onBroken,
   onReport,
+  onOffer,
 }: {
   card: Collected;
   isOwn: boolean;
   onBroken: () => void;
   onReport: () => void;
+  onOffer: () => void;
 }) {
   const { spoken } = cardName(card);
   const { line2, line3 } = cardName({ ...card, serial: null }); // it stands below
@@ -222,12 +248,21 @@ function LargeCard({
             </div>
           ))}
         </dl>
-        {card.listingId === null ? (
-          <p className="muted">It is only shown here, and not for sale.</p>
-        ) : (
+        {card.listingId !== null ? (
           <Button kind="main" href={`/items/${card.listingId}`}>
             For sale: see the price
           </Button>
+        ) : !takesOffers(card) ? (
+          <p className="muted">It is only shown here, and not for sale.</p>
+        ) : isOwn ? (
+          <p className="muted">It has no price. Others can make you an offer here.</p>
+        ) : (
+          <>
+            <p className="muted">It has no price. You can make an offer.</p>
+            <Button kind="main" onTap={onOffer}>
+              Make offer
+            </Button>
+          </>
         )}
         {!isOwn && (
           <Button icon="flag" onTap={() => first(onReport)}>

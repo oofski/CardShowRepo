@@ -1,6 +1,7 @@
 import type { Bid, BidForSeller, DisputePhoto, Offer, Sale, SaleDetail } from '../api/schema.ts';
 import { otherText } from '../api/refusals.ts';
 import { money } from './money.ts';
+import { NO_MONEY_HERE } from './no-money.ts';
 import { timeText } from './times.ts';
 
 /** How something is now, and after that who has to do what, and until when. Together they are what a page says. */
@@ -71,10 +72,8 @@ const EXPIRED: Record<NonNullable<Offer['expiredBecause']>, Both> = {
   },
   unavailable: both('It is not for sale any more.'),
 };
-const HOLD_OVER: Record<
-  NonNullable<NonNullable<Offer['hold']>['endedBecause']>,
-  Both<(name: string) => string>
-> = {
+type HoldEnd = NonNullable<NonNullable<Offer['hold']>['endedBecause']>;
+const HOLD_OVER: Record<HoldEnd, Both<(name: string) => string>> = {
   expired: {
     buyer: () => 'The time ran out.',
     seller: (name) => `${name} did not come in time.`,
@@ -95,6 +94,32 @@ const HOLD_OVER: Record<
   },
 };
 
+/** The same for a card that is only shown in a collection. All that is missing here is said as above. */
+const SHOWN_EXPIRED: Partial<typeof EXPIRED> = {
+  other_accepted: {
+    buyer: 'The owner has agreed on something else for this card.',
+    seller: EXPIRED.other_accepted.seller,
+  },
+  item_changed: {
+    buyer: 'The owner changed the card. Look again.',
+    seller: EXPIRED.item_changed.seller,
+  },
+  // Hidden, switched off, taken out, for sale by now, or taken down by us. Nobody learns which.
+  unavailable: both('This card takes no offers in the collection any more.'),
+};
+const FREE_AGAIN = () => 'The time ran out, and the card is free again.';
+const SHOWN_HOLD_OVER: Partial<typeof HOLD_OVER> = {
+  expired: { buyer: FREE_AGAIN, seller: FREE_AGAIN },
+  cancelled_by_seller: {
+    buyer: (name) => `${name} ended the hold.`,
+    seller: HOLD_OVER.cancelled_by_seller.seller,
+  },
+  sold: {
+    buyer: (name) => `Done. ${name} says that you have the card.`,
+    seller: (name) => `Done. ${name} has the card.`,
+  },
+};
+
 interface AboutOffer {
   /** Where the seller is, such as Table 214. */
   table?: string | undefined;
@@ -107,24 +132,32 @@ interface AboutOffer {
 export function offerState(offer: Offer, now: number, about: AboutOffer = {}): State {
   const { you, other, status, madeBy, expiredBecause, hold, isYourTurn, askingPriceCents } = offer;
   const name = other.displayName;
+  const { inCollection } = offer;
   switch (status) {
     case 'open': {
       const until = timeText(offer.expiresAt, now);
       if (!isYourTurn) return sentOffer(offer, until, about.isStuck);
-      const theirs = `${you === 'buyer' ? 'The seller asks' : `${name} offers`} ${amountText(offer)}.`;
+      const asker = inCollection ? name : 'The seller';
+      const theirs = `${you === 'buyer' ? `${asker} asks` : `${name} offers`} ${amountText(offer)}.`;
       const yours = askingPriceCents === null ? '' : ` You ask ${money(askingPriceCents)}.`;
       return { text: theirs + yours, next: `You have until ${until}.` };
     }
     case 'accepted': {
       const sale = saleOfOffer(offer, about.paidCents);
       if (sale !== undefined) return saleState(sale, now);
-      if (hold?.isActive) return heldOffer(offer, now, about.table);
+      if (hold?.isActive) {
+        return inCollection ? heldCard(offer, now) : heldOffer(offer, now, about.table);
+      }
       const ended = hold?.endedBecause;
       if (ended === null || ended === undefined) return { text: 'The hold is over.' };
-      return { text: find(HOLD_OVER, ended)?.[you](name) ?? NOT_KNOWN };
+      const over = (inCollection ? SHOWN_HOLD_OVER[ended] : undefined) ?? find(HOLD_OVER, ended);
+      return { text: over?.[you](name) ?? NOT_KNOWN };
     }
-    case 'expired':
-      return { text: find(EXPIRED, expiredBecause ?? 'time')?.[you] ?? NOT_KNOWN };
+    case 'expired': {
+      const because = expiredBecause ?? 'time';
+      const over = (inCollection ? SHOWN_EXPIRED[because] : undefined) ?? find(EXPIRED, because);
+      return { text: over?.[you] ?? NOT_KNOWN };
+    }
     case 'countered':
     case 'declined':
     case 'withdrawn':
@@ -165,6 +198,19 @@ function heldOffer(
     : {
         text: `On hold for ${other.displayName}${until}.`,
         next: `They come to your table and pay ${money(amountCents)}.`,
+      };
+}
+
+/** A card that was only shown. There is no table and no price, so the two have to agree on all the rest. */
+function heldCard({ you, other, amountCents, hold }: Offer, now: number): State {
+  const until = hold?.expiresAt ? ` until ${timeText(hold.expiresAt, now)}` : '';
+  const [whom, they] = you === 'buyer' ? [other.displayName, 'you'] : ['them', 'they'];
+  const next = `You agreed on ${money(amountCents)}. Arrange with ${whom} in your messages how ${they} pay and how ${they} get the card. The two of you do this yourselves: ${NO_MONEY_HERE}`;
+  return you === 'buyer'
+    ? { text: `It is held for you${until}.`, next }
+    : {
+        text: `On hold for ${other.displayName}${until}.`,
+        next: `${next} When they have the card, say here that it is done.`,
       };
 }
 

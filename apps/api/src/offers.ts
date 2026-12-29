@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
 import {
+  allowsOffers,
   closeOffers,
   type Database,
   endHold,
   endOffers,
+  isInShownCollection,
   items,
   type JobSender,
   lockItem,
@@ -46,7 +48,7 @@ import {
 } from 'drizzle-orm';
 import { alias, unionAll } from 'drizzle-orm/pg-core';
 
-import type { LoadedAccount } from './accounts.ts';
+import { answersFor, type LoadedAccount } from './accounts.ts';
 import { findAddress } from './addresses.ts';
 import { lockPair, openThread, refuseIfClosed } from './contacts.ts';
 import { isPartOfOffer } from './deal-views.ts';
@@ -57,6 +59,7 @@ import { isAtBooth, listing, loadListing } from './listings.ts';
 import { findPublicItem, noSuchListing } from './messages.ts';
 import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 import { listCards } from './payment-methods.ts';
+import { findShownCard } from './public-collections.ts';
 import { beginSale, cancelSale, countWaitingSales } from './sales.ts';
 
 type OfferRow = typeof offers.$inferSelect;
@@ -69,6 +72,8 @@ const REFUSALS = {
   show_not_on: 'This item is not at a show at the moment',
   not_sold_online: 'This item is not sold online',
   above_price: 'An offer cannot be higher than the price',
+  for_sale: 'This card is for sale. Make your offer on its page',
+  no_offers: 'The owner takes no offers for this card at the moment',
   offer_open: 'You already have an open offer for this item',
   too_many_offers: 'You have too many open offers',
   offer_closed: 'This offer is not open any more',
@@ -190,14 +195,21 @@ export interface SentOffer {
 }
 
 /**
- * Makes the first offer of a negotiation. The page of the listing is asked first, so a refusal never says
- * more about an item than everyone can see there.
+ * Makes the first offer of a negotiation. The page of the listing or of the collection is asked first, so a refusal
+ * never says more about an item than everyone can see there.
  */
 export async function createOffer(
   tx: Transaction,
   account: LoadedAccount,
   itemId: string,
-  { channel, ...terms }: Terms & { channel: OfferChannel },
+  {
+    channel,
+    inCollection = false,
+    ...terms
+  }: Terms & {
+    channel: OfferChannel;
+    inCollection?: boolean | undefined;
+  },
   cardRef: string | null,
 ): Promise<SentOffer> {
   const { amountCents } = terms;
@@ -205,24 +217,15 @@ export async function createOffer(
   const offerId = newId(account, itemId, terms.clientId);
   if (await isSaved(tx, offerId)) return { offerId, isNew: false };
   // Before anything takes a lock, so that a private item answers as fast as one that does not exist.
-  const found = await findPublicItem(tx, itemId);
+  const found = await (inCollection ? findShownCard : findPublicItem)(tx, itemId);
   if (found === undefined) throw noSuchListing();
   await lockPair(tx, account.id, found.ownerId, 'shared');
   const item = await lockItem(tx, itemId);
   if (item === undefined) throw noSuchListing();
   if (await isSaved(tx, offerId)) return { offerId, isNew: false }; // the same request, while we waited
 
-  const { price, isOnHold, ships } = await loadListing(tx, item.id);
-  await refuseTheseTwo(tx, account.id, item.sellerId);
-  if (price.state === 'coming_soon') throw refused('coming_soon');
-  if (isOnHold) throw refused('on_hold');
-  if (channel === 'booth' && !(await isAtShowNow(tx, item.id))) throw refused('show_not_on');
-  if (channel === 'online' && !ships) throw refused('not_sold_online');
-  if (price.cents !== null && amountCents > price.cents) throw refused('above_price');
-  if (channel === 'online') {
-    refuseCharge(amountCents + shipping.shippingCents);
-    if ((await findAddress(tx, account.id)) === undefined) throw refused('address_required');
-  }
+  if (inCollection) await refuseShown(tx, account.id, item);
+  else await refuseListed(tx, account.id, item, { channel, amountCents, ...shipping });
   const ofBuyer = and(eq(offers.buyerId, account.id), isOpen);
   if ((await tx.$count(offers, and(ofBuyer, eq(offers.itemId, item.id)))) > 0) {
     throw refused('offer_open');
@@ -235,10 +238,53 @@ export async function createOffer(
   const itemTitle = await loadTitle(tx, item.id);
   if (itemTitle === undefined) throw new Error('A listed item has no name');
   const two = { itemId: item.id, sellerId: item.sellerId, buyerId: account.id };
-  const offer = { id: offerId, ...two, itemTitle, channel, amountCents, ...shipping };
+  const offer = { id: offerId, ...two, itemTitle, channel, inCollection, amountCents, ...shipping };
   await insertOffer(tx, account.id, { ...offer, madeBy: 'buyer', paymentMethodRef: cardRef });
   await openThread(tx, { ...two, about: itemTitle });
   return { offerId, isNew: true };
+}
+
+/** Why nobody can offer this for an item that is for sale. The caller holds it. */
+async function refuseListed(
+  tx: Transaction,
+  buyerId: string,
+  item: typeof items.$inferSelect,
+  {
+    channel,
+    amountCents,
+    shippingCents,
+  }: Pick<OfferRow, 'channel' | 'amountCents' | 'shippingCents'>,
+): Promise<void> {
+  const { price, isOnHold, ships } = await loadListing(tx, item.id);
+  await refuseTheseTwo(tx, buyerId, item.sellerId);
+  if (price.state === 'coming_soon') throw refused('coming_soon');
+  if (isOnHold) throw refused('on_hold');
+  if (channel === 'booth' && !(await isAtShowNow(tx, item.id))) throw refused('show_not_on');
+  if (channel === 'online' && !ships) throw refused('not_sold_online');
+  if (price.cents !== null && amountCents > price.cents) throw refused('above_price');
+  if (channel === 'online') {
+    refuseCharge(amountCents + shippingCents);
+    if ((await findAddress(tx, buyerId)) === undefined) throw refused('address_required');
+  }
+}
+
+/**
+ * The same for a card that is only shown in a collection. It is read again here, because whoever switches offers off
+ * waits for the item too. One answer for "off", "on hold" and "coming soon": nobody learns that somebody has agreed on it.
+ */
+async function refuseShown(
+  tx: Transaction,
+  buyerId: string,
+  { id, sellerId, visibility, saleState }: typeof items.$inferSelect,
+): Promise<void> {
+  const [card] = await tx
+    .select({ isShown: isInShownCollection(), takesOffers: allowsOffers() })
+    .from(items)
+    .where(eq(items.id, id));
+  if (!card?.isShown) throw noSuchListing();
+  await refuseTheseTwo(tx, buyerId, sellerId);
+  if (visibility === 'live' || visibility === 'next_show') throw refused('for_sale');
+  if (!card.takesOffers || saleState !== 'available') throw refused('no_offers');
 }
 
 /**
@@ -265,11 +311,14 @@ export async function counterOffer(
   const offerId = newId(account, parentOfferId, terms.clientId);
   if (await isSaved(tx, offerId)) return { offerId, isNew: false };
 
-  const { itemId, sellerId, buyerId, itemTitle, channel } = offer;
+  const { itemId, sellerId, buyerId, itemTitle, channel, inCollection } = offer;
   const shipping = shippingOf(channel, terms);
   refuseAnswer(offer, side, 'countered');
   await refuseDeal(tx, payments, offer);
-  if (item.priceCents !== null && amountCents > item.priceCents) throw refused('above_price');
+  // A card that is only shown can have a price in the shop of its owner. The refusal would tell it.
+  if (!inCollection && item.priceCents !== null && amountCents > item.priceCents) {
+    throw refused('above_price');
+  }
   if (channel === 'online') refuseCharge(amountCents + shipping.shippingCents);
   // While we waited for the item its time can have run out, and then the buyer may have made another one instead.
   await lockOffersOf(tx, buyerId);
@@ -290,6 +339,7 @@ export async function counterOffer(
     buyerId,
     itemTitle,
     channel,
+    inCollection,
     amountCents,
     ...shipping,
     madeBy: side,
@@ -349,18 +399,22 @@ export async function holdItem(
   tx: Transaction,
   actorId: string,
   item: typeof items.$inferSelect,
-  { id: offerId, buyerId, amountCents, channel }: OfferRow,
+  { id: offerId, buyerId, amountCents, channel, inCollection }: OfferRow,
   saleState: NonNullable<ReturnType<typeof saleStateAfter>>,
 ): Promise<void> {
   await closeOffers(tx, actorId, eq(offers.itemId, item.id), 'other_accepted', buyerId);
   const reservationId = randomUUID();
+  const { boothHoldMinutes, collectionHoldMinutes } = windows;
   await tx.insert(reservations).values({
     id: reservationId,
     itemId: item.id,
     buyerId,
     offerId,
     // Online the payment decides, and not the clock.
-    expiresAt: channel === 'online' ? null : inMinutes(windows.boothHoldMinutes),
+    expiresAt:
+      channel === 'online'
+        ? null
+        : inMinutes(inCollection ? collectionHoldMinutes : boothHoldMinutes),
   });
   await tx.update(items).set({ saleState }).where(eq(items.id, item.id));
   await writeAudit(tx, {
@@ -434,6 +488,52 @@ export async function cancelHold(
   return found.offerId;
 }
 
+/**
+ * The owner of a card that was only shown says that the buyer has it, so it leaves the collection. Gives back the offer.
+ *
+ * It makes no sale. What two people have settled between them is no proof that anybody has paid, so it is in no price
+ * that others read, and in no report. The end of a hold as "sold" is news for nobody else, so the buyer hears of it here:
+ * it must not happen behind their back.
+ */
+export async function finishHold(
+  tx: Transaction,
+  account: LoadedAccount,
+  reservationId: string,
+): Promise<string> {
+  const isThis = eq(reservations.id, reservationId);
+  const [found] = await tx
+    .select({ itemId: offers.itemId, offerId: offers.id, buyerId: offers.buyerId })
+    .from(reservations)
+    .innerJoin(offers, eq(offers.id, reservations.offerId))
+    .where(and(isThis, eq(offers.inCollection, true), isPartOfOffer(account)));
+  if (found === undefined) throw noSuch('hold');
+  if (sideOf(account, found) === 'buyer') throw refused('not_your_turn');
+  const item = await lockItem(tx, found.itemId);
+  const [hold] = await tx.select().from(reservations).where(isThis); // as it is after the wait
+  if (item === undefined || hold === undefined) throw noSuch('hold');
+
+  const { offerId, buyerId } = found;
+  if (hold.releaseReason === 'sold') return offerId;
+  const saleState = saleStateAfter(item.saleState, 'handed_over');
+  if (hold.releasedAt !== null || saleState === undefined) throw refused('hold_over');
+  await endHold(tx, item.id, () => 'sold');
+  await tx
+    .update(items)
+    .set({ saleState, version: item.version + 1 })
+    .where(eq(items.id, item.id));
+  await writeAudit(tx, {
+    actorId: account.id,
+    action: 'item.handed_over',
+    entity: 'item',
+    entityId: item.id,
+    before: { saleState: item.saleState },
+    after: { saleState, reservationId, offerId, buyerId },
+  });
+  const about = { kind: 'hold_ended', groupId: item.id, refId: offerId, by: account.id } as const;
+  await tell(tx, dealNews(about, ['buyer'], { sellerId: item.sellerId, buyerId }));
+  return offerId;
+}
+
 /** Whoever is both, because they joined the staff later, stays the buyer of their own offer. */
 const sideOf = (account: LoadedAccount, offer: Pick<OfferRow, 'buyerId'>): DealSide =>
   offer.buyerId === account.id ? 'buyer' : 'seller';
@@ -478,6 +578,11 @@ async function refuseDeal(
   offer: OfferRow,
 ): Promise<void> {
   await refuseTheseTwo(tx, offer.buyerId, offer.sellerId);
+  if (offer.inCollection) {
+    const isThis = eq(items.id, offer.itemId);
+    const [card] = await tx.select({ takesOffers: allowsOffers() }).from(items).where(isThis);
+    if (!card?.takesOffers) throw refused('offer_closed');
+  }
   if (offer.channel === 'booth') return;
   if (!payments.isOn) throw paymentsOff();
   // The seller can lose the payout check without changing the item.
@@ -539,7 +644,10 @@ async function insertOffer(
   actorId: string,
   offer: Omit<typeof offers.$inferInsert, 'expiresAt'> & { id: string },
 ): Promise<void> {
-  await tx.insert(offers).values({ ...offer, expiresAt: inMinutes(OFFER_MINUTES[offer.channel]) });
+  const minutes = offer.inCollection
+    ? windows.collectionOfferMinutes
+    : OFFER_MINUTES[offer.channel];
+  await tx.insert(offers).values({ ...offer, expiresAt: inMinutes(minutes) });
   const { id, itemTitle: _itemTitle, paymentMethodRef: _paymentMethodRef, ...after } = offer;
   await writeAudit(tx, { actorId, action: 'offer.created', entity: 'offer', entityId: id, after });
   const kind = offer.parentOfferId ? 'offer_countered' : 'offer_received';
@@ -597,7 +705,7 @@ export async function findDeals(
   const parts: { where: SQL | undefined; answers: DealSide }[] = [];
   if (as !== 'seller' && sellerId === undefined) parts.push({ where: isBuyer, answers: 'seller' });
   if (as !== 'buyer') {
-    for (const membership of account.memberships) {
+    for (const membership of answersFor(account)) {
       if (sellerId !== undefined && membership.sellerId !== sellerId) continue;
       const isSeller = and(eq(offers.sellerId, membership.sellerId), not(isBuyer));
       parts.push({ where: isSeller, answers: 'buyer' });

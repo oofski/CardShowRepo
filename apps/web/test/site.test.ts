@@ -80,6 +80,8 @@ function settingsWith({ limit, feesBps, prices, processing, age, times }: Number
       boothOfferMinutes: 1,
       disputeAnswerMinutes: 1,
       ratingMinutes: 1,
+      collectionOfferMinutes: 1,
+      collectionHoldMinutes: 1,
       ...times,
     },
     pushKey: null,

@@ -1,8 +1,10 @@
 import {
+  allowsOffers,
   cards,
   type Database,
   isInShownCollection,
   items,
+  saleStateNow,
   sealedProducts,
   sellerAccounts,
   users,
@@ -50,6 +52,8 @@ const seen = {
   // One that is coming soon has a page too, but nobody can buy it yet.
   listingId: sql<string | null>`case when ${items.visibility} in ('next_show', 'live')
     then ${items.id} end`,
+  // One word for all of it. "On hold" would say that somebody has agreed on it.
+  takesOffers: sql<boolean>`(${allowsOffers()} and ${saleStateNow} = 'available')`,
 };
 
 /**
@@ -128,7 +132,7 @@ export async function loadCollection(
   };
 }
 
-/** One card that everybody sees in a collection now, and whose it is. For a report about it. */
+/** One card that everybody sees in a collection now, and whose it is. For a report about it, and for an offer. */
 export async function findShownCard(db: Reader, itemId: string) {
   const [card] = await readCards(db).where(and(eq(items.id, itemId), isInShownCollection()));
   if (card === undefined) return undefined;

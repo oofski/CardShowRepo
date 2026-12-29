@@ -216,6 +216,33 @@ it('closes only open offers, and says why', async () => {
   });
 });
 
+it('never lets an offer for a card that is only shown become one online, where a card is charged', async () => {
+  const slab = { grader: 'PSA', certNumber: '1' } as const;
+  const [item] = await db
+    .insert(items)
+    .values({ sellerId, ...slab })
+    .returning();
+  const terms = {
+    itemId: item?.id ?? '',
+    sellerId,
+    buyerId,
+    madeBy: 'buyer',
+    itemTitle: 'A card',
+    amountCents: 100,
+    expiresAt: minutes(5),
+    inCollection: true,
+  } as const;
+  const online = { channel: 'online', shippingPaidBy: 'seller', paymentMethodRef: 'pm' } as const;
+  const isRefused = { cause: { constraint: 'offers_collection_check' } };
+  await expect(db.insert(offers).values({ ...terms, ...online })).rejects.toMatchObject(isRefused);
+  const [made] = await db
+    .insert(offers)
+    .values({ ...terms, channel: 'booth' })
+    .returning();
+  const isThis = eq(offers.id, made?.id ?? '');
+  await expect(db.update(offers).set(online).where(isThis)).rejects.toMatchObject(isRefused);
+});
+
 it('closes thousands of offers at once', async () => {
   const count = 11_000; // with six values each, more than Postgres takes in one statement
   const numbers = sql`generate_series(1, ${count}::int) n`;

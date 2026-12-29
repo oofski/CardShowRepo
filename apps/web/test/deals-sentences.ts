@@ -196,3 +196,50 @@ export const SENTENCES: Record<string, Record<string, Said>> = {
     rejected: 'This photo did not work.',
   },
 };
+
+/**
+ * The same for an offer with inCollection: a card that its owner only shows. There is no table and no price, so the words
+ * are others wherever the ones above would not be true (D57).
+ */
+export const SHOWN_SENTENCES: Record<string, Record<string, Said>> = {
+  'Offer.status': {
+    open: [
+      'Offer sent: $380. They have until 2:47 PM. Nothing is held yet. / Jordan asks $380. You have until 2:47 PM.',
+      'Jordan offers $380. You have until 2:47 PM. / You asked for $380. Jordan has until 2:47 PM.',
+    ],
+    accepted: [
+      'It is held for you until 2:47 PM. You agreed on $380. Arrange with Jordan in your messages how you pay and how ' +
+        'you get the card. The two of you do this yourselves: the money does not go through the app, and we do not ' +
+        'hold it for you.',
+      'On hold for Jordan until 2:47 PM. You agreed on $380. Arrange with them in your messages how they pay and how ' +
+        'they get the card. The two of you do this yourselves: the money does not go through the app, and we do not ' +
+        'hold it for you. When they have the card, say here that it is done.',
+    ],
+    countered: SENTENCES['Offer.status']?.['countered'] ?? '',
+    declined: SENTENCES['Offer.status']?.['declined'] ?? '',
+    withdrawn: SENTENCES['Offer.status']?.['withdrawn'] ?? '',
+    expired: 'The time ran out.',
+  },
+  'Offer.expiredBecause': {
+    time: 'The time ran out.',
+    other_accepted: [
+      'The owner has agreed on something else for this card.',
+      'You have agreed on something else for this card.',
+    ],
+    sold: 'It was sold.',
+    price_lowered: SENTENCES['Offer.expiredBecause']?.['price_lowered'] ?? '', // never: it has none
+    item_changed: [
+      'The owner changed the card. Look again.',
+      'The card was changed, so this offer ended.',
+    ],
+    unavailable: 'This card takes no offers in the collection any more.',
+  },
+  'Offer.hold.endedBecause': {
+    expired: 'The time ran out, and the card is free again.',
+    cancelled_by_buyer: ['You let it go.', 'Jordan let it go.'],
+    cancelled_by_seller: ['Jordan ended the hold.', 'You ended the hold.'],
+    sold: ['Done. Jordan says that you have the card.', 'Done. Jordan has the card.'],
+    sold_to_other: ['It was sold to somebody else.', 'You sold it to somebody else.'],
+    payment_failed: ['The payment did not work.', 'The buyer did not pay.'],
+  },
+};

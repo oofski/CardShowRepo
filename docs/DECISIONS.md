@@ -4,7 +4,7 @@
 
 These need an answer from a person. The column on the right says what we do until then.
 
-Q1, Q2 and Q35 are answered: see D8, D9 and D25.
+Q1, Q2, Q35 and Q116 are answered: see D8, D9, D25 and D57.
 
 ### Needed before M2 (catalog and inventory)
 
@@ -156,7 +156,6 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q113 | The pictures show six cards: Mickey Mantle, Bryce Young, LeBron James, James Harden, Rui Hachimura, and one of Kobe Bryant and Michael Jordan. The founder has confirmed on 2026-12-29 that all six cards and all photos are theirs. **Who has rights to what is on them?** The names and faces of seven players, four of them players of today. Kobe Bryant and Michael Jordan also with their signatures, and Mickey Mantle with a printed one. Kobe Bryant and Mickey Mantle have died. The photos and drawings on the cards, and the logos of the teams, the leagues, the makers of the cards and the grader. On the card of Bryant and Jordan the logo of the NBA is on two large patches. The lawyer may also ask how the photos were made, because they look more like scans than like photos of a phone. Two pictures of the app also name Topps, Donruss and PSA in our own letters, next to a price. Nobody has looked. | They are on the website, and the foot says that no player, team or company on a card or its label is a partner of ours. Before the website goes online a lawyer looks at this |
 | Q114 | Does something that is still made up in our pictures belong to somebody by chance? No player, team or set is made up any more. Left are the shop Second Row Cards, the Lakeport Card Show and the buyer Marta K. Nobody has looked them up | They stay, and the foot says that shops, shows and buyers are made up |
 | Q115 | May companies that train AI read the public pages? robots.txt is only a request, and the public API is open to them too | They are treated like every other robot |
-| Q116 | May people make an offer for a card of a collection that is not for sale? Collectors get asked, and that can annoy or lead to a sale | No. The page says that the card is only shown. Its owner can put it up for sale (D54) |
 
 ### Any time
 
@@ -882,7 +881,7 @@ The founder: buyers can upload their collection and publish it for people to see
 - It is a time and no yes or no, because Postgres adds no column with a default to `app.items`: a function of the search takes its rows. Migration 0017 only adds empty columns and one with a default, so the version before runs next to it.
 - **Somebody without a shop has a seller account that is no shop** (`seller_accounts.is_shop` = false). The API makes it with the first card. It is in no list and no number of shops, nobody can follow, rate or invite it, and nothing of it can be published (409 `not_a_shop`). To open a shop turns it into one, with all cards. It counts as opened on that day.
 - **The public page `/collections/{short name}`** has the name, the short name, and of each card what it is, its grade, its serial number and its front and back. It never has the number of the slab as a text, a price, a date or another photo. Its pages follow one another by the id of a card, because a time would say when somebody got it. When a card is for sale too, the page says so and leads to the page with the price. Coming soon does not count as that.
-- Only the owner of a shop decides what is in the collection. It is under their name, and staff have one of their own. Without a shop a card cannot be taken out (409 `not_a_shop`), because nobody would find it again: it can be deleted.
+- Only the owner of a shop decides what is in the collection. It is under their name, and staff have one of their own. Without a shop a card cannot be taken out (409 `not_a_shop`), because nobody would find it again: it can be deleted. Only one with an offer is the other way round (D57).
 - **A card can be private and seen by everybody at once:** not for sale, and in a collection that is shown. `isShownInCollection` in the answer of an item says so, to staff too. The app then never says “Only my shop”. Whoever takes such a card down is asked whether it leaves the collection as well.
 - A collection stays shown when its last card is sold or deleted. The page says so, and has the button to hide it.
 - A card of a collection and its owner can be reported like a card for sale and like everybody. An admin sees what everybody saw, and not the number of the slab. What we take down is gone from the collection too. When we put it back, it shows again, if its owner still has it in there. Somebody who is locked out has no page.
@@ -890,7 +889,7 @@ The founder: buyers can upload their collection and publish it for people to see
 - 1,000 cards for each person (`collections.cards`). The sitemap has at most 4,000 collections, and in exchange 41,000 cards.
 - API 1.5.0.
 - **Known limits:** the number on the label of a slab can be read in its picture, and the app says so before somebody shows the collection. Whoever has a link to a photo open can use it for up to an hour after the collection is hidden. The web server keeps the page for 5 seconds, and the sitemap the name for up to 20 minutes. A search engine that has read the page forgets it later, on its own time. People who work for a shop see the cards of its owner's collection in the inventory. The same slab for sale here and in a collection there makes no report, because people forget to take out what they have sold, but a copied photo does. A card without a number, and a slab whose owner left the number out, can be added again after we have taken it down, as for sale. Without a connection somebody without a shop can add cards, and not look at the others.
-- **Open:** may people make an offer for a card of a collection (Q116)? Not now.
+- People can make offers for the cards since D57. Until then nobody could.
 
 ### D55. Buyer and seller (2026-12-29)
 
@@ -903,3 +902,22 @@ The founder: a small color chip next to the logo says whether somebody is a buye
 - **At first** whoever has a shop is a seller, and everybody else a buyer. The app keeps only a choice that says something else, for this person on this phone, until the sign-out. So whoever opens a shop, or joins the team of one, is a seller from then on.
 - The page "Choose your name" asks what somebody wants to do first. Sellers then begin at "Sell", unless they were on the way to something else. The person at the top of a page only means signing in, so that does not count.
 - **Known limits:** a second phone does not know what was chosen on the first. Whoever is signed in and loads a public page sees the menu of a stranger for a moment, until the app is there. On a small phone the example in the search field ends with three dots, and so does a long search once somebody has left the field.
+
+### D57. Offers for a card of a collection (2026-12-29)
+
+The founder, asked whether people may make an offer for a card that is only shown in a collection (Q116): "Yes, allow offers".
+
+- **It is an offer like one at the table, with a mark:** `offers.in_collection`. No third channel: the frozen contract (D38) forbids a new value of `Offer.channel`, and the version before would answer `GET /deals` with an error. As `booth` it can have no shipping and no payment card, and the database refuses to make it one online. So nothing can take money or a fee for it, also with payments on.
+- **The owner needs no shop.** Offers, conversations and news read what keeps their collection too (`answersFor()`, `answererOf()`). Nothing else for sellers opens for them. In a shop with staff these offers are answered like all others of the shop.
+- **Times:** 2 days to answer, and again after each other price (`collectionOfferMinutes`). After a yes the card is held for 7 days (`collectionHoldMinutes`), because the two have to agree, pay, and meet or send it.
+- **The two arrange the payment and the handover themselves,** in the conversation that every offer has. The app says before the offer, before the yes and during the hold that the money does not go through the app and that we do not hold it. It asks for no address.
+- **Either side can end the hold.** The owner says when it is done (`POST /reservations/{id}/done`). The hold ends as `sold`, the item is `completed`, and so it leaves the collection. The buyer gets the news that the hold is over.
+- **It makes no row in `sales`.** What two people have agreed on is no proof that anybody has paid. So no sold price, report, rating or number of sales knows it. The dashboard counts it as an offer. A shop that wants it in its books taps "Sold" in the inventory, as always.
+- **On from the start, for all or for one card off** (`users` and `items`, `collection_offers_off_at`). Only the owner has these switches. The sheet that shows a collection says that people can make offers.
+- **One rule in SQL, `allowsOffers()`,** decides for the public page, a new offer, an answer, and which open offers end. They end when the owner hides the collection, switches offers off, takes the card out or puts it up for sale, and when we take it down, also when it was another card with the same number. A hold goes on, as everywhere. Whoever is locked out can be given no yes.
+- To switch offers off or to hide the collection locks all its cards, and not only those with an offer. Otherwise an offer that is being saved at that moment would stay open.
+- **Nothing about it is public.** The page only has `takesOffers`, and the refusal is 409 `no_offers`: the same for "off", "on hold" and "coming soon", so nobody learns that somebody has agreed on a card. A price that a shop has for a card that is not for sale is not told either: an offer above it is not refused.
+- What is for sale goes the way that exists (409 `for_sale`). The app says `inCollection` with the offer and the API never guesses it: a card can leave the shop while somebody types, and they would not have read that they arrange it themselves.
+- **A card with an offer can be taken out of the collection without a shop,** because it cannot be deleted (D23). Both sides still find the offer. The card is then in no list, until its owner opens a shop.
+- Migration 0018 only adds. The version before reads such an offer as one at the table: it holds for 30 minutes, ends at the next change of the card, and an owner without a shop does not see it. An app from before has the words for the table, and its button "Sold" is refused without a shop. API 1.7.0.
+- **Known limits:** nobody can report a problem with such a deal as with an online sale, and there are no ratings for it: people can report the other person, the card or a message. Nothing reminds the two before the 7 days are over. Then the card is free again, and only a new offer holds it. The page of the card does not know that somebody has an open offer for it already, and says it when they send another one. Putting up many cards for sale at once ends their offers without a question. Collections that were shown before this version take offers too, although their owners have not read the new sentence, so the news about the version says it.
