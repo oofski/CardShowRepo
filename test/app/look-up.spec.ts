@@ -286,7 +286,7 @@ test('without the camera: a photo from the phone and typing, and the result is s
   // Whoever goes on in the app comes back for the next slab, and not for the one from before.
   await page.reload();
   await expect(numberOf(page, 'TAG F6396638')).toBeVisible();
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Cards' }).click();
+  await button(page, 'Back').click();
   await expect(page).toHaveURL('/cards');
   await page.getByRole('link', { name: 'Look up a slab' }).click();
   await expect(button(page, 'Open the camera')).toBeVisible();
