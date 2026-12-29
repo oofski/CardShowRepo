@@ -3,9 +3,7 @@ import { repeat } from './api/repeat.ts';
 import type { Auth } from './auth/session.ts';
 import { endSignIn, forgetSignIn } from './auth/steps.ts';
 import { forgetOthers } from './kept.ts';
-import { forgetCopy } from './offline/copy.ts';
 import type { Entry } from './offline/entries.ts';
-import { dropDevice, stopPush } from './offline/push.ts';
 import { forgetSent, readUnsent, sendNow } from './offline/waiting.ts';
 import { choose } from './parts/ask.tsx';
 import { run } from './run.ts';
@@ -14,12 +12,20 @@ import { within } from './within.ts';
 /** Whose things may be on this phone. It is written before the first of them and deleted after the last. */
 const OWNER = 'owner';
 
+/** Both come when there is something to forget. The first page of a stranger does without them. */
+const loadCopy = () => import('./offline/copy.ts');
+const loadPush = () => import('./offline/push.ts');
+
 /** Deletes everything of anybody else than this person. What waits and is not sent stays, and only they can send it. */
 export async function tidy(userId: string | undefined): Promise<void> {
   const owner = localStorage.getItem(OWNER);
   if (owner !== null && owner !== userId) {
     forgetOthers(userId);
-    const work = [stopPush(), forgetCopy(userId), forgetSent(userId)];
+    const work = [
+      loadPush().then(({ stopPush }) => stopPush()),
+      loadCopy().then(({ forgetCopy }) => forgetCopy(userId)),
+      forgetSent(userId),
+    ];
     const results = await Promise.allSettled(work.map((one) => within(5_000, one)));
     // The name of the owner stays, so the next start of the app tries again.
     if (results.some(({ status }) => status === 'rejected')) return;
@@ -62,7 +68,8 @@ export async function leave(
   if (scope === 'global') {
     await endAll(auth, call);
   } else {
-    await within(3_000, dropDevice(call)).catch(() => {});
+    const drop = loadPush().then(({ dropDevice }) => dropDevice(call));
+    await within(3_000, drop).catch(() => {});
     await within(3_000, auth.endSession()).catch(() => {});
   }
   auth.forget(); // watchPerson() does the rest, here and in every other tab

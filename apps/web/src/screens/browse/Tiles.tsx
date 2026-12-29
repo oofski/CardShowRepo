@@ -3,6 +3,8 @@ import type { Answer } from '../../api/call.ts';
 import type { AskedList } from '../../api/use-answer.ts';
 import { CardTile } from '../../parts/CardTile.tsx';
 import { More } from '../../parts/More.tsx';
+import { countText } from './filters.ts';
+import { useShows } from './the-show.ts';
 
 type Page = Answer<'GET /v1/listings'>;
 type Listing = Page['listings'][number];
@@ -17,6 +19,18 @@ export function Tiles({ listings }: { listings: readonly Listing[] }) {
         <CardTile key={listing.id} listing={listing} />
       ))}
     </ul>
+  );
+}
+
+/** 38 cards in Dallas. A screen reader says it when it is another number. */
+export function HowMany({ list, showId }: { list: AskedList<Page>; showId: string | undefined }) {
+  const total = list.data?.[0]?.total;
+  const city = useShows().shows.find(({ id }) => id === showId)?.city;
+  return (
+    <p className="how-many" role="status">
+      {total && <b>{countText(total)}</b>}
+      {total && city !== undefined && <span className="muted"> in {city}</span>}
+    </p>
   );
 }
 

@@ -1,5 +1,6 @@
 import { PRICE_TOO_BIG } from '../text/money.ts';
 import problems from '../text/problems.json';
+import './all-refusals.ts';
 import type { ApiError } from './call.ts';
 import { fill, type Values, type Words } from './refusal-text.ts';
 

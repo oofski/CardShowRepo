@@ -9,8 +9,15 @@ import { useAccountFirst, useWish } from './account-first.ts';
 import { NOTHING_FITS } from './filters.ts';
 import { WantSheet } from './WantSheet.tsx';
 
-/** For a search or a filter without a card. `q`: the words, which are also those for the want list. */
-export default function NothingFits({ q }: { q: string | undefined }) {
+interface NothingFitsProps {
+  /** The words, which are also those for the want list. */
+  q: string | undefined;
+  /** The filters stand beside this, with a button of their own that clears them. */
+  isBeside: boolean;
+}
+
+/** For a search or a filter without a card. */
+export default function NothingFits({ q, isBeside }: NothingFitsProps) {
   const { path } = useAddress();
   const first = useAccountFirst();
   const [isWanted, setWanted] = useState(false);
@@ -24,7 +31,7 @@ export default function NothingFits({ q }: { q: string | undefined }) {
             Tell me when one is for sale
           </Button>
         )}
-        <Button onTap={() => go(path)}>Clear filters</Button>
+        {!isBeside && <Button onTap={() => go(path)}>Clear filters</Button>}
       </Empty>
       {isSaved && <AskForNews after="want" />}
       <WantSheet
