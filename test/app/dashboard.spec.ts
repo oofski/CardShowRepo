@@ -7,7 +7,9 @@ import {
   expect as quickExpect,
   letters,
   loseAnswer,
+  measure,
   type People,
+  refuse,
   takePicture,
   test,
 } from './person.ts';
@@ -120,6 +122,19 @@ const tile = (page: Page, name: string) =>
     .filter({ has: page.getByRole('term').filter({ hasText: new RegExp(`^${name}$`) }) });
 const chart = (page: Page, name: string) => page.getByRole('figure', { name, exact: true });
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Main' });
+
+/** A thumb on the glass that moves the page up, and is lifted then. Only Chromium has this. */
+async function swipeUp(page: Page, { x, y }: { x: number; y: number }): Promise<void> {
+  const devtools = await page.context().newCDPSession(page);
+  const touch = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    touchPoints: { x: number; y: number }[],
+  ) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await touch('touchStart', [{ x, y }]);
+  for (let step = 1; step <= 12; step += 1) await touch('touchMove', [{ x, y: y - 20 * step }]);
+  await touch('touchEnd', []);
+  await devtools.detach();
+}
 
 /** The whole page at once, for a person to look at. */
 async function takeWholePicture(page: Page, name: string, width: number): Promise<void> {
@@ -303,6 +318,117 @@ test('each bar says its day and its number, to a mouse, a finger and the keys', 
   await expect(tip).toHaveCount(0);
 });
 
+test('a finger that scrolls over a chart leaves nothing on it', async ({ people }) => {
+  const page = await (await people.addAdmin()).open('/health');
+  await showBusiness(page);
+  await page.goto('/admin?days=7');
+  const newPeople = chart(page, 'New people');
+  const bars = newPeople.getByRole('img');
+  const tip = page.locator('.dash-tip');
+  await expect(bars).toHaveCount(7);
+  const top = () => page.evaluate(() => scrollY);
+  const middleOf = async (index: number) => {
+    await newPeople.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = (await bars.nth(index).boundingBox()) ?? {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+    };
+    return { x: x + width / 2, y: y + height / 2 };
+  };
+
+  const before = await top();
+  await swipeUp(page, await middleOf(3));
+  await expect.poll(top).toBeGreaterThan(before);
+  await expect(tip).toHaveCount(0);
+
+  // What a tap has shown goes too, wherever the thumb begins.
+  await bars.nth(3).tap();
+  await expect(tip).toBeVisible();
+  await swipeUp(page, await middleOf(5));
+  await expect(tip).toHaveCount(0);
+  await bars.nth(3).tap();
+  await expect(tip).toBeVisible();
+  const title = await newPeople.getByRole('heading').boundingBox();
+  await swipeUp(page, { x: (title?.x ?? 0) + 5, y: (title?.y ?? 0) + 5 });
+  await expect(tip).toHaveCount(0);
+});
+
+test('the charts can be read with letters twice as large', async ({ people }) => {
+  const page = await (await people.addAdmin()).open('/health');
+  const { slots } = businessOf(90);
+  await showBusiness(page, {
+    slots: slots.map((slot, index) => ({ ...slot, salesCents: 103_703_040 + index * 1_000_000 })),
+  });
+  await page.goto('/admin?days=90');
+  const names = ['New people', 'Cards put up for sale', 'Offers made', 'Value of the sales'];
+  await expect(chart(page, 'New people').getByRole('img')).toHaveCount(13);
+  for (const [width, percent] of [
+    [320, 200],
+    [360, 200],
+    [390, 200],
+    [360, 150],
+    [390, 100],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = `${size}%`;
+    }, percent);
+    for (const name of names) {
+      const where = `${name} at ${width} px and ${percent} %`;
+      const figure = chart(page, name);
+      // The words below the bars are apart from each other.
+      const below = figure.locator('.dash-day');
+      await expect(below.last(), where).toHaveText('Today');
+      await expect
+        .poll(async () => {
+          const boxes = await below.evaluateAll((all) =>
+            all
+              .map((one) => one.getBoundingClientRect())
+              .map(({ left, right }) => ({ left, right })),
+          );
+          const [first, last] = [boxes[0], boxes.at(-1)];
+          return boxes.length < 2 || (last?.left ?? 0) - (first?.right ?? 0) >= 8;
+        }, where)
+        .toBe(true);
+      // And all words are whole: what is beyond the sides of the drawing is cut off.
+      await expect
+        .poll(
+          () =>
+            figure.locator('svg').evaluate((svg) => {
+              const { left, right } = svg.getBoundingClientRect();
+              return Array.from(svg.querySelectorAll('text'))
+                .map((one) => ({ text: one.textContent, box: one.getBoundingClientRect() }))
+                .filter(({ box }) => box.left < left - 0.5 || box.right > right + 0.5)
+                .map(({ text }) => text);
+            }),
+          where,
+        )
+        .toEqual([]);
+      // A tooltip stays above its own chart, however long its words are.
+      const bars = figure.getByRole('img');
+      for (const index of [0, 6, 12]) {
+        await bars.nth(index).focus();
+        const tip = figure.locator('.dash-tip');
+        await expect(tip).toBeVisible();
+        const [box, plot] = [
+          await tip.boundingBox(),
+          await figure.locator('.dash-plot').boundingBox(),
+        ];
+        if (box === null || plot === null) throw new Error('It is not there');
+        expect(box.x, where).toBeGreaterThanOrEqual(plot.x - 0.5);
+        expect(box.x + box.width, where).toBeLessThanOrEqual(plot.x + plot.width + 0.5);
+        const title = await figure.getByRole('heading').boundingBox();
+        expect(box.y, where).toBeGreaterThanOrEqual((title?.y ?? 0) + (title?.height ?? 0));
+        expect((await measure(page)).tooWide, where).toBe(0);
+      }
+    }
+    await takePicture(page, `dashboard-large-${percent}`);
+  }
+  await check(page);
+});
+
 test('before anything has happened the page says so', async ({ people }) => {
   const page = await (await people.addAdmin()).open('/health');
   const none = { newPeople: 0, newShops: 0, listed: 0, offers: 0, sales: 0, salesCents: 0 };
@@ -457,6 +583,90 @@ test('what the owner wants to be different is on the list once, and can be corre
   await mine.getByRole('button', { name: /^Delete/ }).click();
   await page.getByRole('button', { name: 'Delete it' }).click();
   await expect(mine).toHaveCount(0);
+});
+
+test('words that were added after a lost answer are on the list too', async ({ people }) => {
+  const admin = await people.addAdmin();
+  const page = await admin.open('/admin');
+  const word = letters();
+  const field = page.getByLabel('In your own words');
+  const button = page.getByRole('button', { name: 'Put it on the list' });
+  const again = page.getByRole('button', { name: 'Try again' });
+  const list = async () => {
+    const { changes } = await admin.ask('GET /v1/admin/changes');
+    return changes
+      .filter(({ text }) => text.includes(word))
+      .map(({ text, place }) => [text, place]);
+  };
+  /** Only the last try of the app arrives, and its answer does not come back. */
+  const sendIntoTheDark = async () => {
+    const { done } = await loseAnswer(page, 'POST /v1/admin/changes');
+    await refuse(page, 'POST /v1/admin/changes', { status: 503, times: 3 });
+    await button.click();
+    await done;
+    await expect(again).toBeVisible();
+  };
+
+  await field.fill(`A larger button ${word}`);
+  await sendIntoTheDark();
+  await field.fill(`A larger button ${word} and a bell\n`);
+  await page.getByLabel('Phone', { exact: true }).check();
+  await button.click();
+  await expect(page.getByText('It is on the list.')).toBeVisible();
+  await expect(field).toHaveValue('');
+  await expect(again).toHaveCount(0);
+  expect(await list()).toEqual([[`A larger button ${word} and a bell`, 'phone']]);
+
+  // Something else is the next thing, and does not take the place of the first.
+  await field.fill(`A dark look ${word}`);
+  await sendIntoTheDark();
+  await field.fill(`A page for prices ${word}`);
+  await button.click();
+  await expect(field).toHaveValue('');
+  expect(await list()).toEqual([
+    [`A page for prices ${word}`, 'both'],
+    [`A dark look ${word}`, 'both'],
+    [`A larger button ${word} and a bell`, 'phone'],
+  ]);
+
+  // Somebody has begun with the first words, so they stay as they are.
+  await field.fill(`Bigger pictures ${word}`);
+  await sendIntoTheDark();
+  const { changes } = await admin.ask('GET /v1/admin/changes');
+  const path = { changeId: changes.find(({ text }) => text.startsWith('Bigger'))?.id ?? '' };
+  await admin.ask('PATCH /v1/admin/changes/{changeId}', { path, body: { state: 'doing' } });
+  await field.fill(`Bigger pictures ${word} in the search`);
+  await button.click();
+  await expect(field).toHaveValue('');
+  await expect(page.getByText('We have begun with this already')).toHaveCount(0);
+  expect((await list()).slice(0, 2)).toEqual([
+    [`Bigger pictures ${word} in the search`, 'both'],
+    [`Bigger pictures ${word}`, 'both'],
+  ]);
+});
+
+test('what is typed while a change is on its way stays, and is added to it', async ({ people }) => {
+  const admin = await people.addAdmin();
+  const page = await admin.open('/admin');
+  const word = letters();
+  const field = page.getByLabel('In your own words');
+  const button = page.getByRole('button', { name: 'Put it on the list' });
+  const { promise: mayGo, resolve: letGo } = Promise.withResolvers<void>();
+  await page.route('**/v1/admin/changes', async (route) => {
+    if (route.request().method() === 'POST') await mayGo;
+    await route.fallback();
+  });
+  await field.fill(`A larger button ${word}`);
+  await button.click();
+  await field.fill(`A larger button ${word} and a bell`);
+  letGo();
+  await expect(page.getByText('It is on the list.')).toBeVisible();
+  await expect(field).toHaveValue(`A larger button ${word} and a bell`);
+  await button.click();
+  await expect(field).toHaveValue('');
+  const mine = page.getByRole('listitem').filter({ hasText: word });
+  await expect(mine).toHaveCount(1);
+  await expect(mine).toContainText('and a bell');
 });
 
 test('the list says how far each change is, and what we answer', async ({ people }) => {

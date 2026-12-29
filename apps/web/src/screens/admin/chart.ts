@@ -57,8 +57,11 @@ export function axisEnd(most: number, unit = 1): number {
 /** The first of the highest ones. */
 export const highestOf = (values: readonly number[]): number => values.indexOf(Math.max(...values));
 
-/** About as wide as Inter draws numbers. */
-const widthOf = (text: string, size: number) => text.length * size * 0.62;
+/** About as wide as Inter draws a number. All digits have the same width, and the M of $2M is wider. */
+const widthOf = (text: string, size: number) =>
+  (0.65 * text.length + 0.28 * (text.split('M').length - 1)) * size;
+/** Letters are narrower than digits. */
+const widthOfWords = (text: string, size: number) => 0.6 * text.length * size;
 
 export function drawChart(
   values: readonly number[],
@@ -124,6 +127,21 @@ export function drawChart(
     bars,
     marks,
   };
+}
+
+/**
+ * What stands below the first bar: the first of these texts that leaves some room before the word at the other end, and
+ * nothing when the letters are too large for any of them.
+ */
+export function startText(
+  texts: readonly string[],
+  end: string,
+  { left, right }: Pick<Chart, 'left' | 'right'>,
+  rem: number,
+): string | undefined {
+  const size = 0.8125 * rem;
+  const room = right - left - size - widthOfWords(end, size);
+  return texts.find((text) => widthOfWords(text, size) <= room);
 }
 
 /** Round at its upper end and square at the line on which it stands. */

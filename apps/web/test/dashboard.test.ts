@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { axisEnd, drawChart, highestOf } from '../src/screens/admin/chart.ts';
+import { axisEnd, drawChart, highestOf, startText } from '../src/screens/admin/chart.ts';
 import {
   changeText,
   dollarText,
@@ -81,6 +81,13 @@ describe('a chart', () => {
     expect(lines[1]?.y).toBeCloseTo(top);
   });
 
+  it('has more room beside its lines for longer words, and for the wide M', () => {
+    const left = (...values: number[]) =>
+      drawChart(values, room, { textOf: shortDollars, unit: 100 }).left;
+    expect(left(60_000)).toBeCloseTo(4 * 0.65 * 13 + 8); // $600
+    expect(left(120_000_000)).toBeGreaterThanOrEqual((2 * 0.65 + 0.92) * 13 + 8); // $2M
+  });
+
   it('says the values of the highest and of the last bar, and one of them when they are the same', () => {
     expect(draw([1, 9, 9, 4]).marks.map(({ text }) => text)).toEqual(['9', '4']);
     expect(highestOf([1, 9, 9, 4])).toBe(1);
@@ -98,7 +105,7 @@ describe('a chart', () => {
 
   it('keeps the words in the room and apart from each other, also with large letters', () => {
     for (const rem of [16, 32]) {
-      const [size, letter] = [0.8125 * rem, 0.8125 * rem * 0.62];
+      const [size, letter] = [0.8125 * rem, 0.8125 * rem * 0.65];
       for (const values of [
         [12_000, 0, 0, 0],
         [0, 0, 12_000, 11_900],
@@ -127,6 +134,19 @@ describe('a chart', () => {
         expect(base).toBeGreaterThan(top);
       }
     }
+  });
+});
+
+describe('the day below the first bar', () => {
+  const texts = ['Thu, Oct 1', 'Oct 1'];
+  const start = (width: number, rem: number) =>
+    startText(texts, 'Today', { left: 60, right: 60 + width }, rem);
+
+  it('is as long as the room allows, and not there when no text fits', () => {
+    expect(start(260, 16)).toBe('Thu, Oct 1');
+    expect(start(260, 24)).toBe('Thu, Oct 1');
+    expect(start(240, 32)).toBe('Oct 1');
+    expect(start(180, 32)).toBeUndefined();
   });
 });
 
