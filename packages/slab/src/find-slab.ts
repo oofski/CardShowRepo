@@ -142,30 +142,3 @@ export function scaleCorners(
   const [a, b, c, d] = quad;
   return [scale(a), scale(b), scale(c), scale(d)];
 }
-
-/** Checks corners that come from outside: in order, inside the photo, and roughly the shape of a slab or a card. */
-export function areUsable(
-  quad: Corners,
-  photo: { width: number; height: number },
-  shape: Shape = 'slab',
-): boolean {
-  const slack = 2; // what lies outside the photo would have to be invented
-  const inPhoto = quad.every(
-    ([x, y]) => x >= -slack && y >= -slack && x <= photo.width + slack && y <= photo.height + slack,
-  ); // false for NaN too
-  // Clockwise and without a dent: every corner turns the same way.
-  const turns = quad.every((p, i) => {
-    const q = quad[(i + 1) % 4]!;
-    const r = quad[(i + 2) % 4]!;
-    return (
-      (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]) >
-      0.01 * photo.width * photo.height
-    );
-  });
-  if (!inPhoto || !turns) return false;
-  const side = (i: number, j: number) =>
-    Math.hypot(quad[i]![0] - quad[j]![0], quad[i]![1] - quad[j]![1]);
-  const ratio = (side(0, 3) + side(1, 2)) / (side(0, 1) + side(3, 2));
-  // Seen at an angle, so wider than the range of real ones.
-  return shape === 'slab' ? ratio > 1.3 && ratio < 2 : ratio > 0.45 && ratio < 2.3;
-}

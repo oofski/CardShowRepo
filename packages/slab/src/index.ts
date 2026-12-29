@@ -3,7 +3,7 @@
 export { type Detection, findOutline } from './detect.ts';
 export { type Filled, fillSpots, type FillProblem } from './fill.ts';
 export { findCard } from './find-card.ts';
-export { areUsable, findSlab, type FoundSlab, scaleCorners, SMALL_SIDE } from './find-slab.ts';
+export { findSlab, type FoundSlab, scaleCorners, SMALL_SIDE } from './find-slab.ts';
 export { type Matrix, project, type Raster, rectangleToCorners } from './geometry.ts';
 export { evenLight, isTooDark, type Light, readLight } from './light.ts';
 export {
@@ -16,7 +16,7 @@ export {
   SMALL_CARD,
   warningsFor,
 } from './measure.ts';
-export { placeOnStage, plateSize, type Shape, shapeOf, STAGE } from './shape.ts';
+export { areUsable, placeOnStage, plateSize, type Shape, shapeOf, STAGE } from './shape.ts';
 export { findSpots, type Grid, isBurnt, readGrid, type Spot } from './spots.ts';
 export { compose, present, straighten } from './stage.ts';
 export { warp } from './warp.ts';

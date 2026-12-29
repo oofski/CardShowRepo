@@ -2,11 +2,10 @@
 import type { Corners } from '@app/domain';
 
 import { hardnessOf, hasOtherColours, type Pair, sharpnessOf, toneOf } from './agree.ts';
-import { areUsable } from './find-slab.ts';
 import { type Matrix, project, type Raster, rectangleToCorners } from './geometry.ts';
 import { BURNT, type Grid, findSpots, neighbours, readGrid, type Spot } from './spots.ts';
 import { type Fit, lineUp, reliefOf, shareOfSame } from './line-up.ts';
-import { plateSize } from './shape.ts';
+import { areUsable, plateSize } from './shape.ts';
 
 // A light covers a part of a card, and a second photo of the same side shows what lies under it. Both are lined up by
 // the print of the card, and only the covered places are filled. Every pixel comes from one of the two photos.
