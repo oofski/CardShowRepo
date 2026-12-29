@@ -196,6 +196,7 @@ export function ItemPhotos({
           <parts.SetCorners
             itemId={id}
             photo={crooked}
+            shape={slab ? 'slab' : 'card'}
             onReload={onReload}
             onDone={() => setCornersOf(undefined)}
           />

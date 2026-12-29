@@ -9,7 +9,7 @@ export type Photo = Item['photos'][number];
 export type Side = Photo['kind'];
 
 export const WARNINGS: Record<PhotoWarning, string> = {
-  too_small: 'The slab is small in the photo. Come closer.',
+  too_small: 'It is small in the photo. Come closer.',
   blurred: 'The label is blurred. Hold still and take it again.',
   no_label: 'We cannot see the label. Is this the right side?',
   glare: 'Light covers a part of it. Tilt the slab a little.',
@@ -59,8 +59,8 @@ export interface PhotoNote {
 }
 
 /** Also without a reason: a photo can be crooked or ugly, and only a person sees that. */
-export const waysOf = ({ kind, status, checks }: Photo, slab: Item['slab']): Way[] =>
-  kind === 'other' || status !== 'ready' ? [] : slab && checks ? ['corners', 'again'] : ['again'];
+export const waysOf = ({ kind, status, checks }: Photo): Way[] =>
+  kind === 'other' || status !== 'ready' ? [] : checks ? ['corners', 'again'] : ['again'];
 
 /** What there is to say about a photo, the most important first. */
 export function notesOf(photo: Photo, slab: Item['slab']): PhotoNote[] {
@@ -80,7 +80,7 @@ export function notesOf(photo: Photo, slab: Item['slab']): PhotoNote[] {
   }
   const { cornerState, warnings = [] } = checks ?? {};
   if (cornerState === 'unsure' || cornerState === 'not_found') {
-    const text = 'We are not sure where the slab is. Show us its four corners.';
+    const text = `We are not sure where the ${slab ? 'slab' : 'card'} is. Show us its four corners.`;
     notes.push({ kind: 'warn', text, ways: ['corners', 'again'] });
     // After that we can see more.
   } else if (certCheck === 'unreadable' && slab?.certNumber) {

@@ -204,7 +204,7 @@ Links to eBay and Fanatics Collect only open when somebody taps them. They get t
 5. How can somebody have their account deleted, or get a copy of their data (Q88)? For the answer: sales, offers, messages, ratings and problems belong to the other side too. The sign-in can be deleted by itself. The name, email address, phone number and addresses can be emptied, and the rest can stay without a name. The backups forget after 31 days. Stripe has to be asked on its own. None of this is built.
 6. Which name and address have to stand on the website? Does it need a registered person for complaints about copied photos, and how fast do we have to act on these and on fakes?
 7. May everybody see before a show at which table somebody stands with which cards (Q28)? Must the notice say so?
-8. The whole photo of a slab can show a home or a person. Is it enough that only the shop sees it?
+8. The whole photo of a card can show a home or a person. Is it enough that only the shop sees it?
 9. Who pays when a fake card goes back, and may it go back at all (Q54)? **[payments]**
 10. Do the terms for sellers say that the price of each sale online is public (Q67), and that we can take money back from them (Q53)? **[payments]**
 11. Which rules for marketplaces apply to us, such as the INFORM Consumers Act (Q68), sales tax and the rules for holding money of others (Q12)? **[payments]**

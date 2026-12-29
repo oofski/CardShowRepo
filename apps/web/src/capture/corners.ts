@@ -1,5 +1,5 @@
 import type { Corners, Point } from '@app/domain';
-import { areUsable, rectangleToCorners } from '@app/slab';
+import { areUsable, rectangleToCorners, type Shape } from '@app/slab';
 
 // The four corners of a slab in a photo, while a person sets them. Clockwise, the first one is the top left of the slab.
 
@@ -10,6 +10,8 @@ export interface Size {
 
 /** So large is the straight slab that the person sees, 1 : 1.65 as the server makes it (.straight in capture.css). */
 export const PREVIEW: Size = { width: 100, height: 165 };
+/** The frame from which somebody begins when nothing was found. */
+const SHAPES: Record<Shape, number> = { slab: 1.65, card: 1.4 };
 
 /** Lays the photo over the preview so that the corners of the slab meet its corners. As CSS wants it. */
 export function matrixFor(corners: Corners, { width, height }: Size): string {
@@ -29,15 +31,19 @@ const startAt = ([a, b, c, d]: Corners, first: 1 | 2): Corners =>
   first === 1 ? [b, c, d, a] : [c, d, a, b];
 
 /** Upside down, or by a quarter when the slab lies on its side. */
-export function turn(corners: Corners, photo: Size): Corners {
+export function turn(corners: Corners, photo: Size, shape: Shape = 'slab'): Corners {
   const turned = startAt(corners, 1);
-  return areUsable(turned, photo) ? turned : startAt(corners, 2);
+  return areUsable(turned, photo, shape) ? turned : startAt(corners, 2);
 }
 
 /** Where a person begins: with what the phone has found, or with a frame of the same shape in the middle. */
-export function startCorners(found: Corners | undefined, photo: Size): Corners {
+export function startCorners(
+  found: Corners | undefined,
+  photo: Size,
+  kind: Shape = 'slab',
+): Corners {
   if (found === undefined) {
-    const shape = PREVIEW.height / PREVIEW.width;
+    const shape = SHAPES[kind];
     const width = 0.8 * Math.min(photo.width, photo.height / shape);
     const [left, top] = [(photo.width - width) / 2, (photo.height - width * shape) / 2];
     const [right, bottom] = [left + width, top + width * shape];
@@ -52,7 +58,8 @@ export function startCorners(found: Corners | undefined, photo: Size): Corners {
   const [a, b, c, d] = found;
   const inside: Corners = [within(a, photo), within(b, photo), within(c, photo), within(d, photo)];
   const turned = startAt(inside, 1);
-  return !areUsable(inside, photo) && areUsable(turned, photo) ? turned : inside;
+  const isRight = areUsable(inside, photo, kind);
+  return !isRight && areUsable(turned, photo, kind) ? turned : inside;
 }
 
 const within = ([x, y]: Point, { width, height }: Size): Point => [

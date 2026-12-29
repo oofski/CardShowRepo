@@ -16,6 +16,7 @@ import { useOthersWait, useReading, useWaiting } from '../offline/waiting.ts';
 import { useMe, useShop, useWho } from '../person.tsx';
 import { back as goBack, Link } from '../router.tsx';
 import type { Tab } from '../screens.ts';
+import { useServices } from '../services.tsx';
 import { IconButton, useIsOffline } from './Button.tsx';
 import { Icon, type IconName } from './icons.tsx';
 
@@ -120,10 +121,14 @@ function Tabs() {
   const hasShop = useShop() !== undefined;
   const waiting = useDealsCount();
   const isLocked = useWho().state === 'suspended';
+  const { app } = useServices();
   const tabs = TABS.filter(({ tab }) => tab !== (hasShop ? 'watching' : 'inventory'));
   if (isLocked) return null; // each of them would lead back to the one page that they have
   return (
     <nav className="tabs" aria-label="Main">
+      <a className="brand-app" href="/">
+        {app.appName}
+      </a>
       <ul>
         {tabs.map(({ tab, label, icon, href }) => (
           <li key={tab}>

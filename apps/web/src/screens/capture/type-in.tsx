@@ -1,10 +1,13 @@
 'use client';
+import type { Corners } from '@app/domain';
+import { shapeOf } from '@app/slab';
 import { useEffect, useState } from 'react';
 
 import { ABOUT_ITEMS } from '../../api/about-items.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import { useSend } from '../../api/use-send.ts';
-import { keepItem } from '../../capture/keep.ts';
+import { keepItem, keepPhoto } from '../../capture/keep.ts';
+import type { Shrunk } from '../../capture/shrink.ts';
 import { useOwn } from '../../kept.ts';
 import { type Item, putItem } from '../../offline/copy.ts';
 import { whenDone } from '../../offline/waiting.ts';
@@ -33,19 +36,41 @@ import {
 } from './item-draft.ts';
 import { SavedCard } from './SavedCard.tsx';
 import { SlabFields } from './SlabFields.tsx';
+import { Studio } from './Studio.tsx';
+import { TakePhotos } from './TakePhotos.tsx';
 import { type Begun, useWhich } from './use-which.ts';
 import { WhichCard, WhichFields } from './WhichCard.tsx';
 import { WhoCanSee } from './WhoCanSee.tsx';
 
 const CHANGE = 'PATCH /v1/items/{itemId}';
+const SIDES = ['front', 'back'] as const;
 const FORM = 'new-card';
 
-/** A card or a box that has no code, typed in. */
+/** A picture that was just taken, for a card that is not saved yet. */
+interface Picture {
+  photo: Shrunk;
+  url: string;
+  corners: Corners | undefined;
+}
+type Pictures = Partial<Record<'front' | 'back', Picture>>;
+
 export default function TypeIn() {
+  return <AddCard hasPhotoFirst={false} />;
+}
+
+/** A card or a box that has no code, typed in. `hasPhotoFirst`: it begins with the camera. */
+export function AddCard({ hasPhotoFirst }: { hasPhotoFirst: boolean }) {
   const shop = useShop();
   const [round, setRound] = useState(0);
   if (shop !== undefined) {
-    return <NewCard key={round} shop={shop} onAnew={() => setRound(round + 1)} />;
+    return (
+      <NewCard
+        key={round}
+        shop={shop}
+        hasPhotoFirst={hasPhotoFirst}
+        onAnew={() => setRound(round + 1)}
+      />
+    );
   }
   return (
     <Frame title="New card" back="/sell">
@@ -81,7 +106,15 @@ interface Saved {
   isAsked: boolean;
 }
 
-function NewCard({ shop: { sellerId, role }, onAnew }: { shop: Shop; onAnew: () => void }) {
+function NewCard({
+  shop: { sellerId, role },
+  hasPhotoFirst,
+  onAnew,
+}: {
+  shop: Shop;
+  hasPhotoFirst: boolean;
+  onAnew: () => void;
+}) {
   const form = `new card ${sellerId}`;
   const [left] = useState(() => readUnsaved<Left>(form));
   const isOffline = useIsOffline();
@@ -99,6 +132,8 @@ function NewCard({ shop: { sellerId, role }, onAnew }: { shop: Shop; onAnew: () 
   const [isBusy, setBusy] = useState(false);
   const [isNotKept, setNotKept] = useState(false);
   const [saved, setSaved] = useState<Saved>();
+  const [pictures, setPictures] = useState<Pictures>({});
+  const [isTaking, setTaking] = useState(hasPhotoFirst && left === undefined);
   useEffect(() => {
     const [begun, own] = [{ card: card.begun, box: box.begun }, readable(typed)];
     const isBegun = begun.card !== undefined || begun.box !== undefined;
@@ -137,6 +172,13 @@ function NewCard({ shop: { sellerId, role }, onAnew }: { shop: Shop; onAnew: () 
     let entryId: string;
     try {
       ({ id: entryId } = await keepItem({ sellerId, title, body }));
+      const of = { item: { addId: entryId }, sellerId, title };
+      if (!isBox) {
+        for (const side of SIDES) {
+          const taken = pictures[side];
+          if (taken) await keepPhoto(of, side, taken.photo.file, taken.corners);
+        }
+      }
     } catch {
       setNotKept(true);
       return;
@@ -219,7 +261,49 @@ function NewCard({ shop: { sellerId, role }, onAnew }: { shop: Shop; onAnew: () 
             { label: 'A sealed box', isOn: isBox, onTap: () => setBox(true) },
           ]}
         />
+        {!isBox && (
+          <section className="panel stack tight" aria-label="Pictures">
+            <h2 className="legend">Pictures</h2>
+            {SIDES.some((side) => pictures[side]) && (
+              <div className="pictures">
+                {SIDES.map((side) => {
+                  const taken = pictures[side];
+                  if (!taken?.corners) return null;
+                  const { photo, url, corners } = taken;
+                  return (
+                    <figure key={side}>
+                      <Studio
+                        photo={url}
+                        size={photo}
+                        corners={corners}
+                        shape={shapeOf(corners, photo)}
+                        width={132}
+                      />
+                      <figcaption>{side === 'front' ? 'Front' : 'Back'}</figcaption>
+                    </figure>
+                  );
+                })}
+              </div>
+            )}
+            <Button kind="second" icon="camera" onTap={() => setTaking(true)}>
+              {pictures.front ? 'Take them again' : 'Take a picture'}
+            </Button>
+          </section>
+        )}
         <WhichCard state={which} slab={badgeOf(value)} />
+        {isTaking && (
+          <TakePhotos
+            of={{ item: { addId: '' }, sellerId, title: 'the card', kind: 'card' }}
+            sides={SIDES}
+            keep={async (side, photo, corners) => {
+              if (side === 'other') return '';
+              const url = URL.createObjectURL(photo.file); // for as long as the page is open
+              setPictures((present) => ({ ...present, [side]: { photo, url, corners } }));
+              return '';
+            }}
+            onClose={() => setTaking(false)}
+          />
+        )}
         <Form id={FORM} onSend={save} error={tries}>
           <WhichFields state={which} error={error} isTried={tries > 0} />
           {!isEmpty && (

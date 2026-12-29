@@ -1,0 +1,16 @@
+# Changes
+
+Every version that went online, the newest first. The app shows the same list under “Your account”, “What's new”.
+
+## 1.1.0 (2026-12-29)
+
+- Sell any card, graded or not: take a picture, and it becomes a clean studio picture.
+- You see the finished picture before you save it, and can move its corners.
+- A graded card needs its grade, but its number can be left out.
+- On a computer the menu is on the left, and the page beside it.
+- This page: what is new in each version.
+
+## 1.0.0 (2026-12-28)
+
+- The first version online, for testing: the website and the app.
+- Scan slabs, add cards, open a table at a show, make offers, chat, and sell at the booth.

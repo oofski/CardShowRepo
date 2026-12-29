@@ -121,6 +121,17 @@ export const cornersAt = (x: number, y: number): Corners => [
   [x, y + SLAB.height],
 ];
 
+/** 900 x 1260 pixels: a card without a case, with a white edge and a picture. Real ones are 63.5 x 88.9 mm. */
+export const CARD = { width: 900, height: 1260 };
+export const rawCard = (x: number, y: number, isOnItsSide = false): Shape[] => {
+  const [width, height] = isOnItsSide ? [CARD.height, CARD.width] : [CARD.width, CARD.height];
+  return [
+    { x, y, width, height, colour: 0xf4f3ee },
+    { x: x + 45, y: y + 45, width: width - 90, height: height - 90, colour: 0x284a9c },
+    ...print(200, 300, 14, 0xf0d020).map((shape) => ({ ...shape, x: x + shape.x, y: y + shape.y })),
+  ];
+};
+
 /** The label of a PSA slab with this number in its QR code. */
 export const psaLabel = (certNumber: string): Shape[] => [
   ...print(20, 25, 14),

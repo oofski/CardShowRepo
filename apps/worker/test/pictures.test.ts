@@ -233,6 +233,7 @@ describe('the studio picture of a slab', () => {
   const request = (file: Buffer, set: Corners | null = null): PictureRequest => ({
     file,
     slab: {
+      shape: 'slab',
       number: NUMBER,
       corners: set && { state: 'set', corners: set },
       settings: DEFAULT_STUDIO_SETTINGS,

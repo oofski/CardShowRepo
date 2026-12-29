@@ -148,6 +148,14 @@ describe('adding an item', () => {
     expect(errorOf(await change(owner, id, { ...publish, card: TROUT }))[1]).toBe('not_identified');
     const complete = { ...publish, card: TROUT, slab: { ...slab, grade: '9' } };
     expect(itemOf(await change(owner, id, complete)).visibility).toBe('teaser');
+    // Not every seller has the number at hand.
+    const noNumber = { grader: 'PSA', grade: '9' };
+    const second = itemOf(await add(owner, { slab: noNumber })).id;
+    const shown = await change(owner, second, publish);
+    expect(shown.json()).toMatchObject({
+      slab: { ...noNumber, certNumber: null },
+      visibility: 'teaser',
+    });
   });
 
   it.each<[string, Record<string, unknown>, string[]]>([

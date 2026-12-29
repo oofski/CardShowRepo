@@ -5,11 +5,12 @@ import { useCamera } from '../../capture/camera.ts';
 import { useReader } from '../../capture/reader.ts';
 import type { PhotoEntry } from '../../offline/entries.ts';
 import { usePhotoParts } from './later-parts.ts';
-import type { Photographed } from './PhotoSheet.tsx';
+import type { Photographed, PhotoSheetProps } from './PhotoSheet.tsx';
 
 interface TakePhotosProps {
   of: Photographed;
   sides: readonly PhotoEntry['side'][];
+  keep?: NonNullable<PhotoSheetProps['keep']>;
   /** One is on the phone. */
   onKept?: () => void;
   onClose: () => void;

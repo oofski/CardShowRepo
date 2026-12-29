@@ -1,6 +1,6 @@
 'use client';
 import type { Corners } from '@app/domain';
-import { areUsable } from '@app/slab';
+import { areUsable, plateSize, type Shape } from '@app/slab';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from 'react';
 
 import { matrixFor, moveCorner, PREVIEW, type Size, turn } from '../../capture/corners.ts';
@@ -25,6 +25,8 @@ interface CornerEditorProps {
   /** In its own pixels, as the corners are. */
   size: Size;
   first: Corners;
+  /** 'card': one without a case. */
+  shape?: Shape;
   isBusy?: boolean;
   onFits: (corners: Corners) => unknown;
   /** Another way to go on. */
@@ -39,6 +41,7 @@ export function CornerEditor({
   photo,
   size,
   first,
+  shape = 'slab',
   isBusy = false,
   onFits,
   children,
@@ -82,6 +85,8 @@ export function CornerEditor({
     const far = (Math.max(size.width, size.height) / 600) * (event.shiftKey ? 8 : 1);
     move(index, [corner[0] + step[0] * far, corner[1] + step[1] * far]);
   }
+  const plate = plateSize(corners, size, shape);
+  const small = { width: PREVIEW.width, height: (PREVIEW.width * plate.height) / plate.width };
   const percent = ([x, y]: readonly [number, number]) => ({
     left: `${(x / size.width) * 100}%`,
     top: `${(y / size.height) * 100}%`,
@@ -91,21 +96,26 @@ export function CornerEditor({
     <div className="stack">
       <div className="fit-head">
         <div className="stack tight">
-          <p>Put each point on a corner of the slab. The small picture shows the result.</p>
+          <p>Put each point on a corner of the {shape}. The small picture shows the result.</p>
           <div>
-            <Button icon="turn" onTap={() => setCorners(turn(corners, size))}>
+            <Button icon="turn" onTap={() => setCorners(turn(corners, size, shape))}>
               Turn
             </Button>
           </div>
         </div>
-        <div className="straight" role="img" aria-label="The slab, cut out and straight">
+        <div
+          className="straight"
+          style={{ height: small.height }}
+          role="img"
+          aria-label={`The ${shape}, cut out and straight`}
+        >
           <img
             src={photo}
             alt=""
             draggable={false}
             width={size.width}
             height={size.height}
-            style={{ transform: matrixFor(corners, PREVIEW) }}
+            style={{ transform: matrixFor(corners, small) }}
           />
         </div>
       </div>
@@ -128,7 +138,7 @@ export function CornerEditor({
             key={NAMES[index]}
             type="button"
             className="grip"
-            aria-label={`${NAMES[index]} corner of the slab. Move it with the arrow keys.`}
+            aria-label={`${NAMES[index]} corner of the ${shape}. Move it with the arrow keys.`}
             style={percent(corner)}
             onPointerDown={(event) => take(event, index)}
             onPointerMove={(event) => drag(event, index)}
@@ -149,8 +159,8 @@ export function CornerEditor({
       </div>
       {isWrong && (
         <p className="problem" role="alert">
-          This is not the shape of a slab. Put each point on a corner, and turn it until its label
-          is at the top.
+          This is not the shape of a {shape}. Put each point on a corner
+          {shape === 'slab' && ', and turn it until its label is at the top'}.
         </p>
       )}
       <div className="fit-bar">
@@ -158,7 +168,7 @@ export function CornerEditor({
           kind="main"
           isBusy={isBusy}
           onTap={() => {
-            const isRight = areUsable(corners, size);
+            const isRight = areUsable(corners, size, shape);
             setWrong(!isRight);
             return isRight && onFits(corners);
           }}
