@@ -7,6 +7,7 @@ import {
   booths,
   cardJoins,
   certLookups,
+  changeRequests,
   chargebacks,
   disputeEvidence,
   disputes,
@@ -167,6 +168,7 @@ const COLUMNS: Record<string, string> = {
     '| id created_at updated_at user_id product_key card copy grader grade max_price_cents currency',
   want_matches: 'item_id | id created_at updated_at want_id',
   waitlist: '| id created_at updated_at email sells buys runs_shows place',
+  change_requests: '| id created_at updated_at made_by text place state version answer',
 };
 
 describe('what a listing never tells', () => {
@@ -476,6 +478,10 @@ describe('what a listing never tells', () => {
     await api.db.insert(wantMatches).values({ wantId: want.id, itemId: live });
     const waiting = { email: 'hidden-waiter@example.com', place: 'Hiddenville' };
     await api.db.insert(waitlist).values({ ...waiting, sells: true, buys: true, runsShows: true });
+    const wish = { madeBy: owner.id, text: 'hidden wish of the owner', place: 'both' as const };
+    await api.db
+      .insert(changeRequests)
+      .values({ ...wish, state: 'live', version: '9.8.7', answer: 'hidden answer' });
     for (const table of Object.keys(COLUMNS).filter((name) => name !== 'listings')) {
       await api.database.query(
         `update app.${table} set created_at = '1996-02-03T04:05:06.789123Z', updated_at = '1997-02-03T04:05:06.789123Z'`,
