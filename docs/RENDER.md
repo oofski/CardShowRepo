@@ -61,7 +61,7 @@ Without a mail service of your own, Supabase refuses our texts for the mails on 
 ## 4. Render
 
 1. Sign up with your GitHub account, and allow it this repository. **New, Blueprint**, choose the repository, and the branch `render-setup`.
-2. Render reads `render.yaml` and asks for the values: the six from step 1, `TEST_ACCOUNTS`, the numbers from step 2 with commas between them, and `SUPPORT_EMAIL`, an address that you read. Then **Deploy Blueprint**. The first build takes some minutes. When the one of `dealt-cards` ends with `package.json: not found`, tell the builder.
+2. Render reads `render.yaml` and asks for the values: the six from step 1, `TEST_ACCOUNTS`, the numbers from step 2 with commas between them, `SUPPORT_EMAIL`, an address that you read, and `APP_URL`: `https://dealt-cards.onrender.com`. Then **Deploy Blueprint**. The first build takes some minutes. When the one of `dealt-cards` ends with `package.json: not found`, tell the builder.
 3. Look at the page **Environment** of each of the four services. No value may be empty: Render copies some from one to the other. If one is, go on as in [When it says STOPPED](#when-it-says-stopped), point 2.
 4. **Open `dealt-cards-set-up`, Runs, Trigger Run.** It makes the tables, gives the app its password, makes the place for the photos, looks at Supabase, and makes the test accounts. It can take some minutes. The last lines of its log say `READY`, or `STOPPED` and what to do. Whoever signed in with a test number before that signs out and in again once. It can run as often as you like.
 5. In the settings of the Blueprint set **Auto Sync** to No. From then on nothing changes unless you click.
@@ -91,6 +91,14 @@ Until it says `READY`, the worker only writes `the database does not let the wor
 2. One after the other, and each with **Manual Deploy**, Deploy latest commit: `dealt-cards-set-up` and then its **Trigger Run** until it says `READY`, `dealt-cards-api`, `dealt-cards-worker`, `dealt-cards`.
 
 For a way back each service has **Rollback**. The tables stay as they are, and the version before can work with them.
+
+## Your own domain
+
+1. At `dealt-cards`, Settings, Custom Domains, add the domain without `www`. Render adds the one with `www` by itself.
+2. Where you bought the domain, open its DNS page. The `A` entry with the name `@` gets the value `216.24.57.1`, and there must be only one. The `CNAME` entry with the name `www` gets `dealt-cards.onrender.com`. Leave all others: `MX` and `TXT` are for your email.
+3. Wait until both addresses open with https. The certificate can take some minutes.
+4. Set `APP_URL` to the new address at all four services, and `FORMER_APP_URLS` of `dealt-cards` to `https://dealt-cards.onrender.com`. Then deploy all four, and set the same address in Supabase (Authentication, URL Configuration).
+5. Everybody signs in once more. The old address leads to the new one: [A new address](RUNBOOK.md#a-new-address).
 
 ## Before real people use it
 

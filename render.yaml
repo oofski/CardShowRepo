@@ -44,8 +44,9 @@ services:
       # Nobody sends mails here. So the sign-in asks for a test phone number and never for an email address.
       - key: MAIL_CODES
         value: 'off'
+      # The one address that people see: that of dealt-cards at Render, or a domain of our own.
       - key: APP_URL
-        fromService: { type: web, name: dealt-cards, envVarKey: RENDER_EXTERNAL_URL }
+        sync: false
       - key: API_URL
         fromService: { type: web, name: dealt-cards-api, envVarKey: RENDER_EXTERNAL_URL }
       - key: AUTH_URL
@@ -72,7 +73,7 @@ services:
       - key: PORT
         value: '3000' # where Render looks, and where the API listens
       - key: APP_URL
-        fromService: { type: web, name: dealt-cards, envVarKey: RENDER_EXTERNAL_URL }
+        fromService: { type: web, name: dealt-cards, envVarKey: APP_URL }
       - key: DATABASE_URL
         sync: false
       - key: AUTH_URL
@@ -96,7 +97,7 @@ services:
     envVars:
       - fromGroup: dealt-cards-servers
       - key: APP_URL
-        fromService: { type: web, name: dealt-cards, envVarKey: RENDER_EXTERNAL_URL }
+        fromService: { type: web, name: dealt-cards, envVarKey: APP_URL }
       - key: DATABASE_URL
         fromService: { type: web, name: dealt-cards-api, envVarKey: DATABASE_URL }
       - key: AUTH_URL
@@ -123,7 +124,7 @@ services:
     envVars:
       - fromGroup: dealt-cards-servers
       - key: APP_URL
-        fromService: { type: web, name: dealt-cards, envVarKey: RENDER_EXTERNAL_URL }
+        fromService: { type: web, name: dealt-cards, envVarKey: APP_URL }
       - key: MIGRATE_DATABASE_URL
         sync: false
       # The test numbers from Supabase, without their codes. Each gets an account that can do everything.
