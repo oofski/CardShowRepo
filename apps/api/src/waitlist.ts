@@ -7,23 +7,36 @@ import { emailSchema, lineSchema } from './fields.ts';
 export const waitlistInputSchema = z.strictObject({
   // Never one that begins with + or -, which a spreadsheet reads as a formula: in the file an email has to stay as it is.
   email: emailSchema.regex(/^\w/),
-  sells: z.boolean().describe('Sells cards'),
-  buys: z.boolean().describe('Buys cards'),
-  runsShows: z.boolean().describe('Runs card shows'),
+  phone: z
+    .string()
+    .regex(/^\+1[2-9]\d{9}$/)
+    .optional()
+    .describe('A number of the United States. Leave it out when they typed none'),
+  sells: z.boolean().optional().describe('Sells cards'),
+  buys: z.boolean().optional().describe('Buys cards'),
+  runsShows: z.boolean().optional().describe('Runs card shows'),
   place: lineSchema(80).optional().describe('A city or a show. Leave it out when they typed none'),
 });
 
 /** A second time only adds what was missing, so nobody can change what somebody else has said. */
 export async function joinWaitlist(
   db: Database,
-  { email, sells, buys, runsShows, place }: z.output<typeof waitlistInputSchema>,
+  {
+    email,
+    phone,
+    sells = false,
+    buys = false,
+    runsShows = false,
+    place,
+  }: z.output<typeof waitlistInputSchema>,
 ): Promise<void> {
   await db
     .insert(waitlist)
-    .values({ email, sells, buys, runsShows, place })
+    .values({ email, phone, sells, buys, runsShows, place })
     .onConflictDoUpdate({
       target: waitlist.email,
       set: {
+        phone: sql`coalesce(${waitlist.phone}, excluded.phone)`,
         sells: sql`${waitlist.sells} or excluded.sells`,
         buys: sql`${waitlist.buys} or excluded.buys`,
         runsShows: sql`${waitlist.runsShows} or excluded.runs_shows`,
@@ -34,6 +47,7 @@ export async function joinWaitlist(
 
 export const waitlistCountsSchema = z.object({
   all: z.int(),
+  withPhone: z.int().describe('With a phone number'),
   sells: z.int(),
   buys: z.int(),
   runsShows: z.int(),
@@ -48,12 +62,13 @@ export async function countWaitlist(
   const [counts] = await db
     .select({
       all: sql<number>`count(*)::int`,
+      withPhone: sql<number>`count(${waitlist.phone})::int`,
       sells: those(waitlist.sells),
       buys: those(waitlist.buys),
       runsShows: those(waitlist.runsShows),
     })
     .from(waitlist);
-  return counts ?? { all: 0, sells: 0, buys: 0, runsShows: 0 };
+  return counts ?? { all: 0, withPhone: 0, sells: 0, buys: 0, runsShows: 0 };
 }
 
 /**
@@ -67,10 +82,20 @@ export function csvCell(text: string): string {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
-const HEAD = ['Email', 'Sells cards', 'Buys cards', 'Runs shows', 'City or show', 'Joined'];
+const HEAD = [
+  'Email',
+  'Phone',
+  'Sells cards',
+  'Buys cards',
+  'Runs shows',
+  'City or show',
+  'Joined',
+];
 /** Without it Excel takes the text for an older kind, and José becomes JosÃ©. */
 const UTF8_MARK = '\ufeff';
 const yes = (is: boolean) => (is ? 'yes' : '');
+/** +12025550100 -> (202) 555-0100. A text that begins with + could run as a formula. */
+const phoneText = (phone: string) => phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
 
 /** Everybody, for the mail that a person sends one day. The history says who took them, and how many they were. */
 export async function takeWaitlist(
@@ -88,8 +113,9 @@ export async function takeWaitlist(
     entityId: adminId,
     after: { people: people.length },
   });
-  const lines = people.map(({ email, sells, buys, runsShows, place, createdAt }) => [
+  const lines = people.map(({ email, phone, sells, buys, runsShows, place, createdAt }) => [
     email,
+    phoneText(phone ?? ''),
     yes(sells),
     yes(buys),
     yes(runsShows),

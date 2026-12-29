@@ -16,8 +16,6 @@ import { type Known, Site } from './Site.tsx';
 
 /** Our own cards, and never those of a seller. A computer shows all of them next to each other. */
 const ROW = ['tile-1', 'tile-2', 'tile-3', 'tile-4', 'tile-5'] as const;
-/** With the tick that the waitlist sets. */
-const WAITLIST = '/waitlist#buying';
 
 export function Buyers({ known }: { known: Known }) {
   const { appName, supportEmail, isOpen, payments, times } = known;
@@ -34,7 +32,7 @@ export function Buyers({ known }: { known: Known }) {
   const start = isOpen ? (
     <MainLink href="/cards">See all cards</MainLink>
   ) : (
-    <MainLink href={WAITLIST}>Join the waitlist</MainLink>
+    <MainLink href="/waitlist">Join the waitlist</MainLink>
   );
   return (
     <Site known={known} here="/for-buyers">
@@ -191,7 +189,7 @@ export function Buyers({ known }: { known: Known }) {
           </End>
         </>
       ) : (
-        <EndSoon appName={appName} href={WAITLIST} picture="end-buyers" />
+        <EndSoon appName={appName} picture="end-buyers" />
       )}
     </Site>
   );

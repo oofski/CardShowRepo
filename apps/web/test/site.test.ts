@@ -376,13 +376,13 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
     const website = ['/', '/for-sellers', '/for-buyers', '/pricing'];
     const known = isOpen(where)
       ? [...website, '/sign-up', '/sign-in', '/sign-in?next=%2Fsell', '/sell', '/cards', '/shows']
-      : [...website, '/waitlist', '/waitlist#selling', '/waitlist#buying'];
+      : [...website, '/waitlist'];
     const own = path === '/' && isKnown(where) ? ['/items/an-item', '/cards?showId=a-show'] : [];
     const strange = links.filter(
       ({ href }) => ![...known, ...own, 'mailto:help@example.com'].includes(href),
     );
     expect(strange).toEqual(isOpen(where) ? [] : [{ href: '/cards', text: 'Open the app' }]);
-    expect(html).not.toMatch(/ id="(?:selling|buying|shows)"/); // the waitlist and the app use them
+    expect(html).not.toMatch(/ id="(?:selling|buying|shows)"/); // the app uses them
     // The button at the top, but not to the page itself.
     const [head = ''] = html.split('</header>');
     expect(head.match(/class="button/g) ?? []).toHaveLength(path === '/sign-up' ? 0 : 1);
@@ -400,9 +400,9 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
         }
       : {
           '/': ['/waitlist', '/waitlist'],
-          '/for-sellers': ['/waitlist#selling', '/waitlist#selling'],
-          '/for-buyers': ['/waitlist#buying', '/waitlist#buying'],
-          '/pricing': ['/waitlist#selling'],
+          '/for-sellers': ['/waitlist', '/waitlist'],
+          '/for-buyers': ['/waitlist', '/waitlist'],
+          '/pricing': ['/waitlist'],
           '/sign-up': [],
           '/waitlist': [],
         };
@@ -528,7 +528,7 @@ describe('what the website is about', () => {
       ...leadsIn(html),
       ...Array.from(html.matchAll(/ alt="([^"]*)"/g), ([, alt]) => alt ?? ''),
     ];
-    expect(large.length).toBeGreaterThan(4);
+    expect(large.length).toBeGreaterThan(where.path === '/waitlist' ? 3 : 4); // that one is short
     expect(large.filter((text) => /\bwax\b|\bsealed\b|\bbox(?:es)?\b/i.test(text))).toEqual([]);
     expect(words).not.toMatch(/\bwax\b|Box Of Somebody/i);
     expect(blocks.filter((text) => /\bsealed\b/i.test(text))).toEqual([]);
