@@ -410,6 +410,22 @@ main {
   border-radius: var(--r-pill);
   background: none;
 }
+/* A phone has no room for the chip beside what waits to be sent. The row would get a second line, and the cards below
+   it would move under the finger. */
+@media (max-width: 479px) {
+  .top-end:has(.unsent) .side-chip {
+    display: none;
+  }
+}
+/* On a small one it gives its room to whoever types a search. The keys still find it, and it comes back for them. While
+   the finger is down nothing moves, or it would miss the X in the field. */
+@media (max-width: 399px) {
+  .top-row:has(.search input:focus:not(:active)) .side-chip {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
 .side-choice {
   width: 100%;
   align-items: center;
@@ -429,7 +445,7 @@ main {
 }
 @media (min-width: 900px) {
   :root {
-    --side-bar: 232px;
+    --side-bar: 256px; /* a logo of 140 px and the chip fit beside each other */
   }
   .frame {
     padding-bottom: 0;
@@ -459,7 +475,8 @@ main {
     padding: 0 0 var(--s2) var(--s3);
   }
   .tabs .brand-app {
-    display: block;
+    align-items: stretch;
+    max-width: 100%; /* also with a very long word */
     height: auto;
     min-height: var(--tap);
     padding: var(--s2) var(--s2) var(--s2) 0;

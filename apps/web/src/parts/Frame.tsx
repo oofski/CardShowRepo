@@ -22,7 +22,7 @@ import { menuOf } from '../side.ts';
 import { VERSION } from '../version.ts';
 import { IconButton, useIsOffline } from './Button.tsx';
 import { Icon } from './icons.tsx';
-import { SideChip } from './Side.tsx';
+import { SideChip, SideSheet, SideSheetOpener } from './Side.tsx';
 
 interface FrameProps {
   /** The heading of the page. A screen reader begins here. */
@@ -60,6 +60,7 @@ export function Frame({
   children,
 }: FrameProps) {
   const isHidden = isTitleHidden || top !== undefined;
+  const [isSideOpen, setSideOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     // It has gone: the title of the page that was still empty, or the button that has done its work.
@@ -69,42 +70,45 @@ export function Frame({
       heading.current?.focus({ preventScroll: true });
   });
   return (
-    <div
-      className={bar ? 'frame has-bar' : 'frame'}
-      onFocus={({ target }) => {
-        focused = target;
-      }}
-    >
-      <Tabs />
-      <header className="top">
-        <div className="top-row">
-          {back !== undefined && (
-            <IconButton
-              icon={isFlow ? 'close' : 'back'}
-              label={isFlow ? 'Close' : 'Back'}
-              onTap={() => goBack(back)}
-            />
-          )}
-          <h1 ref={heading} className={isHidden ? 'sr' : 'title'} tabIndex={-1}>
-            {title}
-          </h1>
-          {top ?? (isTitleHidden && <span className="title" />)}
-          <div className="top-end">
-            <Unsent />
-            {icons ?? (back === undefined && <PersonIcons />)}
+    <SideSheetOpener value={setSideOpen}>
+      <div
+        className={bar ? 'frame has-bar' : 'frame'}
+        onFocus={({ target }) => {
+          focused = target;
+        }}
+      >
+        <Tabs />
+        <header className="top">
+          <div className="top-row">
+            {back !== undefined && (
+              <IconButton
+                icon={isFlow ? 'close' : 'back'}
+                label={isFlow ? 'Close' : 'Back'}
+                onTap={() => goBack(back)}
+              />
+            )}
+            <h1 ref={heading} className={isHidden ? 'sr' : 'title'} tabIndex={-1}>
+              {title}
+            </h1>
+            {top ?? (isTitleHidden && <span className="title" />)}
+            <div className="top-end">
+              <Unsent />
+              {icons ?? (back === undefined && <PersonIcons />)}
+            </div>
           </div>
-        </div>
-        {under}
-      </header>
-      <NoConnection />
-      <SignInToSend />
-      <main>{children}</main>
-      {bar && (
-        <div className="bar">
-          <div className="bar-inside">{bar}</div>
-        </div>
-      )}
-    </div>
+          {under}
+        </header>
+        <NoConnection />
+        <SignInToSend />
+        <main>{children}</main>
+        {bar && (
+          <div className="bar">
+            <div className="bar-inside">{bar}</div>
+          </div>
+        )}
+        <SideSheet isOpen={isSideOpen} onClose={() => setSideOpen(false)} />
+      </div>
+    </SideSheetOpener>
   );
 }
 
