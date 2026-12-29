@@ -1,5 +1,6 @@
 import { pictureOf } from '../../apps/web/test/capture-camera.ts';
 import { rawCard } from '../../apps/worker/test/slab/draw.ts';
+import { VERSION } from '../../apps/web/src/version.ts';
 import { check, expect as expectSoon, takePicture, test } from './person.ts';
 
 /** The phone looks at each photo itself, and a busy computer needs some seconds for that. */
@@ -68,6 +69,72 @@ test('any card: a picture first, then what it is, and buyers see it on the clean
   await takePicture(market, 'buyer');
 });
 
+test('pictures that are not saved yet are still there after a look at another page', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/sell/photo');
+  const sheet = page.getByRole('dialog');
+  const buffer = await pictureOf(rawCard(90, 330));
+  const file = { name: 'photo.jpg', mimeType: 'image/jpeg', buffer };
+  await sheet.getByLabel('Your photos').setInputFiles(file);
+  // The phone lay flat on the table and did not know which way is up.
+  const studio = sheet.getByRole('img', { name: /^The finished picture/ });
+  const shape = async () =>
+    (await studio.locator('.studio-plate').boundingBox()) ?? { width: 0, height: 0 };
+  await expect(studio).toBeVisible();
+  const before = await shape();
+  await sheet.getByRole('button', { name: 'Turn' }).click();
+  const after = await shape();
+  expect(before.height).toBeGreaterThan(before.width);
+  expect(after.width).toBeGreaterThan(after.height);
+  for (let turns = 0; turns < 3; turns += 1)
+    await sheet.getByRole('button', { name: 'Turn' }).click();
+  await sheet.getByRole('button', { name: 'Looks good' }).click();
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('img', { name: /^The finished picture/ })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page).toHaveURL('/sell');
+  await page.getByRole('link', { name: 'Take a picture' }).click();
+  await expect(page.getByText('Not saved yet.')).toBeVisible();
+  await expect(page.getByRole('img', { name: /^The finished picture/ })).toHaveCount(1);
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await expect(sheet.getByRole('heading', { name: /^Front of/ })).toBeVisible();
+});
+
+test('a phone without room for the pictures saves the card once, and says it', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/sell/photo');
+  const sheet = page.getByRole('dialog');
+  const buffer = await pictureOf(rawCard(90, 330));
+  const file = { name: 'photo.jpg', mimeType: 'image/jpeg', buffer };
+  await sheet.getByLabel('Your photos').setInputFiles(file);
+  await sheet.getByRole('button', { name: 'Looks good' }).click();
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'It is not in the list' }).click();
+  await page.getByLabel('Sport').selectOption('Basketball');
+  await page.getByLabel('Player').fill('Theo Marsh');
+  await page.getByLabel('Year').fill('2023-24');
+  await page.getByLabel('Brand').fill('Panini');
+  await page.getByLabel('Set', { exact: true }).fill('Prizm');
+  await page.evaluate(() => {
+    const store = IDBObjectStore.prototype;
+    const put = Object.getOwnPropertyDescriptor(store, 'put')?.value as typeof store.put;
+    store.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
+      if (this.name === 'files') throw new DOMException('No room', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+  });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(/^This phone has no room for the pictures/)).toBeVisible();
+  await check(page);
+  await expect.poll(async () => (await seller.ask('GET /v1/items')).items.length).toBe(1);
+});
+
 test('on a computer the menu is on the left, and the page beside it', async ({ people }) => {
   const buyer = await people.addPerson();
   const page = await buyer.open('/cards');
@@ -87,8 +154,14 @@ test('on a computer the menu is on the left, and the page beside it', async ({ p
     expect(wide).toBeLessThanOrEqual(1_440);
     await takePicture(page, `computer${path.replace('/', '-')}`);
   }
-  await expect(page.getByRole('heading', { name: /^Version \d/ }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Version ${VERSION}` })).toBeVisible();
+  await expect(menu.getByRole('link', { name: `Version ${VERSION}` })).toBeVisible();
+  await page.goto('/account');
+  await expect(page.getByRole('main').getByText(`version ${VERSION}`)).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByRole('contentinfo').getByText(`Version ${VERSION}`)).toBeVisible();
   // On a phone it stays below.
   await page.setViewportSize({ width: 390, height: 780 });
-  expect((await menu.boundingBox())?.y).toBeGreaterThan(650);
+  await page.goto('/cards');
+  await expect.poll(async () => (await menu.boundingBox())?.y).toBeGreaterThan(650);
 });

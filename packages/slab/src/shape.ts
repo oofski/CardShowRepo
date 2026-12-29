@@ -30,19 +30,34 @@ export function likelyShape(
     .reduce((a, b) => (Math.abs(b.skew) < Math.abs(a.skew) ? b : a));
 }
 
-/** Whoever sets the corners of a graded item can have put them on the card alone. */
-export function shapeOf(corners: Corners, photo: Size): Shape {
-  const { aspect } = likelyShape(corners, photo, Math.max(photo.width, photo.height));
-  return aspect > 1.52 && aspect < 1.8 ? 'slab' : 'card';
+const USUAL = [CARD, 1 / CARD, SLAB.height / SLAB.width];
+/** How far an aspect is from a usual one. 0.05 = five hundredths too long or too short. */
+const farFrom = (usual: number, aspect: number) => Math.abs(Math.log(aspect / usual));
+const farFromUsual = (aspect: number) => Math.min(...USUAL.map((one) => farFrom(one, aspect)));
+
+/**
+ * Every shape that the corners can have. When a phone is only tilted forwards or back, each focal length gives right
+ * angles, and a few pixels would decide by chance between a card and one that is a fifth longer.
+ */
+function possibleShapes(corners: Corners, photo: Size): number[] {
+  const long = Math.max(photo.width, photo.height);
+  const all = [0.75, 1.05, 1.5].map((f) => trueShape(corners, photo, f * long));
+  const least = Math.min(...all.map(({ skew }) => Math.abs(skew)));
+  return all.filter(({ skew }) => Math.abs(skew) < least + 0.015).map(({ aspect }) => aspect);
 }
+
+/** Whoever sets the corners of a graded item can have put them on the card alone. */
+export const shapeOf = (corners: Corners, photo: Size): Shape =>
+  possibleShapes(corners, photo).some((aspect) => aspect > 1.52 && aspect < 1.8) ? 'slab' : 'card';
 
 /** The size of the straight picture for these corners. A slab always has the same, a card its own shape. */
 export function plateSize(corners: Corners, photo: Size, shape: Shape): Size {
   if (shape === 'slab') return SLAB;
-  const { aspect } = likelyShape(corners, photo, Math.max(photo.width, photo.height));
+  const aspect = possibleShapes(corners, photo).reduce((a, b) =>
+    farFromUsual(b) < farFromUsual(a) ? b : a,
+  );
   // Nobody measures so well by eye, so what is nearly a usual card is one.
-  const isUsual = (one: number) => Math.abs(aspect / one - 1) < 0.05;
-  const tall = isUsual(CARD) ? CARD : isUsual(1 / CARD) ? 1 / CARD : aspect;
+  const tall = [CARD, 1 / CARD].find((usual) => farFrom(usual, aspect) < 0.05) ?? aspect;
   const most = tall > 1 ? UPRIGHT : ON_ITS_SIDE;
   const width = Math.min(most.width, most.height / tall);
   return { width: Math.round(width), height: Math.round(width * tall) };

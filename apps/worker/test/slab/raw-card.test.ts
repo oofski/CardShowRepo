@@ -23,6 +23,13 @@ const farthest = (a: Corners | undefined, b: Corners) =>
         ...a.map(([x, y], index) => Math.hypot(x - (b[index]?.[0] ?? 0), y - (b[index]?.[1] ?? 0))),
       );
 
+const boxOf = ([[x, y], , [right, bottom]]: Corners) => ({
+  x,
+  y,
+  width: right - x,
+  height: bottom - y,
+});
+
 async function picturesOf(shape: 'card' | 'slab', file: Buffer, corners: Corners | null = null) {
   const reports: Parameters<Parameters<typeof makePictures>[1]>[0][] = [];
   const request: PictureRequest = {
@@ -54,6 +61,13 @@ describe('a card without a case', () => {
     expect(farthest(upright?.corners, at(300, 370, CARD.width, CARD.height))).toBeLessThan(6);
     const lying = await findSlab(await photograph(rawCard(120, 550, true)), 'card');
     expect(farthest(lying?.corners, at(120, 550, CARD.height, CARD.width))).toBeLessThan(6);
+    const box = { x: 80, y: 600, width: 1_340, height: 810 };
+    const label = { x: 1_160, y: 670, width: 200, height: 670, colour: 0xfafaf6 };
+    const onItsSide = await findSlab(
+      await photograph([{ ...box, radius: 30, colour: 0x9a9a9a }, label]),
+      'card',
+    );
+    expect(farthest(onItsSide?.corners, at(80, 600, 1_340, 810))).toBeLessThan(6);
     // Whoever looks for a slab must not take the card for one.
     expect((await findSlab(await photograph(rawCard(300, 370))))?.isSure ?? false).toBe(false);
   });
@@ -99,6 +113,50 @@ describe('a card without a case', () => {
     expect(corners).toEqual(set);
     // Above a card there is the stage, where a slab would already be.
     expect(Math.min(...(await colourAt(large, 720, 200)))).toBeGreaterThan(225);
+  });
+
+  it('stays as it was shown when it is graded: a wide card, and a slab on its side', async () => {
+    // The photo comes first, so the seller has seen the picture before they say that it is graded.
+    const wide = at(120, 550, CARD.height, CARD.width);
+    const file = await toJpeg(await photograph(rawCard(120, 550, true)));
+    const card = await picturesOf('slab', file, wide);
+    expect([card.checks?.cornerState, card.corners]).toEqual(['set', wide]);
+    expect(card.checks?.warnings).toEqual([]); // it is as large as the photo allows
+    expect(Math.min(...(await colourAt(card.large, 720, 400)))).toBeGreaterThan(225);
+
+    const lying = at(80, 600, 1_340, 810);
+    const slabFile = await toJpeg(
+      await photograph([{ ...boxOf(lying), radius: 30, colour: 0x9a9a9a }]),
+    );
+    const found = await picturesOf('slab', slabFile, lying);
+    expect([found.checks?.cornerState, found.corners]).toEqual(['set', lying]);
+  });
+
+  it('does not change its shape because of a few pixels', () => {
+    // Taken from below at 25 degrees with the main camera: each focal length gives right angles.
+    const tilted = (width: number, height: number): Corners => {
+      const [focal, angle, far] = [1_500, (25 * Math.PI) / 180, 2_600];
+      const point = (x: number, y: number): readonly [number, number] => {
+        const z = far + y * Math.sin(angle);
+        return [750 + (focal * x) / z, 1_000 + (focal * y * Math.cos(angle)) / z];
+      };
+      const [w, h] = [width / 2, height / 2];
+      return [point(-w, -h), point(w, -h), point(w, h), point(-w, h)];
+    };
+    const off = [-4, 0, 4];
+    for (const a of off) {
+      for (const b of off) {
+        const nudge = ([p, q, r, s]: Corners): Corners => [
+          [p[0] + a, p[1] + b],
+          [q[0] + b, q[1] - a],
+          [r[0] - a, r[1] + b],
+          [s[0] - b, s[1] - a],
+        ];
+        const card = plateSize(nudge(tilted(1_250, 1_750)), PHOTO, 'card');
+        expect(card.height / card.width).toBeCloseTo(1.4, 1);
+        expect(shapeOf(nudge(tilted(1_250, 2_063)), PHOTO)).toBe('slab');
+      }
+    }
   });
 
   it('shows the whole photo when nobody knows where it is', async () => {

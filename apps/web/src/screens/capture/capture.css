@@ -408,7 +408,10 @@ main:has(> .scan-page) {
 
 .fit-bar.done {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
+}
+.fit-bar.done .button {
+  padding: 0 var(--s2);
 }
 .fit-bar.done .main {
   grid-column: 1 / -1;

@@ -2,6 +2,7 @@ import './site.css';
 import type { ReactNode } from 'react';
 
 import type { Answer } from '../api/call.ts';
+import { VERSION } from '../version.ts';
 
 type Settings = Answer<'GET /v1/settings'>;
 
@@ -120,6 +121,9 @@ export function Site({
             The six cards in our pictures are our own. The buyers, shops, shows, prices and table
             numbers around them are made up. No player, team or company on a card or its label is a
             partner of ours.
+          </p>
+          <p>
+            <a href="/whats-new">Version {VERSION}</a>
           </p>
           {!isOpen && (
             <p>

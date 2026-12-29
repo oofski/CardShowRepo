@@ -363,7 +363,8 @@ main {
   border: 1px solid var(--field-line);
 }
 /* On a computer the way through the app is on the left, and the page beside it. */
-.tabs .brand-app {
+.tabs .brand-app,
+.tabs .version-app {
   display: none;
 }
 @media (min-width: 900px) {
@@ -378,7 +379,8 @@ main {
   }
   .tabs,
   .has-bar > .tabs {
-    display: block;
+    display: flex;
+    flex-direction: column;
     inset: 0 auto 0 0;
     width: var(--side-bar);
     padding: calc(var(--safe-top) + var(--s4)) var(--s3) var(--s4);
@@ -402,7 +404,16 @@ main {
     gap: var(--s1);
     margin: 0;
   }
-  .tabs a:not(.brand-app) {
+  .tabs .version-app {
+    display: flex;
+    align-items: flex-start;
+    height: auto;
+    margin-top: auto;
+    padding: var(--s3);
+    font-size: var(--text-s);
+    font-weight: 500;
+  }
+  .tabs li a {
     flex-direction: row;
     justify-content: flex-start;
     gap: var(--s3);
@@ -411,7 +422,7 @@ main {
     border-radius: var(--r-field);
     font-size: var(--text-m);
   }
-  .tabs a:not(.brand-app):hover,
+  .tabs li a:hover,
   .tabs a[aria-current] {
     background: var(--chip);
   }

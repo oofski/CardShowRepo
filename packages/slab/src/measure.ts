@@ -18,6 +18,17 @@ export function slabWidth([a, b, c, d]: Corners): number {
   );
 }
 
+/** Pixels across the short side of a card, below which its small print cannot be read. */
+export const SMALL_CARD = 450;
+
+/** The short side of a card without a case, which can be upright or on its side. */
+export function cardWidth([a, b, c, d]: Corners): number {
+  const length = (p: Point, q: Point) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const across = Math.min(length(a, b), length(d, c));
+  const down = Math.min(length(a, d), length(b, c));
+  return Math.min(across, down, Math.max(across, down) / 1.4);
+}
+
 const LIGHT = Float32Array.from({ length: 256 }, (_, v) =>
   v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4,
 );

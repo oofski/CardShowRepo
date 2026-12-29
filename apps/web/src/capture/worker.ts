@@ -6,7 +6,8 @@ import {
   measureGlare,
   type Raster,
   type Shape,
-  slabWidth,
+  cardWidth,
+  SMALL_CARD,
   SMALL_SIDE,
   warningsFor,
   warp,
@@ -148,13 +149,10 @@ function sharpnessOf({ data, width }: Raster): number {
   return contrast < 1 ? 0 : spread(edges, edges2) / contrast;
 }
 
-/** Narrower than this in a photo, the small print of a card cannot be read. */
-const SMALL_CARD = 450;
-
 /** A card without a case has no code to read and no label to measure. */
 function checkCard(picture: ImageBitmap): Checked {
   const found = findSlab(withoutAlpha(draw(picture, picture.width)), smallOf(picture), 'card');
-  const isSmall = found !== undefined && slabWidth(found.corners) < SMALL_CARD;
+  const isSmall = found !== undefined && cardWidth(found.corners) < SMALL_CARD;
   return {
     corners: found?.corners,
     isSure: found?.isSure ?? false,

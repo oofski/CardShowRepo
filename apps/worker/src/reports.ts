@@ -30,13 +30,13 @@ export async function findReports(
   await findPhotosOfOthers(db);
 }
 
-/** The slabs that everyone can see. A private one is in no case, also not as the other one. */
+/** The slabs that everyone can see, some without a number. A private one is in no case, also not as the other one. */
 const shown = sql`shown as (
   select i.id, i.seller_id, i.grader, i.cert_number, i.first_listed_at, u.id as owner_id
   from app.items i
   join app.seller_accounts a on a.id = i.seller_id
   join app.users u on u.id = a.owner_user_id
-  where app.is_listed(i.visibility, i.sale_state) and i.cert_number is not null and u.status = 'active')`;
+  where app.is_listed(i.visibility, i.sale_state) and i.grader is not null and u.status = 'active')`;
 
 /** Two sellers have the same slab. The case is about the one that was published later. */
 async function findSameCerts(db: Database): Promise<void> {
@@ -77,7 +77,7 @@ async function findPhotosOfOthers(db: Database): Promise<void> {
       jsonb_build_object('otherItemId', other.id)
     from seen mine
     join shown other on other.grader = mine.grader and other.cert_number = mine.form
-    where other.seller_id <> mine.seller_id and other.cert_number <> mine.cert_number
+    where other.seller_id <> mine.seller_id and other.cert_number is distinct from mine.cert_number
     order by mine.id, other.first_listed_at, other.id
     on conflict do nothing`);
 }

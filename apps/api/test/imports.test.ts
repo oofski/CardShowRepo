@@ -108,7 +108,7 @@ describe('importing an inventory', () => {
 
   it('reads what other programs export', async () => {
     const { owner } = await addSeller();
-    // CollX has the player in "name" and the grade in "condition". There is no certificate number.
+    // CollX has the player in "name" and the grade in "condition". There is no certificate number, and it can go up without one.
     const collx = [
       'category,number,name,year,brand,set,condition,purchase_price,asking_price,quantity',
       'Baseball,27,Mike Trout,2012,Topps,Update,PSA 9,10.00,25.5,1',
@@ -129,13 +129,12 @@ describe('importing an inventory', () => {
         { card: { player: 'Aaron Judge' } },
       ],
     });
-    // Without the number of the certificate nobody can check the slab.
     const { id } = list.json<{ items: [{ id: string }] }>().items[0];
     const publish = await api.call(owner, 'PATCH', `/v1/items/${id}`, {
       version: 1,
       visibility: 'teaser',
     });
-    expect(errorOf(publish)).toEqual(['not_identified']);
+    expect(publish.json()).toMatchObject({ visibility: 'teaser', slab: { certNumber: null } });
   });
 
   it('takes sealed boxes and slabs without a card', async () => {
