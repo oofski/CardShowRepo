@@ -20,6 +20,7 @@ import { usePayments } from '../../person.tsx';
 import { money } from '../../text/money.ts';
 import { dayText, timeText } from '../../text/times.ts';
 import { collectionHref } from '../collection/words.ts';
+import { phoneText } from '../people/contact.ts';
 import { PLAN_NAMES } from '../shop/plan-names.ts';
 import { AboutNotice, UNDONE } from './AboutNotice.tsx';
 import { DECIDED_ABOUT, LOCK_EFFECT } from './decisions.ts';
@@ -34,7 +35,7 @@ export default function Person({ id }: { id: string }) {
   const handle = id.toLowerCase();
   const found = useAnswer('GET /v1/admin/users/{handle}', { path: { handle } });
   return (
-    <Frame title="Person" back="/admin">
+    <Frame title="Person" back="/admin/people">
       <div className="narrow stack">
         <Loaded by={found} shapes="page">
           {(user) => (
@@ -80,8 +81,22 @@ function Facts({ facts }: { facts: readonly (readonly [string, ReactNode])[] }) 
   );
 }
 
+/** Only what they have confirmed gets here from the sign-in, and it can lose that again. */
+function Contact({ text, isConfirmed }: { text: string | null; isConfirmed: boolean }) {
+  if (text === null) return 'None that is confirmed';
+  return (
+    <>
+      {text}{' '}
+      <Badge kind={isConfirmed ? 'good' : 'warn'}>
+        {isConfirmed ? 'Confirmed' : 'Not confirmed'}
+      </Badge>
+    </>
+  );
+}
+
 function About({ user }: { user: AdminUser }) {
   const { status, verificationLevel, createdAt, openReports } = user;
+  const { email, emailConfirmed, phone, phoneConfirmed } = user;
   return (
     <section className="panel stack">
       <PersonLine person={user}>
@@ -89,6 +104,11 @@ function About({ user }: { user: AdminUser }) {
       </PersonLine>
       <Facts
         facts={[
+          ['Email', <Contact key="email" text={email} isConfirmed={emailConfirmed} />],
+          [
+            'Phone number',
+            <Contact key="phone" text={phone && phoneText(phone)} isConfirmed={phoneConfirmed} />,
+          ],
           ['With us since', dayText(createdAt)],
           ['Checked', LEVELS[verificationLevel] ?? String(verificationLevel)],
           ...(openReports === null ? [] : [['Open reports', String(openReports)] as const]),

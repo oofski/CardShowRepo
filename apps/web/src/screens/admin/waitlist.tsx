@@ -2,30 +2,36 @@
 import { useState } from 'react';
 
 import { problemsOf } from '../../api/refusals.ts';
-import { useAnswer } from '../../api/use-answer.ts';
+import { useAnswer, useList } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
 import { Button } from '../../parts/Button.tsx';
+import { Empty } from '../../parts/Empty.tsx';
 import { Field } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
+import { More } from '../../parts/More.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
+import { SearchField } from '../../parts/SearchField.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
+import { MOST_LETTERS, peopleText, WaitingPeople } from './PeopleTable.tsx';
 
 const COUNTS = 'GET /v1/admin/waitlist';
+const SEARCH = 'POST /v1/admin/waitlist/search';
 
-/** Whoever left their email on the website, and perhaps a phone number. This page only has numbers: who they are is in the file. */
+/** Whoever left their email on the website, and perhaps a phone number. */
 export default function Waitlist() {
   const counts = useAnswer(COUNTS, {});
-  const [open, setOpen] = useState<'file' | 'off'>();
+  /** `off`: the email of whom to take off, or nothing when somebody types it. */
+  const [open, setOpen] = useState<'file' | { off: string }>();
   const close = () => setOpen(undefined);
   return (
     <Frame title="Waitlist" back="/admin">
-      <div className="narrow stack">
+      <div className="stack">
         <Loaded by={counts}>
           {({ all, withPhone }) => (
-            <>
+            <div className="waitlist-top">
               <dl className="panel facts">
                 {[
                   { label: 'Everybody', count: all },
@@ -41,21 +47,66 @@ export default function Waitlist() {
                 <Button kind="second" isDisabled={all === 0} onTap={() => setOpen('file')}>
                   Download the list
                 </Button>
-                <Button kind="second" isDisabled={all === 0} onTap={() => setOpen('off')}>
+                <Button kind="second" isDisabled={all === 0} onTap={() => setOpen({ off: '' })}>
                   Take somebody off
                 </Button>
               </div>
               <Sheet title="The whole list" isOpen={open === 'file'} onClose={close}>
                 <TakeFile people={all} />
               </Sheet>
-            </>
+            </div>
           )}
         </Loaded>
-        <Sheet title="Take somebody off" isOpen={open === 'off'} onClose={close}>
-          <TakeOff />
+        <Everybody onTakeOff={(email) => setOpen({ off: email })} />
+        <Sheet title="Take somebody off" isOpen={typeof open === 'object'} onClose={close}>
+          <TakeOff whom={typeof open === 'object' ? open.off : ''} />
         </Sheet>
       </div>
     </Frame>
+  );
+}
+
+function Everybody({ onTakeOff }: { onTakeOff: (email: string) => void }) {
+  // Not in the address, because it can be an email or a phone number.
+  const [q, setQ] = useState('');
+  const list = useList(SEARCH, { body: { q } });
+  const people = list.data?.flatMap((page) => page.people) ?? [];
+  return (
+    <>
+      <div className="people-search">
+        <SearchField
+          label="Search the waitlist"
+          placeholder="Email or phone number"
+          value={q}
+          onSearch={(words) => setQ(words.slice(0, MOST_LETTERS))}
+        />
+      </div>
+      <Loaded by={list}>
+        {([page]) => (
+          <>
+            {q !== '' && (
+              <p className="muted" role="status">
+                {peopleText(page?.count ?? 0)}
+              </p>
+            )}
+            {people.length === 0 ? (
+              <Empty
+                text={
+                  q === ''
+                    ? 'Nobody has joined yet.'
+                    : 'Nobody fits. Try a part of the email or the phone number.'
+                }
+              />
+            ) : (
+              <>
+                <WaitingPeople people={people} onTakeOff={onTakeOff} />
+                <More list={list} />
+              </>
+            )}
+          </>
+        )}
+      </Loaded>
+    </>
   );
 }
 
@@ -104,10 +155,10 @@ function TakeFile({ people }: { people: number }) {
   );
 }
 
-function TakeOff() {
-  const [text, setText] = useState('');
+function TakeOff({ whom }: { whom: string }) {
+  const [text, setText] = useState(whom);
   const [done, setDone] = useState<{ email: string; wasThere: boolean }>();
-  const remove = useSend('POST /v1/admin/waitlist/removal', { refresh: [COUNTS] });
+  const remove = useSend('POST /v1/admin/waitlist/removal', { refresh: [COUNTS, SEARCH] });
   const email = text.trim();
   async function send() {
     setDone(undefined);

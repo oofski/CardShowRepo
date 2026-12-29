@@ -188,6 +188,8 @@ describe('what counts as one thing that an admin did', () => {
     const { method, url, body } = await prepare(await createScene(api), operation, route, admin);
     expect((await api.call(admin, method, url, body)).statusCode).toBeLessThan(300);
     await watch();
-    expect(codes()).toEqual(method === 'GET' ? [] : ['adminActions.61']);
+    // A search only looks too. It is a POST, so that what somebody searches stands in no address (D70).
+    const isLook = method === 'GET' || operation.endsWith('/search');
+    expect(codes()).toEqual(isLook ? [] : ['adminActions.61']);
   });
 });

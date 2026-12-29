@@ -50,6 +50,23 @@
 .dash-tiles dt {
   font-weight: 600;
 }
+/* A number that leads to a list: a finger hits all of the tile. */
+.dash-tiles > div {
+  position: relative;
+}
+.dash-tiles dt a {
+  display: block;
+  margin: -12px 0;
+  padding: 12px 0;
+  color: inherit;
+  text-decoration-color: var(--field-line);
+  text-underline-offset: 4px;
+}
+.dash-tiles dt a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
 .dash-number {
   margin: 2px 0;
   font-size: min(2rem, 11vw);
@@ -79,6 +96,10 @@
 /* The same for parts with a heading of their own. */
 .dash-two.dash-headed {
   row-gap: var(--s5);
+}
+/* One part that is as wide as each of two. */
+.dash-two.dash-one {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
 }
 .dash-sum {
   padding-right: var(--s1);

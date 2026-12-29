@@ -18,7 +18,7 @@ export default function NewCollected() {
 function ConfirmFirst() {
   return (
     <Frame title="New card" back="/collection">
-      <Empty text="First confirm that it is you. It takes a minute, only once, and nobody else sees your number or email.">
+      <Empty text="First confirm that it is you. It takes a minute, only once, and other buyers and sellers do not see your number or email.">
         <Button kind="main" needsConnection onTap={() => askFor('confirm')}>
           Confirm it
         </Button>

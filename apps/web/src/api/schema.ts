@@ -1913,6 +1913,24 @@ typedCards: number;
 yourNetwork: string;
 };
 };
+/** See everybody with an account */
+'POST /v1/admin/people/search': {
+input: {body: {
+/** A part of what is searched. A phone number is found however it is typed */
+q?: string | undefined;
+/** "next" of the page before */
+after?: string | undefined;
+limit?: number | undefined;
+/** locked: those who are locked out */
+show?: 'all' | 'shops' | 'locked' | undefined;
+};};
+answer: {
+people: (AdminUserLine)[];
+/** On all pages together */
+count: number;
+next: string | null;
+};
+};
 /** Look up a user */
 'GET /v1/admin/users/{handle}': {
 input: {path: {
@@ -2360,6 +2378,22 @@ buys: number;
 runsShows: number;
 };
 };
+/** See who is on the waitlist */
+'POST /v1/admin/waitlist/search': {
+input: {body: {
+/** A part of what is searched. A phone number is found however it is typed */
+q?: string | undefined;
+/** "next" of the page before */
+after?: string | undefined;
+limit?: number | undefined;
+};};
+answer: {
+people: (WaitingPerson)[];
+/** On all pages together */
+count: number;
+next: string | null;
+};
+};
 /** Take the whole waitlist */
 'POST /v1/admin/waitlist/file': {
 input: {};
@@ -2656,6 +2690,11 @@ status: 'active' | 'suspended';
 verificationLevel: number;
 /** The decision of an admin. It counts from level 2 */
 trusted: boolean;
+email: string | null;
+emailConfirmed: boolean;
+/** +12025550100 */
+phone: string | null;
+phoneConfirmed: boolean;
 createdAt: string;
 /** What we have told this person, the newest first, 50 at most */
 notices: (AdminNotice)[];
@@ -2693,6 +2732,21 @@ rating: RatingSummary | null;
 collection: {
 cards: number;
 } | null;
+};
+
+export type AdminUserLine = {
+handle: string;
+displayName: string;
+/** null = none that is confirmed */
+email: string | null;
+/** +12025550100. null = none that is confirmed */
+phone: string | null;
+status: 'active' | 'suspended';
+/** Of their own */
+hasShop: boolean;
+/** With boxes. What everybody finds, as in GET /listings, so 0 for somebody locked out */
+cardsForSale: number;
+createdAt: string;
 };
 
 export type Bid = {
@@ -4310,6 +4364,22 @@ answer: 'refund' | 'return' | 'contest' | 'none' | null;
 openedAt: string;
 buyer: DisputePerson;
 seller: DisputePerson;
+};
+
+export type WaitingPerson = {
+/** Nobody has checked whose it is */
+email: string;
+/** +12025550100 */
+phone: string | null;
+/** The form asked for these three and for the place until 1.0.22 */
+sells: boolean;
+buys: boolean;
+runsShows: boolean;
+place: string | null;
+/** Somebody with an account has confirmed this email */
+hasAccount: boolean;
+/** When they joined */
+createdAt: string;
 };
 
 export type Want = {

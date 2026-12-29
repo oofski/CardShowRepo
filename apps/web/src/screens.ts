@@ -236,6 +236,7 @@ export const SCREENS: readonly ScreenEntry[] = [
     () => import('./screens/admin/dispute.tsx'),
     'dashboard',
   ),
+  at('/admin/people', 'admin', 'People', () => import('./screens/admin/people.tsx'), 'dashboard'),
   at(
     '/admin/people/{id}',
     'admin',

@@ -145,8 +145,9 @@ export function useList<R extends ListRoute>(
     enabled: input !== 'skip',
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) => {
-      const { query, ...rest } = input as { query?: object }; // enabled says so
-      const next = { ...rest, query: { ...query, after: pageParam } } as Input<R>;
+      const place = route.startsWith('GET ') ? 'query' : 'body';
+      const parts = input as Record<string, object | undefined>; // enabled says so
+      const next = { ...parts, [place]: { ...parts[place], after: pageParam } } as Input<R>;
       return callFor(call, route, next, { signal });
     },
     getNextPageParam: (last) => (last as { next: string | null }).next ?? undefined, // see ListRoute
