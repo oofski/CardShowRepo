@@ -53,6 +53,13 @@ export default function LookUp() {
   const [found, setFound] = useState(readLast);
   // Whoever has opened this page once can use its camera in a hall without Wi-Fi, also without a shop.
   useEffect(() => keepReader(), []);
+  // The result is for the way to the grader and back. Whoever has gone on in the app comes back for another slab.
+  useEffect(
+    () => () => {
+      if (location.pathname !== '/look-up') sessionStorage.removeItem(LAST);
+    },
+    [],
+  );
 
   function show(scanned: Scanned): void {
     if (scanned.what !== 'slab') return;

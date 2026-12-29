@@ -283,6 +283,15 @@ test('without the camera: a photo from the phone and typing, and the result is s
     'https://my.taggrading.com/card/F6396638',
   );
 
+  // Whoever goes on in the app comes back for the next slab, and not for the one from before.
+  await page.reload();
+  await expect(numberOf(page, 'TAG F6396638')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Cards' }).click();
+  await expect(page).toHaveURL('/cards');
+  await page.getByRole('link', { name: 'Look up a slab' }).click();
+  await expect(button(page, 'Open the camera')).toBeVisible();
+  await expect(numberOf(page, /./)).toHaveCount(0);
+
   // Whatever else stands there is no slab.
   for (const other of ['PSA 123', 'XYZ 41852963', 'PSA https://evil.example', '{}', 'PSA']) {
     await page.evaluate((text) => sessionStorage.setItem('look-up', text), other);
