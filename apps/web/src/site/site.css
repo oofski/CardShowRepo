@@ -22,23 +22,8 @@
   }
 }
 
-/* Until Inter is there, Arial stands in for it, made as wide as Inter is. So no line breaks somewhere else afterwards. */
-@font-face {
-  font-family: 'Inter Stand-in';
-  src: local('Arial'), local('ArialMT'), local('Liberation Sans');
-  font-weight: 100 500;
-  size-adjust: 106.7%;
-}
-@font-face {
-  font-family: 'Inter Stand-in';
-  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
-  font-weight: 501 900;
-  size-adjust: 102.5%;
-}
-
 /* The frame */
 .site {
-  font-family: 'Inter Variable', 'Inter Stand-in', system-ui, sans-serif;
   background: var(--page);
   overflow-x: clip;
   /* On a short page the foot stands at the lower edge of the window. */

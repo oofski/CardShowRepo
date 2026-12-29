@@ -801,7 +801,8 @@ What the prototype does not show:
 - The home page shows at most eight cards, those at a confirmed table first. It never says who sells them, and asks search engines not to quote them. While a show is on, the tile names it behind the table, because two shows can be on.
 - **The pictures:** the cards of 1888 are public domain pictures of The Metropolitan Museum of Art (CC0), without a brand on the front and without a grade on our label. The first picture is a photo that the founder took of their own card, a Mickey Mantle of 1952 (the founder, 2026-12-28). Its bar code and certificate number are covered, because fakes copy them. Who has rights to what is printed on it is open (Q113). Everything else is made up. The foot of every page says all of this, and that no player, team or company on a card is a partner of ours. No photo of somebody else is used without a permission.
 - The pictures have no version in their name, so a browser keeps them for an hour. An exchanged one is new for everybody after that. An address with a query is not used, because robots.txt keeps robots away from those.
-- **Known limits:** phones without Arial show their own letters until ours have come, and on a slow connection a line can then break somewhere else. A picture with a new name can stay "not found" for an hour for somebody who asked the old server during a deploy.
+- **Our letters never come in the middle of reading.** Every page asks for them first. When they are not there almost at once, the page keeps the letters of the phone, or Arial made as wide as ours, and has ours the next time (`font-display: optional`, `src/look/inter.css`). Before, a line could break somewhere else while somebody tapped.
+- **Known limits:** a picture with a new name can stay "not found" for an hour for somebody who asked the old server during a deploy.
 
 ### D48. Public pages that a search engine can read (2026-12-28)
 

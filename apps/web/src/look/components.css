@@ -1,3 +1,17 @@
+/* Where Inter does not come in time (inter.css), Arial stands in for it, made as wide as Inter is. */
+@font-face {
+  font-family: 'Inter Stand-in';
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans');
+  font-weight: 100 500;
+  size-adjust: 106.7%;
+}
+@font-face {
+  font-family: 'Inter Stand-in';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  font-weight: 501 900;
+  size-adjust: 102.5%;
+}
+
 *,
 *::before,
 *::after {
@@ -18,6 +32,7 @@ body {
   color: var(--ink);
   font:
     400 var(--text-m) / 1.45 'Inter Variable',
+    'Inter Stand-in',
     system-ui,
     sans-serif;
   overflow-wrap: break-word;
