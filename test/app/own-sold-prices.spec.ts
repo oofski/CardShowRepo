@@ -87,10 +87,9 @@ test('a seller sees what the same card sold for, while only they see it', async 
     await takePicture(page, 'own-sold-prices');
   }
 
-  // Everybody reads the same sentence at a card that is for sale.
   await page.unrouteAll();
   await makeUpSales(page, 1);
-  await page.goto(`/items/${(await people.addItem(seller)).id}`);
+  await page.reload();
   await title(page).click();
   await expect(
     panel(page).getByText(/^1 sale on Dealt Cards in the last 365 days\./),

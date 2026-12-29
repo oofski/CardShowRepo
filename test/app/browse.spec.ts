@@ -681,21 +681,30 @@ test('shows photos, price, grade, number, past sales and place', async ({ people
   await expect(main.getByText(`@${seller.handle}`)).toBeVisible();
 
   // Only sales over the app count, and they need payments, so two of them come from us here.
+  // At the turn of the year the phone can have another one than this computer.
+  const year = await page.evaluate(() => new Date().getFullYear());
+  const sales = [
+    { source: 'own' as const, totalCents: 41_000, soldOn: `${year}-01-02` },
+    { source: 'own' as const, totalCents: 38_950, soldOn: '2024-12-31' },
+  ];
   await page.route('**/v1/cards/*/comps?*', async (route) => {
     const answer = await route.fetch();
     const comps = (await answer.json()) as Answer<'GET /v1/cards/{cardId}/comps'>;
-    const sale = { source: 'own' as const, slab: { grader: 'PSA' as const, grade: '10' } };
-    // At the turn of the year the phone can have another one than this computer.
-    const year = await page.evaluate(() => new Date().getFullYear());
-    const sales = [
-      { ...sale, totalCents: 41_000, soldOn: `${year}-01-02` },
-      { ...sale, totalCents: 38_950, soldOn: '2024-12-31' },
-    ];
-    await route.fulfill({ response: answer, json: { ...comps, sales, count: sales.length } });
+    const slab = { grader: 'PSA' as const, grade: '10' };
+    const json = { ...comps, sales: sales.map((sale) => ({ ...sale, slab })), count: 2 };
+    await route.fulfill({ response: answer, json });
+  });
+  await page.route('**/v1/cards/*/sales-history?*', async (route) => {
+    const answer = await route.fetch();
+    const history = (await answer.json()) as Answer<'GET /v1/cards/{cardId}/sales-history'>;
+    const numbers = { count: 2, highCents: 41_000, lowCents: 38_950, last: sales[0] ?? null };
+    const json = { ...history, ...numbers, from: '2024-12-01', points: sales };
+    await route.fulfill({ response: answer, json });
   });
   await main.getByText('Sold prices').click();
-  const sold = main.locator('details');
-  await expect(sold.getByRole('term')).toHaveText(['PSA 10, Jan 2', 'PSA 10, Dec 31, 2024']);
+  await expect(main.getByRole('figure')).toHaveAccessibleName('PSA 10');
+  const sold = main.getByRole('region', { name: 'Latest sales' });
+  await expect(sold.getByRole('term')).toHaveText(['Jan 2', 'Dec 31, 2024']);
   await expect(sold.getByRole('definition')).toHaveText(['$410', '$389.50']);
   const elsewhere = main.getByRole('link', { name: 'Look up sold prices' }).first();
   await expect(elsewhere).toHaveAttribute('rel', 'noopener noreferrer');

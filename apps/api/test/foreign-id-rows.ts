@@ -183,9 +183,9 @@ export async function createRows(api: TestApi): Promise<Record<string, Row>> {
   const lateRating = await rate(lastSale, theirs.owner.id, daysAgo(-4));
   const ratingOfOthers = await rate(elsewhere, visitor.id, daysAgo(1));
 
+  const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
   /** A photo of a slab of mine, and one of theirs. */
   const addPhotos = async (values: Parameters<TestApi['addPhoto']>[1]) => {
-    const slab = { grader: 'PSA', certNumber: '84512277', grade: '9' } as const;
     const itemId = await api.addItem(mine.sellerId, slab);
     return {
       foreign: [await api.addPhoto(await api.addItem(theirs.sellerId, slab), values)],
@@ -240,6 +240,10 @@ export async function createRows(api: TestApi): Promise<Record<string, Row>> {
   };
   const mySeller = { foreign: [theirs.sellerId], own: mine.sellerId };
   const hiddenOrTheirs = [theirItem, theirHidden];
+  const [mySlab, theirSlab] = [
+    await api.addItem(mine.sellerId, slab),
+    await api.addItem(theirs.sellerId, slab),
+  ];
 
   const all: Record<string, Omit<Row, 'who'> & { who?: Person }> = {
     'POST /v1/items body cardId': { foreign: [hiddenCard], own: card },
@@ -327,6 +331,10 @@ export async function createRows(api: TestApi): Promise<Record<string, Row>> {
       foreign: [hiddenSale, elsewhere],
       own: lastSale,
       path: { itemId: await api.addItem(mine.sellerId, { cardId: card }) },
+    },
+    'POST /v1/items/{itemId}/cert-check path itemId': {
+      foreign: [theirSlab, ...hiddenOrTheirs],
+      own: mySlab,
     },
     'GET /v1/feed query after': { foreign: [hiddenSale], own: lastSale },
     'GET /v1/boxes/{boxId}/market path boxId': { foreign: [hiddenBox], own: box },

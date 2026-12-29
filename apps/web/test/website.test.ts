@@ -55,6 +55,7 @@ describe('what the pages of the website know', () => {
       times,
       processing,
       pushKey: null,
+      graderChecks: [],
     };
     expect(await known()).toEqual({
       appName: 'Card Hall',

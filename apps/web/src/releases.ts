@@ -10,6 +10,13 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.20',
+    date: '2026-12-29',
+    points: [
+      'Sold prices have a chart now, with a dot for each sale. It appears once a card has its first sale here.',
+    ],
+  },
+  {
     version: '1.0.19',
     date: '2026-12-29',
     points: [

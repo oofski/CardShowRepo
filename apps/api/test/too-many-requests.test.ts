@@ -54,6 +54,7 @@ const ROUTES_OF: Record<LimitedRoute, string[]> = {
   savedCards: ['GET /v1/me/payment-methods', 'DELETE /v1/me/payment-methods/{paymentMethodId}'],
   newCards: ['POST /v1/me/payment-methods'],
   devices: ['POST /v1/me/devices'],
+  graderChecks: ['POST /v1/items/{itemId}/cert-check'],
   adminActions: [
     'PATCH /v1/admin/users/{handle}',
     'PATCH /v1/admin/sellers/{handle}',

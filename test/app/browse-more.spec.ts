@@ -614,9 +614,10 @@ test.describe('with payments', () => {
     // What was paid stands with the copies of the card, and there nobody reads who it was.
     await sale.getByRole('link').click();
     await page.getByText('Sold prices').click();
-    const paid = page.locator('details');
+    await expect(page.getByRole('figure', { name: 'PSA 10' }).getByRole('img')).toHaveCount(1);
+    const paid = page.getByRole('region', { name: 'Latest sales' });
     // With its year when the day is in the next one already, and not on this phone.
-    await expect(paid.getByRole('term')).toHaveText(/^PSA 10, \w{3} \d+(, \d{4})?$/);
+    await expect(paid.getByRole('term')).toHaveText(/^\w{3} \d+(, \d{4})?$/);
     await expect(paid.getByRole('definition')).toHaveText('$410');
     // Somebody who gives a name can be told from another one with the same.
     await world.query('update app.sales set is_anonymous = false where id = $1', [path.saleId]);

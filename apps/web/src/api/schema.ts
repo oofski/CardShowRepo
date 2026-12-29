@@ -380,6 +380,22 @@ limit?: number | undefined;
 };};
 answer: ItemComps;
 };
+/** Ask the grader about the number of an own slab */
+'POST /v1/items/{itemId}/cert-check': {
+input: {path: {
+itemId: string;
+};};
+answer: {
+grader: 'PSA' | 'BGS' | 'SGC' | 'CGC' | 'TAG';
+certNumber: string;
+/** found does not prove that the slab is real, because fakes copy real numbers: say so with each answer. inactive: the grader has withdrawn it */
+status: 'found' | 'not_found' | 'inactive';
+/** What the grader says, in the words of our own list when we can read it */
+grade: string | null;
+/** Whether that is the saved grade. null = we cannot say, so let the person compare */
+gradeFits: boolean | null;
+};
+};
 /** Publish or take down many items */
 'POST /v1/items/bulk': {
 input: {body: {
@@ -4182,6 +4198,8 @@ ratingMinutes: number;
 waitlistDays: number;
 /** applicationServerKey for PushManager.subscribe(), see POST /me/devices. null = do not offer news while the app is closed */
 pushKey: string | null;
+/** The graders that can be asked about the number of a slab now: POST /items/{itemId}/cert-check. Offer it for no other one */
+graderChecks: ('PSA' | 'BGS' | 'SGC' | 'CGC' | 'TAG')[];
 };
 
 export type Shipment = {

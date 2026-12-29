@@ -62,6 +62,8 @@ const limitedRoutes = z.strictObject({
   newCards: limits,
   /** Each new phone gets a message. */
   devices: limits,
+  /** Each asks a grader, and everybody shares certLookupsPerDay. */
+  graderChecks: limits,
   adminActions: limits,
 });
 
@@ -255,7 +257,10 @@ export const businessConfigSchema = z.strictObject({
    * that takes cert_lookups_no_psa away: Postgres writes each row that it refuses into its own log.
    */
   graderAnswersKept: z.array(z.enum(['BGS', 'SGC', 'CGC', 'TAG'])),
-  /** Our own limit for each grader. The one of PSA is per account, so take it from their portal. */
+  /**
+   * Our own limit for each grader, for the job and for whoever checks a number in the app. The one of PSA is per account,
+   * so take it from their portal.
+   */
   certLookupsPerDay: z.int().nonnegative(),
   photos: z.strictObject({
     /** What the app sends after it has made the picture smaller (docs/SLAB_CAPTURE.md). */
@@ -346,6 +351,7 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
       savedCards: [{ max: 30, seconds: EACH_MINUTE }],
       newCards: [{ max: 10, seconds: EACH_HOUR }],
       devices: [{ max: 20, seconds: EACH_HOUR }],
+      graderChecks: [{ max: 5, seconds: EACH_DAY }],
       adminActions: [{ max: 120, seconds: EACH_HOUR }],
     },
     waitlist: {

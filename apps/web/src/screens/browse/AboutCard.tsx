@@ -21,7 +21,7 @@ import { collectionHref } from '../collection/words.ts';
 import { offerNote } from './card-state.ts';
 import { HighBid } from './HighBid.tsx';
 import { Place } from './Place.tsx';
-import { SoldPrices } from './SoldPrices.tsx';
+import { type OneGrade, SoldPrices } from './SoldPrices.tsx';
 
 type Listing = Answer<'GET /v1/listings/{itemId}'>;
 
@@ -43,6 +43,7 @@ export function AboutCard({ listing, isOwn, hasOffer, onBroken }: AboutCardProps
   const { line1, line2, line3, spoken } = cardName(listing);
   const { card, seller, slab, photos } = listing;
   const { isOn: isFollowed } = useFollow({ itemId: listing.id });
+  const grade = gradeOf(slab);
   const note = isOwn || hasOffer ? undefined : offerNote(listing, payments, isFollowed);
   return (
     <div className="about-card stack">
@@ -73,13 +74,8 @@ export function AboutCard({ listing, isOwn, hasOffer, onBroken }: AboutCardProps
         {card && (
           <SoldPrices
             cardId={card.id}
-            copy={
-              slab === null
-                ? { raw: 'true' }
-                : slab.grade === null
-                  ? {}
-                  : { grader: slab.grader, grade: slab.grade }
-            }
+            copy={grade ?? {}}
+            chart={grade && { grade, itemId: listing.id }}
           />
         )}
         <Suspense fallback={null}>
@@ -89,6 +85,12 @@ export function AboutCard({ listing, isOwn, hasOffer, onBroken }: AboutCardProps
       </div>
     </div>
   );
+}
+
+/** Undefined for a slab without a grade: nobody knows then which sales are about one like it. */
+function gradeOf(slab: Listing['slab']): OneGrade | undefined {
+  if (slab === null) return { raw: 'true' };
+  return slab.grade === null ? undefined : { grader: slab.grader, grade: slab.grade };
 }
 
 function Details({ listing: { card, slab, serial } }: { listing: Listing }) {

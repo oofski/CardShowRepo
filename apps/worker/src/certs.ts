@@ -1,7 +1,7 @@
-import { certLookups, createDatabase, type Database, graderCalls, items } from '@app/db';
+import { certLookups, createDatabase, type Database, items, takeCall } from '@app/db';
 import type { Grader } from '@app/domain';
 import type { GraderProvider } from '@app/providers';
-import { and, desc, eq, isNotNull, lt, notExists, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, notExists, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 
 /**
@@ -74,19 +74,4 @@ async function nextCert(db: Database, grader: Grader): Promise<string | undefine
     .orderBy(desc(sql`${items.visibility} <> 'private'`), sql`random()`)
     .limit(1);
   return item?.certNumber ?? undefined;
-}
-
-/** Counts a call before it is made: a crash then wastes one, and never makes one too many. */
-async function takeCall(db: Database, grader: Grader, callsPerDay: number): Promise<boolean> {
-  if (callsPerDay < 1) return false;
-  const taken = await db
-    .insert(graderCalls)
-    .values({ grader, day: sql`(now() at time zone 'UTC')::date`, count: 1 })
-    .onConflictDoUpdate({
-      target: [graderCalls.grader, graderCalls.day],
-      set: { count: sql`${graderCalls.count} + 1` },
-      setWhere: lt(graderCalls.count, callsPerDay),
-    })
-    .returning({ count: graderCalls.count });
-  return taken.length === 1;
 }
