@@ -57,7 +57,7 @@ export function InSoldPrices({ isOpen, ...of }: (CardProps | OwnProps) & { isOpe
         <div className="stack">
           {pages[0] && <Sales {...pages[0]} sales={pages.flatMap(({ sales }) => sales)} />}
           <More list={list} />
-          {pages[0] && <Elsewhere {...pages[0].elsewhere} />}
+          {pages[0] && <SoldLinks {...pages[0].elsewhere} />}
         </div>
       )}
     </Loaded>
@@ -92,7 +92,8 @@ function Sales({ sales, count, days }: Pick<Comps, 'sales' | 'count' | 'days'>) 
 /** It is only a day, so it is the same one on every clock. */
 export const soldDay = (day: string): string => dayText(`${day}T12:00Z`);
 
-function Elsewhere({ words, sites }: Comps['elsewhere']) {
+/** The ways to other sites, and what to look for there. The name of a site stands beside its link, see routes/market.ts. */
+export function SoldLinks({ words, sites }: Comps['elsewhere']) {
   const id = useId();
   const copy = async () => {
     await navigator.clipboard.writeText(words);

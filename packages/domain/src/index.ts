@@ -109,6 +109,7 @@ export {
 } from './slab-numbers.ts';
 export { BOX_TYPES, type BoxType, cleanUpc, printedUpc } from './sealed.ts';
 export { type Sport, SPORTS } from './sports.ts';
+export { compsWords, ebaySold, fanaticsSold, SOLD_SITES, typedCompsWords } from './sold-words.ts';
 export { closeWords, correctSearch } from './correct-search.ts';
 export { type Need, readSearch, type Search, toBetterTsQuery, toTsQuery } from './read-search.ts';
 export {

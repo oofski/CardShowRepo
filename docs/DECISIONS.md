@@ -746,7 +746,7 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | Cost in the list of the inventory, and sums such as "Cost on hand" above it | On the page of the item, behind a tap. Profit has the page Money. Above the list are filters with their numbers | A seller turns the phone towards the buyer |
 | Buttons at the top | Five tabs at the bottom on a phone | One hand holds a slab |
 | Heart on the photo | Below it | It covers the grade on the label |
-| Moving line with prices | Left out. Past sales have a page of their own | It moves without end, and showed asking prices |
+| Moving line with prices | A line "Sold lately" among the cards on All cards. It stands still and people swipe it. It only has cards that were sold, never asking prices and never a buyer. It shows with payments on and from 10 sales in 30 days (D65) | The one of the prototype moves without end, and showed asking prices |
 | "Verified seller" | Name, handle and stars | Q34 |
 | Team with a third role, Manager | Owner and staff, invited by email address. We send no mail | Q43, D12 |
 | Chart of prices, "Recent trades", filter "Has bids" | One page with all copies of a card, a button for each grade, and sold prices that open with a tap | The API has no chart and no such filter |
@@ -1042,3 +1042,24 @@ From the founder's list of eight features. Only the data, no page yet.
 - At most 500 points (`comps.historyPoints`). The number of sales, the highest, the lowest and the last price are about all of them. `leftOut` says how many are missing: the older ones, and of the oldest day the lowest prices.
 - **Known limit:** the list of sold prices of a card (`/comps`) and the last price of the market page still go by time. So the order within a day can be read there, and for the same day the market page can name another last price than the history. A page shows only one of the two.
 - API 1.9.0, no migration.
+
+### D64. After looking up a slab: add it to the shop, and what it sold for (2026-12-29)
+
+From the founder's list of eight features (Scan to look up).
+
+- "Add to my shop" on /look-up passes the grader and the number to the scanner. They stay in this tab only, for one hour, and are given once. What is read back has to be a number that this grader can have. Only one slab waits: looking up another one forgets it.
+- A slab gets into the shop only when somebody says so. Enter saves it only after a grade was chosen or something was typed, a held key never saves, and taps count half a second after it has opened, because the number pad appears where "Add to my shop" was.
+- The slab of a visitor belongs to the first person who signs in there, and nobody after them sees it.
+- The scanner opens it only at its start, when nothing else can be open (D44), and never for boxes. The camera stays away until it is dealt with.
+- Looking up alone still sends the number to nobody (D59). Once it is in the scanner, the API is asked whether the shop has it, as for every slab there.
+- The code of a slab does not say which card it is, so the person says it. Our list only has cards that sellers have published, so there is a second way: typed words, which stay on the page and are not sent to us or saved. Grades are never mixed.
+- The words and links for eBay and Fanatics Collect are built in `packages/domain`, for the API and the app. The app cannot read the setting `comps.sites`, so a test compares the two lists: whoever removes a site there also removes it from `SOLD_SITES`.
+- Known limit: whoever also types the grade into the field gets the number twice in the words ("PSA 10 10").
+
+### D65. The line with cards that sold lately (2026-12-29)
+
+- On All cards, below the rows that fill the screen, up to 20 completed online sales: card, grade, price and day, and "up" or "down" against the sale before it of the same card in the same grade. A raw card has neither, because nobody knows its condition.
+- It says "Sold lately" and not "Just sold": a sale is public only after the card has arrived and 48 hours are over. It never names a buyer.
+- It shows only while people can pay online and from 10 sales in 30 days on (`feed.bar` in `business.ts`), and not while somebody searches or filters. With fewer sales it would look as if nobody buys here. While payments are off the app does not ask for it.
+- Known limit: when the same card in the same grade sells twice on one day, the earlier price tells which one was paid first. The list of sold prices of a card tells that too (D63).
+- API 1.10.0, no migration.

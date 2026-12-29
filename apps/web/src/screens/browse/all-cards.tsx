@@ -31,6 +31,7 @@ import { FoundCards, HowMany } from './Tiles.tsx';
 
 const useFilterSheet = later(() => import('./FilterSheet.tsx'));
 const useFilterSide = later(() => import('./FilterSide.tsx'));
+const useSoldBar = later(() => import('./SoldBar.tsx'));
 /** From here on the filters have room beside the cards, as in filter-side.css. */
 const useIsWide = fromWidth(1_200);
 
@@ -211,6 +212,7 @@ interface ResultsProps {
 
 function Results({ filters, onFilter, isBeside }: ResultsProps) {
   const list = useList('GET /v1/listings', { query: { ...filters, limit: TILES } });
+  const bar = useSoldBar(list.data !== undefined); // the cards come first
   return (
     <Loaded by={list} shapes="tiles">
       {([first]) => {
@@ -237,6 +239,7 @@ function Results({ filters, onFilter, isBeside }: ResultsProps) {
               </p>
             ))}
             <FoundCards list={list} />
+            {bar && <bar.SoldBar filters={filters} />}
           </div>
         );
       }}

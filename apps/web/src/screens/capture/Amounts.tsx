@@ -48,7 +48,8 @@ export function Amounts({ draft, onDraft, hasCost, onEnter }: AmountsProps) {
                   onDraft({ ...draft, [name]: event.target.value.replaceAll(/[$\s]/g, '') })
                 }
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') onEnter();
+                  // While it is held it can still be the press that has opened this.
+                  if (event.key === 'Enter' && !event.repeat) onEnter();
                 }}
               />
               {isWrong && <span className="problem">{moneyProblem(text)}</span>}
