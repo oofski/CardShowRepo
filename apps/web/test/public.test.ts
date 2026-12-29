@@ -17,7 +17,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Answer } from '../src/api/call.ts';
 import { createQueries } from '../src/api/queries.ts';
 import { fill, type FirstPage } from '../src/first-page.ts';
-import { PACKED_AT_ONCE, SILENT_MS } from '../src/server/connections.ts';
+import { HEAVY_AT_ONCE, IN_A_CROWD, SILENT_MS } from '../src/server/connections.ts';
 import { handOver } from '../src/server/hand-over.ts';
 import type { Found } from '../src/server/reader.ts';
 import { pretendBrowser } from './browser.ts';
@@ -211,36 +211,46 @@ it('in our web server a connection on which nothing moves ends after a minute, a
   server.close();
 });
 
-// To pack an answer takes half a megabyte until it is read. 200 phones that opened the app at once ended the server.
-it('our web server packs only some answers at the same time, and refuses nobody', async () => {
+// 200 phones that opened the app at once ended the server.
+it('our web server packs only some answers at the same time, draws only some pages with their text, and refuses nobody', async () => {
   await startOurServer();
-  const wishes: (string | undefined)[] = [];
+  const seen: IncomingMessage[] = [];
   const answers: ServerResponse[] = [];
-  const server = createServer(({ headers }, response) => {
-    wishes.push(headers['accept-encoding']);
+  const server = createServer((request, response) => {
+    seen.push(request);
     answers.push(response);
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   const { port } = server.address() as AddressInfo;
-  /** Of so many who ask at the same moment, how many get a packed answer. */
-  const packedOf = async (count: number) => {
-    const before = wishes.length;
+  /** Of so many who ask at the same moment, how many get a packed answer, and how many a page with its text. */
+  const ask = async (count: number, path = '/cards/1') => {
+    const before = seen.length;
     for (let n = 0; n < count; n += 1) {
-      // Whoever leaves gets an error.
-      get({ port, agent: false, headers: { 'accept-encoding': 'gzip' } }).on('error', () => {});
+      const headers = { 'accept-encoding': 'gzip' };
+      get({ port, path, agent: false, headers }).on('error', () => {}); // whoever leaves gets one
     }
-    await vi.waitFor(() => expect(wishes).toHaveLength(before + count));
-    return wishes.slice(before).filter((wish) => wish === 'gzip').length;
+    await vi.waitFor(() => expect(seen).toHaveLength(before + count));
+    const lines = seen.slice(before).map(({ headers }) => headers);
+    return {
+      packed: lines.filter((line) => line['accept-encoding'] === 'gzip').length,
+      drawn: lines.filter((line) => line[IN_A_CROWD] === undefined).length,
+    };
   };
-  expect(await packedOf(PACKED_AT_ONCE + 50)).toBe(PACKED_AT_ONCE);
-  expect(await packedOf(10)).toBe(0);
+  // Files keep no page from its text.
+  expect(await ask(25, '/_next/static/chunks/a.js')).toEqual({ packed: 25, drawn: 25 });
+  expect(await ask(25, '/site/slab-640.avif')).toEqual({ packed: 25, drawn: 25 });
+  expect(await ask(HEAVY_AT_ONCE + 50)).toEqual({
+    packed: HEAVY_AT_ONCE - 50,
+    drawn: HEAVY_AT_ONCE,
+  });
+  expect(await ask(10)).toEqual({ packed: 0, drawn: 0 });
 
-  // 70 are over: some have their answer, and the others did not wait for it.
-  answers.splice(0, 35).forEach((answer) => answer.end('ok'));
-  const gone = answers.splice(0, 35);
+  // 120 of 310 are over, all files among them. Some have their answer, and the others did not wait for it.
+  answers.splice(0, 60).forEach((answer) => answer.end('ok'));
+  const gone = answers.splice(0, 60);
   gone.forEach(({ req }) => req.socket.destroy());
   await vi.waitFor(() => expect(gone.every(({ closed }) => closed)).toBe(true));
-  expect(await packedOf(20)).toBe(10);
+  expect(await ask(20)).toEqual({ packed: 10, drawn: 10 });
   server.closeAllConnections();
   server.close();
 });

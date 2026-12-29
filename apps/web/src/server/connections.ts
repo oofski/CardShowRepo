@@ -38,20 +38,48 @@ export function letGoAtTheEnd(): void {
   });
 }
 
-/** Each takes half a megabyte until it is read, and the RUNBOOK gives this server 512. */
-export const PACKED_AT_ONCE = 200;
-
 /**
- * Sends the others unpacked. Next packs a file anew for each reader, so 200 phones that opened the app in the same second
- * ended the server. A limit for the connections would keep these people out, and a host can pack by itself.
+ * A packed answer takes half a megabyte until it is read, and a page with its text as much while it is drawn. The RUNBOOK
+ * gives this server 512 of them, so 200 phones that opened the app in the same second ended it.
  */
-export function packFewAtOnce(): void {
+export const HEAVY_AT_ONCE = 200;
+
+/** Calls `lighten` for each request of a kind that comes while so many others of it have no whole answer yet. */
+function limit(
+  isCounted: (request: IncomingMessage) => boolean,
+  lighten: (request: IncomingMessage) => void,
+): void {
   let open = 0;
   onRequest(({ request, response }) => {
+    if (!isCounted(request)) return;
     open += 1;
     response.once('close', () => {
       open -= 1;
     });
-    if (open > PACKED_AT_ONCE) delete request.headers['accept-encoding'];
+    if (open > HEAVY_AT_ONCE) lighten(request);
   });
 }
+
+/**
+ * Sends the others unpacked. Next packs a file anew for each reader. A limit for the connections would keep the people of
+ * a full hall out, and a host can pack by itself.
+ */
+export const packFewAtOnce = (): void =>
+  limit(
+    () => true,
+    ({ headers }) => {
+      delete headers['accept-encoding'];
+    },
+  );
+
+export const IN_A_CROWD = 'x-in-a-crowd';
+/** The address of a file has a dot, and that of a page has none. */
+const isPage = ({ url = '' }: IncomingMessage) => !/^[^?]*\./.test(url);
+/**
+ * Draws the others without what the API says (public-api.ts). Such a page is light, and the app asks for itself. This is a
+ * line of the request, because Next hands nothing else of ours on to a page.
+ */
+export const drawFewAtOnce = (): void =>
+  limit(isPage, ({ headers }) => {
+    headers[IN_A_CROWD] = 'yes';
+  });

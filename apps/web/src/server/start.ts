@@ -1,4 +1,9 @@
-import { endSilentConnections, letGoAtTheEnd, packFewAtOnce } from './connections.ts';
+import {
+  drawFewAtOnce,
+  endSilentConnections,
+  letGoAtTheEnd,
+  packFewAtOnce,
+} from './connections.ts';
 import { readConfig } from './settings.ts';
 
 // A wrong setting or half a legal text has to stop the start, and not the first visitor. Next goes on when this throws, so
@@ -11,4 +16,5 @@ if ('problems' in read) {
 }
 endSilentConnections();
 packFewAtOnce();
+drawFewAtOnce();
 letGoAtTheEnd();

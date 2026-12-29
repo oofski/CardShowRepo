@@ -139,7 +139,8 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 | `25006`, `53100` | [The database is full](#the-database-is-full) |
 | `28P01` | The password in `DATABASE_URL` is wrong |
 | `The API did not answer in time` in the log of the web app | Three answers in a row did not come within 0.6 seconds. The website leaves the API alone for 5 seconds each time, and shows no numbers meanwhile. Look at the API |
-| `There is no answer of the API for a robot` there | A search engine or a chat asked for a public page while the API was away. It got a 500 on purpose and comes again |
+| `The website asks the API as often as it may` there, once a minute at most | 100 times in 5 seconds, of which robots may use 70. The API is well. Mostly a search engine opens more than 10 cards a second. It gets a 500 for some, comes again, and goes slower by itself, so there is nothing to do. When it stays for hours and people miss the text of the pages, somebody opens made-up addresses: [Someone floods us](#someone-floods-us), step 3 |
+| `There is no answer of the API for a robot` there | A search engine or a chat asked for a public page, and got a 500 on purpose. It comes again. Either the API was away, or robots had used up their share: then the line above is there too. Or more than 200 pages were on their way at the same moment |
 | `the sitemap is cut` in the log of the API | More cards than one sitemap may have (50,000 addresses). Which ones are missing is chance. Nothing breaks |
 | Many 503 for reads, none for sales | Somebody asks for a lot and does not read the answers: [Someone floods us](#someone-floods-us), step 3 |
 | `too many people join the waitlist` | [The waitlist](#the-waitlist) |
@@ -173,7 +174,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
    docker inspect --format '{{.RestartCount}}' web-<version>
    ```
 
-   A number that grows, without an error at the end of `docker logs`, means that its memory was full. It is back after a second, and phones that have the app notice nothing. 400 phones that open the app in the same second do not do that, nor 200 requests that send a lot and never end, nor 2,000 readers who never read (tried with 512 MB). With 3,500 of those it was gone. So somebody means it, and only the host can stop them, as in 3. More memory helps meanwhile: `--memory=1g` in [Host](#host).
+   A number that grows means that its memory was full, when `docker logs` ends without an error or with `heap out of memory`. It is back after a second, and phones that have the app notice nothing. 400 phones that open the app in the same second do not do that, nor 1,000 people who open the same link, 200 requests that send a lot and never end, or 2,000 readers who never read (tried with 512 MB). With 3,500 of those it was gone. So somebody means it, and only the host can stop them, as in 3. More memory helps meanwhile: `--memory=1g` in [Host](#host).
 
 ## Deploy
 
