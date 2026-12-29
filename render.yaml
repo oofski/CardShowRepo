@@ -38,9 +38,10 @@ services:
       # The image says so too. Some hosts put the name of the container there, and then only that address is open.
       - key: HOSTNAME
         value: 0.0.0.0
-      # The website leads into the app. With coming-soon it would ask people to wait, and only its foot has a link.
+      # The website asks people to join the waitlist (founder, 2026-12-29). Whoever tests the app opens /cards, or the link
+      # at the foot. With `open` the website leads into the app, and has "Sign in" at its top.
       - key: WEBSITE
-        value: open
+        value: coming-soon
       # Nobody sends mails here. So the sign-in asks for a test phone number and never for an email address.
       - key: MAIL_CODES
         value: 'off'

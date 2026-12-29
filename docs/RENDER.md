@@ -79,7 +79,7 @@ Until it says `READY`, the worker only writes `the database does not let the wor
 
 ## 5. Look
 
-1. `dealt-cards` shows its address at the top, such as `https://dealt-cards.onrender.com`. That is the website. **"Cards" and "Sign in" at its top lead into the app.** When the name was taken, Render has added some letters, and everything works all the same.
+1. `dealt-cards` shows its address at the top, such as `https://dealt-cards.onrender.com`. That is the website. **It asks people to join the waitlist. The app is at the same address with `/cards` behind it.** When the name was taken, Render has added some letters, and everything works all the same.
 2. The address of `dealt-cards-api` with `/status` behind it says `ok` three times, four minutes after `READY`.
 3. Sign in on your phone with a test number and its code, and open a shop. Then make yourself an admin: [Accounts](RUNBOOK.md#accounts), in the SQL editor of Supabase. As an admin you can add more shows. The Test Show is open already.
 4. Go through [part 4 of the list](SIGN_OFF.md#4-try-it-with-two-phones-before-the-first-show) with a second person and twenty real slabs. Where it says email, take a test number, and leave out the line with "Confirm it".
