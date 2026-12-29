@@ -6,11 +6,8 @@
   --case: #e8e9eb;
   /* Larger than the app: here a person looks, there a person works. rem and vw, so that 200% text still grows them. */
   --show-1: clamp(2.5rem, 1.35rem + 4.9vw, 4.75rem); /* 40 to 76, h1 */
-  --show-0: clamp(
-    2.5rem,
-    12.4vw,
-    4.75rem
-  ); /* 40 to 76, only the first line of the home page: "for card shows." fits */
+  /* 40 to 76, only the first line of the home page: "for card shows." fits, and with a large text "marketplace" too */
+  --show-0: min(clamp(2.5rem, 12.4vw, 4.75rem), 15vw);
   --show-2: clamp(2rem, 1.35rem + 2.8vw, 3.375rem); /* 32 to 54, h2 */
   --show-3: clamp(1.25rem, 1.15rem + 0.4vw, 1.5rem); /* 20 to 24, h3 */
   --lead: clamp(1.125rem, 1.05rem + 0.35vw, 1.3125rem); /* 18 to 21, the sentence below a heading */
