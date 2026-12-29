@@ -289,6 +289,10 @@
     margin-left: 0;
     margin-right: calc(-1 * max(var(--side), (100vw - var(--wide)) / 2));
   }
+  /* On a very wide window it grows, or the upper edge of the card in its middle would be cut off. */
+  .case.beside .pic-field {
+    min-height: max(640px, 33vw + 32px);
+  }
   /* One thing, and all of it is there, however wide and low the window is. The ground goes on around it. */
   .case.beside .pic:not(.pic-field) {
     align-self: center;
