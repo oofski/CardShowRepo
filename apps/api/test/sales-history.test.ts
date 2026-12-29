@@ -224,7 +224,7 @@ describe('the sales of a card', () => {
     }
   });
 
-  it('come by price within one day, so that nobody can read which was first', async () => {
+  it('come by price within one day, and not by time', async () => {
     const cardId = await api.addCard();
     for (const [cents, ago, time] of [
       [2_000, 2, '08:00:00'],
@@ -262,6 +262,13 @@ describe('the sales of a card', () => {
     });
     expect(found.points).toHaveLength(historyPoints);
     expect(found.points.at(-1)).toEqual(point(1_009, 9));
+
+    // One more of today. The oldest day in the points then loses its lowest price, and keeps the others.
+    await add(1_005, 0);
+    const after = await ofCard(cardId);
+    expect(after).toMatchObject({ count: historyPoints + 3, lowCents: 500, leftOut: 3 });
+    expect(after.points).toHaveLength(historyPoints);
+    expect(after.points.at(-1)).toEqual(point(1_019, 9));
   });
 
   it('are those of the card that an old link was joined to', async () => {

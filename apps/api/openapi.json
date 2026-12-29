@@ -9232,7 +9232,7 @@
                 "type": "null"
               }
             ],
-            "description": "The highest price of the newest day with a sale, the same as the first of points"
+            "description": "The highest price of the newest day with a sale, the same as the first of points. lastCents of the market page is the last sale by time, so it can be another price of that day: show only one of them"
           },
           "points": {
             "type": "array",
@@ -9270,7 +9270,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "How many older sales are not in points"
+            "description": "How many sales are not in points: the older ones, and of the oldest day in points the lowest prices"
           }
         },
         "required": [

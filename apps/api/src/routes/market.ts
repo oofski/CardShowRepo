@@ -130,7 +130,10 @@ const historySchema = z
     last: z
       .object({ totalCents, soldOn })
       .nullable()
-      .describe('The highest price of the newest day with a sale, the same as the first of points'),
+      .describe(
+        'The highest price of the newest day with a sale, the same as the first of points. lastCents of the ' +
+          'market page is the last sale by time, so it can be another price of that day: show only one of them',
+      ),
     points: z
       .array(
         z.object({
@@ -140,7 +143,11 @@ const historySchema = z
         }),
       )
       .describe('The newest day first, and within a day the highest price first'),
-    leftOut: z.int().describe('How many older sales are not in points'),
+    leftOut: z
+      .int()
+      .describe(
+        'How many sales are not in points: the older ones, and of the oldest day in points the lowest prices',
+      ),
   })
   .meta({ id: 'SalesHistory' });
 

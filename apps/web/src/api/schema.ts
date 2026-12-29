@@ -4050,7 +4050,7 @@ count: number;
 /** Of all of them. null = there is no sale */
 highCents: number | null;
 lowCents: number | null;
-/** The highest price of the newest day with a sale, the same as the first of points */
+/** The highest price of the newest day with a sale, the same as the first of points. lastCents of the market page is the last sale by time, so it can be another price of that day: show only one of them */
 last: {
 /** What the buyer paid, with shipping and without tax */
 totalCents: number;
@@ -4066,7 +4066,7 @@ totalCents: number;
 /** own = made in this app */
 source: 'own';
 })[];
-/** How many older sales are not in points */
+/** How many sales are not in points: the older ones, and of the oldest day in points the lowest prices */
 leftOut: number;
 };
 

@@ -27,7 +27,8 @@ interface Found extends Record<string, unknown> {
 /**
  * What one card or box was sold for, day by day, from the view of public sales (D32). It has no mark for a sale, and
  * the sales of one day come by price: their order by time would tell which was first. The last sale follows the same
- * order for that reason. All in one query, so that every number is about the same sales.
+ * order for that reason. The lists in comps.ts still go by time. All in one query, so that every number is about the
+ * same sales.
  */
 export async function loadSalesHistory(
   db: Pick<Database, 'execute'>,
