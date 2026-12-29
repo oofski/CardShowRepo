@@ -1,14 +1,23 @@
-import type { Corners, PhotoWarning } from '@app/domain';
+import { type Corners, DEFAULT_STUDIO_SETTINGS, type PhotoWarning } from '@app/domain';
 import {
+  type FillProblem,
+  fillSpots,
   findOutline,
   findSlab,
+  findSpots,
   measure,
   measureGlare,
+  present,
   type Raster,
+  readGrid,
+  scaleCorners,
   type Shape,
+  slabWidth,
   cardWidth,
   SMALL_CARD,
   SMALL_SIDE,
+  STAGE,
+  straighten,
   warningsFor,
   warp,
 } from '@app/slab';
@@ -17,7 +26,8 @@ import { prepareZXingModule, readBarcodes, type ReaderOptions } from 'zxing-wasm
 import { within } from '../within.ts';
 import type { Code } from './accept.ts';
 import type { Look } from './hints.ts';
-import { FULL, LINES, LOOK_SIDE, READER_MS } from './settings.ts';
+import { FULL, LINES, LOOK_SIDE, MOST_BYTES, QUALITIES, READER_MS } from './settings.ts';
+import type { Shrunk } from './shrink.ts';
 
 // Everything that takes long, away from the page: reading codes and looking for a slab. reader.ts talks to it.
 
@@ -31,11 +41,31 @@ export interface Checked {
   /** Undefined when nothing could read them. */
   codes: Code[] | undefined;
 }
+/** Where a light covers a part of the card, as a share of its width and of its height. The largest first. */
+export interface CoveredPlace {
+  x: number;
+  y: number;
+}
+/** The finished picture, as the server will make it. */
+export interface Finished {
+  picture: ImageBitmap;
+  covered: CoveredPlace[];
+}
+/** The first photo with what the second one shows under the light, or why that did not work. */
+export type Mended =
+  | { photo: Shrunk; covered: CoveredPlace[] }
+  | { problem: FillProblem | 'no_card' };
 export interface Jobs {
   /** The codes in a picture of the camera, which is made `width` pixels wide for it. */
   read: { input: { picture: ImageBitmap; what: 'slab' | 'box'; width: number }; output: Code[] };
   look: { input: { picture: ImageBitmap }; output: Look };
   check: { input: { picture: ImageBitmap; shape: Shape }; output: Checked };
+  /** `width`: of the picture on the screen, in its own pixels. */
+  finish: {
+    input: { picture: ImageBitmap; corners: Corners; shape: Shape; width: number };
+    output: Finished;
+  };
+  mend: { input: { picture: ImageBitmap; corners: Corners; second: ImageBitmap }; output: Mended };
 }
 export type Job = { [K in keyof Jobs]: { id: number; job: K } & Jobs[K]['input'] }[keyof Jobs];
 /** `problem`: the name of a mistake, and never its words. */
@@ -178,16 +208,76 @@ async function check(picture: ImageBitmap): Promise<Checked> {
   return { corners, isSure: isSure && codes !== undefined, warnings, codes };
 }
 
-function run(job: Job): Promise<Jobs[keyof Jobs]['output']> | Look | Checked {
+function onCanvas({ data, width, height }: Raster): OffscreenCanvas {
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext('2d');
+  if (context === null) throw new Error('No canvas');
+  const pixels = context.createImageData(width, height);
+  for (let from = 0, to = 0; from < data.length; from += 3, to += 4) {
+    pixels.data[to] = data[from] ?? 0;
+    pixels.data[to + 1] = data[from + 1] ?? 0;
+    pixels.data[to + 2] = data[from + 2] ?? 0;
+    pixels.data[to + 3] = 255;
+  }
+  context.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
+const placesOf = (spots: readonly CoveredPlace[]): CoveredPlace[] =>
+  spots.map(({ x, y }) => ({ x, y }));
+
+/** The same code as on the server, only smaller. So nobody sees another picture later than they have agreed to. */
+function finish({ picture, corners, shape, width }: Jobs['finish']['input']): Finished {
+  const scale = width / STAGE.width;
+  // Of a photo of 12 million pixels only as many as the screen can show.
+  const across = shape === 'card' ? cardWidth(corners) : slabWidth(corners);
+  const share = Math.min(1, (1.3 * width) / across);
+  const photo = withoutAlpha(draw(picture, Math.round(picture.width * share)));
+  const plate = straighten(photo, scaleCorners(corners, picture, photo), shape, scale);
+  const made = onCanvas(present(plate, DEFAULT_STUDIO_SETTINGS, shape, scale));
+  return { picture: made.transferToImageBitmap(), covered: placesOf(findSpots(readGrid(plate))) };
+}
+
+/** Fills what a light covers with what a second photo of the same side shows there. All else stays as it was. */
+async function mend({ picture, corners, second }: Jobs['mend']['input']): Promise<Mended> {
+  const other = withoutAlpha(draw(second, second.width));
+  const found = findSlab(other, smallOf(second), 'card');
+  if (found === undefined) return { problem: 'no_card' };
+  const first = withoutAlpha(draw(picture, picture.width));
+  const filled = fillSpots(first, corners, other, found.corners);
+  if ('problem' in filled) return filled;
+  const { width, height } = filled.photo;
+  return {
+    photo: { file: await toJpeg(onCanvas(filled.photo)), width, height },
+    covered: placesOf(filled.left),
+  };
+}
+
+/** Always of the same size, because the corners are in its pixels. */
+async function toJpeg(canvas: OffscreenCanvas): Promise<Blob> {
+  let file: Blob | undefined;
+  for (const quality of QUALITIES) {
+    file = await canvas.convertToBlob({ type: 'image/jpeg', quality });
+    if (file.size <= MOST_BYTES) break;
+  }
+  if (file === undefined) throw new Error('No picture');
+  return file;
+}
+
+function run(job: Job): Promise<Jobs[keyof Jobs]['output']> | Jobs[keyof Jobs]['output'] {
   if (job.job === 'read') return readCodes(draw(job.picture, job.width), job.what);
   if (job.job === 'look') return look(job.picture);
+  if (job.job === 'finish') return finish(job);
+  if (job.job === 'mend') return mend(job);
   return job.shape === 'card' ? checkCard(job.picture) : check(job.picture);
 }
 
 addEventListener('message', ({ data: job }: MessageEvent<Job>) => {
   const answer = (done: Done) => {
     job.picture.close();
-    postMessage(done);
+    if (job.job === 'mend') job.second.close();
+    const made = 'output' in done && 'picture' in done.output ? [done.output.picture] : [];
+    postMessage(done, { transfer: made });
   };
   (async () => run(job))().then(
     (output) => answer({ id: job.id, output }),

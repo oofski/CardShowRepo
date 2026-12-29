@@ -37,6 +37,9 @@ const WANTED: MediaStreamConstraints = {
   },
 };
 
+/** So long the camera needs to get used to less light. */
+const DARK_MS = 400;
+
 export interface Camera {
   state: 'off' | 'opening' | 'on' | CameraTrouble;
   stream: MediaStream | undefined;
@@ -47,6 +50,8 @@ export interface Camera {
   resume: () => void;
   /** Only when this phone can do it. */
   light: { isOn: boolean; change: () => void } | undefined;
+  /** Off, for a photo of something that shines. Resolves when the picture is without it. */
+  darken: () => Promise<void>;
   zoom: { isNear: boolean; change: () => void } | undefined;
 }
 
@@ -151,6 +156,12 @@ export function useCamera(): Camera {
             }),
         }
       : undefined,
+    darken: async () => {
+      if (!isLight) return;
+      await set({ torch: false });
+      setLight(false);
+      await new Promise((resolve) => setTimeout(resolve, DARK_MS));
+    },
     zoom:
       can.zoom !== undefined && can.zoom.min <= 1 && can.zoom.max >= 2
         ? {

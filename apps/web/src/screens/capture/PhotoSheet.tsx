@@ -11,6 +11,7 @@ import { keepPhoto, type PhotoOf } from '../../capture/keep.ts';
 import type { Reader } from '../../capture/reader.ts';
 import { ANSWER_MS } from '../../capture/settings.ts';
 import { NoPhoto, type Shrunk, turnPhoto } from '../../capture/shrink.ts';
+import type { CoveredPlace } from '../../capture/worker.ts';
 import type { PhotoEntry } from '../../offline/entries.ts';
 import { changeEntry } from '../../offline/waiting.ts';
 import { ask } from '../../parts/ask.tsx';
@@ -21,7 +22,7 @@ import { report } from '../../report.ts';
 import { run } from '../../run.ts';
 import './capture.css';
 import { CornerEditor } from './CornerEditor.tsx';
-import { WARNINGS } from './photo-text.ts';
+import { NOT_MENDED, TILT_IT, WARNINGS, whereIsLight } from './photo-text.ts';
 import { Shot } from './Shot.tsx';
 import { Studio } from './Studio.tsx';
 import { useIsHere } from '../../here.ts';
@@ -105,6 +106,12 @@ interface Taken {
   isOther: boolean;
 }
 
+/** What came of the second photo. */
+interface News {
+  kind: 'good' | 'warn';
+  text: string;
+}
+
 interface OneSideProps extends Pick<PhotoSheetProps, 'of' | 'camera' | 'reader'> {
   side: Side;
   keep: NonNullable<PhotoSheetProps['keep']>;
@@ -120,6 +127,9 @@ function OneSide({ of, side, camera, reader, keep, onDone, onAgain, onLeaveOut }
   const [taken, setTaken] = useState<Taken>();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  /** With the corners of the card on the first photo: a second one is taken, because a light covers a part of it. */
+  const [mending, setMending] = useState<Corners>();
+  const [news, setNews] = useState<News>();
   const isHere = useIsHere();
   const urls = useRef<string[]>([]);
   useEffect(() => {
@@ -184,6 +194,41 @@ function OneSide({ of, side, camera, reader, keep, onDone, onAgain, onLeaveOut }
       setBusy(false);
     }
   }
+  /** The second photo only gives what lies under the light. What goes out is still the first one. */
+  async function mend(first: Taken, corners: Corners, make: () => Promise<Shrunk>): Promise<void> {
+    if (isBusy) return;
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const { file } = await make();
+      const [picture, second] = [
+        await createImageBitmap(first.photo.file),
+        await createImageBitmap(file),
+      ];
+      const mended = await within(ANSWER_MS, reader.ask('mend', { picture, corners, second }));
+      if (!isHere.current) return;
+      if ('problem' in mended) {
+        setNews({ kind: 'warn', text: NOT_MENDED[mended.problem] });
+        present(first.photo, { ...first, corners, isSure: true });
+      } else {
+        const isLeft = mended.covered.length > 0;
+        const text = isLeft
+          ? 'One light is gone, and another one is still there.'
+          : 'The light is gone.';
+        setNews({ kind: isLeft ? 'warn' : 'good', text });
+        present(mended.photo, { ...first, corners, isSure: true });
+      }
+      setMending(undefined);
+    } catch (error) {
+      if (error instanceof NoPhoto) setProblem(otherText('photo', error.problem));
+      else {
+        report(error);
+        setProblem('That did not work. Try it once more.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
   async function turnIt(before: Taken): Promise<void> {
     setBusy(true); // or somebody could send it as it was
     try {
@@ -195,6 +240,7 @@ function OneSide({ of, side, camera, reader, keep, onDone, onAgain, onLeaveOut }
   const takeAgain = () => {
     setTaken(undefined);
     setProblem(undefined);
+    setNews(undefined);
   };
 
   return (
@@ -209,11 +255,39 @@ function OneSide({ of, side, camera, reader, keep, onDone, onAgain, onLeaveOut }
           isBusy={isBusy}
           onTake={(make) => run(() => look(make))}
         />
+      ) : mending !== undefined ? (
+        <>
+          <Shot
+            kind="card"
+            camera={camera}
+            reader={reader}
+            hasHints={false}
+            isBusy={isBusy}
+            advice={`Take the same side once more. ${TILT_IT}`}
+            onTake={(make) => run(() => mend(taken, mending, make))}
+          />
+          <Button
+            isDisabled={isBusy}
+            onTap={() => {
+              present(taken.photo, { ...taken, corners: mending, isSure: true });
+              setMending(undefined);
+              setProblem(undefined);
+            }}
+          >
+            Go on without it
+          </Button>
+        </>
       ) : (
         <Look
           taken={taken}
           shape={shape}
+          reader={reader}
+          news={news}
           isBusy={isBusy}
+          onMend={(corners) => {
+            setNews(undefined);
+            setMending(corners);
+          }}
           onTurn={() => turnIt(taken)}
           onSave={async (corners) => {
             if (!taken.isOther || (await isMeant(taken.doubts[0]))) {
@@ -251,14 +325,21 @@ const isMeant = (text: string | undefined): Promise<boolean> =>
 function Look({
   taken: { photo, url, corners: first, isSure, doubts },
   shape,
+  reader,
+  news,
   isBusy,
+  onMend,
   onSave,
   onTurn,
   onAgain,
 }: {
   taken: Taken;
   shape: Shape;
+  reader: Reader;
+  news: News | undefined;
   isBusy: boolean;
+  /** A second photo of the same side, for what a light covers on this one. */
+  onMend: (corners: Corners) => void;
   onSave: (corners?: Corners) => unknown;
   onTurn: () => unknown;
   onAgain: () => void;
@@ -266,14 +347,30 @@ function Look({
   const again = <Button onTap={onAgain}>Take it again</Button>;
   const [corners, setCorners] = useState(first);
   const [isSetting, setSetting] = useState(!isSure);
+  const [covered, setCovered] = useState<CoveredPlace[]>([]);
   if (corners !== undefined && !isSetting) {
     return (
       <>
         {doubts.map((text) => (
           <Note key={text} kind="warn" text={text} />
         ))}
-        <Studio photo={url} size={photo} corners={corners} shape={shape} />
+        {news && <Note {...news} />}
+        <Studio
+          photo={photo}
+          url={url}
+          corners={corners}
+          shape={shape}
+          reader={reader}
+          onCovered={setCovered}
+        />
         <p className="muted center">This is how buyers will see it.</p>
+        {shape === 'card' && covered.length > 0 && (
+          <Note
+            kind="warn"
+            text={`A light covers a part of the card, ${whereIsLight(covered)}. ${TILT_IT}`}
+            action={{ label: 'Fix it with a second photo', onTap: () => onMend(corners) }}
+          />
+        )}
         <div className="fit-bar done">
           <Button kind="main" isBusy={isBusy} onTap={() => onSave(corners)}>
             Looks good

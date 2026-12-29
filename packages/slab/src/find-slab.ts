@@ -1,6 +1,7 @@
 /* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
 import { type Detection, findOutline } from './detect.ts';
 import { gatherEvidence } from './evidence.ts';
+import { findCard } from './find-card.ts';
 import type { Corners, Point } from '@app/domain';
 import type { Raster } from './geometry.ts';
 import { slabWidth } from './measure.ts';
@@ -21,7 +22,8 @@ export interface FoundSlab {
 }
 
 /**
- * Looks for a graded slab, standing upright or turned by up to 30 degrees. Undefined: nothing that has its shape.
+ * Looks for a graded slab, or for a card without a case, standing upright or turned by up to 30 degrees. Undefined:
+ * nothing that has its shape.
  * small is the same photo with SMALL_SIDE: the server and the app make it each in their own way.
  */
 export function findSlab(
@@ -29,9 +31,10 @@ export function findSlab(
   small: Raster,
   shape: Shape = 'slab',
 ): FoundSlab | undefined {
-  const pick = findOutline(small, shape);
+  if (shape === 'card') return findCard(photo, small);
+  const pick = findOutline(small);
   if (!pick) return undefined;
-  return judge(photo, pick, photo.width / small.width, photo.height / small.height, shape);
+  return judge(photo, pick, photo.width / small.width, photo.height / small.height);
 }
 
 /** How far a corner has come closer to the middle, or a whole side has moved inwards. */
@@ -50,13 +53,10 @@ function movedInside(before: Corners, after: Corners): number {
   return Math.max(...corners, ...sides);
 }
 
-/** Open limits. Old and small cards, sleeves and toploaders are none of these, so somebody looks at them. */
-const isUsual = (aspect: number, kind: Shape) =>
-  kind === 'slab'
-    ? aspect > 1.55 && aspect < 1.74
-    : (aspect > 1.35 && aspect < 1.45) || (aspect > 1 / 1.45 && aspect < 1 / 1.35);
+/** Open limits. */
+const isUsual = (aspect: number) => aspect > 1.55 && aspect < 1.74;
 
-function judge(photo: Raster, pick: Detection, kx: number, ky: number, kind: Shape): FoundSlab {
+function judge(photo: Raster, pick: Detection, kx: number, ky: number): FoundSlab {
   const guess = pick.corners.map(([x, y]) => [
     (x + 0.5) * kx,
     (y + 0.5) * ky,
@@ -84,7 +84,7 @@ function judge(photo: Raster, pick: Detection, kx: number, ky: number, kind: Sha
       meet(lines[2]!, lines[3]!),
     ];
     const shape = likelyShape(wider, photo, long);
-    if (isUsual(shape.aspect, kind) && Math.abs(shape.skew) < 0.03) {
+    if (isUsual(shape.aspect) && Math.abs(shape.skew) < 0.03) {
       ({ corners, sides } = refineCorners(photo, wider));
       outside = lookOutside();
     }
@@ -112,14 +112,14 @@ function judge(photo: Raster, pick: Detection, kx: number, ky: number, kind: Sha
   if (Math.min(...seen) < 0.8) doubts.push('a side is not visible');
   if (Math.max(...spread) > 0.75) doubts.push('a side is not straight');
   if (Math.max(...beyond) > 0.7) doubts.push('a line runs on past the corner');
-  if (!isUsual(shape.aspect, kind)) doubts.push(`not the shape of a ${kind}`);
+  if (!isUsual(shape.aspect)) doubts.push('not the shape of a slab');
   if (Math.abs(shape.skew) > 0.02) doubts.push('not a rectangle');
   if (moved > 0.03 * long) doubts.push('the two passes disagree');
   // The first pass sees colours. When the second one, which sees brightness only, ends up further inside,
   // the rim may be as bright as the table.
   if (movedInside(guess, corners) > 0.005 * long) doubts.push('the rim is as bright as the table');
   if (slabWidth(corners) < smallest) doubts.push('too small in the photo');
-  if (doubts.length === 0 && kind === 'slab') {
+  if (doubts.length === 0) {
     // Four good lines can still come from two slabs, a shadow, a sleeve, or a card and the end of its label.
     const { arcs, radius, offCentre } = gatherEvidence(photo, corners);
     if (Math.min(...arcs) < 0.55) doubts.push('a corner of the case is not visible');
