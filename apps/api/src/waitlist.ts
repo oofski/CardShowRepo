@@ -1,8 +1,10 @@
-import { type Database, type Transaction, waitlist, writeAudit } from '@app/db';
-import { desc, eq, sql } from 'drizzle-orm';
+import { type Database, type Transaction, users, waitlist, writeAudit } from '@app/db';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
+import { type contactSearchSchema, hasPart } from './admin-people.ts';
 import { emailSchema, lineSchema } from './fields.ts';
+import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 
 export const waitlistInputSchema = z.strictObject({
   // Never one that begins with + or -, which a spreadsheet reads as a formula: in the file an email has to stay as it is.
@@ -69,6 +71,52 @@ export async function countWaitlist(
     })
     .from(waitlist);
   return counts ?? { all: 0, withPhone: 0, sells: 0, buys: 0, runsShows: 0 };
+}
+
+export const waitingPersonSchema = z
+  .object({
+    email: z.string().describe('Nobody has checked whose it is'),
+    phone: z.string().nullable().describe('+12025550100'),
+    sells: z.boolean().describe('The form asked for these three and for the place until 1.0.22'),
+    buys: z.boolean(),
+    runsShows: z.boolean(),
+    place: z.string().nullable(),
+    hasAccount: z.boolean().describe('Somebody with an account has confirmed this email'),
+    createdAt: z.date().describe('When they joined'),
+  })
+  .meta({ id: 'WaitingPerson' });
+
+/** Who is on it, the newest first. Only ever for admins (D70). */
+export async function findWaiting(
+  db: Pick<Database, 'select' | '$count'>,
+  { q, after, limit }: z.output<typeof contactSearchSchema>,
+) {
+  const { createdAt, id, email, phone } = waitlist;
+  const isWanted = hasPart(q, [email], phone);
+  const found = await db
+    .select({ row: waitlist, microseconds: microsecondsOf(createdAt) })
+    .from(waitlist)
+    .where(and(isWanted, comesAfter(createdAt, id, after)))
+    .orderBy(desc(createdAt), desc(id))
+    .limit(limit + 1);
+  const { rows, next } = cutPage(found, limit, ({ row, microseconds }) => ({
+    id: row.id,
+    microseconds,
+  }));
+  const emails = rows.map(({ row }) => row.email);
+  const known = await db
+    .select({ email: users.email })
+    .from(users)
+    .where(and(inArray(users.email, emails), isNotNull(users.emailConfirmedAt)));
+  const withAccount = new Set(known.map((one) => one.email));
+  return {
+    people: rows.map(({ row: { id: _id, updatedAt: _updatedAt, ...person } }) => ({
+      ...person,
+      hasAccount: withAccount.has(person.email),
+    })),
+    count: await db.$count(waitlist, isWanted),
+    next,
+  };
 }
 
 /**

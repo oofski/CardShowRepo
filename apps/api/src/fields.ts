@@ -9,7 +9,7 @@ const PLAIN = /^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]*$/u;
 export const idSchema = z.uuid().toLowerCase();
 
 // Soft hyphens in copied lists, joiners, and the Hangul filler, which is a letter. DI is what a font does not draw.
-const INVISIBLE = /[\p{DI}\p{Cf}\u2800]/gu;
+export const INVISIBLE = /[\p{DI}\p{Cf}\u2800]/gu;
 const anyLineSchema = z
   .string()
   .trim()

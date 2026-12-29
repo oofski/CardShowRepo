@@ -519,15 +519,13 @@ test('an admin counts them, downloads the list, and takes somebody off', async (
   const phoneNumber = '+12025550100';
   await admin.ask(JOIN, { body: { email, phone: phoneNumber } });
   const phone = await admin.open('/admin');
-  await phone.getByRole('link', { name: /^Waitlist/ }).click();
+  await phone.getByRole('link', { name: 'Waitlist', exact: true }).click();
   await expect(heading(phone)).toHaveText('Waitlist');
   for (const label of ['Everybody', 'With a phone number']) {
     const number = phone.locator('dl > div').filter({ hasText: label }).getByRole('definition');
     await expect(number.first()).toHaveText(/^[\d,]+$/);
   }
-  const words = await phone.locator('body').innerText();
-  expect(words).not.toContain('@');
-  expect(words).not.toContain('555');
+  // Who they are is in admin-people.spec.ts.
   await checkSizes(phone, 'admin-waitlist');
   await phone.setViewportSize({ width: 390, height: 844 });
   await phone.evaluate(() => document.documentElement.removeAttribute('style'));
@@ -554,6 +552,7 @@ test('an admin counts them, downloads the list, and takes somebody off', async (
   await field.fill(email.toUpperCase());
   await off.getByRole('button', { name: 'Take them off' }).click();
   await expect(off.getByRole('status')).toContainText(`${email.toUpperCase()} is off the list.`);
+  await expect(phone.getByRole('rowheader').filter({ hasText: email })).toHaveCount(0);
   await check(phone);
   await takePicture(phone, 'admin-waitlist-off');
   expect(await rowsOf(world, email)).toEqual([]);

@@ -268,7 +268,7 @@ function State({ isShown, takesOffers, isEmpty, isInShop, isForSale }: StateProp
           </ul>
         </div>
         <div>
-          <h3>Nobody else ever sees</h3>
+          <h3>Other buyers and sellers never see</h3>
           <ul className="collection-seen never">
             <Seen isNever>What a card has cost you</Seen>
             <Seen isNever>Your phone number and your email</Seen>

@@ -42,7 +42,9 @@ export default function Profile() {
             </div>
           )}
         </dl>
-        <p className="muted">Nobody else sees your email and your phone number.</p>
+        <p className="muted">
+          Other buyers and sellers do not see your email and your phone number.
+        </p>
         <p>
           To change your email or delete your account, write to{' '}
           <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.

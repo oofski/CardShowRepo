@@ -2,7 +2,9 @@ import { noteTime } from './clock.ts';
 import type { Error as Refusal, Routes } from './schema.ts';
 
 export type Route = keyof Routes;
-export type ReadRoute = Extract<Route, `GET ${string}`>;
+export type GetRoute = Extract<Route, `GET ${string}`>;
+/** Also a search with an email or a phone number in it. That goes in a body: servers between us write addresses down. */
+export type ReadRoute = GetRoute | Extract<Route, `POST ${string}/search`>;
 export type Input<R extends Route> = Routes[R]['input'];
 export type Answer<R extends Route> = Routes[R]['answer'];
 

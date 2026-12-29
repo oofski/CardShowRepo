@@ -198,7 +198,7 @@ test('somebody signs up with a phone number and confirms an email address, which
   await note.getByRole('button', { name: 'Confirm it' }).click();
   const sheet = page.getByRole('dialog', { name: 'Confirm it is you' });
   await expect(sheet).toContainText(
-    'To make offers, write messages and sell, confirm an email address too. It keeps out fake offers and shops. Nobody else sees it.',
+    'To make offers, write messages and sell, confirm an email address too. It keeps out fake offers and shops. Other buyers and sellers do not see it.',
   );
   await sheet.getByLabel('Email').fill(other.email);
   await sheet.getByRole('button', { name: 'Send the code' }).click();
