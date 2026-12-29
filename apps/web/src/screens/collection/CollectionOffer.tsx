@@ -29,7 +29,7 @@ interface CollectionOfferProps {
 /** Makes an offer for a card that its owner only shows, and opens its page afterwards. For one with a price see OfferSheet. */
 export function CollectionOffer({ isOpen, onClose, ...form }: CollectionOfferProps) {
   return (
-    <Sheet title="Make offer" isOpen={isOpen} onClose={onClose}>
+    <Sheet title="Send a private offer" isOpen={isOpen} onClose={onClose}>
       <OfferForm {...form} />
     </Sheet>
   );

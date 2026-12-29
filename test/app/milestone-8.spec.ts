@@ -120,7 +120,7 @@ test('20 slabs with photos without reception, the phone switched off in between,
     await button(page, 'Type the number').click();
     const typing = page.getByRole('dialog', { name: 'Type the number' });
     if (index === 0) await button(typing, 'PSA').click();
-    await typing.getByLabel('Number on the label').fill(slab.certNumber);
+    await typing.getByLabel('Certificate number').fill(slab.certNumber);
     await button(typing, 'Go on').click();
     await finish(slab, async (sheet, buffer) => {
       const file = { name: 'photo.jpg', mimeType: 'image/jpeg', buffer };

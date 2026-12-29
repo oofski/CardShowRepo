@@ -281,9 +281,9 @@ test('nothing opens over what somebody does, and what they have dealt with does 
 
   await button(page, 'Type the number').click();
   await button(sheet, 'PSA').click();
-  await sheet.getByLabel('Number on the label').fill('63074185');
+  await sheet.getByLabel('Certificate number').fill('63074185');
   await camera.show(other, 30);
-  await expect(sheet.getByLabel('Number on the label')).toHaveValue('63074185');
+  await expect(sheet.getByLabel('Certificate number')).toHaveValue('63074185');
   await camera.show(slab);
   await button(sheet, 'Close').click();
   await read(camera);
@@ -346,10 +346,10 @@ test('a photo of the code that takes long: nothing is lost and nothing opens twi
   await button(page, 'Type the number').click();
   const sheet = page.getByRole('dialog', { name: 'Type the number' });
   await button(sheet, 'PSA').click();
-  await sheet.getByLabel('Number on the label').fill('74185296');
+  await sheet.getByLabel('Certificate number').fill('74185296');
   await finish();
   await hasRead('63074185');
-  await expect(sheet.getByLabel('Number on the label')).toHaveValue('74185296');
+  await expect(sheet.getByLabel('Certificate number')).toHaveValue('74185296');
   await button(sheet, 'Go on').click();
   await expect(numberOf(page, 'PSA 74185296')).toBeVisible();
   await type(page, '65');
@@ -476,15 +476,15 @@ test('without the camera there is a sentence and a way on', async ({ people }) =
   // The number itself.
   await button(page, 'Type the number').click();
   const sheet = page.getByRole('dialog', { name: 'Type the number' });
-  await sheet.getByLabel('Number on the label').fill('4185296');
+  await sheet.getByLabel('Certificate number').fill('4185296');
   await button(sheet, 'Go on').click();
   await expect(sheet.getByText('Who graded this slab?')).toBeVisible();
   await button(sheet, 'TAG').click();
   await button(sheet, 'Go on').click();
-  await expect(sheet.getByText('This is not the number of a slab.')).toBeVisible();
+  await expect(sheet.getByText('This is not a certificate number.')).toBeVisible();
   await check(page);
   await button(sheet, 'PSA').click();
-  await sheet.getByLabel('Number on the label').press('Enter');
+  await sheet.getByLabel('Certificate number').press('Enter');
   await expect(numberOf(page, 'PSA 04185296')).toBeVisible();
   await button(page, 'Next').click();
 

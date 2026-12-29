@@ -212,7 +212,7 @@ export function CardPage() {
               <dd>PSA 10</dd>
             </div>
             <div>
-              <dt>Number of the slab</dt>
+              <dt>Certificate number</dt>
               <dd>12345678</dd>
             </div>
           </dl>

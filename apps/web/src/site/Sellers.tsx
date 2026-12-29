@@ -70,8 +70,8 @@ export function Sellers({ known }: { known: Known }) {
             Scan a slab, type a card in, or add a whole list from a spreadsheet.
           </p>
           <p className="text muted">
-            The scan reads the number of a slab, and you add the rest. Only you see what a card cost
-            you. A list has to be saved as CSV. The app also takes sealed boxes.
+            The scan reads the certificate number of a slab, and you add the rest. Only you see what
+            a card cost you. A list has to be saved as CSV. The app also takes sealed boxes.
           </p>
         </div>
         <Picture name="scan" sizes="92vw" wide="46vw" />

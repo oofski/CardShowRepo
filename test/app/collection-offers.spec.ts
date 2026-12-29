@@ -140,7 +140,7 @@ test('two people agree on a card that is only shown, write to each other, and it
   await expect(phone.locator('body')).not.toContainText('$');
   await checkSizes(phone, 'offers-card');
   await button(large, 'Make offer').click();
-  const form = phone.getByRole('dialog', { name: 'Make offer' });
+  const form = phone.getByRole('dialog', { name: 'Send a private offer' });
   await expect(form).toContainText('They have 48 hours to answer');
   await expect(form).toContainText('the card is held for you for 7 days');
   await expect(form).toContainText(NO_MONEY);
@@ -415,7 +415,7 @@ test('the page of the collection knows it when a card takes no offers any more',
   const { seller, robin, cards } = await shopScene(people, 3);
   const [first = { id: '' }, second = { id: '' }, third = { id: '' }] = cards;
   const phone = await robin.open(hrefOf(seller));
-  const form = phone.getByRole('dialog', { name: 'Make offer' });
+  const form = phone.getByRole('dialog', { name: 'Send a private offer' });
   /** Somebody is typing, and only then the owner changes something. */
   async function tryOffer(card: { id: string; player?: string }, change: () => Promise<unknown>) {
     await phone.getByRole('link', { name: new RegExp(card.player ?? '') }).click();

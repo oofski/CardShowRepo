@@ -65,7 +65,7 @@ export function SlabFields({
       {grader !== '' && (
         <div>
           <Field
-            label="Number of the slab"
+            label="Certificate number"
             hint="If you have it. You can leave it out"
             inputMode={grader === 'TAG' ? 'text' : 'numeric'}
             autoCapitalize="characters"

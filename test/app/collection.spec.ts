@@ -68,7 +68,7 @@ async function addCard(page: Page, photo: Buffer, card: Typed): Promise<void> {
   if (card.graded) {
     await page.getByLabel('Is it graded?').selectOption(card.graded.grader);
     await page.getByLabel('Grade', { exact: true }).selectOption(card.graded.grade);
-    await page.getByLabel('Number of the slab').fill(card.graded.number);
+    await page.getByLabel('Certificate number').fill(card.graded.number);
   }
   if (card.serial) await page.getByLabel('Serial number').fill(card.serial);
 }
