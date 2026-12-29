@@ -1,5 +1,11 @@
 'use client';
+import './buy-from.css';
+
+import { lazy, Suspense } from 'react';
+
 import type { Answer } from '../../api/call.ts';
+import { now } from '../../api/clock.ts';
+import { loadLater } from '../../later.ts';
 import { CardBadges } from '../../parts/Badge.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { GraderLink } from '../../parts/GraderLink.tsx';
@@ -10,6 +16,7 @@ import { Price } from '../../parts/Price.tsx';
 import { usePayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { cardName, gradeText } from '../../text/card-name.ts';
+import { placeText } from '../../text/place.ts';
 import { collectionHref } from '../collection/words.ts';
 import { offerNote } from './card-state.ts';
 import { HighBid } from './HighBid.tsx';
@@ -17,6 +24,9 @@ import { Place } from './Place.tsx';
 import { SoldPrices } from './SoldPrices.tsx';
 
 type Listing = Answer<'GET /v1/listings/{itemId}'>;
+
+// Comes a moment later: it is far below what somebody looks at first.
+const BuyFrom = lazy(() => loadLater(() => import('./BuyFrom.tsx')));
 
 interface AboutCardProps {
   listing: Listing;
@@ -35,43 +45,48 @@ export function AboutCard({ listing, isOwn, hasOffer, onBroken }: AboutCardProps
   const { isOn: isFollowed } = useFollow({ itemId: listing.id });
   const note = isOwn || hasOffer ? undefined : offerNote(listing, payments, isFollowed);
   return (
-    <div className="stack">
+    <div className="about-card stack">
       <Photos name={spoken} photos={photos} onBroken={onBroken} />
-      <section>
-        <CardBadges of={listing} />
-        <h2 className="page-name">{line1}</h2>
-        <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
-        <div className="line price-line">
-          <Price price={listing.price} isLarge />
-          {payments && <HighBid listing={listing} isOwn={isOwn} />}
-        </div>
-        {note && <p>{note}</p>}
-      </section>
-      <Place listing={listing} />
-      <section className="panel">
-        <PersonLine person={seller} href={`/sellers/${seller.handle}`}>
-          <Button href={`/sellers/${seller.handle}`}>See all cards</Button>
-        </PersonLine>
-        {seller.hasCollection && (
-          <Link className="out" href={collectionHref(seller.handle)}>
-            See the collection of this seller
-          </Link>
+      <div className="stack">
+        <section>
+          <CardBadges of={listing} />
+          <h2 className="page-name">{line1}</h2>
+          <p className="muted">{[line2, line3].filter(Boolean).join(' · ')}</p>
+          <div className="line price-line">
+            <Price price={listing.price} isLarge />
+            {payments && <HighBid listing={listing} isOwn={isOwn} />}
+          </div>
+          {note && <p>{note}</p>}
+        </section>
+        <Place listing={listing} />
+        <section className="panel">
+          <PersonLine person={seller} href={`/sellers/${seller.handle}`}>
+            <Button href={`/sellers/${seller.handle}`}>See all cards</Button>
+          </PersonLine>
+          {seller.hasCollection && (
+            <Link className="out" href={collectionHref(seller.handle)}>
+              See the collection of this seller
+            </Link>
+          )}
+        </section>
+        {card && <Details listing={listing} />}
+        {card && (
+          <SoldPrices
+            cardId={card.id}
+            copy={
+              slab === null
+                ? { raw: 'true' }
+                : slab.grade === null
+                  ? {}
+                  : { grader: slab.grader, grade: slab.grade }
+            }
+          />
         )}
-      </section>
-      {card && <Details listing={listing} />}
-      {card && (
-        <SoldPrices
-          cardId={card.id}
-          copy={
-            slab === null
-              ? { raw: 'true' }
-              : slab.grade === null
-                ? {}
-                : { grader: slab.grader, grade: slab.grade }
-          }
-        />
-      )}
-      <Button href={productHref(listing)}>Others like this one</Button>
+        <Suspense fallback={null}>
+          <BuyFrom listing={listing} placeOf={(other) => placeText(other, now(), payments)} />
+        </Suspense>
+        <Button href={productHref(listing)}>Others like this one</Button>
+      </div>
     </div>
   );
 }
