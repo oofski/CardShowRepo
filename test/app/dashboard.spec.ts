@@ -355,8 +355,11 @@ test('a finger that scrolls over a chart leaves nothing on it', async ({ people 
   await expect(tip).toHaveCount(0);
 });
 
-test('the charts can be read with letters twice as large', async ({ people }) => {
+test('the charts can be read with letters twice as large, also before our letters are there', async ({
+  people,
+}) => {
   const page = await (await people.addAdmin()).open('/health');
+  await page.context().route(/\.woff2/, (route) => route.abort()); // the others are a little wider
   const { slots } = businessOf(90);
   await showBusiness(page, {
     slots: slots.map((slot, index) => ({ ...slot, salesCents: 103_703_040 + index * 1_000_000 })),
