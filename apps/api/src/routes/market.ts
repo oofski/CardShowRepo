@@ -82,6 +82,34 @@ const marketSchema = z
   .meta({ id: 'Market' });
 
 const saleSchema = z.object({ slab: slabSchema, totalCents, soldOn });
+const next = z.string().nullable();
+const compsFields = z.object({
+  card: publicCardSchema,
+  currency: z.literal('USD'),
+  days: z.int().describe('How far back the sales go'),
+  sales: z.array(
+    saleSchema.extend({ source: z.literal('own').describe('own = made in this app') }),
+  ),
+  count: z.int().describe(`All sales of the last ${comps.days} days, on every page`),
+  next,
+  elsewhere: z.object({
+    words: z.string().describe('To copy, for a site without a search in its link'),
+    sites: z.array(
+      z.object({
+        site: z.string().describe('eBay'),
+        url: z.url(),
+        hasSearch: z
+          .boolean()
+          .describe('false = the link opens the first page, and the person types the words'),
+      }),
+    ),
+  }),
+});
+const compsSchema = compsFields.meta({ id: 'Comps' });
+/** For an item of a seller. It can lack its name. */
+export const itemCompsSchema = compsFields
+  .extend({ card: publicCardSchema.nullable().describe('null = it has no name yet, or is a box') })
+  .meta({ id: 'ItemComps' });
 
 const OLD_LINK =
   'The id of an old link can be that of a card that was joined to another one. The answer is then about the ' +
@@ -93,7 +121,7 @@ const pageQuery = (usual: number) => ({
   after: idSchema.optional().describe('The "next" of the page before'),
   limit: z.coerce.number().int().min(1).max(100).default(usual),
 });
-const next = z.string().nullable();
+export const compsPageQuery = pageQuery(20);
 
 /** What a card is worth: the page of a card or a box, comps, and the feed of sales (DEAL-3, COMP-1). */
 export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, { pool }) => {
@@ -165,35 +193,8 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
           `again. ${OLD_LINK}`,
         tags,
         params: z.object({ cardId: idSchema }),
-        querystring: z.strictObject({ ...slabQuerySchema, ...pageQuery(20) }),
-        response: {
-          200: z
-            .object({
-              card: publicCardSchema,
-              currency: z.literal('USD'),
-              days: z.int().describe('How far back the sales go'),
-              sales: z.array(
-                saleSchema.extend({ source: z.literal('own').describe('own = made in this app') }),
-              ),
-              next,
-              elsewhere: z.object({
-                words: z.string().describe('To copy, for a site without a search in its link'),
-                sites: z.array(
-                  z.object({
-                    site: z.string().describe('eBay'),
-                    url: z.url(),
-                    hasSearch: z
-                      .boolean()
-                      .describe(
-                        'false = the link opens the first page, and the person types the words',
-                      ),
-                  }),
-                ),
-              }),
-            })
-            .meta({ id: 'Comps' }),
-          404: errorBodySchema,
-        },
+        querystring: z.strictObject({ ...slabQuerySchema, ...compsPageQuery }),
+        response: { 200: compsSchema, 404: errorBodySchema },
       },
     },
     async (req) => {

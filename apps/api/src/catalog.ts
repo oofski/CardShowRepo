@@ -23,7 +23,19 @@ import {
   countExtraWords,
   isSamePlayer,
 } from '@app/domain';
-import { and, eq, inArray, isNotNull, isNull, ne, notExists, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import type { Problem } from './errors.ts';
 
@@ -388,6 +400,26 @@ export function playerProblems(
     { path: '/card/player', issue: 'other_player', known: existing.player },
     { path: '/cardId', issue: existing.id },
   ];
+}
+
+/**
+ * The id that this card has for everybody. A card that only one seller has typed in has a row of its own, so it is that
+ * of the shared card with the same number, or of the one that it was joined to. Its own id when there is none, or when
+ * that is another player. Never say in an answer which one it was: the seller has not chosen it.
+ */
+export async function sharedIdOf(db: Reader, card: CardRow): Promise<string> {
+  if (card.sellerId === null) return card.id;
+  const { identityKey: key } = card;
+  const isListed = eq(cards.identityKey, key);
+  const isJoined = sql`${cards.id} = (select ${cardJoins.intoCardId} from ${cardJoins} where ${cardJoins.identityKey} = ${key})`;
+  const [shared] = await db
+    .select({ id: cards.id, player: cards.player })
+    .from(cards)
+    .where(and(isNull(cards.sellerId), or(isListed, isJoined)))
+    .orderBy(desc(isListed)) // as in lockShared()
+    .limit(1);
+  const isIt = shared !== undefined && playerProblems(card, shared).length === 0;
+  return isIt ? shared.id : card.id;
 }
 
 /** Whether a barcode stands for the same box. The name can be worded in many ways, but not the rest. */
