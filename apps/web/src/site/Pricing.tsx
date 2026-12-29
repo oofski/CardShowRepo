@@ -108,7 +108,7 @@ function InEveryPlan({ title, after }: { title: string; after?: ReactNode }) {
       <li>Add as many cards as you like. Scan slabs, type cards in, or add a list.</li>
       <li>No fee when a buyer pays you at your booth.</li>
       <li>Show a card now, at your next show, or as “Coming soon”.</li>
-      <li>A page with your cards, and a QR code for your table.</li>
+      <li>A page with your cards, and a QR code for your booth.</li>
       <li>
         Your offers, messages and sales in one place, and what your cards and your shows have cost
         you.
@@ -262,7 +262,7 @@ function Free({ limit, supportEmail }: { limit: number; supportEmail: string }) 
           </li>
           <li>No fee on what you sell</li>
           <li>Scan slabs, type cards in, or add a list</li>
-          <li>A page with your cards, and a QR code for your table</li>
+          <li>A page with your cards, and a QR code for your booth</li>
         </Plan>
       </PlanList>
       <section className="part close">

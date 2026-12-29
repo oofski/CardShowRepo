@@ -207,7 +207,7 @@ export const wantRoutes: FastifyPluginAsyncZod<Omit<PhotoRouteOptions, 'jobs'>> 
         description:
           'As it is now, and what you could know last comes first. Not from sellers that you have blocked or ' +
           'work for, and not what is on hold. With showId it is a list to walk along: only what is at that ' +
-          'show, in the order of the tables, 200 at most and without a next page.',
+          'show, in the order of the booths, 200 at most and without a next page.',
         tags,
         querystring: z
           .strictObject({

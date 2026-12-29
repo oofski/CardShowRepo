@@ -482,11 +482,11 @@ test(
     await takePicture(page, 'booths');
     await check(page);
 
-    const words = page.getByRole('searchbox', { name: 'Find a table or seller' });
+    const words = page.getByRole('searchbox', { name: 'Find a booth or seller' });
     await words.fill('215');
     await expect(page.getByRole('link', { name: /Lone Star/ })).toBeHidden();
-    await page.getByRole('link', { name: /Tables 214-216/ }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tables 214-216');
+    await page.getByRole('link', { name: /Booths 214-216/ }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths 214-216');
     // Whoever compares a few of them does not type it again. A new look at the show begins with all.
     await page.goBack();
     await expect(words).toHaveValue('215');
@@ -495,14 +495,14 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('All cards'); // or they never left
     await page.getByRole('link', { name: 'Booths', exact: true }).click();
     await expect(words).toHaveValue('');
-    await page.getByRole('link', { name: /Tables 214-216/ }).click();
+    await page.getByRole('link', { name: /Booths 214-216/ }).click();
     await expect(page.getByText(`@${first.handle}`)).toBeVisible();
-    await expect(page.getByText('1 card at this table')).toBeVisible();
+    await expect(page.getByText('1 card at this booth')).toBeVisible();
     await tile(page, card.player).getByRole('link').click();
-    await expect(page.getByRole('link', { name: /Tables 214-216/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Booths 214-216/ })).toBeVisible();
     await page.goBack();
     await page.getByRole('link', { name: 'Search them' }).click();
-    await page.getByRole('button', { name: 'One table' }).click(); // and all others are there again
+    await page.getByRole('button', { name: 'One booth' }).click(); // and all others are there again
     await expect(page).toHaveURL('/cards');
 
     // The cards of the show, without asking which one.
@@ -540,7 +540,7 @@ test(
       showId,
     ]);
     await page.reload();
-    await expect(page.getByText('This table is not here any more.')).toBeVisible();
+    await expect(page.getByText('This booth is not here any more.')).toBeVisible();
     await check(page);
     await openChanged(page, `/shows/${showId}`, 'This show is over.');
   },
@@ -580,11 +580,11 @@ test('a show tells its hours on its own clock, and when it moves or is cancelled
   await check(page);
 
   // The number is not known yet, and only the seller says that they are there.
-  await page.getByRole('link', { name: /Table not known yet/ }).click();
-  await expect(page.getByText('The number of the table is not known yet.')).toBeVisible();
+  await page.getByRole('link', { name: /Booth not known yet/ }).click();
+  await expect(page.getByText('The number of the booth is not known yet.')).toBeVisible();
   await expect(page.getByText('The show has not confirmed it.')).toBeVisible();
   await page.goto(`/items/${id}`);
-  await expect(page.getByRole('link', { name: /Table not known yet/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Booth not known yet/ })).toBeVisible();
   await expect(page.getByText('The show has not confirmed it.')).toBeVisible();
 
   // Ten in the evening there, which is the next day on this phone.
@@ -681,7 +681,7 @@ test('shows photos, price, grade, number, past sales and place', async ({ people
     'href',
     'https://www.psacard.com/cert/88440701',
   );
-  await expect(main.getByRole('link', { name: /^Table 214/ })).toBeVisible();
+  await expect(main.getByRole('link', { name: /^Booth 214/ })).toBeVisible();
   await expect(main.getByText(`@${seller.handle}`)).toBeVisible();
 
   // Only sales over the app count, and they need payments, so two of them come from us here.
@@ -892,7 +892,7 @@ test('an address with nonsense opens, and says what is wrong', async ({ people, 
     ['/items/nothing', 'This card is not for sale any more.'],
     ['/cards/nothing', 'Nobody shows this at the moment.'],
     ['/boxes/nothing', 'Nobody shows this at the moment.'],
-    ['/booths/nothing', 'This table is not here any more.'],
+    ['/booths/nothing', 'This booth is not here any more.'],
     ['/shows/nothing', 'We do not find this show.'],
     ['/sellers/xx', 'There is no such shop.'],
     ['/sellers/nobody_has_this', 'There is no such shop.'],

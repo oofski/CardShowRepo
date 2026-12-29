@@ -112,13 +112,13 @@ export function InSoldPrices({
 
 function Sales({ sales, count, days }: Pick<Comps, 'sales' | 'count' | 'days'>) {
   const { appName } = useServices().app;
-  // What was paid at a table is not public, so this does not say that nobody has sold one.
+  // What was paid at a booth is not public, so this does not say that nobody has sold one.
   if (sales.length === 0) return <p className="muted">We have no sold prices for this one yet.</p>;
   return (
     <>
       <p className="muted">
         {count.toLocaleString('en-US')} {count === 1 ? 'sale' : 'sales'} on {appName} in the last{' '}
-        {days} days. Sales at a table are not counted.
+        {days} days. Sales at a booth are not counted.
       </p>
       <dl className="facts">
         {sales.map(({ slab, totalCents, soldOn }, index) => (

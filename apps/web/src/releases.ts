@@ -10,6 +10,15 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.28',
+    date: '2026-12-29',
+    points: [
+      'The app says "Booth" everywhere, also on each card. Sellers find "Booths" in their menu.',
+      'On a computer the booths of a show stand next to each other as boxes.',
+      'The number of a booth is large, so you find it at a glance.',
+    ],
+  },
+  {
     version: '1.0.27',
     date: '2026-12-29',
     points: [

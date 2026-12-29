@@ -10,9 +10,9 @@ As of 2026-12-29, for M0 to M9. The builder keeps this list up to date. The numb
 | Soon | [ ] Find a source for the card checklists that we have the right to use (Q6). Without one the catalog only has what sellers type in | M2 | Unknown |
 | Soon | [ ] Take about 50 photos of real slabs for each grader, with a phone and in normal light. The cutting out of slabs has only been tried on drawn ones (Q25) | M2 | Nothing |
 | Soon | [ ] Find a lawyer and a tax adviser: sales tax, who carries which loss, terms with sellers, what people agree to when they sign up, how long data is kept (Q12, Q45, Q53, Q54, Q55, Q94) | M4, M5, M8, M9 | Yes |
-| Before a pilot | [ ] Choose the address (domain) of the app. Best before the first QR code for a table is printed: printed codes keep their address. A later move works, as long as the old address stays switched on (Q90) | M8 | A little each year |
+| Before a pilot | [ ] Choose the address (domain) of the app. Best before the first QR code for a booth is printed: printed codes keep their address. A later move works, as long as the old address stays switched on (Q90) | M8 | A little each year |
 | Before a pilot | [ ] Set up an email address for people who need help, and say who reads it each day. The app shows it, and cannot run without it (Q91) | M8 | Little or nothing |
-| Before a pilot | [ ] Take an iPhone, an Android phone and a second person, and go through [part 4 of the list](SIGN_OFF.md#4-try-it-with-two-phones-before-the-first-show). So far only a computer has used the app (Q93). Above all: does news reach a phone in a pocket? It is built and free, but an offer at the table ends after 30 minutes (Q41, Q92). The scanner too was only tried with drawn slabs, so bring twenty real ones. **The biggest risk for the pilot** | M4, M8 | About four hours |
+| Before a pilot | [ ] Take an iPhone, an Android phone and a second person, and go through [part 4 of the list](SIGN_OFF.md#4-try-it-with-two-phones-before-the-first-show). So far only a computer has used the app (Q93). Above all: does news reach a phone in a pocket? It is built and free, but an offer at the booth ends after 30 minutes (Q41, Q92). The scanner too was only tried with drawn slabs, so bring twenty real ones. **The biggest risk for the pilot** | M4, M8 | About four hours |
 | Before a pilot | [ ] A Supabase project for the test version is there since 2026-12-28 (database, sign-in, photos). For real people choose its plan (Q74), and a service for the codes by text message and email (Q76). Without the one for email nobody can sign in, because there are no passwords | M1, M7, M8 | $25 a month for Pro, which is recommended, and each text message |
 | Before a pilot | [ ] Make two projects at Sentry, the service where error reports arrive: one for the server and one for the app. Without the second one nobody learns that a page is broken on some phones (Q100) | M0, M8 | Free at first |
 | Before a pilot | [ ] The server runs on Render (your decision of 2026-12-28), with Supabase for the database, the sign-in and the photos. A test version runs there since 2026-12-29 ([RENDER.md](RENDER.md)). For the pilot choose plans that never sleep: three programs run all the time (Q16) | M7 | Yes |
@@ -44,7 +44,7 @@ The PRD does not allow these five steps, and a payment needs them. They are buil
 | # | Question | Built as |
 | --- | --- | --- |
 | Q48 | A card is paid online but never sent. Does the buyer get all the money back? | Yes, and the card goes back to the seller |
-| Q47 | A seller sells a card at the table that somebody has just paid online. Who gets it? | The person at the table. The online buyer gets everything back |
+| Q47 | A seller sells a card at the booth that somebody has just paid online. Who gets it? | The person at the booth. The online buyer gets everything back |
 | Q49 | The money goes back to the buyer after the sale is over: a bank takes it, or you refund it by hand at Stripe. May a finished sale still become "refunded"? | Yes, but only in these two cases. The app then takes the share of the seller back |
 | Q50 | A payment fails. May the buyer try again? | Yes, for 24 hours |
 | Q51 | May a buyer report that a parcel never came? | Yes, from day 7 |
@@ -84,8 +84,8 @@ Only say something when you want it to be different.
 | Q24 | Are photos compared to find copied ones? | No, only certificate numbers |
 | Q26 | The photo shows another certificate number than the item. May it be published? | Yes, and the seller sees a flag |
 | **M3** | **Search and shows** | |
-| Q27 | Who may create a show and assign tables? | Admins create shows. Sellers add themselves, "not confirmed" until the show does it |
-| Q28 | Are table numbers public before the show? | Yes |
+| Q27 | Who may create a show and assign booths? | Admins create shows. Sellers add themselves, "not confirmed" until the show does it |
+| Q28 | Are booth numbers public before the show? | Yes |
 | Q29 | Can an item for the next show also be sold online? | No |
 | Q30 | What does "Recommended" put first? | The best match, then what can be bought now, then the newest |
 | Q31 | Which cards are "Rookies"? | All that the maker marks, also parallels |
@@ -93,7 +93,7 @@ Only say something when you want it to be different.
 | Q33 | Do cards have a team, so that "yankees judge" finds something? | No. Recommended soon after the pilot |
 | Q34 | What do buyers read about the checks of a seller? | Only whether an item ships |
 | **M4** | **Offers and sales** | |
-| Q7 | A held card is sold to somebody else at the table. Does it count against the seller? | No |
+| Q7 | A held card is sold to somebody else at the booth. Does it count against the seller? | No |
 | Q36 | Can buyers make offers before a show and pick the card up there? | No, only write messages |
 | Q37 | Can a buyer offer more than the price? | No |
 | Q38 | Can people make offers for teasers? | No |
@@ -105,7 +105,7 @@ Only say something when you want it to be different.
 | Q59 | Do people see how fast a seller answers and who did not come (TRUST-5)? | Not built, only ratings |
 | **M6** | **Bids, prices and alerts** | |
 | Q60 | May the public list of bids be up to an hour old, and is it all right that one person has either named or anonymous bids? | Yes to both. Otherwise people who watch the page can find out who bids anonymously |
-| Q61 | When does a seller learn who an anonymous bidder is? | When they accept. After two accepted bids in 30 days that they did not go through with, they cannot accept more. It does not count when the payment failed, or for the first five a month who pay at the table |
+| Q61 | When does a seller learn who an anonymous bidder is? | When they accept. After two accepted bids in 30 days that they did not go through with, they cannot accept more. It does not count when the payment failed, or for the first five a month who pay at the booth |
 | Q62 | How much can someone promise with open bids? What happens to those who do not pay? | 25 bids and $10,000 in all. After two unpaid purchases no new bids for up to 30 days. They have 24 hours to fix a payment, unless the seller ends the sale before that. They learn of it in the app, and on phones that get news |
 | Q63 | The seller always pays the shipping on a bid. Is that all right? | Yes. Offers can say something else |
 | Q64 | Can people bid on cards without a slab, or on "PSA 9 or better"? | No, only one exact grade, or a sealed box |
@@ -145,9 +145,9 @@ Only say something when you want it to be different.
 | Q101 | Can somebody leave a team by themselves? | No, only the owner can take them out |
 | **M9** | **The website** | |
 | Q104 | When may Google and others find us? | Not yet. One setting switches it on, best after the address is final |
-| Q105 | May people find in Google at which table a seller stands? | No. The names of sellers only show in the app |
+| Q105 | May people find in Google at which booth a seller stands? | No. The names of sellers only show in the app |
 | Q106 | Should a link that somebody sends show the price in the chat? | No, only the card. The price can change |
-| Q107 | May the home page show cards of sellers whom nobody has checked? | Yes, those at a confirmed table first, and you can take a card down |
+| Q107 | May the home page show cards of sellers whom nobody has checked? | Yes, those at a confirmed booth first, and you can take a card down |
 | Q110 | How long do emails stay on the waitlist? | A year, then they go by themselves |
 | Q112 | Somebody blocks a seller. Do they still see that seller's cards in the search? | Yes, as today |
 | Q115 | May companies that train AI read the public pages? | As every other robot |

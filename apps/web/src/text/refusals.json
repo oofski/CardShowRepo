@@ -67,7 +67,7 @@
       "text": "There is a new version of the app."
     },
     "payments_off": {
-      "text": "Nobody can pay online at the moment. You can still meet at the table."
+      "text": "Nobody can pay online at the moment. You can still meet at the booth."
     },
     "account_exists": {
       "text": "You have an account already."
@@ -154,7 +154,7 @@
       "text": "This card is sold online, so it needs a photo of the front. Take a new one, which replaces it."
     },
     "PATCH /v1/items/{itemId} payments_off": {
-      "text": "Nobody can buy online at the moment. Publish it for the table only?"
+      "text": "Nobody can buy online at the moment. Publish it for the booth only?"
     },
     "has_offers": {
       "text": "Somebody has made an offer for this card, so it cannot be deleted. Take it down instead. An open offer ends then."
@@ -259,7 +259,7 @@
       "text": "This card is on hold for another buyer already."
     },
     "show_not_on": {
-      "text": "Offers for the table are possible while the show is open."
+      "text": "Offers for the booth are possible while the show is open."
     },
     "not_sold_online": {
       "text": "This card is not sold online. Meet the seller at the show."
@@ -461,7 +461,7 @@
       "text": "You have no paid plan."
     },
     "table_taken": {
-      "text": "The show gave this table to another seller. Look at your number again."
+      "text": "The show gave this booth to another seller. Look at your number again."
     },
     "show_moved": {
       "text": "The show has new days: {days}. Will you be there?",

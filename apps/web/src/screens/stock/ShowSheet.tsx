@@ -128,7 +128,7 @@ function Ways({ ids, sellerId, onOutcome }: Omit<ShowSheetProps, 'isOpen' | 'onC
           {
             value: 'next_show',
             label: 'At my next show',
-            hint: 'Everyone sees it, with your next table',
+            hint: 'Everyone sees it, with your next booth',
           },
           { value: 'teaser', label: 'Coming soon', hint: 'Everyone sees it, without a price' },
         ]}
@@ -196,9 +196,9 @@ function Reasons({ outcome, sellerId, onOutcome }: OutcomeProps<Outcome>) {
   async function showAlone(reason: Unshown['reason']): Promise<void> {
     const same = refused.filter((one) => one.reason === reason);
     const isSure = await ask({
-      title: `Publish ${count(same.length)} for the table only?`,
+      title: `Publish ${count(same.length)} for the booth only?`,
       text: 'Nobody can buy them online then. You can change that on the page of each card.',
-      yes: 'Yes, for the table only',
+      yes: 'Yes, for the booth only',
       no: 'No',
     });
     if (!isSure) return;
@@ -266,7 +266,7 @@ function Reasons({ outcome, sellerId, onOutcome }: OutcomeProps<Outcome>) {
                 isBusy={bulk.isSending || look.isSending || change.isSending}
                 onTap={() => showAlone(reason)}
               >
-                For the table only
+                For the booth only
               </Button>
             )}
             {todo && isOwner && <Button href={todo.href}>{todo.label}</Button>}

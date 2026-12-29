@@ -10,7 +10,7 @@ export function PaymentsOff() {
   return (
     <Frame title={isKnown ? 'Not at the moment' : ''} back="/deals">
       {isKnown ? (
-        <Empty text="Nobody can pay online at the moment. You can still meet at the table.">
+        <Empty text="Nobody can pay online at the moment. You can still meet at the booth.">
           <Button href="/cards">All cards</Button>
         </Empty>
       ) : (

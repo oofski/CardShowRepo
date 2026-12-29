@@ -136,7 +136,7 @@ export const NEWS: Readonly<Record<NewsKind, NewsRule>> = {
   booth_changed: {
     opens: 'booth',
     outside: 'soon',
-    text: always('There is news about your table'),
+    text: always('There is news about your booth'),
   },
   staff_invited: { opens: 'invites', outside: 'soon', text: always('You are invited to a team') },
   notice: { opens: 'notice', outside: 'soon', text: always('There is a message from us') },

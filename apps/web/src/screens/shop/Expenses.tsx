@@ -40,7 +40,7 @@ export function Expenses() {
       <Loaded by={list}>
         {() =>
           expenses.length === 0 ? (
-            <Empty text="No expenses yet. Add what you pay for a table, gas or a hotel." />
+            <Empty text="No expenses yet. Add what you pay for a booth, gas or a hotel." />
           ) : (
             <>
               <ul className="rows">
@@ -119,7 +119,7 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
     <Form onSend={send} error={add.error ?? tries}>
       <Field
         label="What for?"
-        hint="Such as a table, gas or a hotel"
+        hint="Such as a booth, gas or a hotel"
         isRequired
         maxLength={200}
         value={note}

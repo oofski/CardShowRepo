@@ -3,10 +3,10 @@ import { dateIn, showDay } from './times.ts';
 
 type Listing = Answer<'GET /v1/listings'>['listings'][number];
 
-/** 214 -> Table 214, 214-216 -> Tables 214-216. A place with a name such as Lobby stands alone. */
+/** 214 -> Booth 214, 214-216 -> Booths 214-216. A place with a name such as Lobby stands alone, and so does one that says it. */
 export function tableText(tableNumber: string): string {
-  if (!/\d/.test(tableNumber)) return tableNumber;
-  return `${/\d\s*[-,]\s*\w*\d/.test(tableNumber) ? 'Tables' : 'Table'} ${tableNumber}`;
+  if (!/\d/.test(tableNumber) || /\b(?:booth|table)/i.test(tableNumber)) return tableNumber;
+  return `${/\d(?:-?[A-Z])?\s*[-,]\s*\w*\d/.test(tableNumber) ? 'Booths' : 'Booth'} ${tableNumber}`;
 }
 
 /** Sat, Jan 3 without the weekday, on the clock of the show. */
@@ -33,7 +33,7 @@ export function placeText(
   const isOn = Date.parse(show.startsAt) <= now;
   const table = tableNumber === null ? undefined : tableText(tableNumber);
   const parts = isOn
-    ? [table ?? `At ${show.name}, table not known yet`]
+    ? [table ?? `At ${show.name}, booth not known yet`]
     : [`${show.name}, ${startDay(show)}`, table];
   return [...parts, isSent ? 'Ships' : undefined].filter(Boolean).join(' · ');
 }

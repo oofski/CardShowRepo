@@ -104,14 +104,14 @@ export function OneTable({ booth }: { booth: SellerBooth }) {
       </p>
       <ShowTimes show={show} />
       <p>
-        <b>{tableNumber === null ? 'Table not known yet' : tableText(tableNumber)}</b>
+        <b>{tableNumber === null ? 'Booth not known yet' : tableText(tableNumber)}</b>
       </p>
       <p>{show.isCancelled ? 'This show is cancelled.' : STATES[status]}</p>
       {accept.error?.code !== 'already_there' && (
         <Refused by={accept} values={newDays(show, seen)} onAgain={sayYes} />
       )}
       {accept.error?.code === 'table_taken' && (
-        <p>Say no here, and add the show again with another table.</p>
+        <p>Say no here, and add the show again with another booth.</p>
       )}
       {!isGone && <Refused by={leave} />}
       {isOpen && status === 'invited' && (
@@ -127,14 +127,14 @@ export function OneTable({ booth }: { booth: SellerBooth }) {
       {isOpen && status !== 'invited' && (
         <div className="two">
           <Button kind="second" needsConnection onTap={() => setChanging(true)}>
-            Change table
+            Change booth
           </Button>
           <Button needsConnection isBusy={leave.isSending} onTap={goAway}>
             Leave
           </Button>
         </div>
       )}
-      <Sheet title="Change the table" isOpen={isChanging} onClose={() => setChanging(false)}>
+      <Sheet title="Change the booth" isOpen={isChanging} onClose={() => setChanging(false)}>
         <TableForm booth={booth} onDone={() => setChanging(false)} />
       </Sheet>
     </section>
@@ -155,7 +155,7 @@ function TableForm({ booth, onDone }: { booth: SellerBooth; onDone: () => void }
   return (
     <Form onSend={save} error={change.error}>
       <TableField value={text} onValue={setText} problem={problem} />
-      {booth.status === 'confirmed' && <p>The show has to confirm the new table again.</p>}
+      {booth.status === 'confirmed' && <p>The show has to confirm the new booth again.</p>}
       {problem === undefined && <Refused by={change} onAgain={save} />}
       <Button kind="main" isSubmit needsConnection isBusy={change.isSending}>
         Save
@@ -173,7 +173,7 @@ interface TableFieldProps {
 export function TableField(props: TableFieldProps) {
   return (
     <Field
-      label="Table number"
+      label="Booth number"
       hint="Such as 214 or 214-216. Leave it empty while you do not know it."
       autoCapitalize="characters"
       maxLength={80}

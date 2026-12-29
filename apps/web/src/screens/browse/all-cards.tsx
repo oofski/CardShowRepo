@@ -191,7 +191,7 @@ function narrowed(filters: Filters): { label: string; rest: Filters }[] {
       : [{ label: `@${seller}`, rest: { ...others, ...card, boothId } }]),
     ...(boothId === undefined
       ? []
-      : [{ label: 'One table', rest: { ...others, ...card, seller } }]),
+      : [{ label: 'One booth', rest: { ...others, ...card, seller } }]),
     ...(isOne
       ? [
           {

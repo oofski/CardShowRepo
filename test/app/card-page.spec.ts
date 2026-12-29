@@ -149,7 +149,7 @@ test('only the words of the button change when the own offer comes, and nothing 
     await route.continue();
   });
   let isLate: Promise<void>;
-  const table = page.locator('section.panel').filter({ hasText: 'Table 214' });
+  const table = page.locator('section.panel').filter({ hasText: 'Booth 214' });
   const alert = button(page, 'Add price alert');
   for (const width of [1_100, 1_200, 1_440]) {
     const at = `${width} px`;

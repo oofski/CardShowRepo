@@ -431,7 +431,7 @@ export const itemRoutes: FastifyPluginAsyncZod<ItemRouteOptions> = async (
         description:
           'Each item is decided on its own, in the order that you send. When the plan is full, the ' +
           'rest is refused with plan_limit. payments_off: it ships, and nobody can pay online at the moment. ' +
-          'Offer to publish it for the table alone, with ships=false in PATCH /items/{itemId}. removed: we have ' +
+          'Offer to publish it for the booth alone, with ships=false in PATCH /items/{itemId}. removed: we have ' +
           'taken it down, so show its "removal", or that of removedItemId when it is there.',
         tags,
         body: z.strictObject({

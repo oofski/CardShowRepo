@@ -75,7 +75,7 @@ export const SCREENS: readonly ScreenEntry[] = [
   ),
   at('/shows', 'anyone', 'Booths', () => import('./screens/browse/booths.tsx'), 'booths'),
   at('/shows/{id}', 'anyone', 'Show', () => import('./screens/browse/booths.tsx'), 'booths'),
-  at('/booths/{id}', 'anyone', 'Table', () => import('./screens/browse/booth.tsx'), 'booths'),
+  at('/booths/{id}', 'anyone', 'Booth', () => import('./screens/browse/booth.tsx'), 'booths'),
   at('/sellers/{id}', 'anyone', 'Seller', () => import('./screens/browse/seller.tsx'), 'cards'),
   // Not "sold online": the address also opens while nobody can pay online.
   at('/sold', 'anyone', 'Sold cards', () => import('./screens/browse/sold.tsx'), 'cards'),
@@ -186,7 +186,7 @@ export const SCREENS: readonly ScreenEntry[] = [
   ),
 
   // The shop
-  at('/seller/tables', 'shop', 'My tables', () => import('./screens/shop/tables.tsx'), 'tables'),
+  at('/seller/tables', 'shop', 'My booths', () => import('./screens/shop/tables.tsx'), 'tables'),
   at('/seller/team', 'owner', 'Team', () => import('./screens/shop/team.tsx')),
   at('/seller/money', 'owner', 'Money', () => import('./screens/shop/money.tsx')),
   at('/seller/plan', 'owner', 'Plan', () => import('./screens/shop/plan.tsx')),

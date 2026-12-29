@@ -219,7 +219,7 @@ test('the owner sees how the business does, on a phone and on a computer', async
     '/admin/people/northside_cards',
   );
   await expect(page.getByRole('heading', { name: 'On now' })).toBeVisible();
-  await expect(page.getByText('1 table', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 booth', { exact: true })).toBeVisible();
 
   const isRunning = page.getByRole('heading', { name: 'Is everything running?' }).locator('..');
   await expect(isRunning).toHaveText('Is everything running?Yes');

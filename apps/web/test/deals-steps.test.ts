@@ -45,12 +45,12 @@ const say = (way: ReturnType<typeof stepsOfOffer>) =>
   way && `${way.done} of ${way.steps.length}: ${way.steps[way.done - 1]}`;
 
 test('an offer at a table has three steps', () => {
-  expect(stepsOfOffer(offer())?.steps).toEqual(['Sent', 'Accepted', 'Sold at the table']);
+  expect(stepsOfOffer(offer())?.steps).toEqual(['Sent', 'Accepted', 'Sold at the booth']);
   expect(say(stepsOfOffer(offer()))).toBe('1 of 3: Sent');
   const held = offer({ status: 'accepted', hold: hold(true) });
   expect(say(stepsOfOffer(held))).toBe('2 of 3: Accepted');
   const sold = offer({ status: 'accepted', hold: hold(false, 'sold'), sale: saleIn('completed') });
-  expect(say(stepsOfOffer(sold))).toBe('3 of 3: Sold at the table');
+  expect(say(stepsOfOffer(sold))).toBe('3 of 3: Sold at the booth');
 });
 
 test('a card that is only shown is not sold at a table', () => {
@@ -91,10 +91,10 @@ test.each([
 
 test('a sale at a table had an offer, or only the last step', () => {
   const booth = { channel: 'booth', state: 'completed' } as const;
-  expect(say(stepsOfSale(sale(booth)))).toBe('3 of 3: Sold at the table');
+  expect(say(stepsOfSale(sale(booth)))).toBe('3 of 3: Sold at the booth');
   // The seller has typed it in. Nobody has sent or accepted anything.
   expect(say(stepsOfSale(sale({ ...booth, you: 'seller', offerId: null })))).toBe(
-    '1 of 1: Sold at the table',
+    '1 of 1: Sold at the booth',
   );
 });
 
@@ -104,10 +104,10 @@ test('whoever offers online and then pays at the table has bought it at the tabl
   const paid = { channel: 'online', shippingCents: 500, status: 'accepted' } as const;
   for (const you of ['buyer', 'seller'] as const) {
     const bought = offer({ ...paid, you, sale: atTheTable });
-    expect(stepsOfOffer(bought)?.steps).toEqual(['Sent', 'Accepted', 'Sold at the table']);
-    expect(say(stepsOfOffer(bought))).toBe('3 of 3: Sold at the table');
+    expect(stepsOfOffer(bought)?.steps).toEqual(['Sent', 'Accepted', 'Sold at the booth']);
+    expect(say(stepsOfOffer(bought))).toBe('3 of 3: Sold at the booth');
     expect(say(stepsOfSale(sale({ you, channel: 'booth', state: 'completed' })))).toBe(
-      '3 of 3: Sold at the table',
+      '3 of 3: Sold at the booth',
     );
     // They can have agreed on something else there, and nothing of it went through a bank.
     expect(amountOfOffer(bought)).toBe('Offer · $380');

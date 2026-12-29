@@ -86,7 +86,7 @@ export function WhoCanSee({
           {
             value: 'next_show',
             label: SEEN_BY.next_show,
-            hint: (next && placeOf(next.show.id)) ?? 'Everyone sees it, with your next table',
+            hint: (next && placeOf(next.show.id)) ?? 'Everyone sees it, with your next booth',
           },
           { value: 'teaser', label: SEEN_BY.teaser, hint: 'Everyone sees it, without a price' },
           shownIn === undefined
@@ -102,8 +102,8 @@ export function WhoCanSee({
       {value === 'next_show' && known !== undefined && next === undefined && (
         <Note
           kind="info"
-          text="You have no table at a show that is still to come. Buyers read “Next show, date not known yet”."
-          action={{ label: 'Add my table', href: '/seller/tables' }}
+          text="You have no booth at a show that is still to come. Buyers read “Next show, date not known yet”."
+          action={{ label: 'Add my booth', href: '/seller/tables' }}
         />
       )}
       {payments && (
@@ -114,7 +114,7 @@ export function WhoCanSee({
           onChange={onShips}
         />
       )}
-      <p className="muted">At the table the buyer pays you directly. There is no fee.</p>
+      <p className="muted">At the booth the buyer pays you directly. There is no fee.</p>
       {payments && ships && <OnlineFee />}
     </div>
   );

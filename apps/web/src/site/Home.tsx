@@ -121,7 +121,7 @@ export function Home({
       </OpenAllTheTime>
       <Pair isTurned>
         <div>
-          <h2>One place for both sides of the table.</h2>
+          <h2>One place for both sides of the booth.</h2>
           <FourThings
             things={[
               {

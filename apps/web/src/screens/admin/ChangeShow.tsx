@@ -47,7 +47,7 @@ export function ChangeShow({ show, isAdmin, onDone }: ChangeShowProps) {
     if (changes.days && isMoved(changes.days, present.days)) {
       const isSure = await ask({
         title: 'Move the show to other days?',
-        text: 'All sellers are asked again whether they will be there. Nobody sees their tables until they say yes.',
+        text: 'All sellers are asked again whether they will be there. Nobody sees their booths until they say yes.',
         yes: 'Move it',
         no: 'Go back',
         careful: true,

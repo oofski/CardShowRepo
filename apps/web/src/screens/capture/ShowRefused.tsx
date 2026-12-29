@@ -29,7 +29,7 @@ export function ShowRefused({ by, isOwner, onAlone }: ShowRefusedProps) {
       <Note kind="warn" text={`${text} The rest is saved.`} {...(action && { action })} />
       {MAY_BE_ALONE.has(error.code) && (
         <Button isBusy={isSending} needsConnection onTap={onAlone}>
-          Yes, for the table only
+          Yes, for the booth only
         </Button>
       )}
     </div>

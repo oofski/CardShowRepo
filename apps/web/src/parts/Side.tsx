@@ -19,7 +19,7 @@ const SIDES: { side: Side; label: string; hint: string; done: string }[] = [
   {
     side: 'seller',
     label: 'I sell',
-    hint: 'Photograph cards, inventory, tables, sales',
+    hint: 'Photograph cards, inventory, booths, sales',
     done: 'You are selling now.',
   },
 ];
