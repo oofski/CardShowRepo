@@ -902,7 +902,7 @@ test('the account has what fits the person, and every link leads to a page', asy
     'href',
     '/seller/payouts',
   );
-  await expect(page.getByText(/^Dealt Cards, version \w+$/)).toBeVisible();
+  await expect(page.getByText(/^Dealt Cards, version \d+\.\d+\.\d+ \(\w+\)/)).toBeVisible();
 });
 
 test.describe('with payments', () => {
