@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { isOpen } = await known();
   return describe({
     path: '/',
-    title: 'The marketplace for card shows',
+    title: 'The convenient marketplace for card shows',
     description: isOpen
       ? 'Your booth stays open before, during and after the show. Buyers see your cards at any time, and ask for the ones they want. Looking is free.'
       : 'Your booth stays open before, during and after the show. Buyers see your cards at any time, and ask for the ones they want. Coming soon. Join the waitlist.',

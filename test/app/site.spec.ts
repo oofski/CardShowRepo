@@ -291,6 +291,28 @@ test('the logo is there on the website and in the app, and its sign in the tab',
     );
     expect(places).toHaveLength(3);
     for (const place of places) expect(await isDrawn(place), place).toBe(true);
+    // Nothing behind the sign in the tab. A phone puts black there, so its picture has a white ground.
+    const seen = await page.evaluate(async (all) => {
+      const context = new OffscreenCanvas(100, 100).getContext('2d');
+      const found = [];
+      for (const src of all) {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        context?.clearRect(0, 0, 100, 100);
+        context?.drawImage(image, 0, 0, 100, 100);
+        const at = (x: number) =>
+          Array.from(context?.getImageData(x, x === 1 ? 1 : 50, 1, 1).data ?? []);
+        found.push({ corner: at(1), letter: at(src.includes('/mark') ? 13 : 27), card: at(47) });
+      }
+      return found;
+    }, places);
+    const black = [17, 17, 17, 255];
+    expect(seen).toEqual([
+      { corner: [0, 0, 0, 0], letter: black, card: black },
+      { corner: [0, 0, 0, 0], letter: black, card: black },
+      { corner: [255, 255, 255, 255], letter: black, card: black },
+    ]);
   }
 });
 
@@ -323,6 +345,27 @@ test('the first line of the home page never goes under the picture next to it', 
       return picture.getBoundingClientRect().left - Math.max(...rights);
     }, percent);
     expect(room, `at ${width} with ${percent}% text`).toBeGreaterThan(0);
+  }
+});
+
+test('the first line of the home page ends its lines where the founder ends them', async ({
+  host,
+  page,
+}) => {
+  await host.deploy({ settings: { API_URL: NO_API } });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  for (const width of [320, 360, 390, 430, 600, 899, 900, 1_010, 1_200, 1_440, 1_920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const lines = await page.locator('h1.tagline').evaluate((title) => {
+      const words = document.createRange();
+      words.selectNodeContents(title);
+      const tops = Array.from(words.getClientRects())
+        .filter((one) => one.width > 1)
+        .map(({ top }) => Math.round(top));
+      return new Set(tops).size;
+    });
+    expect(lines, `at ${width}`).toBe(3);
   }
 });
 

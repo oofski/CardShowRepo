@@ -29,8 +29,8 @@ export async function generateMetadata(): Promise<Metadata> {
     appleWebApp: { title: appName, capable: true, statusBarStyle: 'default' },
     icons: {
       icon: [
-        { url: '/icons/favicon.svg', type: 'image/svg+xml' },
-        { url: '/icons/favicon-32.png', type: 'image/png', sizes: '32x32' }, // for browsers that take no SVG
+        { url: '/icons/mark.svg', type: 'image/svg+xml' },
+        { url: '/icons/mark-32.png', type: 'image/png', sizes: '32x32' }, // for browsers that take no SVG
       ],
       apple: '/icons/apple-touch-icon.png',
     },

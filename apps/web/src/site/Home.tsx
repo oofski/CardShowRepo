@@ -23,6 +23,15 @@ import { accountText, joinOf, type Known, Site } from './Site.tsx';
 type Listing = Answer<'GET /v1/listings'>['listings'][number];
 type Show = Answer<'GET /v1/shows'>['shows'][number];
 
+/** The words of the founder, and where each line ends. */
+const TAG_LINE = (
+  <h1 className="tagline">
+    The convenient <br />
+    marketplace <br />
+    for card shows.
+  </h1>
+);
+
 export function Home({
   known,
   listings,
@@ -48,7 +57,7 @@ export function Home({
     <Site known={known} here="/">
       {isOpen ? (
         <Hero picture={slab}>
-          <h1 className="tagline">The marketplace for card shows.</h1>
+          {TAG_LINE}
           <p className="lead">
             Your booth stays open before, during and after the show, so your inventory never stalls.
             Buyers see your cards at any time, and ask for the ones they want.
@@ -74,7 +83,7 @@ export function Home({
         </Hero>
       ) : (
         <Hero picture={slab}>
-          <h1 className="tagline">The marketplace for card shows.</h1>
+          {TAG_LINE}
           <p className="lead">
             Your booth stays open before, during and after the show, so your inventory never stalls.
             Buyers see your cards at any time, and ask for the ones they want. <b>Coming soon.</b>
