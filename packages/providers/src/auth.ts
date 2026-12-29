@@ -28,13 +28,6 @@ export interface ConfirmedContacts {
   phoneConfirmedAt: Date | null;
 }
 
-/** Of somebody whom Microsoft has named by the address of their account. */
-export interface MicrosoftSignIn {
-  contacts: ConfirmedContacts & { email: string };
-  /** An authenticator app is set up already. */
-  hasSecondStep: boolean;
-}
-
 export interface AuthProvider {
   /** Checks a token without a request to the provider. A signed-out session passes until it expires. */
   verifyToken: (token: string) => Promise<AccessToken>;
@@ -46,8 +39,10 @@ export interface AuthProvider {
   endOtherSessions: (token: string) => Promise<void>;
   /** Asks the provider, as the owner of the token. Fails for a signed-out, banned or deleted user. */
   fetchConfirmedContacts: (token: string) => Promise<ConfirmedContacts>;
-  /** The same way. undefined: Microsoft has not named this person, or by another address than their confirmed one. */
-  fetchMicrosoftSignIn: (token: string) => Promise<MicrosoftSignIn | undefined>;
+  /**
+   * The same way. undefined: Microsoft has not named this person by their confirmed address, or does not stand up for it.
+   */
+  fetchMicrosoftContacts: (token: string) => Promise<ConfirmedContacts | undefined>;
   /** Settings at the provider that would lock everyone out, or let them skip a confirmation. */
   findProblems: () => Promise<string[]>;
 }
@@ -84,6 +79,12 @@ const claimsSchema = z.object({
 /** What Supabase calls Microsoft. */
 const MICROSOFT = 'azure';
 
+/**
+ * What Microsoft says about the domain of the address: it belongs to the directory that the person is from. Without this
+ * claim Supabase believes every address, and we do not (D72). Microsoft writes it as a yes or as a 1.
+ */
+const VOUCHED = new Set<unknown>([true, 'true', 1, '1']);
+
 const userSchema = z.object({
   id: z.uuid(),
   email: z.string().nullish(),
@@ -95,11 +96,15 @@ const userSchema = z.object({
     .array(
       z.object({
         provider: z.string(),
-        identity_data: z.object({ email: z.string().nullish() }).nullish(),
+        identity_data: z
+          .object({
+            email: z.string().nullish(),
+            custom_claims: z.object({ xms_edov: z.unknown() }).nullish().catch(null),
+          })
+          .nullish(),
       }),
     )
     .nullish(),
-  factors: z.array(z.object({ status: z.string() })).nullish(),
 });
 type AuthUser = z.infer<typeof userSchema>;
 
@@ -271,16 +276,17 @@ export function createSupabaseAuth({ url, publishableKey }: SupabaseAuthOptions)
       return confirmedIn(await fetchUser(token));
     },
 
-    async fetchMicrosoftSignIn(token) {
+    async fetchMicrosoftContacts(token) {
       const user = await fetchUser(token);
-      const { email, ...contacts } = confirmedIn(user);
+      const contacts = confirmedIn(user);
+      const email = contacts.email?.toLowerCase();
       const isNamed = user.identities?.some(
-        ({ provider, identity_data }) =>
-          provider === MICROSOFT && identity_data?.email?.toLowerCase() === email?.toLowerCase(),
+        ({ provider, identity_data: said }) =>
+          provider === MICROSOFT &&
+          said?.email?.toLowerCase() === email &&
+          VOUCHED.has(said?.custom_claims?.xms_edov),
       );
-      if (email === null || isNamed !== true) return undefined;
-      const hasSecondStep = user.factors?.some(({ status }) => status === 'verified') ?? false;
-      return { contacts: { email, ...contacts }, hasSecondStep };
+      return email !== undefined && isNamed === true ? contacts : undefined;
     },
 
     async findProblems() {

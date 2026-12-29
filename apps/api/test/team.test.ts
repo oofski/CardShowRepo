@@ -29,12 +29,15 @@ const join = async (who: Parameters<TestApi['call']>[0]) => {
     ? response.json<{ isOnTeam: boolean; needsCode: boolean }>()
     : [response.statusCode, response.json<{ error: { code: string } }>().error.code];
 };
-const YES = { isOnTeam: true, needsCode: true };
+const YES = { isOnTeam: true, needsCode: false };
 const NO = { isOnTeam: false, needsCode: false };
+const AFTER_CODE = { isOnTeam: false, needsCode: true };
 const read = async ({ id }: { id: string }) => {
   const [user] = await api.db.select().from(users).where(eq(users.id, id));
   return { isAdmin: user?.isAdmin, isTakenOff: user?.adminRevokedAt !== null };
 };
+/** Of a new sign-in without the code. */
+const weak = (who: Person) => api.auth.tokenFor({ ...who, hasSecondFactor: false });
 const historyOf = async ({ id }: { id: string }) =>
   api.db
     .select({ action: auditLog.action, actorId: auditLog.actorId, after: auditLog.after })
@@ -57,6 +60,7 @@ interface Line {
   since: string | null;
   takenOffAt: string | null;
   hasSecondStep: boolean;
+  isFromMicrosoft: boolean;
   isYou: boolean;
 }
 const list = async (who: Person) =>
@@ -101,14 +105,49 @@ describe('who comes with an address of ours', () => {
     expect(logs.join('')).not.toContain(pat.email);
   });
 
-  it('has no more rights than before without the second step', async () => {
-    const pat = await addColleague(api);
-    await join(pat);
+  it('has to type the code of their app first, and nobody hears of them before', async () => {
+    const [admin, pat] = [await addAdmin(api), await addColleague(api, { hasSecondFactor: false })];
     const ask = async () => (await api.call(pat, 'GET', '/v1/admin/overview')).statusCode;
+    expect(await join(pat)).toEqual(AFTER_CODE);
+    expect(await read(pat)).toEqual({ isAdmin: false, isTakenOff: false });
+    expect([await historyOf(pat), await newsOf(admin)]).toEqual([[], []]);
     expect(await ask()).toBe(403);
     pat.hasSecondFactor = true;
+    expect(await join(pat)).toEqual(YES);
     expect(await ask()).toBe(200);
-    expect(await join(pat)).toEqual({ isOnTeam: true, needsCode: false });
+    // And from then on at each sign-in, as every admin.
+    pat.hasSecondFactor = false;
+    expect(await join(pat)).toEqual({ isOnTeam: true, needsCode: true });
+    expect(await ask()).toBe(403);
+  });
+
+  it('is safe from somebody who had the address before, and still gets into the account with a phone number', async () => {
+    const pat = await addColleague(api, { hasSecondFactor: false });
+    /** A sign-in with a code by text message, and perhaps with a code of an app of their own after that. */
+    const byPhone = async (...more: string[]) => ({
+      ...pat,
+      token: await api.auth.sign({
+        ...api.auth.claimsFor(pat),
+        aal: more.length > 0 ? 'aal2' : 'aal1',
+        amr: ['otp', ...more].map((method) => ({
+          method,
+          timestamp: Math.floor(Date.now() / 1_000),
+        })),
+      }),
+    });
+    const ask = async (who: Person) =>
+      (await api.call(who, 'POST', '/v1/admin/people/search', {})).statusCode;
+    // The owner has begun, and the other one is quicker with the second step. Neither gets any rights with it.
+    expect(await join(pat)).toEqual(AFTER_CODE);
+    const thief = await byPhone('totp');
+    expect(await join(thief)).toEqual(NO);
+    expect(await ask(thief)).toBe(403);
+    expect(await read(pat)).toEqual({ isAdmin: false, isTakenOff: false });
+    // The owner is quicker. The other one can sign in again, and has no code.
+    pat.hasSecondFactor = true;
+    expect(await join(pat)).toEqual(YES);
+    expect(await ask(thief)).toBe(401);
+    expect(await ask(await byPhone())).toBe(403);
   });
 
   it('is granted once, however many requests come at the same moment', async () => {
@@ -149,13 +188,16 @@ describe('who comes with an address of ours', () => {
     ['our domain in front of the @', { email: `${DOMAIN}@evil.com` }],
     ['a code by mail and never Microsoft', { microsoft: null }],
     ['another address at Microsoft', { microsoft: 'pat@example.com' }],
+    ['an address that Microsoft says nothing about', { vouched: undefined }],
+    ['an address that Microsoft does not stand up for', { vouched: false }],
     ['an address that is not confirmed', { emailConfirmed: false }],
     ['no address', { email: null, microsoft: `pat@${DOMAIN}` }],
-    ['an authenticator app that was there before the rights', { factors: ['verified'] }],
   ])('does not get the rights with %s', async (_what, auth, account) => {
     const admin = await addAdmin(api);
     const eve = await addColleague(api, auth, account);
     expect(await join(eve)).toEqual(NO);
+    // And does not hear that a code would help.
+    expect(await join({ ...eve, token: await weak(eve) })).toEqual(NO);
     expect(await read(eve)).toEqual({ isAdmin: false, isTakenOff: false });
     expect(await historyOf(eve)).toEqual([]);
     expect(await newsOf(admin)).toEqual([]);
@@ -165,7 +207,7 @@ describe('who comes with an address of ours', () => {
     const pat = await addColleague(api);
     const claims = {
       ...api.auth.claimsFor(pat),
-      amr: [{ method: 'otp', timestamp: Math.floor(Date.now() / 1_000) }],
+      amr: ['otp', 'totp'].map((method) => ({ method, timestamp: Math.floor(Date.now() / 1_000) })),
     };
     expect(await join({ ...pat, token: await api.auth.sign(claims) })).toEqual(NO);
     expect(await join(pat)).toEqual(YES);
@@ -325,7 +367,13 @@ describe('the list of the team', () => {
     await addColleague(api, {}, { displayName: 'Not on it' });
     await join(pat);
     await change(admin, 'DELETE', former);
-    const line = { status: 'active', takenOffAt: null, hasSecondStep: true, isYou: false };
+    const line = {
+      status: 'active',
+      takenOffAt: null,
+      hasSecondStep: true,
+      isFromMicrosoft: false,
+      isYou: false,
+    };
     const time = expect.stringMatching(/^\d{4}-/) as string;
     expect(await list(admin)).toEqual([
       // Made an admin by hand, without a line in the history.
@@ -344,6 +392,7 @@ describe('the list of the team', () => {
         email: pat.email,
         since: time,
         hasSecondStep: false,
+        isFromMicrosoft: true,
       },
       {
         ...line,

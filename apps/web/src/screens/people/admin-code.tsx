@@ -17,7 +17,7 @@ import { useServices } from '../../services.tsx';
 import { useUnsavedChoice } from '../../unsaved.ts';
 import { useAuthWork } from './auth-work.ts';
 import { CodeField } from './CodeField.tsx';
-import { SecondStep } from './CodeSheet.tsx';
+import { SecondStep, WHY_SECOND_STEP } from './CodeSheet.tsx';
 import './people.css';
 
 /** Where an admin gets the second step of their sign-in. The API gives nobody the rights of one without it. */
@@ -31,7 +31,8 @@ export default function AdminCode() {
   );
 }
 
-function Phones() {
+/** `onReady`: at the door of our team, where the dashboard opens only after the code. */
+export function Phones({ onReady }: { onReady?: () => unknown }) {
   const { auth, app } = useServices();
   const queries = useQueryClient();
   const isDone = useMe()?.hasSecondFactor === true;
@@ -70,7 +71,7 @@ function Phones() {
     return (
       <>
         <p>Type the code from your authenticator app.</p>
-        <SecondStep onDone={() => {}} />
+        <SecondStep onDone={() => onReady?.()} />
       </>
     );
   }
@@ -78,16 +79,13 @@ function Phones() {
   return (
     <>
       {isFirst ? (
-        <p>
-          You decide about other people here. So you also type a code from an authenticator app when
-          you sign in, such as Google Authenticator or 1Password. Install one first.
-        </p>
+        <p>{WHY_SECOND_STEP}</p>
       ) : (
         <Note kind="good" text="Your authenticator app is set up." />
       )}
       {!isFirst && <p>Keep it on a second phone too, in case you lose this one.</p>}
       {!isFirst && (
-        <Button kind="main" href="/admin">
+        <Button kind="main" {...(onReady ? { onTap: onReady } : { href: '/admin' })}>
           Open the dashboard
         </Button>
       )}

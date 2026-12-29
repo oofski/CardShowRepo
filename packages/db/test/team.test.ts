@@ -77,14 +77,39 @@ describe('next to Supabase Auth', () => {
       create table auth.mfa_factors (user_id uuid not null, factor_type auth.factor_type not null,
         status auth.factor_status not null)`),
   );
-  const addIdentity = (id: string, provider = 'azure', email = EMAIL) =>
-    database.query('insert into auth.identities values ($1, $2, $3)', [id, provider, { email }]);
+  /** What Microsoft says about the domain of the address. */
+  const VOUCHED = { custom_claims: { xms_edov: true } };
+  const addIdentity = (id: string, provider = 'azure', email = EMAIL, said: object = VOUCHED) =>
+    database.query('insert into auth.identities values ($1, $2, $3)', [
+      id,
+      provider,
+      { email, ...said },
+    ]);
 
-  it('gives them to somebody whom Microsoft has named with the same address', async () => {
+  it.each([true, 1, 'true', '1'])(
+    'gives them to somebody whom Microsoft has named with the same address, and stands up for it with %j',
+    async (vouched) => {
+      const id = await addUser();
+      const said = { custom_claims: { xms_edov: vouched } };
+      await addIdentity(id, 'azure', 'Pat@Dealt.Example', said);
+      await promote(id);
+      expect(await read(id)).toEqual({ isAdmin: true, revokedAt: null });
+    },
+  );
+
+  it.each([
+    {},
+    { custom_claims: null },
+    { custom_claims: 'xms_edov' },
+    { custom_claims: { tid: 'a-directory' } }, // where step 4 of the RUNBOOK is missing
+    { xms_edov: true },
+    ...[null, false, 0, 'false', '0', '', [true], {}].map((xms_edov) => ({
+      custom_claims: { xms_edov },
+    })),
+  ])('does not give them when Microsoft does not stand up for the address: %j', async (said) => {
     const id = await addUser();
-    await addIdentity(id, 'azure', 'Pat@Dealt.Example');
-    await promote(id);
-    expect(await read(id)).toEqual({ isAdmin: true, revokedAt: null });
+    await addIdentity(id, 'azure', EMAIL, said);
+    await expect(promote(id)).rejects.toMatchObject(NOT_ALLOWED);
   });
 
   it.each([
@@ -195,7 +220,7 @@ describe('next to Supabase Auth', () => {
       await client.query('insert into identities values ($1, $2, $3)', [
         id,
         'azure',
-        { email: EMAIL },
+        { email: EMAIL, ...VOUCHED },
       ]);
       await client.query('set search_path = pg_temp, app');
       await expect(

@@ -448,21 +448,31 @@ describe('fetchConfirmedContacts', () => {
   );
 });
 
-describe('fetchMicrosoftSignIn', () => {
+describe('fetchMicrosoftContacts', () => {
   const ask = async (values: Parameters<FakeAuth['addUser']>[0]) =>
-    auth.fetchMicrosoftSignIn(await server.tokenFor(server.addUser(values)));
+    auth.fetchMicrosoftContacts(await server.tokenFor(server.addUser(values)));
 
-  it('gives the confirmed address that Microsoft has named too', async () => {
-    const user = { email: 'pat@dealt.example', microsoft: 'Pat@Dealt.Example' };
-    expect(await ask(user)).toMatchObject({
-      contacts: { email: 'pat@dealt.example', emailConfirmedAt: expect.any(Date) as Date },
-      hasSecondStep: false,
-    });
-    expect(await ask({ ...user, factors: ['unverified'] })).toMatchObject({ hasSecondStep: false });
-    expect(await ask({ ...user, factors: ['unverified', 'verified'] })).toMatchObject({
-      hasSecondStep: true,
-    });
-  });
+  // As a yes, a 1 or a text: Supabase hands on what Microsoft has written.
+  it.each([true, 1, 'true', '1'])(
+    'gives the confirmed address that Microsoft has named too, and stands up for with %j',
+    async (vouched) => {
+      const user = { email: 'pat@dealt.example', microsoft: 'Pat@Dealt.Example', vouched };
+      expect(await ask({ ...user, phone: '+15555550123' })).toEqual({
+        email: 'pat@dealt.example',
+        emailConfirmedAt: expect.any(Date) as Date,
+        phone: '+15555550123',
+        phoneConfirmedAt: expect.any(Date) as Date,
+      });
+    },
+  );
+
+  it.each([undefined, null, false, 0, 'false', '0', '', 'yes', [true], {}])(
+    'gives nothing when Microsoft says %j about the domain of the address',
+    async (vouched) => {
+      const user = { email: 'pat@dealt.example', microsoft: 'pat@dealt.example', vouched };
+      expect(await ask(user)).toBeUndefined();
+    },
+  );
 
   it.each([
     ['never came from there', { microsoft: null }],
@@ -478,7 +488,7 @@ describe('fetchMicrosoftSignIn', () => {
     const user = server.addUser({ microsoft: 'pat@dealt.example' });
     const token = await server.tokenFor(user);
     server.removeUser(user);
-    expect(await outcome(auth.fetchMicrosoftSignIn(token))).toBe('invalid');
+    expect(await outcome(auth.fetchMicrosoftContacts(token))).toBe('invalid');
   });
 });
 

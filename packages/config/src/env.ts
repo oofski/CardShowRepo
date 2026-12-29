@@ -84,9 +84,9 @@ const envSchema = z.object({
    */
   ADMIN_SECOND_FACTOR: z.enum(['required', 'off']).optional(),
   /**
-   * The domain of our own email addresses, such as example.com. Whoever signs in with Microsoft and has an address there
-   * gets the rights of an admin (D72). Without it nobody gets any by their address. No list and no "*": each address
-   * below a domain can belong to somebody else.
+   * The domain of our own email addresses, such as example.com. Whoever signs in with Microsoft, has an address there
+   * and types the code of a second factor gets the rights of an admin (D72). Without it nobody gets any by their address.
+   * No list and no "*": each address below a domain can belong to somebody else.
    */
   TEAM_EMAIL_DOMAIN: z
     .string()

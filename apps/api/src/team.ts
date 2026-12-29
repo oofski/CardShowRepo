@@ -36,12 +36,19 @@ export const teamMemberSchema = z
     hasSecondStep: z
       .boolean()
       .describe('An authenticator app is set up. Without one their rights do not count'),
+    isFromMicrosoft: z
+      .boolean()
+      .describe(
+        'Microsoft knows this account by its email. false: once they are taken off, they can still join with another ' +
+          'account and a work email, until their account at Microsoft is closed',
+      ),
     isYou: z.boolean(),
   })
   .meta({ id: 'TeamMember' });
 
-/** Only a yes or a no: the app may not read the tables of Supabase Auth (migration 0021). */
+// Only a yes or a no: the app may not read the tables of Supabase Auth (migration 0021).
 const hasSecondStep = sql<boolean>`app.has_second_step(${users.id})`;
+const isFromMicrosoft = sql<boolean>`app.is_named_by_microsoft(${users.id}, ${users.email})`;
 
 /** Those who are on the team, and then those who were taken off. */
 export async function listTeam(db: Pick<Database, 'select'>, adminId: string) {
@@ -62,6 +69,7 @@ export async function listTeam(db: Pick<Database, 'select'>, adminId: string) {
       since: granted.at,
       takenOffAt: adminRevokedAt,
       hasSecondStep,
+      isFromMicrosoft,
     })
     .from(users)
     .leftJoin(granted, eq(granted.entityId, id))
@@ -78,8 +86,8 @@ interface Surroundings {
 }
 
 /**
- * Whether somebody is on the team. Whoever has just signed in with Microsoft and has an address of ours gets the rights
- * here. A no never says why, or a stranger could learn who is on the team.
+ * Whether somebody is on the team. Whoever has signed in with Microsoft, has an address of ours and has typed the code of
+ * an authenticator app gets the rights here. A no never says why, or a stranger could learn who is on the team.
  *
  * All of it is from the token, whose signature is checked, and from Supabase Auth. Nothing is from the person: what they
  * write about themselves there, or send to us, is never read.
@@ -88,28 +96,30 @@ export async function joinTeam(
   { pool, auth, domain }: Surroundings,
   { token, claims }: Pick<SignedIn, 'token' | 'claims'>,
   { user }: LoadedAccount,
-): Promise<boolean> {
-  if (user.isAdmin) return true;
+): Promise<'yes' | 'no' | 'after_code'> {
+  if (user.isAdmin) return 'yes';
   const isOurs = (email: string | null) =>
     domain !== undefined && email !== null && isOfDomain(email, domain);
   if (user.adminRevokedAt !== null || !claims.cameWithMicrosoft || !isOurs(claims.email)) {
-    return false;
+    return 'no';
   }
   // The token can be an hour old, and it does not say by which address Microsoft knows them.
-  const found = await auth.fetchMicrosoftSignIn(token);
-  if (found === undefined || !isOurs(found.contacts.email)) return false;
-  // The account can be older than their work here, and somebody who had the address before can still be in it. So nobody
-  // gets the rights where an authenticator app is set up already: whose it is, only a person can find out. And every
-  // other phone is signed out before the rights are there.
-  if (found.hasSecondStep) return false;
+  const contacts = await auth.fetchMicrosoftContacts(token);
+  if (contacts === undefined || !isOurs(contacts.email)) return 'no';
+  // The account can be older than their work here, and somebody who had the address before can still get into it, with a
+  // phone number or a password of their own. So one and the same sign-in needs both, Microsoft and the code, before there
+  // are any rights. With an authenticator app of the other one the owner gets no further, and with that of the owner the
+  // other one does not.
+  if (!claims.hasSecondFactor) return 'after_code';
+  // And every phone from before is signed out, which can have typed a code of an app that has gone since.
   await auth.endOtherSessions(token);
   return withTransaction(pool, async (tx) => {
     const [present] = await tx.select().from(users).where(eq(users.id, user.id)).for(USER_LOCK);
-    if (present?.isAdmin) return true; // by another request, at the same moment
-    if (present?.status !== 'active' || present.adminRevokedAt !== null) return false;
-    await saveContacts(tx, user.id, found.contacts); // the database compares the address once more
+    if (present?.isAdmin) return 'yes'; // by another request, at the same moment
+    if (present?.status !== 'active' || present.adminRevokedAt !== null) return 'no';
+    await saveContacts(tx, user.id, contacts); // the database compares the address once more
     await grant(tx, user.id, { actorId: user.id, how: 'work_email' });
-    return true;
+    return 'yes';
   });
 }
 

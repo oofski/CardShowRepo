@@ -38,9 +38,9 @@ export const teamRoutes: FastifyPluginAsyncZod<TeamRouteOptions> = async (
       schema: {
         summary: 'Ask to be let in to the team',
         description:
-          'Whoever has signed in with Microsoft and has a work email of ours gets the rights of an admin, unless an ' +
-          'admin has taken them off the team. Their other sign-ins end then. For everybody else it changes nothing, ' +
-          'and does not say why. The same again is fine. Load GET /me after a yes.',
+          'Whoever has signed in with Microsoft, has a work email of ours and has typed the code of a second factor gets ' +
+          'the rights of an admin, unless an admin has taken this account off the team. Their other sign-ins end then. ' +
+          'For everybody else it changes nothing, and does not say why. The same again is fine. Load GET /me after a yes.',
         tags: ['Account'],
         response: {
           200: z.object({
@@ -48,7 +48,8 @@ export const teamRoutes: FastifyPluginAsyncZod<TeamRouteOptions> = async (
             needsCode: z
               .boolean()
               .describe(
-                'The rights do not count before they have typed the code of a second factor',
+                'They have to type the code of a second factor first. Without isOnTeam: ask again after that, and they ' +
+                  'are on the team. With isOnTeam: their rights do not count before',
               ),
           }),
         },
@@ -56,9 +57,10 @@ export const teamRoutes: FastifyPluginAsyncZod<TeamRouteOptions> = async (
     },
     async (req) => {
       const signedIn = signedInOf(req);
-      const isOnTeam = await joinTeam({ pool, auth, domain }, signedIn, accountOf(req));
-      const needsCode = isOnTeam && adminsNeedSecondFactor && !signedIn.claims.hasSecondFactor;
-      return { isOnTeam, needsCode };
+      const answer = await joinTeam({ pool, auth, domain }, signedIn, accountOf(req));
+      const isOnTeam = answer === 'yes';
+      const isWeak = adminsNeedSecondFactor && !signedIn.claims.hasSecondFactor;
+      return { isOnTeam, needsCode: answer === 'after_code' || (isOnTeam && isWeak) };
     },
   );
 
@@ -84,8 +86,9 @@ export const teamRoutes: FastifyPluginAsyncZod<TeamRouteOptions> = async (
       schema: {
         summary: 'Take somebody off the team',
         description:
-          'They lose the rights with their next request, and do not get them back by signing in again. The same ' +
-          'again changes nothing. A 409 is own_account (it is you: another admin has to do it) or last_admin ' +
+          'They lose the rights with their next request, and do not get them back by signing in to this account again. ' +
+          'Another account of theirs with a work email can still join: see isFromMicrosoft, and close their account at ' +
+          'Microsoft first. The same again changes nothing. A 409 is own_account (it is you: another admin has to do it) or last_admin ' +
           '(nobody else on the team has a second step that works, so nobody could do anything any more).',
         tags,
         params,

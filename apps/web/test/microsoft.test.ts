@@ -2,11 +2,17 @@ import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { finishMicrosoft, startMicrosoft, takeArrival } from '../src/auth/microsoft.ts';
+import {
+  type Arrival,
+  finishMicrosoft,
+  startMicrosoft,
+  takeArrival,
+} from '../src/auth/microsoft.ts';
 import { type Auth, AuthError } from '../src/auth/session.ts';
 
 const KEPT_MS = 10 * 60_000;
 const APP = 'https://app.example.com';
+/** Of this tab. */
 let kept = new Map<string, string>();
 /** What stands in the address bar. */
 let address = '';
@@ -16,7 +22,7 @@ beforeEach(() => {
   kept = new Map();
   written = [];
   vi.useFakeTimers({ now: Date.parse('2026-12-29T12:00:00Z') });
-  vi.stubGlobal('localStorage', {
+  vi.stubGlobal('sessionStorage', {
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => void kept.set(key, value),
     removeItem: (key: string) => void kept.delete(key),
@@ -66,8 +72,13 @@ test('takes the code out of the address at once, and uses the secret once', asyn
   await begin();
   const { verifier } = JSON.parse([...kept.values()][0] ?? '') as { verifier: string };
   open('/portal?code=a-code#sb=');
-  expect(takeArrival(strip)).toEqual({ code: 'a-code', verifier });
-  expect([address, written, kept.size]).toEqual(['/portal', ['/portal'], 0]);
+  const arrival = takeArrival(strip);
+  expect(arrival).toEqual({ code: 'a-code', verifier });
+  expect([address, written]).toEqual(['/portal', ['/portal']]);
+  expect(JSON.stringify([...kept])).not.toContain(verifier);
+  const auth = { ask: async () => 'tokens', take: () => {} } as unknown as Auth;
+  await finishMicrosoft(auth, arrival as Arrival);
+  expect(kept.size).toBe(0);
   expect(takeArrival(strip)).toBeUndefined();
   // The way back button, or the same link once more.
   open('/portal?code=a-code');
@@ -80,11 +91,46 @@ test('does nothing with a code or a mistake from somebody else', () => {
     '/portal?code=of-somebody-else',
     '/portal?error=access_denied&error_description=Call+this+number',
     '/portal#error=server_error&error_description=Call+this+number',
+    // What Supabase sends back to a link without a challenge.
+    '/portal#access_token=a-token&expires_in=3600&provider_token=a-token&refresh_token=a-token',
   ]) {
     open(path);
     expect(takeArrival(strip)).toBeUndefined();
     expect(address).toBe('/portal');
   }
+});
+
+test('never takes tokens out of an address, also when a sign-in has begun here', async () => {
+  for (const path of ['/portal#access_token=a-token&refresh_token=a-token', '/portal?code=']) {
+    await begin();
+    open(path);
+    expect(takeArrival(strip)).toEqual({ problem: 'failed' });
+    expect([address, kept.size]).toEqual(['/portal', 0]);
+  }
+});
+
+test('goes on in each of two tabs that are at Microsoft at the same moment', async () => {
+  const tabs = [];
+  for (const code of ['first', 'second']) {
+    kept = new Map();
+    const challenge = (await begin()).searchParams.get('code_challenge');
+    tabs.push({ code, own: kept, challenge });
+  }
+  for (const { code, own, challenge } of tabs) {
+    kept = own;
+    open(`/portal?code=${code}`);
+    const arrival = takeArrival(strip) as Arrival;
+    expect(arrival.code).toBe(code);
+    expect(createHash('sha256').update(arrival.verifier).digest('base64url')).toBe(challenge);
+  }
+});
+
+test('says that it did not work when the page is loaded again while the code is on its way', async () => {
+  await begin();
+  open('/portal?code=a-code');
+  expect(takeArrival(strip)).toMatchObject({ code: 'a-code' });
+  expect(takeArrival(strip)).toEqual({ problem: 'failed' });
+  expect(takeArrival(strip)).toBeUndefined(); // once
 });
 
 test('leaves an address alone that has nothing of that', () => {
@@ -97,6 +143,7 @@ test('is too late after ten minutes, and the secret has gone', async () => {
   vi.advanceTimersByTime(KEPT_MS - 1);
   open('/portal?code=a-code');
   expect(takeArrival(strip)).toMatchObject({ code: 'a-code' });
+  kept.clear();
   await begin();
   vi.advanceTimersByTime(KEPT_MS);
   open('/portal?code=a-code');
@@ -123,7 +170,20 @@ test.each([
   ],
   ['error=access_denied&error_description=AADSTS50105%3A+not+assigned+to+a+role', 'not_ours'],
   ['error=invalid_request&error_description=AADSTS50020%3A+User+account+from', 'not_ours'],
-  ['error=server_error&error_code=unexpected_failure&error_description=Error+getting', 'failed'],
+  // As Supabase Auth v2.200.0 writes them.
+  [
+    'error=server_error&error_code=unexpected_failure&error_description=Unable+to+exchange+external+code%3A+0.AX',
+    'failed',
+  ],
+  [
+    'error=server_error&error_code=unexpected_failure&error_description=Error+getting+user+email+from+external+provider',
+    'no_email',
+  ],
+  [
+    'error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+state+has+expired',
+    'late',
+  ],
+  ['error=invalid_request&error_code=flow_state_expired&error_description=Flow+state', 'late'],
   ['error=access_denied&error_code=user_banned&error_description=User+is+banned', 'failed'],
 ])('knows what "%s" means', async (query, problem) => {
   for (const path of [`/portal?${query}`, `/portal#${query}&sb=`, `/portal?${query}#${query}`]) {
@@ -147,6 +207,7 @@ test('gives the code and the secret for a sign-in, and says why that did not wor
     take: (tokens: unknown) => void taken.push(tokens),
   } as unknown as Auth;
   const arrival = { code: 'a-code', verifier: 'a-secret' };
+  kept.set('microsoft', 'used');
   expect(await finishMicrosoft(auth, arrival)).toBeUndefined();
   expect(asked).toEqual([
     [
@@ -156,6 +217,7 @@ test('gives the code and the secret for a sign-in, and says why that did not wor
     ],
   ]);
   expect(taken).toEqual(['tokens']);
+  expect(kept.size).toBe(0);
   for (const [code, problem] of [
     ['flow_state_not_found', 'late'],
     ['flow_state_expired', 'late'],
@@ -164,7 +226,10 @@ test('gives the code and the secret for a sign-in, and says why that did not wor
     ['unknown', 'failed'],
   ] as const) {
     answer = new AuthError(400, code);
+    kept.set('microsoft', 'used');
     expect([code, await finishMicrosoft(auth, arrival)]).toEqual([code, problem]);
+    // Without an answer the page can be the one that is just being loaded again.
+    expect([code, kept.size]).toEqual([code, problem === 'offline' ? 1 : 0]);
   }
   answer = new Error('a phone without room');
   expect(await finishMicrosoft(auth, arrival)).toBe('failed');

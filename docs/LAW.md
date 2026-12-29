@@ -136,7 +136,7 @@ Whoever has the phone in their hand and can open it can read this. Nothing here 
 | What was sent and has no clear answer yet, with its text. So that nothing goes out twice | It counts for an hour, and goes at the sign-out at the latest | `apps/web/src/api/unanswered.ts` |
 | The address of this phone for news | Until the sign-out | `apps/web/src/offline/push.ts` |
 | The email address or phone number that was typed at the sign-in, and what the person wanted to do, such as an offer | It counts for half an hour, and goes when somebody has signed in or the app looks for it again | `apps/web/src/auth/steps.ts` |
-| Only for our team: a number made at random that belongs to a sign-in with Microsoft which has begun | It counts for ten minutes, and goes when they are back or open that page again | `apps/web/src/auth/microsoft.ts` |
+| Only for our team: a number made at random that belongs to a sign-in with Microsoft which has begun | It counts for ten minutes, and goes when they are back, open that page again or close the tab | `apps/web/src/auth/microsoft.ts` |
 | The phone number or email address that somebody has begun to confirm after the sign-up | It counts for half an hour, and stays until it is confirmed there, or the sign-out | `apps/web/src/screens/people/ConfirmSheet.tsx` |
 | Cards, photos and sales that wait until they can be sent | Photos until they are sent, cards and sales a day longer. What is not sent also stays after a sign-out, when the person wants that (Q95) | `apps/web/src/offline/store.ts`, `apps/web/src/offline/verdicts.ts`, `apps/web/src/leave.ts` |
 | **[payments]** That somebody has gone to a page of Stripe, without its address | Until they are back, or the sign-out | `apps/web/src/screens/shop/stripe-pages.tsx` |

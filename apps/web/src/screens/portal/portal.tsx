@@ -17,6 +17,7 @@ import {
 } from '../../auth/microsoft.ts';
 import { stepFor } from '../../auth/steps.ts';
 import { useIsHere } from '../../here.ts';
+import { later } from '../../later.ts';
 import { leave } from '../../leave.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Loading } from '../../parts/Loaded.tsx';
@@ -35,6 +36,8 @@ const PROBLEMS: Record<Problem, string> = {
   stopped: 'You stopped at Microsoft, so you are not signed in.',
   late: 'That took too long. Start again.',
   not_ours: 'This Microsoft account is not one of ours. Use your work email.',
+  no_email:
+    'Microsoft gave us no email address for this account. Ask whoever set the account up for you.',
   offline: 'No connection. Try again when you are back online.',
   failed: 'That did not work. Try again.',
 };
@@ -169,6 +172,22 @@ function Door({ problem }: { problem: Problem | undefined }) {
   );
 }
 
+/** Each of us needs it once. */
+const useAdminCode = later(() => import('../people/admin-code.tsx'));
+
+/** They are on the team once this is done, and the dashboard is not here for them before. */
+function SecondStep({ onReady }: { onReady: () => unknown }) {
+  const part = useAdminCode();
+  if (part === undefined) return <Waiting />;
+  return (
+    <Room title="Second step">
+      <div className="portal-step stack">
+        <part.Phones onReady={onReady} />
+      </div>
+    </Room>
+  );
+}
+
 const JOIN = 'POST /v1/me/team';
 
 /** Somebody is signed in. The API says whether they are on the team, and lets in whoever has a work email. */
@@ -176,19 +195,21 @@ function GoOn({ me }: { me: Me }) {
   const { auth, call } = useServices();
   const queries = useQueryClient();
   const isHere = useIsHere();
-  const [isStranger, setStranger] = useState(false);
+  const [place, setPlace] = useState<'stranger' | 'second_step'>();
   const [error, setError] = useState<ApiError>();
   /** Not over useSend(): the first page of the app would have to know the name of one more file. */
   const ask = async () => {
     setError(undefined);
+    setPlace(undefined);
     try {
       const { isOnTeam, needsCode } = await (me.isAdmin ? call(JOIN) : repeat(() => call(JOIN)));
       if (isOnTeam) await loadChanged(queries, ['GET /v1/me']);
       // The dashboard asks for the code by itself. Whoever has no app for codes yet sets it up first, and reads there why.
-      const phones = needsCode ? await countFactors(auth).catch(() => undefined) : undefined;
+      const phones =
+        isOnTeam && needsCode ? await countFactors(auth).catch(() => undefined) : undefined;
       if (!isHere.current) return;
       if (isOnTeam) replace(phones === 0 ? '/admin/code' : '/admin');
-      else setStranger(true);
+      else setPlace(needsCode ? 'second_step' : 'stranger');
     } catch (reason) {
       if (!(reason instanceof ApiError)) throw reason;
       // What this phone knows from before is good enough without a connection. The API checks each thing that they open.
@@ -199,7 +220,8 @@ function GoOn({ me }: { me: Me }) {
   const begin = useEffectEvent(() => run(ask));
   useEffect(() => begin(), []);
 
-  if (isStranger) return <Stranger />;
+  if (place === 'stranger') return <Stranger />;
+  if (place === 'second_step') return <SecondStep onReady={ask} />;
   if (error === undefined) return <Waiting />;
   return (
     <Room>

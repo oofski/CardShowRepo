@@ -18,19 +18,22 @@ export const addAuthTables = (api: TestApi) =>
 export const addSecondStep = (api: TestApi, { id }: { id: string }) =>
   api.database.query(`insert into auth.mfa_factors values ($1, 'totp', 'verified')`, [id]);
 
-/** Somebody with an account who has just signed in with Microsoft. */
+/** Somebody with an account who has just signed in with Microsoft, and has typed the code of their app. */
 export async function addColleague(
   api: TestApi,
   auth: Partial<FakeAuthUser> = {},
   account: Partial<typeof users.$inferInsert> = {},
 ): Promise<Person> {
   const email = auth.email === undefined ? `${randomUUID().slice(0, 8)}@${DOMAIN}` : auth.email;
-  const person = await api.addPerson({ microsoft: email, ...auth, email }, account);
+  const person = await api.addPerson(
+    { microsoft: email, hasSecondFactor: true, ...auth, email },
+    account,
+  );
   if (person.microsoft !== null) {
     await api.database.query('insert into auth.identities values ($1, $2, $3)', [
       person.id,
       'azure',
-      { email: person.microsoft },
+      { email: person.microsoft, custom_claims: { xms_edov: person.vouched } },
     ]);
   }
   return person;

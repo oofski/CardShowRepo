@@ -1,4 +1,6 @@
 'use client';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+
 import type { Answer } from '../../api/call.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
@@ -17,6 +19,12 @@ type Member = Answer<'GET /v1/admin/team'>['team'][number];
 
 const ABOUT_IT = { refresh: ['GET /v1/admin/team'] } as const;
 
+/** Whoever has another account than the one from Microsoft can come back with that. Nobody can see that they are the same person. */
+const STAYS_OFF = 'They cannot open the dashboard any more, also when they sign in again.';
+const CAN_JOIN =
+  'They cannot open the dashboard any more with this login. If they have a work email, they can still join again with ' +
+  'it, until their Microsoft account is closed.';
+
 /** Everybody who can open this dashboard, and those who could before. */
 export function Team() {
   const { hasMicrosoft } = useServices().app;
@@ -26,16 +34,19 @@ export function Team() {
   const all = list.data?.team ?? [];
   const members = all.filter(({ takenOffAt }) => takenOffAt === null);
   const former = all.filter(({ takenOffAt }) => takenOffAt !== null);
+  /** Whose button it was. Why it did not work stands beside them. */
+  const [tapped, setTapped] = useState<string>();
 
-  const takeOff = async ({ handle, displayName }: Member) => {
+  const takeOff = async ({ handle, displayName, isFromMicrosoft }: Member) => {
     const isSure = await ask({
       title: `Take ${displayName} off the team?`,
-      text: 'They cannot open the dashboard any more, also when they sign in again. You can let them in again later.',
+      text: `${hasMicrosoft && !isFromMicrosoft ? CAN_JOIN : STAYS_OFF} You can let them in again later.`,
       yes: 'Take them off',
       no: 'Keep them',
       careful: true,
     });
     if (!isSure) return;
+    setTapped(handle);
     const { answer } = await removal.send({ path: { handle } });
     if (answer !== undefined) toast(`${displayName} is off the team.`);
   };
@@ -47,6 +58,7 @@ export function Team() {
       no: 'Not now',
     });
     if (!isSure) return;
+    setTapped(handle);
     const { answer } = await letIn.send({ path: { handle } });
     if (answer !== undefined) toast(`${displayName} is on the team again.`);
   };
@@ -70,10 +82,14 @@ export function Team() {
               columns={['Name', 'Email', 'Since', 'Second step', 'Take them off']}
             >
               {members.map((member) => (
-                <Row key={member.handle} member={member} onTakeOff={() => takeOff(member)} />
+                <Row
+                  key={member.handle}
+                  member={member}
+                  onTakeOff={() => takeOff(member)}
+                  refusal={member.handle === tapped && removal.error && <WhyNot by={removal} />}
+                />
               ))}
             </Table>
-            <Refused by={removal} />
             {former.length > 0 && (
               <>
                 <h4 className="team-gone">Taken off</h4>
@@ -90,10 +106,10 @@ export function Team() {
                       <Button needsConnection onTap={() => letInAgain(member)}>
                         Let them in again<span className="sr">: {member.displayName}</span>
                       </Button>
+                      {member.handle === tapped && letIn.error && <WhyNot by={letIn} />}
                     </li>
                   ))}
                 </ul>
-                <Refused by={letIn} />
               </>
             )}
           </>
@@ -103,7 +119,26 @@ export function Team() {
   );
 }
 
-function Row({ member, onTakeOff }: { member: Member; onTakeOff: () => unknown }) {
+/** In sight, also when the button stood at the edge of the window. Or somebody believes that it is done. */
+function WhyNot({ by }: Pick<Parameters<typeof Refused>[0], 'by'>) {
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    place.current?.scrollIntoView({ block: 'nearest' }); // new browsers give a promise, which is no way to clean up
+  }, []);
+  return (
+    <div ref={place} className="team-why">
+      <Refused by={by} />
+    </div>
+  );
+}
+
+interface RowProps {
+  member: Member;
+  onTakeOff: () => unknown;
+  /** Why they are still on the team. */
+  refusal: ReactNode;
+}
+function Row({ member, onTakeOff, refusal }: RowProps) {
   const { handle, displayName, email, status, since, hasSecondStep, isYou } = member;
   return (
     <tr>
@@ -135,6 +170,7 @@ function Row({ member, onTakeOff }: { member: Member; onTakeOff: () => unknown }
           <IconButton icon="trash" label={`Take ${displayName} off the team`} onTap={onTakeOff} />
         )}
       </td>
+      {refusal && <td className="team-refusal">{refusal}</td>}
     </tr>
   );
 }

@@ -16,8 +16,8 @@ export interface FakeAuthUser {
   hasSecondFactor: boolean;
   /** The address that Microsoft has named. Then their next token comes from there. null = they never came from there. */
   microsoft: string | null;
-  /** The authenticator apps that they have begun to set up. */
-  factors: ('verified' | 'unverified')[];
+  /** What Microsoft has said about the domain of that address (xms_edov). undefined = nothing. */
+  vouched: unknown;
 }
 
 export interface FakeAuth {
@@ -94,13 +94,16 @@ export async function startFakeAuth(): Promise<FakeAuth> {
         ...(user.microsoft === null
           ? []
           : [
-              { provider: 'azure', identity_data: { email: user.microsoft, email_verified: true } },
+              {
+                provider: 'azure',
+                identity_data: {
+                  email: user.microsoft,
+                  email_verified: true,
+                  custom_claims: { tid: 'a-directory', xms_edov: user.vouched },
+                },
+              },
             ]),
       ],
-      // As there: the field is missing for whoever has none.
-      ...(user.factors.length > 0 && {
-        factors: user.factors.map((status) => ({ id: randomUUID(), factor_type: 'totp', status })),
-      }),
     });
   });
   server.listen(0, '127.0.0.1');
@@ -126,7 +129,7 @@ export async function startFakeAuth(): Promise<FakeAuth> {
         phoneConfirmed: true,
         hasSecondFactor: false,
         microsoft: null,
-        factors: [],
+        vouched: true,
         ...values,
       };
       users.set(user.id, user);

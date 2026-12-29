@@ -10,12 +10,17 @@ import { webConfig } from './src/server/settings.ts';
 export function proxy(request: NextRequest): NextResponse {
   const { appUrl, formerHosts } = webConfig().site;
   const own = new URL(appUrl);
+  const { pathname, search, searchParams } = new URL(request.url);
   if (
     [`www.${own.host}`, ...formerHosts].includes(request.headers.get('host')?.toLowerCase() ?? '')
   ) {
-    const { pathname, search } = new URL(request.url);
     // Put together as a text: new URL('//evil.example', own) is another site.
     return NextResponse.redirect(own.origin + pathname + search, 308);
+  }
+  // Whoever takes too long at Microsoft: Supabase has forgotten by then that they came from /portal, and sends them to the
+  // start. The door says what happened. No other sign-in comes back with an address.
+  if (pathname === '/' && searchParams.has('error_code')) {
+    return NextResponse.redirect(`${own.origin}/portal${search}`, 307);
   }
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64');
   const policy = policyFor(nonce, webConfig());

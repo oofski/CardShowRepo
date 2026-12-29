@@ -1958,7 +1958,7 @@ answer: AdminUser;
 input: {};
 answer: {
 isOnTeam: boolean;
-/** The rights do not count before they have typed the code of a second factor */
+/** They have to type the code of a second factor first. Without isOnTeam: ask again after that, and they are on the team. With isOnTeam: their rights do not count before */
 needsCode: boolean;
 };
 };
@@ -4382,6 +4382,8 @@ since: string | null;
 takenOffAt: string | null;
 /** An authenticator app is set up. Without one their rights do not count */
 hasSecondStep: boolean;
+/** Microsoft knows this account by its email. false: once they are taken off, they can still join with another account and a work email, until their account at Microsoft is closed */
+isFromMicrosoft: boolean;
 isYou: boolean;
 };
 

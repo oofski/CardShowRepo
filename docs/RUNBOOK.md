@@ -670,7 +670,7 @@ Two files with secrets, both only in the secret store of the host and in a passw
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUPPRESS_NOTICES=true` | API, worker, migration | Staging with `PAYMENTS=on` needs all three, with test keys. Production refuses the first two. A live key is refused everywhere |
 | `PUSH_PRIVATE_KEY` | API, worker | A secret, from `npm run push:key`. With it phones get news while the app is closed, and without it nothing of that runs. Both services need the same one. With a new one nobody gets news before they have opened the app again. **A restore drill must not have it,** or real people get messages |
 | `ADMIN_SECOND_FACTOR` | API | `required` when it is missing. `off` is only possible in staging, and then an admin needs no code there |
-| `TEAM_EMAIL_DOMAIN` | API | The domain of our own email addresses, such as `example.com`: one, without an @. **Whoever signs in with Microsoft and has an address there is an admin** (D72). Empty: nobody gets that by their address. First do all of [The door for the team](#the-door-for-the-team) |
+| `TEAM_EMAIL_DOMAIN` | API | The domain of our own email addresses, such as `example.com`: one, without an @. **Whoever signs in with Microsoft, has an address there and sets up a second step is an admin** (D72). Empty: nobody gets that by their address. First do all of [The door for the team](#the-door-for-the-team) |
 | `LOG_LEVEL`, `API_HOST`, `API_PORT` | API, worker | `info`, `0.0.0.0` and 3000 |
 | `RELEASE` | API, worker | In the image already: the commit it was built from |
 | `DATABASE_URL` * | Backup | **Another one than above:** with the owner, `postgres`, who may read the sign-ins |
@@ -984,24 +984,42 @@ Not done yet: there is no project, so nothing on this page was tried on a hosted
 
 ### Set it up, once
 
-A person does it who may change the directory of the company at Microsoft. **In this order: the two settings come last,** so that nobody gets in before the checks are done.
+A person does it who may change the directory of the company at Microsoft. **In this order:** the button comes before the last checks, because they need it, and `TEAM_EMAIL_DOMAIN` comes last. Without that nobody gets any rights.
 
 1. **Register the app.** [entra.microsoft.com](https://entra.microsoft.com), App registrations, New registration. Any name, such as "Dealt Cards team".
-   - Supported account types: **only this organization's directory (single tenant).** With any other choice people of other companies get as far as our sign-in.
+   - Supported account types: **only this organization's directory (single tenant).** This is what keeps people of other companies out of our sign-in.
    - Redirect URI: "Web", and `https://<project>.supabase.co/auth/v1/callback`
 2. **Write down** the "Application (client) ID" and the "Directory (tenant) ID" from its overview.
 3. **Make a secret:** Certificates & secrets, New client secret. Copy the **Value**, not the ID. It shows only once, so it goes into the password manager at once, and nowhere else. **Put its end date into the calendar of two people, two weeks before.** After that day nobody comes in with Microsoft.
-4. **Let Microsoft say whether an address is really ours.** In the Manifest of the app, `optionalClaims` needs `xms_edov` and `email`, as in "Guarding against unverified email domains" on Supabase's page. **Do not leave this out:** without it, whoever can give a user in our directory the address of a customer gets into the account of that customer.
-5. **Only for the people that you choose** (recommended): Enterprise applications, the same app, Properties, "Assignment required": Yes. Then Users and groups: add each one. Guests in the directory cannot come in then either.
-6. **At Supabase:** Authentication, Sign In / Providers, Azure. Switch it on. Client ID and secret are from steps 2 and 3. Azure Tenant URL: `https://login.microsoftonline.com/<directory id>`, with nothing after it. **Never leave the last one empty:** then Supabase takes accounts of every company.
+4. **Let Microsoft say whether an address is really ours.** Open the Manifest of the app, find `optionalClaims`, put this in its place, and save. It is from "Guarding against unverified email domains" on Supabase's page:
+
+   ```json
+   "optionalClaims": {
+     "idToken": [
+       { "name": "xms_edov", "source": null, "essential": false, "additionalProperties": [] },
+       { "name": "email", "source": null, "essential": false, "additionalProperties": [] }
+     ],
+     "accessToken": [
+       { "name": "xms_edov", "source": null, "essential": false, "additionalProperties": [] }
+     ],
+     "saml2Token": []
+   },
+   ```
+
+   **Do not leave this out:** without it, whoever can give a user in our directory the address of a customer gets into the account of that customer. And nobody of us gets any rights.
+5. **Only for the people that you choose** (recommended): Enterprise applications, the same app, Properties, "Assignment required": Yes. Then Users and groups: add each one. Guests in the directory cannot come in then either. After that nobody can agree for themselves to what the app may read, so do it for all of them: the same app, Permissions, "Grant admin consent". (That is how we know Microsoft. Nobody has looked it up or tried it.)
+6. **At Supabase:** Authentication, Sign In / Providers, Azure. Switch it on. Client ID and secret are from steps 2 and 3. Azure Tenant URL: `https://login.microsoftonline.com/<directory id>`, with nothing after it. **Never leave the last one empty:** then the button leads to the sign-in for every company. Filled in it does not keep other companies out by itself. The choice in step 1 does.
    `supabase/config.toml` says nothing of this, so `npm run supabase:push` leaves it alone. `npm run supabase:diff` lists it as `[remote-only]`.
-7. **Do the checks below.** Only then set `TEAM_EMAIL_DOMAIN` for the API (`production.env`) and `MICROSOFT_SIGN_IN=on` for the web app (`web.env`), and start both anew as in [Settings](#settings), the API first. The migration of this version has to be done by then.
+7. **Look at the directory:** "One directory only" [below](#look-whether-it-is-safe).
+8. **Show the button:** set `MICROSOFT_SIGN_IN=on` for the web app (`web.env`), and start it anew as in [Settings](#settings). Leave `TEAM_EMAIL_DOMAIN` empty.
+9. **Try it, before anybody gets rights by it.** Sign in once at `/portal` with a work account. After choosing a name it has to say "This login is not on the team." Then do the other checks below. **"Who has come so far" has to answer with one line, our directory, and `true` or `1`.** With an empty `vouched` step 4 is missing, and nobody would get in.
+10. **Let the team in:** set `TEAM_EMAIL_DOMAIN` for the API (`production.env`), and start it anew. The migration of this version has to be done by then. Open `/portal` again: now it asks for the second step, and leads to the dashboard after that.
 
 The way back needs nothing else: Supabase sends people to `/portal` of the address in "Site URL", which is `APP_URL`.
 
 ### Look whether it is safe
 
-After the setup, after each change at Microsoft or Supabase, and once every three months:
+During the setup (steps 7 and 9), after each change at Microsoft or Supabase, and once every three months:
 
 - **One directory only.** At Microsoft, on the overview of the app: "Supported account types" has to say "My organization only". And at Supabase, from any computer:
 
@@ -1018,7 +1036,7 @@ After the setup, after each change at Microsoft or Supabase, and once every thre
   from auth.identities i where i.provider = 'azure' group by 1, 2;
   ```
 
-  One line is right: our directory, and `true` or `1`. An empty `vouched` means that step 4 is missing. Another directory: switch Azure off, and go on with [An admin account was taken over](#an-admin-account-was-taken-over).
+  One line is right: our directory, and `true` or `1`. No line: nobody has signed in with Microsoft yet. An empty `vouched` means that step 4 is missing. It stays until they sign in again. Another directory: switch Azure off, and go on with [An admin account was taken over](#an-admin-account-was-taken-over).
 - **Who is on the team:** "Your team" on the dashboard. Do you know everybody, and does everybody have their second step?
 
 ### When something is wrong
@@ -1027,8 +1045,12 @@ After the setup, after each change at Microsoft or Supabase, and once every thre
 | --- | --- |
 | "That did not work. Try again.", for everybody and after Microsoft | Most often **the secret has run out.** Make a new one (step 3), put it in at Supabase (step 6), try, and delete the old one at Microsoft. Nothing has to start anew. Until then the phone number is the way in, for those who have one on their account |
 | "This Microsoft account is not one of ours." | Microsoft does not stand up for the address, or nobody has added this person in step 5. Look whether our domain is verified in the directory |
-| "This login is not on the team." | They came with a code and not with Microsoft, their address is not one of `TEAM_EMAIL_DOMAIN`, somebody has taken them off, or the account has an authenticator app from before. For the last one see "By hand" in [Accounts](#accounts) |
-| "That took too long." | More than ten minutes at Microsoft. They start again |
+| "That did not work. Try again.", for one person | They have loaded the page again while it signed them in. The next try helps |
+| "Microsoft gave us no email address for this account." | At Microsoft their user has no email address, most often because the mailbox is not set up yet |
+| "This login is not on the team." | They came with a code and not with Microsoft, their address is not one of `TEAM_EMAIL_DOMAIN`, Microsoft does not stand up for it (`vouched` above is empty), or somebody has taken them off |
+| "Type the code from your authenticator app.", and they have none | Somebody has set one up for this account before, such as whoever had the address earlier. Nobody has any rights by it. See "By hand" in [Accounts](#accounts) |
+| "That took too long." | More than five minutes at Microsoft: Supabase forgets the sign-in then. They start again. It happens on the first day, when Microsoft wants a new password first |
+| Microsoft says "Need admin approval" | "Grant admin consent" in step 5 is missing |
 | "Second step is missing" for everybody in "Your team", and nobody new gets in | The database cannot read the tables of Supabase Auth, because they are not next to ours or have changed. `select app.has_second_step('<user id>')` in the SQL editor has to say `true` for somebody who has it. The functions are at the end of `packages/db/migrations/0021_team.sql`. Nobody loses their rights by it |
 | A page of Microsoft with a number that begins with AADSTS | Microsoft says it itself, and they never came back to us. `50020`: an account of somebody else. `50105`: not added in step 5 |
 
@@ -1659,10 +1681,14 @@ PRD section 9 names three. Whether 7 of 10 sellers want to use it again, only th
 
   The first line ends the sign-ins at Supabase, so no phone gets a new token. The second one makes our API refuse the tokens that are still out there, and the app on the lost phone then deletes the inventory with its costs at its next contact. The third one stops news on its locked screen. They can sign in again right after that.
 
-- **On the team.** Everybody on the team is an admin. They open `https://<our domain>/portal`, tap "Sign in with Microsoft", and use their work email. The first time they choose a name and set up their second step: an app for codes, such as Google Authenticator or 1Password, best on two phones at the same moment. The others on the team read in the app that they are new. Nobody has to do anything else ([The door for the team](#the-door-for-the-team)). **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
-- **Take somebody off the team,** the same day when somebody leaves: dashboard, "Your team", the bin next to their name. It counts with their next request, and signing in again does not bring it back. "Let them in again" below the list does. Nobody can take off themselves. **Closing the mailbox alone is not enough:** then they cannot come in with Microsoft any more, but a phone that is signed in stays so, and a phone number on the account still works. Sentry gets an `AdminAlarm` (`admin_taken_off`) each time, so say to the others that it was you.
-- **Never give the address of somebody who has left to somebody else.** The new person would get into the old account, with its cards, its messages and perhaps its authenticator app. When it has to be: first give the old account another address, as in "Somebody wants another email address" below. The new person then gets an account of their own.
-- **By hand, for an emergency:** nobody can come in with Microsoft, or the account has an authenticator app from before. Do all of it in one go, while you talk to them. The rights only count with the second step, but until that is set up, whoever is in the account too could set it up first.
+- **On the team.** Everybody on the team is an admin. They open `https://<our domain>/portal`, tap "Sign in with Microsoft", and use their work email. The first time they choose a name and set up their second step: an app for codes, such as Google Authenticator or 1Password, best on two phones at the same moment. After that they are on the team, and the others read in the app that they are new. Nobody has to do anything else ([The door for the team](#the-door-for-the-team)). **Before the pilot there have to be two:** nobody can decide about their own case, so with only one admin a report about them or a dispute in their own deal waits for good.
+- **Take somebody off the team,** the same day when somebody leaves. Both, in this order:
+  1. **Close the door at Microsoft:** [entra.microsoft.com](https://entra.microsoft.com), Users, the person, "Block sign-in". Or, when only the app is meant, take them out of its list (step 5 of [Set it up, once](#set-it-up-once)). The bin alone is not enough for somebody whose account here is another one, with a phone number or a private email: they could sign in with Microsoft, get a second account, and be on the team again. We cannot see that the two are one person.
+  2. **Take the rights away:** dashboard, "Your team", the bin next to their name. Do it for each account of theirs. It counts with their next request, and signing in to that account again does not bring it back. "Let them in again" below the list does. Nobody can take off themselves. Without this a phone that is signed in stays so, and a phone number on the account still works.
+
+  Sentry gets an `AdminAlarm` (`admin_taken_off`) each time, so say to the others that it was you.
+- **Never give the address of somebody who has left to somebody else.** The new person would get into the old account, with its cards and its messages, and the old one could still get in too, with a phone number. When it has to be: first give the old account another address, as in "Somebody wants another email address" below. The new person then gets an account of their own.
+- **By hand, for an emergency:** nobody can come in with Microsoft, or the account has an authenticator app that is not theirs. Do all of it in one go, while you talk to them. The rights only count with the second step, but until that is set up, whoever is in the account too could set it up first.
 
   1. They sign up in the app like everyone else, and install an app for codes.
   2. They tap "Sign out on all my phones" under Your account and sign in again. Now nobody else is in the account. Is there an authenticator app already that is not theirs? Delete it: `delete from auth.mfa_factors where user_id = '<user id>'`.

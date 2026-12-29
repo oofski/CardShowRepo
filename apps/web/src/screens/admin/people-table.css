@@ -166,6 +166,15 @@
 .people-off .icon-button:focus-visible {
   outline-offset: -8px;
 }
+.people tbody .team-refusal {
+  position: relative;
+  z-index: 1; /* as above */
+  grid-column: 1 / -1;
+  margin-top: var(--s2);
+}
+.team-former .team-why {
+  flex-basis: 100%;
+}
 .team-gone {
   margin: var(--s3) 0 0;
 }

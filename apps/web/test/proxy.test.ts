@@ -44,6 +44,19 @@ it.each(['pilot.example.net', 'old.example.org', 'OLD.example.org'])(
   },
 );
 
+it('whoever comes back to the start from a sign-in that is over goes on to the door of our team', async () => {
+  const query = '?error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+state';
+  const answer = await open('cards.example.com', `/${query}`);
+  expect([answer.status, answer.headers.get('location')]).toEqual([
+    307,
+    `https://cards.example.com/portal${query}`,
+  ]);
+  // Only from there, and only with that.
+  for (const path of [`/portal${query}`, `/cards${query}`, '/', '/?error=x', '/?utm_source=x']) {
+    expect((await open('cards.example.com', path)).headers.get('location')).toBeNull();
+  }
+});
+
 it('every other request goes on to its page, with a policy of its own', async () => {
   for (const host of [
     'cards.example.com',

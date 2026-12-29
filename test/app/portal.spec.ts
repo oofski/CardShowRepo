@@ -5,9 +5,11 @@ import type { Page } from '@playwright/test';
 import type { Session } from '../../apps/web/src/auth/session.ts';
 import {
   check,
+  codeOf,
   cutConnection,
   expect as quickExpect,
   measure,
+  type People,
   type Person,
   restoreConnection,
   takePicture,
@@ -30,6 +32,10 @@ const microsoft = (page: Page) => page.getByRole('button', { name: 'Sign in with
 interface AtMicrosoft {
   /** What stands behind /portal when somebody comes back. */
   back?: string;
+  /** Or where else they come to. */
+  elsewhere?: string;
+  /** So long they are there. */
+  isThere?: Promise<unknown>;
   /** Who it is. Without it the code is refused with this. */
   session?: Session;
   refusal?: string;
@@ -45,7 +51,8 @@ async function standIn(page: Page, world: World, answer: AtMicrosoft) {
       const { searchParams } = new URL(route.request().url());
       asked.there.push(searchParams);
       const back = `${searchParams.get('redirect_to')}${answer.back ?? '?code=a-code'}`;
-      await route.fulfill({ status: 302, headers: { location: back } });
+      await answer.isThere;
+      await route.fulfill({ status: 302, headers: { location: answer.elsewhere ?? back } });
     },
   );
   await page.context().route(
@@ -66,14 +73,35 @@ async function standIn(page: Page, world: World, answer: AtMicrosoft) {
   );
   return asked;
 }
-/** In place of the API, for somebody whom Microsoft has named. */
-const letIn = async (page: Page, answer: { isOnTeam: boolean; needsCode: boolean }) =>
-  page
-    .context()
-    .route('**/v1/me/team', (route) =>
-      route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: answer }),
-    );
-const kept = (page: Page, key: string) => page.evaluate((name) => localStorage.getItem(name), key);
+/** In place of the API, for somebody whom Microsoft has named: a yes comes only after the code. */
+async function letIn(page: Page, world: World, { id }: { id: string }) {
+  await page.context().route('**/v1/me/team', async (route) => {
+    const token = route.request().headers()['authorization']?.split('.')[1] ?? '';
+    const { aal } = JSON.parse(Buffer.from(token, 'base64url').toString()) as { aal: string };
+    const isOnTeam = aal === 'aal2';
+    if (isOnTeam) await world.query('update app.users set is_admin = true where id = $1', [id]);
+    const headers = { 'access-control-allow-origin': '*' };
+    await route.fulfill({ headers, json: { isOnTeam, needsCode: !isOnTeam } });
+  });
+}
+const kept = (page: Page, key: string) =>
+  page.evaluate((name) => localStorage.getItem(name) ?? sessionStorage.getItem(name), key);
+/** Somebody with an account at the sign-in server and none with us. */
+async function addNewcomer(world: World, people: People) {
+  const maker = await people.addPerson();
+  const session = await maker.signIn();
+  await world.query('delete from app.audit_log where entity_id = $1', [maker.id]);
+  await world.query('delete from app.users where id = $1', [maker.id]);
+  return { id: maker.id, session };
+}
+/** Until the second step is set up. */
+async function setUpSecondStep(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Set it up' }).click();
+  const secret = (await page.locator('.key').innerText()).replaceAll(' ', '');
+  await page.getByLabel('Code', { exact: true }).fill(codeOf(secret));
+  await page.getByRole('button', { name: 'Go on' }).click();
+  await expect(page.getByText('Your authenticator app is set up.')).toBeVisible();
+}
 
 test('is one calm page with one thing to do, on every screen', async ({ page }) => {
   await page.goto('/portal');
@@ -213,28 +241,150 @@ test('somebody new chooses a name, and then goes on to the dashboard and not to 
   world,
   people,
 }) => {
-  // An account at the sign-in server and none with us.
-  const maker = await people.addPerson();
-  const session = await maker.signIn();
-  await world.query('delete from app.audit_log where entity_id = $1', [maker.id]);
-  await world.query('delete from app.users where id = $1', [maker.id]);
-  await standIn(page, world, { session });
-  await letIn(page, { isOnTeam: true, needsCode: true });
+  const newcomer = await addNewcomer(world, people);
+  await standIn(page, world, newcomer);
+  await letIn(page, world, newcomer);
   await page.goto('/portal');
   await microsoft(page).click();
   await expect(title(page)).toHaveText('Choose your name');
   await page.getByLabel('Short name').fill(`t_${randomUUID().slice(0, 8)}`);
   await page.getByLabel('Your name or the name of your shop').fill('Pat Rivera');
   await page.getByLabel(/^I am \d+ or older/).check();
-  // The API has said yes by the time that the page asks who they are.
-  await page.context().route('**/v1/me', async (route) => {
-    if (route.request().method() === 'GET') {
-      await world.query('update app.users set is_admin = true where id = $1', [maker.id]);
-    }
-    await route.fallback();
-  });
   await page.getByRole('button', { name: 'Create my account' }).click();
+  // They are on the team once it is done, and not before.
   await expect(title(page)).toHaveText('Second step');
+  await expect(page.getByText(/^You decide about other people here/)).toBeVisible();
+  await expect(page).toHaveURL(`${world.appUrl}/portal`);
+  for (const [width, text] of [
+    [320, 100],
+    [390, 100],
+    [1_200, 100],
+    [1_440, 100],
+    [320, 200],
+    [390, 200],
+  ] as const) {
+    await page.setViewportSize({ width, height: width < 900 ? 844 : 900 });
+    await page.evaluate((percent) => {
+      document.documentElement.style.fontSize = `${percent}%`;
+    }, text);
+    await check(page);
+    await takePicture(page, `portal-step-${text}`);
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Set it up' }).click();
+  await expect(page.locator('.qr')).toBeVisible();
+  await check(page);
+  await page.screenshot({ path: 'test-results/pictures/portal-step-code-390.png', fullPage: true });
+  await page.reload();
+  await setUpSecondStep(page);
+  await check(page);
+  await takePicture(page, 'portal-step-done');
+  // Whoever stops here is on the team with their next visit.
+  expect(await world.query('select is_admin from app.users where id = $1', [newcomer.id])).toEqual([
+    { is_admin: false },
+  ]);
+  await page.getByRole('button', { name: 'Open the dashboard' }).click();
+  await expect(title(page)).toHaveText('Dashboard');
+  await expect(page).toHaveURL(`${world.appUrl}/admin`);
+});
+
+test('whoever has set up their second step and is not on the team yet types the code at the door', async ({
+  page,
+  world,
+  people,
+}) => {
+  const pat = await people.addAdmin(); // with an app for codes
+  await world.query('update app.users set is_admin = false where id = $1', [pat.id]);
+  await letIn(page, world, pat);
+  // The sign-in without the code. The password is the way that the tests have.
+  const session = await pat.signIn();
+  let isWeak = true;
+  await page.context().route('**/v1/me/team', async (route) => {
+    if (!isWeak) return route.fallback();
+    isWeak = false;
+    const headers = { 'access-control-allow-origin': '*' };
+    await route.fulfill({ headers, json: { isOnTeam: false, needsCode: true } });
+  });
+  await page.context().route('**/v1/me', async (route) => {
+    const answer = await route.fetch();
+    const me = (await answer.json()) as object;
+    await route.fulfill({ response: answer, json: { ...me, hasSecondFactor: false } });
+  });
+  await standIn(page, world, { session });
+  await page.goto('/portal');
+  await microsoft(page).click();
+  await expect(page.getByText('Type the code from your authenticator app.')).toBeVisible();
+  await expect(page).toHaveURL(`${world.appUrl}/portal`);
+  await page.getByLabel('Code', { exact: true }).fill(pat.secondCode());
+  await page.getByRole('button', { name: 'Go on' }).click();
+  await expect(title(page)).toHaveText('Dashboard');
+});
+
+test('two tabs that are at Microsoft at the same moment both end in the dashboard', async ({
+  page,
+  world,
+  people,
+}) => {
+  const admin = await people.addAdmin();
+  let comeBack = () => {};
+  const isThere = new Promise<void>((resolve) => (comeBack = resolve));
+  const asked = await standIn(page, world, { session: await admin.signIn(), isThere });
+  const tabs = [page, await page.context().newPage()];
+  for (const tab of tabs) {
+    await tab.goto('/portal');
+    await microsoft(tab).click({ noWaitAfter: true });
+  }
+  await quickExpect.poll(() => asked.there.length).toBe(2);
+  comeBack();
+  for (const tab of tabs) await expect(title(tab)).toHaveText('Dashboard');
+  const verifiers = (asked.codes as { code_verifier: string }[]).map((one) => one.code_verifier);
+  expect(new Set(verifiers).size).toBe(2);
+});
+
+test('loading the page again while it signs in does not end without a word', async ({
+  page,
+  world,
+  people,
+}) => {
+  const admin = await people.addAdmin();
+  const answer: AtMicrosoft = { session: await admin.signIn(), waitMs: 60_000 };
+  const asked = await standIn(page, world, answer);
+  await page.goto('/portal');
+  await microsoft(page).click();
+  await expect.poll(() => asked.codes.length).toBe(1);
+  await page.reload();
+  await expect(mistake(page)).toHaveText('That did not work. Try again.');
+  answer.waitMs = 0;
+  await microsoft(page).click();
+  await expect(title(page)).toHaveText('Dashboard');
+});
+
+test('whoever took too long there comes back to the door, and not to the start of the website', async ({
+  page,
+  world,
+}) => {
+  // Supabase has forgotten where they came from, and takes the address of the site.
+  const words = 'error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+state';
+  await standIn(page, world, { elsewhere: `${world.appUrl}?${words}` });
+  await page.goto('/portal');
+  for (const isKept of [false, true]) {
+    if (isKept) {
+      await page.evaluate(() => navigator.serviceWorker.ready);
+      await page.reload();
+    }
+    await microsoft(page).click();
+    await expect(mistake(page)).toHaveText('That took too long. Start again.');
+    await expect(page).toHaveURL(`${world.appUrl}/portal`);
+    await expect(microsoft(page)).toBeEnabled();
+  }
+  // Somebody who has not begun here sees the door, and nothing else.
+  await page.goto(`/?${words}`);
+  await expect(page).toHaveURL(`${world.appUrl}/portal`);
+  await expect(microsoft(page)).toBeVisible();
+  await expect(mistake(page)).toHaveCount(0);
 });
 
 test('a login that is not on the team says so and nothing else, and leads out', async ({
@@ -279,9 +429,16 @@ const MISTAKES: [what: string, answer: AtMicrosoft, text: string][] = [
   [
     'something else goes wrong',
     {
-      back: '?error=server_error&error_code=unexpected_failure&error_description=Error+getting+user',
+      back: '?error=server_error&error_code=unexpected_failure&error_description=Unable+to+exchange+external+code%3A+0.AX',
     },
     'That did not work. Try again.',
+  ],
+  [
+    'the account has no email address there',
+    {
+      back: '?error=server_error&error_code=unexpected_failure&error_description=Error+getting+user+email+from+external+provider',
+    },
+    'Microsoft gave us no email address for this account. Ask whoever set the account up for you.',
   ],
 ];
 for (const [what, answer, text] of MISTAKES) {
@@ -302,7 +459,13 @@ for (const [what, answer, text] of MISTAKES) {
 test('a link with a code from somebody else signs nobody in', async ({ page, world, people }) => {
   const thief = await people.addPerson();
   const asked = await standIn(page, world, { session: await thief.signIn() });
-  for (const query of ['?code=of-the-thief', '?error=access_denied&error_description=Call+me']) {
+  for (const query of [
+    '?code=of-the-thief',
+    '?error=access_denied&error_description=Call+me',
+    // To a link without a challenge Supabase sends back the tokens of whoever has followed it.
+    '#access_token=a-token&expires_in=3600&provider_token=a-token&refresh_token=a-token',
+  ]) {
+    await page.goto('about:blank'); // with another # alone the page would only stay
     await page.goto(`/portal${query}`);
     await expect(microsoft(page)).toBeVisible();
     await expect(page).toHaveURL(`${world.appUrl}/portal`);
@@ -381,6 +544,7 @@ const member = (values: object) => ({
   since: '2026-12-29T15:00:00.000Z',
   takenOffAt: null,
   hasSecondStep: true,
+  isFromMicrosoft: true,
   isYou: false,
   ...values,
 });
@@ -445,6 +609,65 @@ test('the dashboard shows the team, on every screen', async ({ people }) => {
     document.documentElement.style.fontSize = '';
   });
   await check(page);
+});
+
+test('why somebody is still on the team stands beside them, also in a long list on a phone', async ({
+  people,
+}) => {
+  const admin = await people.addAdmin();
+  const page = await admin.open('/account');
+  const others = ['Casey', 'Jamie', 'Lee', 'Morgan', 'Riley', 'Sam'].map((name) =>
+    member({ handle: name.toLowerCase(), displayName: `${name} Park`, email: `${name}@d.example` }),
+  );
+  const former = member({ handle: 'eve', displayName: 'Eve', takenOffAt: TEAM[0]?.since });
+  await page.context().route('**/v1/admin/team', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { team: [TEAM[0], ...others, former] },
+    }),
+  );
+  await page.goto('/admin');
+  const team = page.getByRole('region', { name: 'Your team' });
+  const row = team.getByRole('row').filter({ hasText: 'Lee Park' });
+  for (const width of [390, 1_200]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bin = row.getByRole('button', { name: 'Take Lee Park off the team' });
+    await bin.scrollIntoViewIfNeeded();
+    await cutConnection(page);
+    await bin.click();
+    await page.getByRole('button', { name: 'Take them off' }).click();
+    const words = row.getByText('No connection. Try again when you are back online.');
+    await expect(words).toBeInViewport({ ratio: 1 });
+    await expect(team.getByRole('alert')).toHaveCount(1);
+    await restoreConnection(page);
+    await check(page);
+    await takePicture(page, 'team-refused');
+  }
+});
+
+test('the question says it when somebody can join again with another account', async ({
+  people,
+}) => {
+  const [admin, other] = [await people.addAdmin(), await people.addAdmin()];
+  const page = await admin.open('/admin'); // the two have never come from Microsoft
+  await rowOf(page, other).getByRole('button').click();
+  const question = page.getByRole('dialog', { name: 'Take Alex Reed off the team?' });
+  await expect(question).toContainText(
+    'They cannot open the dashboard any more with this login. If they have a work email, they can still join again',
+  );
+  await check(page);
+  await takePicture(page, 'team-question-other');
+  await question.getByRole('button', { name: 'Keep them' }).click();
+  await page
+    .context()
+    .route('**/v1/admin/team', (route) =>
+      route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { team: TEAM } }),
+    );
+  await page.reload();
+  await page.getByRole('button', { name: 'Take Pat Rivera off the team' }).click();
+  await expect(page.getByRole('dialog')).toContainText(
+    'They cannot open the dashboard any more, also when they sign in again.',
+  );
 });
 
 const rowOf = (page: Page, person: Person) =>

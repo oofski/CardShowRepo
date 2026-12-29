@@ -13,7 +13,9 @@ CREATE FUNCTION app.is_named_by_microsoft(person uuid, address text) RETURNS boo
   LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 begin
   return exists (select from auth.identities i where i.user_id = person and i.provider = 'azure'
-    and pg_catalog.lower(i.identity_data ->> 'email') = pg_catalog.lower(address));
+    and pg_catalog.lower(i.identity_data ->> 'email') = pg_catalog.lower(address)
+    -- Microsoft says that the domain of the address belongs to the directory. Without that Supabase believes every address.
+    and i.identity_data -> 'custom_claims' ->> 'xms_edov' in ('true', '1'));
 exception when undefined_table or undefined_column then return false;
 end $$;--> statement-breakpoint
 CREATE FUNCTION app.has_second_step(person uuid) RETURNS boolean

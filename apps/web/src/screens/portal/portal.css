@@ -75,6 +75,10 @@
   color: var(--ink);
   text-underline-offset: 0.2em;
 }
+.portal-step {
+  width: 100%;
+  max-width: 26rem;
+}
 .portal-wait {
   width: 100%;
   max-width: 26rem;
