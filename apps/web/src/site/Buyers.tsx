@@ -16,11 +16,9 @@ import { type Known, Site } from './Site.tsx';
 
 /** Our own cards, and never those of a seller. A computer shows all of them next to each other. */
 const ROW = ['tile-1', 'tile-2', 'tile-3', 'tile-4', 'tile-5'] as const;
-/** With the tick that the waitlist sets. */
-const WAITLIST = '/waitlist#buying';
 
 export function Buyers({ known }: { known: Known }) {
-  const { appName, supportEmail, isOpen, payments, minimumAge, times } = known;
+  const { appName, supportEmail, isOpen, payments, times } = known;
   const isSoldOnline = isOpen && payments === true;
   const inspection = spanText(times?.inspectionMinutes);
   const [offer, bid] = [spanText(times?.onlineOfferMinutes), spanText(times?.bidMinutes)];
@@ -34,7 +32,7 @@ export function Buyers({ known }: { known: Known }) {
   const start = isOpen ? (
     <MainLink href="/cards">See all cards</MainLink>
   ) : (
-    <MainLink href={WAITLIST}>Join the waitlist</MainLink>
+    <MainLink href="/waitlist">Join the waitlist</MainLink>
   );
   return (
     <Site known={known} here="/for-buyers">
@@ -72,10 +70,6 @@ export function Buyers({ known }: { known: Known }) {
               Write down the card that you look for, and the most that you want to pay. We tell you
               when a seller lists one for that or less.
             </p>
-            <p className="text muted">
-              Sellers do not see your list. At the show, you see what we found in the order of the
-              tables.
-            </p>
           </div>
         </div>
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- on a phone it scrolls, also for somebody without a mouse */}
@@ -94,13 +88,6 @@ export function Buyers({ known }: { known: Known }) {
           While the show is on, you send an offer in the app. When the seller accepts it, the card
           is held for you for {spanText(times?.boothHoldMinutes)}. You look at it and pay the seller
           at the booth.
-        </p>
-        <p className="text muted">
-          For an offer you need a free account, with your email and a US phone number.
-          {minimumAge !== undefined && ` You have to be ${minimumAge} or older.`}
-        </p>
-        <p className="text muted">
-          The cards come from the sellers, not from us. So look at a card before you pay.
         </p>
       </Loud>
       {isSoldOnline && (
@@ -142,9 +129,6 @@ export function Buyers({ known }: { known: Known }) {
               Then everyone can look at it: the pictures, what each card is, and its grade. Send the
               link to your friends. It shows no price. People can make you an offer, and you can
               switch that off.
-            </p>
-            <p className="text muted">
-              You need a free account, and no shop. You can hide your collection again at any time.
             </p>
           </div>
         </div>
@@ -205,7 +189,7 @@ export function Buyers({ known }: { known: Known }) {
           </End>
         </>
       ) : (
-        <EndSoon appName={appName} href={WAITLIST} picture="end-buyers" />
+        <EndSoon appName={appName} picture="end-buyers" />
       )}
     </Site>
   );

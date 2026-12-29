@@ -668,29 +668,37 @@
 }
 
 /* The waitlist */
+.joining {
+  display: grid;
+  align-items: center;
+  min-height: 74vh;
+  padding-block: var(--s6) 72px;
+}
+.site .joining .words {
+  align-items: center;
+  max-width: 40rem;
+  margin-inline: auto;
+  text-align: center;
+}
+.joining .words > * {
+  max-width: 26rem;
+}
+.joining h1 {
+  max-width: none;
+  font-size: clamp(2.5rem, 6vw, 3.5rem);
+}
 .join {
   display: grid;
-  gap: 22px;
+  gap: 18px;
   width: 100%;
-  max-width: 29rem;
+  margin-top: var(--s3);
+  text-align: start;
 }
-.join .field label,
-.join .legend {
+.join .field label {
   font-size: var(--text-l);
 }
 .join .field input {
   min-height: 52px;
-}
-.join .choices {
-  display: grid;
-  gap: var(--s2);
-}
-.join .choice {
-  align-items: center;
-  font-size: var(--text-l);
-}
-.join .choice input {
-  margin: 0;
 }
 .join .button.main {
   width: 100%;
@@ -699,13 +707,9 @@
   font-weight: 400;
   color: var(--ink-2);
 }
-.join-notes {
-  display: grid;
-  gap: var(--s2);
-  max-width: 29rem;
-  padding-bottom: var(--s6);
+.join-note {
   color: var(--ink-2);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .email {
   overflow-wrap: anywhere;
@@ -723,19 +727,6 @@
   width: 30px;
   height: 30px;
   stroke-width: 2.6;
-}
-@media (min-width: 900px) {
-  .case.form .words {
-    gap: var(--s4);
-    padding-block: var(--s5) 20px;
-  }
-  .case.form h1 {
-    font-size: 3.5rem;
-  }
-  /* The form is taller than the picture. */
-  .case.beside.form .pic:not(.pic-field) {
-    align-self: start;
-  }
 }
 /* From here on such a picture ends before the window does. */
 @media (min-width: 1300px) {
@@ -830,19 +821,19 @@
   flex-wrap: wrap;
   gap: 0 var(--s5);
 }
+.foot li {
+  max-width: 100%;
+}
 .foot li a {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   min-height: var(--tap);
   min-width: var(--tap);
   color: inherit;
   font-weight: 600;
+  overflow-wrap: anywhere; /* a long email address */
   text-decoration: none;
-}
-.foot p {
-  color: var(--ink-2);
-  max-width: 46rem;
-  text-wrap: pretty;
 }
 .foot a:hover,
 .head-links a:hover {

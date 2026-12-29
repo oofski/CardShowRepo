@@ -11,6 +11,9 @@ export const waitlist = appSchema.table('waitlist', {
   ...standardColumns(),
   /** Lower case. Without a check: Postgres logs a row that a check refuses. */
   email: text().notNull().unique('waitlist_email_unique'),
+  /** Of the United States, as +12025550100, and only when they typed one. */
+  phone: text(),
+  /** The form asks for these three and for the place no more. */
   sells: boolean().notNull(),
   buys: boolean().notNull(),
   runsShows: boolean().notNull(),

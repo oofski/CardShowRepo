@@ -1,26 +1,20 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { Input } from '../api/call.ts';
 import { Icon } from '../parts/icons.tsx';
+import { readContact } from '../screens/people/contact.ts';
 
 type Body = Input<'POST /v1/waitlist'>['body'];
-
-/** `hash`: what a link to this page has at its end. It sets the tick, and never leaves the phone. */
-const KINDS = [
-  { id: 'sells', hash: '#selling', label: 'I sell at shows' },
-  { id: 'buys', hash: '#buying', label: 'I buy' },
-  { id: 'runsShows', hash: '#shows', label: 'I run shows' },
-] as const;
 
 /** What is wrong with a field. */
 interface Problems {
   email?: string;
-  place?: string;
+  phone?: string;
 }
 const EMAIL_EMPTY = 'Type your email address.';
 const EMAIL_WRONG = 'This is not a whole email address. Look for a typing mistake.';
-const PLACE_WRONG = 'We cannot save this. Type only the name of the city or the show.';
+const PHONE_WRONG = 'This is not a whole US phone number. Correct it, or leave it empty.';
 
 /** A number: so many seconds until we take more people. */
 type Failure = 'silent' | 'ours' | number;
@@ -45,12 +39,9 @@ async function join(apiUrl: string, body: Body): Promise<Outcome> {
     }
     if (response.status !== 400) return { failure: 'ours' };
     const { error } = (await response.json()) as { error?: { details?: { path: string }[] } };
-    const isWrong = (path: string) => error?.details?.some((one) => one.path === path) ?? false;
-    const problems = {
-      ...(isWrong('/email') && { email: EMAIL_WRONG }),
-      ...(isWrong('/place') && { place: PLACE_WRONG }),
-    };
-    return Object.keys(problems).length > 0 ? { problems } : { failure: 'ours' };
+    const isWrong = error?.details?.some(({ path }) => path === '/email') ?? false;
+    // It takes every phone number that this form sends.
+    return isWrong ? { problems: { email: EMAIL_WRONG } } : { failure: 'ours' };
   } catch {
     return { failure: 'silent' };
   }
@@ -73,10 +64,12 @@ interface FormProps {
   apiUrl: string;
   appName: string;
   supportEmail: string;
+  /** Stands below the button: who may join, and what we do with what they type. */
+  children: ReactNode;
 }
 
 /** The only part of the website with a script of its own. It keeps nothing on the phone, and reports nothing. */
-export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
+export function WaitlistForm({ apiUrl, appName, supportEmail, children }: FormProps) {
   const form = useRef<HTMLFormElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -96,16 +89,7 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
 
   // React does not hold what is typed, so nothing is lost that somebody has typed before the script came.
   const field = (id: string) => form.current?.querySelector<HTMLInputElement>(`#${id}`);
-  const isTicked = (id: string) => field(id)?.checked ?? false;
 
-  useEffect(() => {
-    const kind = KINDS.find(({ hash }) => hash === location.hash);
-    const box = kind && form.current?.querySelector<HTMLInputElement>(`#${kind.id}`);
-    if (!box) return;
-    box.checked = true;
-    // Only once. Whoever takes the tick away, looks at another page and comes back does not want it again.
-    history.replaceState(history.state, '', location.pathname + location.search);
-  }, []);
   // The key "Go" of a phone sends it from the first field too, with the button far below, under the keyboard. The focus
   // closes the keyboard, and brings the button into view.
   useEffect(() => {
@@ -124,20 +108,20 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
 
   async function send() {
     const email = field('email')?.value.trim() ?? '';
-    const place = field('place')?.value.trim() ?? '';
+    const typed = field('phone')?.value.trim() ?? '';
     const isWhole = email !== '' && (field('email')?.validity.valid ?? false);
+    const contact = typed === '' ? undefined : readContact('phone', typed);
+    const phone = contact && 'phone' in contact ? contact.phone : undefined;
+    const isPhoneWrong = typed !== '' && !phone?.startsWith('+1');
     setTries((before) => before + 1);
     setFailure('');
-    setProblems(isWhole ? {} : { email: email === '' ? EMAIL_EMPTY : EMAIL_WRONG });
-    if (!isWhole) return;
-    setSending(true);
-    const outcome = await join(apiUrl, {
-      email,
-      sells: isTicked('sells'),
-      buys: isTicked('buys'),
-      runsShows: isTicked('runsShows'),
-      ...(place !== '' && { place }),
+    setProblems({
+      ...(!isWhole && { email: email === '' ? EMAIL_EMPTY : EMAIL_WRONG }),
+      ...(isPhoneWrong && { phone: PHONE_WRONG }),
     });
+    if (!isWhole || isPhoneWrong) return;
+    setSending(true);
+    const outcome = await join(apiUrl, { email, ...(phone !== undefined && { phone }) });
     setSending(false);
     if (outcome === 'joined') setJoined(email);
     else if ('problems' in outcome) setProblems(outcome.problems);
@@ -156,16 +140,17 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
         <p className="lead">
           We write to <b className="email">{joined}</b> when {appName} opens.
         </p>
+        <p className="join-note">
+          To leave the list, write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a> from the
+          same address.
+        </p>
       </div>
     );
   }
   return (
     <div className="words">
       <h1>Join the waitlist.</h1>
-      <p className="lead">
-        {appName} is coming soon. It is the convenient marketplace for card shows. Leave your email,
-        and we write to you when it opens.
-      </p>
+      <p className="lead">We tell you when {appName} opens.</p>
       <noscript>
         <p className="note warn">
           This form needs JavaScript. You can also write to {supportEmail}, and we add you.
@@ -181,7 +166,7 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
         }}
       >
         <div className="field">
-          <label htmlFor="email">Your email</label>
+          <label htmlFor="email">Email</label>
           <input
             id="email"
             type="email"
@@ -199,34 +184,21 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
             </p>
           )}
         </div>
-        <fieldset>
-          <legend className="legend">
-            What do you do? <span className="optional">Choose all that fit.</span>
-          </legend>
-          <div className="choices">
-            {KINDS.map(({ id, label }) => (
-              <label key={id} className="choice">
-                <input id={id} type="checkbox" />
-                <b>{label}</b>
-              </label>
-            ))}
-          </div>
-        </fieldset>
         <div className="field">
-          <label htmlFor="place">
-            Your city, or a show you go to <span className="optional">If you like.</span>
+          <label htmlFor="phone">
+            Phone number <span className="optional">Optional</span>
           </label>
           <input
-            id="place"
-            type="text"
-            autoComplete="off"
-            maxLength={80}
-            aria-invalid={problems.place !== undefined}
-            aria-describedby={problems.place && 'place-problem'}
+            id="phone"
+            type="tel"
+            autoComplete="tel"
+            maxLength={30}
+            aria-invalid={problems.phone !== undefined}
+            aria-describedby={problems.phone && 'phone-problem'}
           />
-          {problems.place && (
-            <p className="problem" id="place-problem" role="alert">
-              {problems.place}
+          {problems.phone && (
+            <p key={tries} className="problem" id="phone-problem" role="alert">
+              {problems.phone}
             </p>
           )}
         </div>
@@ -250,6 +222,7 @@ export function WaitlistForm({ apiUrl, appName, supportEmail }: FormProps) {
           {isSending && 'One moment, please.'}
         </p>
       </form>
+      <p className="join-note">{children}</p>
     </div>
   );
 }

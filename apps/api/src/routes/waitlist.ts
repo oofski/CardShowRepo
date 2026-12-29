@@ -101,7 +101,7 @@ export const waitlistRoutes: FastifyPluginAsyncZod<WaitlistRouteOptions> = async
       schema: {
         summary: 'Take the whole waitlist',
         description:
-          'A text to save as a CSV file, with every email. A POST, because we write down who took it.',
+          'A text to save as a CSV file, with every email and phone number. A POST, because we write down who took it.',
         tags: ['Admin'],
         response: { 200: z.object({ people: z.int(), csv: z.string() }) },
       },

@@ -21,8 +21,6 @@ const NO_SIGNAL = {
   title: 'No signal in the hall?',
   text: 'Mark a card as sold anyway. Your phone keeps the sale and sends it when you are back online.',
 };
-/** With the tick that the waitlist sets. */
-const WAITLIST = '/waitlist#selling';
 
 export function Sellers({ known }: { known: Known }) {
   const { appName, supportEmail, isOpen, payments, times } = known;
@@ -33,7 +31,7 @@ export function Sellers({ known }: { known: Known }) {
   const start = isOpen ? (
     <MainLink href="/sell">Start selling</MainLink>
   ) : (
-    <MainLink href={WAITLIST}>Join the waitlist</MainLink>
+    <MainLink href="/waitlist">Join the waitlist</MainLink>
   );
   return (
     <Site known={known} here="/for-sellers">
@@ -69,10 +67,6 @@ export function Sellers({ known }: { known: Known }) {
           <p className="lead">
             Scan a slab, type a card in, or add a whole list from a spreadsheet.
           </p>
-          <p className="text muted">
-            The scan reads the number of a slab, and you add the rest. Only you see what a card cost
-            you. A list has to be saved as CSV. The app also takes sealed boxes.
-          </p>
         </div>
         <Picture name="scan" sizes="92vw" wide="46vw" />
       </Pair>
@@ -82,10 +76,6 @@ export function Sellers({ known }: { known: Known }) {
           <p className="lead">
             Then you choose: for sale now, at your next show, or “Coming soon” without a price. For
             one card, or for many at once.
-          </p>
-          <p className="text muted">
-            Buyers who have the card on their want list hear from us when your price fits. You do
-            not see these lists.
           </p>
         </div>
         <Screen name="app-who" isWhole />
@@ -202,7 +192,7 @@ export function Sellers({ known }: { known: Known }) {
               },
             ]}
           />
-          <EndSoon appName={appName} href={WAITLIST} picture="end-sellers" />
+          <EndSoon appName={appName} picture="end-sellers" />
         </>
       )}
     </Site>

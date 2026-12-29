@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Card Show Marketplace API",
-    "version": "1.11.0",
+    "version": "1.12.0",
     "description": "Every refusal has the body Error. The code is for the app, the message can be shown to the person, and requestId is for our support. The description of a route names its own codes. These can come from every route, and those with 401 and 403 only where a sign-in is needed:\n\n- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send the request again, once. When details has the issue signed_out, this person has ended the sign-in with POST /me/sign-out, here or on another phone, and no new token helps: forget the sign-in, and let them sign in again. When a new token is refused without that, the mistake can be ours, so sign nobody out.\n- 403 account_required: they are signed in and have no account yet. Send POST /me.\n- 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.\n- 403 verification_required: they are not on the level that the description of the route names. See verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST /seller/onboarding. 3 comes from us.\n- 403 second_factor_required: an admin has not typed the code of their second factor in the last 12 hours, also when the access token still says aal2. Ask for the code, and send the request again with the new access token.\n- 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.\n- 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.\n- 400 invalid_request: details have the path of each wrong field, and what is wrong with it. With 413 the body is too large, and with 415 it has the wrong content type.\n- 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.\n- 429 too_many_requests: that was too often, from this person or, without a sign-in, from everyone in the same network. Nothing was done. The header retry-after has the seconds until the next one, and the message says it in words. Up to a minute, wait, and then send what is left one after the other. It can also be more than an hour, such as after many reports in a day: then show the message and let the person send it again later. Never wait that long without a word. Whoever signs in has a limit of their own.\n- 503 unavailable: a service behind us does not answer, or too many people ask at the same moment. Wait for the seconds in the header retry-after, and try again.\n- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.\n\nA route that names 409 payments_off needs somebody who pays online, and nobody can at the moment. Load GET /settings again: its onlinePayments says what to hide.\n\nAn answer without this body, such as 408 or 431, or one from a server in front of us, means the same as 503. The status 426 with update_required is kept for later: this version of the app is too old, so load it again."
   },
   "components": {
@@ -37116,17 +37116,22 @@
                       }
                     ]
                   },
+                  "phone": {
+                    "description": "A number of the United States. Leave it out when they typed none",
+                    "type": "string",
+                    "pattern": "^\\+1[2-9]\\d{9}$"
+                  },
                   "sells": {
-                    "type": "boolean",
-                    "description": "Sells cards"
+                    "description": "Sells cards",
+                    "type": "boolean"
                   },
                   "buys": {
-                    "type": "boolean",
-                    "description": "Buys cards"
+                    "description": "Buys cards",
+                    "type": "boolean"
                   },
                   "runsShows": {
-                    "type": "boolean",
-                    "description": "Runs card shows"
+                    "description": "Runs card shows",
+                    "type": "boolean"
                   },
                   "place": {
                     "description": "A city or a show. Leave it out when they typed none",
@@ -37137,10 +37142,7 @@
                   }
                 },
                 "required": [
-                  "email",
-                  "sells",
-                  "buys",
-                  "runsShows"
+                  "email"
                 ],
                 "additionalProperties": false
               }
@@ -37241,6 +37243,12 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "withPhone": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "With a phone number"
+                    },
                     "sells": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -37259,6 +37267,7 @@
                   },
                   "required": [
                     "all",
+                    "withPhone",
                     "sells",
                     "buys",
                     "runsShows"
@@ -37337,7 +37346,7 @@
         "tags": [
           "Admin"
         ],
-        "description": "A text to save as a CSV file, with every email. A POST, because we write down who took it.",
+        "description": "A text to save as a CSV file, with every email and phone number. A POST, because we write down who took it.",
         "security": [
           {
             "bearerAuth": []

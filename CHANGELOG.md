@@ -2,6 +2,16 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.23 (2026-12-29)
+
+- Joining the waitlist is quicker: your email, and a phone number if you like.
+- The form is in the middle of the page, with "18+ only" below the button.
+
+## 1.0.22 (2026-12-29)
+
+- The website has less small print.
+- A small repair: whoever works in a shop always reads whose collection a card leaves.
+
 ## 1.0.21 (2026-12-29)
 
 - The app asks our server for less while you search, so it uses less of your data.

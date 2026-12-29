@@ -24,21 +24,25 @@ const JOIN = 'POST /v1/waitlist';
 const HELP = 'help@example.com';
 
 const WRONG = 'This is not a whole email address. Look for a typing mistake.';
-const PLACE_WRONG = 'We cannot save this. Type only the name of the city or the show.';
+const PHONE_WRONG = 'This is not a whole US phone number. Correct it, or leave it empty.';
 const SILENT = `No answer came. Are you online? You can send it again: nobody is on the list twice. Or write to ${HELP}.`;
 const OURS = `This did not work, and it is not your fault. Try again in a minute, or write to ${HELP}.`;
 const FULL = (time: string) =>
   `Too many people are joining at this moment. Try again in ${time}, or write to ${HELP}.`;
 
 const newEmail = () => `${letters()}@example.com`;
-const emailField = (page: Page) => page.getByLabel('Your email');
-const placeField = (page: Page) => page.getByLabel(/^Your city/);
+const emailField = (page: Page) => page.getByLabel('Email');
+const phoneField = (page: Page) => page.getByLabel(/^Phone number/);
 const button = (page: Page) => page.getByRole('main').getByRole('button');
 const alert = (page: Page) => page.getByRole('main').getByRole('alert');
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 
 const rowsOf = (world: World, email: string) =>
-  world.query('select sells, buys, runs_shows, place from app.waitlist where email = $1', [email]);
+  world.query('select phone, sells, buys, runs_shows, place from app.waitlist where email = $1', [
+    email,
+  ]);
+/** The form does not ask for it. */
+const NOTHING_SAID = { sells: false, buys: false, runs_shows: false, place: null };
 
 /** The requests with which somebody joins. */
 function countJoins(page: Page): Request[] {
@@ -52,13 +56,11 @@ function countJoins(page: Page): Request[] {
 /** Fills in everything. */
 async function fill(page: Page, email: string): Promise<void> {
   await emailField(page).fill(email);
-  await page.getByLabel('I sell at shows').check();
-  await placeField(page).fill('Plano, Texas');
+  await phoneField(page).fill('(202) 555-0100');
 }
 async function expectKept(page: Page, email: string): Promise<void> {
   await expect(emailField(page)).toHaveValue(email);
-  await expect(page.getByLabel('I sell at shows')).toBeChecked();
-  await expect(placeField(page)).toHaveValue('Plano, Texas');
+  await expect(phoneField(page)).toHaveValue('(202) 555-0100');
 }
 
 /** Everything that the phone has kept of this page. */
@@ -72,7 +74,7 @@ const keptOnPhone = (page: Page) =>
   }));
 const NOTHING = { cookies: '', storage: [], databases: [], caches: [], workers: 0 };
 
-test('somebody joins, and their email is in our list and nowhere else @iphone', async ({
+test('somebody joins, and what they typed is in our list and nowhere else @iphone', async ({
   page,
   world,
 }) => {
@@ -83,25 +85,22 @@ test('somebody joins, and their email is in our list and nowhere else @iphone', 
     const all = [request.url(), JSON.stringify(request.headers()), request.postData()].join(' ');
     if (!joins.includes(request)) others.push(all);
   });
-  await page.goto('/waitlist#selling'); // as the links on the page for sellers
+  await page.goto('/waitlist');
   await expect(page).toHaveTitle('Join the waitlist · Dealt Cards');
-  await expect(page.getByLabel('I sell at shows')).toBeChecked();
-  await expect(page.getByLabel('I buy')).not.toBeChecked();
   await emailField(page).fill(` ${email.toUpperCase()}`);
-  await placeField(page).fill('Plano, Texas');
-  await placeField(page).press('Enter');
+  await phoneField(page).fill(' 1 202.555.0100');
+  await phoneField(page).press('Enter');
   await expect(heading(page)).toHaveText('You are on the list.');
   await expect(heading(page)).toBeFocused();
   await expect(page.getByRole('main')).toContainText(
     `We write to ${email.toUpperCase()} when Dealt Cards opens.`,
   );
   await expect(emailField(page)).toHaveCount(0);
-  expect(await rowsOf(world, email)).toEqual([
-    { sells: true, buys: false, runs_shows: false, place: 'Plano, Texas' },
-  ]);
+  expect(await rowsOf(world, email)).toEqual([{ phone: '+12025550100', ...NOTHING_SAID }]);
   expect(joins).toHaveLength(1);
   expect(joins[0]?.url()).not.toContain('?');
   expect(others.filter((one) => one.toLowerCase().includes(email))).toEqual([]);
+  expect(others.filter((one) => /202.?555/.test(one))).toEqual([]);
   expect(new URL(page.url()).search).toBe('');
   expect(await keptOnPhone(page)).toEqual(NOTHING);
 
@@ -116,10 +115,10 @@ test('somebody joins, and their email is in our list and nowhere else @iphone', 
 
 test('the same email a second time gets the same words, and only adds', async ({ page, world }) => {
   const email = newEmail();
-  for (const label of ['I buy', 'I run shows']) {
+  for (const phone of ['', '(202) 555-0100', '(415) 555-0132']) {
     await page.goto('/waitlist');
-    await page.getByLabel(label).check();
     await emailField(page).fill(email);
+    await phoneField(page).fill(phone);
     await button(page).click();
     await expect(page.getByRole('main')).toContainText(
       `We write to ${email} when Dealt Cards opens.`,
@@ -128,11 +127,9 @@ test('the same email a second time gets the same words, and only adds', async ({
   // The next one at this table can join.
   await page.getByRole('contentinfo').getByRole('link', { name: 'Join the waitlist' }).click();
   await expect(emailField(page)).toHaveValue('');
-  await expect(page.getByLabel('I run shows')).not.toBeChecked();
+  await expect(phoneField(page)).toHaveValue('');
   await expect(button(page)).toBeEnabled();
-  expect(await rowsOf(world, email)).toEqual([
-    { sells: false, buys: true, runs_shows: true, place: null },
-  ]);
+  expect(await rowsOf(world, email)).toEqual([{ phone: '+12025550100', ...NOTHING_SAID }]);
 });
 
 test('several taps make one request, and the page says that it works', async ({ page, world }) => {
@@ -178,20 +175,29 @@ test('a wrong field says what is wrong, and gets the focus', async ({ page, worl
   await check(page);
   expect(joins).toHaveLength(0);
 
-  // A browser finds nothing wrong with these two, and the API does.
+  // A browser finds nothing wrong with this one, and the API does.
   await emailField(page).fill('sam@example');
   await button(page).click();
   await expect.poll(() => joins.length).toBe(1);
   await says(emailField, WRONG);
   const email = newEmail();
   await emailField(page).fill(email);
-  await placeField(page).fill('\u202eonalP');
-  await button(page).click();
-  await says(placeField, PLACE_WRONG);
+  for (const wrong of ['555-0100', '(102) 555-0100', '+44 1632 960961', 'none']) {
+    await phoneField(page).fill(wrong);
+    await button(page).click();
+    await says(phoneField, PHONE_WRONG);
+  }
   await expect(emailField(page)).toHaveAttribute('aria-invalid', 'false');
   await check(page);
+  expect(joins).toHaveLength(1);
+  // Both at once: the first of them comes first.
+  await emailField(page).fill('');
+  await button(page).click();
+  await says(emailField, 'Type your email address.');
+  await expect(alert(page)).toHaveText(['Type your email address.', PHONE_WRONG]);
   expect(await rowsOf(world, email)).toEqual([]);
-  await placeField(page).fill('Plano');
+  await emailField(page).fill(email);
+  await phoneField(page).fill('');
   await button(page).click();
   await expect(heading(page)).toHaveText('You are on the list.');
 });
@@ -249,26 +255,21 @@ test('a wrong field that has the focus already is read out, each time', async ({
   await expect(alert(page)).toHaveText(WRONG);
   await expect(emailField(page)).toBeFocused();
 
-  // The API finds these two.
+  // The API finds this one.
   await emailField(page).fill('sam@example');
   await emailField(page).press('Enter');
   await expect(emailField(page)).toBeFocused();
   await expect(alert(page)).toHaveText(WRONG);
   await emailField(page).fill(newEmail());
-  await placeField(page).fill('\u202eonalP');
-  await placeField(page).press('Enter');
-  await expect(alert(page)).toHaveText(PLACE_WRONG);
-  await expect(placeField(page)).toBeFocused();
+  await phoneField(page).fill('555');
+  await phoneField(page).press('Enter');
+  await expect(alert(page)).toHaveText(PHONE_WRONG);
+  await expect(phoneField(page)).toBeFocused();
 });
 
-test('a tick from the address is set once, and not again after going back', async ({
-  page,
-  world,
-}) => {
+test('what was typed is still there after going back', async ({ page, world }) => {
   const email = newEmail();
-  await page.goto('/waitlist#selling');
-  await page.getByLabel('I sell at shows').uncheck();
-  await page.getByLabel('I buy').check();
+  await page.goto('/waitlist');
   await emailField(page).fill(email);
   await page.getByRole('link', { name: 'Dealt Cards' }).click();
   await expect(page).toHaveURL('/');
@@ -277,9 +278,7 @@ test('a tick from the address is set once, and not again after going back', asyn
   await expect(button(page)).toBeEnabled();
   await button(page).click();
   await expect(heading(page)).toHaveText('You are on the list.');
-  expect(await rowsOf(world, email)).toEqual([
-    { sells: false, buys: true, runs_shows: false, place: null },
-  ]);
+  expect(await rowsOf(world, email)).toEqual([{ phone: null, ...NOTHING_SAID }]);
 });
 
 /** What a Wi-Fi answers that wants somebody to sign in first. */
@@ -340,7 +339,7 @@ test('while the script is on its way nothing is sent, and what was typed stays',
   });
   const email = newEmail();
   const sent: string[] = [];
-  await page.goto('/waitlist#buying', { waitUntil: 'commit' });
+  await page.goto('/waitlist', { waitUntil: 'commit' });
   await fill(page, email);
   await expect(button(page)).toBeDisabled();
   page.on('request', (request) => {
@@ -348,20 +347,17 @@ test('while the script is on its way nothing is sent, and what was typed stays',
       sent.push(request.url());
   });
   await emailField(page).press('Enter');
-  await placeField(page).press('Enter');
+  await phoneField(page).press('Enter');
   await button(page).click({ force: true });
   await takePicture(page, 'waitlist-before-script');
-  await expect(page).toHaveURL('/waitlist#buying');
+  await expect(page).toHaveURL('/waitlist');
   expect(sent.filter((url) => !url.includes('/_next/static/'))).toEqual([]);
   arrive();
   await expect(button(page)).toBeEnabled();
   await expectKept(page, email);
-  await expect(page.getByLabel('I buy')).toBeChecked();
   await button(page).click();
   await expect(heading(page)).toHaveText('You are on the list.');
-  expect(await rowsOf(world, email)).toEqual([
-    { sells: true, buys: true, runs_shows: false, place: 'Plano, Texas' },
-  ]);
+  expect(await rowsOf(world, email)).toEqual([{ phone: '+12025550100', ...NOTHING_SAID }]);
 });
 
 test.describe('without scripts', () => {
@@ -417,17 +413,20 @@ hosted(
     await host.deploy({ settings: { APP_NAME, SUPPORT_EMAIL }, legal });
     await page.goto('/waitlist');
     const main = page.getByRole('main');
-    await expect(main).toContainText(`${APP_NAME} is coming soon.`);
-    await expect(main).toContainText('We take you off the list after 365 days. To leave earlier,');
-    await expect(main).toContainText('You have to be 18 or older.');
-    await expect(main.getByRole('link')).toHaveText([SUPPORT_EMAIL, 'What we do with your data']);
+    await expect(main).toContainText(`We tell you when ${APP_NAME} opens.`);
+    await expect(main).toContainText(
+      '18+ only. We only email or text you about the opening, and delete your details after 365 days.',
+    );
+    await expect(main.getByRole('link')).toHaveText(['What we do with your data']);
     await checkSizes(page, 'waitlist');
     await emailField(page).fill('sam@');
+    await phoneField(page).fill('555');
     await button(page).click();
     await expect(emailField(page)).toBeFocused();
     await checkSizes(page, 'waitlist-wrong');
     const email = `${'sam'.repeat(20)}@${letters()}.example.com`;
     await emailField(page).fill(email);
+    await phoneField(page).fill('');
     await cutConnection(page);
     await button(page).click();
     await expect(alert(page)).toContainText(SUPPORT_EMAIL);
@@ -436,15 +435,40 @@ hosted(
     await button(page).click();
     await expect(heading(page)).toBeFocused();
     await expect(main).toContainText(email);
+    await expect(main).toContainText(
+      `To leave the list, write to ${SUPPORT_EMAIL} from the same address.`,
+    );
     await checkSizes(page, 'waitlist-done');
   },
 );
 
+test('everything on it is in the middle, and only the names of the fields begin at the left', async ({
+  page,
+}) => {
+  for (const width of [320, 390, 1_440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/waitlist');
+    await expect(button(page)).toBeEnabled();
+    const middles = await page
+      .locator('.joining .words > :not(noscript), .join input, .join button')
+      .evaluateAll((all) =>
+        all.map((one) => {
+          const { left, right } = one.getBoundingClientRect();
+          return (left + right) / 2;
+        }),
+      );
+    expect(middles.length).toBeGreaterThan(5);
+    const inner = await page.evaluate(() => document.documentElement.clientWidth);
+    for (const middle of middles) expect(Math.abs(middle - inner / 2)).toBeLessThan(1);
+    await expect(heading(page)).toHaveCSS('text-align', 'center');
+  }
+});
+
 test('the picture ends in the colour of the page and not in an edge', async ({ page }) => {
   for (const width of [900, 1_440]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/waitlist');
-    const picture = page.locator('.pic');
+    await page.goto('/for-buyers');
+    const picture = page.locator('.pic').last();
     await picture.scrollIntoViewIfNeeded();
     await expect
       .poll(() => picture.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
@@ -465,9 +489,9 @@ hosted('it leaves out the numbers of an API that has never answered', async ({ h
   await host.deploy({});
   await page.goto('/waitlist');
   const main = page.getByRole('main');
-  await expect(main).toContainText('To leave the list, write to');
+  await expect(main).toContainText('We only email or text you about the opening.');
   expect(await main.innerText()).not.toMatch(/\d/);
-  await expect(main.getByRole('link')).toHaveText([HELP]); // no text about data
+  await expect(main.getByRole('link')).toHaveCount(0); // no text about data
   await expect(button(page)).toBeEnabled();
 });
 
@@ -492,16 +516,18 @@ test('an admin counts them, downloads the list, and takes somebody off', async (
 }) => {
   const admin = await people.addAdmin();
   const email = newEmail();
-  const place = '=1+1';
-  await admin.ask(JOIN, { body: { email, sells: true, buys: false, runsShows: false, place } });
+  const phoneNumber = '+12025550100';
+  await admin.ask(JOIN, { body: { email, phone: phoneNumber } });
   const phone = await admin.open('/admin');
   await phone.getByRole('link', { name: /^Waitlist/ }).click();
   await expect(heading(phone)).toHaveText('Waitlist');
-  for (const label of ['Everybody', 'Sell at shows', 'Buy', 'Run shows']) {
+  for (const label of ['Everybody', 'With a phone number']) {
     const number = phone.locator('dl > div').filter({ hasText: label }).getByRole('definition');
     await expect(number.first()).toHaveText(/^[\d,]+$/);
   }
-  expect(await phone.locator('body').innerText()).not.toContain('@');
+  const words = await phone.locator('body').innerText();
+  expect(words).not.toContain('@');
+  expect(words).not.toContain('555');
   await checkSizes(phone, 'admin-waitlist');
   await phone.setViewportSize({ width: 390, height: 844 });
   await phone.evaluate(() => document.documentElement.removeAttribute('style'));
@@ -516,7 +542,7 @@ test('an admin counts them, downloads the list, and takes somebody off', async (
   ]);
   expect(download.suggestedFilename()).toMatch(/^waitlist-\d{4}-\d\d-\d\d\.csv$/);
   const file = await readFile(await download.path(), 'utf8');
-  expect(file).toContain(`"${email}","yes","","","'=1+1"`);
+  expect(file).toContain(`"${email}","(202) 555-0100","","","",""`);
   await sheet.getByRole('button', { name: 'Close' }).click();
 
   await phone.getByRole('button', { name: 'Take somebody off' }).click();
@@ -536,7 +562,7 @@ test('an admin counts them, downloads the list, and takes somebody off', async (
 test('an admin whose answer got lost still hears about the files', async ({ people, world }) => {
   const admin = await people.addAdmin();
   const email = newEmail();
-  await admin.ask(JOIN, { body: { email, sells: false, buys: false, runsShows: false } });
+  await admin.ask(JOIN, { body: { email } });
   const phone = await admin.open('/admin/waitlist');
   await phone.getByRole('button', { name: 'Take somebody off' }).click();
   const off = dialog(phone, 'Take somebody off');
@@ -555,7 +581,7 @@ test('an iPhone with the app on its home screen saves the list with its list of 
 }) => {
   const admin = await people.addAdmin();
   const email = newEmail();
-  await admin.ask(JOIN, { body: { email, sells: false, buys: false, runsShows: false } });
+  await admin.ask(JOIN, { body: { email } });
   const phone = await admin.open('/admin');
   await phone.addInitScript(() => {
     const shared: File[] = [];

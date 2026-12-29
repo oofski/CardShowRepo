@@ -11,7 +11,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Answer } from '../src/api/call.ts';
 import type { Settings } from '../src/server/public-api.ts';
 import { cardsForHome, showsForHome } from '../src/site/pick.ts';
-import { VERSION } from '../src/version.ts';
 
 type Listing = Answer<'GET /v1/listings'>['listings'][number];
 type Show = Answer<'GET /v1/shows'>['shows'][number];
@@ -271,14 +270,9 @@ function fillShow(): void {
   api.shows = [show()];
 }
 
-const PICTURES_ARE =
-  'The six cards in our pictures are our own. The buyers, shops, shows, prices and table numbers around them are made up. No player, team or company on a card or its label is a partner of ours.';
-
 it.each(EVERYWHERE)(`says nothing that we cannot stand behind: ${NAME}`, async (where) => {
   fillShow();
-  const opened = await open(where);
-  expect(opened.blocks).toContain(PICTURES_ARE);
-  const words = opened.words.replace(PICTURES_ARE, ''); // the one place that speaks of partners
+  const { words } = await open(where);
   const never =
     /verif|authentic|genuine|guarant|trusted|\bsafe|secure|\bbest\b|largest|biggest|\breviews?\b|partner|\busers?\b|market price|\bearly\b|for free for|seamless|centrali[sz]ed|platform|ecosystem|!|undefined|\bnull\b|NaN|—/i;
   expect(never.exec(words)?.[0]).toBeUndefined();
@@ -303,7 +297,7 @@ it.each(EVERYWHERE.filter(isKnown))(
 it.each(EVERYWHERE.filter((one) => !isKnown(one)))(
   `says no number, and not that nobody can pay: ${NAME}`,
   async (where) => {
-    const words = written(await open(where)).replace(`Version ${VERSION}`, '');
+    const words = written(await open(where));
     expect(words).not.toMatch(/\d|nobody can pay/i);
   },
 );
@@ -382,13 +376,13 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
     const website = ['/', '/for-sellers', '/for-buyers', '/pricing'];
     const known = isOpen(where)
       ? [...website, '/sign-up', '/sign-in', '/sign-in?next=%2Fsell', '/sell', '/cards', '/shows']
-      : [...website, '/waitlist', '/waitlist#selling', '/waitlist#buying'];
+      : [...website, '/waitlist'];
     const own = path === '/' && isKnown(where) ? ['/items/an-item', '/cards?showId=a-show'] : [];
     const strange = links.filter(
       ({ href }) => ![...known, ...own, 'mailto:help@example.com'].includes(href),
     );
-    expect(strange).toEqual(isOpen(where) ? [] : [{ href: '/cards', text: 'Open it here' }]);
-    expect(html).not.toMatch(/ id="(?:selling|buying|shows)"/); // the waitlist and the app use them
+    expect(strange).toEqual(isOpen(where) ? [] : [{ href: '/cards', text: 'Open the app' }]);
+    expect(html).not.toMatch(/ id="(?:selling|buying|shows)"/); // the app uses them
     // The button at the top, but not to the page itself.
     const [head = ''] = html.split('</header>');
     expect(head.match(/class="button/g) ?? []).toHaveLength(path === '/sign-up' ? 0 : 1);
@@ -406,9 +400,9 @@ describe.each(EVERYWHERE)('$path, $website, with payments: $payments', (where) =
         }
       : {
           '/': ['/waitlist', '/waitlist'],
-          '/for-sellers': ['/waitlist#selling', '/waitlist#selling'],
-          '/for-buyers': ['/waitlist#buying', '/waitlist#buying'],
-          '/pricing': ['/waitlist#selling'],
+          '/for-sellers': ['/waitlist', '/waitlist'],
+          '/for-buyers': ['/waitlist', '/waitlist'],
+          '/pricing': ['/waitlist'],
           '/sign-up': [],
           '/waitlist': [],
         };
@@ -517,7 +511,7 @@ describe('what the website is about', () => {
     ...EVERYWHERE,
     { website: 'coming-soon', payments: true, path: '/waitlist' } as const,
   ];
-  it.each(ALL)(`is cards, and boxes are one small sentence: ${NAME}`, async (where) => {
+  it.each(ALL)(`is cards, and no page speaks of boxes: ${NAME}`, async (where) => {
     // A seller may have one, and it is only in the search.
     const box = listing({
       id: 'a-box',
@@ -546,8 +540,7 @@ describe('what the website is about', () => {
     expect(large.length).toBeGreaterThan(4);
     expect(large.filter((text) => /\bwax\b|\bsealed\b|\bbox(?:es)?\b/i.test(text))).toEqual([]);
     expect(words).not.toMatch(/\bwax\b|Box Of Somebody/i);
-    const small = blocks.filter((text) => /\bsealed\b/i.test(text));
-    expect(small).toHaveLength(where.path === '/for-sellers' ? 1 : 0);
+    expect(blocks.filter((text) => /\bsealed\b/i.test(text))).toEqual([]);
   });
 
   it('is said without the brand of another company', () => {
@@ -690,7 +683,6 @@ describe('the numbers in the sentences', () => {
       'The $37 plan shows your profit. The $112.50 plan also shows it for each show.',
     );
     expect(await said('/for-buyers')).toContain('held for you for 41 minutes.');
-    expect(await said('/for-buyers')).toContain('You have to be 21 or older.');
     // Whoever decides here to show a collection reads that others can make offers for it.
     expect(await said('/for-buyers')).toContain(
       'It shows no price. People can make you an offer, and you can switch that off.',

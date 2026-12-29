@@ -36,7 +36,7 @@ export function Pricing({ known }: { known: Known }) {
           <MainLink href="/sell">Start selling</MainLink>
         </End>
       ) : (
-        <EndSoon appName={appName} href="/waitlist#selling" picture="end-sellers" />
+        <EndSoon appName={appName} picture="end-sellers" />
       )}
     </Site>
   );
@@ -65,7 +65,6 @@ function Prices({ known }: { known: Known }) {
         </Top>
         <Planned plans={plans} appName={appName} supportEmail={supportEmail} />
         <Sums plans={plans} processing={processing}>
-          {' '}
           Paying online comes later.
         </Sums>
       </>
@@ -346,9 +345,7 @@ function Sums({
             {isLowMore &&
               ` On a ${money(LOW_PRICE)} card that is ${small(low.cents)}. It is more than ${percent(free.appFeeBps)}, so on the Free plan you also pay ${small(low.cents)}.`}
           </p>
-          <p className="text muted">
-            In these examples the buyer pays nothing extra for shipping.{children}
-          </p>
+          {children && <p className="text">{children}</p>}
         </div>
       </div>
     </section>

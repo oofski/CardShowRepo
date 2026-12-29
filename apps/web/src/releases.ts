@@ -10,6 +10,22 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.23',
+    date: '2026-12-29',
+    points: [
+      'Joining the waitlist is quicker: your email, and a phone number if you like.',
+      'The form is in the middle of the page, with "18+ only" below the button.',
+    ],
+  },
+  {
+    version: '1.0.22',
+    date: '2026-12-29',
+    points: [
+      'The website has less small print.',
+      'A small repair: whoever works in a shop always reads whose collection a card leaves.',
+    ],
+  },
+  {
     version: '1.0.21',
     date: '2026-12-29',
     points: ['The app asks our server for less while you search, so it uses less of your data.'],
