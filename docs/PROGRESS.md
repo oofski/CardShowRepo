@@ -11,7 +11,7 @@
 | M6 Bids, market page, news, admin tools | Passed. Branch `m6-market`, [pull request 7](https://github.com/oofski/CardShowRepo/pull/7) |
 | M7 Harden | Passed, signed off by the founder on 2026-12-28. What needs a real server is still to do before the first show ([list](SIGN_OFF.md)). Branch `m7-harden`, [pull request 8](https://github.com/oofski/CardShowRepo/pull/8) |
 | M8 The app | Passed on 2026-12-28. Payments in the app only ran against our stand-in for Stripe, and nobody has tried it on a real phone yet. Branch `m8-app`, [pull request 9](https://github.com/oofski/CardShowRepo/pull/9) |
-| M9 Website | In progress since 2026-12-28. Branch `m9-website` |
+| M9 Website | Passed on 2026-12-29. What only a person can try, and what a lawyer has to read, is in [FOUNDER.md](FOUNDER.md). Branch `m9-website`, [pull request 10](https://github.com/oofski/CardShowRepo/pull/10) |
 
 Each milestone has a branch of its own, on top of the one before. The founder has decided not to merge them for now. What only the founder can do is in [FOUNDER.md](FOUNDER.md).
 
@@ -356,7 +356,7 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 
 **Next:** M9, the website. Its first small task is the rare way that is left in D44.
 
-## M9 The website (in progress since 2026-12-28)
+## M9 The website (2026-12-29)
 
 **Requirements:** the M9 row of AGENTS.md section 12, and "Website: public pages, plans and sign-up" in the build order of the PRD.
 
@@ -387,6 +387,8 @@ Agents who had not built the corrections checked each of them. They found 19 mor
 
 **Tried on real servers** (2026-12-29, branch `render-setup`, D51 there): the website and the app run at Render with a hosted Supabase project. Two test accounts went from the sign-in to a sale with a photo, an offer and another price.
 
-**The last full run** (2026-12-29, GitHub, commit ab38c19): 9,031 tests in 224 files and 583 in a browser, all green and none skipped.
+**The last full run** (2026-12-29, GitHub, commit 617c7b8): 9,031 tests in 224 files and 584 in a browser, all green and none skipped.
 
-**Next:** the gate.
+**The gate:** GO of the project manager agent on 2026-12-29, after two times NO-GO. Missing were the list of what a person has to try, right first steps in the list for two phones, and a review of the last changes. That review found that the first line of the home page went under its picture on some windows, which is corrected with a test.
+
+**The state of the website** (the founder, 2026-12-29): it asks people to join the waitlist. Whoever tests the app opens `/cards`.
