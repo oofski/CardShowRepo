@@ -10,6 +10,15 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.13',
+    date: '2026-12-29',
+    points: [
+      'The pictures of cards are clearer: even light, and the card itself without its sleeve, its toploader or the table.',
+      'A lamp covers a part of the card? The app says so, and a second photo of the same side takes the light away.',
+      'While you photograph a card, the light of the phone stays off.',
+    ],
+  },
+  {
     version: '1.0.12',
     date: '2026-12-29',
     points: [

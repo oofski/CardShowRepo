@@ -1,8 +1,11 @@
 // Finds a graded slab in a photo, straightens it and measures how good the photo is. The app does it on the phone and
 // the worker on the server, so there is nothing of Node and nothing of a browser in here.
 export { type Detection, findOutline } from './detect.ts';
-export { areUsable, findSlab, type FoundSlab, scaleCorners, SMALL_SIDE } from './find-slab.ts';
+export { type Filled, fillSpots, type FillProblem } from './fill.ts';
+export { findCard } from './find-card.ts';
+export { findSlab, type FoundSlab, scaleCorners, SMALL_SIDE } from './find-slab.ts';
 export { type Matrix, project, type Raster, rectangleToCorners } from './geometry.ts';
+export { evenLight, isTooDark, type Light, readLight } from './light.ts';
 export {
   cardWidth,
   measure,
@@ -13,5 +16,7 @@ export {
   SMALL_CARD,
   warningsFor,
 } from './measure.ts';
-export { placeOnStage, plateSize, type Shape, shapeOf, STAGE } from './shape.ts';
+export { areUsable, placeOnStage, plateSize, type Shape, shapeOf, STAGE } from './shape.ts';
+export { findSpots, type Grid, isBurnt, readGrid, type Spot } from './spots.ts';
+export { compose, present, straighten } from './stage.ts';
 export { warp } from './warp.ts';

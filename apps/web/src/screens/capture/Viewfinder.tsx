@@ -65,8 +65,9 @@ export function Viewfinder({ camera, video, hasTools = true, children }: Viewfin
 }
 
 /** Only on a phone that has one. */
-export function Light({ camera: { light } }: { camera: Camera }) {
-  return light && <IconButton icon="light" label="Light" isOn={light.isOn} onTap={light.change} />;
+export function Light({ camera: { light }, about }: { camera: Camera; about?: string }) {
+  const label = about === undefined ? 'Light' : `Light. ${about}`;
+  return light && <IconButton icon="light" label={label} isOn={light.isOn} onTap={light.change} />;
 }
 
 export function Zoom({ camera: { zoom } }: { camera: Camera }) {

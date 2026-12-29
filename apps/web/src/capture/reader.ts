@@ -5,7 +5,7 @@ import type { Done, Jobs } from './worker.ts';
 /** Reads codes and looks for slabs in a worker of its own. It starts with the first job. */
 export interface Reader {
   /**
-   * Takes the picture away. Rejects when the reader does not start, such as without its file and a connection, and when
+   * Takes the pictures away. Rejects when the reader does not start, such as without its file and a connection, and when
    * the page was left meanwhile.
    */
   ask: <K extends keyof Jobs>(job: K, input: Jobs[K]['input']) => Promise<Jobs[K]['output']>;
@@ -52,7 +52,8 @@ function createReader() {
       count += 1;
       const id = count;
       const answer = new Promise<Done | undefined>((resolve) => open.set(id, resolve));
-      worker.postMessage({ id, job, ...input }, [input.picture]);
+      const pictures = Object.values(input).filter((one) => one instanceof ImageBitmap);
+      worker.postMessage({ id, job, ...input }, pictures);
       const done = await answer;
       if (done === undefined || 'problem' in done) throw new Error('The reader did not answer');
       return done.output as never; // the worker answers what it was asked

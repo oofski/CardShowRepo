@@ -12,13 +12,13 @@ import {
   cardWidth,
   SMALL_CARD,
   measure,
-  plateSize,
+  present,
   type Raster,
   scaleCorners,
   type Shape,
   shapeOf,
+  straighten,
   warningsFor,
-  warp,
 } from '@app/slab';
 
 import { decodePhoto, type DecodedPhoto } from './decode.ts';
@@ -26,7 +26,6 @@ import { encode, MOST_BYTES } from './encode.ts';
 import { barePhotoFile } from './photo-file.ts';
 import { readPhoto, readPlate } from './slab/check-plate.ts';
 import { findSlab } from './slab/find-slab.ts';
-import { compose } from './slab/studio.ts';
 
 export interface PictureRequest {
   file: Buffer;
@@ -87,8 +86,7 @@ export async function makePictures(
   const { state, corners } = located;
   // Somebody can have put the corners of a graded one on the card alone. It must not be stretched into a slab.
   if (slab.shape === 'card' || (state === 'set' && shapeOf(corners, photo) === 'card')) {
-    const { width, height } = plateSize(corners, photo, 'card');
-    const plate = warp(photo, corners, width, height);
+    const plate = straighten(photo, corners, 'card');
     const { large, thumbnail, quality } = await studioPictures(plate, slab.settings, 'card');
     const warnings: PhotoWarning[] = [];
     if (cardWidth(corners) < SMALL_CARD) warnings.push('too_small');
@@ -110,18 +108,14 @@ export async function makePictures(
     const set = state === 'set' ? at : null;
     give({ pictures: { large, thumbnail, original, corners: set, checks } });
   };
-  const straighten = (at: Corners) => {
-    const { width, height } = plateSize(at, photo, 'slab');
-    return warp(photo, at, width, height);
-  };
-  const plate = straighten(corners);
+  const plate = straighten(photo, corners, 'slab');
   await render(plate, corners);
   const { numbers, isUpsideDown } = await readPlate(slab.number, plate, state === 'set');
   give({ numbers });
   if (isUpsideDown) {
     const [a, b, c, d] = corners;
     const upright: Corners = [c, d, a, b];
-    await render(straighten(upright), upright);
+    await render(straighten(photo, upright, 'slab'), upright);
   }
 }
 
@@ -155,7 +149,7 @@ async function locate(
 const clamp = (value: number, most: number) => Math.max(0, Math.min(most, value));
 
 async function studioPictures(plate: Raster, settings: StudioSettings, shape: Shape = 'slab') {
-  const picture = await compose(plate, settings, shape);
+  const picture = present(plate, settings, shape);
   const [large, thumbnail] = await Promise.all([
     encode(picture, { quality: 86, mostBytes: MOST_BYTES.large }),
     encode(picture, {

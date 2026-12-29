@@ -11,6 +11,7 @@ import { keepPhoto, type PhotoOf } from '../../capture/keep.ts';
 import type { Reader } from '../../capture/reader.ts';
 import { ANSWER_MS } from '../../capture/settings.ts';
 import { NoPhoto, type Shrunk, turnPhoto } from '../../capture/shrink.ts';
+import type { CoveredPlace } from '../../capture/worker.ts';
 import type { PhotoEntry } from '../../offline/entries.ts';
 import { changeEntry } from '../../offline/waiting.ts';
 import { ask } from '../../parts/ask.tsx';
@@ -18,10 +19,12 @@ import { Button } from '../../parts/Button.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
 import { report } from '../../report.ts';
+import { addStep } from '../../router.tsx';
 import { run } from '../../run.ts';
 import './capture.css';
 import { CornerEditor } from './CornerEditor.tsx';
-import { WARNINGS } from './photo-text.ts';
+import { DARK, TILT_IT, WARNINGS, whereIsLight } from './photo-text.ts';
+import { type News, SecondPhoto } from './SecondPhoto.tsx';
 import { Shot } from './Shot.tsx';
 import { Studio } from './Studio.tsx';
 import { useIsHere } from '../../here.ts';
@@ -63,6 +66,17 @@ export function PhotoSheet({
   /** The front that was just taken, for somebody who is not happy with it. */
   const [before, setBefore] = useState<string>();
   const side = sides[step] ?? 'other';
+  /** A second photo of the same side is taken. It is a step of its own: the X and the back button only undo that one. */
+  const [isSecond, setSecond] = useState(false);
+  const undo = useRef<() => void>(undefined);
+  function openSecond(): void {
+    setSecond(true);
+    undo.current = addStep(() => setSecond(false));
+  }
+  function leaveSecond(): void {
+    setSecond(false);
+    undo.current?.();
+  }
   function goOn(entryId: string): void {
     onKept?.();
     if (step + 1 === sides.length) onClose();
@@ -70,7 +84,15 @@ export function PhotoSheet({
     setStep(step + 1);
   }
   return (
-    <Sheet title={`${SIDES[side]} of ${of.title}`} isOpen onClose={onClose}>
+    <Sheet
+      title={
+        isSecond
+          ? `Second photo of the ${SIDES[side].toLowerCase()}`
+          : `${SIDES[side]} of ${of.title}`
+      }
+      isOpen
+      onClose={isSecond ? leaveSecond : onClose}
+    >
       <OneSide
         key={step}
         of={of}
@@ -78,6 +100,9 @@ export function PhotoSheet({
         camera={camera}
         reader={reader}
         keep={keep}
+        isSecond={isSecond}
+        onSecond={openSecond}
+        onFirst={leaveSecond}
         onDone={goOn}
         {...(step > 0 && {
           onAgain: async () => {
@@ -108,18 +133,35 @@ interface Taken {
 interface OneSideProps extends Pick<PhotoSheetProps, 'of' | 'camera' | 'reader'> {
   side: Side;
   keep: NonNullable<PhotoSheetProps['keep']>;
+  /** Whether a second photo of it is taken, and the ways there and back. */
+  isSecond: boolean;
+  onSecond: () => void;
+  onFirst: () => void;
   onDone: (entryId: string) => void;
   /** Takes the side before once more. */
   onAgain?: () => Promise<void>;
   onLeaveOut: () => void;
 }
 
-function OneSide({ of, side, camera, reader, keep, onDone, onAgain, onLeaveOut }: OneSideProps) {
+function OneSide({
+  of,
+  side,
+  camera,
+  reader,
+  keep,
+  isSecond,
+  onSecond,
+  onFirst,
+  onDone,
+  onAgain,
+  onLeaveOut,
+}: OneSideProps) {
   const shape: Shape = of.kind === 'slab' ? 'slab' : 'card';
   const hasCorners = of.kind !== 'box' && side !== 'other';
   const [taken, setTaken] = useState<Taken>();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [news, setNews] = useState<News>();
   const isHere = useIsHere();
   const urls = useRef<string[]>([]);
   useEffect(() => {
@@ -167,6 +209,7 @@ function OneSide({ of, side, camera, reader, keep, onDone, onAgain, onLeaveOut }
           `This photo shows ${other}, and the card is ${slab.grader} ${slab.certNumber}.`,
         );
       }
+      if (checked?.isDark) doubts.push(DARK);
       // Somebody looks at each card without a case: its edge is harder to find, and it is their first look at it.
       if (shape === 'slab' && checked?.isSure && doubts.length === 0) await save(photo);
       else {
@@ -195,6 +238,7 @@ function OneSide({ of, side, camera, reader, keep, onDone, onAgain, onLeaveOut }
   const takeAgain = () => {
     setTaken(undefined);
     setProblem(undefined);
+    setNews(undefined);
   };
 
   return (
@@ -209,11 +253,32 @@ function OneSide({ of, side, camera, reader, keep, onDone, onAgain, onLeaveOut }
           isBusy={isBusy}
           onTake={(make) => run(() => look(make))}
         />
+      ) : isSecond && taken.corners !== undefined ? (
+        <SecondPhoto
+          photo={taken.photo}
+          corners={taken.corners}
+          camera={camera}
+          reader={reader}
+          onDone={(what, mended) => {
+            setNews(what);
+            if (mended !== undefined) present(mended, taken);
+            onFirst();
+          }}
+          onLeave={onFirst}
+        />
       ) : (
         <Look
           taken={taken}
           shape={shape}
+          reader={reader}
+          news={news}
           isBusy={isBusy}
+          onMend={(corners) => {
+            setNews(undefined);
+            // Whoever comes back sees the finished picture again.
+            setTaken({ ...taken, corners, isSure: true });
+            onSecond();
+          }}
           onTurn={() => turnIt(taken)}
           onSave={async (corners) => {
             if (!taken.isOther || (await isMeant(taken.doubts[0]))) {
@@ -251,14 +316,21 @@ const isMeant = (text: string | undefined): Promise<boolean> =>
 function Look({
   taken: { photo, url, corners: first, isSure, doubts },
   shape,
+  reader,
+  news,
   isBusy,
+  onMend,
   onSave,
   onTurn,
   onAgain,
 }: {
   taken: Taken;
   shape: Shape;
+  reader: Reader;
+  news: News | undefined;
   isBusy: boolean;
+  /** A second photo of the same side, for what a light covers on this one. */
+  onMend: (corners: Corners) => void;
   onSave: (corners?: Corners) => unknown;
   onTurn: () => unknown;
   onAgain: () => void;
@@ -266,14 +338,33 @@ function Look({
   const again = <Button onTap={onAgain}>Take it again</Button>;
   const [corners, setCorners] = useState(first);
   const [isSetting, setSetting] = useState(!isSure);
+  /** Undefined until the finished picture is there. */
+  const [covered, setCovered] = useState<CoveredPlace[]>();
+  // Nobody hears that the light is gone while it can still be seen on the finished picture.
+  const isTrue = news?.kind !== 'good' || covered?.length === 0;
   if (corners !== undefined && !isSetting) {
     return (
       <>
         {doubts.map((text) => (
           <Note key={text} kind="warn" text={text} />
         ))}
-        <Studio photo={url} size={photo} corners={corners} shape={shape} />
+        {news && isTrue && <Note {...news} />}
+        <Studio
+          photo={photo}
+          url={url}
+          corners={corners}
+          shape={shape}
+          reader={reader}
+          onCovered={setCovered}
+        />
         <p className="muted center">This is how others will see it.</p>
+        {shape === 'card' && covered !== undefined && covered.length > 0 && (
+          <Note
+            kind="warn"
+            text={`A light covers a part of the card, ${whereIsLight(covered)}. ${TILT_IT}`}
+            action={{ label: 'Fix it with a second photo', onTap: () => onMend(corners) }}
+          />
+        )}
         <div className="fit-bar done">
           <Button kind="main" isBusy={isBusy} onTap={() => onSave(corners)}>
             Looks good
