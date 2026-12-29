@@ -145,6 +145,15 @@ export const businessConfigSchema = z.strictObject({
   feed: z.strictObject({
     /** Of a purchase from an offer, until the buyer says something else. A bid says it itself. */
     buyersAnonymousAtFirst: z.boolean(),
+    /** The bar on All cards with what sold lately. */
+    bar: z.strictObject({
+      /** false takes it away for everybody. */
+      isOn: z.boolean(),
+      /** With fewer sales it would look as if nobody buys here. */
+      fromSales: z.int().positive(),
+      /** Made in so many days: today and the days before, in UTC. */
+      days: z.int().positive(),
+    }),
   }),
   comps: z
     .strictObject({
@@ -409,7 +418,10 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     planPastDueMinutes: 14 * 24 * HOUR,
   },
   openOffersPerBuyer: 25,
-  feed: { buyersAnonymousAtFirst: true },
+  feed: {
+    buyersAnonymousAtFirst: true,
+    bar: { isOn: true, fromSales: 10, days: 30 },
+  },
   comps: {
     days: 365,
     newestSellers: 20,

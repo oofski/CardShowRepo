@@ -15,7 +15,7 @@ import { loadSalesHistory, RANGES } from '../sales-history.ts';
 import { readSlabQuery, slabQuerySchema } from '../slabs.ts';
 import { publicBoxSchema, publicCardSchema } from './listings.ts';
 
-const { bids, comps, windows } = businessConfig;
+const { bids, comps, feed, windows } = businessConfig;
 
 const slabSchema = z
   .object({ grader: z.enum(GRADERS), grade: z.string() })
@@ -314,9 +314,21 @@ export const marketRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, {
                   sealedProduct: publicBoxSchema.nullable(),
                   currency: z.literal('USD'),
                   buyer: publicSellerSchema.nullable().describe(anonymous),
+                  earlierCents: totalCents
+                    .nullable()
+                    .describe(
+                      'What was paid the time before for the same card in the same grade, or for the same box. It ' +
+                        'need not be in this list. null = there is no such sale, or it is a card without a slab',
+                    ),
                 }),
               ),
               next,
+              showBar: z
+                .boolean()
+                .describe(
+                  `Whether enough was sold for the bar on All cards: ${feed.bar.fromSales} sales in ` +
+                    `${feed.bar.days} days, today and the days before in UTC, by the payment`,
+                ),
             })
             .meta({ id: 'Feed' }),
         },
