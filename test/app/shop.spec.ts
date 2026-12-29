@@ -781,7 +781,7 @@ test('somebody on the team finds no page of the owner, and their phone asks for 
   const page = await staff.open('/account');
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-  await expect(page.getByRole('main').getByRole('link', { name: 'Booths' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'My booths' })).toBeVisible();
   for (const name of ['Team', 'Money', 'Plan', 'Payouts']) {
     await expect(page.getByRole('link', { name })).toHaveCount(0);
   }

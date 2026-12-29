@@ -194,19 +194,22 @@ test('says a word about shipping only while people can pay online', () => {
 });
 
 test('writes a booth as it is on the sign', () => {
-  expect(['214', 'A12', '214-216', '533, 537', 'Lobby', 'B-12'].map(tableText)).toEqual([
+  const booths = ['214', 'A12', '214-216', '533, 537', 'Lobby', 'B-12', '12-A', '12-A, 12-B'];
+  expect(booths.map(tableText)).toEqual([
     'Booth 214',
     'Booth A12',
     'Booths 214-216',
     'Booths 533, 537',
     'Lobby',
     'Booth B-12',
+    'Booth 12-A',
+    'Booths 12-A, 12-B',
   ]);
 });
 
 test('says "booth" once, however somebody has typed it', () => {
   const shown = (typed: string) => tableText(cleanTableNumber(typed) ?? '');
-  for (const typed of ['214', 'Booth 214', 'booth #214', 'Booth 214', 'BOOTH: 214']) {
+  for (const typed of ['214', 'Booth 214', 'booth #214', 'Booth number 214', 'BOOTH: 214']) {
     expect(shown(typed)).toBe('Booth 214');
   }
   expect(shown('Booths 214-216')).toBe('Booths 214-216');

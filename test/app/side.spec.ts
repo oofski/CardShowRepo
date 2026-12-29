@@ -250,6 +250,11 @@ test('the side is also in the account, for a page that has no chip on a phone', 
   await isBuyer(page);
   await page.goto('/account');
   await expect(row).toHaveText('Buying or sellingBuyer');
+  // The menu has the booths of a show now. No other page has the same name.
+  const booths = page.getByRole('link', { name: 'Booths', exact: true });
+  await expect(booths.filter({ visible: true })).toHaveAttribute('href', '/shows');
+  const own = page.getByRole('main').getByRole('link', { name: 'My booths', exact: true });
+  await expect(own).toHaveAttribute('href', '/seller/tables');
   await page.setViewportSize({ width: 1_440, height: 900 });
   await expect(chip(page)).toHaveText('Buyer');
   await takePicture(page, 'side-account');

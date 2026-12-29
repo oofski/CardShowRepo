@@ -1,8 +1,11 @@
 /** Words and signs around a number that say nothing. */
-const NOISE = /#[.:]?|\b(?:TABLES?|BOOTHS?|NOS?|AND)(?![A-Z])\s*[.:-]?|\.$/g;
+const NOISE = /#[.:]?|\b(?:TABLES?|BOOTHS?|NUMBERS?|NOS?|AND)(?![A-Z])\s*[.:-]?|\.$/g;
 const TABLE = /^(?:([A-Z]+)-?)?(\d{1,5})$/;
 const RANGE = /^([A-Z]*)(\d{1,5})-([A-Z]*)(\d{1,5})$/;
-const HALF_TABLE = /^\d{1,5}[A-Z]$/;
+const HALF_TABLE = /^\d{1,5}-?[A-Z]$/;
+/** The same words in front of a name: "Booth North 5" is North 5. */
+const FRONT = /^(?:(?:#|(?:TABLE|BOOTH|NUMBER|NO)S?(?![A-Z]))[\s.:-]*)+/;
+const withoutFront = (text: string) => text.toUpperCase().replace(FRONT, '');
 
 /** Tables next to each other: A12 to A14. A name such as Lobby has no numbers, and is only like itself. */
 export interface Tables {
@@ -36,7 +39,7 @@ function readTables(item: string): Tables | undefined {
   if (from < to && (sameLetters === '' || sameLetters === letters)) {
     return { prefix: letters, from, to };
   }
-  return HALF_TABLE.test(item) ? named(item) : undefined;
+  return HALF_TABLE.test(item) ? named(item.replace('-', '')) : undefined; // 12-A is 12A
 }
 
 /** "Booths #537 #533" and "Tables #537 #533" become "537, 533". Names stay as typed. undefined = it says nothing. */
@@ -55,7 +58,7 @@ export function cleanTableNumber(typed: string): string | undefined {
 export function tablesIn(tableNumber: string | null): Tables[] {
   if (tableNumber === null) return [];
   // One seller says "Hall 2, Table 14" and another "Hall 2, Booth 14".
-  const name = tableNumber.toUpperCase().replaceAll(/\bTABLE(?=S?(?![A-Z]))/g, 'BOOTH');
+  const name = withoutFront(tableNumber).replaceAll(/\bTABLE(?=S?(?![A-Z]))/g, 'BOOTH');
   return readNumbers(tableNumber)?.tables ?? [named(name)];
 }
 
@@ -71,5 +74,5 @@ const collator = new Intl.Collator('en', { numeric: true });
 /** Sorts tables as people read them: 3, 22, 214, A2, A12. Unknown ones come last. */
 export function compareTables(a: string | null, b: string | null): number {
   if (a === null || b === null) return Number(a === null) - Number(b === null);
-  return collator.compare(a, b);
+  return collator.compare(withoutFront(a), withoutFront(b));
 }

@@ -98,6 +98,9 @@ test.each([
   ['214', '214', true],
   ['214', 'booth 214', true],
   ['214', 'Booth #214', true],
+  ['214', 'booth number 214', true], // the label of the field where a seller types it
+  ['12-A', 'booth number 12-a', true],
+  ['North 5', 'booth number north 5', true],
   ['214', 'table 214', true], // the word on the signs of many shows
   ['214', 'booth 2', true], // while somebody types
   ['214', 'table 2', true],

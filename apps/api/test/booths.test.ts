@@ -189,6 +189,21 @@ describe('a seller', () => {
     expect(await stateOf(held)).toBe('confirmed');
   });
 
+  it.each([
+    ['12-A', 'Booth 12-A'],
+    ['North 5', 'Booth North 5'],
+    ['214', 'Booth number 214'],
+  ])('cannot take %j of another as %j', async (tableNumber, typed) => {
+    const { organizer, showId } = await addShow();
+    const [holder, other] = [await addSeller(), await addSeller()];
+    await api.addBooth(showId, holder.sellerId, { status: 'confirmed', tableNumber });
+    expect(codeOf(await claim(other.owner, showId, typed))).toEqual(TABLE_TAKEN);
+    // The show can put both there, and then it reads that they share it.
+    await api.addBooth(showId, other.sellerId, { status: 'confirmed', tableNumber: typed });
+    const roster = await rosterOf(organizer, showId);
+    expect(roster.map((booth) => booth.sharesTable)).toEqual([true, true]);
+  });
+
   it('can add tables to the one that is confirmed for them', async () => {
     const { showId } = await addShow();
     const { owner, sellerId } = await addSeller();
