@@ -11,7 +11,8 @@ envVarGroups:
         value: staging
       - key: PAYMENTS
         value: 'off'
-      # Everybody comes through Cloudflare, which writes this header itself and refuses whoever brings one along.
+      # Everybody from the internet comes through Cloudflare, which writes this header itself and refuses whoever brings
+      # one along. Only our own services at Render can reach the API without it, and they could write anything there.
       - key: CLIENT_ADDRESS
         value: header:cf-connecting-ip
       # With these two authorities Supabase signs the certificates of its databases, those of 2021 and those of 2025. They
@@ -34,6 +35,9 @@ services:
         value: staging
       - key: PORT
         value: '3000'
+      # The image says so too. Some hosts put the name of the container there, and then only that address is open.
+      - key: HOSTNAME
+        value: 0.0.0.0
       - key: WEBSITE
         value: coming-soon
       - key: APP_URL
@@ -54,7 +58,7 @@ services:
     runtime: docker
     region: oregon
     plan: 0.5c-512mb
-    # Enough for a test. Before a show 1c-2g, and for the worker too: the load test ran with that much memory.
+    # Enough for a test. Before a show 1c-2g, and 2c-4g for the worker. That is a guess (docs/RUNBOOK.md, Load).
     # Not /ready: Render starts a service anew when this fails for a minute, and a new one cannot reach a database that is
     # away either.
     healthCheckPath: /health
