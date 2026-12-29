@@ -268,7 +268,7 @@ function fillShow(): void {
 }
 
 const PICTURES_ARE =
-  'The cards in our pictures are our own. The buyers, shops, shows, prices and table numbers around them are made up. No player, team or company on a card or its label is a partner of ours.';
+  'The five cards in our pictures are our own. The buyers, shops, shows, prices and table numbers around them are made up. No player, team or company on a card or its label is a partner of ours.';
 
 it.each(EVERYWHERE)(`says nothing that we cannot stand behind: ${NAME}`, async (where) => {
   fillShow();
@@ -279,7 +279,7 @@ it.each(EVERYWHERE)(`says nothing that we cannot stand behind: ${NAME}`, async (
     /verif|authentic|genuine|guarant|trusted|\bsafe|secure|\bbest\b|largest|biggest|\breviews?\b|partner|\busers?\b|market price|\bearly\b|for free for|seamless|centrali[sz]ed|platform|ecosystem|!|undefined|\bnull\b|NaN|—/i;
   expect(never.exec(words)?.[0]).toBeUndefined();
   const others =
-    /\b(?:PSA|BGS|SGC|CGC|TAG)\b|beckett|topps|panini|upper deck|leaf|ebay|fanatics|whatnot/i;
+    /\b(?:PSA|BGS|SGC|CGC|TAG)\b|beckett|topps|donruss|panini|upper deck|leaf|ebay|fanatics|whatnot/i;
   expect(others.exec(words)?.[0]).toBeUndefined();
 });
 
@@ -826,9 +826,9 @@ describe('the pictures', () => {
     `show cards that are there, so no word speaks of an invented one or of one from 1888: ${NAME}`,
     async (where) => {
       const { html, words } = await open(where);
-      // Those that were in the pictures until 2026-12-29: players, sets, teams, and where the oldest came from.
+      // Those that were in the pictures until 2026-12-29: players, sets, teams, where the oldest came from, and drawn backs.
       const gone =
-        /vantine|castlebay|arkenberg|okondra|marren|tamarack|larkfield|first light|split second|golden hour|sunday paper|cold front|harbor city|pine lake|elder bay|mill river|copper falls|tidewater|1888|metropolitan|museum|public domain|morrell|james ryan|getzin|g(?:eo|\.).{0,4} miller|slocum|ewing|sears|t\. ?ray|paulsen|fogarty/i;
+        /vantine|castlebay|arkenberg|okondra|marren|tamarack|larkfield|first light|split second|golden hour|sunday paper|cold front|harbor city|pine lake|elder bay|mill river|copper falls|tidewater|1888|metropolitan|museum|public domain|morrell|james ryan|getzin|g(?:eo|\.).{0,4} miller|slocum|ewing|sears|t\. ?ray|paulsen|fogarty|face down/i;
       expect(gone.exec(words)?.[0]).toBeUndefined();
       expect(gone.exec(html)?.[0]).toBeUndefined();
     },

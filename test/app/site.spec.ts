@@ -3,6 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import type { Locator, Page } from '@playwright/test';
+import sharp from 'sharp';
 
 import type { Answer } from '../../apps/web/src/api/call.ts';
 import { test as hosted } from './front.ts';
@@ -258,6 +259,43 @@ test('the one card next to the words is never cut off, on any computer', async (
         });
         expect(cut, `${path} at ${width} x ${height}`).toBeLessThan(0.02);
       }
+    }
+  }
+});
+
+test('nothing lies over the case of a card that stands on the ground of the page, also not at its edges', async ({
+  host,
+  page,
+}) => {
+  await host.deploy({ settings: { API_URL: NO_API } });
+  for (const width of [390, 900, 1_440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ['/', '/for-sellers', '/for-buyers', '/pricing', '/waitlist']) {
+      await page.goto(path);
+      const picture = page
+        .locator('.pic-slab, .pic-end-sellers, .pic-end-buyers, .pic-piles')
+        .first();
+      await picture.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => picture.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0);
+      const take = async () => {
+        const shot = sharp(await picture.screenshot({ animations: 'disabled' }));
+        return shot.greyscale().raw().toBuffer({ resolveWithObject: true });
+      };
+      const { data: seen, info } = await take();
+      await picture.evaluate((one: HTMLElement) => (one.style.maskImage = 'none'));
+      const { data: own } = await take();
+      expect(own.length, `${path} at ${width}`).toBe(seen.length);
+      // The case is the only dark thing in the picture, also at its edges.
+      let [dark, changed] = [0, 0];
+      for (let at = 0; at < own.length; at += info.channels) {
+        if (own.readUInt8(at) > 90) continue;
+        dark += 1;
+        if (Math.abs(seen.readUInt8(at) - own.readUInt8(at)) > 4) changed += 1;
+      }
+      expect(dark / (info.width * info.height), `${path} at ${width}`).toBeGreaterThan(0.02);
+      expect(changed, `${path} at ${width}`).toBe(0);
     }
   }
 });

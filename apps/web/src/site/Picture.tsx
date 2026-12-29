@@ -30,14 +30,14 @@ const PICTURES = {
     height: 1250,
     widths: [640, 1000],
     wideWidths: [1400, 2000],
-    alt: 'Table 214 at a card show with five graded cards: LeBron James, Mickey Mantle and Bryce Young stand, James Harden and Rui Hachimura lie in front.',
+    alt: 'Table 214 at a card show with five graded cards: LeBron James, James Harden, Mickey Mantle, Bryce Young and Rui Hachimura.',
   },
   field: {
     width: 1000,
     height: 1250,
     widths: [640, 1000],
     wideWidths: [1000, 1400],
-    alt: 'Many cards that lie face down. On top of them one shows its face: a LeBron James basketball card from 2025 in a clear, graded case.',
+    alt: 'A James Harden basketball card from 2025 in a clear, graded case. Next to it lie cards of Mickey Mantle, LeBron James and Bryce Young.',
   },
   piles: {
     width: 1000,
@@ -63,7 +63,7 @@ const PICTURES = {
     width: 1200,
     height: 1300,
     widths: [640, 1200],
-    alt: 'A James Harden basketball card from 2025 in a clear, graded case.',
+    alt: 'A LeBron James basketball card from 2025 in a clear, graded case.',
   },
   'end-sellers': {
     width: 1200,

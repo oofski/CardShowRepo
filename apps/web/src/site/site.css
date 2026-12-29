@@ -217,12 +217,15 @@
   --small: 10 / 13;
 }
 
-/* The upper edge, and on a wide screen the left one, go over into the ground. So a real photo fits in too. */
-.pic-slab,
-.pic-end-buyers,
-.pic-end-sellers,
+/* The upper edge, and on a wide screen the left one, go over into the ground, and end before a slab begins. */
 .pic-piles {
   mask-image: linear-gradient(to bottom, transparent, #000 12%);
+}
+/* These show a slab that almost fills them. Nothing may lie over its dark edge, so the ground ends above and below it. */
+.pic-slab,
+.pic-end-buyers,
+.pic-end-sellers {
+  mask-image: linear-gradient(to bottom, transparent, #000 2.5%);
 }
 
 /* Its thing stands right of the middle, for wide screens. A phone cuts off the empty left. */
@@ -282,7 +285,7 @@
     min-height: 0;
     mask-image:
       linear-gradient(to right, transparent, #000 12%),
-      linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+      linear-gradient(to bottom, transparent, #000 2.5%, #000 95.5%, transparent);
     mask-composite: intersect;
   }
   .case.above .words {
@@ -547,7 +550,7 @@
     margin-left: 0;
     margin-right: calc(-1 * max(var(--side), (100vw - var(--wide)) / 2));
     mask-image:
-      linear-gradient(to right, transparent, #000 12%),
+      linear-gradient(to right, transparent, #000 8%),
       linear-gradient(to bottom, transparent, #000 12%);
     mask-composite: intersect;
   }
@@ -715,7 +718,7 @@
   .case.beside .pic:not(.pic-field) {
     mask-image:
       linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
-      linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+      linear-gradient(to bottom, transparent, #000 2.5%, #000 95.5%, transparent);
   }
 }
 
