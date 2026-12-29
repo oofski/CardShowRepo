@@ -131,6 +131,7 @@ export function ItemPhotos({
       {photos.map((photo) => (
         <OnePhoto
           key={photo.id}
+          itemId={id}
           photo={photo}
           slab={slab}
           isLocked={isLocked}

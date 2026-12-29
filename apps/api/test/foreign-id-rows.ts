@@ -297,6 +297,15 @@ export async function createRows(api: TestApi): Promise<Record<string, Row>> {
       ...(await addPhotos({ checks: { ...found, warnings: [], numbers: [] } })),
       body: { certNumber: '84512277' },
     },
+    'POST /v1/items/{itemId}/photos/{photoId}/white path photoId': await addPhotos({
+      originalType: 'image/jpeg',
+      corners: [
+        [10, 10],
+        [90, 12],
+        [88, 170],
+        [9, 168],
+      ],
+    }),
     'DELETE /v1/items/{itemId}/photos/{photoId} path photoId': await addPhotos({}),
 
     'GET /v1/cards query after': {

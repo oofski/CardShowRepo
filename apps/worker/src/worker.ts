@@ -25,6 +25,7 @@ import { registerFollowJobs } from './follows.ts';
 import { registerNewsJobs } from './news.ts';
 import { registerPaymentJobs } from './payments.ts';
 import { cleanPhotos, processPhoto, removePhotos } from './photos/process.ts';
+import { makeWhite } from './photos/white.ts';
 import { registerProviderCheck } from './provider-check.ts';
 import { registerProviderEvents } from './provider-events.ts';
 import { registerReportJobs } from './reports.ts';
@@ -107,11 +108,14 @@ export async function startWorker(deps: WorkerDependencies): Promise<Pick<QueueW
   await worker.schedule('deals.expire', '* * * * *');
 
   const jobs = createJobSender(deps.database, (code) => logger.error({ code }, 'queue error'));
-  // The front and the back of a slab together. Each takes up to about 600 MB of memory.
+  // The front and the back of a slab together. run.ts opens no more than two photos at once, whatever the job is.
   await worker.handle(
     'photos.process',
     ({ photoId }, signal) => processPhoto({ pool, storage, jobs }, photoId, signal),
     2,
+  );
+  await worker.handle('photos.white', ({ photoId }, signal) =>
+    makeWhite({ pool, storage }, photoId, signal),
   );
   await worker.handle('photos.remove', ({ photoIds }) => removePhotos(storage, photoIds));
   await worker.handle('photos.clean', () => cleanPhotos({ pool, storage }));

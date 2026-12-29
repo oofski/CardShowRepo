@@ -10,6 +10,11 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.16',
+    date: '2026-12-29',
+    points: ['Make a picture of your card on white, for other stores.'],
+  },
+  {
     version: '1.0.15',
     date: '2026-12-29',
     points: [
@@ -22,7 +27,7 @@ export const RELEASES: readonly [Release, ...Release[]] = [
     date: '2026-12-29',
     points: [
       'You can make an offer for a card that somebody shows in their collection. Only the owner sees it, and has two days to answer.',
-      'When the two of you agree, the card is held for 7 days. You arrange yourselves how to pay and hand it over: the money does not go through the app, and we do not hold it for you.',
+      'After a yes the card is held for 7 days. You arrange yourselves how to pay and hand it over: the money does not go through the app, and we do not hold it for you.',
       'Offers are on for every collection that is shown, also if you showed yours before. You can switch them off for all cards or for one.',
     ],
   },

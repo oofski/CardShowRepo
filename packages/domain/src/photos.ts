@@ -44,6 +44,23 @@ export interface PhotoChecks {
   numbers: FoundNumber[];
 }
 
+/**
+ * The corners that a studio picture is made with. null = we do not know them. Only a person who asks for it starts a new
+ * search: another backdrop must not lose the slab.
+ */
+export function knownCorners({
+  corners,
+  checks,
+}: {
+  corners: Corners | null;
+  checks: PhotoChecks | null;
+}): { state: 'set' | 'found'; corners: Corners } | null {
+  if (corners !== null) return { state: 'set', corners };
+  return checks?.cornerState === 'found' && checks.foundCorners !== null
+    ? { state: 'found', corners: checks.foundCorners }
+    : null;
+}
+
 /** Where a new upload goes. Nobody but our worker ever reads it: nothing in it has been checked. */
 export const uploadKey = (photoId: string) => `incoming/${photoId}`;
 
@@ -55,3 +72,6 @@ export const photoKeys = (photoId: string, rendering: number) => ({
   large: `photos/${photoId}/${rendering}-large.webp`,
   thumbnail: `photos/${photoId}/${rendering}-thumbnail.webp`,
 });
+
+/** The same picture on white, for other stores. It goes after some hours, and nothing in the tables tells of it. */
+export const whiteKey = (photoId: string, rendering: number) => `white/${photoId}-${rendering}.jpg`;
