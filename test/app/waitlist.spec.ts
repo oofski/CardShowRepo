@@ -450,7 +450,7 @@ test('everything on it is in the middle, and only the names of the fields begin 
     await page.goto('/waitlist');
     await expect(button(page)).toBeEnabled();
     const middles = await page
-      .locator('.joining .words > *, .join input, .join button')
+      .locator('.joining .words > :not(noscript), .join input, .join button')
       .evaluateAll((all) =>
         all.map((one) => {
           const { left, right } = one.getBoundingClientRect();

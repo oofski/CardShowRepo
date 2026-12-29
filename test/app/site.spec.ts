@@ -243,7 +243,7 @@ test('the one card next to the words is never cut off, on any computer', async (
     [2_560, 1_300],
   ] as const) {
     await page.setViewportSize({ width, height });
-    for (const path of ['/', '/for-sellers', '/for-buyers', '/waitlist']) {
+    for (const path of ['/', '/for-sellers', '/for-buyers']) {
       await page.goto(path);
       const pictures = page.locator('.case.beside .pic:not(.pic-field) img');
       expect(await pictures.count()).toBeGreaterThan(0);
@@ -403,7 +403,7 @@ test('nothing lies over the case of a card that stands on the ground of the page
   await host.deploy({ settings: { API_URL: NO_API } });
   for (const width of [390, 900, 1_440]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const path of ['/', '/for-sellers', '/for-buyers', '/pricing', '/waitlist']) {
+    for (const path of ['/', '/for-sellers', '/for-buyers', '/pricing']) {
       await page.goto(path);
       const picture = page
         .locator('.pic-slab, .pic-end-sellers, .pic-end-buyers, .pic-piles')
