@@ -1,7 +1,7 @@
 'use client';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 
-import { type Chart, drawChart, type Room } from './chart.ts';
+import { type Chart, drawChart, type Room, startText } from './chart.ts';
 import { type Span, spanText } from './numbers.ts';
 
 export interface Slot extends Span {
@@ -104,6 +104,17 @@ function Bars({ label, slots, textOf, shortOf, unit }: BarsProps) {
   const [reached = last, setReached] = useState<number>();
   const [first] = slots;
 
+  // A finger does not leave a bar as a mouse does. What a tap has shown goes when something else is touched.
+  const isShown = shown !== undefined;
+  useEffect(() => {
+    if (!isShown) return;
+    const hide = ({ target }: PointerEvent) => {
+      if (!(target instanceof Node && box.current?.contains(target))) setShown(undefined);
+    };
+    document.addEventListener('pointerdown', hide);
+    return () => document.removeEventListener('pointerdown', hide);
+  }, [box, isShown]);
+
   function onKeyDown(event: KeyboardEvent<SVGSVGElement>) {
     if (event.key === 'Escape') return setShown(undefined);
     const next = {
@@ -125,12 +136,10 @@ function Bars({ label, slots, textOf, shortOf, unit }: BarsProps) {
           role="group"
           aria-label={label}
           onKeyDown={onKeyDown}
-          onPointerLeave={({ pointerType }) => {
-            // A finger is gone after each tap. What it has shown stays until it taps somewhere else.
-            if (pointerType === 'mouse') setShown(undefined);
-          }}
+          // Also when a finger begins to scroll the page. After a tap the click comes later, and shows it.
+          onPointerLeave={() => setShown(undefined)}
         >
-          <Lines chart={chart} from={spanText({ from: first.from, to: first.from })} />
+          <Lines chart={chart} from={first.from} rem={room.rem} />
           {chart.bars.map(({ slot, path }, index) => {
             const { from, to, value } = slots[index] ?? { from: '', to: '', value: 0 };
             return (
@@ -147,7 +156,10 @@ function Bars({ label, slots, textOf, shortOf, unit }: BarsProps) {
                   role="img"
                   aria-label={`${spanText({ from, to })}: ${textOf(value)}`}
                   tabIndex={index === Math.min(reached, last) ? 0 : -1}
-                  onPointerEnter={() => setShown(index)}
+                  onPointerEnter={({ pointerType }) => {
+                    if (pointerType === 'mouse') setShown(index); // a finger may only want to scroll
+                  }}
+                  onClick={() => setShown(index)}
                   onFocus={() => {
                     setReached(index);
                     setShown(index);
@@ -169,7 +181,7 @@ function Bars({ label, slots, textOf, shortOf, unit }: BarsProps) {
         <Tooltip
           middle={chart.bars[shown]?.middle ?? 0}
           top={chart.bars[shown]?.top ?? 0}
-          width={room.width}
+          room={room}
           value={textOf(values[shown] ?? 0)}
           when={spanText(slots[shown] ?? first ?? { from: '', to: '' })}
         />
@@ -178,8 +190,12 @@ function Bars({ label, slots, textOf, shortOf, unit }: BarsProps) {
   );
 }
 
-function Lines({ chart, from }: { chart: Chart; from: string }) {
+const TODAY = 'Today';
+
+function Lines({ chart, from, rem }: { chart: Chart; from: string; rem: number }) {
   const { left, right, base, lines } = chart;
+  const day = spanText({ from, to: from });
+  const start = startText([day, day.slice(day.indexOf(' ') + 1)], TODAY, chart, rem);
   return (
     <g aria-hidden="true">
       {lines.map(({ y, text }) => (
@@ -191,11 +207,13 @@ function Lines({ chart, from }: { chart: Chart; from: string }) {
         </g>
       ))}
       <path className="dash-line" d={`M${left} ${Math.round(base) + 0.5}H${right}`} />
-      <text x={left} y={base} dy="1.5em">
-        {from}
-      </text>
-      <text x={right} y={base} dy="1.5em" textAnchor="end">
-        Today
+      {start !== undefined && (
+        <text className="dash-day" x={left} y={base} dy="1.5em">
+          {start}
+        </text>
+      )}
+      <text className="dash-day" x={right} y={base} dy="1.5em" textAnchor="end">
+        {TODAY}
       </text>
     </g>
   );
@@ -204,21 +222,22 @@ function Lines({ chart, from }: { chart: Chart; from: string }) {
 interface TooltipProps {
   middle: number;
   top: number;
-  width: number;
+  room: Room;
   value: string;
   when: string;
 }
 
-/** Above its bar, and never beyond the sides of the chart. The bar says the same to a screen reader. */
-function Tooltip({ middle, top, width, value, when }: TooltipProps) {
-  const share = Math.round((middle / width) * 100);
+/**
+ * Above its bar, and never beyond the sides of the chart. When there is not enough room above the bar, it covers a part
+ * of it, and not the title of the chart. The bar says the same to a screen reader.
+ */
+function Tooltip({ middle, top, room: { width, height }, value, when }: TooltipProps) {
+  const share = (middle / width) * 100;
   return (
-    <div
-      className="dash-tip"
-      aria-hidden="true"
-      style={{ left: middle, top: top - 8, transform: `translate(-${share}%, -100%)` }}
-    >
-      <b>{value}</b> {when}
+    <div className="dash-above" style={{ bottom: height - top + 8 }} aria-hidden="true">
+      <p className="dash-tip" style={{ left: middle, transform: `translateX(-${share}%)` }}>
+        <b>{value}</b> <span>{when}</span>
+      </p>
     </div>
   );
 }

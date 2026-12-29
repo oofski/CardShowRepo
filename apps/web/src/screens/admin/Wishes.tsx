@@ -40,33 +40,60 @@ export function Wishes() {
 
 const FORM = 'a new change';
 const NOTHING: Wish = { text: '', place: 'both' };
+/** As the API keeps it. */
+const cleanWish = ({ text, place }: Wish): Wish => ({ text: text.trim(), place });
+const isSame = (one: Wish, other: Wish) => one.text === other.text && one.place === other.place;
 
 function NewWish() {
   // What was typed is still there after a look at another page.
   const [wish, setWish] = useState(() => readUnsaved<Wish>(FORM) ?? NOTHING);
   const add = useSend('POST /v1/admin/changes', { refresh });
+  const correct = useSend('PATCH /v1/admin/changes/{changeId}', { refresh });
+  /** It is on the list already, and the form has other words by now. */
+  const [earlier, setEarlier] = useState<ChangeRequest>();
+  const sent = earlier === undefined ? add : correct;
   function write(next: Wish) {
     setWish(next);
     writeUnsaved(FORM, next.text === '' ? undefined : next);
   }
   async function send() {
-    const { error } = await add.send({ body: { clientId: add.clientId, ...wish } });
-    if (error !== undefined) return;
-    write(NOTHING);
+    const wanted = cleanWish(wish);
+    // An earlier try can have arrived without an answer. Then the answer to this one has the words of that time.
+    const first =
+      earlier ?? (await add.send({ body: { clientId: add.clientId, ...wanted } })).answer;
+    if (first === undefined) return;
+    const saved = isSame(first, wanted) ? first : await sendOther(first, wanted);
+    if (saved === undefined) return;
+    // Somebody can go on typing while it is on its way. That stays, and the next tap adds it.
+    const isDone = isSame(cleanWish(readUnsaved<Wish>(FORM) ?? NOTHING), wanted);
+    setEarlier(isDone ? undefined : saved);
+    if (isDone) write(NOTHING);
     toast('It is on the list.');
+  }
+  /** Gives the one that has the words of now. */
+  async function sendOther(first: ChangeRequest, wanted: Wish): Promise<ChangeRequest | undefined> {
+    // With more words it is still the same wish. Something else is the next one, and must not take its place.
+    if (wanted.text.startsWith(first.text)) {
+      setEarlier(first);
+      const { answer, error } = await correct.send({ path: { changeId: first.id }, body: wanted });
+      // Else somebody has begun with it or deleted it.
+      if (error?.code !== 'change_not_new' && error?.code !== 'not_found') return answer;
+    }
+    setEarlier(undefined);
+    return (await add.send({ body: { clientId: crypto.randomUUID(), ...wanted } })).answer;
   }
   return (
     <section className="stack tight">
       <h3>What should we change?</h3>
       <div className="panel">
-        <Form onSend={send} error={add.error}>
-          <WishFields wish={wish} onWish={write} problems={problemsOf(add.error)} />
-          <Refused by={add} onAgain={send} />
+        <Form onSend={send} error={sent.error}>
+          <WishFields wish={wish} onWish={write} problems={problemsOf(sent.error)} />
+          <Refused by={sent} onAgain={send} />
           <Button
             kind="main"
             isSubmit
             needsConnection
-            isBusy={add.isSending}
+            isBusy={add.isSending || correct.isSending}
             isDisabled={wish.text.trim() === ''}
           >
             Put it on the list

@@ -723,7 +723,7 @@ docker ps --all --quiet --filter status=exited --filter name=^api- --filter name
 ## The website
 
 - **Before it goes online:** a lawyer has looked at the waitlist and at the cards in the pictures (Q109, Q113), somebody reads the help address every day, and `APP_URL` is the address that stays.
-- **The day of the opening:** try the sign-up once with a new email. Admin, Waitlist, "Download the list", on a computer. Set `WEBSITE=open` for the web app and start it anew. Write to everybody on the list once, say how the address got there and how to leave, and delete the file. The rows go by themselves.
+- **The day of the opening:** try the sign-up once with a new email. In the app on a computer: "Owner dashboard", Waitlist, "Download the list". Set `WEBSITE=open` for the web app and start it anew. Write to everybody on the list once, say how the address got there and how to leave, and delete the file. The rows go by themselves.
 - **`SEARCH_ENGINES=on` lets search engines in at once.** While the website is coming soon they find only its own pages, with the planned prices and the waitlist. With `WEBSITE=open` they also find cards, boxes and shows. So leave it off until the address is final and the lawyer has answered (Q104, Q109, Q113). `/sitemap.xml` has everything that may be found. It is made once in ten minutes. A 503 there means that the API did not answer, and the next request tries again.
 - **Take a card down before you do anything else about it.** Its page is gone after about 5 seconds. The sitemap can have the address for up to 20 minutes more.
 - **Another picture:** put its files into `apps/web/public/site` under the same names, change its lines in `apps/web/src/site/Picture.tsx`, read what the foot says about the pictures (`apps/web/src/site/Site.tsx`), run `npx vitest run apps/web/test/site.test.ts`, and deploy. Some visitors see the old one for up to an hour. When it shows a slab, cover the certificate number and the bar code before you do anything else, and never put the photo itself into the repository. In place of the first picture there is another one in `apps/web/other-pictures`, with a card of 1888. The pictures from before 2026-12-29, with drawn cards and cards of 1888, are in the history: `git log -- apps/web/public/site` finds them. With them the foot and the test need their old sentences too.
@@ -743,7 +743,7 @@ where entity_id = '<userId>' and action in ('user.created', 'user.terms_agreed')
 
 ### The waitlist
 
-- **Somebody wants to leave it:** only when the mail came from that very address, or a stranger could take others off. Admin, Waitlist, "Take somebody off". The history keeps that it was done, without the email. Is it in a file that you have downloaded? Take it out there too.
+- **Somebody wants to leave it:** only when the mail came from that very address, or a stranger could take others off. In the app: "Owner dashboard", Waitlist, "Take somebody off". The history keeps that it was done, without the email. Is it in a file that you have downloaded? Take it out there too.
 - **After a restore** people are back who left after the backup was made. Look through the help mailbox since that day, and take them off again.
 - **`WaitlistFull`:** so many joined that we take no more for now: 2,000 at once and then one every two seconds, or 10,000 on one day. The report comes once an hour while it goes on. Look whether they are people:
 
@@ -1157,7 +1157,7 @@ stripe transfers create --amount=<cents> --currency=usd --destination=<acct_... 
 | `paid_and_ended` | The seller paid in the moment in which we ended the plan. Refund it |
 | `unknown_price` | The subscription has a price that we do not know. The seller keeps the plan they had. Run `npm run stripe:prepare` |
 
-**Stripe has closed the account of a seller** (`payouts_need` is `support`). The page Admin of the app lists them under "Stripe has closed their account". Find out why first, in the Dashboard. When they may sell again, take the old account away. The next time that they begin the check under Payouts, they get a new one, and nothing else has to be reset. When a transfer to them has no answer yet (`kind` is `transfer` and `status` is `sending` in `app.money_moves`), wait until a day after its `updated_at`: by then the app has found it, or Stripe has forgotten it.
+**Stripe has closed the account of a seller** (`payouts_need` is `support`). The "Owner dashboard" of the app lists them under "Stripe has closed their account". Find out why first, in the Stripe Dashboard. When they may sell again, take the old account away. The next time that they begin the check under Payouts, they get a new one, and nothing else has to be reset. When a transfer to them has no answer yet (`kind` is `transfer` and `status` is `sending` in `app.money_moves`), wait until a day after its `updated_at`: by then the app has found it, or Stripe has forgotten it.
 
 ```sql
 with changed as (
@@ -1370,7 +1370,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 ## Shows
 
 - **Add a show:** in the app under Your account, "Owner dashboard", **Add a show**. The days and hours are those on the door of the hall. Everyone sees it at once.
-- **Let somebody else run it:** write their short name into "Who runs it?". They can run this show and no other. The app has no list of these shows, so send them the address `https://<the app>/shows/<id>/manage`. To find it, open the show under Admin in a browser on a computer, and copy it from there.
+- **Let somebody else run it:** write their short name into "Who runs it?". They can run this show and no other. The app has no list of these shows, so send them the address `https://<the app>/shows/<id>/manage`. To find it, open the show in the "Owner dashboard" in a browser on a computer, and copy it from there.
 - **A show moves or is cancelled:** "Change it" and "Cancel it" on the same page. With another day all sellers are asked again, and nobody sees their tables until they say yes. A cancelled show stays cancelled.
 - **A country changes its rules for the clock:** the stored moments of all future shows come from the old rules. The app only saves what somebody has changed, so this needs [a call](#call-the-api-as-an-admin) for each of them, with the same days again. The first one shows the version and the days, for the second:
 
@@ -1391,7 +1391,7 @@ The columns "Autograph" and "Rookie" take yes, no or nothing. Other names such a
 
 People report items, messages, persons and ratings, and our own check adds two kinds of cases. Nothing happens by itself: an admin decides. Notes, messages and answers are private: never copy them into a ticket, a chat or a log.
 
-An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. The page Admin says it at any time, with the disputes and the sellers who need us. Other codes of `AdminAlarm` come at once or within an hour, and are about admins themselves: [An admin account was taken over](#an-admin-account-was-taken-over).
+An error report with the type `AdminAlarm` says once a day, at 14:17 UTC, how much waits, for example `reports.4-answers.1-oldestHours.30`. The "Owner dashboard" in the app says it at any time, with the disputes and the sellers who need us. Other codes of `AdminAlarm` come at once or within an hour, and are about admins themselves: [An admin account was taken over](#an-admin-account-was-taken-over).
 
 In the app: Your account, "Owner dashboard", **Reports**.
 
@@ -1418,7 +1418,7 @@ All but "Nothing to do" need a reason and a note, for example "The font on the l
   ```
 
   Take a rating down for an insult or personal data, never because it is bad.
-- **Answers:** each notice can be answered once, also by someone who is suspended. **Answers to our messages** on the page Admin has what waits, with what each is about. Without "Open the report" an admin did it without a report. What came in about the person later was not the reason. "Keep it" leaves everything as it is. "Take it back" undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. Both need a note, which the person reads. Before anyone has answered, "Take it back" is on the page of the person, under "What we have told them".
+- **Answers:** each notice can be answered once, also by someone who is suspended. **Answers to our messages** in the "Owner dashboard" has what waits, with what each is about. Without "Open the report" an admin did it without a report. What came in about the person later was not the reason. "Keep it" leaves everything as it is. "Take it back" undoes it: the item or the rating is put back, or the person can come in again. An item stays private until the seller publishes it. Both need a note, which the person reads. Before anyone has answered, "Take it back" is on the page of the person, under "What we have told them".
 - **"Same number as another slab"** (`same_cert`)**:** two sellers show the same certificate. The case is about the one who published it later, but either can have the fake. Compare the photos of both: "Open the other card".
 - **"A photo shows the number of another slab"** (`photo_of_other`)**:** someone else sells that slab, so the photo is probably copied. A sticker of a shop on the slab can cause it too.
 - What an admin has decided about these two never comes back for the same item.

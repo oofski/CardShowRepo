@@ -131,8 +131,10 @@
 .dash-slot {
   fill: transparent;
 }
+/* Inside of the bar's place, or the sides of the chart cut a part of it off. */
 .dash-slot:focus-visible {
-  outline-offset: -1px;
+  outline-width: 2px;
+  outline-offset: -2px;
 }
 .dash-nothing {
   display: grid;
@@ -140,16 +142,29 @@
   border-bottom: 1px solid var(--line);
   color: var(--ink-2);
 }
-.dash-tip {
+/* From just below the title of a chart down to the bar. The tooltip is at its lower end, and grows down when it needs more. */
+.dash-above {
   position: absolute;
   z-index: 1;
+  inset: calc(-1 * var(--s3)) 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.dash-tip {
+  position: relative;
+  max-width: 100%;
+  margin-top: auto;
   padding: var(--s1) 10px;
   border-radius: 8px;
   background: var(--ink);
   color: var(--surface);
   font-size: var(--text-s);
-  white-space: nowrap;
-  pointer-events: none;
+}
+/* On a second line only as a whole. */
+.dash-tip > * {
+  display: inline-block;
 }
 .dash-table {
   width: 100%;
