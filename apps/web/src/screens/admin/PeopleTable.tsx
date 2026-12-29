@@ -14,8 +14,6 @@ import { countText } from './numbers.ts';
 type Person = Answer<'POST /v1/admin/people/search'>['people'][number];
 type Waiting = Answer<'POST /v1/admin/waitlist/search'>['people'][number];
 
-/** The API takes no more in a search. */
-export const MOST_LETTERS = 100;
 export const peopleText = (count: number): string =>
   `${countText(count)} ${count === 1 ? 'person' : 'people'}`;
 

@@ -1,6 +1,4 @@
 'use client';
-import { useState } from 'react';
-
 import { useList } from '../../api/use-answer.ts';
 import { Chips } from '../../parts/Chips.tsx';
 import { Empty } from '../../parts/Empty.tsx';
@@ -8,8 +6,9 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
-import { cameBack, replace, useAddress } from '../../router.tsx';
-import { Accounts, MOST_LETTERS, peopleText } from './PeopleTable.tsx';
+import { replace, useAddress } from '../../router.tsx';
+import { Accounts, peopleText } from './PeopleTable.tsx';
+import { useSearched } from './searched.ts';
 
 const LISTS = [
   { show: 'all', label: 'All', nobody: 'Nobody has an account yet.' },
@@ -17,16 +16,10 @@ const LISTS = [
   { show: 'locked', label: 'Locked', nobody: 'Nobody is locked out.' },
 ] as const;
 
-/**
- * What was searched last, for the way back from the page of a person. It can be an email or a phone number, so it is
- * only in the memory of this page, which begins anew after signing out, and never in the address.
- */
-let last = '';
-
 /** Everybody with an account, the newest first. */
 export default function People() {
   const { query } = useAddress();
-  const [q, setQ] = useState(() => (cameBack() ? last : ''));
+  const [q, search] = useSearched();
   const [all] = LISTS;
   const { show, nobody } = LISTS.find((one) => one.show === query.get('show')) ?? all;
   const list = useList('POST /v1/admin/people/search', { body: { show, q } });
@@ -39,10 +32,7 @@ export default function People() {
             label="Search people"
             placeholder="Name, email or phone number"
             value={q}
-            onSearch={(words) => {
-              last = words.slice(0, MOST_LETTERS);
-              setQ(last);
-            }}
+            onSearch={search}
           />
         </div>
         <Chips

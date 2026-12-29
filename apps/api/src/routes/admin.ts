@@ -68,8 +68,9 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRouteOptions> = async (
       schema: {
         summary: 'See everybody with an account',
         description:
-          'The newest first. q looks at the name, the handle, the email and the phone number. For the next page, send ' +
-          '"next" as "after". A POST that changes nothing, so that no email and no phone number stands in an address.',
+          'The newest first, and before them whoever has just q as their handle. q looks at the name, the handle, the ' +
+          'email and the phone number. For the next page, send "next" as "after". A POST that changes nothing, so that ' +
+          'no email and no phone number stands in an address.',
         tags,
         body: peopleSearchSchema,
         response: {

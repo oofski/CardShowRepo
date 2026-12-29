@@ -86,7 +86,7 @@ function Contact({ text, isConfirmed }: { text: string | null; isConfirmed: bool
   if (text === null) return 'None that is confirmed';
   return (
     <>
-      {text}{' '}
+      <span className="admin-contact">{text}</span>{' '}
       <Badge kind={isConfirmed ? 'good' : 'warn'}>
         {isConfirmed ? 'Confirmed' : 'Not confirmed'}
       </Badge>

@@ -1,8 +1,21 @@
 import { type Database, listings, sellerAccounts, users } from '@app/db';
-import { and, count, desc, eq, ilike, inArray, isNotNull, like, or, type SQL } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  like,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
+import { INVISIBLE } from './fields.ts';
 import { comesAfter, cutPage, microsecondsOf } from './pages.ts';
 import { withoutWildcards } from './public-cards.ts';
 
@@ -15,8 +28,8 @@ type Reader = Pick<Database, 'select'>;
 export const contactSearchSchema = z.strictObject({
   q: z
     .string()
-    // A number that is copied from somewhere often has signs around it that nobody sees.
-    .overwrite((text) => text.replaceAll(/\p{C}/gu, '').trim())
+    // A number that is copied from somewhere often has signs around it that nobody sees, and so has a ⚾️ from a phone.
+    .overwrite((text) => text.replaceAll(/\p{C}/gu, '').replaceAll(INVISIBLE, '').trim())
     .max(100)
     .default('')
     .describe('A part of what is searched. A phone number is found however it is typed'),
@@ -24,13 +37,32 @@ export const contactSearchSchema = z.strictObject({
   limit: z.int().min(1).max(100).default(30),
 });
 
+// An iPhone writes O’Neal, and a computer O'Neal. The same list as in foldText().
+const APOSTROPHES = '’‘‛`´ʻʼ＇';
+const ACCENTS = String.raw`[\u0300-\u036f]`;
+/** The letters as everybody can type them: Nuñez is Nunez. In the same steps as plainName(). */
+const plainText = (text: string): string =>
+  text
+    .replaceAll(new RegExp(`[${APOSTROPHES}]`, 'g'), "'")
+    .normalize('NFKD')
+    .replaceAll(new RegExp(ACCENTS, 'g'), '');
+/** A name for hasPart(). An email and a handle only have plain letters. */
+function plainName(name: PgColumn): SQL {
+  const straight = sql`translate(${name}, ${APOSTROPHES}, ${"'".repeat(APOSTROPHES.length)})`;
+  return sql`regexp_replace(normalize(${straight}, nfkd), ${ACCENTS}, '', 'g')`;
+}
+
 /** Whether what somebody typed is a part of one of these texts, or of the phone number. */
-export function hasPart(q: string, texts: readonly PgColumn[], phone: PgColumn): SQL | undefined {
+export function hasPart(
+  q: string,
+  texts: readonly (PgColumn | SQL)[],
+  phone: PgColumn,
+): SQL | undefined {
   if (q === '') return undefined;
   // It is in the database as +12025550100.
   const digits = /^[\d\s()+./\p{Pd}]+$/u.test(q) ? q.replaceAll(/\D/g, '') : '';
   return or(
-    ...texts.map((column) => ilike(column, anywhere(q))),
+    ...texts.map((text) => ilike(text, anywhere(plainText(q)))),
     digits === '' ? undefined : like(phone, q.startsWith('+') ? `+${digits}%` : `%${digits}%`),
   );
 }
@@ -73,10 +105,13 @@ export async function findPeople(
   const isWanted = and(
     inList,
     or(
-      hasPart(q, [handle, displayName, email], phone),
+      hasPart(q, [handle, plainName(displayName), email], phone),
       q.startsWith('@') ? ilike(handle, anywhere(q.slice(1))) : undefined, // as the app shows it
     ),
   );
+  // Whoever has just this handle stands at the top, as if they had joined last: many others can have it as a part.
+  const joinedAt = sql`case when ${handle} = ${q.replace(/^@/, '').toLowerCase()}
+    then timestamptz '2200-01-01' else ${createdAt} end`;
   const found = await db
     .select({
       id,
@@ -87,12 +122,12 @@ export async function findPeople(
       status,
       shopId: sellerAccounts.id,
       createdAt,
-      microseconds: microsecondsOf(createdAt),
+      microseconds: microsecondsOf(joinedAt),
     })
     .from(users)
     .leftJoin(sellerAccounts, ownShop)
-    .where(and(isWanted, comesAfter(createdAt, id, after)))
-    .orderBy(desc(createdAt), desc(id))
+    .where(and(isWanted, comesAfter(joinedAt, id, after)))
+    .orderBy(desc(joinedAt), desc(id))
     .limit(limit + 1);
   const { rows, next } = cutPage(found, limit, (row) => row);
   const [total] = await db

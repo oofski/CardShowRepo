@@ -67,6 +67,13 @@
   position: absolute;
   inset: 0;
 }
+.dash-tiles dt a:focus-visible {
+  outline: 0;
+}
+.dash-tiles dt a:focus-visible::after {
+  outline: 3px solid var(--blue);
+  outline-offset: -3px;
+}
 .dash-number {
   margin: 2px 0;
   font-size: min(2rem, 11vw);

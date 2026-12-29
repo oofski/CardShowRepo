@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 
+import { newNameSchema } from '../src/fields.ts';
 import { outcomeOf } from './permission-table.ts';
 import { type Person, startTestApi, type TestApi } from './test-api.ts';
 
@@ -212,6 +213,45 @@ describe('a search over people', () => {
     const { people, count } = await findPeople({ q });
     expect(people.map(({ handle }) => handle).toSorted()).toEqual(handles);
     expect(count).toBe(handles.length);
+  });
+
+  it.each<[typed: string, name: string]>([
+    ['Vault \u26be\ufe0f', 'Vault \u26be\ufe0f Cards'], // a phone puts a sign behind the ball that nobody sees
+    ['\u26be\ufe0f', 'Vault \u26be\ufe0f Cards'],
+    ['\u26be', 'Vault \u26be\ufe0f Cards'],
+    ["pat o'neal", 'Pat O\u2019Neal'], // an iPhone writes it curly, and a computer straight
+    ['O\u2019Neal', 'Pat O\u2019Neal'],
+    ['O\u2019Neal', "Pat O'Neal"],
+    ['o`neal', 'Pat O\u2018Neal'],
+    ['Nunez', 'Rey Nu\u00f1ez'],
+    ['NU\u00d1EZ', 'Rey Nu\u00f1ez'],
+    ['nun\u0303ez', 'Rey Nu\u00f1ez'], // as a Mac writes the name of a file
+    ['Nu\u00f1ez', 'Rey Nunez'],
+  ])('finds for %j the name %j, whose letters look the same', async (q, name) => {
+    await api.addPerson({}, { handle: 'the_one', displayName: newNameSchema.parse(name) });
+    expect(await handlesOf({ q })).toEqual(['the_one']);
+  });
+
+  it('has whose short name it is at the top, before all who came later, and only once', async () => {
+    await api.addPerson({}, { handle: 'ddd', createdAt: ago(100) });
+    for (let n = 0; n < 5; n += 1)
+      await api.addPerson({}, { handle: `ddd_${n}`, createdAt: ago(n + 1) });
+    const others = ['ddd_0', 'ddd_1', 'ddd_2', 'ddd_3', 'ddd_4'];
+    for (const q of ['ddd', '@ddd', ' @DDD ']) {
+      for (const limit of [1, 2, 30]) {
+        const found: string[] = [];
+        let after: string | null | undefined;
+        while (after !== null) {
+          const page = await findPeople({ q, limit, ...(after !== undefined && { after }) });
+          expect(page.count).toBe(6);
+          found.push(...page.people.map(({ handle }) => handle));
+          after = page.next;
+        }
+        expect(found, `${q} in pages of ${limit}`).toEqual(['ddd', ...others]);
+      }
+    }
+    expect(await handlesOf({ q: 'ddd', show: 'locked' })).toEqual([]);
+    expect((await findPeople({ q: 'dd' })).people.at(-1)?.handle).toBe('ddd');
   });
 
   it('takes 100 letters, and nothing at all as everybody', async () => {

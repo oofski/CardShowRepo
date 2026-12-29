@@ -84,16 +84,16 @@ async function answer<T>(page: Page, path: string, people: T[]) {
 const [PEOPLE_PATH, WAITLIST_PATH] = [PEOPLE, WAITLIST].map((route) => route.split(' ')[1] ?? '');
 const showPeople = (page: Page, count: number) =>
   answer(page, PEOPLE_PATH ?? '', makePeople(count));
-async function showWaiting(page: Page, count: number) {
-  const all = makeWaiting(count);
+/** `all`: whoever is taken out of it later is gone from the answers after that. */
+async function showWaiting(page: Page, count: number, all = makeWaiting(count)) {
   const said = { sells: 0, buys: 0, runsShows: 0 };
-  const withPhone = all.filter(({ phone }) => phone !== null).length;
-  await page.context().route('**/v1/admin/waitlist', (route) =>
-    route.fulfill({
+  await page.context().route('**/v1/admin/waitlist', (route) => {
+    const withPhone = all.filter(({ phone }) => phone !== null).length;
+    return route.fulfill({
       headers: { 'access-control-allow-origin': new URL(page.url()).origin },
-      json: { all: count, withPhone, ...said },
-    }),
-  );
+      json: { all: all.length, withPhone, ...said },
+    });
+  });
   return answer(page, WAITLIST_PATH ?? '', all);
 }
 
@@ -190,6 +190,14 @@ test('the dashboard shows who is new, and leads to everybody', async ({ people }
   ] as const) {
     const link = page.getByRole('term').getByRole('link', { name, exact: true });
     await expect(link).toHaveAttribute('href', href);
+    // With a keyboard the frame goes around the tile, and not through its number.
+    await page.keyboard.press('Tab');
+    await link.focus();
+    const frame = await link.evaluate((element) => [
+      getComputedStyle(element).outlineStyle,
+      getComputedStyle(element, '::after').outline,
+    ]);
+    expect(frame).toEqual(['none', expect.stringMatching(/^3px solid /)]);
   }
   await first.click();
   await expect(page).toHaveURL('/admin/people/jordan_lee_0');
@@ -289,6 +297,9 @@ test('an admin finds somebody by their number, opens their page and comes back t
   const about = page.locator('dl > div');
   await expect(about.filter({ hasText: /^Email/ })).toHaveText(`Email${seller.email} Confirmed`);
   await expect(about.filter({ hasText: /^Phone/ })).toHaveText(`Phone number${phone} Confirmed`);
+  // With figures of equal width a hyphen is so wide that it looks as if there were spaces around it.
+  for (const text of [seller.email, phone ?? ''])
+    await expect(about.getByText(text)).toHaveCSS('font-variant-numeric', 'normal');
   await check(page);
   await takePicture(page, 'admin-person-contacts');
 
@@ -308,6 +319,55 @@ test('an admin finds somebody by their number, opens their page and comes back t
     expect(addresses.filter((url) => url.toLowerCase().includes(secret))).toEqual([]);
   expect(requests.some((request) => request.postData()?.includes(digits))).toBe(true);
 });
+
+for (const [name, link, label] of [
+  ['people', 'See all with an account', 'Search people'],
+  ['waitlist', 'See all on the waitlist', 'Search the waitlist'],
+] as const) {
+  test(`the way back leads to the ${name} as they were, with their search and never with another one`, async ({
+    people,
+  }) => {
+    const page = await (await people.addAdmin()).open('/health');
+    await page.setViewportSize({ width: 1_200, height: 800 });
+    await showPeople(page, 60);
+    await showWaiting(page, 60);
+    await page.goto('/admin');
+    const field = page.getByLabel(label);
+    const dashboard = page.getByRole('link', { name: 'Dashboard' });
+    const seeAll = page.getByRole('link', { name: link });
+    const isOpen = () => expect(rows(page)).not.toHaveCount(0);
+
+    await seeAll.click();
+    await field.fill('sam');
+    await field.press('Enter');
+    await expect(page.getByRole('status').filter({ hasText: '60 people' })).toBeVisible();
+    await dashboard.click();
+    await seeAll.click();
+    await expect(field).toHaveValue(''); // whoever opens the list anew begins anew
+    await isOpen();
+    await rows(page).nth(20).scrollIntoViewIfNeeded();
+    const place = await page.evaluate(() => scrollY);
+    expect(place).toBeGreaterThan(0);
+
+    await (name === 'people' ? rows(page).nth(20) : dashboard).click();
+    await expect(heading(page)).toHaveText(name === 'people' ? 'Person' : 'Dashboard');
+    await page.goBack();
+    await expect(field).toHaveValue('');
+    await isOpen();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(place);
+
+    // Further back is the list with the search.
+    await page.goBack();
+    await expect(heading(page)).toHaveText('Dashboard');
+    await page.goBack();
+    await expect(field).toHaveValue('sam');
+    await isOpen();
+    await page.goForward();
+    await expect(heading(page)).toHaveText('Dashboard');
+    await page.goForward();
+    await expect(field).toHaveValue('');
+  });
+}
 
 test('somebody without a second contact has none on their page', async ({ people }) => {
   const [admin, person] = [await people.addAdmin(), await people.addPerson({ hasPhone: false })];
@@ -367,6 +427,67 @@ test('an admin finds somebody on the waitlist, and takes them off from their row
   await page.getByRole('button', { name: 'Take somebody off' }).click();
   await expect(sheet.getByLabel('Their whole address')).toHaveValue('');
   expect(addresses.filter((url) => url.toLowerCase().includes(name))).toEqual([]);
+});
+
+test('whoever was taken off is gone at once, also on slow Wi-Fi, and the numbers are new', async ({
+  people,
+}) => {
+  const page = await (await people.addAdmin()).open('/health');
+  const all = makeWaiting(60);
+  await showPeople(page, 0);
+  await showWaiting(page, 60, all);
+  await page.context().route('**/v1/admin/waitlist/removal', (route) => {
+    all.splice(1, 1);
+    return route.fulfill({
+      headers: { 'access-control-allow-origin': new URL(page.url()).origin },
+      json: { wasThere: true },
+    });
+  });
+  let asked = 0;
+  page.on('request', (request) => {
+    if (request.url().includes('/v1/admin/business')) asked += 1;
+  });
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: 'Right now' })).toBeVisible();
+  expect(asked).toBe(1);
+  await page.getByRole('link', { name: 'See all on the waitlist' }).click();
+  const field = page.getByLabel('Search the waitlist');
+  await field.fill('example');
+  await field.press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: '60 people' })).toBeVisible();
+  await rows(page).last().scrollIntoViewIfNeeded();
+  await expect(rows(page)).toHaveCount(60);
+
+  // From now on no list arrives before the test says so.
+  const wifi = Promise.withResolvers<void>();
+  let isWaiting = false;
+  await page.context().route(
+    (url) => url.pathname === WAITLIST_PATH,
+    async (route) => {
+      isWaiting = true;
+      await wifi.promise;
+      return route.fallback();
+    },
+  );
+  const { email = '' } = all[1] ?? {};
+  await page.getByRole('button', { name: `Take ${email} off the list` }).click();
+  const sheet = dialog(page, 'Take somebody off');
+  // As somebody can also type it.
+  await sheet.getByLabel('Their whole address').fill(` ${email.toUpperCase()} `);
+  await sheet.getByRole('button', { name: 'Take them off' }).click();
+  await expect(sheet.getByRole('status')).toContainText('is off the list.');
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(row(page, email)).toHaveCount(0, { timeout: 2_000 });
+  await expect(rows(page)).toHaveCount(59);
+  await expect(page.getByRole('status').filter({ hasText: '59 people' })).toBeVisible();
+  expect(isWaiting).toBe(true);
+  wifi.resolve();
+  await expect(rows(page)).toHaveCount(59);
+
+  // The tile and the box of the dashboard say the same.
+  await page.goBack();
+  await expect(section(page, 'Waitlist')).toContainText('59 people');
+  await expect.poll(() => asked).toBe(2);
 });
 
 /** Everything that the browser has kept on the phone, as one text. */

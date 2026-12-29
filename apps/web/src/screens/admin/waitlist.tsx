@@ -1,6 +1,8 @@
 'use client';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import type { Answer } from '../../api/call.ts';
 import { problemsOf } from '../../api/refusals.ts';
 import { useAnswer, useList } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
@@ -15,10 +17,13 @@ import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { SearchField } from '../../parts/SearchField.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
-import { MOST_LETTERS, peopleText, WaitingPeople } from './PeopleTable.tsx';
+import { peopleText, WaitingPeople } from './PeopleTable.tsx';
+import { useSearched } from './searched.ts';
 
 const COUNTS = 'GET /v1/admin/waitlist';
 const SEARCH = 'POST /v1/admin/waitlist/search';
+/** What shows who is on it, or how many. The dashboard has a number too. */
+const ABOUT_IT = [COUNTS, SEARCH, 'GET /v1/admin/business'] as const;
 
 /** Whoever left their email on the website, and perhaps a phone number. */
 export default function Waitlist() {
@@ -67,8 +72,7 @@ export default function Waitlist() {
 }
 
 function Everybody({ onTakeOff }: { onTakeOff: (email: string) => void }) {
-  // Not in the address, because it can be an email or a phone number.
-  const [q, setQ] = useState('');
+  const [q, search] = useSearched();
   const list = useList(SEARCH, { body: { q } });
   const people = list.data?.flatMap((page) => page.people) ?? [];
   return (
@@ -78,7 +82,7 @@ function Everybody({ onTakeOff }: { onTakeOff: (email: string) => void }) {
           label="Search the waitlist"
           placeholder="Email or phone number"
           value={q}
-          onSearch={(words) => setQ(words.slice(0, MOST_LETTERS))}
+          onSearch={search}
         />
       </div>
       <Loaded by={list}>
@@ -155,15 +159,31 @@ function TakeFile({ people }: { people: number }) {
   );
 }
 
+/** Out of the lists on this phone too. On slow Wi-Fi it takes a while until all their pages have come again. */
+function drop(queries: QueryClient, email: string): void {
+  queries.setQueriesData<{ pages?: Answer<typeof SEARCH>[] }>({ queryKey: [SEARCH] }, (list) => {
+    // The newest five of the dashboard are no such list, and come again at once.
+    if (!list?.pages?.some(({ people }) => people.some((one) => one.email === email))) return;
+    const pages = list.pages.map((page) => ({
+      ...page,
+      count: page.count - 1,
+      people: page.people.filter((one) => one.email !== email),
+    }));
+    return { ...list, pages };
+  });
+}
+
 function TakeOff({ whom }: { whom: string }) {
   const [text, setText] = useState(whom);
   const [done, setDone] = useState<{ email: string; wasThere: boolean }>();
-  const remove = useSend('POST /v1/admin/waitlist/removal', { refresh: [COUNTS, SEARCH] });
+  const queries = useQueryClient();
+  const remove = useSend('POST /v1/admin/waitlist/removal', { refresh: ABOUT_IT });
   const email = text.trim();
   async function send() {
     setDone(undefined);
     const { answer } = await remove.send({ body: { email } });
     if (answer === undefined) return;
+    drop(queries, email.toLowerCase()); // as the API compares them
     setDone({ email, wasThere: answer.wasThere });
     setText('');
   }
