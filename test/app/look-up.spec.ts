@@ -18,6 +18,8 @@ import {
   check,
   cutConnection,
   expect as expectSoon,
+  type Person,
+  readCode,
   reopen,
   takePicture,
   test as base,
@@ -366,6 +368,151 @@ test('SGC has only a form, so its number can be copied: here, on a card and in a
   await page.goto(`/items/${other.id}`);
   await expect(linkTo(page, 'PSA')).toBeVisible();
   await expect(button(page, 'Copy the number')).toHaveCount(0);
+});
+
+const addIt = (page: Page) => button(page, 'Add to my shop');
+const PAGE_OF_SCANNER = { name: 'Scan slabs', level: 1 } as const;
+/** Everything that a shop has, as the API knows it. */
+const itemsOf = async (seller: Person, sellerId = seller.sellerId) =>
+  (await seller.ask('GET /v1/items', { query: { sellerId } })).items;
+
+test('a shop adds the slab that it looked up, and there is no item before "Next"', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/look-up');
+  await typeNumber(page, 'PSA', '0041852963');
+  await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
+  await addIt(page).click();
+  await expect(page).toHaveURL('/sell/scan');
+  await expect(page.getByRole('heading', PAGE_OF_SCANNER)).toBeVisible();
+  // As the scanner shows one that it has read itself, and without the camera.
+  await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
+  await expect(page.locator('video')).toHaveCount(0);
+  await expect(button(page, 'Open the camera')).toHaveCount(0);
+  await expect(button(page, 'Next')).toBeEnabled();
+  await check(page);
+  await takePicture(page, 'look-up-to-shop');
+  expect(await readEntries(page)).toEqual([]);
+  expect(await itemsOf(seller)).toEqual([]);
+
+  await page.getByRole('group', { name: 'Grade' }).getByRole('button', { name: '9' }).click();
+  for (const key of '65') await button(page, key).click();
+  await button(page, 'Next').click();
+  await expect(page.getByText('1 added')).toBeVisible();
+  await expect(numberOf(page, /./)).toHaveCount(0);
+  await expect(button(page, 'Open the camera')).toBeVisible();
+  await expect.poll(async () => (await itemsOf(seller)).length).toBe(1);
+  const [item] = await itemsOf(seller);
+  expect(item).toMatchObject({
+    slab: { grader: 'PSA', certNumber: '41852963', grade: '9' },
+    priceCents: 6_500,
+    visibility: 'private',
+  });
+
+  // The same one again: the scanner says it as always, and nothing new comes of it.
+  await page.goto('/look-up');
+  await typeNumber(page, 'PSA', '41852963');
+  await addIt(page).click();
+  await expect(page.getByText('You have this one.')).toBeVisible();
+  await expect(button(page, 'Next')).toHaveCount(0);
+  expect(await itemsOf(seller)).toHaveLength(1);
+});
+
+test('a slab that is not added is forgotten: when it is closed, and when the page loads again', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/look-up');
+  const nothingIsOpen = async () => {
+    await expect(button(page, 'Type the number')).toBeVisible();
+    await expect(page.getByRole('heading', PAGE_OF_SCANNER)).toBeVisible();
+    await expect(numberOf(page, /./)).toHaveCount(0);
+  };
+  await typeNumber(page, 'CGC', '4123456001');
+  await addIt(page).click();
+  await expect(numberOf(page, 'CGC 4123456001')).toBeVisible();
+  await button(page, 'Do not add it').click();
+  await nothingIsOpen();
+  await expect(button(page, 'Open the camera')).toBeVisible();
+  await page.reload();
+  await nothingIsOpen();
+
+  await page.goto('/look-up');
+  await typeNumber(page, 'CGC', '4123456001');
+  await addIt(page).click();
+  // The page before has the same number on it, and until the scanner is there the slab still waits.
+  await expect(button(page, 'Next')).toBeVisible();
+  await expect(numberOf(page, 'CGC 4123456001')).toBeVisible();
+  await page.reload();
+  await nothingIsOpen();
+  await page.goto('/sell');
+  await expect(page.getByRole('link', { name: /^Scan a slab/ })).toBeVisible();
+  await expect(page.getByText(/waits\./)).toHaveCount(0);
+  expect(await readEntries(page)).toEqual([]);
+  expect(await itemsOf(seller)).toEqual([]);
+});
+
+test('somebody without a shop opens one, and the slab waits for them', async ({ people }) => {
+  const person = await people.addPerson();
+  const page = await person.open('/look-up');
+  await typeNumber(page, 'PSA', '41852963');
+  await addIt(page).click();
+  await expect(page).toHaveURL('/sell/scan');
+  await expect(page.getByText('Open your shop first. It is free.')).toBeVisible();
+  await page.getByRole('link', { name: 'Open my shop' }).click();
+  await expect(page.getByRole('heading', { name: 'Sell your cards' })).toBeVisible();
+  await expect(page.getByText(/waits\./)).toHaveCount(0);
+  await button(page, 'Open my shop').click();
+  await expect(page.getByText('PSA 41852963 waits.')).toBeVisible();
+  await check(page);
+  await takePicture(page, 'look-up-waits');
+
+  // It is no box, so the scanner for those knows nothing of it.
+  await page.getByRole('link', { name: 'Scan a sealed box' }).click();
+  await expect(page.getByRole('heading', { name: 'Scan boxes' })).toBeVisible();
+  await expect(button(page, 'Type the number')).toBeVisible();
+  await expect(numberOf(page, /./)).toHaveCount(0);
+  await button(page, 'Close').click();
+  await page.getByRole('link', { name: 'Add it now' }).click();
+  await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
+  await expect(page.locator('video')).toHaveCount(0);
+  const { sellers } = await person.ask('GET /v1/me');
+  const sellerId = sellers[0]?.sellerId ?? '';
+  expect(await itemsOf(person, sellerId)).toEqual([]);
+  await button(page, 'Next').click();
+  await expect(page.getByText('1 added')).toBeVisible();
+  await expect
+    .poll(async () => (await itemsOf(person, sellerId)).map(({ slab }) => slab?.certNumber))
+    .toEqual(['41852963']);
+  // It has been dealt with.
+  await page.goto('/sell');
+  await expect(page.getByRole('link', { name: /^Scan a slab/ })).toBeVisible();
+  await expect(page.getByText(/waits\./)).toHaveCount(0);
+});
+
+test('a seller signs in on the way, and hears that the slab is there already', async ({
+  page,
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const slab = { grader: 'PSA', certNumber: '41852963', grade: '10' } as const;
+  await people.addItem(seller, { slab });
+  await page.goto('/look-up');
+  await typeNumber(page, 'PSA', '41852963');
+  await addIt(page).click();
+  await expect(page).toHaveURL('/sign-in?next=%2Fsell%2Fscan');
+  await page.getByLabel('Email').fill(seller.email);
+  await button(page, 'Send the code').click();
+  const field = page.getByLabel('Code', { exact: true });
+  await field.waitFor();
+  await field.fill(await readCode(seller.email));
+  await button(page, 'Go on').click();
+  await expect(page).toHaveURL('/sell/scan');
+  await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
+  // This phone gets the cards of the shop only now.
+  await expect(page.getByText('You have this one.')).toBeVisible();
+  expect(await itemsOf(seller)).toHaveLength(1);
 });
 
 for (const [width, height, text] of [

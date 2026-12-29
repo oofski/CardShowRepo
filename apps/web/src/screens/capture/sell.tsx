@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useAnswer } from '../../api/use-answer.ts';
 import { useSend } from '../../api/use-send.ts';
 import { now } from '../../api/clock.ts';
+import { peek } from '../../capture/passed-on.ts';
 import { useCopy } from '../../offline/copy.ts';
 import { useWaiting } from '../../offline/waiting.ts';
 import { Button } from '../../parts/Button.tsx';
@@ -74,8 +75,17 @@ function Ways({ shop: { sellerId } }: { shop: Shop }) {
     ({ isUnnamed, sale }) => isUnnamed && sale === undefined,
   ).length;
   const isNew = copy.loadedAt > 0 && copy.items.length === 0 && added === 0;
+  /** Looked up before there was a shop. */
+  const [passedOn] = useState(peek);
   return (
     <>
+      {passedOn && (
+        <Note
+          kind="info"
+          text={`${passedOn.grader} ${passedOn.certNumber} waits.`}
+          action={{ label: 'Add it now', href: '/sell/scan' }}
+        />
+      )}
       <div className="stack tight">
         <Button kind="main" icon="camera" href="/sell/photo">
           Take a picture

@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { createAcceptor, gradersOf, type Scanned } from '../../capture/accept.ts';
 import { useCamera } from '../../capture/camera.ts';
+import { passOn } from '../../capture/passed-on.ts';
 import { readPhoto } from '../../capture/read-photo.ts';
 import { type Reader, useReader } from '../../capture/reader.ts';
 import { keepReader } from '../../offline/start.tsx';
@@ -12,6 +13,7 @@ import { Frame } from '../../parts/Frame.tsx';
 import { GraderLink } from '../../parts/GraderLink.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Sheet } from '../../parts/Sheet.tsx';
+import { go } from '../../router.tsx';
 import { run } from '../../run.ts';
 import { useUnsavedChoice } from '../../unsaved.ts';
 import './capture.css';
@@ -205,6 +207,16 @@ function Found({ slab, onSlab, onAnother }: FoundProps) {
                 A number that fits is no proof: fakes copy real numbers. Compare the slab in your
                 hand.
               </p>
+              <Button
+                kind="second"
+                icon="plus"
+                onTap={() => {
+                  passOn({ grader, certNumber });
+                  go('/sell/scan'); // where a visitor signs in first, and comes back
+                }}
+              >
+                Add to my shop
+              </Button>
             </>
           ) : (
             <>
