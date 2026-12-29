@@ -29,8 +29,10 @@
   --text-button: 1.0625rem; /* 17 */
   --text-h2: 1.125rem; /* 18 */
   --text-h1: 1.375rem; /* 22 */
-  --price-tile: 1.25rem; /* 20 */
-  --price-page: 2.5rem; /* 40 */
+  --text-title: 1.125rem; /* 18: the title of a page, 24 on a computer */
+  --price-line: 1.25rem; /* 20 */
+  --price-tile: 1.625rem; /* 26 */
+  --price-page: 2.75rem; /* 44 */
 
   --s1: 4px;
   --s2: 8px;
@@ -56,4 +58,10 @@
 
 ::backdrop {
   background: rgb(17 17 17 / 0.5); /* a backdrop does not know the names above in older browsers */
+}
+
+@media (min-width: 900px) {
+  :root {
+    --text-title: 1.5rem;
+  }
 }
