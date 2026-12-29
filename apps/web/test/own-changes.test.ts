@@ -23,6 +23,8 @@ const cardOf = (version: number, more: Partial<Known> = {}) => ({
   ships: false,
   inCollection: false,
   isShownInCollection: false,
+  takesCollectionOffers: true,
+  handedOverOfferId: null,
   saleState: 'available' as const,
   ...more,
 });

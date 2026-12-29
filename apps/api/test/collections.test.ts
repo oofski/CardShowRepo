@@ -214,7 +214,8 @@ describe('the collection of somebody without a shop', () => {
     ]);
     const { sellers, collection } = await meOf(person);
     expect(sellers).toMatchObject([{ sellerId: card.sellerId, role: 'owner', plan: 'free' }]);
-    expect(collection).toEqual({ sellerId: card.sellerId, isShown: true, count: 2 });
+    const takesOffers = true;
+    expect(collection).toEqual({ sellerId: card.sellerId, isShown: true, count: 2, takesOffers });
     // It counts as a new shop of today, and not of the day of its first card.
     const [account] = await api.db.select().from(sellerAccounts).where(isTheirs);
     expect(account?.createdAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
@@ -257,7 +258,7 @@ describe('to show it', () => {
     expect(errorOf(await show(person))).toEqual([409, 'collection_empty']);
     expect((await hide(person)).json()).toBeNull();
     const card = await added(person);
-    const isShown = { sellerId: card.sellerId, isShown: true, count: 1 };
+    const isShown = { sellerId: card.sellerId, isShown: true, count: 1, takesOffers: true };
     expect((await show(person)).json()).toEqual(isShown);
     expect((await show(person)).json()).toEqual(isShown);
     expect((await read(person.handle)).total).toBe(1);
@@ -385,7 +386,7 @@ describe('what everybody sees of a collection', () => {
     expect(total).toBe(3);
     const card = found.find(({ id }) => id === itemId);
     expect(Object.keys(card ?? {}).toSorted()).toEqual(
-      ['card', 'id', 'listingId', 'photos', 'sealedProduct', 'serial', 'slab'].toSorted(),
+      'card id listingId photos sealedProduct serial slab takesOffers'.split(' '),
     );
     expect(card).toMatchObject({
       slab: { grader: 'PSA', grade: '9' },

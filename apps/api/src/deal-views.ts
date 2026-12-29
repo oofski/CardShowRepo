@@ -2,11 +2,13 @@ import { businessConfig } from '@app/config';
 import {
   type Database,
   isHeld,
+  isInShownCollection,
   items,
   offers,
   offerStatus,
   reservations,
   sales,
+  saleStateNow,
   sellerAccounts,
   threads,
   users,
@@ -30,7 +32,7 @@ import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
-import type { LoadedAccount } from './accounts.ts';
+import { answersFor, type LoadedAccount } from './accounts.ts';
 import { buyers, isClosed, owners } from './contacts.ts';
 import { centsSchema, idSchema, publicSellerSchema } from './fields.ts';
 import { LINK_TIME } from './photo-links.ts';
@@ -38,7 +40,7 @@ import { loadPublicPhotos } from './photos.ts';
 import { loadRatings, ratingSummarySchema } from './ratings.ts';
 
 type Reader = Pick<Database, 'select'>;
-type Account = Pick<LoadedAccount, 'id' | 'memberships'>;
+type Account = Pick<LoadedAccount, 'id' | 'memberships' | 'collector'>;
 
 const staff = alias(users, 'staff');
 
@@ -58,11 +60,21 @@ export const offerSchema = z
       .nullable()
       .describe(
         'null for the buyer when the item is not public any more or the two cannot write to each other, ' +
-          'unless they hold or bought it',
+          'unless they hold or bought it. With inCollection always null for the buyer, because no listing shows it',
       ),
     title: z.string().describe('What the item was when the offer was made'),
     photo: z.string().nullable().describe(`The front, small. ${LINK_TIME}`),
-    channel: z.enum(OFFER_CHANNELS).describe('booth: you meet and pay there. online: it is sent'),
+    channel: z
+      .enum(OFFER_CHANNELS)
+      .describe(
+        'booth: you meet and pay there. online: it is sent. With inCollection it is booth too, and there is no table',
+      ),
+    inCollection: z
+      .boolean()
+      .describe(
+        'For a card that its owner only showed in their collection. The two agree themselves how to pay and hand it ' +
+          'over: say that the app takes no money and does not hold it. The owner ends it with POST /reservations/{id}/done',
+      ),
     amountCents: centsSchema.describe('For the item, without shipping'),
     currency: z.literal('USD'),
     shippingPaidBy: z.enum(DEAL_SIDES).nullable().describe('null at a booth'),
@@ -95,6 +107,12 @@ export const offerSchema = z
       })
       .nullable()
       .describe('Only of an accepted offer. The item is held for the buyer while it is active'),
+    canBeDone: z
+      .boolean()
+      .describe(
+        'You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with ' +
+          'inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale',
+      ),
     sale: z
       .object({
         id: idSchema,
@@ -125,12 +143,13 @@ export const offerSchema = z
       .nullable()
       .describe(
         'What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your ' +
-          'present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account',
+          'present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account, ' +
+          'and null with inCollection',
       ),
     askingPriceCents: centsSchema
       .nullable()
       .describe(
-        'What the item costs now. Only for the seller, and null for the buyer or without a price',
+        'What the item costs now. Only for the seller, and null for the buyer, without a price or with inCollection',
       ),
     handledBy: publicSellerSchema
       .nullable()
@@ -138,6 +157,9 @@ export const offerSchema = z
         'Who of the seller made this offer or answered it. A block does not change it. Always null for the buyer',
       ),
     threadId: idSchema.nullable().describe('The conversation about it'),
+    canWrite: z
+      .boolean()
+      .describe('The two can still write to each other. A hold goes on when they cannot'),
     createdAt: z.date(),
   })
   .meta({ id: 'Offer' });
@@ -145,7 +167,7 @@ export type OfferView = z.infer<typeof offerSchema>;
 
 /** The offers that someone may see: their own, and those of the sellers that they work for. */
 export const isPartOfOffer = (account: Account): SQL | undefined => {
-  const sellerIds = account.memberships.map((membership) => membership.sellerId);
+  const sellerIds = answersFor(account).map((membership) => membership.sellerId);
   return or(eq(offers.buyerId, account.id), inArray(offers.sellerId, sellerIds));
 };
 
@@ -181,7 +203,10 @@ export async function loadOffers(
       offer: offers,
       status: offerStatus,
       // A block hides it too, or the buyer could tell it from a seller who is suspended (D26).
-      isListed: sql<boolean>`app.is_listed(${items.visibility}, ${items.saleState}) and not ${isClosed}`,
+      isListed: sql<boolean>`case when ${offers.inCollection} then ${isInShownCollection()}
+        else app.is_listed(${items.visibility}, ${items.saleState}) end and not ${isClosed}`,
+      isClosed,
+      isFree: sql<boolean>`(${items.visibility} = 'private' and ${saleStateNow} = 'available')`,
       // In all their turns, and not only in the last one.
       isBought: sql<boolean>`exists (select from app.sales where sales.item_id = ${offers.itemId}
         and sales.buyer_id = ${offers.buyerId} and not ${hasEnded})`,
@@ -234,16 +259,21 @@ export async function loadOffers(
         isSeller &&
         account.memberships.some((one) => one.sellerId === offer.sellerId && one.role === 'owner');
       const { hold } = row;
-      const seesItem = isSeller || row.isListed || row.isBought || hold?.isActive === true;
+      const { inCollection } = offer;
+      /** The owner of a card that was only shown has said that this buyer has it. */
+      const hasIt = inCollection && hold?.endedBecause === 'sold';
+      const seesItem = isSeller || row.isListed || row.isBought || hold?.isActive === true || hasIt;
+      const isLate = hold?.endedBecause === 'expired' && row.isFree;
       const view = {
         id: offer.id,
         you,
         other: isSeller
           ? { ...row.buyer, rating: ofBuyers.get(offer.buyerId) ?? null }
           : { ...row.seller, rating: ofSellers.get(row.ownerId) ?? null },
-        itemId: seesItem ? offer.itemId : null,
+        itemId: seesItem && (isSeller || !inCollection) ? offer.itemId : null,
         title: offer.itemTitle,
         channel: offer.channel,
+        inCollection,
         amountCents: offer.amountCents,
         currency: offer.currency,
         shippingPaidBy: offer.shippingPaidBy,
@@ -256,6 +286,7 @@ export async function loadOffers(
         parentOfferId: offer.parentOfferId,
         bidId: offer.bidId,
         hold,
+        canBeDone: isSeller && inCollection && (hold?.isActive === true || isLate),
         sale: row.sale && {
           id: row.sale.id,
           state: row.sale.state,
@@ -263,21 +294,24 @@ export async function loadOffers(
           payBy: row.sale.state === 'reserved' ? row.sale.payBy : null,
           problem: isSeller ? null : row.sale.problem,
         },
-        youGetCents: isOwner ? (row.sale?.sellerCents ?? estimateOf(offer, row.plan)) : null,
-        askingPriceCents: isSeller ? row.askingPriceCents : null,
+        youGetCents:
+          isOwner && !inCollection ? (row.sale?.sellerCents ?? estimateOf(offer, row.plan)) : null,
+        askingPriceCents: isSeller && !inCollection ? row.askingPriceCents : null,
         handledBy: isSeller ? row.handledBy : null,
         threadId: row.threadId,
+        canWrite: !row.isClosed,
         createdAt: offer.createdAt,
       };
-      return [offer.id, view] as const;
+      return [offer.id, { view, pictured: seesItem ? offer.itemId : null }] as const;
     }),
   );
-  const shown = [...known.values()].flatMap((view) => view.itemId ?? []);
+  const shown = [...known.values()].flatMap(({ pictured }) => pictured ?? []);
   const photos = await loadThumbnails({ db, storage, onUnavailable }, shown);
   return offerIds.flatMap((id) => {
-    const view = known.get(id);
-    if (view === undefined) return [];
-    return [{ ...view, photo: view.itemId === null ? null : (photos.get(view.itemId) ?? null) }];
+    const found = known.get(id);
+    if (found === undefined) return [];
+    const { view, pictured } = found;
+    return [{ ...view, photo: pictured === null ? null : (photos.get(pictured) ?? null) }];
   });
 }
 

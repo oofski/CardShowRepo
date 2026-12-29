@@ -13,15 +13,24 @@ import { Loaded } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
 import { Steps } from '../../parts/Steps.tsx';
-import { useMe, useNoPayments, useShop } from '../../person.tsx';
+import { useMe, useNoPayments, useSettings, useShop } from '../../person.tsx';
 import { money } from '../../text/money.ts';
+import { NO_MONEY_HERE } from '../../text/no-money.ts';
 import { tableText } from '../../text/place.ts';
-import { offerState } from '../../text/states.ts';
+import { offerState, spanText } from '../../text/states.ts';
+import { useOwnCard } from '../capture/own-list.ts';
+import { collectionHref } from '../collection/words.ts';
 import { SoldSheet } from '../stock/SoldSheet.tsx';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { AcceptSheet } from './AcceptSheet.tsx';
 import { CounterSheet } from './CounterSheet.tsx';
-import { hasAnswers, OfferBar, type OfferSheetName, useAnswers } from './OfferBar.tsx';
+import {
+  hasAnswers,
+  isHandedOver,
+  OfferBar,
+  type OfferSheetName,
+  useAnswers,
+} from './OfferBar.tsx';
 import { OfferTurns } from './OfferTurns.tsx';
 import { Said } from './Said.tsx';
 import { endOf } from './turns.ts';
@@ -60,11 +69,13 @@ interface NegotiationProps {
 }
 
 function Negotiation({ offer, asked, turns }: NegotiationProps) {
-  const { you, other, itemId, status, channel, hold, sale } = offer;
+  const { you, other, itemId, status, channel, inCollection, hold, sale } = offer;
   const isBuyer = you === 'buyer';
   const isOnline = channel === 'online';
   const hasNoPayments = useNoPayments();
   const me = useMe();
+  const times = useSettings()?.times;
+  const cardOf = useOwnCard();
   const [sheet, setSheet] = useState<OfferSheetName>();
   const answers = useAnswers();
 
@@ -90,7 +101,7 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
   });
   const steps = isOnline
     ? ['Sent', 'Accepted', 'Paid', 'Shipped', 'Complete']
-    : ['Sent', 'Accepted', 'Sold at the table'];
+    : ['Sent', 'Accepted', inCollection ? 'Done' : 'Sold at the table'];
   const done = doneOf(offer);
   const { handledBy } = offer;
   return (
@@ -136,19 +147,38 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
                   ` You get ${money(offer.youGetCents)} after fees, before the postage.`}
               </p>
             )}
+            {inCollection && isOpen && (
+              <p className="muted">
+                When you two agree, the card is held for {spanText(times?.collectionHoldMinutes)}.
+                The two of you then arrange yourselves how to pay and hand it over: {NO_MONEY_HERE}
+              </p>
+            )}
+            {inCollection && isBuyer && hold?.isActive && (
+              <p className="muted">
+                If it is sent to you, pay in a way where you can get your money back.
+              </p>
+            )}
             <ul className="rows">
               <CardRow
                 item={offer.title}
                 photo={offer.photo}
-                {...(itemId !== null && {
-                  href: isBuyer ? `/items/${itemId}` : `/inventory/${itemId}`,
-                })}
+                {...(itemId !== null &&
+                  !isHandedOver(offer) && {
+                    href: isBuyer ? `/items/${itemId}` : cardOf(itemId),
+                  })}
               />
             </ul>
             <section className="panel">
-              <PersonLine person={other} {...(isBuyer && { href: `/sellers/${other.handle}` })} />
+              <PersonLine
+                person={other}
+                {...(isBuyer && {
+                  // Whoever only shows cards can have no shop.
+                  href: inCollection ? collectionHref(other.handle) : `/sellers/${other.handle}`,
+                })}
+              />
             </section>
-            {turns.length > 1 && <OfferTurns turns={turns} />}
+            {/* Afterwards no other word says what the two have agreed on. */}
+            {(turns.length > 1 || (inCollection && !isOpen)) && <OfferTurns turns={turns} />}
             {handledBy !== null && handledBy.handle !== me?.handle && (
               <p className="muted">Answered by {handledBy.displayName}.</p>
             )}
@@ -164,17 +194,21 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
       />
       <AcceptSheet offer={offer} isOpen={sheet === 'buy'} onClose={() => setSheet(undefined)} />
       {/* It stays when the hold ends: the buyer can be at the table, with the money in their hand. */}
-      {!isBuyer && itemId !== null && !isOnline && (hold?.isActive || sheet === 'sold') && (
-        <Sold
-          offer={offer}
-          itemId={itemId}
-          isOpen={sheet === 'sold'}
-          onClose={() => {
-            setSheet(undefined);
-            asked.reload();
-          }}
-        />
-      )}
+      {!isBuyer &&
+        itemId !== null &&
+        !isOnline &&
+        !inCollection &&
+        (hold?.isActive || sheet === 'sold') && (
+          <Sold
+            offer={offer}
+            itemId={itemId}
+            isOpen={sheet === 'sold'}
+            onClose={() => {
+              setSheet(undefined);
+              asked.reload();
+            }}
+          />
+        )}
     </Frame>
   );
 }
@@ -187,8 +221,10 @@ function tableOf(listing: ListingPage | undefined): string | undefined {
 }
 
 /** How many of the steps are done. 0 = it came to nothing, and there is no next one. */
-function doneOf({ status, hold, sale }: Offer): number {
+function doneOf(offer: Offer): number {
+  const { status, hold, sale } = offer;
   if (sale !== null) return SALE_DONE[sale.state] ?? 0;
+  if (isHandedOver(offer)) return 3;
   if (status === 'open') return 1;
   return hold?.isActive ? 2 : 0;
 }

@@ -100,7 +100,7 @@ const suspend = (handle: string) =>
 /** The words after the first | are not public in a listing. Every column of every table stands here. */
 const COLUMNS: Record<string, string> = {
   users:
-    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed terms_agreed terms_agreed_at provider_customer_id signed_out_at collection_shown_at',
+    'handle display_name | id created_at updated_at email email_confirmed_at phone phone_confirmed_at verification_level trusted_at is_admin status age_confirmed_at age_confirmed terms_agreed terms_agreed_at provider_customer_id signed_out_at collection_shown_at collection_offers_off_at',
   seller_accounts:
     '| id created_at updated_at owner_user_id plan granted_plan provider_account_id payouts_enabled payouts_need billing_customer_id provider_version provider_checked_at is_shop',
   seller_members: '| id created_at updated_at seller_id user_id role',
@@ -111,7 +111,7 @@ const COLUMNS: Record<string, string> = {
     'id upc sport brand year name box_type | created_at updated_at seller_id search_words source created_by',
   // The price of a teaser and the number of a slab in a list have tests of their own below.
   items:
-    'id card_id sealed_product_id serial grader grade cert_number price_cents currency visibility ships first_listed_at | created_at updated_at seller_id cost_cents sale_state version removed_at in_collection_since',
+    'id card_id sealed_product_id serial grader grade cert_number price_cents currency visibility ships first_listed_at | created_at updated_at seller_id cost_cents sale_state version removed_at in_collection_since collection_offers_off_at',
   item_photos:
     'id kind rendering item_id | created_at updated_at status problem corners settings checks confirmed_cert original_type stored_bytes',
   item_imports: '| id created_at updated_at seller_id user_id file_hash item_count',
@@ -124,7 +124,7 @@ const COLUMNS: Record<string, string> = {
   booths: 'id show_id table_number status | created_at updated_at seller_id show_agrees',
   // Whether an item is held shows, and nothing else of a deal. The ids are those of public items and shows.
   offers:
-    'item_id | id created_at updated_at seller_id buyer_id seller_user_id payment_method_ref made_by parent_offer_id item_title channel amount_cents currency shipping_paid_by shipping_cents status expired_because expires_at bid_id',
+    'item_id | id created_at updated_at seller_id buyer_id seller_user_id payment_method_ref made_by parent_offer_id item_title channel amount_cents currency shipping_paid_by shipping_cents status expired_because expires_at bid_id in_collection',
   reservations:
     'item_id | id created_at updated_at buyer_id offer_id expires_at released_at release_reason',
   sales:
@@ -185,6 +185,7 @@ describe('what a listing never tells', () => {
       termsAgreedAt: at(1969),
       signedOutAt: at(1990),
       collectionShownAt: at(1989),
+      collectionOffersOffAt: at(1984),
     });
     const { owner, sellerId } = seller;
     const staff = await api.addPerson({}, { displayName: 'Hidden Helper' });
@@ -209,6 +210,7 @@ describe('what a listing never tells', () => {
       priceCents: 12_345,
       serial: '12/99',
       inCollectionSince: at(1988),
+      collectionOffersOffAt: at(1983),
       ...SLAB,
     });
     await add({ visibility: 'next_show', serial: '/50' });

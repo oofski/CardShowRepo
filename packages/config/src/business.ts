@@ -103,6 +103,10 @@ export const businessConfigSchema = z.strictObject({
       boothHoldMinutes: minutes,
       onlineOfferMinutes: minutes,
       bidMinutes: minutes,
+      /** To answer an offer for a card that is only shown in a collection. */
+      collectionOfferMinutes: minutes,
+      /** Until the two have agreed how they pay, and have handed that card over. */
+      collectionHoldMinutes: minutes,
       /** Time after delivery to report a problem. The payout waits for it. */
       inspectionMinutes: minutes,
       staffInviteMinutes: minutes,
@@ -381,6 +385,8 @@ export const businessConfig: BusinessConfig = businessConfigSchema.parse({
     boothHoldMinutes: 30, // DEAL-6
     onlineOfferMinutes: 48 * HOUR, // DEAL-7
     bidMinutes: 48 * HOUR, // DEAL-7
+    collectionOfferMinutes: 48 * HOUR, // Q116
+    collectionHoldMinutes: 7 * 24 * HOUR, // Q116
     inspectionMinutes: 48 * HOUR, // PAY-2, TRUST-3
     staffInviteMinutes: 7 * 24 * HOUR,
     fixPaymentMinutes: 24 * HOUR,

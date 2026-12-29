@@ -80,6 +80,8 @@ function settingsWith({ limit, feesBps, prices, processing, age, times }: Number
       boothOfferMinutes: 1,
       disputeAnswerMinutes: 1,
       ratingMinutes: 1,
+      collectionOfferMinutes: 1,
+      collectionHoldMinutes: 1,
       ...times,
     },
     pushKey: null,
@@ -679,6 +681,10 @@ describe('the numbers in the sentences', () => {
     );
     expect(await said('/for-buyers')).toContain('held for you for 41 minutes.');
     expect(await said('/for-buyers')).toContain('You have to be 21 or older.');
+    // Whoever decides here to show a collection reads that others can make offers for it.
+    expect(await said('/for-buyers')).toContain(
+      'It shows no price. People can make you an offer, and you can switch that off.',
+    );
     if (website === 'coming-soon') return;
     expect(await said('/for-sellers')).toContain('and show 73 of them for free.');
     expect(await said('/for-sellers')).toContain('after the buyer has had 36 hours to look');

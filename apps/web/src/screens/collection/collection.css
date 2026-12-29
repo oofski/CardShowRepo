@@ -26,6 +26,13 @@
   }
 }
 
+/* Whether people can make offers is another question than who sees the cards. */
+.collection-state ~ .switch {
+  margin-top: var(--s2);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+
 /* Nothing about buying stands below the name, so the last line needs no room for a heart. */
 .collected .body {
   padding-bottom: var(--s4);

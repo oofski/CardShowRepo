@@ -14,18 +14,18 @@ import {
 import { NEWS, NEWS_KINDS, newsSide, newsTarget, type NewsTarget } from '@app/domain';
 import { and, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 
-import type { LoadedAccount } from './accounts.ts';
+import { answersFor, type LoadedAccount } from './accounts.ts';
 import { describeItems } from './deals.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
 
 type Reader = Pick<Database, 'select'>;
-type Account = Pick<LoadedAccount, 'id' | 'memberships'>;
+type Account = Pick<LoadedAccount, 'id' | 'memberships' | 'collector'>;
 
 /** Whoever has left a seller sees nothing about it any more, and neither do the staff of a suspended one. */
-const isYours = ({ id, memberships }: Account): SQL | undefined => {
-  const sellerIds = memberships.map(({ sellerId }) => sellerId);
+const isYours = (account: Account): SQL | undefined => {
+  const sellerIds = answersFor(account).map(({ sellerId }) => sellerId);
   return and(
-    eq(notifications.userId, id),
+    eq(notifications.userId, account.id),
     or(isNull(notifications.sellerId), inArray(notifications.sellerId, sellerIds)),
   );
 };

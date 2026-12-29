@@ -22,7 +22,7 @@ import {
   spanText,
   type State,
 } from '../src/text/states.ts';
-import { SENTENCES } from './deals-sentences.ts';
+import { SENTENCES, SHOWN_SENTENCES } from './deals-sentences.ts';
 
 type Side = Offer['you'];
 const SIDES = ['buyer', 'seller'] as const;
@@ -38,6 +38,7 @@ const offer: Offer = {
   title: '2024-25 Panini Prizm #12 Marcus Vale (Silver) PSA 10',
   photo: null,
   channel: 'booth',
+  inCollection: false,
   amountCents: 38_000,
   currency: 'USD',
   shippingPaidBy: null,
@@ -50,11 +51,13 @@ const offer: Offer = {
   parentOfferId: null,
   bidId: null,
   hold: null,
+  canBeDone: false,
   sale: null,
   youGetCents: null,
   askingPriceCents: null,
   handledBy: null,
   threadId: null,
+  canWrite: true,
   createdAt: LATER,
 };
 const hold = { id: 'h', isActive: false, expiresAt: LATER, endedBecause: null };
@@ -281,6 +284,59 @@ test.each(CASES)('%s %s has a sentence for the %s', (path, value, you) => {
   const sentence = typeof said === 'string' ? said : said?.[you === 'buyer' ? 0 : 1];
   expect(sentence, `Write down what ${value} means`).toBeDefined();
   expect(SAID[list]?.(value, you)).toBe(sentence);
+});
+
+const SHOWN_CASES = CASES.filter(([path]) => path in SHOWN_SENTENCES);
+test.each(SHOWN_CASES)(
+  '%s %s has one for a card that is only shown, for the %s',
+  (path, value, you) => {
+    const said = SHOWN_SENTENCES[path]?.[value];
+    const sentence = typeof said === 'string' ? said : said?.[you === 'buyer' ? 0 : 1];
+    expect(sentence, `Write down what ${value} means`).toBeDefined();
+    offer.inCollection = true;
+    try {
+      expect(SAID[path]?.(value, you)).toBe(sentence);
+    } finally {
+      offer.inCollection = false;
+    }
+  },
+);
+
+test('an offer for a card that is only shown never speaks of a table or a seller', () => {
+  expect(SHOWN_CASES.length).toBeGreaterThan(30);
+  const all = Object.values(SHOWN_SENTENCES).flatMap((said) => Object.values(said).flat());
+  expect(all.join(' ')).not.toMatch(/table|seller|authentic|verified|guarantee|safe/i);
+});
+
+test('a card that is only shown can be done late, and nobody promises what the owner has switched off', () => {
+  const over = {
+    inCollection: true,
+    status: 'accepted',
+    hold: { ...hold, endedBecause: 'expired' },
+  } as const;
+  expect(ofOffer('seller', { ...over, canBeDone: true })).toBe(
+    'The time ran out, and it is not held any more. If Jordan has the card, say here that it is done.',
+  );
+  // Who cannot write any more is not told to.
+  expect(ofOffer('buyer', { ...over, canWrite: false })).toBe(
+    'The time ran out, and it is not held any more.',
+  );
+});
+
+test('two who cannot write to each other any more are not sent to their messages', () => {
+  const held = {
+    inCollection: true,
+    canWrite: false,
+    status: 'accepted',
+    hold: { ...hold, isActive: true },
+  } as const;
+  expect(ofOffer('buyer', held)).toBe(
+    'It is held for you until 2:47 PM. You agreed on $380. You cannot write to each other any more. You can end the hold.',
+  );
+  expect(ofOffer('seller', held)).toBe(
+    'On hold for Jordan until 2:47 PM. You agreed on $380. You cannot write to each other any more. You can end the ' +
+      'hold. When they have the card, say here that it is done.',
+  );
 });
 
 test('an app that is older than the API says something that is not wrong', () => {

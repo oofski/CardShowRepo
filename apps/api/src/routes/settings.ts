@@ -46,6 +46,12 @@ const settingsSchema = z
         boothHoldMinutes: z.int().describe('To buy at the table what was accepted'),
         onlineOfferMinutes: z.int(),
         bidMinutes: z.int(),
+        collectionOfferMinutes: z
+          .int()
+          .describe('An offer for a card that is only shown in a collection'),
+        collectionHoldMinutes: z
+          .int()
+          .describe('So long such a card is held once the two have agreed'),
         inspectionMinutes: z.int().describe('To report a problem, from the delivery'),
         notReceivedAfterMinutes: z
           .int()

@@ -5,7 +5,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
-import { accountOf, membershipOf } from '../access.ts';
+import { accountOf, answererOf } from '../access.ts';
 import { errorBodySchema } from '../errors.ts';
 import { idSchema, publicSellerSchema, textSchema } from '../fields.ts';
 import {
@@ -126,7 +126,10 @@ export const messageRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, 
           side: z.enum(['buying', 'selling']).describe('As a buyer, or for a seller'),
           sellerId: idSchema
             .optional()
-            .describe('Only for selling. Required for someone who belongs to several sellers'),
+            .describe(
+              'Only for selling. Required for someone who belongs to several sellers. Whoever keeps a collection without ' +
+                'a shop finds what people write about its cards with collection.sellerId of GET /me',
+            ),
           itemId: idSchema.optional(),
           after: z.string().regex(THREAD_CURSOR).optional(),
           limit: limitOf(30),
@@ -139,7 +142,7 @@ export const messageRoutes: FastifyPluginAsyncZod<{ pool: Pool }> = async (app, 
     },
     async (req) => {
       const { side, sellerId: wanted, itemId, after, limit } = req.query;
-      const sellerId = side === 'selling' ? membershipOf(req, wanted).sellerId : undefined;
+      const sellerId = side === 'selling' ? answererOf(req, wanted).sellerId : undefined;
       return listThreads(db, accountOf(req), { sellerId, itemId, after, limit });
     },
   );

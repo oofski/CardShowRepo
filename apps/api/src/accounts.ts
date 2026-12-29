@@ -39,6 +39,13 @@ export interface LoadedAccount extends Account {
   collector: Membership | undefined;
 }
 
+/** Whose offers and conversations somebody reads and answers: also those about the cards of their own collection. */
+export const answersFor = ({
+  memberships,
+  collector,
+}: Pick<LoadedAccount, 'memberships' | 'collector'>): Membership[] =>
+  collector === undefined ? memberships : [...memberships, collector];
+
 /** Read on every request, so a suspension or a removed staff member takes effect at once. */
 export async function loadAccount(db: Reader, userId: string): Promise<LoadedAccount | undefined> {
   const [user] = await db.select().from(users).where(eq(users.id, userId));

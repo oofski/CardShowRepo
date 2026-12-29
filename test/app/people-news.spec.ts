@@ -571,6 +571,38 @@ test('asks about news below an offer that waits for its answer, and below a wish
   await expect(question).toBeHidden();
 });
 
+test('asks the owner of a collection that takes offers, who has only two days to answer', async ({
+  people,
+  world,
+}) => {
+  const casey = await people.addPerson({ displayName: 'Casey Fox' });
+  await casey.ask('POST /v1/me/collection', {
+    body: {
+      card: { sport: 'golf', brand: 'Topps', year: '2020', setName: 'Golf', player: 'Theo Marsh' },
+    },
+  });
+  const page = await casey.open('/cards');
+  const address = await askStandIn<FakePhone>(world, 'addPhone');
+  await page.context().addInitScript(pretendPush, { address, answer: 'granted' as const });
+  const question = page.getByRole('region', { name: 'News on this phone' });
+  await page.goto('/collection');
+  const show = page.getByRole('button', { name: 'Show it to everyone' });
+  await expect(show).toBeVisible();
+  await expect(question).toBeHidden(); // nobody can make one yet
+  await show.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Show it to everyone' }).click();
+  await expect(question).toContainText(
+    'Shall this phone tell you when somebody makes you an offer, also while the app is closed?',
+  );
+  await check(page);
+  await takePicture(page, 'ask-for-news-collection');
+  const offers = page.getByRole('switch', { name: /^Take offers/ });
+  await offers.uncheck();
+  await expect(question).toBeHidden();
+  await offers.check();
+  await expect(question).toBeVisible();
+});
+
 withPage(
   'asks about news only where somebody has done something, and "Not now" is quiet for a month',
   async ({ openQuestion, people, page, errors, world }) => {

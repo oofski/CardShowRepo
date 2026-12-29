@@ -81,6 +81,18 @@ export const itemSchema = z
         'Everybody sees it in the collection of its owner now: GET /collections/{handle}. So also a private item is ' +
           'only as private as that. Say it to whoever takes one down, and to staff too',
       ),
+    takesCollectionOffers: z
+      .boolean()
+      .describe(
+        'The owner takes offers for it while it is only shown in the collection. Whether they take any at all is ' +
+          'collection.takesOffers in GET /me',
+      ),
+    handedOverOfferId: idSchema
+      .nullable()
+      .describe(
+        'Not null when it was only shown and its owner has said that somebody has it, after this offer: ' +
+          'POST /reservations/{id}/done. Then there is no sale of it',
+      ),
     photos: z.array(photoSchema),
     flags: z
       .array(z.enum(ITEM_FLAGS))
@@ -295,7 +307,8 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'and show its "removal". The same with inCollection, and for the slab of an item that is in the ' +
           'collection. collection_full: with inCollection, their collection has as many cards as it can ' +
           'have. not_a_shop: somebody without a shop wants to put it up for sale, so offer them to open one. Or ' +
-          'they want to take it out of their collection: without a shop it would be nowhere, so delete it. A ' +
+          'they want to take it out of their collection: without a shop it would be nowhere, so delete it. Only one ' +
+          'that somebody has made an offer for can be taken out, because it cannot be deleted. A ' +
           '403 is also owner_only: whoever works there can send neither costCents nor inCollection, because the ' +
           `collection is that of the owner. ${ALSO_COLLECTORS}`,
         tags,
@@ -340,7 +353,8 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
         summary: 'Delete an item',
         description:
           'Not possible once it is reserved or sold (not_available), nor once someone has made an offer for ' +
-          'it, also when that offer is closed (has_offers). Take it down instead. An item that we have taken down ' +
+          'it, also when that offer is closed (has_offers). Take it down instead, or without a shop out of the ' +
+          'collection: PATCH with inCollection=false. An item that we have taken down ' +
           `stays too (removed). ${ALSO_COLLECTORS}`,
         tags,
         params,
