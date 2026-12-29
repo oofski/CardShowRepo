@@ -268,7 +268,7 @@ function fillShow(): void {
 }
 
 const PICTURES_ARE =
-  'The five cards in our pictures are our own. The buyers, shops, shows, prices and table numbers around them are made up. No player, team or company on a card or its label is a partner of ours.';
+  'The six cards in our pictures are our own. The buyers, shops, shows, prices and table numbers around them are made up. No player, team or company on a card or its label is a partner of ours.';
 
 it.each(EVERYWHERE)(`says nothing that we cannot stand behind: ${NAME}`, async (where) => {
   fillShow();
