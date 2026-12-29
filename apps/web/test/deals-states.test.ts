@@ -554,6 +554,12 @@ test('the sale of an offer reads like the sale itself', () => {
   expect(saleOfOffer(offer)).toBeUndefined();
 });
 
+test('an offer from online says what happened at the table, when the buyer paid there', () => {
+  const paid = { ...payment, state: 'completed', paymentState: 'none', payBy: null } as const;
+  expect(ofOffer('buyer', { ...online, sale: paid })).toBe('You bought it.');
+  expect(ofOffer('seller', { ...online, sale: paid })).toBe('Sold to Jordan.');
+});
+
 test('a bid says until when, what a yes means, and when others see it', () => {
   expect(ofBid({})).toBe(
     'Open until 2:47 PM. When a seller says yes, your card is charged at once.',

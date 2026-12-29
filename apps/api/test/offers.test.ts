@@ -956,6 +956,34 @@ describe('a correction of what several copies are', () => {
     await change(second, { priceCents: 9_000 });
     expect(await states()).toEqual(['open', 'open']);
   });
+
+  it('closes nothing that has the words of before, or whose card is called a rookie since then', async () => {
+    const { first, second, made, change, states } = await addCopies({
+      card: { ...card, cardNumber: '79' },
+    });
+    const before = '2023 Topps Chrome #79 Mike Trout (base)';
+    await api.db.update(offers).set({ itemTitle: before }).where(inArray(offers.id, made));
+    await change(first, { priceCents: 9_000 });
+    const { cardId } = await readItem(second);
+    await change(first, { card: { ...card, cardNumber: '79', isRookie: true } });
+    const [now] = await api.db
+      .select()
+      .from(cards)
+      .where(eq(cards.id, cardId ?? ''));
+    expect(now?.isRookie).toBe(true); // or this test says nothing
+    expect(await states()).toEqual(['open', 'open']);
+    expect((await readOffer(made[0] ?? '')).itemTitle).toBe(before); // and nobody writes it anew
+  });
+
+  it.each([
+    ['with a number', '80'],
+    ['without one', ''],
+  ])('closes the offer for a base card that is a parallel now, %s', async (_name, cardNumber) => {
+    const typed = { ...card, player: 'Zebedee Quokka', cardNumber };
+    const { first, change, states } = await addCopies({ card: typed });
+    await change(first, { card: { ...typed, parallel: 'Gold' } });
+    expect(await states()).toEqual(['item_changed', 'open']); // the other copy is still the base card
+  });
 });
 
 describe('what the other side and strangers see', () => {

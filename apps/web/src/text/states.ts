@@ -244,9 +244,14 @@ export type AboutSale = Pick<Sale, 'you' | 'channel' | 'state' | 'paymentState' 
   isBankDisputeOpen?: boolean;
 };
 
+/** Where it was bought in the end: whoever has offered online can still come to the table and pay there. */
+export const channelOf = ({ channel, sale }: Pick<Offer, 'channel' | 'sale'>): Sale['channel'] =>
+  sale?.paymentState === 'none' ? 'booth' : channel;
+
 /** What came of an offer, once there is something. */
 export function saleOfOffer(offer: Offer, paidCents?: number): AboutSale | undefined {
-  const { you, other, channel, sale } = offer;
+  const { you, other, sale } = offer;
+  const channel = channelOf(offer);
   if (sale === null) return undefined;
   const { state, paymentState, payBy: dueAt, problem: paymentProblem } = sale;
   const known = { you, other, channel, state, paymentState, dueAt, paymentProblem };

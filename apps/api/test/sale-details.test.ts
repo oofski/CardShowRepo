@@ -69,7 +69,7 @@ describe('a sale', () => {
     const both = {
       id: saleId,
       offerId,
-      item: { id: itemId, title: '2024 Topps Chrome #1 Test Player (base)', photo: null },
+      item: { id: itemId, title: '2024 Topps Chrome Test Player #1', photo: null },
       channel: 'online',
       state: 'sold',
       paymentState: 'paid',
@@ -124,7 +124,7 @@ describe('a sale', () => {
     const cardId = await api.addCard({ player: 'Another Player' });
     await api.db.update(items).set({ cardId }).where(eq(items.id, itemId));
     const { item } = await look(buyer, saleId);
-    expect(item).toMatchObject({ title: '2024 Topps Chrome #1 Test Player (base)' });
+    expect(item).toMatchObject({ title: '2024 Topps Chrome Test Player #1' });
   });
 
   it("shows the buyer no photo of an item that is the seller's again", async () => {

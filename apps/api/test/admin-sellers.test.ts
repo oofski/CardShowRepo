@@ -84,7 +84,7 @@ describe('the page of a person', () => {
     });
 
     const response = await get(`/users/${owner.handle}`);
-    const title = '2024 Topps Chrome #1 Shohei Ohtani (base)';
+    const title = '2024 Topps Chrome Shohei Ohtani #1';
     const text = expect.any(String) as string;
     expect(response.json()).toEqual({
       id: owner.id,

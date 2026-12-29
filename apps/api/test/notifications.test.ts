@@ -59,7 +59,7 @@ async function createShop() {
   const itemId = await api.addItem(sellerId, { visibility: 'live' });
   return { owner, staff, buyer, sellerId, itemId };
 }
-const TITLE = '2024 Topps Chrome #1 Shohei Ohtani (base)';
+const TITLE = '2024 Topps Chrome Shohei Ohtani #1';
 
 describe('what news is about', () => {
   it('follows the page that opens: a buyer never learns what a private item is now', async () => {

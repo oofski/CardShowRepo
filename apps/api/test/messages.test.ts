@@ -117,7 +117,7 @@ describe('a conversation', () => {
     expect(thread).toEqual({
       id: thread.id,
       itemId,
-      about: '2024 Topps Chrome #1 Shohei Ohtani (base)',
+      about: '2024 Topps Chrome Shohei Ohtani #1',
       you: 'buyer',
       other: { handle: owner.handle, displayName: 'The Shop' },
       canWrite: true,

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import type { Message, Offer, Sale } from '../src/api/schema.ts';
 import { joinMessages } from '../src/screens/deals/join-messages.ts';
-import { sortDeals } from '../src/screens/deals/turns.ts';
+import { endOf, sortDeals } from '../src/screens/deals/turns.ts';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 3, 20, minute)).toISOString();
 // Only what the order looks at.
@@ -87,6 +87,20 @@ test('a payment on its way waits for nobody', () => {
     sale: paying,
   });
   expect(sortDeals([bought], []).yours).toEqual([]);
+});
+
+test('what is over does not count down, also when its time is not over yet', () => {
+  const end = (change: Partial<Offer>) => endOf({ offer: offer('o', change) });
+  const over = (endedBecause: 'sold' | 'sold_to_other' | 'expired') => ({
+    status: 'accepted' as const,
+    hold: { ...hold(5), isActive: false, endedBecause },
+  });
+  expect(end({ status: 'accepted', hold: hold(5) })).toBe(at(5));
+  expect(end({ ...over('sold'), inCollection: true })).toBeNull(); // handed over
+  expect(end(over('sold_to_other'))).toBeNull();
+  expect(end(over('expired'))).toBeNull();
+  expect(end({ status: 'open' })).toBe(at(30));
+  expect(end({ status: 'declined' })).toBeNull();
 });
 
 const message = (number: number, body = `${number}`) =>

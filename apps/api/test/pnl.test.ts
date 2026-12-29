@@ -199,7 +199,7 @@ describe('profit and loss', () => {
     expect(rows).toHaveLength(6);
     expect(rows[0]).toMatchObject({ priceCents: 300, show: null });
     expect(rows.find((row) => row.id === noCost.id)).toMatchObject({
-      item: { id: noCost.itemId, title: '2024 Topps Chrome #1 Shohei Ohtani (base)' },
+      item: { id: noCost.itemId, title: '2024 Topps Chrome Shohei Ohtani #1' },
       show: { id: march, name: 'March Show' },
       soldAt: '2026-03-07T18:00:00.000Z',
     });
