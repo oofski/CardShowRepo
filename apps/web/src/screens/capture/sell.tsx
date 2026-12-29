@@ -102,7 +102,7 @@ function Ways({ shop: { sellerId } }: { shop: Shop }) {
         <div className="scan-areas stack tight">
           <Button kind="second" icon="scan" href="/sell/scan">
             Scan a slab
-            <small>Reads the number of a graded card</small>
+            <small>Reads the certificate number of a graded card</small>
           </Button>
           <Button kind="second" icon="box" href="/sell/scan?what=box">
             Scan a sealed box

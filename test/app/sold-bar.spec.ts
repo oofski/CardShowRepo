@@ -283,7 +283,7 @@ test.describe('with payments', () => {
     await expect(tiles(page)).toHaveCount(48);
     expect(await placeOf()).toBe(before);
     // Nothing of it is left on a page without it.
-    await page.getByRole('button', { name: 'Graded' }).click();
+    await page.getByRole('button', { name: 'Graded only' }).click();
     await expect(page).toHaveURL('/cards?graded=true');
     await expect(tiles(page).first()).toBeVisible();
     await expect(page.locator('.sold-bar')).toHaveCount(0);
@@ -502,9 +502,9 @@ test.describe('with payments', () => {
     // An order is no search.
     await page.goto('/cards?sort=newest');
     await expect(sales(page)).toHaveCount(10);
-    await page.getByRole('button', { name: 'Graded' }).click();
+    await page.getByRole('button', { name: 'Graded only' }).click();
     await expect(bar(page)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Graded' }).click();
+    await page.getByRole('button', { name: 'Graded only' }).click();
     await expect(sales(page)).toHaveCount(10);
 
     await page.unrouteAll({ behavior: 'wait' });

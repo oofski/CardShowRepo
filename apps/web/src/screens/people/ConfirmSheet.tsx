@@ -93,7 +93,7 @@ function Confirm({ me, onDone }: { me: Me; onDone: () => void }) {
       <p>
         To make offers, write messages and sell, confirm{' '}
         {missing === 'phone' ? 'your phone number' : 'an email address'} too. It keeps out fake
-        offers and shops. Nobody else sees it.
+        offers and shops. Other buyers and sellers do not see it.
       </p>
       <ByCode
         isAdding

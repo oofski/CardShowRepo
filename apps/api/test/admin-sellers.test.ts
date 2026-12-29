@@ -93,6 +93,10 @@ describe('the page of a person', () => {
       status: 'active',
       verificationLevel: 1,
       trusted: false,
+      email: owner.email,
+      emailConfirmed: true,
+      phone: owner.phone,
+      phoneConfirmed: true,
       createdAt: text,
       notices: [
         expect.objectContaining({ kind: 'warning', note: 'Please stop', status: 'sent' }) as object,
@@ -120,7 +124,7 @@ describe('the page of a person', () => {
       },
       collection: null,
     });
-    for (const secret of [owner.email, owner.phone, buyer.handle, 'Main St']) {
+    for (const secret of [buyer.email, buyer.phone, buyer.handle, 'Main St']) {
       expect(response.body).not.toContain(secret);
     }
     // A buyer has no seller account.

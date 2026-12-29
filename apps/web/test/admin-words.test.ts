@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from 'vitest';
 
 import type { DisputeCase } from '../src/api/schema.ts';
-import { effectOf } from '../src/screens/admin/words.ts';
+import { effectOf, REASON_NAMES } from '../src/screens/admin/words.ts';
 
 // Only what the sentences look at.
 const about = (reason: DisputeCase['reason'], ...directions: ('to_buyer' | 'to_seller')[]) =>
@@ -27,4 +29,12 @@ test('an admin does not read that the seller gets all of it', () => {
   expect(effectOf('complete', about('damaged', 'to_buyer'))).toBe(
     'The buyer paid $385. The seller gets it, less the fees. This is final.',
   );
+});
+
+test('an admin finds the words of our own two checks in the guide', () => {
+  const guide = readFileSync(new URL('../../../docs/RUNBOOK.md', import.meta.url), 'utf8');
+  const missing = (['same_cert', 'photo_of_other'] as const)
+    .map((reason) => `**"${REASON_NAMES[reason]}"** (\`${reason}\`)`)
+    .filter((words) => !guide.includes(words));
+  expect(missing).toEqual([]);
 });

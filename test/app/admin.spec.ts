@@ -380,8 +380,10 @@ test('somebody is locked out with a reason, and let in again', async ({ people }
   const admin = await people.addAdmin();
   const seller = await people.addSeller({ displayName: 'Sam Field' });
   const page = await admin.open('/admin');
-  await page.getByLabel('Find a person').fill(`@${seller.handle.toUpperCase()}`);
-  await page.getByRole('button', { name: 'Find' }).click();
+  await page.getByRole('link', { name: 'See all with an account' }).click();
+  await page.getByLabel('Search people').fill(`@${seller.handle.toUpperCase()}`);
+  await page.getByLabel('Search people').press('Enter');
+  await page.getByRole('link', { name: 'Sam Field' }).click();
   await expect(heading(page)).toHaveText('Person');
   await expect(page.getByText('Email and phone are confirmed')).toBeVisible();
   await check(page);

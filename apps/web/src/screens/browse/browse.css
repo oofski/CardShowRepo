@@ -4,12 +4,6 @@
   align-items: flex-start;
   flex-wrap: nowrap;
 }
-.price-line {
-  margin-top: var(--s3);
-}
-.price-line + p {
-  margin-top: var(--s2);
-}
 .bid {
   color: var(--green);
   font-weight: 700;

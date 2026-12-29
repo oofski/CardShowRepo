@@ -89,7 +89,7 @@ async function typeNumber(page: Page, grader: string, certNumber: string): Promi
   await button(page, 'Type the number').click();
   const sheet = sheetOf(page);
   await sheet.getByRole('button', { name: grader, exact: true }).click();
-  await sheet.getByLabel('Number on the label').fill(certNumber);
+  await sheet.getByLabel('Certificate number').fill(certNumber);
   await sheet.getByRole('button', { name: 'Go on' }).click();
 }
 
@@ -275,7 +275,7 @@ test('without the camera: a photo from the phone and typing, and the result is s
   await expect(button(page, 'Open the camera')).toBeVisible();
 
   await button(page, 'Type the number').click();
-  await sheetOf(page).getByLabel('Number on the label').fill('F6396638');
+  await sheetOf(page).getByLabel('Certificate number').fill('F6396638');
   await sheetOf(page).getByRole('button', { name: 'Go on' }).click();
   await expect(sheetOf(page).getByText('Who graded this slab?')).toBeVisible();
   await sheetOf(page).getByRole('button', { name: 'TAG' }).click();
@@ -498,7 +498,7 @@ test('a key that is held or pressed twice adds nothing, and the price comes from
   // One that was typed into the scanner: a key that is held does nothing either, and it would be there without a price.
   await button(page, 'Type the number').click();
   await sheetOf(page).getByRole('button', { name: 'PSA', exact: true }).click();
-  await sheetOf(page).getByLabel('Number on the label').fill('52963074');
+  await sheetOf(page).getByLabel('Certificate number').fill('52963074');
   await page.keyboard.down('Enter');
   await expect(price).toBeFocused();
   await page.keyboard.down('Enter');
@@ -508,7 +508,7 @@ test('a key that is held or pressed twice adds nothing, and the price comes from
   await expect(page.getByText('2 added')).toBeVisible();
   // For this one the next press is enough, as always.
   await button(page, 'Type the number').click();
-  await sheetOf(page).getByLabel('Number on the label').fill('60000001');
+  await sheetOf(page).getByLabel('Certificate number').fill('60000001');
   await page.keyboard.press('Enter');
   await expect(price).toBeFocused();
   await page.keyboard.press('Enter');
@@ -526,7 +526,8 @@ test('a second tap on "Add to my shop" types no price', async ({ people }) => {
   for (const [width, height, key, reducedMotion] of [
     [390, 844, '2', 'no-preference'],
     [844, 390, '1', 'no-preference'],
-    [1_440, 900, '2', 'reduce'], // whoever wants no movement gets it just as suddenly
+    // Whoever wants no movement gets it just as suddenly. The search for cards is above the button, and not above the pad.
+    [1_440, 900, '5', 'reduce'],
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion });
@@ -818,7 +819,7 @@ for (const [width, height, text] of [
     await page.keyboard.press('Space');
     await page.keyboard.press('Tab'); // past TAG
     await page.keyboard.press('Tab');
-    await expect(sheetOf(page).getByLabel('Number on the label')).toBeFocused();
+    await expect(sheetOf(page).getByLabel('Certificate number')).toBeFocused();
     await page.keyboard.type('1234567890123');
     await check(page);
     await page.keyboard.press('Enter');

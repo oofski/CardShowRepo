@@ -28,15 +28,17 @@ export function useOwnBids(isWanted: boolean) {
   return useAnswer('GET /v1/bids', isIn && isWanted ? OPEN : 'skip');
 }
 
-/** Only with payments on. */
-export function PlaceBid({ about }: { about: About }) {
+/** Only with payments on. `kind`: as of a <Button>. */
+export function PlaceBid({ about, kind = 'quiet' }: { about: About; kind?: 'second' | 'quiet' }) {
   const first = useAccountFirst();
   const [isOpen, setOpen] = useState(false);
   const { data } = useOwnBids(isOpen);
   const replaces = data && ownBid(data.bids, about);
   return (
     <>
-      <Button onTap={() => first(() => setOpen(true))}>Place bid</Button>
+      <Button kind={kind} onTap={() => first(() => setOpen(true))}>
+        Place bid
+      </Button>
       <BidSheet
         about={about}
         {...(replaces && { replaces })}

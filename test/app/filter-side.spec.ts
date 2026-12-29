@@ -119,7 +119,7 @@ test('each switch beside the cards works at once, and stands in the address', as
 
   for (const [name, filter, found] of [
     ['At the show', `showId=${seller.showId}`, 4],
-    ['Graded', 'graded=true', 2],
+    ['Graded only', 'graded=true', 2],
     ['Rookies', 'rookie=true', 1],
     ['Autographs', 'autograph=true', 1],
     ['With a price', 'priced=true', 3],
@@ -188,7 +188,7 @@ test('an amount and a year work after a pause, and one that nobody can read is n
   await expect(page).toHaveURL(`/cards?minPriceCents=40000&minYear=2020&seller=${seller.handle}`);
   expect(asked).toHaveLength(sent);
   // The rest works all the same, and what is wrong stays there to be corrected.
-  await oneSwitch(page, 'Graded').click();
+  await oneSwitch(page, 'Graded only').click();
   await expect(page).toHaveURL(
     `/cards?graded=true&minPriceCents=40000&minYear=2020&seller=${seller.handle}`,
   );
@@ -224,7 +224,7 @@ test('whoever goes on right after typing gets where they want, and nothing typed
   // A card: the list must not go away between the two halves of a click.
   await from.pressSequentially('200');
   await clickCard(page);
-  await expect(page.locator('.has-bar')).toBeVisible();
+  await expect(page.locator('.card-buttons')).toBeVisible();
   await expect(page).toHaveURL(/\/items\//);
   await page.goBack();
   await expect(cards(page)).toHaveCount(4);
@@ -234,8 +234,8 @@ test('whoever goes on right after typing gets where they want, and nothing typed
   // Another filter: the words beside a switch are not what gets the focus.
   await stopTime(page);
   await from.pressSequentially('400');
-  await side(page).getByText('Graded', { exact: true }).click();
-  await expect(oneSwitch(page, 'Graded')).toBeChecked();
+  await side(page).getByText('Graded only', { exact: true }).click();
+  await expect(oneSwitch(page, 'Graded only')).toBeChecked();
   await expect(from).toHaveValue('400');
   await page.clock.runFor(600);
   const both = `/cards?graded=true&minPriceCents=40000&seller=${seller.handle}`;
@@ -266,7 +266,7 @@ test('whoever is on the way to a card stays on it, also when it takes a while to
   await expect(async () => {
     await page.clock.runFor(50);
     await expect(cards(page)).toHaveCount(4, { timeout: 200 });
-    await expect(oneSwitch(page, 'Graded')).toBeVisible({ timeout: 200 });
+    await expect(oneSwitch(page, 'Graded only')).toBeVisible({ timeout: 200 });
   }).toPass();
   const { promise, resolve: letGo } = Promise.withResolvers<void>();
   await page.context().route('**/_next/static/**/*.js', async (route) => {
@@ -352,7 +352,7 @@ test('there is one button that clears the filters, also when no card fits', asyn
 test('going back changes the fields too', async ({ people, page }) => {
   const { seller, list } = await addFour(people);
   await open(page, list);
-  await oneSwitch(page, 'Graded').click();
+  await oneSwitch(page, 'Graded only').click();
   await page.getByLabel('Price from').fill('1,000');
   await page.getByLabel('Year to').fill('2025');
   const first = `/cards?graded=true&minPriceCents=100000&maxYear=2025&seller=${seller.handle}`;
@@ -361,7 +361,7 @@ test('going back changes the fields too', async ({ people, page }) => {
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(first.replace('?', '?q=marcus&'));
 
-  await oneSwitch(page, 'Graded').click();
+  await oneSwitch(page, 'Graded only').click();
   await side(page).getByLabel('Sport').selectOption('Basketball');
   await page.getByLabel('Price from').fill('40');
   await page.getByLabel('Year to').fill('');
@@ -371,7 +371,7 @@ test('going back changes the fields too', async ({ people, page }) => {
   );
   await page.goBack();
   await expect(page).toHaveURL(first);
-  await expect(oneSwitch(page, 'Graded')).toBeChecked();
+  await expect(oneSwitch(page, 'Graded only')).toBeChecked();
   await expect(side(page).getByLabel('Sport')).toHaveValue('any');
   await expect(page.getByLabel('Price from')).toHaveValue('1,000');
   await expect(page.getByLabel('Year to')).toHaveValue('2025');
@@ -399,13 +399,13 @@ test('below 1200 px there is the sheet and nothing beside the cards, and never b
   const isInSheet = async () => {
     await expect(sheetButton(page)).toBeVisible();
     await expect(side(page)).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Graded' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Graded only' })).toBeVisible();
     await expect(page.getByLabel('Sport')).toHaveCount(0);
   };
   const isBeside = async () => {
     await expect(side(page).getByLabel('Sport')).toBeVisible();
     await expect(sheetButton(page)).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Graded' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Graded only' })).toHaveCount(0);
     await expect(page.getByLabel('Sport')).toHaveCount(1);
   };
   await expect(count(page, '3 cards')).toBeVisible();
@@ -415,12 +415,12 @@ test('below 1200 px there is the sheet and nothing beside the cards, and never b
   await isBeside();
   await expect(oneSwitch(page, 'With a price')).toBeChecked();
   await expect(count(page, '3 cards')).toHaveCount(1);
-  await oneSwitch(page, 'Graded').click();
+  await oneSwitch(page, 'Graded only').click();
   await expect(count(page, '2 cards')).toHaveCount(1);
   await resize(page, 1_199);
   await isInSheet();
   await expect(count(page, '2 cards')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Graded' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Graded only' })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -531,7 +531,7 @@ test('the switch for the show comes with the others, and never pushes them down 
         const found = new Set<number>();
         const look = () => {
           const all = [...document.querySelectorAll('.filter-side .switch')];
-          const graded = all.find((one) => one.textContent === 'Graded');
+          const graded = all.find((one) => one.textContent === 'Graded only');
           if (graded) found.add(graded.getBoundingClientRect().y);
           if (all[0]?.textContent === 'At the show') resolve([...found]);
         };
@@ -554,7 +554,7 @@ test('the filters do not wait for ever for the shows', async ({ people, page }) 
   const { list } = await addFour(people);
   await page.context().route('**/v1/shows*', () => {}); // never an answer
   await open(page, list);
-  await expect(oneSwitch(page, 'Graded')).toBeVisible();
+  await expect(oneSwitch(page, 'Graded only')).toBeVisible();
   await expect(oneSwitch(page, 'At the show')).toHaveCount(0);
 });
 
@@ -621,7 +621,7 @@ test('the filters fit beside the cards, also with large letters, and the keys re
   await resize(page, 1_280);
 
   // The keys go from the search to the filters, and a filter keeps the focus.
-  const graded = oneSwitch(page, 'Graded');
+  const graded = oneSwitch(page, 'Graded only');
   await graded.focus();
   await page.keyboard.press('Space');
   await expect(page).toHaveURL(`/cards?graded=true&seller=${seller.handle}`);
@@ -686,5 +686,5 @@ hostTest('the filters beside the cards hold up no new version', async ({ host, p
   });
   await expect.poll(nameOf, { timeout: 30_000 }).toBe('Two');
   await expect(page.getByLabel('Year from')).toHaveValue('2020');
-  await expect(oneSwitch(page, 'Graded')).toBeChecked();
+  await expect(oneSwitch(page, 'Graded only')).toBeChecked();
 });

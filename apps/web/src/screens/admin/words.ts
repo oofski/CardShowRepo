@@ -19,8 +19,8 @@ export const REASON_NAMES: Record<ReportCase['reasons'][number], string> = {
   abuse: 'Insult or threat',
   spam: 'Advertising',
   other: 'Something else',
-  same_cert: 'Same number as another slab',
-  photo_of_other: 'A photo shows the number of another slab',
+  same_cert: 'Same certificate number as another slab',
+  photo_of_other: 'A photo shows the certificate number of another slab',
 };
 
 export const SUBJECT_NAMES: Record<AdminCase['subject'], string> = {

@@ -5,6 +5,7 @@ import type { Answer } from '../../api/call.ts';
 import { useAnswer } from '../../api/use-answer.ts';
 import { CardRow } from '../../parts/CardRow.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
+import { Link } from '../../router.tsx';
 import { money } from '../../text/money.ts';
 import { showDays } from '../../text/times.ts';
 import { calendarDay, phoneZone } from '../shop/days.ts';
@@ -51,6 +52,17 @@ export function Business({ days: wanted }: { days: Days }) {
   );
 }
 
+/** The lists of whom a number counts. */
+const LISTS: Record<string, string> = {
+  'New people': '/admin/people',
+  People: '/admin/people',
+  Waitlist: '/admin/waitlist',
+};
+function TileName({ label }: { label: string }) {
+  const href = LISTS[label];
+  return <dt>{href === undefined ? label : <Link href={href}>{label}</Link>}</dt>;
+}
+
 const NAMES: { name: Name; label: string }[] = [
   { name: 'newPeople', label: 'New people' },
   { name: 'newShops', label: 'New shops' },
@@ -69,7 +81,7 @@ function Period({ numbers: { period, before }, days }: { numbers: Numbers; days:
         const textOf = isMoney ? dollarText : countText;
         return (
           <div key={name}>
-            <dt>{label}</dt>
+            <TileName label={label} />
             <dd className="dash-number">{textOf(now)}</dd>
             <dd className="dash-change">
               {now !== then && <span aria-hidden="true">{now > then ? '↑' : '↓'} </span>}
@@ -106,7 +118,7 @@ function Now({ now: { forSale, people, shops, waitlist } }: { now: Numbers['now'
       <dl className="dash-tiles dash-now">
         {facts.map((fact) => (
           <div key={fact.label}>
-            <dt>{fact.label}</dt>
+            <TileName label={fact.label} />
             <dd className="dash-number">{countText(fact.count)}</dd>
             {fact.more && <dd className="dash-change">{fact.more}</dd>}
           </div>

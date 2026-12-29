@@ -1,23 +1,20 @@
 'use client';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import type { Answer } from '../../api/call.ts';
 import { useAnswer, useList } from '../../api/use-answer.ts';
 import { Badge } from '../../parts/Badge.tsx';
 import { Button } from '../../parts/Button.tsx';
 import { CardRow } from '../../parts/CardRow.tsx';
-import { Field } from '../../parts/Field.tsx';
-import { Form } from '../../parts/Form.tsx';
 import { Icon } from '../../parts/icons.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
-import { go, Link, replace } from '../../router.tsx';
+import { Link, replace } from '../../router.tsx';
 import { useServices } from '../../services.tsx';
 import { showDays, timeText } from '../../text/times.ts';
 import { VERSION } from '../../version.ts';
 import { useShows } from '../browse/the-show.ts';
 import { AboutPerson } from './AboutPerson.tsx';
-import { toHandle } from './handle.ts';
 import { countText, megabytes } from './numbers.ts';
 
 type Overview = Answer<'GET /v1/admin/overview'>;
@@ -38,8 +35,7 @@ export function Operations({ allShows }: { allShows: string | undefined }) {
           <Loaded by={overview}>{(waiting) => <WaitingRows overview={waiting} />}</Loaded>
         </section>
       </div>
-      <div className="dash-two dash-headed">
-        <FindPerson />
+      <div className="dash-two dash-one">
         <Shows allShows={allShows} />
       </div>
       {overview.data && <p className="muted">Your network: {overview.data.yourNetwork}</p>}
@@ -164,30 +160,6 @@ function ClosedSellers() {
         }
       </Loaded>
       <More list={list} />
-    </section>
-  );
-}
-
-function FindPerson() {
-  const [text, setText] = useState('');
-  const handle = toHandle(text);
-  return (
-    <section className="stack tight">
-      <h3>People</h3>
-      <div className="panel">
-        <Form onSend={() => handle !== '' && go(`/admin/people/${handle}`)}>
-          <Field
-            label="Find a person"
-            hint="By the short name with the @"
-            autoCapitalize="none"
-            value={text}
-            onValue={setText}
-          />
-          <Button kind="second" isSubmit isDisabled={handle === ''}>
-            Find
-          </Button>
-        </Form>
-      </div>
     </section>
   );
 }

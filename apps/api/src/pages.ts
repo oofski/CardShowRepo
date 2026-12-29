@@ -1,4 +1,4 @@
-import { type SQL, sql } from 'drizzle-orm';
+import { SQL, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 
 import { badQuery } from './errors.ts';
@@ -15,8 +15,8 @@ interface Place {
 }
 
 /** Of a time or a day. A Date only has milliseconds. */
-export const microsecondsOf = (column: PgColumn) =>
-  sql<string>`(extract(epoch from ${column}) * 1000000)::bigint::text`;
+export const microsecondsOf = (time: PgColumn | SQL) =>
+  sql<string>`(extract(epoch from ${time}) * 1000000)::bigint::text`;
 
 /** One page of rows that were loaded with one more, and where the next one begins. */
 export function cutPage<R>(rows: readonly R[], limit: number, placeOf: (row: R) => Place) {
@@ -34,7 +34,7 @@ const CURSOR = /^(\d{1,16})\|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 
 /** The rows after the end of a page, newest first. */
 export function comesAfter(
-  time: PgColumn,
+  time: PgColumn | SQL,
   id: PgColumn,
   cursor: string | undefined,
 ): SQL | undefined {
@@ -43,6 +43,7 @@ export function comesAfter(
   if (microseconds === undefined || lastId === undefined) throw badQuery('/after', 'not_a_cursor');
   const last = sql`timestamptz 'epoch' + ${microseconds}::bigint * interval '1 microsecond'`;
   // A day has no time zone, and stands in the cursor as its beginning in UTC.
-  const place = time.getSQLType() === 'date' ? sql`((${last}) at time zone 'UTC')::date` : last;
+  const isDay = !(time instanceof SQL) && time.getSQLType() === 'date';
+  const place = isDay ? sql`((${last}) at time zone 'UTC')::date` : last;
   return sql`(${time}, ${id}) < (${place}, ${lastId}::uuid)`;
 }

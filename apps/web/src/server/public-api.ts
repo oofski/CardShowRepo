@@ -1,7 +1,7 @@
 import { headers } from 'next/headers';
 import { cache } from 'react';
 
-import type { Answer, Input, ReadRoute } from '../api/call.ts';
+import type { Answer, GetRoute, Input } from '../api/call.ts';
 import { IN_A_CROWD } from './connections.ts';
 import { createReader, type Found, pathOf } from './reader.ts';
 import { webConfig } from './settings.ts';
@@ -27,7 +27,7 @@ const readOnce = cache(async (path: string) => {
  *   const show = await lookUp('GET /v1/shows/{showId}', { path: { showId } });
  *   if (show.state === 'gone') notFound();
  */
-export async function lookUp<R extends ReadRoute>(
+export async function lookUp<R extends GetRoute>(
   route: R,
   input: Input<R>,
 ): Promise<Found<Answer<R>>> {

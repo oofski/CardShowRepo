@@ -61,8 +61,7 @@ test('an alert begins with the grade that somebody looks at', async ({ people })
     [raw, ['Not graded']],
   ] as const) {
     await page.goto(`/items/${id}`);
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    await page.getByRole('button', { name: 'Tell me about others like this one' }).click();
+    await page.getByRole('button', { name: 'Add price alert' }).click();
     expect(await chosen(page)).toEqual(expected);
   }
 

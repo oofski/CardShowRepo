@@ -268,7 +268,7 @@ function State({ isShown, takesOffers, isEmpty, isInShop, isForSale }: StateProp
           </ul>
         </div>
         <div>
-          <h3>Nobody else ever sees</h3>
+          <h3>Other buyers and sellers never see</h3>
           <ul className="collection-seen never">
             <Seen isNever>What a card has cost you</Seen>
             <Seen isNever>Your phone number and your email</Seen>
@@ -283,7 +283,7 @@ function State({ isShown, takesOffers, isEmpty, isInShop, isForSale }: StateProp
           </p>
         </div>
         <p>
-          The number on the label of a graded card can be read in its picture. Cards that you add
+          The certificate number of a graded card can be read in its picture. Cards that you add
           later show too. You can hide everything again at any time.
         </p>
         <Refused by={show} onAgain={showIt} />

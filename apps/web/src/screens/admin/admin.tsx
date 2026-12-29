@@ -5,6 +5,7 @@ import { Chips } from '../../parts/Chips.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { replace, useAddress } from '../../router.tsx';
 import { Business } from './Business.tsx';
+import { NewestPeople } from './NewestPeople.tsx';
 import { DAYS, type Days } from './numbers.ts';
 import { Operations } from './Operations.tsx';
 import { Wishes } from './Wishes.tsx';
@@ -15,7 +16,7 @@ function addressOf({ days, isLong }: { days: Days; isLong: boolean }): string {
   return `/admin?${query.toString()}`;
 }
 
-/** Everything that the owner looks at: the business, the servers and what waits, and what should be different. */
+/** Everything that the owner looks at: the business, who came last, the servers and what waits, and what should be different. */
 export default function Dashboard() {
   const { query } = useAddress();
   const days = DAYS.find((one) => one === query.get('days')) ?? '30';
@@ -37,6 +38,10 @@ export default function Dashboard() {
             <h2 id="business">Business</h2>
             <Business days={days} />
           </div>
+        </section>
+        <section className="stack" aria-labelledby="people">
+          <h2 id="people">People</h2>
+          <NewestPeople />
         </section>
         <section className="stack" aria-labelledby="operations">
           <h2 id="operations">Operations</h2>

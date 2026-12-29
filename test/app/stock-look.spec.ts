@@ -266,7 +266,7 @@ test('the two scans are large areas with a dashed frame, and all ways keep their
   const ways = main(page).getByRole('link');
   await expect(ways).toHaveText([
     /^Take a picture/,
-    /^Scan a slab\s*Reads the number of a graded card$/,
+    /^Scan a slab\s*Reads the certificate number of a graded card$/,
     /^Scan a sealed box\s*Reads the barcode on the box$/,
     /^Type it in/,
     /^Add a list/,

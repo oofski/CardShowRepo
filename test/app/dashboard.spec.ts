@@ -196,6 +196,8 @@ test('the owner sees how the business does, on a phone and on a computer', async
   const page = await admin.open('/health');
   await showBusiness(page, { show });
   await answer(page, '/v1/admin/operations', () => FINE);
+  // Who the newest are is in admin-people.spec.ts.
+  await answer(page, '/v1/admin/people/search', () => ({ people: [], count: 0, next: null }));
   await page.goto('/admin');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
 
@@ -529,12 +531,11 @@ test('the owner sees what does not work, and since when a photo waits', async ({
     [/^Answers to our messages/, '/admin/answers'],
     [/^Problems with sales/, '/admin/disputes'],
     [/^Cards that nobody has checked/, '/admin/cards'],
-    [/^Waitlist/, '/admin/waitlist'],
+    [/^Waitlist.*when we open$/, '/admin/waitlist'],
     ['Add a show', '/admin/shows/new'],
   ] as const) {
     await expect(page.getByRole('link', { name })).toHaveAttribute('href', href);
   }
-  await expect(page.getByLabel('Find a person')).toBeVisible();
   await expect(page.getByText(/^Your network: /)).toBeVisible();
   await running.scrollIntoViewIfNeeded();
   await check(page);
@@ -556,7 +557,7 @@ test('what the owner wants to be different is on the list once, and can be corre
   await page.getByLabel('Phone', { exact: true }).check();
 
   // What is typed is still there after a look at something else.
-  await page.getByRole('link', { name: /^Waitlist/ }).click();
+  await page.getByRole('link', { name: 'Waitlist', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Waitlist');
   await page.goBack();
   await expect(field).toHaveValue(`A larger buton ${word}\nand a bell`);

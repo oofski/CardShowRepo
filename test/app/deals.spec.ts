@@ -348,7 +348,7 @@ test('a phone that keeps nothing more still sends an offer and a message', async
   await button(page, 'Send offer: $380').click();
   await expect(page.getByText(/^Offer sent: \$380\./)).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await button(page, 'Message the seller').click();
+  await button(page, 'Message seller').click();
   await page.getByLabel('Your message').fill('Is it real?');
   await button(page, 'Send').click();
   await expect(page).toHaveURL(/\/deals\/messages\//);
@@ -371,7 +371,7 @@ test('an answer that comes late does not take anybody away from where they are',
   await expect(button(page, 'Send offer: $380')).toHaveAttribute('aria-busy', 'true');
   await isOut; // before that the app looks at the price once more, and whoever closes the sheet then sends nothing
   await button(page, 'Close').click();
-  await button(page, 'Message the seller').click();
+  await button(page, 'Message seller').click();
   await page.getByLabel('Your message').fill('I can come at 2');
   arrive();
   await expect(page.getByText('Offer sent.')).toBeVisible();
@@ -628,7 +628,7 @@ for (const { what, open, field, typed, send } of [
   },
   {
     what: 'a message',
-    open: 'Message the seller',
+    open: 'Message seller',
     field: 'Your message',
     typed: 'Is it real?',
     send: 'Send',
@@ -704,7 +704,7 @@ test('a message to a seller, and the answer while the next one is being typed', 
   const page = await buyer.open(`/items/${card.id}`);
   const sent = sentFrom(page, 'POST /v1/threads');
   await loseAnswer(page, 'POST /v1/threads');
-  await button(page, 'Message the seller').click();
+  await button(page, 'Message seller').click();
   // Text of others is only ever text.
   const text = 'Is it still there?\nSee <b>my shop</b> at https://evil.example/x or +12025550143';
   await page.getByLabel('Your message').fill(text);
@@ -741,7 +741,7 @@ test('a message to a seller, and the answer while the next one is being typed', 
 
   // A second message from the page of the card goes into the same conversation.
   await page.goto(`/items/${card.id}`);
-  await button(page, 'Message the seller').click();
+  await button(page, 'Message seller').click();
   await expect(page).toHaveURL(`/deals/messages/${threadId}`);
 
   const shop = await seller.open('/deals?tab=messages');
@@ -765,7 +765,7 @@ test('a message about a card that is sold by now', async ({ people }) => {
   const { id: itemId } = await people.addItem(other);
   await buyer.ask('POST /v1/threads', { body: { itemId, body: text } });
   const page = await buyer.open(`/items/${card.id}`);
-  await button(page, 'Message the seller').click();
+  await button(page, 'Message seller').click();
   await page.getByLabel('Your message').fill(text);
   await sell(card.id);
   await button(page, 'Send').click();
@@ -784,7 +784,7 @@ test('a message about a card that is sold by now', async ({ people }) => {
     },
     { times: 1 },
   );
-  await button(page, 'Message the seller').click();
+  await button(page, 'Message seller').click();
   await page.getByLabel('Your message').fill(text);
   await button(page, 'Send').click();
   await expect(page).toHaveURL(/\/deals\/messages\//, SOON);
@@ -899,7 +899,7 @@ test('the 21st new conversation shows when it goes on', async ({ people }) => {
   }
   const next = await people.addItem(seller);
   const page = await buyer.open(`/items/${next.id}`);
-  await button(page, 'Message the seller').click();
+  await button(page, 'Message seller').click();
   await page.getByLabel('Your message').fill('Is this one still there?');
   await button(page, 'Send').click();
   await expect(sheet(page).getByRole('alert')).toContainText(
