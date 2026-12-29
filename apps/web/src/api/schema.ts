@@ -2335,12 +2335,14 @@ subscription: Subscription | null;
 'POST /v1/waitlist': {
 input: {body: {
 email: string;
+/** A number of the United States. Leave it out when they typed none */
+phone?: string | undefined;
 /** Sells cards */
-sells: boolean;
+sells?: boolean | undefined;
 /** Buys cards */
-buys: boolean;
+buys?: boolean | undefined;
 /** Runs card shows */
-runsShows: boolean;
+runsShows?: boolean | undefined;
 /** A city or a show. Leave it out when they typed none */
 place?: string | undefined;
 };};
@@ -2351,6 +2353,8 @@ answer: null;
 input: {};
 answer: {
 all: number;
+/** With a phone number */
+withPhone: number;
 sells: number;
 buys: number;
 runsShows: number;

@@ -16,6 +16,7 @@ import { chooseSide, type Shop, useMe, useSettings, useShop } from '../../person
 import { go, Link } from '../../router.tsx';
 import { AskForNews } from '../people/AskForNews.tsx';
 import { linesOf } from '../stock/stock.ts';
+import './sell.css';
 
 /** How cards come into the shop, and how somebody gets a shop. */
 export default function Sell() {
@@ -47,7 +48,7 @@ function NoShop() {
     <div className="panel stack">
       <h2>Sell your cards</h2>
       <p>
-        It is free. {typeof free === 'number' && `You can show ${free} cards at the same time.`}
+        It is free. {typeof free === 'number' && `You can publish ${free} cards at the same time.`}
       </p>
       <Refused by={open} onAgain={send} />
       <Button kind="main" isBusy={open.isSending} onTap={send}>
@@ -98,13 +99,16 @@ function Ways({ shop: { sellerId } }: { shop: Shop }) {
           Take a picture
           <small>Any card, graded or not</small>
         </Button>
-        <Button kind="second" icon="scan" href="/sell/scan">
-          Scan a slab
-          <small>Reads the certificate number of a graded card</small>
-        </Button>
-        <Button kind="second" icon="box" href="/sell/scan?what=box">
-          Scan a sealed box
-        </Button>
+        <div className="scan-areas stack tight">
+          <Button kind="second" icon="scan" href="/sell/scan">
+            Scan a slab
+            <small>Reads the certificate number of a graded card</small>
+          </Button>
+          <Button kind="second" icon="box" href="/sell/scan?what=box">
+            Scan a sealed box
+            <small>Reads the barcode on the box</small>
+          </Button>
+        </div>
         <Button kind="second" icon="plus" href="/sell/type">
           Type it in
         </Button>

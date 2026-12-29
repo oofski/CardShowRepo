@@ -281,7 +281,7 @@ test('a card that others cannot see says why, and the rest is saved', async ({ p
   await seenBy(page, /^Everyone/).check();
   await save(page).click();
   await expect(
-    page.getByText('Nobody can buy online at the moment. Show it for the table only?'),
+    page.getByText('Nobody can buy online at the moment. Publish it for the table only?'),
   ).toBeVisible();
   await button(page, 'Yes, for the table only').click();
   await expect.poll(async () => (await get(seller, sent)).visibility).toBe('live');

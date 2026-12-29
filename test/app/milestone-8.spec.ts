@@ -179,7 +179,7 @@ test('20 slabs with photos without reception, the phone switched off in between,
   }));
   await expect.poll(inventory, SENT).toEqual(wanted);
   await page.goto('/inventory');
-  await expect(page.getByText('0 of 50 cards are shown')).toBeVisible();
+  await expect(page.getByText('0 of 50 cards published')).toBeVisible();
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(20);
 });
 

@@ -27,8 +27,8 @@ for (const WEBSITE of ['coming-soon', 'open'])
         isOpen ? 'Sign up' : 'Join the waitlist',
         'Terms',
         'Privacy',
+        ...(isOpen ? [] : ['Open the app']),
         'help@lonestarsportscardexchange.com',
-        ...(isOpen ? [] : ['Open it here']),
       ]);
       const head = page.getByRole('banner').getByRole('link');
       for (const { width, text } of [
@@ -86,7 +86,7 @@ test('while it is coming soon, only one link leads into the app, for those who t
     .getByRole('link')
     .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
   expect(places.filter((place) => SCREENS.some(({ path }) => path === place))).toEqual(['/cards']);
-  await page.getByRole('link', { name: 'Open it here' }).click();
+  await page.getByRole('link', { name: 'Open the app' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All cards');
 });
 

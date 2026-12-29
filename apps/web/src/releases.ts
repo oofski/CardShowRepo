@@ -10,6 +10,32 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.24',
+    date: '2026-12-29',
+    points: [
+      'Your inventory shows how many cards you have not sold yet in a large number, with "Add item" next to it.',
+      'Each card in the inventory has the button "Sold at booth", and you publish the cards that you select.',
+      'Under Sell, the two scans are large areas that are easy to hit.',
+      'Team says what the owner and the staff may do.',
+    ],
+  },
+  {
+    version: '1.0.23',
+    date: '2026-12-29',
+    points: [
+      'Joining the waitlist is quicker: your email, and a phone number if you like.',
+      'The form is in the middle of the page, with "18+ only" below the button.',
+    ],
+  },
+  {
+    version: '1.0.22',
+    date: '2026-12-29',
+    points: [
+      'The website has less small print.',
+      'A small repair: whoever works in a shop always reads whose collection a card leaves.',
+    ],
+  },
+  {
     version: '1.0.21',
     date: '2026-12-29',
     points: ['The app asks our server for less while you search, so it uses less of your data.'],

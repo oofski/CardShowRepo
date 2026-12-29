@@ -149,7 +149,7 @@ AGENTS.md section 6 says that no other steps are allowed than those that it list
 | Q106 | May a single copy be found in a search engine, and may the preview of a sent link show its price? A copy lives for days, its page has the number of the slab, and a chat keeps the old price | No to both. The page of the card with all its copies can be found |
 | Q107 | May the home page show cards of sellers whom nobody has checked? A bad photo weighs more there than far down in a list | Yes. Cards at a confirmed table come first, and two of one seller while others have some. An admin can take a card down |
 | Q108 | Does sales tax come on top of $30 and $100 a month (with Q9, Q12)? A public price has to be what somebody pays | The prices stand there without a word about tax |
-| Q109 | For the lawyer: may the waitlist go online before there is a privacy notice, and may an address be on it that nobody has confirmed? A mail to confirm would need a mail service | The form is built and not online. It says what we keep, why and for how long, and nobody confirms anything |
+| Q109 | For the lawyer: may the waitlist go online before there is a privacy notice, and may an address or a phone number be on it that nobody has confirmed? A mail to confirm would need a mail service. Is the sentence next to the form enough consent for a text message (D69)? | The form is built and not online. It says what we keep, why and for how long, and nobody confirms anything |
 | Q110 | How long may an email stay on the waitlist, and who may download the list? When the app opens later than in a year, the first people are gone before they hear of it | 365 days from the first time. Every admin with a second factor, and each download is in the history |
 | Q111 | For the lawyer: should our server refuse a new account without a yes to the terms? | No. The app asks, and an account without a yes sees the note (D49) |
 | Q112 | Should the search leave out sellers whom somebody has blocked? They may expect that | No. Blocked sellers are left out of news and wants, and stand in every list of cards (D33) |
@@ -740,15 +740,15 @@ Three designs were built and measured on 100,000 listings among 500,000 items. W
 | --- | --- | --- |
 | "Buy now" | "Make offer", with a button for the full price | Q40: it would hold a card for free |
 | Price of a teaser in five places | Nowhere | A teaser never tells its price (D21) |
-| "Sold" with one tap | One question with the price in the button | A sale is final (Q35, Q98) |
+| "Sold at booth" with one tap | The same button, and then one question with the price in its button | A sale is final (Q35, Q98) |
 | New cards are live at once | Only their shop sees them at first | LIST-2, Q98 |
 | "Private" | "Only my shop" | The whole team sees the card, and no buyer does |
-| Cost in the list of the inventory, and sums such as "Cost on hand" above it | On the page of the item, behind a tap. Profit has the page Money. Above the list are filters with their numbers | A seller turns the phone towards the buyer |
+| Cost in the list of the inventory, and sums such as "Cost on hand" above it | On the page of the item, behind a tap. Profit has the page Money. Above the list are the number of unsold cards and filters with their numbers | A seller turns the phone towards the buyer |
 | Buttons at the top | Five tabs at the bottom on a phone | One hand holds a slab |
 | Heart on the photo | Below it | It covers the grade on the label |
 | Moving line with prices | A line "Sold lately" among the cards on All cards. It stands still and people swipe it. It only has cards that were sold, never asking prices and never a buyer. It shows with payments on and from 10 sales in 30 days (D65) | The one of the prototype moves without end, and showed asking prices |
 | "Verified seller" | Name, handle and stars | Q34 |
-| Team with a third role, Manager | Owner and staff, invited by email address. We send no mail | Q43, D12 |
+| Team with a third role, Manager | Owner and staff, each with one line in the box "Roles", invited by email address. We send no mail | Q43, D12 |
 | Chart of prices, "Recent trades", filter "Has bids" | One page with all copies of a card, a button for each grade, and sold prices that open with a tap. After the first sale here they have a chart with a dot for each sale, for 30 days, 90 days or a year (D66) | The API has no filter for bids. The chart has no average and no trend in words |
 | "Buy from" with a button to buy | Up to five other copies of the same card in the same grade, or of the same box, the cheapest first, with seller, place and price. A copy that another buyer has reserved says "On hold". A tap opens the page of that copy | A button "Buy" would hold a card for free (Q40). The page of a card that is "Coming soon" has no price at all, also not that of another copy (D21) |
 | Order "Most bids", and "2 bids, high $385" on each card of a list | Bids are on the page of the card. The orders are Recommended, Newest, Lowest price and Highest price | The API has no order by bids, and a bid is for a kind of card and not for one copy |
@@ -839,6 +839,8 @@ What the prototype does not show:
 - **Known limits:** a text that says in the middle of a sentence and in small letters that it is a draft is not refused. A new text whose day is already over is not refused either, and the page would say that it held since then. Whether a line ends in the middle of a sentence is a guess, and short lines in small letters below each other are refused too. A phone hears of a new text only with the new version of the app.
 
 ### D50. The waitlist (2026-12-28)
+
+D69 has changed what the form asks for.
 
 - **A table of its own with one row for each email:** whether somebody sells, buys or runs shows, a city or show, and when. No name, no network address, no browser. A second time only adds, and the answer is always the same, so nobody can find out who is on it or change what somebody else has said.
 - 1,000 a day from one address, because a whole hall shares one, and 2,000 an hour or 10,000 a day from everybody. The website asks from the phone and not from our web server, so that the API counts people. When the last limit is reached, somebody hears of it (`WaitlistFull`).
@@ -1085,3 +1087,20 @@ From the founder's list of eight features. It shows the data of D63.
 - The app shows an answer only when it was compared with the grade on the page. Otherwise it loads the card again. Below each answer it says that a real number can be on a fake slab, and a number that fits has no green tick.
 - API 1.11.0, no migration.
 - **Before it is switched on:** the written yes of PSA, an adapter for its API, a look at the privacy page because the number goes to PSA, and a limit for each shop or a smaller one for each person, because three people can use up the 25 of everybody.
+
+### D68. The website without small print (2026-12-29)
+
+- The founder asked to take the small print off the website. Gone are the lines at the foot of every page about the pictures ("The six cards in our pictures are our own ..."), the version, and the grey notes on the pages for sellers and for buyers. The foot is one row of links.
+- "Open the app" is one of these links while the website says "coming soon", for whoever tests the app. The version stands in the app, under "What is new".
+- What stays: that the prices are planned and that paying online comes later, because people read the prices as an offer. On the waitlist: what we do with the email address, for how long, and the age.
+- **For the lawyer:** whether the pictures need a line again that no player, team or company on a card is a partner of ours (Q113).
+
+### D69. A shorter waitlist (2026-12-29)
+
+The founder wants it to be easier to join: an email, which is needed, a phone number, which is not, everything in the middle, and "18+".
+
+- **The form has two fields and one button.** The ticks for selling, buying and running shows are gone, and so is the city or show. The links from the pages for sellers and buyers no longer set a tick. The picture is gone too, so that the form is in the middle on every screen.
+- **The table keeps its columns**, and what people have said before stays in the file. The API still takes the old answers, because a page that was open before the update sends them.
+- **A phone number is one of the United States**, however it is typed. In the database it is +12025550100, and in the file (202) 555-0100, because a spreadsheet reads a + as a formula. A second time only adds a number that was missing, so nobody can change that of somebody else.
+- **One sentence below the button** says 18+, what we use both for, and for how long. How to leave the list is said after joining.
+- **We send no text messages by software.** Before the founder writes any, the question to the lawyer in Q109 needs an answer.

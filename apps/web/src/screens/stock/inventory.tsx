@@ -18,7 +18,7 @@ import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { useShop } from '../../person.tsx';
 import { cameBack, replace, useAddress } from '../../router.tsx';
 import { run } from '../../run.ts';
-import { About, Elsewhere, Filters, Nothing, Unreadable } from './Around.tsx';
+import { About, Elsewhere, Filters, Nothing, Unreadable, Unsold } from './Around.tsx';
 import { ChooseRow, Row } from './Rows.tsx';
 import {
   type Outcome,
@@ -49,7 +49,7 @@ const STEP = 50;
 /** For somebody who comes back from the page of a card. */
 let before = { words: '', shown: STEP };
 
-/** The own cards that are not sold, from the copy on this phone, so all of it works without a connection but showing them. */
+/** The own cards that are not sold, from the copy on this phone, so all of it works without a connection but publishing them. */
 export default function Inventory() {
   const shop = useShop();
   const { query } = useAddress();
@@ -90,7 +90,7 @@ export default function Inventory() {
     setShown(STEP);
     replace(next === 'all' ? '/inventory' : `/inventory?show=${next}`);
   }
-  /** What nobody has sent or sold yet. The rest cannot be shown. */
+  /** What nobody has sent or sold yet. The rest cannot be published. */
   const mayChoose = ({ item, sale }: Line) => item !== undefined && sale === undefined;
   const all = found.filter(mayChoose).map(({ id }) => id);
   const known = useMemo(() => new Set(items.map(({ id }) => id)), [items]);
@@ -147,7 +147,7 @@ export default function Inventory() {
               isDisabled={ids.length === 0}
               onTap={() => setShowing(true)}
             >
-              Show {ids.length}
+              Publish {ids.length}
             </Button>
             <Button
               kind="second"
@@ -162,7 +162,7 @@ export default function Inventory() {
         )
       }
     >
-      <div className="stack narrow">
+      <div className="stack narrow stock-page">
         <WorkingFor />
         {reading === 'broken' && <Unreadable />}
         {copy.error !== null &&
@@ -172,6 +172,12 @@ export default function Inventory() {
             <Refused by={{ route: 'GET /v1/items', error: copy.error, reload: copy.reload }} />
           ))}
         <Refused by={bulk} />
+        <div className="stock-top">
+          <Unsold copy={copy} lines={isKnown && reading === 'done' ? lines : undefined} />
+          <Button kind="second" icon="plus" href="/sell">
+            Add item
+          </Button>
+        </div>
         <div className="line">
           {chosen === undefined ? (
             <>
@@ -196,7 +202,7 @@ export default function Inventory() {
         {!isKnown && copy.error === null && <Loading shapes="rows" onAgain={copy.reload} />}
         {isKnown && found.length === 0 && <Nothing isAll={lines.length === 0} filter={filter} />}
         {found.length > 0 && (
-          <ul className="rows">
+          <ul className="rows stock-list">
             {found
               .slice(0, shown)
               .map((line) =>

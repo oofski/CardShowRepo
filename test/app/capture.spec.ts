@@ -821,7 +821,7 @@ test('a shop opens with one tap, once email and phone are confirmed', async ({
 }) => {
   const person = await people.addPerson({ hasPhone: false });
   const page = await person.open('/sell');
-  await expect(page.getByText('You can show 50 cards at the same time.')).toBeVisible();
+  await expect(page.getByText('You can publish 50 cards at the same time.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Scan a slab' })).toHaveCount(0);
   await check(page);
   // Looking at the page alone asks nobody for a phone number.

@@ -102,7 +102,7 @@
       }
     },
     "plan_limit": {
-      "text": "Your plan shows {limit} cards at the same time. Take one down, or sell one.",
+      "text": "Your plan has room for {limit} published cards. Take one down, or sell one.",
       "plain": "Your plan has no room for one more card. Take one down, or sell one.",
       "todo": {
         "label": "See the plan",
@@ -154,7 +154,7 @@
       "text": "This card is sold online, so it needs a photo of the front. Take a new one, which replaces it."
     },
     "PATCH /v1/items/{itemId} payments_off": {
-      "text": "Nobody can buy online at the moment. Show it for the table only?"
+      "text": "Nobody can buy online at the moment. Publish it for the table only?"
     },
     "has_offers": {
       "text": "Somebody has made an offer for this card, so it cannot be deleted. Take it down instead. An open offer ends then."

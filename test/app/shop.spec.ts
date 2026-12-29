@@ -195,7 +195,7 @@ test('pasted cells with Ships = yes say what that means while nobody can pay onl
   await page.getByRole('button', { name: 'Look through it' }).click();
   await expect(page.getByRole('heading', { name: 'We found 1 card.' })).toBeVisible();
   await expect(
-    page.getByText('Cards with yes in the column Ships cannot be shown for sale while nobody'),
+    page.getByText('Cards with yes in the column Ships cannot be published while nobody'),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Add 1 card' }).click();
   await expect(page.getByText('1 card added. Buyers do not see it')).toBeVisible();

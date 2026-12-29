@@ -15,7 +15,7 @@ import { Sheet } from '../../parts/Sheet.tsx';
 
 const COUNTS = 'GET /v1/admin/waitlist';
 
-/** Whoever left their email on the website. This page only has numbers: who they are is in the file. */
+/** Whoever left their email on the website, and perhaps a phone number. This page only has numbers: who they are is in the file. */
 export default function Waitlist() {
   const counts = useAnswer(COUNTS, {});
   const [open, setOpen] = useState<'file' | 'off'>();
@@ -24,14 +24,12 @@ export default function Waitlist() {
     <Frame title="Waitlist" back="/admin">
       <div className="narrow stack">
         <Loaded by={counts}>
-          {({ all, sells, buys, runsShows }) => (
+          {({ all, withPhone }) => (
             <>
               <dl className="panel facts">
                 {[
                   { label: 'Everybody', count: all },
-                  { label: 'Sell at shows', count: sells },
-                  { label: 'Buy', count: buys },
-                  { label: 'Run shows', count: runsShows },
+                  { label: 'With a phone number', count: withPhone },
                 ].map(({ label, count }) => (
                   <div key={label}>
                     <dt>{label}</dt>
@@ -88,8 +86,8 @@ function TakeFile({ people }: { people: number }) {
   return (
     <div className="stack">
       <p>
-        A file for a spreadsheet, with every address. We write down who takes it. Best on a
-        computer, and delete it when you have used it.
+        A file for a spreadsheet, with every email address and phone number. We write down who takes
+        it. Best on a computer, and delete it when you have used it.
       </p>
       <Refused by={take} onAgain={load} />
       {toShare === undefined ? (

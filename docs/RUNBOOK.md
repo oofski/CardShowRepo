@@ -40,7 +40,7 @@ There is no host and no Supabase project yet. The commands below ran on one mach
 
 **Did it begin right after a new version?** Then do not look for the reason now: [Roll back](#roll-back).
 
-**What to tell the sellers meanwhile:** go on selling, and tap "Sold" in the app as always. The phone keeps each sale with its price and its time, and sends it when we are back ([A sale is missing](#a-sale-is-missing)). **Nobody may delete the app or its data meanwhile.** Whoever cannot open the app writes down card and price, and taps "Sold" later. That sale then has the later time. Offers and held cards end by the clock, also while everything is down.
+**What to tell the sellers meanwhile:** go on selling, and tap "Sold at booth" in the inventory as always. The phone keeps each sale with its price and its time, and sends it when we are back ([A sale is missing](#a-sale-is-missing)). **Nobody may delete the app or its data meanwhile.** Whoever cannot open the app writes down card and price, and taps "Sold at booth" later. That sale then has the later time. Offers and held cards end by the clock, also while everything is down.
 
 **Who is called:** ______ (phone ______). **Who else can deploy:** ______. An alarm that reaches nobody is none, so fill this in before the first show.
 
@@ -341,9 +341,9 @@ npx vitest run apps/api/test/items.test.ts apps/api/test/offers.test.ts apps/api
    where u.handle = '<handle of the owner>' and s.channel = 'booth' order by s.created_at desc limit 20;
    ```
 
-   Not there either? Then nobody has tapped "Yes, sold". They tap "Sold" now. The sale has the time of that moment, and nobody can type another one. When it was at a show of the last seven days, they choose that show under "Where".
+   Not there either? Then nobody has tapped "Yes, sold". They tap "Sold at booth" now. The sale has the time of that moment, and nobody can type another one. When it was at a show of the last seven days, they choose that show under "Where".
 4. **Two people have sold the same card:** the first sale that reached us counts. The other person reads who it was, when and for how much, and says "It is the same sale" or "It was another card". After "It was another card" the app asks for that card as before every sale.
-5. **The phone is broken, lost or was cleared:** what waited there is gone. On another phone they look which cards still look unsold, and tap "Sold" there.
+5. **The phone is broken, lost or was cleared:** what waited there is gone. On another phone they look which cards still look unsold, and tap "Sold at booth" there.
 
 **In Safari on an iPhone** what waits is deleted when nobody uses the page for 7 days. On the home screen it stays. The page Waiting says so.
 
