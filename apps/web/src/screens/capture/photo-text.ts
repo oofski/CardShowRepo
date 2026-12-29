@@ -17,6 +17,9 @@ export const WARNINGS: Record<PhotoWarning, string> = {
   grainy: 'The photo is grainy. More light helps.',
 };
 
+/** The app says it about a card without a case, before the photo goes out. The server has no such warning. */
+export const DARK = 'The photo is dark. More light helps.';
+
 /** Where a light covers the card, in words. */
 export function whereIsLight(covered: readonly CoveredPlace[]): string {
   const places = covered.map(({ x, y }) => {
@@ -32,9 +35,13 @@ export function whereIsLight(covered: readonly CoveredPlace[]): string {
 export const NOT_MENDED: Record<Extract<Mended, { problem: string }>['problem'], string> = {
   no_card: 'We cannot find the card on the second photo. Show all of it, with some room around it.',
   other_card: 'The second photo does not show the same side of this card. The first one stays.',
+  other_colours:
+    'The second photo shows other colours. It has to be the same card, in the same light. The first one stays.',
+  blurred: 'The second photo is blurred. Hold the phone still until it is sharp.',
   not_aligned:
     'The second photo does not fit on the first one. Hold the phone still, and as straight as before.',
-  same_place: 'The light is at the same place again. Tilt the card a little more.',
+  same_place:
+    'Light or a finger is over the same place again. Tilt the card a little more, and hold it at its edges.',
 };
 export const TILT_IT = 'Turn off the light of the phone, and tilt the card a little.';
 

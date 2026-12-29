@@ -20,16 +20,24 @@ export interface Grid {
   colour: Float32Array;
   /** For each cell the share of its pixels that hold nothing but white. */
   burnt: Float32Array;
+  /** From here on a value counted as white for that. */
+  from: number;
 }
 
 /** Nothing but white. The light of a warm or cool lamp fills only two of the three colours. */
-export const isBurnt = (r: number, g: number, b: number): boolean => {
+export const BURNT = 250;
+/** Up to here print can be as light as a weak lamp. */
+export const PALE = 200;
+export const isBurnt = (r: number, g: number, b: number, from = BURNT): boolean => {
   const least = Math.min(r, g, b);
-  return least >= 200 && r + g + b - least - Math.max(r, g, b) >= 250;
+  return least >= from - 50 && r + g + b - least - Math.max(r, g, b) >= from;
 };
 
-/** The picture in cells. Noise and thin print are gone in them. */
-export function readGrid({ data, width, height }: Raster): Grid {
+/**
+ * The picture in cells. Noise and thin print are gone in them. `from`: from here on it counts as burnt out. A lamp in a
+ * darker photo, or a weaker one, is a pale spot of the same form.
+ */
+export function readGrid({ data, width, height }: Raster, from = BURNT): Grid {
   const columns = ACROSS;
   const rows = Math.max(1, Math.round((ACROSS * height) / width));
   const colour = new Float32Array(columns * rows * 3);
@@ -43,11 +51,13 @@ export function readGrid({ data, width, height }: Raster): Grid {
     for (let x = 0; x < width; x += step) {
       const cell = row + columnOf[x]!;
       const at = (y * width + x) * 3;
-      const [r, g, b] = [data[at]!, data[at + 1]!, data[at + 2]!];
+      const r = data[at]!;
+      const g = data[at + 1]!;
+      const b = data[at + 2]!;
       colour[cell * 3]! += r;
       colour[cell * 3 + 1]! += g;
       colour[cell * 3 + 2]! += b;
-      if (isBurnt(r, g, b)) burnt[cell]! += 1;
+      if (isBurnt(r, g, b, from)) burnt[cell]! += 1;
       counts[cell]! += 1;
     }
   }
@@ -56,8 +66,21 @@ export function readGrid({ data, width, height }: Raster): Grid {
     for (let c = 0; c < 3; c += 1) colour[cell * 3 + c]! /= count;
     burnt[cell]! /= count;
   }
-  return { columns, rows, colour, burnt };
+  return { columns, rows, colour, burnt, from };
 }
+
+/** The cells next to a cell, without the corners. */
+export const neighbours =
+  ({ columns, rows }: Pick<Grid, 'columns' | 'rows'>) =>
+  (cell: number): number[] => {
+    const [x, y] = [cell % columns, Math.floor(cell / columns)];
+    return [
+      ...(x > 0 ? [cell - 1] : []),
+      ...(x < columns - 1 ? [cell + 1] : []),
+      ...(y > 0 ? [cell - columns] : []),
+      ...(y < rows - 1 ? [cell + columns] : []),
+    ];
+  };
 
 /** As a person sees it, 0 to 255. */
 const brightness = ({ colour }: Grid, cell: number): number =>
@@ -141,10 +164,13 @@ function isBorder({ columns, rows }: Grid, group: readonly number[]): boolean {
  * the middle of paper that is less white than it is.
  */
 function isLamp(grid: Grid, group: readonly number[], isPaperWhite: boolean): boolean {
-  const { columns, rows, burnt } = grid;
+  const { columns, rows, burnt, from } = grid;
   const x = mean(group.map((cell) => cell % columns));
   const y = mean(group.map((cell) => Math.floor(cell / columns)));
   const own = new Set(group);
+  // A weaker lamp is only as light as its middle. Pale print is so, too, and has to look more like a light.
+  const isWeak = from < BURNT && from > PALE;
+  const top = isWeak ? mean(group.map((cell) => brightness(grid, cell))) : 255;
   let [counted, glowing] = [0, 0];
   for (let turn = 0; turn < 24; turn += 1) {
     const angle = (turn * Math.PI) / 12;
@@ -177,7 +203,7 @@ function isLamp(grid: Grid, group: readonly number[], isPaperWhite: boolean): bo
     counted += 1;
     if (burnt[end]! > 0.6) continue;
     const away = brightness(grid, end);
-    const drop = 255 - away;
+    const drop = top - away;
     const left = (brightness(grid, near) + brightness(grid, next)) / 2 - away;
     if (drop < 45 ? !isPaperWhite : left > 0.18 * drop && !(isPaperWhite && isUneven(edge)))
       glowing += 1;

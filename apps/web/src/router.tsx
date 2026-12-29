@@ -65,6 +65,24 @@ export function replace(href: string): void {
   tell('replace');
 }
 
+/**
+ * A step on the page that is open, such as the next part of a sheet. The back button undoes it, and `onBack` hears of it.
+ * Gives the way to undo it without that button.
+ */
+export function addStep(onBack: () => void): () => void {
+  const own: Entry = { place: place() + 1 };
+  write('pushState', own, location.href);
+  const listener = () => {
+    if (place() >= own.place) return;
+    listeners.delete(listener);
+    onBack();
+  };
+  listeners.add(listener);
+  return () => {
+    if (listeners.delete(listener) && place() === own.place) history.back();
+  };
+}
+
 /** To the page before, or to this one when somebody came in from outside. */
 export function back(fallback: string): void {
   if (place() > 0) history.back();

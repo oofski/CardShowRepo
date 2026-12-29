@@ -312,6 +312,39 @@ export function shine(photo: Raster, corners: Corners, x: number, y: number, siz
   return { ...photo, data };
 }
 
+/**
+ * Something else over a place of the card: a weaker lamp that burns nothing out, a pale sheen (`much` below 1), or a
+ * finger, whose edge is hard. `colour` is 0xRRGGBB.
+ */
+export function cover(
+  photo: Raster,
+  corners: Corners,
+  [x, y]: readonly [number, number],
+  { size, colour, much = 1, isHard = false }: Cover,
+): Raster {
+  const [atX, atY] = project(rectangleToCorners(1, 1, corners), x, y);
+  const data = new Uint8Array(photo.data);
+  for (let v = 0; v < photo.height; v += 1) {
+    for (let u = 0; u < photo.width; u += 1) {
+      const far = Math.hypot(u - atX, v - atY) / size;
+      const share = far < 1 ? much : isHard ? 0 : much * Math.exp(-(far - 1) * 1.6);
+      if (share < 0.01) continue;
+      for (const [c, value] of rgb(colour).entries()) {
+        const at = (v * photo.width + u) * 3 + c;
+        data[at] = (data[at] ?? 0) * (1 - share) + value * share;
+      }
+    }
+  }
+  return { ...photo, data };
+}
+export interface Cover {
+  /** The radius in pixels. */
+  size: number;
+  colour: number;
+  much?: number;
+  isHard?: boolean;
+}
+
 /** How far the worst of four corners is away, in pixels. Infinity when nothing was found. */
 export const farthest = (found: Corners | undefined, right: Corners): number =>
   found === undefined

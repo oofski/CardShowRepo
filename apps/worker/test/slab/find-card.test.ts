@@ -88,6 +88,32 @@ describe('the border of a card', () => {
   });
 });
 
+describe('an outline that could be a case', () => {
+  it('is never sure when the border has the colour of the table: somebody has to look', async () => {
+    const scenes: Scene[] = [
+      { ground: 'white', card: { border: 0xf0efe9 }, cases: ['sleeve'] },
+      { ground: 'black', card: { border: 0x1e1e20 }, cases: ['sleeve'] },
+      { ground: 'dark desk', card: { border: 0x1e1e20 }, cases: ['toploader'] },
+      { hasFingers: true, ground: 'dark desk', card: { border: 0x1e1e20 }, cases: ['sleeve'] },
+    ];
+    for (const scene of scenes) {
+      for (const seed of [61, 62, 63]) {
+        const { found, off } = await look({ ...scene, seed, turn: 3, forward: 4 });
+        const isFine = off < RIGHT || found?.isSure !== true;
+        expect({ scene, seed, isFine }).toEqual({ scene, seed, isFine: true });
+      }
+    }
+  });
+
+  it('is no doubt about a white card without a case on a white table', async () => {
+    for (const seed of [64, 65, 66]) {
+      const { found, off } = await look({ ground: 'white', card: { border: 0xf0efe9 }, seed });
+      const isRight = off < RIGHT;
+      expect({ seed, isRight, doubts: found?.doubts }).toEqual({ seed, isRight: true, doubts: [] });
+    }
+  });
+});
+
 describe('the straight card', () => {
   it('has nothing of the table along its edge', async () => {
     const { photo, found } = await look({ ground: 'green', card: { border: 0xf4f3ee }, seed: 51 });
