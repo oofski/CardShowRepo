@@ -1,0 +1,67 @@
+/* The chart in "Sold prices". What it shares with those of the dashboard is in look/chart.css. */
+.sales-line {
+  fill: none;
+  stroke: var(--field-line);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+}
+/* The thin white line keeps two dots apart that lie over each other. */
+.sales-dot {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 1px;
+}
+.sales-dot:focus-visible {
+  outline: 0;
+  stroke: var(--blue);
+  stroke-width: 3px;
+}
+/* The one that the tooltip is about: larger and hollow. */
+.sales-ring {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+.sales-dot:focus-visible ~ .sales-ring {
+  stroke: var(--blue);
+}
+
+/* How far back, with the number of sales beside it. */
+.sales-range .chips.wrap {
+  width: auto;
+}
+/* High, low and last: beside each other where all three fit. */
+.sales-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.25rem), 1fr));
+  gap: var(--s3);
+}
+.sales-facts dt {
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+.sales-facts dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sales-facts dd .muted {
+  display: block;
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+/* The numbers of the range before, until the new ones are here. */
+.sales-waits {
+  opacity: 0.55;
+}
+
+/* The button, and the sheet that it opens. In a panel a line with a card has no room around it, and in a sheet it has. */
+.sales-alert {
+  display: grid;
+}
+.panel .sales-alert .row {
+  padding-right: var(--s3);
+}
+.panel .sales-alert .row-main {
+  padding: var(--s3) 0 var(--s3) var(--s4);
+}

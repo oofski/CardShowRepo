@@ -21,7 +21,7 @@ import { useAccountFirst, useWish } from './account-first.ts';
 import { addressWith, countText, type Filters, readFilters, TILES } from './filters.ts';
 import { groupOf } from './HighBid.tsx';
 import { ownBid, PlaceBid, useOwnBids } from './PlaceBid.tsx';
-import { soldDay, SoldPrices } from './SoldPrices.tsx';
+import { SoldPrices } from './SoldPrices.tsx';
 import { FoundCards } from './Tiles.tsx';
 import { type Looked, WantSheet } from './WantSheet.tsx';
 
@@ -91,6 +91,9 @@ function Copies({ market }: { market: Data }) {
   const chosen = raw
     ? groupOf(grades, null)
     : grader && groupOf(grades, { grader, grade: grade ?? null });
+  /** Two grades never stand in one chart, so with all of them it is about the one with the most sales. */
+  const charted = isAll ? grades.toSorted((a, b) => b.sales.count - a.sales.count)[0] : chosen;
+  const wasSold = charted && charted.sales.count > 0;
   const list = useList('GET /v1/listings', {
     query: { cardId: card?.id, sealedProductId: sealedProduct?.id, ...copy, limit: TILES },
   });
@@ -138,7 +141,20 @@ function Copies({ market }: { market: Data }) {
           )
         }
       </Loaded>
-      {card && <SoldPrices cardId={card.id} copy={copy} />}
+      {card && (
+        <SoldPrices
+          cardId={card.id}
+          copy={copy}
+          chart={
+            charted && {
+              grade: charted.slab ?? { raw: 'true' },
+              isMost: isAll && grades.length > 1,
+            }
+          }
+          wasSold={wasSold}
+        />
+      )}
+      {sealedProduct && wasSold && <SoldPrices boxId={sealedProduct.id} />}
       {payments && <Button href="/sold">What was sold lately</Button>}
     </div>
   );
@@ -173,18 +189,12 @@ function Bids({ market, groups }: { market: Data; groups: readonly Group[] }) {
               ))}
             </dl>
             {more > 0 && <p className="muted">and {more} lower</p>}
-            {sales.typical ? (
+            {/* The last sale stands in "Sold prices", which goes by day. By time it can be another one (D63). */}
+            {sales.typical && (
               <p>
                 Most sell for {money(sales.typical.lowCents)} to {money(sales.typical.highCents)}{' '}
                 (from {sales.typical.sellers} sellers)
               </p>
-            ) : (
-              sales.lastCents !== null &&
-              sales.lastSoldOn !== null && (
-                <p>
-                  Last sold for {money(sales.lastCents)} on {soldDay(sales.lastSoldOn)}
-                </p>
-              )
             )}
             {mine && <p>Your bid: {money(mine.amountCents)}</p>}
             {target && <PlaceBid about={target} />}

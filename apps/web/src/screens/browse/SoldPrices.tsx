@@ -1,16 +1,22 @@
 'use client';
-import { useId, useState } from 'react';
+import type { Grader } from '@app/domain';
+import { lazy, Suspense, useId, useState } from 'react';
 
 import type { Answer, Input } from '../../api/call.ts';
 import { useList } from '../../api/use-answer.ts';
+import { loadLater } from '../../later.ts';
 import { Button } from '../../parts/Button.tsx';
-import { Loaded } from '../../parts/Loaded.tsx';
+import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
 import { toast } from '../../parts/toast.tsx';
 import { useServices } from '../../services.tsx';
 import { gradeText } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { dayText } from '../../text/times.ts';
+import type { HistoryOf } from './SalesHistory.tsx';
+
+// Only for what was sold here. Most people never open it, and most cards have no sale.
+const SalesHistory = lazy(() => loadLater(() => import('./SalesHistory.tsx')));
 
 type Comps = Answer<'GET /v1/cards/{cardId}/comps'>;
 
@@ -27,21 +33,47 @@ interface OwnProps {
   itemId: string;
 }
 
-/** What others have paid. Only few people look at it, so it is loaded when somebody opens it. */
-export function SoldPrices(of: CardProps) {
+/** One grade, or the copies without a slab. */
+export type OneGrade = { grader: Grader; grade: string } | { raw: 'true' };
+type ChartOf = Omit<Extract<HistoryOf, { cardId: string }>, 'cardId'>;
+interface ChartProps {
+  /** What the chart is about, if there was a sale. Left out for a slab without a grade, which has none. */
+  chart?: ChartOf | undefined;
+  /** The page knows that there was one. Otherwise the list says so. */
+  wasSold?: boolean | undefined;
+}
+
+/**
+ * What others have paid. Only few people look at it, so it is loaded when somebody opens it. A box has the chart alone,
+ * because the API knows no other site for it. So show it only for one that was sold.
+ */
+export function SoldPrices(of: (CardProps & ChartProps) | { boxId: string }) {
   const [isOpen, setOpen] = useState(false);
   return (
     <details className="panel" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
         <h2>Sold prices</h2>
       </summary>
-      <InSoldPrices {...of} isOpen={isOpen} />
+      {'boxId' in of ? isOpen && <Chart {...of} /> : <InSoldPrices {...of} isOpen={isOpen} />}
     </details>
   );
 }
 
+const Chart = (of: HistoryOf) => (
+  <Suspense fallback={<Loading shapes="page" />}>
+    <SalesHistory {...of} />
+  </Suspense>
+);
+
 /** What the panel has in it. The page of an own card has the panel itself, and loads this a moment later. */
-export function InSoldPrices({ isOpen, ...of }: (CardProps | OwnProps) & { isOpen: boolean }) {
+export function InSoldPrices({
+  isOpen,
+  chart,
+  wasSold = false,
+  ...of
+}: ((CardProps & ChartProps) | (OwnProps & { chart?: never; wasSold?: never })) & {
+  isOpen: boolean;
+}) {
   const isOwn = 'itemId' in of;
   const input = isOwn
     ? { path: { itemId: of.itemId } }
@@ -51,16 +83,30 @@ export function InSoldPrices({ isOpen, ...of }: (CardProps | OwnProps) & { isOpe
     isOpen ? input : 'skip',
   );
   if (!isOpen) return null;
-  return (
-    <Loaded by={list}>
+  // The chart goes by day and the list by time, so the page shows only one of them (D63).
+  const hasChart = !isOwn && chart && (wasSold || (list.data?.[0]?.count ?? 0) > 0);
+  const others = (
+    // The chart says by itself that it is from before the connection was lost.
+    <Loaded by={hasChart ? { ...list, isOld: false } : list}>
       {(pages) => (
         <div className="stack">
-          {pages[0] && <Sales {...pages[0]} sales={pages.flatMap(({ sales }) => sales)} />}
-          <More list={list} />
+          {!hasChart && (
+            <>
+              {pages[0] && <Sales {...pages[0]} sales={pages.flatMap(({ sales }) => sales)} />}
+              <More list={list} />
+            </>
+          )}
           {pages[0] && <SoldLinks {...pages[0].elsewhere} />}
         </div>
       )}
     </Loaded>
+  );
+  if (!hasChart) return others;
+  return (
+    <div className="stack">
+      <Chart cardId={of.cardId} {...chart} />
+      {others}
+    </div>
   );
 }
 

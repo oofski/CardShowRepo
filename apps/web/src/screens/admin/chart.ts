@@ -1,16 +1,18 @@
+import {
+  AIR,
+  axisEnd,
+  type AxisLines,
+  type Room,
+  sizeOf,
+  widthOf,
+} from '../../parts/chart-parts.tsx';
+
 // Where each part of a small bar chart is, in pixels. Only numbers, so that a test can look at them.
 
 /** The widest bar, and what is between two of them. */
 const BAR = 24;
 const GAP = 2;
 const ROUND = 4;
-
-/** The room that the chart has. `rem`: how large the text is, which somebody can have set on their phone. */
-export interface Room {
-  width: number;
-  height: number;
-  rem: number;
-}
 
 export interface Bar {
   /** Of its whole place, which is what a finger or a mouse hits. */
@@ -29,49 +31,23 @@ export interface Mark {
   anchor: 'start' | 'middle' | 'end';
 }
 
-export interface Chart {
-  /** The lines go from here to there. */
-  left: number;
-  right: number;
+export interface Chart extends AxisLines {
   top: number;
-  base: number;
-  /** Two lines with their values, the lower one first. */
-  lines: { y: number; text: string }[];
   bars: Bar[];
   /** The values of the highest bar and of the last one. */
   marks: Mark[];
 }
 
-/**
- * The upper end of the axis: the next round number that has a round half, so that both lines have a clean value. `unit` is
- * the smallest step: 1 for a count, 100 for cents.
- */
-export function axisEnd(most: number, unit = 1): number {
-  const wanted = Math.max(most / unit, 2);
-  const power = 10 ** Math.floor(Math.log10(wanted));
-  const step = [1, 2, 4, 6, 8, 10].find((one) => one * power >= wanted) ?? 10;
-  // Below 10 only even numbers have a whole half.
-  return step * power * unit;
-}
-
 /** The first of the highest ones. */
 export const highestOf = (values: readonly number[]): number => values.indexOf(Math.max(...values));
 
-/** Room at both ends of the drawing. Until our letters are there, others are used, and they are a little wider. */
-export const AIR = 2;
-
-/** About as wide as Inter draws a number. All digits have the same width, and the M of $2M is wider. */
-const widthOf = (text: string, size: number) =>
-  (0.65 * text.length + 0.28 * (text.split('M').length - 1)) * size;
-/** Letters are narrower than digits. */
-const widthOfWords = (text: string, size: number) => 0.6 * text.length * size;
-
 export function drawChart(
   values: readonly number[],
-  { width, height, rem }: Room,
+  room: Room,
   { textOf, unit = 1 }: { textOf: (value: number) => string; unit?: number },
 ): Chart {
-  const size = 0.8125 * rem; // --text-s
+  const { width, height } = room;
+  const size = sizeOf(room);
   const highest = highestOf(values);
   const last = values.length - 1;
   const end = axisEnd(values[highest] ?? 0, unit);
@@ -130,21 +106,6 @@ export function drawChart(
     bars,
     marks,
   };
-}
-
-/**
- * What stands below the first bar: the first of these texts that leaves some room before the word at the other end, and
- * nothing when the letters are too large for any of them.
- */
-export function startText(
-  texts: readonly string[],
-  end: string,
-  { left, right }: Pick<Chart, 'left' | 'right'>,
-  rem: number,
-): string | undefined {
-  const size = 0.8125 * rem;
-  const room = right - left - size - widthOfWords(end, size);
-  return texts.find((text) => widthOfWords(text, size) <= room);
 }
 
 /** Round at its upper end and square at the line on which it stands. */
