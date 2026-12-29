@@ -119,11 +119,7 @@ function Negotiation({ offer, asked, turns }: NegotiationProps) {
         {() => (
           <div className="stack narrow">
             {way && <Steps {...way} />}
-            <Said
-              state={state}
-              until={isAlive(offer) ? endOf({ offer }) : null}
-              onEnd={asked.reload}
-            />
+            <Said state={state} until={endOf({ offer })} onEnd={asked.reload} />
             {isStuck && (
               <Note
                 kind="info"

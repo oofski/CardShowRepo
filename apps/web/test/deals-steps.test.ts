@@ -98,6 +98,22 @@ test('a sale at a table had an offer, or only the last step', () => {
   );
 });
 
+test('whoever offers online and then pays at the table has bought it at the table', () => {
+  // The API says it with the payment of the sale. The offer itself stays one that was made online.
+  const atTheTable = { ...saleIn('completed'), paymentState: 'none' } as Offer['sale'];
+  const paid = { channel: 'online', shippingCents: 500, status: 'accepted' } as const;
+  for (const you of ['buyer', 'seller'] as const) {
+    const bought = offer({ ...paid, you, sale: atTheTable });
+    expect(stepsOfOffer(bought)?.steps).toEqual(['Sent', 'Accepted', 'Sold at the table']);
+    expect(say(stepsOfOffer(bought))).toBe('3 of 3: Sold at the table');
+    expect(say(stepsOfSale(sale({ you, channel: 'booth', state: 'completed' })))).toBe(
+      '3 of 3: Sold at the table',
+    );
+    // They can have agreed on something else there, and nothing of it went through a bank.
+    expect(amountOfOffer(bought)).toBe('Offer · $380');
+  }
+});
+
 test('says the amount of the offer, and once it is bought what was paid', () => {
   expect(amountOfOffer(offer())).toBe('Offer · $380');
   // Who pays for shipping is in the sentence, and it is no price yet.

@@ -9,7 +9,7 @@ import { useNoPayments } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { offerState, saleState, type State } from '../../text/states.ts';
 import { dayText, timeText } from '../../text/times.ts';
-import { amountOfOffer, amountOfSale, isBought } from './amounts.ts';
+import { amountOfOffer, amountOfSale } from './amounts.ts';
 import { type DealSteps, stepsOfOffer, stepsOfSale } from './deal-steps.ts';
 import { StepBar } from './StepBar.tsx';
 import { type Deal, endOf } from './turns.ts';
@@ -51,8 +51,10 @@ const DealRow = ({ amount, title, photo, href, person, children, way }: DealRowP
 );
 
 export function OfferRow({ offer, onEnd }: { offer: Offer; onEnd: () => void }) {
-  const { id, title, photo, other, sale } = offer;
+  const { id, title, photo, other, channel, sale } = offer;
   const hasNoPayments = useNoPayments();
+  // Online the sale begins with the yes, and its page has all that follows.
+  const hasSale = channel === 'online' && sale !== null;
   const state = offerState(offer, now());
   const end = endOf({ offer });
   return (
@@ -60,12 +62,12 @@ export function OfferRow({ offer, onEnd }: { offer: Offer; onEnd: () => void }) 
       amount={amountOfOffer(offer)}
       title={title}
       photo={photo}
-      href={isBought(offer) ? `/deals/sales/${sale?.id}` : `/deals/offers/${id}`}
+      href={hasSale ? `/deals/sales/${sale.id}` : `/deals/offers/${id}`}
       person={other}
       way={stepsOfOffer(offer, hasNoPayments)}
     >
-      {isBought(offer) ? whole(state) : state.text}
-      {!isBought(offer) && end !== null && (
+      {hasSale ? whole(state) : state.text}
+      {!hasSale && end !== null && (
         <>
           {' '}
           <span className="muted">
@@ -78,8 +80,11 @@ export function OfferRow({ offer, onEnd }: { offer: Offer; onEnd: () => void }) 
 }
 
 export function SaleRow({ sale }: { sale: Sale }) {
+  const at = now();
   // The amount stands above, so the sentence does not say it once more.
-  const state = saleState({ ...sale, priceCents: undefined }, now());
+  const said = whole(saleState({ ...sale, priceCents: undefined }, at));
+  /** As long as somebody has to do something. Not while we look at it, or when a card must not be sent. */
+  const saysUntil = sale.dueAt !== null && said.includes(timeText(sale.dueAt, at));
   return (
     <DealRow
       amount={amountOfSale(sale)}
@@ -89,9 +94,7 @@ export function SaleRow({ sale }: { sale: Sale }) {
       person={sale.other}
       way={stepsOfSale(sale)}
     >
-      {whole(state)}{' '}
-      {/* As long as something has to happen the sentence says until when, and the day is on the page of the sale. */}
-      {sale.dueAt === null && <span className="muted">{dayText(sale.soldAt, now())}</span>}
+      {said} {!saysUntil && <span className="muted">{dayText(sale.soldAt, at)}</span>}
     </DealRow>
   );
 }

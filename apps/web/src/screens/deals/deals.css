@@ -29,7 +29,7 @@
   row-gap: var(--s2);
 }
 .row-text .deal-amount {
-  font-size: min(var(--price-line), 9.5vw); /* a long one still fits with a large text */
+  font-size: min(var(--price-line), 7.3vw); /* the highest one still fits with a large text */
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -56,6 +56,15 @@
 }
 .step-parts > .done {
   background: var(--green);
+}
+/* A computer with high contrast takes our colours away. An edge and a full part stay. */
+@media (forced-colors: active) {
+  .step-parts > span {
+    border: 1px solid;
+  }
+  .step-parts > .done {
+    background: CanvasText;
+  }
 }
 .step-names {
   margin-top: var(--s1);

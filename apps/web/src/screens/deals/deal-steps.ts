@@ -1,4 +1,5 @@
 import type { Offer, Sale } from '../../api/schema.ts';
+import { channelOf } from '../../text/states.ts';
 
 /** How far a deal is. The list and the page of a deal both have it from here, so they never say two things. */
 export interface DealSteps {
@@ -32,7 +33,8 @@ export const isHandedOver = ({ inCollection, hold }: Offer): boolean =>
  * @param hasNoPayments nobody can pay online now. An open offer from before can only end, and no page speaks of paying.
  */
 export function stepsOfOffer(offer: Offer, hasNoPayments = false): DealSteps | undefined {
-  const { status, channel, inCollection } = offer;
+  const { status, inCollection } = offer;
+  const channel = channelOf(offer);
   if (hasNoPayments && status === 'open' && channel === 'online') return undefined;
   const steps = channel === 'online' ? ONLINE : inCollection ? ONLY_SHOWN : AT_THE_TABLE;
   return withSteps(steps, doneOf(offer));

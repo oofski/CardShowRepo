@@ -2,7 +2,15 @@ import { randomUUID } from 'node:crypto';
 
 import type { Locator, Page } from '@playwright/test';
 
-import { check, expect as hasty, type Item, type People, type Person, test } from './person.ts';
+import {
+  addDispute,
+  check,
+  expect as hasty,
+  type Item,
+  type People,
+  type Person,
+  test,
+} from './person.ts';
 
 // What each row of the list of deals says at a glance: the amount, the card, and how far it is.
 test.describe.configure({ mode: 'parallel', timeout: 120_000 });
@@ -112,10 +120,13 @@ test('a sale without a buyer has the step that there was, and what came to nothi
   people,
 }) => {
   const { seller, card, buyer } = await scene(people);
-  const declined = await people.addItem(seller);
+  const [declined, lost] = [await people.addItem(seller), await people.addItem(seller)];
   await sell(seller, card, 300);
   const { id } = await makeOffer(buyer, declined, 100);
   await seller.ask('POST /v1/offers/{offerId}/decline', { path: { offerId: id } });
+  // Held for one buyer, and then the seller gives it to somebody else before the time is over.
+  await accept(seller, (await makeOffer(buyer, lost, 200)).id);
+  await sell(seller, lost, 250);
 
   const shop = await seller.open('/deals?tab=sales');
   await expect(rowOf(shop, card)).toHaveAccessibleName(/Sale · \$300 .* Sold\. \w+ \d+ Step/);
@@ -124,6 +135,32 @@ test('a sale without a buyer has the step that there was, and what came to nothi
   await shop.goto('/deals?tab=closed');
   await expect(rowOf(shop, declined)).toHaveAccessibleName(/Offer · \$100 .* You said no\.$/);
   await expect(rowOf(shop, declined).locator('.step-bar')).toHaveCount(0);
+
+  const page = await buyer.open('/deals?tab=closed');
+  await expect(rowOf(page, lost)).toHaveAccessibleName(
+    /Offer · \$200 .* It was sold to somebody else\.$/,
+  );
+  await expect(rowOf(page, lost).locator('.step-bar')).toHaveCount(0);
+  for (const phone of [page, shop]) await expect(phone.getByRole('timer')).toHaveCount(0);
+});
+
+test('with the high contrast of a computer the steps are there, and which ones are done', async ({
+  people,
+}) => {
+  const { seller, card, buyer } = await scene(people);
+  await accept(seller, (await makeOffer(buyer, card, 380)).id);
+  const page = await buyer.open('/deals');
+  await page.emulateMedia({ forcedColors: 'active' }); // it takes away every colour of our own
+  const bar = rowOf(page, card).locator('.step-bar');
+  await expect(bar).toBeVisible();
+  const parts = await bar.locator('.step-parts > *').evaluateAll((all) =>
+    all.map((one) => {
+      const { backgroundColor, borderTopWidth } = getComputedStyle(one);
+      const text = getComputedStyle(document.body).color;
+      return { isFull: backgroundColor === text, hasEdge: Number.parseFloat(borderTopWidth) > 0 };
+    }),
+  );
+  expect(parts).toEqual([true, true, false].map((isFull) => ({ isFull, hasEdge: true })));
 });
 
 /** Whether a name that somebody sees is cut off, or runs into the one next to it or out of the row. */
@@ -143,20 +180,39 @@ const findCrowded = (page: Page) =>
       });
     }),
   );
+/** In dollars, and only at a table. The API takes nothing above ten million, and less when a card pays. */
+const HIGHEST = 9_999_999.5;
+/** Amounts that go on in the next line in the middle of the number. Half of one reads as another one. */
+const findBroken = (page: Page) =>
+  page.locator('.deal-amount').evaluateAll((all) =>
+    all.flatMap(({ firstChild: text }) => {
+      const words = text?.textContent ?? '';
+      if (text === null) return ['nothing'];
+      const number = document.createRange();
+      number.setStart(text, words.indexOf('$'));
+      number.setEnd(text, words.length);
+      return new Set(Array.from(number.getClientRects(), ({ top }) => Math.round(top))).size > 1
+        ? [words]
+        : [];
+    }),
+  );
 for (const { width, text, seen } of [
   { width: 390, text: 100, seen: 'all' },
+  { width: 390, text: 200, seen: 'reached' },
   { width: 1200, text: 100, seen: 'all' },
   { width: 320, text: 100, seen: 'reached' },
   { width: 320, text: 200, seen: 'reached' },
 ]) {
   test.describe(`on ${width} px with ${text}% text`, () => {
     test.use({ payments: 'on' });
-    test('the names of the steps have room, also of five', async ({ people }) => {
+    test('the names of the steps have room, also of five, and so has the highest price', async ({
+      people,
+    }) => {
       const seller = await people.addSeller({ displayName: 'Northside Cards', table: '214' });
       await people.allowPayouts(seller);
       const [online, booth] = [
         await people.addItem(seller, { ships: true, hasPhoto: true, priceCents: 1_250_050 }),
-        await people.addItem(seller, { hasPhoto: true }),
+        await people.addItem(seller, { hasPhoto: true, priceCents: HIGHEST * 100 }),
       ];
       const buyer = await people.addBuyer();
       const { paymentMethods } = await buyer.ask('GET /v1/me/payment-methods');
@@ -170,7 +226,7 @@ for (const { width, text, seen } of [
           paymentMethodId: paymentMethods[0]?.id ?? '',
         },
       });
-      await accept(seller, (await makeOffer(buyer, booth, 380)).id);
+      await accept(seller, (await makeOffer(buyer, booth, HIGHEST)).id);
       const page = await seller.open('/deals');
       await page.setViewportSize({ width, height: 844 });
       await page.evaluate((size) => {
@@ -186,6 +242,7 @@ for (const { width, text, seen } of [
         seen === 'all' ? ['Sent', 'Accepted', 'Sold at the table'] : ['Accepted'],
       );
       expect(await findCrowded(page)).toEqual([]);
+      expect(await findBroken(page)).toEqual([]);
       await check(page);
     });
   });
@@ -255,5 +312,74 @@ test.describe('online', () => {
     await rowOf(page, open).click();
     await expect(page.getByText(/^Nobody can pay online at the moment/)).toBeVisible();
     await expect(page.locator('.steps')).toHaveCount(0);
+  });
+
+  test('a card that was refused, and then paid at the table, is a sale at the table for both', async ({
+    people,
+  }) => {
+    const seller = await people.addSeller({ displayName: 'Northside Cards' });
+    await people.allowPayouts(seller);
+    const card = await people.addItem(seller, { ships: true, hasPhoto: true });
+    const buyer = await people.addBuyer('declined');
+    const { paymentMethods } = await buyer.ask('GET /v1/me/payment-methods');
+    const { id } = await buyer.ask('POST /v1/items/{itemId}/offers', {
+      path: { itemId: card.id },
+      body: {
+        channel: 'online',
+        amountCents: 38_000,
+        shippingPaidBy: 'buyer',
+        shippingCents: 500,
+        paymentMethodId: paymentMethods[0]?.id ?? '',
+      },
+    });
+    const { sale } = await accept(seller, id);
+    const path = { saleId: sale?.id ?? '' };
+    await expect
+      .poll(async () => (await buyer.ask('GET /v1/sales/{saleId}', { path })).paymentState)
+      .toBe('failed');
+    await sell(seller, card, 300, id);
+
+    // Nothing was charged, and nobody sends anything.
+    for (const [who, words, title, said] of [
+      [buyer, 'You bought it\\.', 'Purchase', 'You bought it for $300.'],
+      [seller, 'Sold to Jordan Lee\\.', 'Sale', 'Sold to Jordan Lee for $300.'],
+    ] as const) {
+      const page = await who.open('/deals?tab=closed');
+      const row = rowOf(page, card);
+      await expect(row).toHaveAccessibleName(
+        new RegExp(`Offer · \\$380 .* ${words} Step 3 of 3: Sold at the table$`),
+      );
+      await expectSameOnPage(page, row, 'Step 3 of 3: Sold at the table');
+      await row.click();
+      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+      await expect(page.getByText(said)).toBeVisible();
+      // The offer itself, out of the news.
+      await page.goto(`/deals/offers/${id}`);
+      await expect(page.locator('.steps li')).toHaveText([
+        /^Sent/,
+        /^Accepted/,
+        /^Sold at the table/,
+      ]);
+      await page.close();
+    }
+  });
+
+  test('a sale that waits for us has no time to be ready by, so it says on what day it was', async ({
+    people,
+  }) => {
+    const seller = await people.addSeller({ displayName: 'Northside Cards' });
+    await people.allowPayouts(seller);
+    const buyer = await people.addBuyer();
+    const { player } = await addDispute(people, seller, buyer);
+    for (const [who, tab] of [
+      [buyer, 'purchases'],
+      [seller, 'sales'],
+    ] as const) {
+      const page = await who.open(`/deals?tab=${tab}`);
+      await expect(rowOf(page, { id: '', player })).toHaveAccessibleName(
+        /We are looking at it\. You do not have to do anything\. \w{3} \d+ Step 4 of 5: Shipped$/,
+      );
+      await page.close();
+    }
   });
 });
