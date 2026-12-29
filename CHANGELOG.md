@@ -2,6 +2,13 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.24 (2026-12-29)
+
+- Your inventory shows how many cards you have not sold yet in a large number, with "Add item" next to it.
+- Each card in the inventory has the button "Sold at booth", and you publish the cards that you select.
+- Under Sell, the two scans are large areas that are easy to hit.
+- Team says what the owner and the staff may do.
+
 ## 1.0.23 (2026-12-29)
 
 - Joining the waitlist is quicker: your email, and a phone number if you like.
