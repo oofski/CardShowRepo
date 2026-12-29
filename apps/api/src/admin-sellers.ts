@@ -17,6 +17,7 @@ import { adminNoticeSchema, listNoticesOf } from './admin-notices.ts';
 import { centsSchema, idSchema } from './fields.ts';
 import { isOwnCase } from './moderation.ts';
 import { comesAfter, cutPage, microsecondsOf, type Page } from './pages.ts';
+import { countShown } from './public-collections.ts';
 import { loadRatings, ratingSummarySchema } from './ratings.ts';
 import { payoutsOf } from './sellers.ts';
 
@@ -84,6 +85,10 @@ export const adminUserSchema = z
         rating: ratingSummarySchema.nullable(),
       })
       .nullable(),
+    collection: z
+      .object({ cards: z.int() })
+      .nullable()
+      .describe('null = nobody else sees one: GET /collections/{handle} has nothing'),
   })
   .meta({ id: 'AdminUser' });
 
@@ -118,7 +123,7 @@ export async function loadAdminUser(
     .select(sellerColumns)
     .from(sellerAccounts)
     .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
-    .where(eq(users.id, id));
+    .where(and(eq(users.id, id), eq(sellerAccounts.isShop, true)));
   const isTheirs = or(
     eq(sales.buyerId, id),
     seller === undefined ? undefined : eq(sales.sellerId, seller.seller.id),
@@ -156,6 +161,7 @@ export async function loadAdminUser(
             ...(await countTroubles(db, seller.seller.id)),
             rating: (await loadRatings(db, [id], 'seller')).get(id) ?? null,
           },
+    collection: await countShown(db, id),
   };
 }
 
@@ -214,7 +220,7 @@ export async function listSellers(
     .select({ ...sellerColumns, owner: users, microseconds: microsecondsOf(createdAt) })
     .from(sellerAccounts)
     .innerJoin(users, eq(users.id, sellerAccounts.ownerUserId))
-    .where(and(IN_LIST[show], comesAfter(createdAt, id, after)))
+    .where(and(eq(sellerAccounts.isShop, true), IN_LIST[show], comesAfter(createdAt, id, after)))
     .orderBy(desc(createdAt), desc(id))
     .limit(limit + 1);
   const { rows, next } = cutPage(found, limit, ({ seller, microseconds }) => ({

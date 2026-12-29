@@ -136,7 +136,7 @@ function AddFields({ entry, onSave }: FieldsProps<AddEntry>) {
     if (cents === undefined) return;
     const next: AddBody = {
       ...body,
-      priceCents: cents,
+      ...(!entry.isForCollection && { priceCents: cents }),
       ...(slab && { slab }),
       ...(card ? { card: toCard(card) } : cardId && { cardId }),
       ...(box ? { sealedProduct: toBox(box, upc) } : sealedProductId && { sealedProductId }),
@@ -178,13 +178,15 @@ function AddFields({ entry, onSave }: FieldsProps<AddEntry>) {
           />
         </>
       )}
-      <MoneyField
-        label="Asking price"
-        hint="Empty: buyers see “Ask me”"
-        cents={cents}
-        onCents={setCents}
-        problem={refused('/priceCents')}
-      />
+      {!entry.isForCollection && (
+        <MoneyField
+          label="Asking price"
+          hint="Empty: buyers see “Ask me”"
+          cents={cents}
+          onCents={setCents}
+          problem={refused('/priceCents')}
+        />
+      )}
       {card && <CardFields value={card} onChange={setCard} problems={problemsIn('card', card)} />}
       {box && (
         <BoxFields value={box} onChange={setBox} problems={problemsIn('sealedProduct', box)} />

@@ -215,6 +215,16 @@ export function ownSellerIdOf(req: FastifyRequest): string {
   return sellerId;
 }
 
+/**
+ * Whom the caller may act for on this route: their shops, and on a route that says evenCollector also what keeps
+ * their own collection.
+ */
+export function actsFor(req: FastifyRequest): Membership[] {
+  const { memberships, collector } = accountOf(req);
+  const isAlso = req.routeOptions.config.access?.evenCollector === true;
+  return isAlso && collector !== undefined ? [...memberships, collector] : memberships;
+}
+
 /** The seller that a request is for, on a route for owners and staff. */
 export function membershipOf(req: FastifyRequest, sellerId: string | undefined): Membership {
   const membership = chooseMembership(accountOf(req).memberships, sellerId);

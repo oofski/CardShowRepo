@@ -34,22 +34,31 @@ export interface Membership {
 
 export interface LoadedAccount extends Account {
   user: UserRow;
+  /** Of shops. What keeps only the collection of somebody is none, and stands in `collector`. */
   memberships: Membership[];
+  collector: Membership | undefined;
 }
 
 /** Read on every request, so a suspension or a removed staff member takes effect at once. */
 export async function loadAccount(db: Reader, userId: string): Promise<LoadedAccount | undefined> {
   const [user] = await db.select().from(users).where(eq(users.id, userId));
   if (user === undefined) return undefined;
-  const memberships = await loadMemberships(db, userId);
-  const { id, status, isAdmin } = user;
-  return { id, status, isAdmin, verificationLevel: user.verificationLevel, memberships, user };
+  const all = await readMemberships(db, userId);
+  const { id, status, isAdmin, verificationLevel } = user;
+  const memberships = all.filter(({ isShop }) => isShop);
+  const collector = all.find(({ isShop, role }) => !isShop && role === 'owner');
+  return { id, status, isAdmin, verificationLevel, memberships, collector, user };
 }
 
+/** The shops that somebody owns or works for. */
+export const loadMemberships = async (db: Reader, userId: string): Promise<Membership[]> =>
+  (await readMemberships(db, userId)).filter(({ isShop }) => isShop);
+
 /** Without those of a seller who is suspended: the staff cannot act for them. */
-export async function loadMemberships(db: Reader, userId: string): Promise<Membership[]> {
+async function readMemberships(db: Reader, userId: string) {
   return db
     .select({
+      isShop: sellerAccounts.isShop,
       sellerId: sellerMembers.sellerId,
       role: sellerMembers.role,
       plan: sellerAccounts.plan,

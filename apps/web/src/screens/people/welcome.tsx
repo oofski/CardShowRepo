@@ -7,13 +7,15 @@ import { useSend } from '../../api/use-send.ts';
 import { safePath } from '../../auth/steps.ts';
 import { legalDay } from '../../legal.ts';
 import { Button } from '../../parts/Button.tsx';
-import { Tick } from '../../parts/Choice.tsx';
+import { Choice, Tick } from '../../parts/Choice.tsx';
 import { Field } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { Refused } from '../../parts/Refused.tsx';
+import { chooseSide } from '../../person.tsx';
 import { useAddress } from '../../router.tsx';
+import type { Side } from '../../side.ts';
 import { Legal, LegalLink, useLegal } from './Legal.tsx';
 import { SignOut } from './SignOut.tsx';
 import { WishNote } from './WishNote.tsx';
@@ -23,6 +25,7 @@ import './people.css';
 export default function Welcome() {
   const [handle, setHandle] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [side, setSide] = useState<Side>('buyer');
   /** The age and not a yes: the API can want another one by the time that they send it. */
   const [tickedAge, setTickedAge] = useState<number>();
   /** The version that they had in front of them, for the same reason. It is never ticked by us. */
@@ -37,26 +40,21 @@ export default function Welcome() {
   const { error, isSending, send } = create;
   const problems = problemsOf(error, { age });
   const isTaken = error?.code === 'handle_taken';
+  const make = () => {
+    // The document names the age of today, and the API says which one it takes.
+    if (age === undefined) return;
+    // Before the answer, because the app goes on as soon as it knows them. Until then nobody sees it.
+    chooseSide(side, false);
+    return send({
+      body: { handle, displayName, confirmedAge: age as 18, termsAgreed: terms && tickedTerms },
+    });
+  };
 
   return (
     <Frame title="Choose your name" back="/cards">
       <div className="narrow stack">
         <WishNote next={next} />
-        <Form
-          error={error}
-          onSend={() =>
-            // The document names the age of today, and the API says which one it takes.
-            age &&
-            send({
-              body: {
-                handle,
-                displayName,
-                confirmedAge: age as 18,
-                termsAgreed: terms && tickedTerms,
-              },
-            })
-          }
-        >
+        <Form error={error} onSend={make}>
           <div className="handle">
             <Field
               label="Short name"
@@ -78,6 +76,18 @@ export default function Welcome() {
             onValue={setDisplayName}
             problem={problems('/displayName')}
           />
+          <div className="stack tight">
+            <Choice
+              legend="What do you want to do first?"
+              value={side}
+              onValue={setSide}
+              options={[
+                { value: 'buyer', label: 'I mostly buy' },
+                { value: 'seller', label: 'I mostly sell' },
+              ]}
+            />
+            <p className="muted">You can switch at any time.</p>
+          </div>
           {age === undefined ? (
             <Loaded by={settings}>{() => null}</Loaded>
           ) : (

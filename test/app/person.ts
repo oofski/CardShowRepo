@@ -739,6 +739,23 @@ export async function addEverything(people: People, online?: World) {
     await buyer.ask('POST /v1/follows', { body });
   }
 
+  // The buyer sells nothing, and shows a card all the same.
+  const kept = await buyer.ask('POST /v1/me/collection', {
+    body: {
+      card: {
+        sport: 'baseball',
+        brand: 'Topps',
+        year: '2023',
+        setName: 'Chrome',
+        cardNumber: cardNumber(),
+        player: 'Theo Marsh',
+      },
+      slab: { grader: 'PSA', grade: '9' },
+    },
+  });
+  for (const side of ['front', 'back'] as const) await people.addPhoto(kept.id, side);
+  await buyer.ask('POST /v1/me/collection/show');
+
   // What an admin has to do with them.
   await buyer.ask('POST /v1/reports', { body: { itemId: card.id, reason: 'fake' } });
   await admin.ask('POST /v1/admin/items/{itemId}/removal', {
@@ -765,6 +782,8 @@ export async function addEverything(people: People, online?: World) {
     '/shows/{id}/manage': { id: showId, says: 'Northside Cards' },
     '/booths/{id}': { id: booths[0]?.id ?? '', says: 'Table 214' },
     '/sellers/{id}': { id: handle, says: 'Northside Cards' },
+    '/collections/{id}': { id: buyer.handle, says: 'Theo Marsh' },
+    '/collection/{id}': { id: kept.id, says: 'Theo Marsh' },
     '/inventory/{id}': { id: card.id, says: card.player },
     '/deals/offers/{id}': { id: offer.id, says: 'Offer sent: $380' },
     '/deals/sales/{id}': { id: sale.id, says: 'You bought it for $380' },

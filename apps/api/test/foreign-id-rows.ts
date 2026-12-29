@@ -10,6 +10,7 @@ import {
   reservations,
   sealedProducts,
   threads,
+  users,
 } from '@app/db';
 import { uploadKey } from '@app/domain';
 import { eq } from 'drizzle-orm';
@@ -217,6 +218,13 @@ export async function createRows(api: TestApi): Promise<Record<string, Row>> {
   await db.update(items).set(taken).where(eq(items.id, removed));
   const why = { ...words, kind: 'item_removed', itemId: removed, about: 'A card' } as const;
   await db.insert(notices).values({ ...why, userId: theirs.owner.id, madeBy: admin.id });
+  // The collection of the other seller. One of its cards is taken down, and only they know that it is there.
+  const inCollectionSince = new Date();
+  await api.addItem(theirs.sellerId, { inCollectionSince });
+  const collected = await api.addItem(theirs.sellerId, { inCollectionSince });
+  const takenDown = await api.addItem(theirs.sellerId, { inCollectionSince, ...taken });
+  const isShown = { collectionShownAt: new Date() };
+  await db.update(users).set(isShown).where(eq(users.id, theirs.owner.id));
   const [correctCard, joinCard, intoCard] = [
     await api.addCard(),
     await api.addCard(),
@@ -236,6 +244,8 @@ export async function createRows(api: TestApi): Promise<Record<string, Row>> {
   const all: Record<string, Omit<Row, 'who'> & { who?: Person }> = {
     'POST /v1/items body cardId': { foreign: [hiddenCard], own: card },
     'POST /v1/items body sealedProductId': { foreign: [hiddenBox], own: box },
+    'POST /v1/me/collection body cardId': { foreign: [hiddenCard], own: card },
+    'POST /v1/me/collection body sealedProductId': { foreign: [hiddenBox], own: box },
     'POST /v1/items body sellerId': { ...mySeller, body: { cardId: card } },
     'PATCH /v1/items/{itemId} body cardId': {
       foreign: [hiddenCard],
@@ -310,6 +320,11 @@ export async function createRows(api: TestApi): Promise<Record<string, Row>> {
     'GET /v1/listings query boothId': { foreign: [notShown], own: booth },
     'GET /v1/listings/{itemId} path itemId': { foreign: [theirHidden], own: theirItem },
     'GET /v1/booths/{boothId} path boothId': { foreign: [notShown], own: booth },
+    'GET /v1/collections/{handle} query after': {
+      foreign: [takenDown, theirHidden],
+      own: collected,
+      path: { handle: theirs.owner.handle },
+    },
     'GET /v1/sellers/{handle}/ratings query after': {
       foreign: [lateRating, ratingOfOthers],
       own: rating,

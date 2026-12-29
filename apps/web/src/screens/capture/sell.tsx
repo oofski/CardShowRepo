@@ -11,7 +11,7 @@ import { Frame } from '../../parts/Frame.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
-import { type Shop, useMe, useSettings, useShop } from '../../person.tsx';
+import { chooseSide, type Shop, useMe, useSettings, useShop } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { linesOf } from '../stock/stock.ts';
@@ -33,15 +33,24 @@ export default function Sell() {
 function NoShop() {
   const open = useSend('POST /v1/seller', { refresh: ['GET /v1/me'] });
   const free = useSettings()?.plans[0]?.publishedItemLimit;
+  const send = async () => {
+    const { answer } = await open.send({});
+    // They are a seller by themselves then, also when they had chosen something else in a team of before.
+    if (answer !== undefined) chooseSide('seller', true);
+  };
   return (
     <div className="panel stack">
       <h2>Sell your cards</h2>
       <p>
         It is free. {typeof free === 'number' && `You can show ${free} cards at the same time.`}
       </p>
-      <Refused by={open} onAgain={() => open.send({})} />
-      <Button kind="main" isBusy={open.isSending} onTap={() => open.send({})}>
+      <Refused by={open} onAgain={send} />
+      <Button kind="main" isBusy={open.isSending} onTap={send}>
         Open my shop
+      </Button>
+      <Button kind="second" icon="collection" href="/collection">
+        Only show my collection
+        <small>Nothing is for sale there, and it needs no shop</small>
       </Button>
     </div>
   );

@@ -35,6 +35,8 @@ export interface Fields {
   costCents: number | null | undefined;
   visibility: Item['visibility'];
   ships: boolean;
+  /** Only the owner of a shop can say it. */
+  inCollection: boolean;
 }
 
 /** Which card or box it is: one of the catalog, or as somebody has typed it. */
@@ -55,6 +57,7 @@ type Known = Pick<
   | 'costCents'
   | 'visibility'
   | 'ships'
+  | 'inCollection'
   | 'saleState'
 >;
 
@@ -67,6 +70,7 @@ export const fieldsOf = (item: Known): Fields => ({
   costCents: item.costCents ?? null,
   visibility: item.visibility,
   ships: item.ships,
+  inCollection: Boolean(item.inCollection), // the copy of an older app does not say it
 });
 
 /** All that can still be changed of a card that somebody has on hold or has bought. */
@@ -122,6 +126,7 @@ export function changeOf(
     ...(has(typed, 'serial') && { serial: serial.trim() === '' ? null : serial.trim() }),
     ...(has(typed, 'priceCents') && priceCents !== undefined && { priceCents }),
     ...(has(typed, 'costCents') && costCents !== undefined && { costCents }),
+    ...(has(typed, 'inCollection') && { inCollection: all.inCollection }),
   };
   return Object.keys(change).length === 0 ? undefined : change;
 }

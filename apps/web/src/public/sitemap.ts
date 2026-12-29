@@ -38,6 +38,10 @@ async function listShows(signal: AbortSignal): Promise<string[]> {
   return found;
 }
 
+/** The API can be a version behind for a moment. It says nothing about collections then. */
+const pagesOf = (folder: string, names: readonly string[] = []) =>
+  names.map((name) => `/${folder}/${name}`);
+
 /** The addresses that may stand in a search engine. While the website is coming soon, nobody is to find the app yet. */
 async function listAddresses(): Promise<string[]> {
   const { site, settings } = webConfig();
@@ -50,15 +54,16 @@ async function listAddresses(): Promise<string[]> {
   );
   if (!site.isOpen) return website;
   const signal = AbortSignal.timeout(PATIENCE_MS);
-  const [shows, { cards, boxes }] = await Promise.all([
+  const [shows, { cards, boxes, collections }] = await Promise.all([
     listShows(signal),
     ask('GET /v1/sitemap', signal),
   ]);
   return website.concat(
     '/shows',
     shows,
-    cards.map((id) => `/cards/${id}`),
-    boxes.map((id) => `/boxes/${id}`),
+    pagesOf('cards', cards),
+    pagesOf('boxes', boxes),
+    pagesOf('collections', collections),
   );
 }
 

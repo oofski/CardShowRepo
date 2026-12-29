@@ -13,8 +13,9 @@ import { useOwn } from '../../kept.ts';
 import { type Item, putItem, useCopy } from '../../offline/copy.ts';
 import type { SaleEntry } from '../../offline/entries.ts';
 import { useWaiting } from '../../offline/waiting.ts';
-import { choose } from '../../parts/ask.tsx';
+import { ask, choose } from '../../parts/ask.tsx';
 import { Button } from '../../parts/Button.tsx';
+import { Switch } from '../../parts/Choice.tsx';
 import { MoneyField } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
@@ -28,8 +29,9 @@ import { replace } from '../../router.tsx';
 import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { formOf, readUnsaved, writeUnsaved } from '../../unsaved.ts';
+import { collectionOf } from '../collection/words.ts';
 import { AskForNews } from '../people/PhoneNews.tsx';
-import { linesOf } from '../stock/stock.ts';
+import { isSeenThere, linesOf } from '../stock/stock.ts';
 import './capture.css';
 import { CostField } from './CostField.tsx';
 import { isFree } from './free.ts';
@@ -60,11 +62,12 @@ import {
   partsOnTheWay,
   withoutLater,
 } from './own-changes.ts';
+import { useOwnList } from './own-list.ts';
 import { ShowRefused } from './ShowRefused.tsx';
 import { SlabFields } from './SlabFields.tsx';
 import { type Begun, conflictOf, useWhich } from './use-which.ts';
 import { WhichCard, WhichFields } from './WhichCard.tsx';
-import { SEEN_BY, WhoCanSee } from './WhoCanSee.tsx';
+import { NOT_FOR_SALE, SEEN_BY, WhoCanSee } from './WhoCanSee.tsx';
 
 type FullItem = Answer<'GET /v1/items/{itemId}'>;
 type Visibility = Item['visibility'];
@@ -115,7 +118,13 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const look = useSend(ITEM);
   const remove = useSend('DELETE /v1/items/{itemId}', REFRESH);
   const offers = useOpenOffers();
-  const isOwner = useMe()?.sellers.find((one) => one.sellerId === sellerId)?.role === 'owner';
+  const list = useOwnList();
+  const me = useMe();
+  const shop = me?.sellers.find((one) => one.sellerId === sellerId);
+  const isOwner = shop?.role === 'owner';
+  /** It is in the own collection, and there is no shop. So nothing on the page is about selling, but the way to it. */
+  const isCollector = shop === undefined;
+  const theCollection = collectionOf(isOwner);
   const [lastSeenBy, setLastSeenBy] = useOwn<Visibility>('seen-by', 'private');
   /** As it was when this person began to change something. What others save meanwhile must not get lost silently. */
   const [start, setStart] = useState(left?.start);
@@ -156,6 +165,11 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const isNew = isNaming && base.visibility === 'private';
   const visibility = typed.visibility ?? (isNew ? lastSeenBy : base.visibility);
   const value: Fields = { ...saved, ...typed, visibility };
+  // Whether everybody sees it in the collection. What its owner is changing here, the API does not know yet.
+  const isAskedNow = isOwner && (isNaming || value.inCollection !== saved.inCollection);
+  const isShownThere = isAskedNow
+    ? value.inCollection && me?.collection?.isShown === true
+    : isSeenThere(item);
   /** What a request without an answer can still change. Until then the old value typed back is something new as well. */
   const onTheWay = partsOnTheWay(itemId, item.version);
   const unlike = (some: Partial<Fields>, other: Fields): Partial<Fields> =>
@@ -333,10 +347,10 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     from: Item | FullItem,
     wanted: Partial<Fields>,
     isNamed = false,
-  ): Promise<ApiError | undefined> {
-    const { answer, error } = await send(show, wanted, from);
-    if (answer !== undefined) await accept(answer, wanted, { isNamed });
-    return error;
+  ): Promise<Outcome> {
+    const outcome = await send(show, wanted, from);
+    if (outcome.answer !== undefined) await accept(outcome.answer, wanted, { isNamed });
+    return outcome;
   }
   /** For whoever is on another page by now. They believe that it worked. */
   async function tellLate(title: string, error: ApiError): Promise<void> {
@@ -353,15 +367,31 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   }
   /** On the page of another card "it" would be that one. `one`: the card with the name that it has by now. */
   const it = (one: Item | FullItem) => (isHere.current ? 'it' : cardName(one).line1);
+  /** Of a card that is not for sale any more, and that everybody still sees. */
+  const stillThere = (one: FullItem) =>
+    `${isHere.current ? 'It' : cardName(one).line1} is not for sale any more. Everyone still sees it in ${theCollection}.`;
   /** What else somebody has typed is not saved with it, and stays. */
   async function takeDown(): Promise<void> {
     const down = { visibility: 'private' } as const;
     setTakingDown(true);
     try {
       if (!(await offers.mayEnd(base, down, 'Take it down'))) return;
-      const error = await showIt(base, down);
-      if (error) await tellLate('It was not taken down', error);
-      else toast(`Only your shop sees ${it(item)} now.`);
+      const { answer, error } = await showIt(base, down);
+      if (error) return await tellLate('It was not taken down', error);
+      let last = answer;
+      // Whoever wants nobody to see it any more has only done half of that.
+      if (answer.isShownInCollection && isOwner && isHere.current) {
+        const isOut = await ask({
+          title: `Take it out of ${theCollection} too?`,
+          text: stillThere(answer),
+          yes: 'Take it out',
+          no: 'Leave it there',
+        });
+        const out = isOut ? await showIt(answer, { inCollection: false }) : undefined;
+        if (out?.error) return await tellLate(`It is still in ${theCollection}`, out.error);
+        last = out?.answer ?? answer;
+      }
+      toast(last.isShownInCollection ? stillThere(last) : `Only your shop sees ${it(last)} now.`);
     } finally {
       setTakingDown(false);
     }
@@ -389,19 +419,21 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         await accept(answer, without(changed, showing ?? {}), { next: showing, isNamed });
         present = answer;
       }
-      const error = showing && (await showIt(present, showing, isNamed));
-      if (error) return await tellLate('It was not saved', error);
+      const shown = showing && (await showIt(present, showing, isNamed));
+      if (shown?.error) return await tellLate('It was not saved', shown.error);
       // For the next new card.
       if (showing?.visibility !== undefined) setLastSeenBy(showing.visibility);
       toast(
         showing?.visibility === undefined
           ? 'Saved.'
           : showing.visibility === 'private'
-            ? `Saved. Only your shop sees ${it(present)}.`
+            ? shown?.answer?.isShownInCollection
+              ? `Saved. ${stillThere(shown.answer)}`
+              : `Saved. Only your shop sees ${it(present)}.`
             : `Saved. Everyone sees ${it(present)} now.`,
       );
       if (toNext === undefined) setJustSaved(true);
-      else if (isHere.current) replace(`/inventory/${toNext}`);
+      else if (isHere.current) replace(`${list}/${toNext}`);
     } finally {
       setBusy(false);
     }
@@ -421,10 +453,19 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   const nowText = (name: keyof Fields): string | undefined => {
     if (!news.has(name)) return undefined;
     const text = saved[name];
-    if (name === 'visibility') return SEEN_BY[saved.visibility];
+    if (name === 'visibility') {
+      return saved.visibility === 'private' && isShownThere
+        ? NOT_FOR_SALE
+        : SEEN_BY[saved.visibility];
+    }
     if (typeof text === 'number') return money(text);
     return text === '' || text === null ? 'empty' : String(text);
   };
+  /** The card with the same slab that we have taken down. */
+  const otherDown =
+    change.error?.code === 'removed'
+      ? change.error.details?.find(({ path }) => path === '/itemId')?.issue
+      : undefined;
   const submit = {
     isSubmit: FORM,
     isBusy: isBusy || offers.isLooking,
@@ -434,7 +475,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
   return (
     <Frame
       title="My card"
-      back="/inventory"
+      back={list}
       icons={
         !isLocked && (
           <ItemMenu
@@ -442,6 +483,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             remove={remove}
             onTakeDown={takeDown}
             onGone={() => (isGone.current = true)}
+            list={list}
           />
         )
       }
@@ -471,6 +513,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
           )
         ) : (
           !isOver &&
+          !isCollector &&
           !sale && (
             <Button kind="main" onTap={() => setSelling(true)}>
               Sold
@@ -496,7 +539,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             }}
           />
         )}
-        <ItemNotes item={item} sale={sale} isOwner={isOwner} />
+        <ItemNotes item={item} sale={sale} isOwner={isOwner} isCollector={isCollector} />
         <WhichCard
           state={naming}
           item={item}
@@ -528,14 +571,16 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
                   <SlabFields value={value} onChange={update} problems={problems} now={nowText} />
                 </div>
               )}
-              <MoneyField
-                label="Asking price"
-                hint="Empty: buyers see “Ask me”"
-                cents={value.priceCents}
-                onCents={(priceCents) => update({ priceCents })}
-                problem={problems('/priceCents')}
-                now={nowText('priceCents')}
-              />
+              {!isCollector && (
+                <MoneyField
+                  label="Asking price"
+                  hint="Empty: buyers see “Ask me”"
+                  cents={value.priceCents}
+                  onCents={(priceCents) => update({ priceCents })}
+                  problem={problems('/priceCents')}
+                  now={nowText('priceCents')}
+                />
+              )}
             </>
           )}
           {isOwner && (
@@ -548,24 +593,51 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
               now={nowText('costCents')}
             />
           )}
-          {!isLocked && (
+          {!isLocked && !isCollector && (
             <WhoCanSee
               sellerId={sellerId}
               value={visibility}
               onValue={(seenBy) => update({ visibility: seenBy })}
               ships={value.ships}
               onShips={(ships) => update({ ships })}
+              shownIn={isShownThere ? (isOwner ? 'my collection' : theCollection) : undefined}
               now={nowText('visibility')}
             />
           )}
-          {isOpen(change) && <Refused by={change} />}
+          {!isOwner && !isCollector && isShownThere && (
+            <p className="muted">
+              Everyone sees it in {theCollection}, also when it is not for sale.
+            </p>
+          )}
+          {!isLocked && isOwner && (
+            <Switch
+              label="Show it in my collection"
+              hint={
+                me?.collection?.isShown
+                  ? 'Everyone sees your collection. It shows no price.'
+                  : 'Only you see your collection at the moment.'
+              }
+              isOn={value.inCollection}
+              onChange={(inCollection) => update({ inCollection })}
+            />
+          )}
+          {isOpen(change) &&
+            (otherDown === undefined ? (
+              <Refused by={change} />
+            ) : (
+              <Note
+                kind="bad"
+                text="We have taken down another card with this number, so this one cannot be shown either."
+                action={{ label: 'See why', href: `${list}/${otherDown}` }}
+              />
+            ))}
           <Refused by={look} />
           {isOpen(show) && (
             <ShowRefused
               by={show}
               isOwner={isOwner}
               onAlone={async () => {
-                const error = await showIt(base, { visibility, ships: false });
+                const { error } = await showIt(base, { visibility, ships: false });
                 if (error) await tellLate('It is not shown', error);
               }}
             />
@@ -579,7 +651,10 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
           onReload={asked.reload}
           onNumber={() => number.current?.querySelector('input')?.focus()}
         />
-        {isJustSaved && <AskForNews after="item" />}
+        {isCollector && item.removal === null && (
+          <SellIt itemId={itemId} isShownThere={isShownThere} />
+        )}
+        {isJustSaved && !isCollector && <AskForNews after="item" />}
       </div>
       {isSelling && stockParts && (
         <stockParts.SoldSheet
@@ -595,6 +670,35 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         />
       )}
     </Frame>
+  );
+}
+
+/** From the collection to a shop. All cards come along, and their owner then says who can see this one. */
+function SellIt({ itemId, isShownThere }: { itemId: string; isShownThere: boolean }) {
+  const open = useSend('POST /v1/seller', { refresh: ['GET /v1/me'] });
+  async function begin(): Promise<void> {
+    const isSure = await ask({
+      title: 'Open your shop?',
+      text: 'It is free, and your collection stays as it is. Then you choose a price for this card and who can see it.',
+      yes: 'Open my shop',
+      no: 'Not now',
+    });
+    if (!isSure) return;
+    const { error } = await open.send({});
+    // The answer to an earlier try can have got lost.
+    if (error === undefined || error.code === 'seller_exists') replace(`/inventory/${itemId}`);
+  }
+  return (
+    <section className="panel stack tight" aria-label="Sell this card">
+      <p>
+        {isShownThere ? 'Everyone sees this card in your collection.' : 'Only you see this card.'}{' '}
+        Nobody can buy it.
+      </p>
+      {open.error?.code !== 'seller_exists' && <Refused by={open} />}
+      <Button kind="second" isBusy={open.isSending} onTap={begin} needsConnection>
+        Sell this card
+      </Button>
+    </section>
   );
 }
 

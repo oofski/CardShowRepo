@@ -52,20 +52,22 @@ export function Line({ icon, needsConnection = false, onTap, href, children }: L
   );
 }
 
-/** The address of this page, and nothing about whoever shares it. */
+/** The address of a page of ours, and nothing about whoever shares it. */
+export async function sharePage({ name, path }: { name: string; path: string }): Promise<void> {
+  const url = location.origin + path;
+  if (typeof navigator.share === 'function') {
+    // They can also close the list of apps again.
+    await navigator.share({ title: name, url }).catch(() => {});
+  } else {
+    await navigator.clipboard.writeText(url);
+    toast('The link is copied.');
+  }
+}
+
+/** The page that is open. */
 export function Share({ name }: { name: string }) {
-  const share = async () => {
-    const url = location.origin + location.pathname;
-    if (typeof navigator.share === 'function') {
-      // They can also close the list of apps again.
-      await navigator.share({ title: name, url }).catch(() => {});
-    } else {
-      await navigator.clipboard.writeText(url);
-      toast('The link is copied.');
-    }
-  };
   return (
-    <Line icon="share" onTap={share}>
+    <Line icon="share" onTap={() => sharePage({ name, path: location.pathname })}>
       Share
     </Line>
   );

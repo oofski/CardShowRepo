@@ -54,6 +54,13 @@ export const items = appSchema.table(
     saleState: text({ enum: SALE_STATES }).notNull().default('available'),
     /** Sold online too, and not only at the booth. */
     ships: boolean().notNull().default(true),
+    /**
+     * Since when its owner has it in their collection. null = it is not in there. Everybody sees it there while they show
+     * that, also when it is private: who can buy it is another question. See isInShownCollection().
+     *
+     * A time, because Postgres adds no column with a default to this table: app.listing_words() takes its rows.
+     */
+    inCollectionSince: moment(),
     /** When it was published for the first time. The database sets it, and taking it down keeps it. */
     firstListedAt: moment(),
     /** An admin has taken it down. It is no state of the sale: a deal that runs goes on. */
@@ -66,6 +73,9 @@ export const items = appSchema.table(
     index('items_published_index')
       .on(table.sellerId)
       .where(sql`${table.visibility} <> 'private'`),
+    index('items_collection_index')
+      .on(table.sellerId, table.createdAt, table.id)
+      .where(sql`${table.inCollectionSince} is not null`),
     index('items_card_id_index').on(table.cardId),
     index('items_sealed_product_id_index').on(table.sealedProductId),
     // Not unique: a certificate that appears twice is flagged, not blocked (TRUST-4).

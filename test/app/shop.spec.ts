@@ -438,8 +438,8 @@ test('a question about a list stays on its page', async ({ people }) => {
   const answer = page.waitForResponse((response) => response.url().includes('/v1/items/import'));
   await chooseFile(page, list);
   const tabs = page.getByRole('navigation', { name: 'Main' });
-  await tabs.getByRole('link', { name: 'Booths' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await tabs.getByRole('link', { name: 'Deals' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
   arrive();
   await (await answer).finished();
   // An open question lets nobody tap anything else.
@@ -781,7 +781,7 @@ test('somebody on the team finds no page of the owner, and their phone asks for 
   const page = await staff.open('/account');
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-  await expect(page.getByRole('link', { name: 'Tables' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'Tables' })).toBeVisible();
   for (const name of ['Team', 'Money', 'Plan', 'Payouts']) {
     await expect(page.getByRole('link', { name })).toHaveCount(0);
   }

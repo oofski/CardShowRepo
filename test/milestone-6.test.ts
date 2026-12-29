@@ -68,6 +68,9 @@ const PUBLIC: Record<string, (all: Market) => Promise<string[]> | string[]> = {
   // Also those that are sold or private, and the buyers, who have no such page.
   'GET /v1/listings/{itemId}': async () =>
     list(`select '/listings/' || id from app.items order by id`),
+  // Also of those who keep theirs for themselves, and of everybody who has none.
+  'GET /v1/collections/{handle}': async () =>
+    list(`select '/collections/' || handle from app.users order by id`),
   'GET /v1/sellers/{handle}/ratings': async () =>
     list(`select '/sellers/' || handle || '/ratings' from app.users order by id`),
   'GET /v1/settings': () => ['/settings'],
@@ -178,9 +181,17 @@ describe('what everyone reads', () => {
         union all select item_id from app.listings union all select id from app.shows
         union all select id from app.booths union all select id from app.ratings`),
     );
+    // A card that nobody can buy is only in the collection of its owner, and nowhere else.
+    const kept = new Set(
+      await list(`select id from app.items where in_collection_since is not null`),
+    );
+    const collection = `GET /collections/${market.watcher.owner.handle}`;
+    expect(new Set(before[collection]?.match(UUID))).toEqual(kept);
+    expect(kept.size).toBe(2);
     for (const [path, answer] of Object.entries(before)) {
       const text = answer.replace(/"next":"[^"]+"/, ''); // the mark of a page can be a sale
-      const ids = text.match(UUID)?.filter((id) => !shown.has(id)) ?? [];
+      const isShown = (id: string) => shown.has(id) || (path === collection && kept.has(id));
+      const ids = text.match(UUID)?.filter((id) => !isShown(id)) ?? [];
       // Only shows and the last look at the bids have a time, and here all of those are full hours.
       const moments = text.match(MOMENT)?.filter((moment) => !moment.endsWith(':00:00.000Z')) ?? [];
       expect({ path, secrets: tools.findSecrets(text), ids, moments }).toEqual({

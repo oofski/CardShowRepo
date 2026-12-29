@@ -131,6 +131,25 @@ export function Buyers({ known }: { known: Known }) {
         </section>
       )}
 
+      <section className="part">
+        <div className="in">
+          <div className="words">
+            <h2>Show your collection.</h2>
+            <p className="lead">
+              Take a picture of a card, graded or not, and it becomes a clean studio picture. Only
+              you see it, until you show your collection to everyone.
+            </p>
+            <p className="lead">
+              Then everyone can look at it: the pictures, what each card is, and its grade. Send the
+              link to your friends. It shows no price, and nobody can buy there.
+            </p>
+            <p className="text muted">
+              You need a free account, and no shop. You can hide your collection again at any time.
+            </p>
+          </div>
+        </div>
+      </section>
+
       <TwoThings
         things={[
           {

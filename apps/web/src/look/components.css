@@ -372,21 +372,89 @@ main {
   text-indent: 110%;
   white-space: nowrap;
 }
+/* Whether somebody buys or sells. The colour says nothing that the word does not say. */
+.side {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-pill);
+  font-size: var(--text-s);
+  font-weight: 700;
+}
+.side.buyer {
+  background: var(--blue-tint);
+  color: var(--blue-ink);
+}
+.side.seller {
+  background: var(--green-tint);
+  color: var(--green-ink);
+}
+.side .icon {
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: -3px;
+  stroke-width: 2.5;
+}
+/* A finger hits more than the eye sees. */
+.side-chip {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+}
+/* A phone has no room for the chip beside what waits to be sent. The row would get a second line, and the cards below
+   it would move under the finger. */
+@media (max-width: 479px) {
+  .top-end:has(.unsent) .side-chip {
+    display: none;
+  }
+}
+/* On a small one it gives its room to whoever types a search. The keys still find it, and it comes back for them. While
+   the finger is down nothing moves, or it would miss the X in the field. */
+@media (max-width: 399px) {
+  .top-row:has(.search input:focus:not(:active)) .side-chip {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.side-choice {
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s4);
+  text-align: left;
+}
+.side-choice[aria-pressed='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
 /* On a computer the way through the app is on the left, and the page beside it. */
-.tabs .brand-app,
+.brand-line,
 .tabs .version-app,
 .tabs .only-wide {
   display: none;
 }
 @media (min-width: 900px) {
   :root {
-    --side-bar: 232px;
+    --side-bar: 256px; /* a logo of 140 px and the chip fit beside each other */
   }
   .frame {
     padding-bottom: 0;
   }
   .frame:has(> .tabs) {
     padding-left: var(--side-bar);
+  }
+  .top-end .side-chip {
+    display: none;
   }
   .tabs,
   .has-bar > .tabs {
@@ -399,12 +467,19 @@ main {
     box-shadow: none;
     overflow-y: auto;
   }
-  .tabs .brand-app {
-    display: block;
+  .brand-line {
+    display: flex;
     flex: none;
+    flex-wrap: wrap; /* below a long name, or a large one */
+    align-items: center;
+    padding: 0 0 var(--s2) var(--s3);
+  }
+  .tabs .brand-app {
+    align-items: stretch;
+    max-width: 100%; /* also with a very long word */
     height: auto;
     min-height: var(--tap);
-    padding: var(--s2) var(--s3) var(--s4);
+    padding: var(--s2) var(--s2) var(--s2) 0;
     color: var(--ink);
     font-size: 1.25rem;
     font-weight: 800;
@@ -430,18 +505,26 @@ main {
   }
   .tabs .only-wide {
     display: block;
+  }
+  .tabs .apart {
     margin-top: var(--s2);
     padding-top: var(--s3);
     border-top: 1px solid var(--line);
+  }
+  /* What stands in the menu on the left there. */
+  .only-narrow {
+    display: none;
   }
   .tabs li a {
     flex-direction: row;
     justify-content: flex-start;
     gap: var(--s3);
-    height: 48px;
-    padding: 0 var(--s3);
+    height: auto; /* with a large text an entry of two words takes two lines */
+    min-height: 48px;
+    padding: var(--s2) var(--s3);
     border-radius: var(--r-field);
     font-size: var(--text-m);
+    line-height: 1.25;
   }
   .tabs li a:hover,
   .tabs a[aria-current] {
@@ -477,8 +560,13 @@ main {
   border: 1px solid var(--field-line);
   border-radius: var(--r-pill);
   background: var(--surface);
-  padding: 0 var(--s4) 0 42px;
+  padding: 0 var(--s3) 0 42px;
   font-size: var(--text-l);
+  text-overflow: ellipsis;
+}
+/* Chrome keeps the room of its X also while there is nothing to clear. */
+.search input:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
 }
 .search .icon {
   position: absolute;
@@ -1362,6 +1450,15 @@ details[open] > summary::after {
   border-radius: var(--r-card);
   background: none;
   scroll-snap-align: center;
+}
+@media (hover: hover) {
+  .sides button,
+  .large > button:last-child {
+    cursor: zoom-in;
+  }
+  .large > .near:last-child {
+    cursor: zoom-out;
+  }
 }
 .sides img,
 .sides .none {

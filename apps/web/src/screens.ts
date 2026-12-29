@@ -23,7 +23,10 @@ export type Tab =
   | 'booths'
   | 'sell'
   | 'inventory'
+  | 'tables'
   | 'watching'
+  /** Only in the menu of a computer. On a phone it is a part of the page Watching. */
+  | 'collection'
   | 'deals'
   /** Only for admins, and only in the menu of a computer. */
   | 'dashboard';
@@ -76,7 +79,37 @@ export const SCREENS: readonly ScreenEntry[] = [
   at('/sellers/{id}', 'anyone', 'Seller', () => import('./screens/browse/seller.tsx'), 'cards'),
   // Not "sold online": the address also opens while nobody can pay online.
   at('/sold', 'anyone', 'Sold cards', () => import('./screens/browse/sold.tsx'), 'cards'),
+  at(
+    '/collections/{id}',
+    'anyone',
+    'Collection',
+    () => import('./screens/collection/shown.tsx'),
+    'cards',
+  ),
   at('/watching', 'account', 'Watching', () => import('./screens/browse/watching.tsx'), 'watching'),
+
+  // The own cards that nobody can buy. Somebody without a shop has them here, and a shop has them in its inventory too.
+  at(
+    '/collection',
+    'account',
+    'My collection',
+    () => import('./screens/collection/own.tsx'),
+    'collection',
+  ),
+  at(
+    '/collection/new',
+    'account',
+    'New card',
+    () => import('./screens/collection/new-card.tsx'),
+    'collection',
+  ),
+  at(
+    '/collection/{id}',
+    'account',
+    'My card',
+    () => import('./screens/capture/item.tsx'),
+    'collection',
+  ),
 
   // Signing in, and the account
   at('/sign-in', 'stranger', 'Sign in', () => import('./screens/people/sign-in.tsx')),
@@ -146,7 +179,7 @@ export const SCREENS: readonly ScreenEntry[] = [
   ),
 
   // The shop
-  at('/seller/tables', 'shop', 'My tables', () => import('./screens/shop/tables.tsx')),
+  at('/seller/tables', 'shop', 'My tables', () => import('./screens/shop/tables.tsx'), 'tables'),
   at('/seller/team', 'owner', 'Team', () => import('./screens/shop/team.tsx')),
   at('/seller/money', 'owner', 'Money', () => import('./screens/shop/money.tsx')),
   at('/seller/plan', 'owner', 'Plan', () => import('./screens/shop/plan.tsx')),

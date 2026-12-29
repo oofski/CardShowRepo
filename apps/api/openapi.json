@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Card Show Marketplace API",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "description": "Every refusal has the body Error. The code is for the app, the message can be shown to the person, and requestId is for our support. The description of a route names its own codes. These can come from every route, and those with 401 and 403 only where a sign-in is needed:\n\n- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send the request again, once. When details has the issue signed_out, this person has ended the sign-in with POST /me/sign-out, here or on another phone, and no new token helps: forget the sign-in, and let them sign in again. When a new token is refused without that, the mistake can be ours, so sign nobody out.\n- 403 account_required: they are signed in and have no account yet. Send POST /me.\n- 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.\n- 403 verification_required: they are not on the level that the description of the route names. See verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST /seller/onboarding. 3 comes from us.\n- 403 second_factor_required: an admin has not typed the code of their second factor in the last 12 hours, also when the access token still says aal2. Ask for the code, and send the request again with the new access token.\n- 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.\n- 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.\n- 400 invalid_request: details have the path of each wrong field, and what is wrong with it. With 413 the body is too large, and with 415 it has the wrong content type.\n- 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.\n- 429 too_many_requests: that was too often, from this person or, without a sign-in, from everyone in the same network. Nothing was done. The header retry-after has the seconds until the next one, and the message says it in words. Up to a minute, wait, and then send what is left one after the other. It can also be more than an hour, such as after many reports in a day: then show the message and let the person send it again later. Never wait that long without a word. Whoever signs in has a limit of their own.\n- 503 unavailable: a service behind us does not answer, or too many people ask at the same moment. Wait for the seconds in the header retry-after, and try again.\n- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.\n\nA route that names 409 payments_off needs somebody who pays online, and nobody can at the moment. Load GET /settings again: its onlinePayments says what to hide.\n\nAn answer without this body, such as 408 or 431, or one from a server in front of us, means the same as 503. The status 426 with update_required is kept for later: this version of the app is too old, so load it again."
   },
   "components": {
@@ -408,6 +408,10 @@
                           }
                         ]
                       },
+                      "isInCollection": {
+                        "type": "boolean",
+                        "description": "Everybody sees it in the collection of its owner now, also when it is private"
+                      },
                       "removal": {
                         "anyOf": [
                           {
@@ -556,6 +560,7 @@
                       "visibility",
                       "saleState",
                       "firstListedAt",
+                      "isInCollection",
                       "removal",
                       "flags",
                       "photos",
@@ -745,7 +750,7 @@
             "items": {
               "$ref": "#/components/schemas/SameCertificate"
             },
-            "description": "What is published with the same certificate, or with a number that a photo shows"
+            "description": "What is published, or shown in a collection, with the same certificate or with a number that a photo shows"
           },
           "decisions": {
             "type": "array",
@@ -908,6 +913,10 @@
               }
             ]
           },
+          "isInCollection": {
+            "type": "boolean",
+            "description": "Everybody sees it in the collection of its owner now, also when it is private"
+          },
           "removal": {
             "anyOf": [
               {
@@ -1023,7 +1032,7 @@
             "items": {
               "$ref": "#/components/schemas/SameCertificate"
             },
-            "description": "What is published with the same certificate, or with a number that a photo shows"
+            "description": "What is published, or shown in a collection, with the same certificate or with a number that a photo shows"
           },
           "saleId": {
             "anyOf": [
@@ -1059,6 +1068,7 @@
           "visibility",
           "saleState",
           "firstListedAt",
+          "isInCollection",
           "removal",
           "flags",
           "photos",
@@ -1741,6 +1751,28 @@
                 "type": "null"
               }
             ]
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "cards": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "cards"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = nobody else sees one: GET /collections/{handle} has nothing"
           }
         },
         "required": [
@@ -1754,7 +1786,8 @@
           "notices",
           "openReports",
           "sales",
-          "seller"
+          "seller",
+          "collection"
         ],
         "additionalProperties": false
       },
@@ -2707,6 +2740,291 @@
           "answer",
           "createdAt",
           "madeBy"
+        ],
+        "additionalProperties": false
+      },
+      "Collection": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/PublicSeller"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionCard"
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "owner",
+          "total",
+          "cards",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "CollectionCard": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "To report it: itemId in POST /reports"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "baseball",
+                      "basketball",
+                      "football",
+                      "hockey",
+                      "soccer",
+                      "golf",
+                      "tennis",
+                      "boxing",
+                      "mma",
+                      "wrestling",
+                      "racing",
+                      "cricket",
+                      "multi_sport",
+                      "other"
+                    ]
+                  },
+                  "brand": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": "string"
+                  },
+                  "setName": {
+                    "type": "string"
+                  },
+                  "insertName": {
+                    "type": "string"
+                  },
+                  "cardNumber": {
+                    "type": "string"
+                  },
+                  "variation": {
+                    "type": "string"
+                  },
+                  "parallel": {
+                    "type": "string"
+                  },
+                  "player": {
+                    "type": "string"
+                  },
+                  "isAutograph": {
+                    "description": "null = nobody has said",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "isRookie": {
+                    "description": "null = nobody has said",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "sport",
+                  "brand",
+                  "year",
+                  "setName",
+                  "insertName",
+                  "cardNumber",
+                  "variation",
+                  "parallel",
+                  "player",
+                  "isAutograph",
+                  "isRookie"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sealedProduct": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "baseball",
+                      "basketball",
+                      "football",
+                      "hockey",
+                      "soccer",
+                      "golf",
+                      "tennis",
+                      "boxing",
+                      "mma",
+                      "wrestling",
+                      "racing",
+                      "cricket",
+                      "multi_sport",
+                      "other"
+                    ]
+                  },
+                  "brand": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "boxType": {
+                    "type": "string",
+                    "enum": [
+                      "hobby_box",
+                      "jumbo_box",
+                      "blaster",
+                      "mega_box",
+                      "hanger",
+                      "fat_pack",
+                      "cello_pack",
+                      "retail_box",
+                      "tin",
+                      "pack",
+                      "case",
+                      "factory_set",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "sport",
+                  "brand",
+                  "year",
+                  "name",
+                  "boxType"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slab": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "grader": {
+                    "type": "string",
+                    "enum": [
+                      "PSA",
+                      "BGS",
+                      "SGC",
+                      "CGC",
+                      "TAG"
+                    ]
+                  },
+                  "grade": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "grader",
+                  "grade"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = not graded"
+          },
+          "serial": {
+            "description": "12/99, or /99",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "front",
+                    "back",
+                    "other"
+                  ]
+                },
+                "large": {
+                  "type": "string"
+                },
+                "thumbnail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "large",
+                "thumbnail"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The front and the back. The link works for at least 30 minutes"
+          },
+          "listingId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "It is for sale too: GET /listings/{itemId}. null = it is only shown here"
+          }
+        },
+        "required": [
+          "id",
+          "card",
+          "sealedProduct",
+          "slab",
+          "serial",
+          "photos",
+          "listingId"
         ],
         "additionalProperties": false
       },
@@ -4115,6 +4433,14 @@
             "type": "boolean",
             "description": "Sold online too, and not only at the booth"
           },
+          "inCollection": {
+            "type": "boolean",
+            "description": "Its owner has it in their collection. Everybody sees it there while they show that, also when it is private"
+          },
+          "isShownInCollection": {
+            "type": "boolean",
+            "description": "Everybody sees it in the collection of its owner now: GET /collections/{handle}. So also a private item is only as private as that. Say it to whoever takes one down, and to staff too"
+          },
           "photos": {
             "type": "array",
             "items": {
@@ -4213,6 +4539,8 @@
           "visibility",
           "saleState",
           "ships",
+          "inCollection",
+          "isShownInCollection",
           "photos",
           "flags",
           "removal",
@@ -4897,12 +5225,17 @@
                   }
                 ],
                 "description": "By buyers, after online sales. null = nobody has rated this seller yet"
+              },
+              "hasCollection": {
+                "type": "boolean",
+                "description": "They show a collection, and it has a card: GET /collections/{handle}"
               }
             },
             "required": [
               "handle",
               "displayName",
-              "rating"
+              "rating",
+              "hasCollection"
             ],
             "additionalProperties": false
           },
@@ -5631,6 +5964,17 @@
             },
             "description": "The seller accounts they own or work for"
           },
+          "collection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnCollection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cards that they keep. null = none yet, see POST /me/collection"
+          },
           "termsAgreed": {
             "description": "The newest version of the terms that they have agreed to. null = none",
             "type": [
@@ -5653,6 +5997,7 @@
           "isAdmin",
           "hasSecondFactor",
           "sellers",
+          "collection",
           "termsAgreed",
           "createdAt"
         ],
@@ -6838,6 +7183,33 @@
           "threadId",
           "createdAt",
           "turns"
+        ],
+        "additionalProperties": false
+      },
+      "OwnCollection": {
+        "type": "object",
+        "properties": {
+          "sellerId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "What its cards belong to. A shop, when it stands in sellers too"
+          },
+          "isShown": {
+            "type": "boolean",
+            "description": "Everybody can look at it: GET /collections/{handle}"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Cards, also those that only the person sees"
+          }
+        },
+        "required": [
+          "sellerId",
+          "isShown",
+          "count"
         ],
         "additionalProperties": false
       },
@@ -9011,11 +9383,18 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "cards",
-          "boxes"
+          "boxes",
+          "collections"
         ],
         "additionalProperties": false
       },
@@ -12896,7 +13275,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "The person needs verificationLevel 1 or more.",
+        "description": "Also for the cards of the own collection, when somebody has no shop: see POST /me/collection. The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -13003,7 +13382,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, payments_off (nobody can pay online at the moment: send ships=false with it), photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". A 403 is also owner_only: whoever works there cannot send costCents. The person needs verificationLevel 1 or more.",
+        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, payments_off (nobody can pay online at the moment: send ships=false with it), photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". The same with inCollection, and for the slab of an item that is in the collection. collection_full: with inCollection, their collection has as many cards as it can have. not_a_shop: somebody without a shop wants to put it up for sale, so offer them to open one. Or they want to take it out of their collection: without a shop it would be nowhere, so delete it. A 403 is also owner_only: whoever works there can send neither costCents nor inCollection, because the collection is that of the owner. Also for the cards of the own collection, when somebody has no shop: see POST /me/collection. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -13292,6 +13671,10 @@
                       "live"
                     ],
                     "description": "private: only the seller sees it. Everything else is published"
+                  },
+                  "inCollection": {
+                    "description": "Only the owner can change it, also for a reserved item",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -13438,7 +13821,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Not possible once it is reserved or sold (not_available), nor once someone has made an offer for it, also when that offer is closed (has_offers). Take it down instead. An item that we have taken down stays too (removed). The person needs verificationLevel 1 or more.",
+        "description": "Not possible once it is reserved or sold (not_available), nor once someone has made an offer for it, also when that offer is closed (has_offers). Take it down instead. An item that we have taken down stays too (removed). Also for the cards of the own collection, when somebody has no shop: see POST /me/collection. The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -14755,6 +15138,867 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/collections/{handle}": {
+      "get": {
+        "summary": "Show the collection of somebody",
+        "tags": [
+          "Collections"
+        ],
+        "description": "What somebody shows to everybody, the newest first. It never has the number of a slab, a price or a date. The same 404 for a name that nobody has, for somebody who does not show theirs, and for one that is gone. For the next page, send \"next\" as \"after\". When that card is not in it any more, the page is empty: start again.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "description": "The \"next\" of the page before"
+          },
+          {
+            "schema": {
+              "default": 48,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{3,20}$"
+            },
+            "in": "path",
+            "name": "handle",
+            "required": true
+          }
+        ],
+        "x-who": "anyone",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/collection": {
+      "get": {
+        "summary": "Show the own collection",
+        "tags": [
+          "Collections"
+        ],
+        "description": "As its owner sees it, the newest first, also while nobody else can. A card that we have taken down is in it with its \"removal\", and one without a name stays hidden from others until it has one. What was sold is gone. Each card is an item: correct, photograph and delete it with /items/{itemId}. For the next page, send \"next\" as \"after\".",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "after",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": 48,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "account",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "isShown": {
+                      "type": "boolean"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "cards": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Item"
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "isShown",
+                    "count",
+                    "cards",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a card to the own collection",
+        "tags": [
+          "Collections"
+        ],
+        "description": "The collection begins with the first one, and needs no shop. The card is private until the person shows the whole collection. In a shop it is an item like the others too, for its owner. Name what it is as in POST /items. An app that was offline can send a clientId of its own: the same one again adds nothing and answers 200. A 409 is collection_full (1000 cards at most), removed (we have taken down another card of theirs with this certificate: its id is in details, as in PATCH /items/{itemId}) or catalog_conflict (as in POST /items). The person needs verificationLevel 1 or more.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "cardId": {
+                    "description": "When this card was joined to another one, the item gets the other one: see card.id in the answer",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "card": {
+                    "type": "object",
+                    "properties": {
+                      "sport": {
+                        "type": "string",
+                        "enum": [
+                          "baseball",
+                          "basketball",
+                          "football",
+                          "hockey",
+                          "soccer",
+                          "golf",
+                          "tennis",
+                          "boxing",
+                          "mma",
+                          "wrestling",
+                          "racing",
+                          "cricket",
+                          "multi_sport",
+                          "other"
+                        ]
+                      },
+                      "brand": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                        "description": "Topps"
+                      },
+                      "year": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 9,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                        "description": "2024, or a season such as 2023-24"
+                      },
+                      "setName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$",
+                        "description": "Chrome"
+                      },
+                      "insertName": {
+                        "description": "Leave it out for the base set",
+                        "type": "string",
+                        "maxLength": 80,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "cardNumber": {
+                        "description": "As printed. Leave it out when the card has none",
+                        "type": "string",
+                        "maxLength": 20,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "variation": {
+                        "description": "Image Variation",
+                        "type": "string",
+                        "maxLength": 80,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "parallel": {
+                        "description": "Gold Refractor",
+                        "type": "string",
+                        "maxLength": 80,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "player": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "makerCode": {
+                        "description": "The CMP code on the back of a Topps card",
+                        "type": "string",
+                        "maxLength": 30,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "isAutograph": {
+                        "description": "Sold by the maker as signed by hand. Not for a printed signature. null = not known",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "isRookie": {
+                        "description": "The maker marks it as a rookie card. null = not known",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "sport",
+                      "brand",
+                      "year",
+                      "setName",
+                      "player"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "sealedProductId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "sealedProduct": {
+                    "type": "object",
+                    "properties": {
+                      "upc": {
+                        "description": "The barcode. Leave it out when the box has none",
+                        "type": "string",
+                        "maxLength": 30,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "sport": {
+                        "type": "string",
+                        "enum": [
+                          "baseball",
+                          "basketball",
+                          "football",
+                          "hockey",
+                          "soccer",
+                          "golf",
+                          "tennis",
+                          "boxing",
+                          "mma",
+                          "wrestling",
+                          "racing",
+                          "cricket",
+                          "multi_sport",
+                          "other"
+                        ]
+                      },
+                      "brand": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "year": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 9,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      "boxType": {
+                        "type": "string",
+                        "enum": [
+                          "hobby_box",
+                          "jumbo_box",
+                          "blaster",
+                          "mega_box",
+                          "hanger",
+                          "fat_pack",
+                          "cello_pack",
+                          "retail_box",
+                          "tin",
+                          "pack",
+                          "case",
+                          "factory_set",
+                          "other"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "sport",
+                      "brand",
+                      "year",
+                      "name",
+                      "boxType"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "slab": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "grader": {
+                            "type": "string",
+                            "enum": [
+                              "PSA",
+                              "BGS",
+                              "SGC",
+                              "CGC",
+                              "TAG"
+                            ]
+                          },
+                          "certNumber": {
+                            "type": "string",
+                            "maxLength": 20,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                          },
+                          "grade": {
+                            "description": "As on the label",
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\u202a-\\u202e\\u2066-\\u2069]*$"
+                          }
+                        },
+                        "required": [
+                          "grader"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "serial": {
+                    "description": "12/99, or /99",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 20
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "account, level 1",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/collection/show": {
+      "post": {
+        "summary": "Show the own collection to everybody",
+        "tags": [
+          "Collections"
+        ],
+        "description": "All of it, at GET /collections/{handle}: the name and the handle of the person, and of each card what it is, its grade, its serial number and the pictures of its front and back. Say that before they do it, and that a picture of a slab has the number on its label. The same again changes nothing. A 409 is collection_empty: they have to add a card first. The person needs verificationLevel 1 or more.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "account, level 1",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OwnCollection"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/collection/hide": {
+      "post": {
+        "summary": "Hide the own collection from everybody else",
+        "tags": [
+          "Collections"
+        ],
+        "description": "At once: its page is gone with the next request. The cards stay as they are, and what is for sale stays for sale. The same again changes nothing.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "account",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OwnCollection"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -20411,7 +21655,7 @@
         "tags": [
           "Market"
         ],
-        "description": "For the website, which makes its sitemap.xml of it. The ids of all cards and boxes whose page has a copy, held ones and teasers included, or a sale: what GET /cards/{id}/market counts as asks and sales. By id, at most 45000 cards and 4000 boxes. It can be 10 minutes old, so a page can be gone by then.",
+        "description": "For the website, which makes its sitemap.xml of it. The ids of all cards and boxes whose page has a copy, held ones and teasers included, or a sale: what GET /cards/{id}/market counts as asks and sales. By id, at most 41000 cards and 4000 boxes. And the handles of those who show a collection, at most 4000. It can be 10 minutes old, so a page can be gone by then.",
         "x-who": "anyone",
         "responses": {
           "200": {
@@ -23445,6 +24689,10 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "hasCollection": {
+                      "type": "boolean",
+                      "description": "They show a collection, and it has a card: GET /collections/{handle}"
+                    },
                     "ratings": {
                       "type": "array",
                       "items": {
@@ -23491,6 +24739,7 @@
                   "required": [
                     "average",
                     "count",
+                    "hasCollection",
                     "ratings",
                     "next"
                   ],
@@ -26613,7 +27862,7 @@
         "tags": [
           "Reports"
         ],
-        "description": "Name one of itemId, messageId, handle and ratingId: an item that is public, a message that the other side wrote to you, a person, or a rating that is about a seller or about you. An admin looks at every report, and nothing happens by itself. The reported person is not told, and you do not hear what came of it: say so once. wrong_card and gone are only for an item, impersonation only for a person. A 409 is own_content (it is yours, or of the seller you work for), or too_many_reports: they can report more once we have looked at some.",
+        "description": "Name one of itemId, messageId, handle and ratingId: an item that is public or a card of a collection that everybody sees, a message that the other side wrote to you, a person, or a rating that is about a seller or about you. An admin looks at every report, and nothing happens by itself. The reported person is not told, and you do not hear what came of it: say so once. wrong_card and gone are only for an item, impersonation only for a person. A 409 is own_content (it is yours, or of the seller you work for), or too_many_reports: they can report more once we have looked at some.",
         "requestBody": {
           "required": true,
           "content": {

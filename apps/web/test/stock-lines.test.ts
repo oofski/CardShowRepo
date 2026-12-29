@@ -12,6 +12,7 @@ import {
   placesOf,
   readFilter,
   search,
+  takenDownText,
 } from '../src/screens/stock/stock.ts';
 import { addOf, photoOf, saleOf } from './stock-phone.ts';
 
@@ -45,6 +46,8 @@ const itemOf = (id: string, more: Partial<Item> = {}): Item => ({
   visibility: 'live',
   saleState: 'available',
   ships: true,
+  inCollection: false,
+  isShownInCollection: false,
   photos: [],
   flags: [],
   removal: null,
@@ -138,6 +141,8 @@ test('each filter has its cards', () => {
     itemOf('teaser', { visibility: 'teaser' }),
     itemOf('private', { visibility: 'private' }),
     itemOf('unnamed', { visibility: 'private', card: null }),
+    itemOf('collected', { visibility: 'private', inCollection: true, isShownInCollection: true }),
+    itemOf('hidden', { visibility: 'private', inCollection: true }),
     itemOf('flag', { flags: ['duplicate_cert'] }),
     itemOf('removed', { visibility: 'private', removal: notice }),
     itemOf('photo', { photos: [{ ...photo, status: 'rejected', certCheck: null }] }),
@@ -146,18 +151,30 @@ test('each filter has its cards', () => {
   const { id: fresh, ...entry } = addOf();
   const lines = linesOf(copyOf(items), [{ ...entry, id: fresh }], 'shop', START);
   const shown = (name: string) => idsOf(lines.filter((line) => fits(line, readFilter(name))));
-  expect(shown('all')).toHaveLength(11);
+  expect(shown('all')).toHaveLength(13);
   expect(shown('live')).toEqual(['live', 'hold', 'flag', 'photo', 'number']);
   expect(shown('hold')).toEqual(['hold']);
   expect(shown('next_show')).toEqual(['next_show']);
   expect(shown('teaser')).toEqual(['teaser']);
-  expect(shown('private')).toEqual([fresh, 'private', 'unnamed', 'removed']);
+  // What everybody sees in the collection is not only for the shop.
+  expect(shown('private')).toEqual([fresh, 'private', 'unnamed', 'hidden', 'removed']);
+  expect(shown('collection')).toEqual(['collected']);
   expect(shown('unnamed')).toEqual([fresh, 'unnamed']);
   expect(shown('look')).toEqual(['flag', 'removed', 'photo', 'number']);
   // What is sold on this phone stands under "All" only.
   const [sold] = linesOf(copyOf([itemOf('live')]), [saleOf({ itemId: 'live' })], 'shop', START);
   expect(FILTERS.filter(({ name }) => sold && fits(sold, name))).toMatchObject([{ name: 'all' }]);
   expect(readFilter('something else')).toBe('all');
+});
+
+test('whoever takes cards down reads which of them everybody still sees', () => {
+  expect(takenDownText(3, 0, 'your collection')).toBe('Only your shop sees them then.');
+  expect(takenDownText(3, 1, 'your collection')).toBe(
+    'Only your shop sees them then, but everyone still sees 1 of them in your collection.',
+  );
+  expect(takenDownText(2, 2, 'the collection of the owner')).toBe(
+    'Nobody can buy them then, but everyone still sees them in the collection of the owner.',
+  );
 });
 
 test('a card that is added again has everything but its cost', () => {
@@ -228,18 +245,26 @@ test('whoever is too late to change something reads that a sale is final, and wh
   const sale = saleOf({ itemId: 'a' });
   const card = addOf({ body: { priceCents: 6_000 } });
   const photo = photoOf({ itemId: 'a' }, { side: 'back' });
+  const collected = addOf({ isForCollection: true });
   const sent = (entry: Entry) => lateText({ ...entry, state: 'done' }).text;
   expect(sent(sale)).toMatch(/^It cannot be changed any more\. Sold for \$380/);
   expect(sent(card)).toBe(
     'You can change or delete it on its page in your inventory. New card · $60',
   );
   expect(sent(photo)).toBe('You can delete it on the page of its card. Photo of the back');
+  // No price, because nobody has asked for one.
+  expect(sent(collected)).toBe(
+    'You can change or delete it on its page in your collection. New card for your collection',
+  );
   const underWay = (entry: Entry) => lateText({ ...entry, isUnclear: true }).text;
   expect(underWay(sale)).toBe(
     'It cannot be changed any more. We know in a moment whether it has arrived.',
   );
   expect(underWay(card)).toBe(
     'You can change or delete it in your inventory as soon as it has arrived.',
+  );
+  expect(underWay(collected)).toBe(
+    'You can change or delete it in your collection as soon as it has arrived.',
   );
   expect(underWay(photo)).toBe(
     'You can delete it on the page of its card as soon as it has arrived.',

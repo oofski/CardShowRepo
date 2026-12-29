@@ -9,6 +9,7 @@ import { readMe, useOwn, writeMe, writeOwn } from './kept.ts';
 import { run } from './run.ts';
 import type { Audience } from './screens.ts';
 import { type Services, useServices } from './services.tsx';
+import { type Side, sideOf, toKeep } from './side.ts';
 
 export type Me = Answer<'GET /v1/me'>;
 export type Settings = Answer<'GET /v1/settings'>;
@@ -98,6 +99,20 @@ export function useShop(): Shop | undefined {
 }
 
 export const chooseShop = (sellerId: string): void => writeOwn('shop', sellerId);
+
+/** Whether the app is for buying or for selling now. Missing for strangers and for whoever is locked out. */
+export function useSide(): Side | undefined {
+  const me = useMe();
+  const [chosen] = useOwn<Side | undefined>('side', undefined);
+  return me && sideOf(me.sellers.length > 0, chosen);
+}
+
+export const chooseSide = (side: Side, hasShop: boolean): void =>
+  writeOwn('side', toKeep(side, hasShop));
+
+/** The cards that this person keeps. undefined: there is none yet, or this phone knows only what an older app has kept. */
+export const useCollection = (): NonNullable<Me['collection']> | undefined =>
+  useMe()?.collection ?? undefined;
 
 /** Undefined until the API has answered once on this phone. */
 export function useSettings(): Settings | undefined {

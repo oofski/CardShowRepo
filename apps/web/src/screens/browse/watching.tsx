@@ -18,6 +18,7 @@ import { More } from '../../parts/More.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { useAddress } from '../../router.tsx';
 import { showDays } from '../../text/times.ts';
+import { PartOfWatching } from '../collection/PartOfWatching.tsx';
 import { Wants } from './Wants.tsx';
 
 type Page = Answer<'GET /v1/follows'>;
@@ -37,14 +38,17 @@ export default function Watching() {
     <Frame
       title="Watching"
       under={
-        <Chips
-          label="What you watch"
-          chips={TABS.map((one) => ({
-            label: one.label,
-            href: `${path}?tab=${one.tab}`,
-            isOn: one.tab === tab,
-          }))}
-        />
+        <>
+          <PartOfWatching here="/watching" />
+          <Chips
+            label="What you watch"
+            chips={TABS.map((one) => ({
+              label: one.label,
+              href: `${path}?tab=${one.tab}`,
+              isOn: one.tab === tab,
+            }))}
+          />
+        </>
       }
     >
       {tab === 'wants' ? <Wants /> : <Followed key={tab} tab={tab} />}

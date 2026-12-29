@@ -157,8 +157,8 @@ test('we ask Stripe what has happened there until we know it, and only for the p
   await expect(page.getByRole('searchbox')).toBeVisible();
   arrive();
   await (await answer).finished();
-  await tabs.getByRole('link', { name: 'Booths' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Booths');
+  await tabs.getByRole('link', { name: 'Deals' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
 
   await page.goto('/seller/payouts');
   await page.getByRole('main').getByRole('button').click();

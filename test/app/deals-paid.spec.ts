@@ -1040,7 +1040,9 @@ test('a seller takes a bid, and reads before what counts against them', async ({
   await expect(shop.getByText(/^Paid\. Send it by /)).toBeVisible(SOON);
   await stopTime(shop);
   await button(shop, 'Cancel the sale').click();
-  await expect(cancel).toContainText('only your shop sees it. It counts against you.');
+  await expect(cancel).toContainText(
+    'in your inventory again, and not for sale. It counts against you.',
+  );
   await shop.clock.resume();
   await expect(cancel.locator('.button.main')).toHaveText('Keep the sale');
   await button(cancel, 'Cancel it').click();

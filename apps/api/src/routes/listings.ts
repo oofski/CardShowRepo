@@ -18,6 +18,7 @@ import type { Gate } from '../limits.ts';
 import { findListings, LISTING_SORTS, rememberKnownWords } from '../listing-search.ts';
 import { loadListing, loadTiles } from '../listings.ts';
 import { loadPublicPhotos } from '../photos.ts';
+import { hasCollectionSchema } from '../public-collections.ts';
 import { ratingSummarySchema } from '../ratings.ts';
 import { slabQuerySchema } from '../slabs.ts';
 import type { PhotoRouteOptions } from './photos.ts';
@@ -76,6 +77,7 @@ const listingPageSchema = listingSchema
       rating: ratingSummarySchema
         .nullable()
         .describe('By buyers, after online sales. null = nobody has rated this seller yet'),
+      hasCollection: hasCollectionSchema,
     }),
     photos: z.array(z.object({ kind: z.enum(PHOTO_KINDS), ...links })),
   })

@@ -357,6 +357,8 @@ costCents?: number | null | undefined;
 ships?: boolean | undefined;
 /** private: only the seller sees it. Everything else is published */
 visibility?: 'private' | 'teaser' | 'next_show' | 'live' | undefined;
+/** Only the owner can change it, also for a reserved item */
+inCollection?: boolean | undefined;
 };};
 answer: Item;
 };
@@ -459,6 +461,91 @@ body: {
 certNumber: string;
 };};
 answer: Photo;
+};
+/** Show the collection of somebody */
+'GET /v1/collections/{handle}': {
+input: {path: {
+handle: string;
+};
+query?: {
+after?: string | undefined;
+limit?: number | undefined;
+};};
+answer: Collection;
+};
+/** Show the own collection */
+'GET /v1/me/collection': {
+input: {query?: {
+after?: string | undefined;
+limit?: number | undefined;
+};};
+answer: {
+isShown: boolean;
+count: number;
+cards: (Item)[];
+next: string | null;
+};
+};
+/** Add a card to the own collection */
+'POST /v1/me/collection': {
+input: {body: {
+clientId?: string | undefined;
+/** When this card was joined to another one, the item gets the other one: see card.id in the answer */
+cardId?: string | undefined;
+card?: {
+sport: 'baseball' | 'basketball' | 'football' | 'hockey' | 'soccer' | 'golf' | 'tennis' | 'boxing' | 'mma' | 'wrestling' | 'racing' | 'cricket' | 'multi_sport' | 'other';
+/** Topps */
+brand: string;
+/** 2024, or a season such as 2023-24 */
+year: string;
+/** Chrome */
+setName: string;
+/** Leave it out for the base set */
+insertName?: string | undefined;
+/** As printed. Leave it out when the card has none */
+cardNumber?: string | undefined;
+/** Image Variation */
+variation?: string | undefined;
+/** Gold Refractor */
+parallel?: string | undefined;
+player: string;
+/** The CMP code on the back of a Topps card */
+makerCode?: string | undefined;
+/** Sold by the maker as signed by hand. Not for a printed signature. null = not known */
+isAutograph?: boolean | null | undefined;
+/** The maker marks it as a rookie card. null = not known */
+isRookie?: boolean | null | undefined;
+} | undefined;
+sealedProductId?: string | undefined;
+sealedProduct?: {
+/** The barcode. Leave it out when the box has none */
+upc?: string | undefined;
+sport: 'baseball' | 'basketball' | 'football' | 'hockey' | 'soccer' | 'golf' | 'tennis' | 'boxing' | 'mma' | 'wrestling' | 'racing' | 'cricket' | 'multi_sport' | 'other';
+brand: string;
+year: string;
+name: string;
+boxType: 'hobby_box' | 'jumbo_box' | 'blaster' | 'mega_box' | 'hanger' | 'fat_pack' | 'cello_pack' | 'retail_box' | 'tin' | 'pack' | 'case' | 'factory_set' | 'other';
+} | undefined;
+slab?: {
+grader: 'PSA' | 'BGS' | 'SGC' | 'CGC' | 'TAG';
+certNumber?: string | undefined;
+/** As on the label */
+grade?: string | undefined;
+} | null | undefined;
+/** 12/99, or /99 */
+serial?: string | null | undefined;
+};};
+answer: Item;
+};
+/** Show the own collection to everybody */
+'POST /v1/me/collection/show': {
+input: {};
+answer: OwnCollection | null;
+};
+/** Hide the own collection from everybody else */
+'POST /v1/me/collection/hide': {
+input: {};
+answer: OwnCollection | null;
 };
 /** Add items from a spreadsheet */
 'POST /v1/items/import': {
@@ -1166,6 +1253,8 @@ answer: {
 /** With one decimal. null = nobody has rated */
 average: number | null;
 count: number;
+/** They show a collection, and it has a card: GET /collections/{handle} */
+hasCollection: boolean;
 ratings: ({
 /** Only to report it. It says nothing about the sale */
 id: string;
@@ -2272,6 +2361,8 @@ ships: boolean;
 visibility: 'private' | 'teaser' | 'next_show' | 'live';
 saleState: 'available' | 'reserved' | 'sold' | 'shipped' | 'delivered' | 'completed' | 'disputed' | 'refunded';
 firstListedAt: string | null;
+/** Everybody sees it in the collection of its owner now, also when it is private */
+isInCollection: boolean;
 /** null = nobody has taken it down */
 removal: {
 /** Withdraw it to put this back: POST /admin/notices/{noticeId}/decision */
@@ -2324,7 +2415,7 @@ at: string;
 } | null;
 subject: 'rating';
 } | null;
-/** What is published with the same certificate, or with a number that a photo shows */
+/** What is published, or shown in a collection, with the same certificate or with a number that a photo shows */
 sameCert: (SameCertificate)[];
 /** What is possible. Empty when no report is open */
 decisions: ('none' | 'remove' | 'warn' | 'suspend')[];
@@ -2350,6 +2441,8 @@ ships: boolean;
 visibility: 'private' | 'teaser' | 'next_show' | 'live';
 saleState: 'available' | 'reserved' | 'sold' | 'shipped' | 'delivered' | 'completed' | 'disputed' | 'refunded';
 firstListedAt: string | null;
+/** Everybody sees it in the collection of its owner now, also when it is private */
+isInCollection: boolean;
 /** null = nobody has taken it down */
 removal: {
 /** Withdraw it to put this back: POST /admin/notices/{noticeId}/decision */
@@ -2366,7 +2459,7 @@ large: string;
 thumbnail: string;
 certCheck: 'match' | 'differs' | 'unreadable' | 'confirmed' | null;
 })[];
-/** What is published with the same certificate, or with a number that a photo shows */
+/** What is published, or shown in a collection, with the same certificate or with a number that a photo shows */
 sameCert: (SameCertificate)[];
 /** Its last sale, to find it in the database */
 saleId: string | null;
@@ -2499,6 +2592,10 @@ completedOnlineSales: number;
 disputesLost: number;
 bankCases: number;
 rating: RatingSummary | null;
+} | null;
+/** null = nobody else sees one: GET /collections/{handle} has nothing */
+collection: {
+cards: number;
 } | null;
 };
 
@@ -2682,6 +2779,55 @@ version: string | null;
 answer: string | null;
 createdAt: string;
 madeBy: PublicSeller;
+};
+
+export type Collection = {
+owner: PublicSeller;
+total: number;
+cards: (CollectionCard)[];
+next: string | null;
+};
+
+export type CollectionCard = {
+/** To report it: itemId in POST /reports */
+id: string;
+card: {
+sport: 'baseball' | 'basketball' | 'football' | 'hockey' | 'soccer' | 'golf' | 'tennis' | 'boxing' | 'mma' | 'wrestling' | 'racing' | 'cricket' | 'multi_sport' | 'other';
+brand: string;
+year: string;
+setName: string;
+insertName: string;
+cardNumber: string;
+variation: string;
+parallel: string;
+player: string;
+/** null = nobody has said */
+isAutograph: boolean | null;
+/** null = nobody has said */
+isRookie: boolean | null;
+} | null;
+sealedProduct: {
+sport: 'baseball' | 'basketball' | 'football' | 'hockey' | 'soccer' | 'golf' | 'tennis' | 'boxing' | 'mma' | 'wrestling' | 'racing' | 'cricket' | 'multi_sport' | 'other';
+brand: string;
+year: string;
+name: string;
+boxType: 'hobby_box' | 'jumbo_box' | 'blaster' | 'mega_box' | 'hanger' | 'fat_pack' | 'cello_pack' | 'retail_box' | 'tin' | 'pack' | 'case' | 'factory_set' | 'other';
+} | null;
+/** null = not graded */
+slab: {
+grader: 'PSA' | 'BGS' | 'SGC' | 'CGC' | 'TAG';
+grade: string | null;
+} | null;
+/** 12/99, or /99 */
+serial: string | null;
+/** The front and the back. The link works for at least 30 minutes */
+photos: ({
+kind: 'front' | 'back' | 'other';
+large: string;
+thumbnail: string;
+})[];
+/** It is for sale too: GET /listings/{itemId}. null = it is only shown here */
+listingId: string | null;
 };
 
 export type Comps = {
@@ -2939,6 +3085,10 @@ visibility: 'private' | 'teaser' | 'next_show' | 'live';
 saleState: 'available' | 'reserved' | 'sold' | 'shipped' | 'delivered' | 'completed' | 'disputed' | 'refunded';
 /** Sold online too, and not only at the booth */
 ships: boolean;
+/** Its owner has it in their collection. Everybody sees it there while they show that, also when it is private */
+inCollection: boolean;
+/** Everybody sees it in the collection of its owner now: GET /collections/{handle}. So also a private item is only as private as that. Say it to whoever takes one down, and to staff too */
+isShownInCollection: boolean;
 photos: (Photo)[];
 /** Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: the grader knows it with another grade. photo_differs: a photo shows another certificate */
 flags: ('duplicate_cert' | 'cert_not_found' | 'cert_inactive' | 'grade_differs' | 'photo_differs')[];
@@ -3080,6 +3230,8 @@ handle: string;
 displayName: string;
 /** By buyers, after online sales. null = nobody has rated this seller yet */
 rating: RatingSummary | null;
+/** They show a collection, and it has a card: GET /collections/{handle} */
+hasCollection: boolean;
 };
 /** Where it is or will be, the next show first. A next_show item only has several when these shows overlap, and then only the seller knows where it is */
 booths: ({
@@ -3233,6 +3385,8 @@ isAdmin: boolean;
 hasSecondFactor: boolean;
 /** The seller accounts they own or work for */
 sellers: (SellerMembership)[];
+/** The cards that they keep. null = none yet, see POST /me/collection */
+collection: OwnCollection | null;
 /** The newest version of the terms that they have agreed to. null = none */
 termsAgreed: string | null;
 createdAt: string;
@@ -3444,6 +3598,15 @@ threadId: string | null;
 createdAt: string;
 /** The whole negotiation, the first offer first */
 turns: (Offer)[];
+};
+
+export type OwnCollection = {
+/** What its cards belong to. A shop, when it stands in sellers too */
+sellerId: string;
+/** Everybody can look at it: GET /collections/{handle} */
+isShown: boolean;
+/** Cards, also those that only the person sees */
+count: number;
 };
 
 export type ParcelAddress = {
@@ -3858,6 +4021,7 @@ boothCount: number;
 export type Sitemap = {
 cards: (string)[];
 boxes: (string)[];
+collections: (string)[];
 };
 
 export type StaffInvite = {

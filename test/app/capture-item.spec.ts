@@ -1309,7 +1309,7 @@ test.describe('while people can pay online', () => {
     await button(page, 'Yes, for the table only').click();
     await isOut;
     await button(page, 'Back').click();
-    await page.getByRole('link', { name: 'Booths' }).click();
+    await page.getByRole('link', { name: 'Deals' }).click();
     answer();
     const told = page.getByRole('dialog', { name: 'It is not shown' });
     await expect(told).toContainText(item.player);

@@ -1,6 +1,6 @@
 # What only the founder can do
 
-As of 2026-12-29, for M0 to M9. The builder keeps this list up to date. The numbers Q1 to Q115 lead to the full question in [DECISIONS.md](DECISIONS.md).
+As of 2026-12-29, for M0 to M9. The builder keeps this list up to date. The numbers Q1 to Q116 lead to the full question in [DECISIONS.md](DECISIONS.md).
 
 ## 1. To do
 
@@ -151,6 +151,7 @@ Only say something when you want it to be different.
 | Q110 | How long do emails stay on the waitlist? | A year, then they go by themselves |
 | Q112 | Somebody blocks a seller. Do they still see that seller's cards in the search? | Yes, as today |
 | Q115 | May companies that train AI read the public pages? | As every other robot |
+| Q116 | May people make an offer for a card that somebody only shows in their collection? | No. The owner has to put it up for sale first |
 
 ## 5. Before launch, from M6 and M7
 

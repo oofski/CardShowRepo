@@ -24,6 +24,10 @@ interface SavedCardProps {
   show: Send<'PATCH /v1/items/{itemId}'>;
   isOwner: boolean;
   onAlone: () => unknown;
+  /** The page of the list that it went into. */
+  list: '/inventory' | '/collection';
+  /** Everybody sees the own collection now, with this card. */
+  isInShown?: boolean;
 }
 
 /** What became of a card that was just typed in, and what somebody wants to do next with it. */
@@ -34,6 +38,8 @@ export function SavedCard({
   show,
   isOwner,
   onAlone,
+  list,
+  isInShown = false,
 }: SavedCardProps) {
   const waiting = useWaiting();
   const parts = useStockParts();
@@ -45,6 +51,7 @@ export function SavedCard({
   const item = items.find(({ id }) => id === itemId);
   const { slab } = body;
   const isSeen = item !== undefined && item.visibility !== 'private';
+  const isCollected = list === '/collection';
   const needsHelp = state === 'stuck';
   const photos = photosOfNew(waiting, entry);
   return (
@@ -55,11 +62,15 @@ export function SavedCard({
           text={
             isAsked
               ? 'Saved. One moment, we show it to others.'
-              : isSeen
-                ? 'Saved. Everyone sees it now.'
-                : itemId === undefined
-                  ? 'Saved on this phone. It is sent when there is a connection. Buyers do not see it yet.'
-                  : 'Saved. Buyers do not see it yet.'
+              : isCollected
+                ? itemId === undefined
+                  ? 'Saved on this phone. It is sent when there is a connection.'
+                  : `It is in your collection. ${isInShown ? 'Everyone sees it there.' : 'Only you see it.'}`
+                : isSeen
+                  ? 'Saved. Everyone sees it now.'
+                  : itemId === undefined
+                    ? 'Saved on this phone. It is sent when there is a connection. Buyers do not see it yet.'
+                    : 'Saved. Buyers do not see it yet.'
           }
         />
       )}
@@ -81,9 +92,9 @@ export function SavedCard({
         <Button kind="second" icon="camera" onTap={() => setTaking(true)}>
           {photos.count > 0 ? `Photos (${photos.count})` : 'Take photos'}
         </Button>
-        <Button href={`/inventory/${itemId ?? entryId}`}>Open it</Button>
+        <Button href={`${list}/${itemId ?? entryId}`}>Open it</Button>
       </div>
-      <AskForNews after="item" />
+      {!isCollected && <AskForNews after="item" />}
       {isTaking && (
         <TakePhotos
           of={{

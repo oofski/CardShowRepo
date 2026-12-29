@@ -18,6 +18,8 @@ interface WhoCanSeeProps {
   onValue: (value: Visibility) => void;
   ships: boolean;
   onShips: (ships: boolean) => void;
+  /** Everybody also sees it in a collection, whatever is chosen here: the words for whose that is. */
+  shownIn?: string | undefined;
   /** Has somebody else changed it meanwhile? */
   now?: string | undefined;
 }
@@ -28,6 +30,8 @@ export const SEEN_BY: Record<Visibility, string> = {
   teaser: 'Coming soon',
   private: 'Only my shop',
 };
+/** The last one, for a card that everybody sees in a collection. */
+export const NOT_FOR_SALE = 'Not for sale';
 
 /** The tables of a shop. The phone has only those of the shop that somebody has chosen. Undefined: not known yet. */
 function useTables(sellerId: string): readonly Table[] | undefined {
@@ -45,6 +49,7 @@ export function WhoCanSee({
   onValue,
   ships,
   onShips,
+  shownIn,
   now: changed,
 }: WhoCanSeeProps) {
   const payments = usePayments();
@@ -84,7 +89,13 @@ export function WhoCanSee({
             hint: (next && placeOf(next.show.id)) ?? 'Everyone sees it, with your next table',
           },
           { value: 'teaser', label: SEEN_BY.teaser, hint: 'Everyone sees it, without a price' },
-          { value: 'private', label: SEEN_BY.private, hint: 'You can change this at any time' },
+          shownIn === undefined
+            ? { value: 'private', label: SEEN_BY.private, hint: 'You can change this at any time' }
+            : {
+                value: 'private',
+                label: NOT_FOR_SALE,
+                hint: `Everyone still sees it in ${shownIn}`,
+              },
         ]}
       />
       {changed !== undefined && <p className="now">Now: {changed}</p>}
