@@ -26,7 +26,7 @@ export function ItemMenu({ item, remove, onTakeDown, onGone, list }: ItemMenuPro
   const takeOut = useSend('PATCH /v1/items/{itemId}', {
     refresh: [...ABOUT_ITEMS, 'GET /v1/items', 'GET /v1/me'],
   });
-  const isInShop = useMe()?.sellers.some((shop) => shop.sellerId === sellerId) ?? false;
+  const shop = useMe()?.sellers.find((one) => one.sellerId === sellerId);
   const name = cardName(item).line1;
   async function drop(): Promise<void> {
     const isSure = await ask({
@@ -41,12 +41,16 @@ export function ItemMenu({ item, remove, onTakeDown, onGone, list }: ItemMenuPro
     });
     if (!isSure) return;
     const { error } = await remove.send({ path: { itemId } });
-    if (error?.code === 'has_offers' && inCollection && visibility === 'private') return leave();
+    const isWanted = error?.code === 'has_offers' && inCollection && visibility === 'private';
+    // Only its owner decides what is in the collection. Without a shop it is their own.
+    if (isWanted && shop?.role !== 'staff') return leave();
     // The answer to an earlier try got lost.
     if (error !== undefined && error.code !== 'not_found') {
       await choose({
         title: 'It was not deleted',
-        text: `${name}: ${refusalText(remove.route, error).text}`,
+        text: isWanted
+          ? 'Somebody has made an offer for it. Only the owner can take it out of the collection.'
+          : `${name}: ${refusalText(remove.route, error).text}`,
         options: [{ value: 'ok', label: 'All right' }],
       });
       return;
@@ -73,7 +77,7 @@ export function ItemMenu({ item, remove, onTakeDown, onGone, list }: ItemMenuPro
     const { error } = await takeOut.send({ path: { itemId }, body });
     const isOut = `${name} is not in your collection any more.`;
     // Without a shop it is in no list then.
-    if (error === undefined) return isInShop ? toast(isOut) : end(isOut);
+    if (error === undefined) return shop ? toast(isOut) : end(isOut);
     await choose({
       title: 'It is still in your collection',
       text: `${name}: ${refusalText(takeOut.route, error).text}`,

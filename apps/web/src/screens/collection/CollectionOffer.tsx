@@ -44,7 +44,10 @@ function OfferForm({
 }: Pick<CollectionOfferProps, 'itemId' | 'name' | 'amountCents'>) {
   const times = useSettings()?.times;
   const [cents, setCents] = useState<number | null | undefined>(amountCents ?? null);
-  const offer = useSend('POST /v1/items/{itemId}/offers', { refresh: ['GET /v1/deals'] });
+  // The collection too: when it is refused, the card takes no offers any more, and its page has to say so.
+  const offer = useSend('POST /v1/items/{itemId}/offers', {
+    refresh: ['GET /v1/deals', 'GET /v1/collections/{handle}'],
+  });
   const isHere = useIsHere();
   const sendTyped = useSendTyped();
 

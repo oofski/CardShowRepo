@@ -4450,6 +4450,19 @@
             "type": "boolean",
             "description": "The owner takes offers for it while it is only shown in the collection. Whether they take any at all is collection.takesOffers in GET /me"
           },
+          "handedOverOfferId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not null when it was only shown and its owner has said that somebody has it, after this offer: POST /reservations/{id}/done. Then there is no sale of it"
+          },
           "photos": {
             "type": "array",
             "items": {
@@ -4551,6 +4564,7 @@
           "inCollection",
           "isShownInCollection",
           "takesCollectionOffers",
+          "handedOverOfferId",
           "photos",
           "flags",
           "removal",
@@ -6622,6 +6636,10 @@
             ],
             "description": "Only of an accepted offer. The item is held for the buyer while it is active"
           },
+          "canBeDone": {
+            "type": "boolean",
+            "description": "You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale"
+          },
           "sale": {
             "anyOf": [
               {
@@ -6755,6 +6773,10 @@
             ],
             "description": "The conversation about it"
           },
+          "canWrite": {
+            "type": "boolean",
+            "description": "The two can still write to each other. A hold goes on when they cannot"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -6781,11 +6803,13 @@
           "parentOfferId",
           "bidId",
           "hold",
+          "canBeDone",
           "sale",
           "youGetCents",
           "askingPriceCents",
           "handledBy",
           "threadId",
+          "canWrite",
           "createdAt"
         ],
         "additionalProperties": false
@@ -7030,6 +7054,10 @@
             ],
             "description": "Only of an accepted offer. The item is held for the buyer while it is active"
           },
+          "canBeDone": {
+            "type": "boolean",
+            "description": "You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale"
+          },
           "sale": {
             "anyOf": [
               {
@@ -7163,6 +7191,10 @@
             ],
             "description": "The conversation about it"
           },
+          "canWrite": {
+            "type": "boolean",
+            "description": "The two can still write to each other. A hold goes on when they cannot"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -7196,11 +7228,13 @@
           "parentOfferId",
           "bidId",
           "hold",
+          "canBeDone",
           "sale",
           "youGetCents",
           "askingPriceCents",
           "handledBy",
           "threadId",
+          "canWrite",
           "createdAt",
           "turns"
         ],
@@ -20567,7 +20601,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "Only for an offer with inCollection, and only for the side of the owner. The card leaves the collection for good, so ask first. It makes no sale and no fee, and it is in no report. Sending it again changes nothing. A 409 is not_your_turn (the buyer cannot say it) or hold_over: load it again. For a card that was for sale use POST /items/{itemId}/mark-sold.",
+        "description": "Only for an offer with inCollection, and only for the side of the owner: canBeDone says whether it works now. The card leaves the collection for good, so ask first, and other open offers for it end. It makes no sale and no fee, and it is in no report. Sending it again changes nothing. A 409 is not_your_turn (the buyer cannot say it) or hold_over: load it again. For a card that was for sale use POST /items/{itemId}/mark-sold.",
         "parameters": [
           {
             "schema": {

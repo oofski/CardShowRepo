@@ -21,6 +21,7 @@ import { cardName } from '../../text/card-name.ts';
 import { useAccountFirst, useWish } from '../browse/account-first.ts';
 import { countText } from '../browse/filters.ts';
 import { Line, Menu, sharePage } from '../browse/Menu.tsx';
+import { useIsOwn } from '../browse/own-shop.ts';
 import { ReportSheet } from '../browse/ReportSheet.tsx';
 import { CollectionOffer } from './CollectionOffer.tsx';
 import { askFor, type Collected, collectionHref, collectionTitle, factsOf } from './words.ts';
@@ -31,9 +32,14 @@ export default function ShownCollection({ id }: { id: string }) {
   const { query } = useAddress();
   const list = useList('GET /v1/collections/{handle}', askFor(handle));
   const isOwn = useMe()?.handle === handle;
+  /** Of the shop that this person works for. They make no offer there, and report nothing. */
+  const isOurs = useIsOwn(handle) || isOwn;
   const [reporting, setReporting] = useState<{ handle: string } | { itemId: string }>();
-  /** The offer sheet is open for the card that is open, with what was typed before the sign-in. */
-  const [offering, setOffering] = useState<{ amountCents?: number }>();
+  /**
+   * The offer sheet is open for this card, with what was typed before the sign-in. It stays when the card has just left the
+   * collection, and says so.
+   */
+  const [offering, setOffering] = useState<{ itemId: string; amountCents?: number }>();
   /** Whether the large look is a step of this page. Somebody can also come with the link to one card. */
   const isStep = useRef(false);
   const [first] = list.data ?? [];
@@ -42,11 +48,10 @@ export default function ShownCollection({ id }: { id: string }) {
     ...new Map(list.data?.flatMap((page) => page.cards).map((card) => [card.id, card])).values(),
   ];
   const open = cards.find((card) => card.id === cardId);
-  const mayOffer = open !== undefined && takesOffers(open) && !isOwn;
   useWish(
     cardId ?? undefined,
     (wish) => {
-      if (wish.what === 'offer' && mayOffer) setOffering(wish);
+      if (wish.what === 'offer' && open && takesOffers(open) && !isOurs) setOffering(wish);
     },
     open !== undefined,
   );
@@ -85,7 +90,7 @@ export default function ShownCollection({ id }: { id: string }) {
       title={title}
       back="/cards"
       icons={
-        <CollectionMenu handle={handle} isOwn={isOwn} onReport={() => setReporting({ handle })} />
+        <CollectionMenu handle={handle} isOwn={isOurs} onReport={() => setReporting({ handle })} />
       }
     >
       <Loaded by={list} shapes="tiles">
@@ -137,19 +142,19 @@ export default function ShownCollection({ id }: { id: string }) {
         {open && (
           <LargeCard
             card={open}
-            isOwn={isOwn}
+            isOwn={isOurs}
             onBroken={list.reload}
             onReport={() => setReporting({ itemId: open.id })}
-            onOffer={() => setOffering({})}
+            onOffer={() => setOffering({ itemId: open.id })}
           />
         )}
       </Sheet>
-      {open && first && (
+      {offering && first && (
         <CollectionOffer
-          itemId={open.id}
+          itemId={offering.itemId}
           name={first.owner.displayName}
-          amountCents={offering?.amountCents}
-          isOpen={offering !== undefined}
+          amountCents={offering.amountCents}
+          isOpen
           onClose={() => setOffering(undefined)}
         />
       )}

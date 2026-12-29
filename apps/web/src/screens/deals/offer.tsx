@@ -24,7 +24,13 @@ import { SoldSheet } from '../stock/SoldSheet.tsx';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { AcceptSheet } from './AcceptSheet.tsx';
 import { CounterSheet } from './CounterSheet.tsx';
-import { hasAnswers, OfferBar, type OfferSheetName, useAnswers } from './OfferBar.tsx';
+import {
+  hasAnswers,
+  isHandedOver,
+  OfferBar,
+  type OfferSheetName,
+  useAnswers,
+} from './OfferBar.tsx';
 import { OfferTurns } from './OfferTurns.tsx';
 import { Said } from './Said.tsx';
 import { endOf } from './turns.ts';
@@ -213,10 +219,6 @@ function tableOf(listing: ListingPage | undefined): string | undefined {
   const number = listing?.booths.find(isOn)?.tableNumber;
   return number ? tableText(number) : undefined;
 }
-
-/** Its owner has said that the buyer has it. */
-const isHandedOver = ({ inCollection, hold }: Offer): boolean =>
-  inCollection && hold?.endedBecause === 'sold';
 
 /** How many of the steps are done. 0 = it came to nothing, and there is no next one. */
 function doneOf(offer: Offer): number {

@@ -65,8 +65,9 @@ export interface Case<Value = string> {
 
 /**
  * Whether an admin is a part of a case: who has reported it, whom it is about, everyone who works with them, the
- * two sides of the conversation or the sale, and who sells the other slab that our own check has found. It asks the
- * tables and not the loaded account, which has no membership for the staff of a suspended seller.
+ * two sides of the conversation or the sale, and who sells the other slab that our own check has found. What two people
+ * agree on for a card of a collection makes no sale, so their offer counts (D57). It asks the tables and not the loaded
+ * account, which has no membership for the staff of a suspended seller.
  */
 export const isOwnCase = (adminId: string, { subject, id, personId }: Case<SQL | string>) =>
   sql<boolean>`(${personId} = ${adminId}
@@ -83,6 +84,9 @@ export const isOwnCase = (adminId: string, { subject, id, personId }: Case<SQL |
         and (t.buyer_id = ${adminId} or mine.user_id is not null))
     or exists (select from app.sales s
       where ${subject} = 'item' and s.item_id = ${id} and ${adminId} in (s.buyer_id, s.sold_by))
+    or exists (select from app.offers o
+      where ${subject} = 'item' and o.item_id = ${id} and o.in_collection and o.status = 'accepted'
+        and ${adminId} in (o.buyer_id, o.seller_user_id))
     or exists (select from app.ratings r join app.sales s on s.id = r.sale_id
       left join app.seller_members mine on mine.seller_id = s.seller_id and mine.user_id = ${adminId}
       where ${subject} = 'rating' and r.id = ${id}

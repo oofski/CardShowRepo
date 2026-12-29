@@ -566,9 +566,11 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         <Form id={FORM} onSend={save} error={change.error ? change.error : tries}>
           {!isLocked && <WhichFields state={naming} error={change.error} isTried={tries > 0} />}
           {isLocked ? (
-            <p>
-              Your price: <b>{base.priceCents === null ? 'Ask me' : money(base.priceCents)}</b>
-            </p>
+            !isCollector && (
+              <p>
+                Your price: <b>{base.priceCents === null ? 'Ask me' : money(base.priceCents)}</b>
+              </p>
+            )
           ) : (
             <>
               {!base.sealedProduct && (
@@ -661,7 +663,7 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
           item.inCollection &&
           item.visibility === 'private' &&
           item.removal === null && <CardOffers item={item} />}
-        {isCollector && item.removal === null && (
+        {isCollector && !isLocked && item.removal === null && (
           <SellIt itemId={itemId} isShownThere={isShownThere} />
         )}
         {isJustSaved && !isCollector && <AskForNews after="item" />}

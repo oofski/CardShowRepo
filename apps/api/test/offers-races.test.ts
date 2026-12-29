@@ -590,6 +590,31 @@ describe('a card that is only shown in a collection', () => {
       expect((await look(itemId)).saleState).toBe(isDoneFirst ? 'completed' : 'available');
     }
   });
+
+  it('is done late or held for somebody else, and never both', async () => {
+    for (const isDoneFirst of [true, false]) {
+      const { owner, itemId } = await createCollection();
+      const lateId = await api.addOffer(itemId, { buyerId: buyer.id, inCollection: true });
+      await accept(owner, lateId);
+      const [hold] = await api.db
+        .update(reservations)
+        .set({ expiresAt: new Date(Date.now() - 1_000) })
+        .where(eq(reservations.itemId, itemId))
+        .returning();
+      const { id: otherId = '' } = await offerThere(await api.addPerson(), itemId);
+      const both = [
+        () => send(owner, 'POST', `/reservations/${hold?.id}/done`),
+        () => accept(owner, otherId),
+      ] as const;
+      const answers = await atOnce(itemId, isDoneFirst ? [...both] : both.toReversed());
+      expect(statuses(answers)).toEqual([200, isDoneFirst ? 'offer_closed' : 'hold_over']);
+      expect(await look(itemId)).toMatchObject({
+        saleState: isDoneFirst ? 'completed' : 'reserved',
+        holds: isDoneFirst ? 0 : 1,
+        open: 0,
+      });
+    }
+  });
 });
 
 it('never answered any of this with an error of our own', () => {

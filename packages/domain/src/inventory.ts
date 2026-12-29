@@ -24,8 +24,9 @@ const AFTER: Record<SaleEvent, Partial<Record<SaleState, SaleState>>> = {
   hold_ended: { reserved: 'available' },
   // Also when it is held for someone: the card has left the table (AGENTS.md section 6).
   sold_at_booth: { available: 'completed', reserved: 'completed' },
-  // A card that was only shown in a collection. Its owner says so once the two have settled it between them (D57).
-  handed_over: { reserved: 'completed' },
+  // A card that was only shown in a collection. Its owner says so once the two have settled it between them (D57), which
+  // can take longer than it was held.
+  handed_over: { available: 'completed', reserved: 'completed' },
 };
 
 /** The state after an event, or undefined when it is not possible. */

@@ -51,11 +51,13 @@ const offer: Offer = {
   parentOfferId: null,
   bidId: null,
   hold: null,
+  canBeDone: false,
   sale: null,
   youGetCents: null,
   askingPriceCents: null,
   handledBy: null,
   threadId: null,
+  canWrite: true,
   createdAt: LATER,
 };
 const hold = { id: 'h', isActive: false, expiresAt: LATER, endedBecause: null };
@@ -304,6 +306,37 @@ test('an offer for a card that is only shown never speaks of a table or a seller
   expect(SHOWN_CASES.length).toBeGreaterThan(30);
   const all = Object.values(SHOWN_SENTENCES).flatMap((said) => Object.values(said).flat());
   expect(all.join(' ')).not.toMatch(/table|seller|authentic|verified|guarantee|safe/i);
+});
+
+test('a card that is only shown can be done late, and nobody promises what the owner has switched off', () => {
+  const over = {
+    inCollection: true,
+    status: 'accepted',
+    hold: { ...hold, endedBecause: 'expired' },
+  } as const;
+  expect(ofOffer('seller', { ...over, canBeDone: true })).toBe(
+    'The time ran out, and it is not held any more. If Jordan has the card, say here that it is done.',
+  );
+  // Who cannot write any more is not told to.
+  expect(ofOffer('buyer', { ...over, canWrite: false })).toBe(
+    'The time ran out, and it is not held any more.',
+  );
+});
+
+test('two who cannot write to each other any more are not sent to their messages', () => {
+  const held = {
+    inCollection: true,
+    canWrite: false,
+    status: 'accepted',
+    hold: { ...hold, isActive: true },
+  } as const;
+  expect(ofOffer('buyer', held)).toBe(
+    'It is held for you until 2:47 PM. You agreed on $380. You cannot write to each other any more. You can end the hold.',
+  );
+  expect(ofOffer('seller', held)).toBe(
+    'On hold for Jordan until 2:47 PM. You agreed on $380. You cannot write to each other any more. You can end the ' +
+      'hold. When they have the card, say here that it is done.',
+  );
 });
 
 test('an app that is older than the API says something that is not wrong', () => {

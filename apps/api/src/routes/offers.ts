@@ -264,10 +264,10 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
       schema: {
         summary: 'Say that the buyer has a card that was only shown',
         description:
-          'Only for an offer with inCollection, and only for the side of the owner. The card leaves the collection for ' +
-          'good, so ask first. It makes no sale and no fee, and it is in no report. Sending it again changes nothing. A ' +
-          '409 is not_your_turn (the buyer cannot say it) or hold_over: load it again. For a card that was for sale use ' +
-          'POST /items/{itemId}/mark-sold.',
+          'Only for an offer with inCollection, and only for the side of the owner: canBeDone says whether it works now. ' +
+          'The card leaves the collection for good, so ask first, and other open offers for it end. It makes no sale and ' +
+          'no fee, and it is in no report. Sending it again changes nothing. A 409 is not_your_turn (the buyer cannot ' +
+          'say it) or hold_over: load it again. For a card that was for sale use POST /items/{itemId}/mark-sold.',
         tags,
         params: z.object({ reservationId: idSchema }),
         response: { 200: offerSchema, ...refusals },

@@ -26,6 +26,7 @@ import { cardName } from '../../text/card-name.ts';
 import { NO_MONEY_HERE } from '../../text/no-money.ts';
 import { countText } from '../browse/filters.ts';
 import { sharePage } from '../browse/Menu.tsx';
+import { AskForNews } from '../people/PhoneNews.tsx';
 import { nameOf } from '../stock/stock.ts';
 import { PartOfWatching } from './PartOfWatching.tsx';
 import { SentSwitch } from './SentSwitch.tsx';
@@ -98,6 +99,9 @@ export default function OwnCollection() {
                     isInShop={ownsShop}
                     isForSale={isForSale}
                   />
+                )}
+                {page.count > 0 && page.isShown && page.takesOffers !== false && (
+                  <AskForNews after="collection" />
                 )}
                 {isEmpty(page) ? (
                   <>

@@ -578,14 +578,26 @@ export async function membershipForItem(
 
 const otherItems = alias(items, 'other_items');
 
-/** The same certificate on another item. Never tells about a private item of someone else. */
+/**
+ * The same certificate on another item. Never tells about a private item of someone else, nor about one that somebody
+ * without a shop has taken out of their collection: it is in none of their lists.
+ */
 const hasDuplicateCert = sql<boolean>`exists (
   select 1 from ${items} other_items
   where ${otherItems.grader} = ${items.grader} and ${otherItems.certNumber} = ${items.certNumber}
     and ${otherItems.id} <> ${items.id}
     and ${otherItems.saleState} in ('available', 'reserved')
-    and (${otherItems.sellerId} = ${items.sellerId} or ${otherItems.visibility} <> 'private')
+    and (${otherItems.visibility} <> 'private' or (${otherItems.sellerId} = ${items.sellerId}
+      and (${otherItems.inCollectionSince} is not null or exists (
+        select from app.seller_accounts shop where shop.id = ${otherItems.sellerId} and shop.is_shop))))
 )`;
+
+/** The offer of whoever has a card that was only shown, once its owner has said so (D57). A sale says that by itself. */
+const handedOverOfferId = sql<string | null>`case when ${items.saleState} = 'completed' then (
+  select hold.offer_id from app.reservations hold join app.offers agreed on agreed.id = hold.offer_id
+  where hold.item_id = ${items.id} and hold.release_reason = 'sold' and agreed.in_collection
+    and not exists (select from app.sales sold where sold.item_id = hold.item_id
+      and sold.state not in ('refunded', 'cancelled'))) end`;
 
 export const ITEM_FLAGS = [
   'duplicate_cert',
@@ -619,6 +631,7 @@ async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, l
       sealedProduct: sealedProducts,
       isShownInCollection: isInShownCollection(),
       hasDuplicateCert,
+      handedOverOfferId,
       lookup: certLookups,
       notice: notices,
       microseconds: microsecondsOf(items.createdAt),
@@ -645,6 +658,7 @@ async function loadItems(db: Reader, where: SQL | undefined, isOwner: boolean, l
       inCollection: inCollectionSince !== null,
       isShownInCollection: row.isShownInCollection,
       takesCollectionOffers: collectionOffersOffAt === null,
+      handedOverOfferId: row.handedOverOfferId,
       ...(isOwner ? { costCents } : {}),
       card,
       sealedProduct,

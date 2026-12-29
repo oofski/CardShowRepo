@@ -85,6 +85,12 @@ export const itemSchema = z
         'The owner takes offers for it while it is only shown in the collection. Whether they take any at all is ' +
           'collection.takesOffers in GET /me',
       ),
+    handedOverOfferId: idSchema
+      .nullable()
+      .describe(
+        'Not null when it was only shown and its owner has said that somebody has it, after this offer: ' +
+          'POST /reservations/{id}/done. Then there is no sale of it',
+      ),
     photos: z.array(photoSchema),
     flags: z
       .array(z.enum(ITEM_FLAGS))

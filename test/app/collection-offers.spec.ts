@@ -10,6 +10,7 @@ import {
   readCode,
   takePicture,
   test,
+  type World,
 } from './person.ts';
 
 // Offers for a card that its owner only shows in their collection: no shop, no price, no table, and no money of ours.
@@ -74,6 +75,34 @@ const offer = (who: Person, itemId: string, dollars: number) =>
     path: { itemId },
     body: { channel: 'booth', inCollection: true, amountCents: dollars * 100 },
   });
+/** The owner says yes at once. */
+async function held(owner: Person, buyer: Person, itemId: string, dollars: number) {
+  const { id } = await offer(buyer, itemId, dollars);
+  await owner.ask('POST /v1/offers/{offerId}/accept', { path: { offerId: id } });
+  return `/deals/offers/${id}`;
+}
+/** The seven days are over. */
+const runOut = (world: World, itemId: string) =>
+  world.query(
+    `update app.reservations set expires_at = now() - interval '1 minute' where item_id = $1`,
+    [itemId],
+  );
+/** A shop with somebody who works there, and cards that it only shows. */
+async function shopScene(people: People, count = 1) {
+  const seller = await people.addSeller({ displayName: 'Northside Cards' });
+  const staff = await people.addStaff(seller);
+  const robin = await people.addPerson({ displayName: 'Robin Vale' });
+  const cards: { id: string; player: string }[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const card = await people.addItem(seller, { visibility: 'private', hasPhoto: true });
+    const path = { itemId: card.id };
+    const { version } = await seller.ask('GET /v1/items/{itemId}', { path });
+    await seller.ask('PATCH /v1/items/{itemId}', { path, body: { version, inCollection: true } });
+    cards.push(card);
+  }
+  await seller.ask('POST /v1/me/collection/show');
+  return { seller, staff, robin, cards };
+}
 /** The web server keeps a page for five seconds. */
 const reloadUntil = (page: Page, look: () => Promise<void>) =>
   expect(async () => {
@@ -186,13 +215,18 @@ test('two people agree on a card that is only shown, write to each other, and it
   await expect(page).toHaveURL(`/collection/${card?.id}`);
   await expect(page.getByText(/^Somebody has it on hold\./)).toBeVisible();
   await expect(page.getByRole('switch', { name: /offers/ })).toHaveCount(0);
+  // It has no price, and with a shop they could not give it one now.
+  await expect(page.getByRole('main')).not.toContainText(/Your price|Ask me/);
+  await expect(button(page, 'Sell this card')).toHaveCount(0);
   await check(page);
 
   await page.goto('/deals');
   await page.getByRole('link', { name: /Theo Marsh/ }).click();
   await button(page, 'It is done').click();
   const question = page.getByRole('dialog', { name: 'Does Robin Vale have the card?' });
+  await expect(question).toContainText('It then leaves your collection for good.');
   await expect(question).toContainText('You cannot take this back.');
+  await expect(question).not.toContainText(/shop|sales|Sold/); // they have none
   await check(page);
   await takePicture(page, 'offers-done-ask');
   await button(question, 'It is done').click();
@@ -283,10 +317,14 @@ test('either of the two can end it, and a card with an offer can be taken out', 
   await button(page, 'Accept $40').click();
   const phone = await robin.open(`/deals/offers/${offerId}`);
   await button(phone, 'Let it go').click();
-  await expect(sheet(phone)).toContainText('others can make an offer for it again.');
+  await expect(sheet(phone)).toContainText('An offer that is over does not come back.');
+  await expect(sheet(phone)).not.toContainText('others can'); // its owner can have switched that off
   await button(sheet(phone), 'Let it go').click();
   await expect(phone.getByText('You let it go.')).toBeVisible();
   await expect(page.getByText('Robin Vale let it go.')).toBeVisible(SOON);
+  // Only a new offer holds it again, so there is a way to the card.
+  await phone.getByRole('link', { name: 'See the collection' }).click();
+  await expect(phone).toHaveURL(hrefOf(casey));
 
   // It cannot be deleted any more, because both have to find what was offered.
   const again = await offer(robin, card.id, 45);
@@ -307,16 +345,195 @@ test('either of the two can end it, and a card with an offer can be taken out', 
   ).toBeVisible();
 });
 
-test('a shop is asked before a card with an open offer is put up for sale', async ({ people }) => {
-  const seller = await people.addSeller({ displayName: 'Northside Cards' });
-  const robin = await people.addPerson({ displayName: 'Robin Vale' });
-  const card = await people.addItem(seller, { visibility: 'private', hasPhoto: true });
-  const { version } = await seller.ask('GET /v1/items/{itemId}', { path: { itemId: card.id } });
-  await seller.ask('PATCH /v1/items/{itemId}', {
-    path: { itemId: card.id },
-    body: { version, inCollection: true },
+test('when the seven days are over, the owner can still say that it is done', async ({
+  people,
+  world,
+}) => {
+  const { casey, robin, cards } = await scene(people, 'Theo Marsh');
+  const [card = { id: '' }] = cards;
+  await casey.ask('POST /v1/me/collection/show');
+  const address = await held(casey, robin, card.id, 40);
+  const [page, phone] = [await casey.open(address), await robin.open(address)];
+  await expect(button(page, 'End the hold')).toBeVisible();
+  await expect(button(phone, 'Let it go')).toBeVisible();
+  await runOut(world, card.id);
+  await expect(
+    page.getByText(
+      'The time ran out, and it is not held any more. If Robin Vale has the card, say here that it is done.',
+    ),
+  ).toBeVisible(SOON);
+  await expect(button(page, 'End the hold')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Write to Robin Vale' }).last()).toBeVisible();
+  await checkSizes(page, 'offers-late-owner');
+  await expect(
+    phone.getByText(
+      'The time ran out, and it is not held any more. If you have paid for it already, write to Casey Fox.',
+    ),
+  ).toBeVisible(SOON);
+  await expect(button(phone, 'It is done')).toHaveCount(0);
+  await checkSizes(phone, 'offers-late-buyer');
+  await phone.getByRole('link', { name: 'See the collection' }).click();
+  await expect(phone).toHaveURL(hrefOf(casey));
+
+  await button(page, 'It is done').click();
+  await button(sheet(page), 'It is done').click();
+  await expect(page.getByText('Done. Robin Vale has the card.')).toBeVisible();
+  await expect(button(page, 'It is done')).toHaveCount(0);
+  await phone.goto(address);
+  await expect(phone.getByText('Done. Casey Fox says that you have the card.')).toBeVisible();
+  await expect(phone.getByRole('link', { name: 'See the collection' })).toHaveCount(0);
+});
+
+test('two who cannot write to each other any more are not sent to their messages', async ({
+  people,
+}) => {
+  const { casey, robin, cards } = await scene(people, 'Theo Marsh');
+  const [card = { id: '' }] = cards;
+  await casey.ask('POST /v1/me/collection/show');
+  const address = await held(casey, robin, card.id, 40);
+  const page = await casey.open(address);
+  await expect(page.getByRole('link', { name: 'Write to Robin Vale' })).toHaveCount(2);
+  const offerId = address.split('/').at(-1) ?? '';
+  const { threadId } = await robin.ask('GET /v1/offers/{offerId}', { path: { offerId } });
+  await robin.ask('POST /v1/blocks', { body: { threadId: threadId ?? '' } });
+  await expect(
+    page.getByText(/You cannot write to each other any more\. You can end the hold\./),
+  ).toBeVisible(SOON);
+  await expect(page.getByText(/in your messages/)).toHaveCount(0);
+  // Only the small one at the top stays: they can still read what was written.
+  await expect(page.getByRole('link', { name: 'Write to Robin Vale' })).toHaveCount(1);
+  await check(page);
+  await takePicture(page, 'offers-held-blocked');
+  await button(page, 'End the hold').click();
+  await button(sheet(page), 'End the hold').click();
+  await expect(page.getByText('You ended the hold.')).toBeVisible();
+});
+
+test('the page of the collection knows it when a card takes no offers any more', async ({
+  people,
+}) => {
+  const { seller, robin, cards } = await shopScene(people, 3);
+  const [first = { id: '' }, second = { id: '' }, third = { id: '' }] = cards;
+  const phone = await robin.open(hrefOf(seller));
+  const form = phone.getByRole('dialog', { name: 'Make offer' });
+  /** Somebody is typing, and only then the owner changes something. */
+  async function tryOffer(card: { id: string; player?: string }, change: () => Promise<unknown>) {
+    await phone.getByRole('link', { name: new RegExp(card.player ?? '') }).click();
+    await button(sheet(phone), 'Make offer').click();
+    await phone.getByLabel('Your offer').fill('10');
+    await change();
+    await button(form, 'Send offer: $10').click();
+  }
+  const path = { itemId: first.id };
+  const { version } = await seller.ask('GET /v1/items/{itemId}', { path });
+
+  await tryOffer(first, () =>
+    seller.ask('PATCH /v1/items/{itemId}', { path, body: { version, visibility: 'live' } }),
+  );
+  await expect(form).toContainText('This card is for sale now. Close this and look at its price.');
+  await button(form, 'Close').click();
+  await expect(phone.getByRole('link', { name: 'For sale: see the price' })).toBeVisible();
+  await expect(button(phone, 'Make offer')).toHaveCount(0);
+  await check(phone);
+  await button(sheet(phone), 'Close').click();
+
+  await tryOffer(second, () =>
+    seller.ask('PATCH /v1/me/collection/cards/{itemId}', {
+      path: { itemId: second.id },
+      body: { takesOffers: false },
+    }),
+  );
+  await expect(form).toContainText('The owner takes no offers for this card at the moment.');
+  await button(form, 'Close').click();
+  await expect(phone.getByText('It is only shown here, and not for sale.')).toBeVisible();
+  await expect(button(phone, 'Make offer')).toHaveCount(0);
+  await button(sheet(phone), 'Close').click();
+
+  // One that is not there any more. They read that before it goes.
+  await tryOffer(third, async () => {
+    const one = { itemId: third.id };
+    const now = await seller.ask('GET /v1/items/{itemId}', { path: one });
+    await seller.ask('PATCH /v1/items/{itemId}', {
+      path: one,
+      body: { version: now.version, inCollection: false },
+    });
   });
-  await seller.ask('POST /v1/me/collection/show');
+  await expect(phone.getByText('2 cards')).toBeVisible();
+  await expect(form).toContainText('This is not here any more.');
+  await button(form, 'Close').click();
+  await expect(sheet(phone)).toHaveCount(0);
+});
+
+test('a shop reads that "It is done" is not in its books, and finds the offer afterwards', async ({
+  people,
+}) => {
+  const { seller, staff, robin, cards } = await shopScene(people, 2);
+  const [card = { id: '' }, other = { id: '' }] = cards;
+  const page = await seller.open(await held(seller, robin, card.id, 500));
+  await button(page, 'It is done').click();
+  const question = page.getByRole('dialog', { name: 'Does Robin Vale have the card?' });
+  await expect(question).toContainText(
+    'It then leaves your collection for good. You cannot take this back. It does not count in the sales of your shop or under “Money”. If you want it there, tap “Sold” on the card instead.',
+  );
+  await checkSizes(page, 'offers-done-shop');
+  await button(question, 'Open the card').click();
+  await expect(page).toHaveURL(`/inventory/${card.id}`);
+  await button(page, 'Sold').click();
+  await expect(sheet(page).getByRole('radio', { name: /^Robin Vale/ })).toBeChecked();
+  await button(sheet(page), 'Close').click();
+  await page.goBack();
+  await button(page, 'It is done').click();
+  await button(question, 'It is done').click();
+  await expect(page.getByText('Done. Robin Vale has the card.')).toBeVisible();
+
+  // The card has no sale, so nobody is sent to the sales.
+  await page.goto(`/inventory/${card.id}`);
+  await expect(
+    page.getByText('This card was handed over after an offer. Only your cost can be changed now.'),
+  ).toBeVisible();
+  await expect(page.getByText('This card is sold')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'My sales' })).toHaveCount(0);
+  await check(page);
+  await takePicture(page, 'offers-handed-over');
+  await page.getByRole('link', { name: 'See the offer' }).click();
+  await expect(page.getByText('Done. Robin Vale has the card.')).toBeVisible();
+
+  // Whoever works there reads whose collection it is.
+  const second = await staff.open(await held(seller, robin, other.id, 300));
+  await button(second, 'It is done').click();
+  await expect(sheet(second)).toContainText('It then leaves the collection of the owner for good.');
+});
+
+test('whoever works in a shop makes no offers there, and cannot take a card out', async ({
+  people,
+}) => {
+  const { seller, staff, robin, cards } = await shopScene(people);
+  const [card = { id: '' }] = cards;
+  const page = await staff.open(hrefOf(seller, card.id));
+  await expect(page.getByText('It has no price. Others can make you an offer here.')).toBeVisible();
+  await expect(button(page, 'Make offer')).toHaveCount(0);
+  await expect(button(page, 'Report this card')).toHaveCount(0);
+
+  const { id: offerId } = await offer(robin, card.id, 40);
+  await page.goto(`/inventory/${card.id}`);
+  await button(page, 'More').click();
+  await button(sheet(page), 'Delete').click();
+  await button(sheet(page), 'Delete it').click();
+  const refusal = page.getByRole('dialog', { name: 'It was not deleted' });
+  await expect(refusal).toContainText(
+    'Somebody has made an offer for it. Only the owner can take it out of the collection.',
+  );
+  await check(page);
+  await takePicture(page, 'offers-staff-delete');
+  await button(refusal, 'All right').click();
+  await expect(sheet(page)).toHaveCount(0);
+  const { status } = await robin.ask('GET /v1/offers/{offerId}', { path: { offerId } });
+  expect(status).toBe('open');
+});
+
+test('a shop is asked before a card with an open offer is put up for sale', async ({ people }) => {
+  const { seller, robin, cards } = await shopScene(people);
+  const [card = { id: '' }] = cards;
   await offer(robin, card.id, 500); // more than the price of the shop, which nobody sees
   const page = await seller.open(`/inventory/${card.id}`);
   await expect(page.getByRole('switch', { name: /^Take offers for this card/ })).toBeChecked();

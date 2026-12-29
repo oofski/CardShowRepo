@@ -9,6 +9,7 @@ import {
   offers,
   reservations,
   sales,
+  sellerMembers,
   threads,
   users,
 } from '@app/db';
@@ -120,6 +121,16 @@ async function addHeld(scene?: Scene) {
   if (hold === null) throw new Error('No hold');
   return { ...all, offerId, holdId: hold.id };
 }
+const addHeldInShop = async () => {
+  const shop = await addShop();
+  return { ...shop, ...(await addHeld(shop)) };
+};
+/** The seven days are over. */
+const runOut = (holdId: string) =>
+  api.db
+    .update(reservations)
+    .set({ expiresAt: new Date(Date.now() - MINUTE) })
+    .where(eq(reservations.id, holdId));
 /** Whether the page has the button. undefined = the card is not on it. */
 async function takesOffers(owner: Person, itemId: string): Promise<boolean | undefined> {
   const { cards } = good<{ cards: { id: string; takesOffers: boolean }[] }>(
@@ -404,15 +415,128 @@ describe('when the two agree', () => {
 
   it('the card is free again when the time is over', async () => {
     const { owner, itemId, holdId, offerId } = await addHeld();
-    await api.db
-      .update(reservations)
-      .set({ expiresAt: new Date(Date.now() - MINUTE) })
-      .where(eq(reservations.id, holdId));
+    await runOut(holdId);
     expect(await takesOffers(owner, itemId)).toBe(true);
     expect((await readOffer(owner, offerId)).hold).toMatchObject({ endedBecause: 'expired' });
-    expect(outcome(await done(owner, holdId))).toBe('409 hold_over');
     expect(outcome(await offerFor(await api.addPerson(), itemId))).toBe(201);
     expect(await itemOf(itemId)).toMatchObject({ saleState: 'available' });
+  });
+
+  it('its owner can still say that it is done when the two needed longer', async () => {
+    const { owner, itemId, buyer, offerId, holdId } = await addHeld();
+    expect(await readOffer(owner, offerId)).toMatchObject({ canBeDone: true });
+    expect(await readOffer(buyer, offerId)).toMatchObject({ canBeDone: false });
+    await runOut(holdId);
+    // Others have made an offer meanwhile, and the buyer another one, because the page has the button again.
+    const other = await api.addPerson();
+    const lost = view(await offerFor(other, itemId), 201);
+    const again = view(await offerFor(buyer, itemId), 201);
+    expect(await readOffer(owner, offerId)).toMatchObject({ canBeDone: true });
+    expect(await readOffer(owner, lost.id)).toMatchObject({ canBeDone: false });
+
+    expect(outcome(await done(buyer, holdId))).toBe('409 not_your_turn');
+    const over = view(await done(owner, holdId));
+    expect(over).toMatchObject({
+      canBeDone: false,
+      hold: { isActive: false, endedBecause: 'sold' },
+    });
+    expect(view(await done(owner, holdId)).hold).toEqual(over.hold); // a phone that sends it again
+    expect(await itemOf(itemId)).toMatchObject({ saleState: 'completed', version: 2 });
+    for (const { id } of [lost, again]) {
+      expect(await statusOf(id)).toEqual(['expired', 'other_accepted']);
+    }
+    expect(await newsOf(other)).toEqual([['offer_ended', 'buyer', 'offer', lost.id]]);
+    const [first] = await newsOf(buyer);
+    expect(first).toEqual(['hold_ended', 'buyer', 'offer', offerId]);
+    expect(await takesOffers(owner, itemId)).toBeUndefined();
+    expect(await api.db.$count(sales, eq(sales.itemId, itemId))).toBe(0);
+  });
+
+  const inTheWay: [
+    string,
+    (scene: Awaited<ReturnType<typeof addHeldInShop>>) => Promise<unknown>,
+  ][] = [
+    [
+      'somebody else has it on hold by now',
+      async ({ owner, itemId }) => {
+        const { id } = view(await offerFor(await api.addPerson(), itemId), 201);
+        return good(await answer(owner, id, 'accept'));
+      },
+    ],
+    [
+      'it is for sale by now',
+      async ({ owner, itemId }) =>
+        good(await patch(owner, `/items/${itemId}`, { version: 1, visibility: 'live' })),
+    ],
+    [
+      'it is sold by now',
+      async ({ owner, itemId }) =>
+        good(
+          await post(owner, `/items/${itemId}/mark-sold`, {
+            clientId: randomUUID(),
+            priceCents: 9_000,
+            showId: null,
+          }),
+          201,
+        ),
+    ],
+  ];
+  it.each(inTheWay)('but not when %s', async (_name, change) => {
+    const scene = await addHeldInShop();
+    await runOut(scene.holdId);
+    await change(scene);
+    const { saleState } = await itemOf(scene.itemId);
+    expect(await readOffer(scene.owner, scene.offerId)).toMatchObject({ canBeDone: false });
+    expect(outcome(await done(scene.owner, scene.holdId))).toBe('409 hold_over');
+    expect((await itemOf(scene.itemId)).saleState).toBe(saleState);
+  });
+
+  it('both read whether they can still write to each other', async () => {
+    const { owner, buyer, offerId } = await addHeld();
+    const { threadId } = await readOffer(buyer, offerId);
+    for (const who of [owner, buyer]) {
+      expect(await readOffer(who, offerId)).toMatchObject({ canWrite: true });
+    }
+    expect((await post(buyer, '/blocks', { threadId })).statusCode).toBe(201);
+    // The same for both, so nobody learns who has blocked whom. The hold goes on.
+    for (const who of [owner, buyer]) {
+      expect(await readOffer(who, offerId)).toMatchObject({
+        canWrite: false,
+        hold: { isActive: true },
+      });
+    }
+  });
+
+  it('the page of the card then says with which offer it went, and only when there was no sale', async () => {
+    const wentWith = async ({ owner, itemId }: { owner: Person; itemId: string }) =>
+      good<{ handedOverOfferId: string | null }>(await get(owner, `/items/${itemId}`))
+        .handedOverOfferId;
+    const handed = await addHeldInShop();
+    expect(await wentWith(handed)).toBeNull();
+    view(await done(handed.owner, handed.holdId));
+    expect(await wentWith(handed)).toBe(handed.offerId);
+    expect(good(await get(handed.staff, `/items/${handed.itemId}`))).toMatchObject({
+      saleState: 'completed',
+      handedOverOfferId: handed.offerId,
+    });
+
+    const sold = await addHeldInShop();
+    const sale = { clientId: randomUUID(), priceCents: 12_000, showId: null };
+    good(
+      await post(sold.owner, `/items/${sold.itemId}/mark-sold`, { ...sale, offerId: sold.offerId }),
+      201,
+    );
+    expect(await wentWith(sold)).toBeNull();
+  });
+
+  it('people can report the card while it is shown, and the other person at any time', async () => {
+    const { owner, itemId, buyer, holdId } = await addHeld();
+    const report = async (about: Body) =>
+      outcome(await post(buyer, '/reports', { ...about, reason: 'fake' }));
+    expect(await report({ itemId })).toBe(201);
+    view(await done(owner, holdId));
+    expect(await report({ itemId })).toBe('404 not_found');
+    expect(await report({ handle: owner.handle })).toBe(201);
   });
 
   it('its owner says when it is done, and the card leaves the collection', async () => {
@@ -712,6 +836,27 @@ describe('a card with an offer, whose owner has no shop', () => {
     expect(await readOffer(owner, id)).toMatchObject({ itemId });
   });
 
+  it('can be added again after it was taken out, without a warning about a card that they cannot find', async () => {
+    const { owner, buyer } = await addScene();
+    const card = { sport: 'golf', brand: 'Topps', year: '2020', setName: 'Golf', player: 'Al Cut' };
+    const slab = { grader: 'PSA', certNumber: '84512409', grade: '9' };
+    type Added = Item & { flags: string[] };
+    const add = async () => good<Added>(await post(owner, '/me/collection', { card, slab }), 201);
+    const first = await add();
+    const { id } = view(await offerFor(buyer, first.id), 201);
+    view(await answer(owner, id, 'decline'));
+    good(await patch(owner, `/items/${first.id}`, { version: 1, inCollection: false }));
+    const second = await add();
+    expect(second.flags).toEqual([]);
+    // One that is there too is still worth a look.
+    const third = await add();
+    expect(third.flags).toEqual(['duplicate_cert']);
+    expect((await api.call(owner, 'DELETE', `/v1/items/${third.id}`)).statusCode).toBe(204);
+    // And so is the first one, once they have a shop: then it is in their inventory.
+    expect((await post(owner, '/seller')).statusCode).toBe(201);
+    expect(good<Added>(await get(owner, `/items/${second.id}`)).flags).toEqual(['duplicate_cert']);
+  });
+
   it('keeps its offers and its hold when they open a shop', async () => {
     const { owner, buyer, sellerId, holdId } = await addHeld();
     const second = await api.addItem(sellerId, inCollection());
@@ -722,6 +867,70 @@ describe('a card with an offer, whose owner has no shop', () => {
     });
     expect(view(await done(owner, holdId)).hold?.endedBecause).toBe('sold');
     expect(view(await answer(owner, id, 'accept')).hold?.isActive).toBe(true);
+  });
+});
+
+describe('nobody decides about a card that they have agreed on themselves', () => {
+  const removal = { reason: 'stolen', note: 'Its owner has written to us' };
+  const makeAdmin = (who: Person) =>
+    api.asOwner.update(users).set({ isAdmin: true }).where(eq(users.id, who.id));
+  const outcomesFor = async (admin: Person, reportId: string, itemId: string) => [
+    outcome(await get(admin, `/admin/reports/${reportId}`)),
+    outcome(
+      await post(admin, `/admin/reports/${reportId}/decision`, {
+        reportIds: [reportId],
+        decision: 'none',
+      }),
+    ),
+    outcome(await post(admin, `/admin/items/${itemId}/removal`, removal)),
+  ];
+  /** Reported by somebody else before the two agreed. */
+  async function addReported() {
+    const scene = await addShop();
+    const reporter = await api.addPerson();
+    const { itemId } = scene;
+    const { id: reportId } = good<{ id: string }>(
+      await post(reporter, '/reports', { itemId, reason: 'fake' }),
+      201,
+    );
+    return { ...scene, reportId };
+  }
+  const OWN = ['409 own_case', '409 own_case', '409 own_case'];
+
+  it.each(['held', 'done', 'over'] as const)('as its buyer, while it is %s', async (state) => {
+    const scene = await addReported();
+    const { owner, buyer, itemId, reportId } = scene;
+    await makeAdmin(buyer);
+    const { holdId } = await addHeld(scene);
+    if (state === 'done') view(await done(owner, holdId));
+    if (state === 'over') await runOut(holdId);
+    const { cases } = good<{ cases: { reportId: string; isYours: boolean }[] }>(
+      await get(buyer, '/admin/reports?limit=100'),
+    );
+    expect(cases.find((one) => one.reportId === reportId)?.isYours).toBe(true);
+    expect(await outcomesFor(buyer, reportId, itemId)).toEqual(OWN);
+  });
+
+  it('as whoever of the shop has said yes, also when they have left it', async () => {
+    const scene = await addReported();
+    const { staff, buyer, sellerId, itemId, reportId } = scene;
+    const { id } = view(await offerFor(buyer, itemId), 201);
+    view(await answer(staff, id, 'accept'));
+    const isStaff = and(eq(sellerMembers.sellerId, sellerId), eq(sellerMembers.userId, staff.id));
+    await api.asOwner.delete(sellerMembers).where(isStaff);
+    await makeAdmin(staff);
+    expect(await outcomesFor(staff, reportId, itemId)).toEqual(OWN);
+  });
+
+  it('and whoever has nothing to do with it can', async () => {
+    const scene = await addReported();
+    await addHeld(scene);
+    const { itemId, reportId } = scene;
+    const admin = await api.addPerson({}, { isAdmin: true });
+    // Somebody whose offer came to nothing has no deal about it.
+    const other = await addScene();
+    view(await offerFor(admin, other.itemId), 201);
+    expect(await outcomesFor(admin, reportId, itemId)).toEqual([200, 200, 201]);
   });
 });
 

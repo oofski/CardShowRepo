@@ -235,7 +235,10 @@ export const SHOWN_SENTENCES: Record<string, Record<string, Said>> = {
     unavailable: 'This card takes no offers in the collection any more.',
   },
   'Offer.hold.endedBecause': {
-    expired: 'The time ran out, and the card is free again.',
+    expired: [
+      'The time ran out, and it is not held any more. If you have paid for it already, write to Jordan.',
+      'The time ran out, and it is not held any more.',
+    ],
     cancelled_by_buyer: ['You let it go.', 'Jordan let it go.'],
     cancelled_by_seller: ['Jordan ended the hold.', 'You ended the hold.'],
     sold: ['Done. Jordan says that you have the card.', 'Done. Jordan has the card.'],

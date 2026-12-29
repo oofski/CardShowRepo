@@ -49,6 +49,7 @@ const itemOf = (id: string, more: Partial<Item> = {}): Item => ({
   inCollection: false,
   isShownInCollection: false,
   takesCollectionOffers: true,
+  handedOverOfferId: null,
   photos: [],
   flags: [],
   removal: null,

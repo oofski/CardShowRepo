@@ -59,6 +59,7 @@ const ITEM: Item = {
   inCollection: false,
   isShownInCollection: false,
   takesCollectionOffers: true,
+  handedOverOfferId: null,
   photos: [],
   flags: [],
   removal: null,

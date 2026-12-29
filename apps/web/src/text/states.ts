@@ -107,9 +107,10 @@ const SHOWN_EXPIRED: Partial<typeof EXPIRED> = {
   // Hidden, switched off, taken out, for sale by now, or taken down by us. Nobody learns which.
   unavailable: both('This card takes no offers in the collection any more.'),
 };
-const FREE_AGAIN = () => 'The time ran out, and the card is free again.';
+/** Whether it takes offers again only its owner decides, and they can have switched that off or hidden it meanwhile. */
+const NOT_HELD = () => 'The time ran out, and it is not held any more.';
 const SHOWN_HOLD_OVER: Partial<typeof HOLD_OVER> = {
-  expired: { buyer: FREE_AGAIN, seller: FREE_AGAIN },
+  expired: { buyer: NOT_HELD, seller: NOT_HELD },
   cancelled_by_seller: {
     buyer: (name) => `${name} ended the hold.`,
     seller: HOLD_OVER.cancelled_by_seller.seller,
@@ -151,7 +152,7 @@ export function offerState(offer: Offer, now: number, about: AboutOffer = {}): S
       const ended = hold?.endedBecause;
       if (ended === null || ended === undefined) return { text: 'The hold is over.' };
       const over = (inCollection ? SHOWN_HOLD_OVER[ended] : undefined) ?? find(HOLD_OVER, ended);
-      return { text: over?.[you](name) ?? NOT_KNOWN };
+      return { text: over?.[you](name) ?? NOT_KNOWN, next: lateNext(offer) };
     }
     case 'expired': {
       const because = expiredBecause ?? 'time';
@@ -201,11 +202,23 @@ function heldOffer(
       };
 }
 
+/** The two can need longer than the card was held, for example when it is sent. Then it is theirs to say. */
+function lateNext({ you, other, hold, inCollection, canBeDone, canWrite }: Offer) {
+  if (!inCollection || hold?.endedBecause !== 'expired') return undefined;
+  if (canBeDone) return `If ${other.displayName} has the card, say here that it is done.`;
+  return you === 'buyer' && canWrite
+    ? `If you have paid for it already, write to ${other.displayName}.`
+    : undefined;
+}
+
 /** A card that was only shown. There is no table and no price, so the two have to agree on all the rest. */
-function heldCard({ you, other, amountCents, hold }: Offer, now: number): State {
+function heldCard({ you, other, amountCents, hold, canWrite }: Offer, now: number): State {
   const until = hold?.expiresAt ? ` until ${timeText(hold.expiresAt, now)}` : '';
   const [whom, they] = you === 'buyer' ? [other.displayName, 'you'] : ['them', 'they'];
-  const next = `You agreed on ${money(amountCents)}. Arrange with ${whom} in your messages how ${they} pay and how ${they} get the card. The two of you do this yourselves: ${NO_MONEY_HERE}`;
+  const how = canWrite
+    ? `Arrange with ${whom} in your messages how ${they} pay and how ${they} get the card. The two of you do this yourselves: ${NO_MONEY_HERE}`
+    : 'You cannot write to each other any more. You can end the hold.';
+  const next = `You agreed on ${money(amountCents)}. ${how}`;
   return you === 'buyer'
     ? { text: `It is held for you${until}.`, next }
     : {

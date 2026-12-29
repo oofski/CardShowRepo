@@ -494,6 +494,9 @@ export async function cancelHold(
  * It makes no sale. What two people have settled between them is no proof that anybody has paid, so it is in no price
  * that others read, and in no report. The end of a hold as "sold" is news for nobody else, so the buyer hears of it here:
  * it must not happen behind their back.
+ *
+ * The hold can be over by the clock: they needed longer, and nobody else has the card. As at a table, see findBuyer().
+ * canBeDone in loadOffers() has the same rule.
  */
 export async function finishHold(
   tx: Transaction,
@@ -515,8 +518,16 @@ export async function finishHold(
   const { offerId, buyerId } = found;
   if (hold.releaseReason === 'sold') return offerId;
   const saleState = saleStateAfter(item.saleState, 'handed_over');
-  if (hold.releasedAt !== null || saleState === undefined) throw refused('hold_over');
-  await endHold(tx, item.id, () => 'sold');
+  const isLate =
+    hold.releaseReason === 'expired' &&
+    item.saleState === 'available' &&
+    item.visibility === 'private';
+  if ((hold.releasedAt !== null && !isLate) || saleState === undefined) throw refused('hold_over');
+  if (isLate) {
+    await tx.update(reservations).set({ releaseReason: 'sold' }).where(isThis);
+    // It took offers again meanwhile, also from the same buyer.
+    await closeOffers(tx, account.id, eq(offers.itemId, item.id), 'other_accepted', buyerId);
+  } else await endHold(tx, item.id, () => 'sold');
   await tx
     .update(items)
     .set({ saleState, version: item.version + 1 })

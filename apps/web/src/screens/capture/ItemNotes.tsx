@@ -30,7 +30,7 @@ export function ItemNotes({
   isCollector?: boolean;
 }) {
   const { holds } = useCopy();
-  const { id, removal, saleState, flags } = item;
+  const { id, removal, saleState, flags, handedOverOfferId } = item;
   const rest = isOwner ? 'Only your cost can be changed now.' : 'It cannot be changed now.';
   const hold = holds.find((one) => one.itemId === id && isHolding(one, now()));
   return (
@@ -75,8 +75,12 @@ export function ItemNotes({
       {!sale && saleState !== 'reserved' && saleState !== 'available' && (
         <Note
           kind="info"
-          text={`This card is sold. ${rest}`}
-          action={{ label: 'My sales', href: '/deals?tab=sales' }}
+          text={`This card ${handedOverOfferId ? 'was handed over after an offer' : 'is sold'}. ${rest}`}
+          action={
+            handedOverOfferId // there is no sale of it
+              ? { label: 'See the offer', href: `/deals/offers/${handedOverOfferId}` }
+              : { label: 'My sales', href: '/deals?tab=sales' }
+          }
         />
       )}
       {flags.map((flag) => (

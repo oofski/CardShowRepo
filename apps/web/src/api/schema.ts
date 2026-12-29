@@ -3121,6 +3121,8 @@ inCollection: boolean;
 isShownInCollection: boolean;
 /** The owner takes offers for it while it is only shown in the collection. Whether they take any at all is collection.takesOffers in GET /me */
 takesCollectionOffers: boolean;
+/** Not null when it was only shown and its owner has said that somebody has it, after this offer: POST /reservations/{id}/done. Then there is no sale of it */
+handedOverOfferId: string | null;
 photos: (Photo)[];
 /** Something to look at. duplicate_cert: the certificate is also on another item. grade_differs: the grader knows it with another grade. photo_differs: a photo shows another certificate */
 flags: ('duplicate_cert' | 'cert_not_found' | 'cert_inactive' | 'grade_differs' | 'photo_differs')[];
@@ -3542,6 +3544,8 @@ isActive: boolean;
 expiresAt: string | null;
 endedBecause: 'expired' | 'cancelled_by_buyer' | 'cancelled_by_seller' | 'sold' | 'sold_to_other' | 'payment_failed' | null;
 } | null;
+/** You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale */
+canBeDone: boolean;
 /** What came of it: online from the moment when it was accepted, and at the booth when the buyer has bought it with this offer. Then it does not matter how the hold ended */
 sale: {
 id: string;
@@ -3562,6 +3566,8 @@ askingPriceCents: number | null;
 handledBy: PublicSeller | null;
 /** The conversation about it */
 threadId: string | null;
+/** The two can still write to each other. A hold goes on when they cannot */
+canWrite: boolean;
 createdAt: string;
 };
 
@@ -3611,6 +3617,8 @@ isActive: boolean;
 expiresAt: string | null;
 endedBecause: 'expired' | 'cancelled_by_buyer' | 'cancelled_by_seller' | 'sold' | 'sold_to_other' | 'payment_failed' | null;
 } | null;
+/** You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale */
+canBeDone: boolean;
 /** What came of it: online from the moment when it was accepted, and at the booth when the buyer has bought it with this offer. Then it does not matter how the hold ended */
 sale: {
 id: string;
@@ -3631,6 +3639,8 @@ askingPriceCents: number | null;
 handledBy: PublicSeller | null;
 /** The conversation about it */
 threadId: string | null;
+/** The two can still write to each other. A hold goes on when they cannot */
+canWrite: boolean;
 createdAt: string;
 /** The whole negotiation, the first offer first */
 turns: (Offer)[];
