@@ -2,6 +2,7 @@ import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
+import { preload } from 'react-dom';
 
 import { webConfig } from '../src/server/settings.ts';
 import { version } from '../src/server/version.ts';
@@ -39,7 +40,14 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 };
 
+/** The letters of every page in English, so that they are there when the page is drawn first (inter.css). */
+const LETTERS = new URL(
+  '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
+  import.meta.url,
+).toString();
+
 export default function Layout({ children }: { children: ReactNode }) {
+  preload(LETTERS, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
   return (
     <html lang="en">
       <body>{children}</body>

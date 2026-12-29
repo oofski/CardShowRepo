@@ -1,4 +1,4 @@
-/* Until Inter is there, Arial stands in for it, made as wide as Inter is. So no line breaks somewhere else afterwards. */
+/* Where Inter does not come in time (inter.css), Arial stands in for it, made as wide as Inter is. */
 @font-face {
   font-family: 'Inter Stand-in';
   src: local('Arial'), local('ArialMT'), local('Liberation Sans');

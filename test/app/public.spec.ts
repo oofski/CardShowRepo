@@ -244,6 +244,7 @@ for (const width of [390, 1_200])
       await takePicture(page, `public-${name}-before`);
       asked.length = 0;
       const settings = page.waitForResponse('**/v1/settings');
+      const start = await page.evaluate(() => performance.now());
       letGo();
       await expect(page.locator(ready).first()).toBeVisible();
       const after = await lookAt(page);
@@ -261,16 +262,17 @@ for (const width of [390, 1_200])
       expect(title).toMatch(/ · Dealt Cards$/);
       await expect(page).toHaveTitle(title);
       const moved = await page.evaluate(
-        () =>
+        (since) =>
           new Promise<number>((resolve) => {
             let sum = 0;
             new PerformanceObserver((list) => {
               // Of each entry the browser says how much of the page has moved. The types do not know it.
               for (const entry of list.getEntries())
-                sum += (entry as unknown as { value: number }).value;
+                if (entry.startTime >= since) sum += (entry as unknown as { value: number }).value;
             }).observe({ type: 'layout-shift', buffered: true });
             requestAnimationFrame(() => requestAnimationFrame(() => resolve(sum)));
           }),
+        start,
       );
       expect(moved, name).toBeLessThan(0.02);
     }
@@ -280,10 +282,13 @@ for (const width of [390, 1_200])
   test(`nothing moves when the typeface comes late: ${width}`, async ({ people, page }) => {
     const { cardId, showId } = await fillHall(people);
     await page.setViewportSize({ width, height: 844 });
-    // Where Inter is installed, as on some computers of developers, the typeface of the system would hide a jump.
+    // Letters of a very different width, whatever this computer has: one with Inter or Arial would hide a jump.
     await page.route('**/*.css', async (route) => {
       const response = await route.fetch();
-      const body = (await response.text()).replaceAll('system-ui', 'serif');
+      const body = (await response.text()).replaceAll(
+        /system-ui|sans-serif|'?Inter Stand-in'?/g,
+        'serif',
+      );
       await route.fulfill({ response, body });
     });
     let letGo = () => {};
@@ -293,7 +298,12 @@ for (const width of [390, 1_200])
     });
     for (const path of [`/cards/${cardId}`, `/shows/${showId}`]) {
       await openBare(page, path, path.startsWith('/cards') ? '4 copies' : 'Other shows');
+      // The first answer of the server asks for them already, before any style is read.
+      const { link = '' } = (await page.request.get(path)).headers();
+      expect(link).toMatch(/<[^>]*inter-latin-wght[^>]*\.woff2>; rel=preload; as="font"/);
       await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loading');
+      // For a tenth of a second the browser waits for them and shows no text yet.
+      await page.waitForTimeout(300);
       const before = await lookAtBlocks(page);
       letGo();
       await page.evaluate(() => document.fonts.ready);
