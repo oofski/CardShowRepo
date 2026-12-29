@@ -29,6 +29,8 @@ describe('business config', () => {
       'more places for one caller than there are',
       withChange((c) => (c.limits.searchesAtOnce.placesEach = 5)),
     ],
+    ['a bar with sold cards of nothing', withChange((c) => (c.feed.bar.fromSales = 0))],
+    ['a bar with sold cards of no day', withChange((c) => (c.feed.bar.days = 0))],
     ['a window of zero', withChange((c) => (c.windows.bidMinutes = 0))],
     ['more pages than a sitemap can have', withChange((c) => (c.website.sitemapCards = 41_001))],
     ['answers of PSA, which the table refuses', { ...businessConfig, graderAnswersKept: ['PSA'] }],
@@ -40,6 +42,10 @@ describe('business config', () => {
   it('has what the founder decided about age and the trusted level (D8, D9)', () => {
     expect(businessConfig.minimumAge).toBe(18);
     expect(businessConfig.trustedLevel).toEqual({ completedSales: null });
+  });
+
+  it('shows the bar with sold cards from 10 sales in 30 days on (D45)', () => {
+    expect(businessConfig.feed.bar).toEqual({ isOn: true, fromSales: 10, days: 30 });
   });
 
   it('may save the answers of no grader yet (Q3)', () => {

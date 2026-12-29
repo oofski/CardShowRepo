@@ -270,6 +270,23 @@ describe(`with ${WEEKEND_MARKET.listings} listings`, () => {
       grades.reduce((total, grade) => total + grade[part].count, 0);
     expect(Math.min(sum('asks'), sum('bids'), sum('sales'))).toBeGreaterThan(1_500);
   });
+
+  it('knows the earlier prices as fast when one popular card was sold again and again', async () => {
+    await api.database.query(
+      `update app.sales set completed_at = now() + interval '30 days' where id in (
+         select id from app.public_sales where card_id = $1 and grader = 'PSA' and grade = '10'
+         order by sold_at desc limit 100)`,
+      [popularCard],
+    );
+    const { slowest, body } = await timeOf('/v1/feed?limit=100');
+    const { sales, showBar } = JSON.parse(body) as {
+      sales: { card: { id: string } | null; earlierCents: number | null }[];
+      showBar: boolean;
+    };
+    const known = sales.filter((sale) => sale.card?.id === popularCard && sale.earlierCents);
+    expect([known.length, showBar]).toEqual([100, true]);
+    expect(slowest).toBeLessThan(LIMIT_MS);
+  });
 });
 
 /** A box with so many sales. The market has none of a box, so it takes them from other cards. */

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { businessConfig } from '@app/config';
 import {
   createJobSender,
   createPool,
@@ -14,8 +15,9 @@ import {
 } from '@app/db';
 import { DEAL_STATES, PAYMENT_STATES, type SaleChange } from '@app/domain';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
+import { startTestClock } from '../../../test/test-clock.ts';
 import type { OfferView } from '../src/deal-views.ts';
 import { loadFeed } from '../src/feed.ts';
 import { bidTools } from './bids-scene.ts';
@@ -26,6 +28,7 @@ let pool: ReturnType<typeof createPool>;
 let jobs: ReturnType<typeof createJobSender>;
 beforeAll(async () => {
   api = await startTestApi(inject('databaseServerUrl'));
+  await startTestClock(api.database);
   pool = createPool(api.database.config, { applicationName: 'clock', onConnectionError: () => {} });
   jobs = createJobSender(api.database.config, () => {});
 });
@@ -41,9 +44,11 @@ interface Feed {
     card: { id: string } | null;
     sealedProduct: { id: string } | null;
     totalCents: number;
+    earlierCents: number | null;
     buyer: { handle: string } | null;
   }[];
   next: string | null;
+  showBar: boolean;
 }
 async function readFeed(query = ''): Promise<Feed> {
   const response = await api.call(undefined, 'GET', `/v1/feed${query}`);
@@ -298,7 +303,7 @@ it('ends a list whose mark is not public', async () => {
     .set(hidden as Partial<typeof sales.$inferInsert>)
     .where(eq(sales.id, mark.saleId));
   for (const query of [after, `?after=${randomUUID()}`]) {
-    expect(await readFeed(query)).toEqual({ sales: [], next: null });
+    expect(await readFeed(query)).toEqual({ sales: [], next: null, showBar: false });
   }
   for (const query of ['?after=1', '?limit=0', '?limit=101', '?seller=me']) {
     expect((await api.call(undefined, 'GET', `/v1/feed${query}`)).statusCode).toBe(400);
@@ -354,4 +359,193 @@ it('says the day of the payment in UTC, whatever the time zone of the database i
     return loadFeed(tx, { limit: 1 });
   });
   expect(found.map((sale) => sale.soldOn)).toEqual(['2026-12-20']);
+});
+
+/** With one seller and one buyer, because many sales are needed. */
+async function startSelling() {
+  const [sellerId, buyer] = [await api.addSeller(await api.addPerson()), await api.addPerson()];
+  return async (
+    copy: Partial<typeof items.$inferInsert>,
+    priceCents: number,
+    soldAt: Date,
+    values: Partial<typeof sales.$inferInsert> = {},
+  ) => {
+    const itemId = await api.addItem(sellerId, { ...copy, visibility: 'live' });
+    const sale = { buyerId: buyer.id, priceCents, soldAt, ...values };
+    return (await api.addPublicSale(itemId, sale)).saleId;
+  };
+}
+const giveBack = (saleId: string) =>
+  api.db
+    .update(sales)
+    .set({ state: 'refunded', paymentState: 'refunded', endedBecause: 'money_went_back' })
+    .where(eq(sales.id, saleId));
+
+describe('the bar', () => {
+  const { bar } = businessConfig.feed;
+  const today = Date.parse(new Date().toISOString().slice(0, 10));
+  const at = (ago: number, time = '12:00:00') =>
+    new Date(`${new Date(today - ago * DAY).toISOString().slice(0, 10)}T${time}Z`);
+  const goTo = (now: Date) =>
+    api.database.query(`update clock.ahead set by = $1::timestamptz - pg_catalog.now()`, [now]);
+  /** Noon, so that no day ends in the middle of a test. */
+  beforeEach(() => goTo(at(0)));
+  afterAll(() => api.database.query(`update clock.ahead set by = '0'`));
+  const isShown = async (query = '') => (await readFeed(query)).showBar;
+
+  it(`shows from ${bar.fromSales} sales on that were made in the last ${bar.days} days`, async () => {
+    expect(await isShown()).toBe(false);
+    const sell = await startSelling();
+    const cardId = await api.addCard();
+    // Those that do not count: too old, with the money back, and one that is not over yet.
+    await sell({ cardId }, 900, at(bar.days), { completedAt: at(0, '11:00:00') });
+    await giveBack(await sell({ cardId }, 900, at(1)));
+    await sell({ cardId }, 900, at(1), {
+      state: 'delivered',
+      paymentState: 'paid',
+      completedAt: null,
+      dueAt: at(-1),
+    });
+    for (let count = 1; count < bar.fromSales; count += 1) await sell({ cardId }, 900, at(count));
+    expect(await isShown()).toBe(false);
+    const last = await sell({ cardId }, 900, at(bar.days - 1));
+    expect(await isShown()).toBe(true);
+
+    // The same on every page.
+    const { next } = await readFeed('?limit=2');
+    expect(await isShown(`?limit=2&after=${next}`)).toBe(true);
+    await giveBack(last);
+    expect(await isShown()).toBe(false);
+  });
+
+  it('loses a sale at midnight in UTC, and not at the second of its payment or its completion', async () => {
+    const sell = await startSelling();
+    const cardId = await api.addCard();
+    for (let count = 1; count < bar.fromSales; count += 1) await sell({ cardId }, 900, at(0));
+    const oldest = { completedAt: at(bar.days - 4, '15:00:00') };
+    await sell({ cardId }, 900, at(bar.days - 1, '12:30:00'), oldest);
+    for (const [now, isThere] of [
+      [at(0, '12:29:00'), true],
+      [at(0, '12:31:00'), true],
+      [at(0, '15:01:00'), true],
+      [at(0, '23:59:00'), true],
+      [at(-1, '00:00:00'), false],
+    ] as const) {
+      await goTo(now);
+      expect({ now, isThere: await isShown() }).toEqual({ now, isThere });
+    }
+    // The first moment of the first day still counts, in any time zone of the database.
+    await goTo(at(0));
+    await sell({ cardId }, 900, at(bar.days - 1, '00:00:00'));
+    await goTo(at(0, '23:59:00'));
+    for (const zone of ['America/Chicago', 'Pacific/Kiritimati']) {
+      const found = await withTransaction(pool, async (tx) => {
+        await tx.execute(sql`select set_config('timezone', ${zone}, true)`);
+        return loadFeed(tx, { limit: 1 });
+      });
+      expect({ zone, showBar: found.showBar }).toEqual({ zone, showBar: true });
+    }
+  });
+
+  it('is away for everybody when it is switched off', async () => {
+    const sell = await startSelling();
+    const cardId = await api.addCard();
+    for (let count = 0; count < bar.fromSales; count += 1) await sell({ cardId }, 900, at(0));
+    expect(await loadFeed(api.db, { limit: 1 }, { ...bar, isOn: true })).toMatchObject({
+      showBar: true,
+    });
+    const off = await loadFeed(api.db, { limit: 1 }, { ...bar, isOn: false });
+    expect(off).toMatchObject({ sales: [{ totalCents: 900 }], showBar: false });
+  });
+});
+
+describe('the price of the sale before', () => {
+  const ago = (days: number) => new Date(Date.now() - days * DAY);
+  const slab = (grader: 'PSA' | 'BGS', grade: string) => ({
+    grader,
+    grade,
+    certNumber: '84512277',
+  });
+  /** By the price of each sale, because a sale has no mark here. */
+  const earlier = async (query = '') =>
+    Object.fromEntries(
+      (await readFeed(query)).sales.map((sale) => [sale.totalCents, sale.earlierCents]),
+    );
+
+  it('is that of the same card in the same grade, by the time of the payment', async () => {
+    const sell = await startSelling();
+    const cardId = await api.addCard();
+    const nine = { cardId, ...slab('PSA', '9') };
+    // They are completed in another order.
+    await sell(nine, 1_000, ago(20), { completedAt: ago(1) });
+    await sell(nine, 3_000, ago(15), { completedAt: ago(3) });
+    await sell(nine, 2_000, ago(10), {
+      completedAt: ago(2),
+      shippingPaidBy: 'buyer',
+      shippingCents: 50,
+    });
+    await sell(nine, 4_000, ago(5), { completedAt: ago(0) });
+    // Each of these is something else.
+    await sell({ cardId, ...slab('PSA', '10') }, 9_001, ago(12));
+    await sell({ cardId, ...slab('PSA', '9 OC') }, 9_002, ago(11));
+    await sell({ cardId, ...slab('BGS', '9') }, 9_003, ago(9));
+    await sell({ cardId }, 9_004, ago(8));
+    await sell({ cardId: await api.addCard(), ...slab('PSA', '9') }, 9_005, ago(7));
+    expect(await earlier()).toEqual({
+      1_000: null,
+      3_000: 1_000,
+      2_050: 3_000,
+      4_000: 2_050,
+      9_001: null,
+      9_002: null,
+      9_003: null,
+      9_004: null,
+      9_005: null,
+    });
+    // The one before need not be on the same page.
+    const { next } = await readFeed('?limit=6');
+    expect(await earlier(`?after=${next}&limit=1`)).toEqual({ 1_000: null });
+    expect(await earlier('?limit=6')).toMatchObject({ 4_000: 2_050 });
+  });
+
+  it('is missing for a card without a slab, whose condition nobody knows', async () => {
+    const sell = await startSelling();
+    const cardId = await api.addCard();
+    for (const [cents, days] of [
+      [1_000, 3],
+      [2_000, 2],
+      [3_000, 1],
+    ] as const) {
+      await sell({ cardId }, cents, ago(days));
+    }
+    expect(await earlier()).toEqual({ 1_000: null, 2_000: null, 3_000: null });
+  });
+
+  it('leaves out a sale whose money went back, and one that is not public yet', async () => {
+    const sell = await startSelling();
+    const nine = { cardId: await api.addCard(), ...slab('PSA', '9') };
+    await sell(nine, 1_000, ago(9));
+    const second = await sell(nine, 5_000, ago(8));
+    await sell(nine, 7_000, ago(7), {
+      state: 'delivered',
+      paymentState: 'paid',
+      completedAt: null,
+      dueAt: ago(-1),
+    });
+    await sell(nine, 2_000, ago(6));
+    expect(await earlier()).toEqual({ 1_000: null, 5_000: 1_000, 2_000: 5_000 });
+    await giveBack(second);
+    expect(await earlier()).toEqual({ 1_000: null, 2_000: 1_000 });
+  });
+
+  it('is that of the same box', async () => {
+    const [{ id }, other] = [await addBox(), await addBox()];
+    const sell = await startSelling();
+    const sellBox = (sealedProductId: string, cents: number, days: number) =>
+      sell({ cardId: null, sealedProductId }, cents, ago(days));
+    await sellBox(id, 12_000, 9);
+    await sellBox(other.id, 5_000, 8);
+    await sellBox(id, 9_000, 7);
+    expect(await earlier()).toEqual({ 12_000: null, 5_000: null, 9_000: 12_000 });
+  });
 });

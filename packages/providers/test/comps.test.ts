@@ -1,4 +1,5 @@
-import type { CardIdentity } from '@app/domain';
+import { businessConfig } from '@app/config';
+import { type CardIdentity, SOLD_SITES } from '@app/domain';
 import { expect, it } from 'vitest';
 
 import { compsWords, ebay, fanaticsCollect } from '../src/index.ts';
@@ -60,4 +61,9 @@ it('only opens the first page of a site whose search we do not know', () => {
     url: 'https://sales-history.fanaticscollect.com/',
     hasSearch: false,
   });
+});
+
+// The app cannot read the setting. Whoever takes a site out there also takes it out of SOLD_SITES.
+it('has the same sites in the app as in the setting', () => {
+  expect(SOLD_SITES.map(({ id }) => id)).toEqual(businessConfig.comps.sites);
 });

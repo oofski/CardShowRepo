@@ -1,0 +1,104 @@
+/* One line with what sold lately, among the cards. It stands still, and people swipe it. */
+.sold-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  overflow-x: auto;
+  overscroll-behavior-x: contain; /* the end of it is no step back */
+  scrollbar-width: none;
+}
+/* A mouse has nothing to swipe with. */
+@media (pointer: fine) {
+  .sold-bar {
+    scrollbar-width: thin;
+  }
+}
+.sold-bar h2 {
+  width: min-content; /* one word below the other */
+  flex: none;
+  align-self: center;
+  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  font-size: var(--text-m);
+  line-height: 1.3;
+}
+.sold-bar ul {
+  display: contents;
+}
+.sold-bar li {
+  display: flex;
+  flex: none;
+  max-width: 100%;
+  border-left: 1px solid var(--line);
+}
+.sold-bar a {
+  display: flex;
+  flex-wrap: wrap; /* with a large text the price goes below the card */
+  align-items: center;
+  gap: var(--s1) var(--s4);
+  min-width: 0;
+  padding: 10px var(--s3);
+  color: inherit;
+  text-decoration: none;
+}
+.sold-bar a:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--r-field);
+}
+.sold-bar .what,
+.sold-bar .paid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-s);
+  line-height: 1.38;
+}
+.sold-bar .what {
+  max-width: 18rem; /* a share of the line would leave room for all of a long name after the price */
+}
+.sold-bar .line {
+  gap: 0 var(--s2);
+}
+.sold-bar .what .line {
+  flex-wrap: nowrap;
+}
+.sold-bar b {
+  font-size: var(--text-m);
+  font-weight: 600;
+}
+.sold-bar .badge {
+  flex: none;
+}
+/* A long name ends with dots, and the page of the card has all of it. */
+.sold-bar .what b,
+.sold-bar .muted {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sold-bar .paid b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sold-bar .up,
+.sold-bar .down {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+}
+.sold-bar .up {
+  color: var(--green);
+}
+.sold-bar .down {
+  color: var(--red);
+}
+.sold-bar .icon {
+  width: 1.1em;
+  height: 1.1em;
+  stroke-width: 2.5;
+}

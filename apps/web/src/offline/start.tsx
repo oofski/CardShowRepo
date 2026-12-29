@@ -141,6 +141,9 @@ export function Start({ canReload }: { canReload: () => boolean }) {
       registration = await container.register('/sw.js', { updateViaCache: 'none' });
       // A version can take over while the page loads. Nobody has begun anything here yet.
       if (container.controller !== null && (await askForNext()) === 'another') follow(false);
+      // A page that opened in the very moment in which the first version took over is left out by the browser.
+      const { active } = await container.ready;
+      if (container.controller === null) active?.postMessage('take this page');
     };
     const look = () => {
       compare().catch(() => {}); // the page goes on as it is

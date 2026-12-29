@@ -2,6 +2,7 @@
 import { useState } from 'react';
 
 import { readSignIn, safePath, saveSignIn } from '../../auth/steps.ts';
+import { peek } from '../../capture/passed-on.ts';
 import { useInstall } from '../../offline/install.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Frame } from '../../parts/Frame.tsx';
@@ -55,7 +56,10 @@ export default function SignIn() {
             await auth.sendCode(to, proof);
             return 'sent';
           }}
-          confirm={(to, code) => auth.confirmCode(to, code)} // the app goes on by itself
+          confirm={async (to, code) => {
+            await auth.confirmCode(to, code); // the app goes on by itself
+            peek(); // a slab that they have looked up is theirs now, also when they never open the scanner
+          }}
         >
           {app.hasMailCodes && (
             <Button onTap={switchKind}>
