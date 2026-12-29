@@ -1,13 +1,54 @@
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
 
 import type { DatabaseConfig } from '@app/config';
-import { Client, DatabaseError } from 'pg';
+import { Client } from 'pg';
 
 type Address = Pick<DatabaseConfig, 'url' | 'tls'>;
 
 const APP = 'app_service';
-/** What Postgres and the pooler of Supabase answer to a user without a password, or with another one. */
-const REFUSED = new Set(['28P01', '28000', 'XX000']);
+const NOBODY_ANSWERS = new Set([
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'EHOSTUNREACH',
+  'ETIMEDOUT',
+  // The address is one of IPv6, and this computer has none. That is the "Direct connection" of Supabase.
+  'ENETUNREACH',
+  'EADDRNOTAVAIL',
+  'EAFNOSUPPORT',
+  '3D000', // the server has no database of this name
+]);
+
+/**
+ * Why nobody got in:
+ * - password: the user has none, or another one
+ * - address: there is no database
+ * - locked: after a few wrong passwords the pooler of Supabase lets nobody in for up to two minutes, also with the right one
+ */
+export type Refusal = 'password' | 'address' | 'locked';
+
+/** undefined: it was something else. */
+export function refusalOf(error: unknown): Refusal | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const { message } = error;
+  const code = 'code' in error ? String(error.code) : '';
+  // The pooler gives all of its own answers the code XX000, so only the text tells them apart.
+  if (/^\(ECIRCUITBREAKER\)|Circuit breaker open/.test(message)) return 'locked';
+  if (/^28(?:000|P01)$/.test(code) || message.startsWith('(EAUTHQUERY)')) return 'password';
+  if (NOBODY_ANSWERS.has(code) || /^\(ENOTFOUND\)|Tenant or user not found/.test(message)) {
+    return 'address';
+  }
+  return message === 'timeout expired' ? 'address' : undefined; // pg gives it no code
+}
+
+/** How long to go on trying, and how often. */
+export interface Patience {
+  forMs: number;
+  everyMs: number;
+  /** Before each wait. */
+  onWait: () => void;
+}
 
 /**
  * What Postgres keeps in place of a password (RFC 5802). Supabase writes each change of a user into its log, and there
@@ -34,13 +75,24 @@ async function connect({ url, tls }: Address): Promise<Client> {
   return client;
 }
 
-async function canSignIn(app: Address): Promise<boolean> {
-  try {
-    await (await connect(app)).end();
-    return true;
-  } catch (error) {
-    if (error instanceof DatabaseError && REFUSED.has(error.code ?? '')) return false;
-    throw error;
+/** Signs in and out again. Tries once more after an answer that can change by itself. Throws every other error. */
+async function trySignIn(
+  address: Address,
+  canChange: readonly Refusal[],
+  { forMs, everyMs, onWait }: Patience,
+): Promise<Refusal | undefined> {
+  const end = Date.now() + forMs;
+  for (;;) {
+    try {
+      await (await connect(address)).end();
+      return undefined;
+    } catch (error) {
+      const refusal = refusalOf(error);
+      if (refusal === undefined) throw error;
+      if (!canChange.includes(refusal) || Date.now() > end) return refusal;
+    }
+    onWait();
+    await setTimeout(everyMs);
   }
 }
 
@@ -50,7 +102,8 @@ export function findAddressProblem(owner: string, app: string): string | undefin
   // Behind the pooler of Supabase the name of the project stands behind the user.
   const [name, project = ''] = second.username.split(/(?=\.)/);
   if (name !== APP) return `DATABASE_URL: the user has to be ${APP}`;
-  if (first.username !== `postgres${project}` || first.host !== second.host) {
+  const isSamePlace = first.host === second.host && first.pathname === second.pathname;
+  if (first.username !== `postgres${project}` || !isSamePlace) {
     return 'MIGRATE_DATABASE_URL: has to be the same address as DATABASE_URL, with the user postgres';
   }
   // Everybody on the internet can try one.
@@ -60,31 +113,22 @@ export function findAddressProblem(owner: string, app: string): string | undefin
   return undefined;
 }
 
-/**
- * Why nobody can sign in as the owner, in words for the person who has typed the address. undefined: somebody can. Other
- * errors are thrown.
- */
-export async function findOwnerProblem(owner: Address): Promise<string | undefined> {
-  try {
-    await (await connect(owner)).end();
-    return undefined;
-  } catch (error) {
-    const code = error instanceof Error && 'code' in error ? String(error.code) : '';
-    if (code === '28P01') return 'MIGRATE_DATABASE_URL: the password is not that of the database';
-    // The last one: the pooler of Supabase knows no such project.
-    if (['ENOTFOUND', 'ECONNREFUSED', 'XX000'].includes(code)) {
-      return 'MIGRATE_DATABASE_URL: there is no database at this address';
-    }
-    throw error;
-  }
+/** Why nobody can sign in as the owner. undefined: somebody can. Waits while the pooler is locked. */
+export function findOwnerProblem(owner: Address, patience: Patience): Promise<Refusal | undefined> {
+  return trySignIn(owner, ['locked'], patience);
 }
 
 /**
- * Gives the user of the API and the worker the password that stands in their address, unless it has it already.
+ * Gives the user of the API and the worker the password that stands in their address, unless it has it already. Says why
+ * it still cannot sign in, if so.
  * backup/app-password.sh does the same with psql, for a host without this program.
  */
-export async function giveAppPassword(owner: Address, app: Address): Promise<'given' | 'kept'> {
-  if (await canSignIn(app)) return 'kept';
+export async function giveAppPassword(
+  owner: Address,
+  app: Address,
+  patience: Patience,
+): Promise<'given' | 'kept' | Refusal> {
+  if ((await trySignIn(app, ['locked'], patience)) === undefined) return 'kept';
   const client = await connect(owner);
   try {
     const hash = client.escapeLiteral(hashOf(new URL(app.url).password));
@@ -97,6 +141,6 @@ export async function giveAppPassword(owner: Address, app: Address): Promise<'gi
   } finally {
     await client.end();
   }
-  if (!(await canSignIn(app))) throw new Error('app_service cannot sign in with its new password');
-  return 'given';
+  // The pooler can go on with the former password for some seconds.
+  return (await trySignIn(app, ['password', 'locked'], patience)) ?? 'given';
 }

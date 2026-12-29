@@ -2,9 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
 
 import { loadConfig } from '@app/config';
-import { describe, expect, it } from 'vitest';
+import { findOwnerProblem } from '@app/db';
+import { describe, expect, inject, it, vi } from 'vitest';
 
 import { readSettings } from '../apps/web/src/server/settings.ts';
+import { startPooler } from './pooler.ts';
 import { type Asked, readServices } from './render.ts';
 
 /** What a person types into the form of Render (docs/RENDER.md). */
@@ -53,6 +55,19 @@ describe('render.yaml', () => {
     expect(knowing.map(({ name, type }) => [name, type])).toEqual([['dealt-cards-set-up', 'cron']]);
   });
 
+  // apps/worker/scripts/set-up.ts and docs/RENDER.md tell a person where to correct one.
+  it('asks for each value once, at the service that the guide names', () => {
+    expect(services.map(({ name, typed }) => [name, typed])).toEqual([
+      ['dealt-cards', ['SUPPORT_EMAIL']],
+      [
+        'dealt-cards-api',
+        ['DATABASE_URL', 'AUTH_URL', 'AUTH_PUBLISHABLE_KEY', 'STORAGE_URL', 'SUPABASE_SECRET_KEY'],
+      ],
+      ['dealt-cards-worker', []],
+      ['dealt-cards-set-up', ['MIGRATE_DATABASE_URL', 'TEST_ACCOUNTS']],
+    ]);
+  });
+
   it('asks for each secret, and has none', () => {
     const file = readFileSync(new URL('../render.yaml', import.meta.url), 'utf8');
     expect(file).not.toMatch(/sb_secret|sb_publishable|sk_test|whsec|postgres:\/\/|PRIVATE KEY/);
@@ -80,4 +95,35 @@ it('no image can keep a setting', () => {
     const named = Array.from(text.matchAll(/^\s*ARG\s+(\w+)/gim), ([, name]) => name);
     expect(named.filter((name) => name !== 'RELEASE')).toEqual([]);
   }
+});
+
+describe('the button behind a pooler that others have locked', () => {
+  const owner = new URL(inject('databaseServerUrl'));
+  async function lockedFor(ms: number) {
+    const pooler = await startPooler(0, Number(owner.port), ms);
+    const at = (password: string) => {
+      const url = new URL(owner);
+      Object.assign(url, { port: `${pooler.port}`, password });
+      return { url: url.href, tls: false as const };
+    };
+    const onWait = vi.fn<() => void>();
+    const patience = { forMs: 600, everyMs: 100, onWait };
+    for (let i = 0; i < 5; i += 1) {
+      expect(await findOwnerProblem(at('hunter2'), patience)).toBe('password');
+    }
+    expect(onWait).not.toHaveBeenCalled(); // a wrong password does not get better
+    const answer = await findOwnerProblem(at(owner.password), patience);
+    pooler.stop();
+    return { answer, waited: onWait.mock.calls.length };
+  }
+
+  it('waits, and does not say that the right address is wrong', async () => {
+    const { answer, waited } = await lockedFor(300);
+    expect(answer).toBeUndefined();
+    expect(waited).toBeGreaterThan(1);
+  });
+
+  it('gives up at some point, and says why', async () => {
+    expect((await lockedFor(60_000)).answer).toBe('locked');
+  });
 });
