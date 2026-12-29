@@ -111,7 +111,7 @@ test('somebody without a shop shows two cards, a stranger sees them, and then no
   test.setTimeout(150_000);
   const casey = await people.addPerson({ displayName: 'Casey Fox' });
   const page = await casey.open('/watching');
-  await page.getByRole('link', { name: 'My collection' }).first().click();
+  await page.getByRole('link', { name: 'Collection', exact: true }).click();
   await expect(page.getByText(/^Keep the cards that you are proud of\./)).toBeVisible();
   await checkSizes(page, 'collection-empty');
 
@@ -208,7 +208,7 @@ test('somebody without a shop shows two cards, a stranger sees them, and then no
   await expect(page.getByText('This is how others see it.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'More' })).toHaveCount(0);
   await check(page);
-  await page.getByRole('link', { name: 'My collection' }).first().click();
+  await page.getByRole('link', { name: 'Collection', exact: true }).click();
   await page.getByRole('button', { name: 'Hide it' }).click();
   await expect(page.getByRole('heading', { name: 'Only you see it' })).toBeVisible();
   await reloadUntil(stranger, NOTHING);

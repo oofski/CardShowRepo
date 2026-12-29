@@ -24,14 +24,20 @@ const sheet = (page: Page) =>
 const choice = (page: Page, name: 'I buy' | 'I sell') =>
   sheet(page).getByRole('button', { name: new RegExp(`^${name}`) });
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Main' });
-const entries = (page: Page) => menu(page).locator('li a');
+const entries = (page: Page) => menu(page).locator('li a').filter({ visible: true });
 const says = (page: Page, text: string) =>
   expect(page.getByRole('status').filter({ hasText: text })).toBeVisible();
 
 const STRANGER = ['Cards', 'Booths', 'Sell', 'Watching', 'Deals'];
-const BUYER = ['Cards', 'Booths', 'Watching', 'Deals', 'Sell'];
+const BUYER = ['Cards', 'Booths', 'Watching', 'Deals', 'Collection'];
 const SELLER = ['Sell', 'Inventory', 'Tables', 'Deals', 'Cards'];
 const WITHOUT_SHOP = ['Sell', 'Deals', 'Booths', 'Watching', 'Cards'];
+
+/** A phone has room for five. A computer also has the collection when it is none of them. */
+const withMore = (page: Page, five: string[]) =>
+  (page.viewportSize()?.width ?? 0) < 900 || five.includes('Collection')
+    ? five
+    : [...five, 'Collection'];
 
 async function isBuyer(page: Page): Promise<void> {
   await expect(chip(page)).toHaveText('Buyer');
@@ -39,7 +45,7 @@ async function isBuyer(page: Page): Promise<void> {
 }
 async function isSeller(page: Page, menuIs = SELLER): Promise<void> {
   await expect(chip(page)).toHaveText('Seller');
-  await expect(entries(page)).toHaveText(menuIs);
+  await expect(entries(page)).toHaveText(withMore(page, menuIs));
 }
 /** Two taps. */
 async function change(page: Page, name: 'I buy' | 'I sell'): Promise<void> {
@@ -73,7 +79,7 @@ test('somebody new says that they sell, and opens their shop', async ({
   phoneNumber,
 }) => {
   await page.goto('/cards');
-  await expect(entries(page)).toHaveText(STRANGER);
+  await expect(entries(page)).toHaveText(withMore(page, STRANGER));
   await expect(chip(page)).toHaveCount(0);
   await page.getByRole('link', { name: 'Sign in, or your account' }).click();
   await signIn(page, newAddress());
@@ -320,7 +326,7 @@ test('a second tab changes with the first, and the next person begins on a side 
   for (const tab of [page, other]) {
     await expect(tab.getByRole('link', { name: 'Sign in, or your account' })).toBeVisible();
     await expect(chip(tab)).toHaveCount(0);
-    await expect(entries(tab)).toHaveText(STRANGER);
+    await expect(entries(tab)).toHaveText(withMore(tab, STRANGER));
   }
   const kept = await page.evaluate(() => Object.keys(localStorage));
   expect(kept.filter((key) => key.endsWith(':side'))).toEqual([]);
@@ -381,22 +387,141 @@ test('the chip fits on every screen, also with large letters and a long name of 
     }
   }
 
+  // The logo in place of the name is a little wider, and the chip still stands next to it.
+  const name = page.locator('.brand-app');
+  await name.evaluate((one) => {
+    const logo = document.createElement('span');
+    logo.style.cssText = 'display: block; width: 8.75rem; height: 24px; background: #111';
+    one.replaceChildren(logo);
+  });
+  const line = await page.locator('.brand-line').boundingBox();
+  expect(line?.height).toBeLessThanOrEqual(53);
+  await takePicture(page, 'side-logo');
+
   // The name is a setting, and nobody knows the next one.
-  await page.locator('.brand-app').evaluate((name) => {
-    name.textContent = 'The Marketplace for Card Shows of North Texas';
+  await name.evaluate((one) => {
+    one.textContent = 'The Marketplace for Card Shows of North Texas';
   });
   for (const text of [100, 200]) {
     await largeText(page, text);
     await check(page);
-    const [name, small] = [
-      await page.locator('.brand-app').boundingBox(),
-      await chip(page).boundingBox(),
-    ];
-    expect(small?.y).toBeGreaterThanOrEqual((name?.y ?? 0) + (name?.height ?? 0) - 1);
-    expect((small?.x ?? 0) + (small?.width ?? 0)).toBeLessThanOrEqual(232);
+    const [above, small] = [await name.boundingBox(), await chip(page).boundingBox()];
+    expect(small?.y).toBeGreaterThanOrEqual((above?.y ?? 0) + (above?.height ?? 0) - 1);
+    expect(await menu(page).evaluate((bar) => bar.scrollWidth - bar.clientWidth)).toBe(0);
     await takePicture(page, `side-long-name-${text}`);
   }
   expect((await measure(page)).tooWide).toBe(0);
+});
+
+test('whoever turns a tablet while the sheet is open still has it, and can go on', async ({
+  people,
+}) => {
+  const page = await (await people.addSeller()).open('/deals');
+  const [wide, narrow] = [
+    { width: 1_180, height: 820 },
+    { width: 820, height: 1_180 },
+  ];
+  // The chip that has opened it goes out of sight each time, and the other one is there in its place.
+  for (const [before, after] of [
+    [wide, narrow],
+    [narrow, wide],
+  ] as const) {
+    await page.setViewportSize(before);
+    await chip(page).click();
+    await page.setViewportSize(after);
+    await expect(sheet(page)).toBeInViewport({ ratio: 1 });
+    await check(page);
+    await takePicture(page, 'side-turned');
+    await page.keyboard.press('Escape');
+    await expect(sheet(page)).toBeHidden();
+    await expect(heading(page)).toBeFocused(); // and not nowhere
+    await menu(page).getByRole('link', { name: 'Tables' }).click();
+    await expect(heading(page)).toHaveText('My tables');
+  }
+  await page.setViewportSize(wide);
+  await chip(page).click();
+  await page.setViewportSize(narrow);
+  await choice(page, 'I buy').click();
+  await expect(page).toHaveURL('/cards');
+  await isBuyer(page);
+});
+
+test('what waits to be sent takes the place of the chip on a phone, so that no card moves', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const { player } = await people.addItem(seller);
+  const page = await seller.open('/inventory');
+  const card = page.getByRole('listitem').filter({ hasText: player });
+  await expect(card).toBeVisible();
+  const heights = async () => {
+    const all: (number | undefined)[] = [];
+    for (const width of [360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      all.push((await page.locator('.top-row').boundingBox())?.height);
+    }
+    return all;
+  };
+  const before = await heights();
+  await cutConnection(page);
+  await card.getByRole('button', { name: /^Sold/ }).click();
+  await page.getByRole('button', { name: 'Yes, sold for $420' }).click();
+  await expect(page.getByRole('link', { name: '1 waiting' })).toBeVisible();
+  expect(await heights()).toEqual(before);
+  await expect(chip(page)).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await check(page);
+  await takePicture(page, 'side-waiting');
+  // On everything that is wider there is room for both.
+  for (const width of [480, 900]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(chip(page)).toHaveText('Seller');
+    expect((await page.locator('.top-row').boundingBox())?.height).toBe(before[0]);
+    await takePicture(page, 'side-waiting');
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await restoreConnection(page);
+  await expect(chip(page)).toHaveText('Seller');
+  expect(await heights()).toEqual(before);
+});
+
+test('whoever searches on a small phone sees what they type', async ({ people }) => {
+  const page = await (await people.addPerson()).open('/cards');
+  const field = page.getByRole('searchbox', { name: 'Search cards' });
+  const bell = page.getByRole('link', { name: 'News' });
+  for (const [width, words] of [
+    [320, 'Marcus Vale 24'],
+    [360, 'Marcus Vale 2024'],
+    [390, 'Marcus Vale Prizm 24'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 640 });
+    const before = await bell.boundingBox();
+    await field.tap();
+    await field.fill(words);
+    await expect
+      .poll(() => field.evaluate((input) => input.scrollWidth - input.clientWidth), words)
+      .toBe(0);
+    await check(page);
+    await takePicture(page, 'side-search');
+    expect(await bell.boundingBox()).toEqual(before);
+    // The keys still find the chip, and it comes back for them.
+    await page.keyboard.press('Tab');
+    await expect(chip(page)).toBeFocused();
+    await expect(chip(page)).toBeInViewport({ ratio: 1 });
+    await expect(chip(page)).toHaveCSS('opacity', '1');
+    await takePicture(page, 'side-searched');
+    // The field gets wider with the first click, and its X goes to another place. It works all the same.
+    const box = await field.boundingBox();
+    if (box === null) throw new Error('The field has gone');
+    await page.mouse.click(box.x + box.width - 20, box.y + box.height / 2, { delay: 50 });
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+    // A tap beside the field ends the search, and then the chip is there for the next one.
+    await page.getByRole('main').tap({ position: { x: 5, y: 5 } });
+    await chip(page).tap();
+    await expect(choice(page, 'I sell')).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
 });
 
 test('an admin has the dashboard in the menu of a computer on both sides', async ({ people }) => {
@@ -404,7 +529,7 @@ test('an admin has the dashboard in the menu of a computer on both sides', async
   await page.setViewportSize({ width: 1_440, height: 900 });
   await expect(entries(page)).toHaveText([...BUYER, 'Dashboard']);
   await change(page, 'I sell');
-  await expect(entries(page)).toHaveText([...WITHOUT_SHOP, 'Dashboard']);
+  await expect(entries(page)).toHaveText([...WITHOUT_SHOP, 'Collection', 'Dashboard']);
   await menu(page).getByRole('link', { name: 'Dashboard' }).click();
   await expect(heading(page)).toHaveText('Dashboard');
   await takePicture(page, 'side-admin');

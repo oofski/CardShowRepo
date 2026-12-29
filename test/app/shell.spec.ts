@@ -465,15 +465,15 @@ test('every screen opens without a server, once the app is there', async ({
   page.on('request', (request) => {
     if (request.url().startsWith(APP)) asked.push(request.url());
   });
-  for (const name of ['Booths', 'Sell', 'Watching', 'Deals', 'Cards']) {
+  const titles: Record<string, string> = { Cards: 'All cards', Collection: 'My collection' };
+  for (const name of ['Booths', 'Watching', 'Deals', 'Collection', 'Cards']) {
+    const title = titles[name] ?? name;
     const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
     await link.click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      name === 'Cards' ? 'All cards' : name,
-    );
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expect(link).toHaveAttribute('aria-current', 'page');
-    await expect(page).toHaveTitle(`${name === 'Cards' ? 'All cards' : name} · Dealt Cards`);
+    await expect(page).toHaveTitle(`${title} · Dealt Cards`);
   }
   await page.getByRole('link', { name: 'Your account' }).click();
   await expect(page.getByText('Sam Field')).toBeVisible();

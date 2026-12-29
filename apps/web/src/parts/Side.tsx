@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { createContext, use } from 'react';
 
 import { chooseSide, useShop, useSide } from '../person.tsx';
 import { go } from '../router.tsx';
@@ -27,38 +27,40 @@ const SIDES: { side: Side; name: string; label: string; hint: string; done: stri
 ];
 const nameOf = (side: Side) => SIDES.find((one) => one.side === side)?.name;
 
+/**
+ * Opens <SideSheet>. The frame of a page has it once for both chips: when somebody turns a tablet, the chip that has
+ * opened it goes out of sight, and a sheet beside it would go too, and still lock the page.
+ */
+export const SideSheetOpener = createContext<(isOpen: boolean) => void>(() => {});
+
 /** Whether somebody buys or sells now, in a small spot of colour. A tap changes it. Strangers have none. */
 export function SideChip() {
   const side = useSide();
-  const [isOpen, setOpen] = useState(false);
+  const setOpen = use(SideSheetOpener);
   if (side === undefined) return null;
   return (
-    <>
-      <button
-        type="button"
-        className="side-chip"
-        aria-haspopup="dialog"
-        aria-label={`${nameOf(side)}: switch between buying and selling`}
-        onClick={() => setOpen(true)}
-      >
-        <span className={`side ${side}`}>
-          {nameOf(side)}
-          <Icon name="sides" />
-        </span>
-      </button>
-      <SideSheet present={side} isOpen={isOpen} onClose={() => setOpen(false)} />
-    </>
+    <button
+      type="button"
+      className="side-chip"
+      aria-haspopup="dialog"
+      aria-label={`${nameOf(side)}: switch between buying and selling`}
+      onClick={() => setOpen(true)}
+    >
+      <span className={`side ${side}`}>
+        {nameOf(side)}
+        <Icon name="sides" />
+      </span>
+    </button>
   );
 }
 
 /** The same as a line of a list, for a page that has no chip on a phone. */
 export function SideRow() {
   const side = useSide();
-  const [isOpen, setOpen] = useState(false);
+  const setOpen = use(SideSheetOpener);
   if (side === undefined) return null;
   return (
     <li className="row">
-      <SideSheet present={side} isOpen={isOpen} onClose={() => setOpen(false)} />
       <button
         type="button"
         className="row-main"
@@ -74,13 +76,14 @@ export function SideRow() {
 }
 
 interface SideSheetProps {
-  present: Side;
   isOpen: boolean;
   onClose: () => void;
 }
-function SideSheet({ present, isOpen, onClose }: SideSheetProps) {
+export function SideSheet({ isOpen, onClose }: SideSheetProps) {
   const { appName } = useServices().app;
+  const present = useSide();
   const hasShop = useShop() !== undefined;
+  if (present === undefined) return null;
   const change = (side: Side, done: string) => {
     onClose();
     if (side === present) return;
