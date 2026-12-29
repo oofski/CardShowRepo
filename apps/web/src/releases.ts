@@ -10,6 +10,14 @@ export interface Release {
 /** The newest one first. CHANGELOG.md has the same words, and a test compares the two. */
 export const RELEASES: readonly [Release, ...Release[]] = [
   {
+    version: '1.0.4',
+    date: '2026-12-29',
+    points: [
+      'The website says first what matters most: your booth stays open before, during and after the show.',
+      'Two new parts show what happens before, during and after a show, and how buyers ask for a card.',
+    ],
+  },
+  {
     version: '1.0.3',
     date: '2026-12-29',
     points: [

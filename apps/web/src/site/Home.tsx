@@ -5,7 +5,17 @@ import { Price } from '../parts/Price.tsx';
 import { cardName } from '../text/card-name.ts';
 import { placeText, tableText } from '../text/place.ts';
 import { showDays } from '../text/times.ts';
-import { End, FourThings, Full, Hero, Loud, MainLink, More, Pair } from './parts.tsx';
+import {
+  End,
+  FourThings,
+  Full,
+  Hero,
+  Loud,
+  MainLink,
+  More,
+  OpenAllTheTime,
+  Pair,
+} from './parts.tsx';
 import { Picture, Screen } from './Picture.tsx';
 import { plansOf } from './plans.ts';
 import { type Known, Site } from './Site.tsx';
@@ -39,8 +49,8 @@ export function Home({
         <Hero picture={slab}>
           <h1 className="tagline">The marketplace for card shows.</h1>
           <p className="lead">
-            Sellers and buyers have one place for inventory, deals, want lists and{' '}
-            {payments === true ? 'payments' : 'sales'}.
+            Your booth stays open before, during and after the show, so your inventory never stalls.
+            Buyers see your cards at any time, and ask for the ones they want.
           </p>
           <form className="find" role="search" action="/cards">
             <div className="search">
@@ -65,8 +75,8 @@ export function Home({
         <Hero picture={slab}>
           <h1 className="tagline">The marketplace for card shows.</h1>
           <p className="lead">
-            Sellers and buyers get one place for inventory, deals, want lists and payments.{' '}
-            <b>Coming soon.</b>
+            Your booth stays open before, during and after the show, so your inventory never stalls.
+            Buyers see your cards at any time, and ask for the ones they want. <b>Coming soon.</b>
           </p>
           <MainLink href="/waitlist">Join the waitlist</MainLink>
         </Hero>
@@ -95,6 +105,10 @@ export function Home({
         </section>
       )}
 
+      <OpenAllTheTime title="Your booth never closes.">
+        <p className="lead">A show lasts a weekend. Your cards can be seen all year.</p>
+        <More href="/for-sellers">More for sellers</More>
+      </OpenAllTheTime>
       <Pair isTurned>
         <div>
           <h2>One place for both sides of the table.</h2>
@@ -122,11 +136,12 @@ export function Home({
         <Screen name="app-offer" isWhole />
       </Pair>
       <Full picture={<Picture name="table" wide="100vw" />}>
-        <h2>Your table, open beyond the show.</h2>
+        <h2>Buyers ask. You bring it.</h2>
         <p className="lead">
-          Buyers can find your cards before the doors open, and after you have packed up.
+          Somebody wants a card that you would have left at home? They write to you before the show,
+          and you bring it along. Or it is on their want list, and they hear from us when you list
+          it.
         </p>
-        <More href="/for-sellers">More for sellers</More>
       </Full>
       <Pair>
         <div className="words">
