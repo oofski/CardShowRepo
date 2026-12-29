@@ -13,7 +13,7 @@ import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { WorkingFor } from '../../parts/WorkingFor.tsx';
 import { chooseSide, type Shop, useMe, useSettings, useShop } from '../../person.tsx';
-import { Link } from '../../router.tsx';
+import { go, Link } from '../../router.tsx';
 import { AskForNews } from '../people/AskForNews.tsx';
 import { linesOf } from '../stock/stock.ts';
 
@@ -76,14 +76,21 @@ function Ways({ shop: { sellerId } }: { shop: Shop }) {
   ).length;
   const isNew = copy.loadedAt > 0 && copy.items.length === 0 && added === 0;
   /** Looked up before there was a shop. */
-  const [passedOn] = useState(peek);
+  const [passedOn, setPassedOn] = useState(peek);
   return (
     <>
       {passedOn && (
         <Note
           kind="info"
           text={`${passedOn.grader} ${passedOn.certNumber} waits.`}
-          action={{ label: 'Add it now', href: '/sell/scan' }}
+          action={{
+            label: 'Add it now',
+            onTap: () => {
+              const slab = peek(); // its hour can be over while this page is open
+              setPassedOn(slab);
+              if (slab) go('/sell/scan');
+            },
+          }}
         />
       )}
       <div className="stack tight">

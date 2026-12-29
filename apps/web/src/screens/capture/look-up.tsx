@@ -12,7 +12,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Answer } from '../../api/call.ts';
 import { createAcceptor, gradersOf, type Scanned } from '../../capture/accept.ts';
 import { useCamera } from '../../capture/camera.ts';
-import { passOn } from '../../capture/passed-on.ts';
+import { passOn, take as takePassedOn } from '../../capture/passed-on.ts';
 import { readPhoto } from '../../capture/read-photo.ts';
 import { type Reader, useReader } from '../../capture/reader.ts';
 import { keepReader } from '../../offline/start.tsx';
@@ -77,6 +77,7 @@ export default function LookUp() {
 
   function show(scanned: Scanned): void {
     if (scanned.what !== 'slab') return;
+    takePassedOn(); // whoever has another slab in the hand must not find the one before in the scanner
     const { grader, certNumber } = scanned;
     if (grader) keepLast(`${grader} ${certNumber}`);
     setFound(scanned);

@@ -348,7 +348,10 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
                       draft={draft}
                       onDraft={setDraft}
                       hasCost={hasCost}
-                      onEnter={() => run(save)}
+                      onEnter={() => {
+                        // The key that was for "Add to my shop" can arrive here too, and nobody has said anything yet.
+                        if (open !== passedOn || draft !== EMPTY_DRAFT) run(save);
+                      }}
                     />
                   )}
                 </>

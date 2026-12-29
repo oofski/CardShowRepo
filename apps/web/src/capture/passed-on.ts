@@ -15,8 +15,8 @@ interface PassedOn {
 const KEY = 'passed-on';
 const KEPT_MS = 60 * 60_000;
 
-export function passOn({ grader, certNumber }: PassedOn): void {
-  const parts = [grader, certNumber, Date.now(), signedInId()];
+export function passOn({ grader, certNumber }: PassedOn, at: number = Date.now()): void {
+  const parts = [grader, certNumber, at, signedInId()];
   try {
     sessionStorage.setItem(KEY, parts.join(' ').trim());
   } catch {
@@ -24,16 +24,22 @@ export function passOn({ grader, certNumber }: PassedOn): void {
   }
 }
 
-/** What waits, without taking it. Anything may stand there, so it counts only when it is the number of a slab. */
+/**
+ * What waits, without taking it. Anything may stand there, so it counts only when it is the number of a slab. That of a
+ * visitor belongs to the first person who is signed in when this looks, and to nobody after them.
+ */
 export function peek(): PassedOn | undefined {
   const [name, text = '', at, by] = (sessionStorage.getItem(KEY) ?? '').split(' ');
   const grader = GRADERS.find((one) => one === name);
   const certNumber = grader && cleanCertNumber(grader, text);
   // Also when somebody has set the clock of the phone back.
   const isLate = !(Math.abs(Date.now() - Number(at)) < KEPT_MS);
-  // Two people can use one phone at a show, one after the other. A visitor becomes the person who signs in.
+  // Two people can use one phone at a show, one after the other.
   const isOfOther = by !== undefined && by !== signedInId();
-  return grader && certNumber && !isLate && !isOfOther ? { grader, certNumber } : undefined;
+  if (!grader || !certNumber || isLate || isOfOther) return undefined;
+  const slab = { grader, certNumber };
+  if (by !== signedInId()) passOn(slab, Number(at));
+  return slab;
 }
 
 /** Gives it once. */

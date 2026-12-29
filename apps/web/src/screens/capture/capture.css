@@ -114,6 +114,16 @@ main:has(> .scan-page) {
   flex-basis: 96px;
   min-height: 96px;
 }
+/* One that was looked up is open from the start, right where the button for it was, and a second tap on that must not
+   type a price. It has to work for somebody who wants no movement too: nothing moves here. */
+.scan-page.is-open > .scan-below {
+  transition: pointer-events 0s 0.5s allow-discrete !important;
+}
+@starting-style {
+  .scan-page.is-open > .scan-below {
+    pointer-events: none;
+  }
+}
 .frame:has(.scan-page) .bar .second {
   flex: 1;
 }

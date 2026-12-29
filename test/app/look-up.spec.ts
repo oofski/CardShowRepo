@@ -377,6 +377,25 @@ const PAGE_OF_SCANNER = { name: 'Scan slabs', level: 1 } as const;
 const itemsOf = async (seller: Person, sellerId = seller.sellerId) =>
   (await seller.ask('GET /v1/items', { query: { sellerId } })).items;
 
+async function signIn(page: Page, { email }: Person): Promise<void> {
+  await page.getByLabel('Email').fill(email);
+  await button(page, 'Send the code').click();
+  const field = page.getByLabel('Code', { exact: true });
+  await field.waitFor();
+  await field.fill(await readCode(email));
+  await button(page, 'Go on').click();
+}
+/** Neither on the page for selling, which is open, nor in the scanner. */
+async function nothingWaits(page: Page): Promise<void> {
+  await expect(page.getByRole('link', { name: /^Scan a slab/ })).toBeVisible();
+  await expect(page.getByText(/waits\./)).toHaveCount(0);
+  await holdCamera(page); // it can be on by itself in a test, and would find the slabs of the film
+  await page.goto('/sell/scan');
+  await expect(page.getByRole('heading', PAGE_OF_SCANNER)).toBeVisible();
+  await expect(button(page, 'Type the number')).toBeVisible();
+  await expect(numberOf(page, /./)).toHaveCount(0);
+}
+
 test('a shop adds the slab that it looked up, and there is no item before "Next"', async ({
   people,
 }) => {
@@ -454,6 +473,147 @@ test('a slab that is not added is forgotten: when it is closed, and when the pag
   expect(await itemsOf(seller)).toEqual([]);
 });
 
+test('a key that is held or pressed twice adds nothing, and the price comes from the keyboard', async ({
+  people,
+}) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/look-up');
+  await page.setViewportSize({ width: 1_440, height: 900 });
+  const price = page.getByLabel('Price');
+  await typeNumber(page, 'PSA', '41852963');
+  await addIt(page).focus();
+  await page.keyboard.down('Enter');
+  await expect(price).toBeFocused();
+  // Until somebody lets go of it, a browser says the same key again and again.
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('65');
+  await expect(price).toHaveValue('$65');
+  await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
+  expect(await readEntries(page)).toEqual([]);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('1 added')).toBeVisible();
+
+  // One that was typed into the scanner: a key that is held does nothing either, and it would be there without a price.
+  await button(page, 'Type the number').click();
+  await sheetOf(page).getByRole('button', { name: 'PSA', exact: true }).click();
+  await sheetOf(page).getByLabel('Number on the label').fill('52963074');
+  await page.keyboard.down('Enter');
+  await expect(price).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await page.keyboard.type('7');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('2 added')).toBeVisible();
+  // For this one the next press is enough, as always.
+  await button(page, 'Type the number').click();
+  await sheetOf(page).getByLabel('Number on the label').fill('60000001');
+  await page.keyboard.press('Enter');
+  await expect(price).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('3 added')).toBeVisible();
+  const numbersAndPrices = async () =>
+    (await itemsOf(seller)).map(({ slab, priceCents }) => `${slab?.certNumber} ${priceCents}`);
+  await expect
+    .poll(async () => (await numbersAndPrices()).toSorted())
+    .toEqual(['41852963 6500', '52963074 700', '60000001 null']);
+});
+
+test('a second tap on "Add to my shop" types no price', async ({ people }) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/look-up');
+  for (const [width, height, key, reducedMotion] of [
+    [390, 844, '2', 'no-preference'],
+    [844, 390, '1', 'no-preference'],
+    [1_440, 900, '2', 'reduce'], // whoever wants no movement gets it just as suddenly
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/look-up');
+    await typeNumber(page, 'PSA', '41852963');
+    await expect(addIt(page)).toBeVisible();
+    // The finger comes down again in the lower part of the button, as soon as the number pad is there.
+    const { x, y, hit } = await addIt(page).evaluate(async (element) => {
+      const box = element.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.bottom - 6];
+      if (element instanceof HTMLElement) element.click();
+      while (!document.querySelector('.pad')) await new Promise(requestAnimationFrame);
+      const hit = document.elementFromPoint(x, y)?.closest('button');
+      return { x, y, hit: hit?.textContent };
+    });
+    expect(hit).toBeUndefined();
+    await expect(page.getByLabel('Price')).toBeFocused();
+    // Whoever has seen the number pad uses it with the same tap.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          ([left = 0, top = 0]) =>
+            document.elementFromPoint(left, top)?.closest('button')?.textContent,
+          [x, y],
+        ),
+      )
+      .toBe(key);
+    await page.touchscreen.tap(x, y);
+    await expect(page.getByLabel('Price')).toHaveValue(`$${key}`);
+  }
+});
+
+test('whoever looks up another slab has forgotten the one before', async ({ page, people }) => {
+  const seller = await people.addSeller();
+  await page.goto('/look-up');
+  await typeNumber(page, 'CGC', '4123456001');
+  await addIt(page).click();
+  await expect(page).toHaveURL('/sign-in?next=%2Fsell%2Fscan');
+  await page.goto('/look-up');
+  await typeNumber(page, 'PSA', '41852963');
+  await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
+
+  await page.goto('/sign-in?next=/sell');
+  await signIn(page, seller);
+  await nothingWaits(page);
+});
+
+test('the next person on this phone hears nothing of the slab of the one before', async ({
+  page,
+  people,
+}) => {
+  test.setTimeout(120_000); // two people sign in by code
+  const [first, second] = [await people.addPerson(), await people.addSeller()];
+  await page.goto('/look-up');
+  await typeNumber(page, 'CGC', '4123456001');
+  await addIt(page).click();
+  await expect(page).toHaveURL('/sign-in?next=%2Fsell%2Fscan');
+  await signIn(page, first);
+  await expect(page.getByText('Open your shop first. It is free.')).toBeVisible();
+  await page.goto('/account');
+  await button(page, 'Sign out').click();
+  await expect(page).toHaveURL('/cards');
+
+  await page.goto('/sign-in?next=/sell');
+  await signIn(page, second);
+  await nothingWaits(page);
+});
+
+test('a slab that has waited for too long is not offered any more', async ({ people }) => {
+  const seller = await people.addSeller();
+  const page = await seller.open('/sell');
+  await page.evaluate(() => sessionStorage.setItem('passed-on', `PSA 41852963 ${Date.now()}`));
+  await page.reload();
+  await expect(page.getByText('PSA 41852963 waits.')).toBeVisible();
+  // The page stays open until the hour is over.
+  await page.evaluate(() => {
+    const [grader, certNumber, at, ...rest] = (sessionStorage.getItem('passed-on') ?? '').split(
+      ' ',
+    );
+    const before = Number(at) - 60 * 60_000;
+    sessionStorage.setItem('passed-on', [grader, certNumber, before, ...rest].join(' '));
+  });
+  await page.getByText('Add it now').click();
+  await expect(page.getByText(/waits\./)).toHaveCount(0);
+  await expect(page).toHaveURL('/sell');
+});
+
 test('somebody without a shop opens one, and the slab waits for them', async ({ people }) => {
   const person = await people.addPerson();
   const page = await person.open('/look-up');
@@ -475,7 +635,7 @@ test('somebody without a shop opens one, and the slab waits for them', async ({ 
   await expect(button(page, 'Type the number')).toBeVisible();
   await expect(numberOf(page, /./)).toHaveCount(0);
   await button(page, 'Close').click();
-  await page.getByRole('link', { name: 'Add it now' }).click();
+  await button(page, 'Add it now').click();
   await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
   await expect(page.locator('video')).toHaveCount(0);
   const { sellers } = await person.ask('GET /v1/me');
@@ -503,12 +663,7 @@ test('a seller signs in on the way, and hears that the slab is there already', a
   await typeNumber(page, 'PSA', '41852963');
   await addIt(page).click();
   await expect(page).toHaveURL('/sign-in?next=%2Fsell%2Fscan');
-  await page.getByLabel('Email').fill(seller.email);
-  await button(page, 'Send the code').click();
-  const field = page.getByLabel('Code', { exact: true });
-  await field.waitFor();
-  await field.fill(await readCode(seller.email));
-  await button(page, 'Go on').click();
+  await signIn(page, seller);
   await expect(page).toHaveURL('/sell/scan');
   await expect(numberOf(page, 'PSA 41852963')).toBeVisible();
   // This phone gets the cards of the shop only now.

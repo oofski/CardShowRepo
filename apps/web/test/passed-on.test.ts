@@ -16,6 +16,9 @@ beforeEach(() => {
   vi.stubGlobal('sessionStorage', tab);
   phone = pretendBrowser();
 });
+const signIn = (userId: string) => {
+  phone['session'] = JSON.stringify({ userId });
+};
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -94,13 +97,30 @@ test('it comes back as the grader writes it', () => {
 
 test('whoever signs in after looking it up finds it, and the next person on this phone does not', () => {
   passOn(SLAB); // as a visitor
-  phone['session'] = '{"userId":"sam"}';
+  signIn('sam');
   expect(peek()).toEqual(SLAB);
 
   passOn(SLAB);
-  phone['session'] = '{"userId":"kim"}';
+  signIn('kim');
   expect(peek()).toBeUndefined();
   expect(take()).toBeUndefined();
+});
+
+test('the slab of a visitor belongs to the first person who signs in, for the same hour', () => {
+  passOn(SLAB);
+  vi.advanceTimersByTime(40 * MINUTE);
+  signIn('sam');
+  expect(peek()).toEqual(SLAB);
+
+  signIn('kim');
+  expect(peek()).toBeUndefined();
+  delete phone['session'];
+  expect(peek()).toBeUndefined();
+
+  signIn('sam');
+  expect(peek()).toEqual(SLAB);
+  vi.advanceTimersByTime(20 * MINUTE);
+  expect(peek()).toBeUndefined();
 });
 
 test('a phone that is full opens the scanner without it', () => {
