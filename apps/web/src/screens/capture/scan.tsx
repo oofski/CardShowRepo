@@ -1,11 +1,12 @@
 'use client';
 import { type Grader, GRADERS, printedUpc } from '@app/domain';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 
 import { now } from '../../api/clock.ts';
 import { createAcceptor, gradersOf, type Scanned } from '../../capture/accept.ts';
 import { useCamera } from '../../capture/camera.ts';
 import { keepItem } from '../../capture/keep.ts';
+import { peek, take as takePassedOn } from '../../capture/passed-on.ts';
 import { readPhoto } from '../../capture/read-photo.ts';
 import { useReader } from '../../capture/reader.ts';
 import { useIsHere } from '../../here.ts';
@@ -74,7 +75,12 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
   const [asksCost, setAsksCost] = useOwn('asks-cost', false);
   /** Of the slabs on this table. It stays until somebody leaves the page. */
   const [grader, setGrader] = useState<Grader>();
-  const [open, setOpen] = useState<Scanned>();
+  /** One that was looked up before. It opens by itself only here, while nothing else can be open yet. */
+  const [passedOn] = useState<Scanned | undefined>(() => {
+    const slab = what === 'slab' ? peek() : undefined;
+    return slab && { what: 'slab', ...slab };
+  });
+  const [open, setOpen] = useState(passedOn);
   /** It is in the inventory already, as this phone knows it. */
   const [known, setKnown] = useState<Line>();
   /** They want to add it all the same. */
@@ -101,12 +107,26 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
   const hasCost = role === 'owner' && asksCost;
   const elsewhere = useElsewhere(known === undefined ? open : undefined, sellerId);
 
+  useLayoutEffect(() => {
+    if (passedOn) takePassedOn(); // before anybody sees it, so that it never comes back when the page loads again
+  }, [passedOn]);
   const start = useEffectEvent(() => {
-    // Whoever has tapped on "Scan a slab" wants the camera. Whoever has loaded this page again is asked first.
-    if (navigator.userActivation?.isActive) camera.open();
+    // Whoever has tapped on "Scan a slab" wants the camera. Whoever has loaded this page again is asked first. For one that
+    // was looked up before nobody needs it, until that is dealt with.
+    if (!passedOn && navigator.userActivation?.isActive) camera.open();
   });
   useEffect(() => start(), []);
 
+  const findKnown = (scanned: Scanned) =>
+    scanned.what === 'slab' && scanned.grader
+      ? lineOfSlab(linesOf(copy, waiting, sellerId, now()), scanned.grader, scanned.certNumber)
+      : undefined;
+  const [seenAt, setSeenAt] = useState<number>();
+  if (seenAt !== copy.loadedAt) {
+    // After signing in, a slab can be here sooner than the cards of the shop. What is typed by then stays.
+    setSeenAt(copy.loadedAt);
+    if (open && known === undefined && draft === EMPTY_DRAFT) setKnown(findKnown(open));
+  }
   function show(scanned: Scanned): void {
     navigator.vibrate?.(40);
     setTyping(false);
@@ -114,11 +134,7 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
     setDraft(EMPTY_DRAFT);
     setAgain(false);
     setOpen(scanned);
-    setKnown(
-      scanned.what === 'slab' && scanned.grader
-        ? lineOfSlab(linesOf(copy, waiting, sellerId, now()), scanned.grader, scanned.certNumber)
-        : undefined,
-    );
+    setKnown(findKnown(scanned));
   }
   function close(): void {
     if (open) acceptor.note(open);
@@ -247,9 +263,11 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
       }
     >
       <div className={`scan-page${open ? ' is-open' : ''}`}>
-        <Viewfinder camera={camera} video={video}>
-          <div className="target code" />
-        </Viewfinder>
+        {(open === undefined || open !== passedOn) && (
+          <Viewfinder camera={camera} video={video}>
+            <div className="target code" />
+          </Viewfinder>
+        )}
         <div className="scan-below stack tight">
           {problem !== undefined && <Note kind="bad" text={problem} />}
           {open === undefined ? (
@@ -330,7 +348,10 @@ function Scanner({ what, shop }: { what: Scanned['what']; shop: Shop }) {
                       draft={draft}
                       onDraft={setDraft}
                       hasCost={hasCost}
-                      onEnter={() => run(save)}
+                      onEnter={() => {
+                        // The key that was for "Add to my shop" can arrive here too, and nobody has said anything yet.
+                        if (open !== passedOn || draft !== EMPTY_DRAFT) run(save);
+                      }}
                     />
                   )}
                 </>
