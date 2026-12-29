@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 
 import {
@@ -31,8 +32,13 @@ async function jobById(id: string) {
   return job;
 }
 
-const start = ({ config }: TestDatabase, writeLog: (line: string) => void = ignore) =>
+const start = (
+  { config }: Pick<TestDatabase, 'config'>,
+  writeLog: (line: string) => void = ignore,
+  tryAgainMs?: number,
+) =>
   startWorker({
+    ...(tryAgainMs === undefined ? {} : { tryAgainMs }),
     database: { ...config, poolMax: 20 },
     logger: createLogger(
       { service: 'worker', level: 'info', rawErrorMessages: false }, // as it is when deployed
@@ -56,6 +62,26 @@ it('does not start on a database that is older than its code, says so, and lets 
     where datname = current_database() and pid <> pg_backend_pid()`;
   await expect.poll(() => old.query(connected)).toEqual([]);
   await old.drop();
+});
+
+it('waits while its password is not there yet, and starts by itself after that', async () => {
+  const user = `late_${randomUUID().slice(0, 8)}`;
+  const url = new URL(database.owner.url);
+  Object.assign(url, { username: user, password: user });
+  const log: string[] = [];
+  const starting = start(
+    { config: { ...database.config, url: url.href } },
+    (line) => log.push(line),
+    100,
+  );
+  await expect.poll(() => log.length).toBeGreaterThan(1);
+  expect(log[0]).toContain('28P01');
+  await database.query(`create role ${user} superuser login password '${user}'`);
+  await (await starting).stop(1_000);
+  await expect
+    .poll(() => database.query(`select from pg_stat_activity where usename = '${user}'`))
+    .toEqual([]);
+  await database.query(`drop role ${user}`);
 });
 
 it('runs the heartbeat job and puts it on a schedule', async () => {

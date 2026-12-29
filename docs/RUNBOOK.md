@@ -137,7 +137,7 @@ The steps at Supabase are from its page [Database size](https://supabase.com/doc
 | `ProviderUnavailableError` | Somebody else does not answer. The first line of the `stack` says who: `auth.ts` or `storage.ts` (Supabase), or `stripe-client.ts` |
 | `55P03` | [Somebody holds a lock](#somebody-holds-a-lock) |
 | `25006`, `53100` | [The database is full](#the-database-is-full) |
-| `28P01` | The password in `DATABASE_URL` is wrong |
+| `28P01`, or `the database does not let the worker in` | The password in `DATABASE_URL` is wrong. The worker tries again every 90 seconds, and starts by itself once it is right in the database |
 | `The API did not answer in time` in the log of the web app | Three answers in a row did not come within 0.6 seconds. The website leaves the API alone for 5 seconds each time, and shows no numbers meanwhile. Look at the API |
 | `There is no answer of the API for a robot` there | A search engine or a chat asked for a public page while the API was away. It got a 500 on purpose and comes again |
 | `the sitemap is cut` in the log of the API | More cards than one sitemap may have (50,000 addresses). Which ones are missing is chance. Nothing breaks |
@@ -807,7 +807,7 @@ Our own web server calls itself `card-show-web`. When it reaches the API from a 
 | | Connections |
 | --- | --- |
 | API | 12: 10 for requests, 1 for sending jobs, 1 for `/ready` and `/status` |
-| Worker | 9: 5 for its work, 3 for the queues, 1 for sending jobs |
+| Worker | 9: 5 for its work, 3 for the queues (one of them only waits for news of new jobs), 1 for sending jobs |
 | Both twice, during a deploy | 42 |
 | Migration and backup | 1 and 2 |
 
@@ -817,7 +817,9 @@ Counted while more people came than one API can serve: the API took all 12, and 
 - **A second API** needs 12 more, 24 during a deploy. Then take the size Small at Supabase, which allows 90, and set the pool to 70.
 - **Too few?** People get "try again", and the log of the API has the code `53300`, or `XX000` from the pooler. An API that gets none at all is not `ready`, and its `/status` says `down`. See who has them, as below.
 - **Address:** the direct connection when the host has IPv6, else the session pooler. Both have port 5432. Never the transaction pooler on port 6543: it breaks the migration lock and the job queues, and the services refuse it.
-- **With the pooler the user is `app_service.<project>`,** as for `postgres.<project>`. The API and the worker have run behind the program that Supabase uses for it (Supavisor 2.9.5), but not on a hosted project.
+- **With the pooler the user is `app_service.<project>`,** as for `postgres.<project>`. The API and the worker have run behind the program that Supabase uses for it (Supavisor 2.9.5 and 2.10.6), but not on a hosted project.
+- **`ECIRCUITBREAKER` in the message, code `XX000`:** after a few wrong passwords this pooler lets nobody into the project for up to two minutes, also with the right one. So before you change a password, stop whatever still has the old one.
+- **What the worker takes from the pooler without any work:** about 2 GB a month (815 bytes a second, 2026-12-29, without TLS). Supabase counts it as egress, and the free plan has 5 GB. When the log says `queue warning` with the type `listen_notify_unavailable`, nobody tells the worker of new jobs. Then it asks each queue every two seconds, and that is 13 GB.
 - **No other pooler,** unless it clears a connection before somebody else gets it (`DISCARD ALL`). That of Supabase does. Without it pages fail with the code `42P05`.
 - **Who has them.** Behind the pooler all of them are called `Supavisor`:
 

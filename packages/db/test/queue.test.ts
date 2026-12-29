@@ -1,3 +1,6 @@
+import { connect, createServer, type AddressInfo } from 'node:net';
+import { setTimeout } from 'node:timers/promises';
+
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 
@@ -60,6 +63,33 @@ it('gives out the job with the highest priority first, and the oldest of two tha
   await worker.handle('sellers.sync', async ({ sellerId }) => void done.push(sellerId));
   await expect.poll(() => done, { timeout: 8_000 }).toEqual(['urgent', 'first', 'second', 'late']);
   await worker.stop(1_000);
+});
+
+it('starts a new job at once, and hardly asks for one while there is none', async () => {
+  // Supabase counts what its pooler sends to the worker.
+  const { hostname, port, href } = new URL(database.config.url);
+  let answers = 0;
+  const between = createServer((client) => {
+    const server = connect(Number(port), hostname);
+    server.on('data', () => (answers += 1));
+    client.pipe(server).pipe(client);
+    for (const socket of [client, server]) socket.on('error', () => client.destroy());
+  });
+  await new Promise<void>((done) => between.listen(0, '127.0.0.1', done));
+  const url = href.replace(`:${port}/`, `:${(between.address() as AddressInfo).port}/`);
+  const worker = await startQueueWorker({ ...database.config, url }, IGNORE);
+  let startedAt = 0;
+  await worker.handle('push.hello', async () => void (startedAt = performance.now()), 10);
+  await setTimeout(1_500); // its first look at the queue
+  answers = 0;
+  await setTimeout(6_000);
+  expect(answers).toBeLessThan(10); // every two seconds it would be 30
+  await withTransaction(pool, (tx) => jobs.send(tx, 'push.hello', { deviceId: '1' }));
+  const sentAt = performance.now();
+  await expect.poll(() => startedAt, { timeout: 8_000 }).toBeGreaterThan(0);
+  expect(startedAt - sentAt).toBeLessThan(1_000);
+  await worker.stop(1_000);
+  between.close();
 });
 
 it('never takes more than three connections to run jobs', async () => {

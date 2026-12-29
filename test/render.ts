@@ -33,6 +33,8 @@ export interface RenderService {
   megabytes: number;
   command: string[];
   deploys: string;
+  /** What a person types at this service. */
+  typed: string[];
   settings: Record<string, string>;
 }
 
@@ -87,6 +89,7 @@ export function readServices(asked: Asked, makeSecret: () => string): RenderServ
       megabytes: Number(size) * (unit === 'g' ? 1_024 : 1),
       command: dockerCommand?.split(' ') ?? [],
       deploys: autoDeployTrigger,
+      typed: envVars.filter(({ sync }) => sync === false).map(({ key }) => key),
       settings,
     };
   });
