@@ -30,7 +30,7 @@ const PICTURES = {
     height: 1250,
     widths: [640, 1000],
     wideWidths: [1400, 2000],
-    alt: 'Table 214 at a card show with five graded cards: LeBron James, James Harden, Mickey Mantle, Bryce Young and Rui Hachimura.',
+    alt: 'Table 214 at a card show with six graded cards: LeBron James, James Harden, Mickey Mantle, Bryce Young, Rui Hachimura, and a wide one of Kobe Bryant and Michael Jordan.',
   },
   field: {
     width: 1000,
@@ -61,9 +61,9 @@ const PICTURES = {
   },
   'end-buyers': {
     width: 1200,
-    height: 1300,
+    height: 900,
     widths: [640, 1200],
-    alt: 'A LeBron James basketball card from 2025 in a clear, graded case.',
+    alt: 'A basketball card of Kobe Bryant and Michael Jordan from 2007 in a clear, graded case, with two signatures and two patches.',
   },
   'end-sellers': {
     width: 1200,
