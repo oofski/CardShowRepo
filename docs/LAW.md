@@ -20,6 +20,7 @@ We ask for no date of birth, no copy of an ID, no place where somebody is, and n
 | What we remember about which cards somebody was told of | The same, once the card is not for sale any more | `apps/worker/src/news.ts` |
 | Emails on the waitlist of the website | 365 days after the first time (`waitlist.keepDays` = 365), or as soon as an admin takes one out. In the backups up to 31 days more | `apps/worker/src/news.ts` |
 | Uploads of photos that nobody has finished | 3 hours | `apps/worker/src/photos/process.ts` |
+| Pictures of a card on white, which its seller has asked for to upload them to another store. Each is a copy of the picture that buyers see, on another ground | 3 hours, or until the photo is deleted or its picture is made again. They are in no backup | `apps/worker/src/photos/process.ts`, `backup/backup.sh` |
 | Photos of cards that we could not use | 7 days (`photos.showRejectedMinutes` = 10080) | `apps/worker/src/photos/process.ts` |
 | Jobs, which only have ids in them | 7 days after they ran, 14 when they never ran | `packages/db/src/queue.ts`, and the defaults of the package pg-boss |
 | Backups | 30 days, unless somebody sets another number. Photos that were deleted stay a day longer | `backup/backup.sh` |

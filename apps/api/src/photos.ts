@@ -1,6 +1,7 @@
 import { businessConfig } from '@app/config';
 import {
   type Database,
+  hasNoJob,
   itemPhotos,
   items,
   type JobSender,
@@ -11,12 +12,14 @@ import {
 import {
   checkSide,
   type Corners,
+  knownCorners,
   PHOTO_KINDS,
   type PhotoKind,
   type StudioSettings,
+  whiteKey,
 } from '@app/domain';
 import type { PhotoStorage, ProviderUnavailableError } from '@app/providers';
-import { and, asc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, ne, not, sql } from 'drizzle-orm';
 
 import { HttpError } from './errors.ts';
 import { makeLinks, type PhotoLinks } from './photo-links.ts';
@@ -92,7 +95,7 @@ export interface PictureChange {
   settings?: StudioSettings | undefined;
 }
 
-async function findPhoto(tx: Transaction, itemId: string, photoId: string): Promise<PhotoRow> {
+async function findPhoto(tx: Reader, itemId: string, photoId: string): Promise<PhotoRow> {
   const [photo] = await tx
     .select()
     .from(itemPhotos)
@@ -118,16 +121,7 @@ export async function finishUpload(
   await startProcessing(tx, jobs, photo, change, await countUnderWay(tx, sellerId));
 }
 
-/** Makes the studio picture of a card again, with other corners or settings. */
-export async function changePicture(
-  tx: Transaction,
-  jobs: JobSender,
-  itemId: string,
-  photoId: string,
-  change: PictureChange,
-): Promise<void> {
-  const { sellerId, sealedProductId } = await lockFreeItem(tx, itemId);
-  const photo = await findPhoto(tx, itemId, photoId);
+function refuseWithoutStudio(photo: PhotoRow, sealedProductId: string | null): void {
   if (photo.status === 'processing') {
     throw new HttpError(409, 'photo_busy', 'The last change is still being made. Try again soon');
   }
@@ -138,9 +132,58 @@ export async function changePicture(
       'Only the front and back of a card have a studio picture',
     );
   }
+}
+
+/** Makes the studio picture of a card again, with other corners or settings. */
+export async function changePicture(
+  tx: Transaction,
+  jobs: JobSender,
+  itemId: string,
+  photoId: string,
+  change: PictureChange,
+): Promise<void> {
+  const { sellerId, sealedProductId } = await lockFreeItem(tx, itemId);
+  const photo = await findPhoto(tx, itemId, photoId);
+  refuseWithoutStudio(photo, sealedProductId);
   const underWay = await countUnderWay(tx, sellerId);
   refuseTooMany(underWay);
   await startProcessing(tx, jobs, photo, change, underWay);
+}
+
+/**
+ * The name of the file with the studio picture on white, for other stores. Nothing about the photo changes for it, so a
+ * card that is on hold or sold can have one too.
+ */
+export async function findWhiteKey(db: Reader, itemId: string, photoId: string): Promise<string> {
+  const photo = await findPhoto(db, itemId, photoId);
+  const [item] = await db
+    .select({ sealedProductId: items.sealedProductId })
+    .from(items)
+    .where(eq(items.id, itemId));
+  refuseWithoutStudio(photo, item?.sealedProductId ?? null);
+  if (knownCorners(photo) === null) {
+    throw new HttpError(409, 'no_studio_picture', 'Set the corners of the card first');
+  }
+  return whiteKey(photoId, photo.rendering);
+}
+
+/** The app asks again and again until the file is there. One job is enough for that. */
+export async function startWhite(
+  tx: Transaction,
+  jobs: JobSender,
+  itemId: string,
+  photoId: string,
+): Promise<void> {
+  const item = await lockItem(tx, itemId); // so that two requests at once see the job of each other
+  const isIdle = hasNoJob('photos.white', 'photoId', itemPhotos.id);
+  const mayStart = and(eq(itemPhotos.id, photoId), isIdle);
+  if (item === undefined || (await tx.$count(itemPhotos, mayStart)) === 0) return;
+  const [open] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(itemPhotos)
+    .innerJoin(items, eq(items.id, itemPhotos.itemId))
+    .where(and(eq(items.sellerId, item.sellerId), not(isIdle)));
+  await jobs.send(tx, 'photos.white', { photoId }, { priority: priorityAfter(open?.count ?? 0) });
 }
 
 /**
@@ -201,10 +244,12 @@ async function startProcessing(
       ...(settings === undefined ? {} : { settings }),
     })
     .where(eq(itemPhotos.id, photo.id));
-  // The first ten photos of everybody come before the eleventh of anybody.
-  const priority = -Math.floor(processing / 10);
+  const priority = priorityAfter(processing);
   await jobs.send(tx, 'photos.process', { photoId: photo.id }, { priority });
 }
+
+/** The first ten photos of everybody come before the eleventh of anybody. `open`: how many of the same seller wait. */
+const priorityAfter = (open: number) => -Math.floor(open / 10);
 
 /** Deletes a photo and its files. An item that is sold online keeps its front. */
 export async function deletePhoto(

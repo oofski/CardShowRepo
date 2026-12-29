@@ -2,6 +2,10 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.16 (2026-12-29)
+
+- Make a picture of your card on white, for other stores.
+
 ## 1.0.15 (2026-12-29)
 
 - The page of a card shows who else has the same one, the cheapest first.

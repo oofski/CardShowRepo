@@ -257,6 +257,131 @@ describe('the studio picture of a slab', () => {
   });
 });
 
+describe('the picture on white for other stores', () => {
+  const found: PhotoChecks = {
+    cornerState: 'found',
+    foundCorners: [
+      [10, 10],
+      [90, 12],
+      [88, 170],
+      [9, 168],
+    ],
+    warnings: [],
+    measured: null,
+    numbers: [],
+  };
+  const STUDIO = { originalType: 'image/jpeg', checks: found };
+  const askFor = (who: Person, itemId: string, photoId: string) =>
+    api.call(who, 'POST', `/v1/items/${itemId}/photos/${photoId}/white`);
+  const whiteJobs = async (id: string) =>
+    (await jobsFor(id)).filter(({ name }) => name === 'photos.white');
+
+  it('is made once, however often somebody asks, and then there is a link to it', async () => {
+    const { owner, itemId } = await createScene(SLAB);
+    const id = await api.addPhoto(itemId, { ...STUDIO, rendering: 3 });
+    const [before] = await api.db.select().from(itemPhotos).where(eq(itemPhotos.id, id));
+    const answers = await Promise.all([1, 2, 3].map(() => askFor(owner, itemId, id)));
+    for (const answer of [...answers, await askFor(owner, itemId, id)]) {
+      expect([answer.statusCode, answer.json()]).toEqual([202, { state: 'making' }]);
+    }
+    expect(await whiteJobs(id)).toEqual([{ name: 'photos.white', data: { photoId: id } }]);
+    // One of an earlier picture does not count.
+    const file = { body: Buffer.from('white'), contentType: 'image/jpeg', createdAt: new Date() };
+    api.storage.files.set(`white/${id}-2.jpg`, file);
+    expect((await askFor(owner, itemId, id)).statusCode).toBe(202);
+
+    api.storage.files.set(`white/${id}-3.jpg`, file);
+    const ready = await askFor(owner, itemId, id);
+    expect([ready.statusCode, ready.json()]).toEqual([
+      200,
+      { state: 'ready', url: expect.stringContaining(`white/${id}-3.jpg`) as string },
+    ]);
+    expect(await (await fetch(ready.json<{ url: string }>().url)).text()).toBe('white');
+
+    // The storage forgets it after some hours, and a link to it must not come back from our memory.
+    api.storage.files.delete(`white/${id}-3.jpg`);
+    await api.database.query(`delete from pgboss.job where name = 'photos.white'`);
+    expect((await askFor(owner, itemId, id)).statusCode).toBe(202);
+    expect(await whiteJobs(id)).toHaveLength(1);
+    const [after] = await api.db.select().from(itemPhotos).where(eq(itemPhotos.id, id));
+    expect(after).toEqual(before);
+  });
+
+  it('of somebody who asks for many lets the first ones of others pass', async () => {
+    const [many, few] = [await createScene(), await createScene()];
+    const [item] = await api.db.select().from(items).where(eq(items.id, many.itemId));
+
+    const asked: string[] = [];
+    for (let count = 0; count < 12; count += 1) {
+      const itemId = await api.addItem(item?.sellerId ?? '');
+      const id = await api.addPhoto(itemId, STUDIO);
+      expect((await askFor(many.owner, itemId, id)).statusCode).toBe(202);
+      asked.push(id);
+    }
+    const first = await api.addPhoto(few.itemId, STUDIO);
+    await askFor(few.owner, few.itemId, first);
+    const inTurn = await api.database.query(
+      `select data ->> 'photoId' as id from pgboss.job where data ->> 'photoId' = any($1)
+         order by priority desc, created_on`,
+      [[...asked, first]],
+    );
+    // The first ten photos of everybody come before the eleventh of anybody.
+    expect(inTurn.map(({ id }) => id)).toEqual([...asked.slice(0, 10), first, ...asked.slice(10)]);
+  });
+
+  it('is there for a card on hold too, whose photos nobody can change', async () => {
+    const { owner, itemId } = await createScene();
+    const id = await api.addPhoto(itemId, { ...STUDIO, kind: 'back', corners: found.foundCorners });
+    await api.holdItem(itemId);
+    expect((await askFor(owner, itemId, id)).statusCode).toBe(202);
+  });
+
+  it('needs a studio picture that is finished', async () => {
+    const codeFor = async (values: Partial<typeof itemPhotos.$inferInsert>) => {
+      const { owner, itemId } = await createScene();
+      return errorOf(await askFor(owner, itemId, await api.addPhoto(itemId, values)));
+    };
+    expect(await codeFor({ ...STUDIO, status: 'processing' })).toEqual([409, 'photo_busy']);
+    expect(await codeFor({ kind: 'other' })).toEqual([409, 'not_a_slab']);
+    const unsure = { ...found, cornerState: 'unsure' as const };
+    expect(await codeFor({ ...STUDIO, checks: unsure })).toEqual([409, 'no_studio_picture']);
+    expect(await codeFor({ ...STUDIO, checks: null })).toEqual([409, 'no_studio_picture']);
+
+    const { owner, itemId } = await createScene();
+    const id = await api.addPhoto(itemId, STUDIO);
+    const [box] = await api.db
+      .insert(sealedProducts)
+      .values({
+        sport: 'baseball',
+        brand: 'Topps',
+        year: '2024',
+        name: 'White',
+        boxType: 'hobby_box',
+        source: 'seller',
+        searchWords: ['topps'],
+      })
+      .returning();
+    await api.db
+      .update(items)
+      .set({ cardId: null, sealedProductId: box?.id })
+      .where(eq(items.id, itemId));
+    expect(errorOf(await askFor(owner, itemId, id))).toEqual([409, 'not_a_slab']);
+    expect(await whiteJobs(id)).toEqual([]);
+  });
+
+  it('is nothing for strangers, and says so when the storage is down', async () => {
+    const { owner, itemId } = await createScene();
+    const id = await api.addPhoto(itemId, STUDIO);
+    const stranger = await api.addPerson();
+    const theirs = await api.addItem(await api.addSeller(stranger));
+    expect(errorOf(await askFor(stranger, itemId, id))).toEqual([404, 'not_found']);
+    expect(errorOf(await askFor(stranger, theirs, id))).toEqual([404, 'not_found']);
+    api.storage.mode = 'down';
+    expect(errorOf(await askFor(owner, itemId, id))).toEqual([503, 'unavailable']);
+    expect(await whiteJobs(id)).toEqual([]);
+  });
+});
+
 describe('the number in the photo of a slab', () => {
   const number = (certNumber: string, times = 1): FoundNumber => ({
     grader: null,

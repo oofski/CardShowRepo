@@ -14,6 +14,8 @@ export interface JobPayloads {
   'certs.check': Record<string, never>;
   /** Makes the pictures of a photo that was uploaded, or makes them again. */
   'photos.process': { photoId: string };
+  /** Makes the picture of a card on white, for other stores. */
+  'photos.white': { photoId: string };
   /** Deletes the files of photos that are gone. */
   'photos.remove': { photoIds: string[] };
   /** Cleans up after uploads that nobody finished. */
@@ -67,6 +69,8 @@ const queues: Record<QueueName, Omit<Queue, 'name' | 'partition'>> = {
     retryBackoff: true,
     expireInSeconds: 120,
   },
+  // Somebody looks at the page and waits for it, for a minute at most.
+  'photos.white': { retryLimit: 2, retryDelay: 5, expireInSeconds: 120 },
   // For days, because nobody else knows of these files once the photo is gone.
   'photos.remove': { retryLimit: 100, retryDelay: 60, retryDelayMax: 3_600, retryBackoff: true },
   'photos.clean': { policy: 'exclusive', retryLimit: 0 },

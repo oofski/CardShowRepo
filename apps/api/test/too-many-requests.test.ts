@@ -32,6 +32,7 @@ const ROUTES_OF: Record<LimitedRoute, string[]> = {
     'POST /v1/items/{itemId}/photos',
     'POST /v1/items/{itemId}/photos/{photoId}/uploaded',
     'PATCH /v1/items/{itemId}/photos/{photoId}',
+    'POST /v1/items/{itemId}/photos/{photoId}/white',
     'POST /v1/sales/{saleId}/evidence',
     'POST /v1/sales/{saleId}/evidence/{evidenceId}/uploaded',
   ],

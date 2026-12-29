@@ -69,6 +69,7 @@ export {
   CORNER_STATES,
   type Corners,
   DEFAULT_STUDIO_SETTINGS,
+  knownCorners,
   PHOTO_KINDS,
   PHOTO_STATES,
   PHOTO_WARNINGS,
@@ -80,6 +81,7 @@ export {
   type Point,
   type StudioSettings,
   uploadKey,
+  whiteKey,
 } from './photos.ts';
 export { lastDays, type Slot } from './periods.ts';
 export {

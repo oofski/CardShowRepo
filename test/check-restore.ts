@@ -262,7 +262,9 @@ try {
       rclone touch --no-create -t "$day"T23:59:59 safe:db/$day.dump
       rclone copyto safe:db/${first}.txt safe:deleted/$day/photos/one
     done
-    rclone copyto photos:photos/photos/${kept.photoId}/original photos:photos/incoming/${randomUUID()}`,
+    for other in incoming/${randomUUID()} white/${kept.photoId}-1.jpg; do
+      rclone copyto photos:photos/photos/${kept.photoId}/original photos:photos/$other
+    done`,
   );
   let isBusy = true;
   const people = (async () => {

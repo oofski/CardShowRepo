@@ -13,7 +13,7 @@
 
 - **A new version:** [Changes that the owner asks for](#changes-that-the-owner-asks-for) · [Deploy](#deploy) · [Change the app](#change-the-app) · [Change the API](#change-the-api) · [Change the database](#change-the-database) · [Updates](#updates) · [Load](#load)
 - **Set it up:** [Set up the Supabase project](#set-up-the-supabase-project) · [Settings](#settings) · [Host](#host) · [The address of the caller](#the-address-of-the-caller) · [Connections](#connections) · [Backup](#backup) · [The check against bots](#the-check-against-bots) · [Payments on and off](#payments-on-and-off)
-- **On your own computer:** [Made-up data locally](#made-up-data-locally) · [Start over locally](#start-over-locally)
+- **On your own computer:** [Try real photos of slabs](#try-real-photos-of-slabs) · [Made-up data locally](#made-up-data-locally) · [Start over locally](#start-over-locally)
 - **Look after it:** [Is it working?](#is-it-working) · [Every week](#every-week) · [Restore drill](#restore-drill) · [Shows](#shows) · [Add a checklist](#add-a-checklist-to-the-catalog) · [Correct the catalog](#correct-the-catalog) · [Call the API as an admin](#call-the-api-as-an-admin) · [Measures of the pilot](#measures-of-the-pilot)
 
 There is no host and no Supabase project yet. The commands below ran on one machine with our images, unless a line says "not tried".
@@ -1223,6 +1223,80 @@ The error reports with the type `BankCaseAlarm` need a person. Their code says w
 - **Photos do not show, but the rest works:** Supabase Storage does not answer. The inventory leaves the links out.
 - **Someone's photo has to go at once:** the seller opens the card in the inventory and taps "Delete" next to the photo. Without them, delete the folder `photos/<photo id>` in the bucket. A copy in Supabase's CDN can show for about a minute more.
 - **Memory:** a worker does two photos at a time, and needs up to about 600 MB for each.
+
+## Try real photos of slabs
+
+**How many real slabs are cut out right, and which numbers are read wrong?** One command says it, on your own computer, without a server and without a key. Take about 50 photos for each grader, also of slabs in a stack, a sleeve and a showcase.
+
+**The photos and the result never go into the repository.** The command refuses a folder in there.
+
+1. Put the photos into a folder of their own. JPEG, PNG and WebP work. All of them lie directly in this one folder: the command does not look into folders inside of it, and names them at the end.
+2. Say what is in them, in a file `list.csv` in the same folder. Everything but the first column can be empty, and `raw` is a card without a case. A photo without a line is tried as a slab whose grader and number nobody has said. Capitals do not matter, and semicolons work as well as commas.
+
+   ```csv
+   file,grader,number,side
+   IMG_1.jpg,PSA,84512277,front
+   IMG_2.jpg,CGC,,back
+   IMG_3.jpg,raw,,front
+   ```
+
+3. Run it with the two folders, first the one with the photos and then the one for the result. It takes about two seconds for each photo:
+
+   ```bash
+   node apps/worker/scripts/rate-photos.ts ~/slabs ~/slabs-result
+   ```
+
+   A folder with a space in its name needs quotes around it:
+
+   ```bash
+   node apps/worker/scripts/rate-photos.ts "~/My slabs" ~/slabs-result
+   ```
+
+4. Open `sheet.html` in the folder for the result. It has each photo with its outline and the finished picture beside it, the wrong and doubtful ones first. Tick "Wrong" where a sure outline is not on the edge of the slab. The page counts the ticks, and forgets them when you close it, so write the number down.
+
+| The table says | What it is |
+| --- | --- |
+| sure | The slab was cut out, and the app asks nothing. Only a person can say whether it was right. **The ones that you ticked are the worst kind**, because the seller gets a wrong picture |
+| asked for the corners | The app would ask the seller. The column `doubts` in `results.csv` says why |
+| not found | Nothing in the photo has the shape of a slab. The app asks here too |
+| number right | The number in `list.csv` was read |
+| number wrong | The app is certain that the slab has another number than `list.csv`, and would tell the seller so. Look at these first: the list is wrong, another slab was cut out, or the number was read wrong |
+| another number | A number was read, but the app draws nothing from it, and a person compares. It can belong to something else: the slab next to it, a sticker of a shop, or a longer code on the label, also beside the right one. In a blurred photo it can also be a number that was read wrong. Look at the photo on the sheet to tell |
+| no number read | The code cannot be read, or this side has none |
+
+The numbers of a photo without a number in the list count nowhere, and the command says how many there are.
+
+`results.csv` has a line for each photo:
+
+| Column | What it says |
+| --- | --- |
+| `state` | `found` is sure, `unsure` is asked for the corners, `not_found` is not found |
+| `doubts` | Why it asked for the corners |
+| `warnings` | What the app would say to the seller about a photo that was cut out: `too_small`, `blurred`, `no_label` (no print can be seen on a label), `glare`, `grainy` |
+| `blur` | How soft the print on the label is, in pixels of the straight picture, which is 1200 wide. **Higher is worse.** Empty when there is too little print to say it |
+| `label_glare`, `card_glare` | How much of the label, and of the card, light has burnt out to plain white: 0 is nothing and 1 is all of it. **Higher is worse** |
+| `width` | How wide the slab is in the photo, in pixels. **Lower is worse** |
+| `number_read`, `number_is` | The number, and what the table counts it as: `right`, `wrong` or `another number` |
+| `ms` | How long it took, in thousandths of a second |
+| `problem` | Why the photo could not be read. It then only counts under "photos" |
+
+Blur, glare and width are only there for a slab that was cut out.
+
+| `problem` | What to do |
+| --- | --- |
+| `heic` | An iPhone saves its photos like this. Make a JPEG of it, see below |
+| `too_many_pixels` | More than 16 million. Make it smaller, see below |
+| `damaged` | The file is cut off or broken. Copy it again |
+| `unsupported_type` | It is no JPEG, PNG or WebP, whatever its name says |
+| `too_small`, `bad_shape`, `animated` | A side has less than 200 pixels, the photo is more than five times as long as it is wide, or it moves. Leave it out |
+
+The first two are usual here, because the app makes each photo smaller on the phone and this command does not. On a Mac this makes smaller JPEG files of a whole folder (not tried):
+
+```bash
+mkdir ~/slabs && sips -s format jpeg -Z 2400 ~/photos/* --out ~/slabs
+```
+
+Tried with drawn slabs only. The limits of the finder stay as they are until there are numbers from real photos, and then change in an update of their own.
 
 ## Add a checklist to the catalog
 

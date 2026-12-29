@@ -1,15 +1,19 @@
 // The process in which one photo is decoded. run.ts starts it and sends one request.
 import { BadPhotoError } from './decode.ts';
-import { makePictures, type PictureRequest } from './pictures.ts';
+import { drawWhite, makePictures, type PictureRequest, type WhiteRequest } from './pictures.ts';
 import type { Answer } from './run.ts';
 
 // The worker is gone, so nobody is left to stop us. exit() would wait for the decoder.
 const die = (): void => void process.kill(process.pid, 'SIGKILL');
 process.once('disconnect', die);
 
-process.once('message', (request: PictureRequest) => {
+process.once('message', (request: PictureRequest | WhiteRequest) => {
   const send = (answer: Answer): void => void process.send?.(answer);
-  makePictures(request, send).then(
+  const work =
+    'white' in request
+      ? drawWhite(request).then((white) => send({ white }))
+      : makePictures(request, send);
+  work.then(
     () => finish(),
     (error: unknown) => {
       if (error instanceof BadPhotoError) finish({ problem: error.problem });

@@ -461,6 +461,20 @@ photoId: string;
 };};
 answer: null;
 };
+/** Get the studio picture on white, for other stores */
+'POST /v1/items/{itemId}/photos/{photoId}/white': {
+input: {path: {
+itemId: string;
+photoId: string;
+};};
+answer: {
+state: 'ready';
+/** The link works for an hour, as long as the picture is there */
+url: string;
+} | {
+state: 'making';
+};
+};
 /** Confirm the certificate number in a photo */
 'POST /v1/items/{itemId}/photos/{photoId}/confirm': {
 input: {path: {
