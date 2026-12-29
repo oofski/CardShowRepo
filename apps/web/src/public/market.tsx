@@ -89,12 +89,20 @@ export async function marketPage(folder: Folder, id: string, query: Query): Prom
   ]);
   const copies = list.state === 'found' ? list.data : undefined;
   const first = (
-    <Copies market={data} list={copies} path={path} payments={payments ?? false} now={Date.now()} />
+    <Copies
+      appName={settings.appName}
+      market={data}
+      list={copies}
+      path={path}
+      payments={payments ?? false}
+      now={Date.now()}
+    />
   );
   return <App settings={settings} first={first} page={page} />;
 }
 
 interface CopiesProps {
+  appName: string;
   market: Market;
   list: Listings | undefined;
   path: string;
@@ -103,12 +111,13 @@ interface CopiesProps {
 }
 
 /** As screens/browse/Market.tsx begins, for a stranger who has chosen nothing. */
-function Copies({ market, list, path, payments, now }: CopiesProps) {
+function Copies({ appName, market, list, path, payments, now }: CopiesProps) {
   const { card, grades } = market;
   const { line1, line2, line3 } = cardName(market);
   const count = grades.reduce((sum, { asks }) => sum + asks.count, 0);
   return (
     <Shell
+      appName={appName}
       title={line1}
       tab="cards"
       back="/cards"

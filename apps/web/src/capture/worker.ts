@@ -5,6 +5,8 @@ import {
   measure,
   measureGlare,
   type Raster,
+  type Shape,
+  slabWidth,
   SMALL_SIDE,
   warningsFor,
   warp,
@@ -32,7 +34,7 @@ export interface Jobs {
   /** The codes in a picture of the camera, which is made `width` pixels wide for it. */
   read: { input: { picture: ImageBitmap; what: 'slab' | 'box'; width: number }; output: Code[] };
   look: { input: { picture: ImageBitmap }; output: Look };
-  check: { input: { picture: ImageBitmap }; output: Checked };
+  check: { input: { picture: ImageBitmap; shape: Shape }; output: Checked };
 }
 export type Job = { [K in keyof Jobs]: { id: number; job: K } & Jobs[K]['input'] }[keyof Jobs];
 /** `problem`: the name of a mistake, and never its words. */
@@ -146,6 +148,21 @@ function sharpnessOf({ data, width }: Raster): number {
   return contrast < 1 ? 0 : spread(edges, edges2) / contrast;
 }
 
+/** Narrower than this in a photo, the small print of a card cannot be read. */
+const SMALL_CARD = 450;
+
+/** A card without a case has no code to read and no label to measure. */
+function checkCard(picture: ImageBitmap): Checked {
+  const found = findSlab(withoutAlpha(draw(picture, picture.width)), smallOf(picture), 'card');
+  const isSmall = found !== undefined && slabWidth(found.corners) < SMALL_CARD;
+  return {
+    corners: found?.corners,
+    isSure: found?.isSure ?? false,
+    warnings: isSmall ? ['too_small'] : [],
+    codes: undefined,
+  };
+}
+
 async function check(picture: ImageBitmap): Promise<Checked> {
   const pixels = draw(picture, picture.width);
   // The photo is of use without it, too, but somebody has to see whether it is the right slab.
@@ -163,9 +180,10 @@ async function check(picture: ImageBitmap): Promise<Checked> {
   return { corners, isSure: isSure && codes !== undefined, warnings, codes };
 }
 
-function run(job: Job): Promise<Jobs[keyof Jobs]['output']> | Look {
+function run(job: Job): Promise<Jobs[keyof Jobs]['output']> | Look | Checked {
   if (job.job === 'read') return readCodes(draw(job.picture, job.width), job.what);
-  return job.job === 'look' ? look(job.picture) : check(job.picture);
+  if (job.job === 'look') return look(job.picture);
+  return job.shape === 'card' ? checkCard(job.picture) : check(job.picture);
 }
 
 addEventListener('message', ({ data: job }: MessageEvent<Job>) => {

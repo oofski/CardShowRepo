@@ -330,7 +330,7 @@ Excel files are refused with advice, because the libraries that read them have k
 
 `docs/SLAB_CAPTURE.md` is the specification of the founder. M2 has its server part (steps 2 to 7). The camera, the hints, dragging corners and making the photo smaller on the phone (step 1 and the loupe of step 2) are part of the app (D44).
 
-**How it works.** The front and back of an item with a grader get a studio picture. Raw cards, boxes and other photos stay as they are. The worker finds the four corners, straightens the slab, puts it on the backdrop and reads its codes. It is our own TypeScript with `sharp`, and `zxing-wasm` for the codes. No Python, no neural model and nothing from the internet at run time.
+**How it works.** The front and back of an item with a grader get a studio picture. Boxes and other photos stay as they are, and since D52 a card without a case gets one too. The worker finds the four corners, straightens the slab, puts it on the backdrop and reads its codes. It is our own TypeScript with `sharp`, and `zxing-wasm` for the codes. No Python, no neural model and nothing from the internet at run time.
 
 - **Not sure means no picture.** With a stack, a sleeve or a showcase the wrong lines can look like a slab. Then the whole photo shows, and the app has to ask for the corners. In tests on 868 generated photos, many of them such hard cases, 332 slabs were accepted. One of them was wrong: it lay in a tray with round corners.
 - **A box can pass for a slab.** In the same tests 3 sealed boxes were accepted, because they have the shape of one. A box has no grader, so it only matters when a seller takes the photo of a box for a slab. They see the picture before they publish.
@@ -842,3 +842,17 @@ What the prototype does not show:
 - The API does not know whether the website is open, and goes on taking emails. A form that is still open on a phone keeps working, the limits hold, and the rows go by themselves.
 - **We send no mail by software.** The founder writes once, when the app opens.
 - **Known limits:** anybody can type the email of somebody else. A robot with many addresses can fill the list for others, and the form then names the help address. The limits are counted in one process, so a restart begins anew. When the answer to a download gets lost, the app asks again, and the history has two entries. When the script of the form never arrives, the button stays off and nothing next to it says why.
+
+### D52. A picture of any card (2026-12-29)
+
+The founder: sellers can upload any card by taking a picture, graded or not, and no number has to be checked. The pictures should look good. Changes come as small updates.
+
+- **The picture comes first, then what the card is.** "Take a picture" is the first button of the page for selling. Scanning a slab, typing and a list stay.
+- **A card without a case gets the same studio picture as a slab:** straight, in the middle of the same stage, in its own shape (upright, on its side, old and narrow, in a sleeve). The photo of the card itself is never changed: no colour, no scratch, no edge. It has a small shadow and no light on its rim, and it says "Raw", so nobody takes it for a slab.
+- **The seller always sees the finished picture before it is saved,** and can move its corners. For a slab nobody has to look when the phone is sure, as before. The edge of a card is harder to find, because its print has lines too.
+- When nobody has shown the corners and we are not sure, the whole photo shows, as for a slab.
+- **A graded card needs its grade and no number any more.** Without a number we cannot see that two people sell the same slab, and the buyer cannot look it up. Its page then has no number and no link to the grader. Migration 0015 loosens the check in the database.
+- We keep the photo as it was uploaded for these cards too, with everything around the card on it, so that the corners can be changed later. Only the people of the shop see it. It takes about 1 MB each.
+- **Versions:** the app has a number such as 1.1.0 in `package.json`, and "What's new" in the app and `CHANGELOG.md` say what each one brought. A test keeps the three together. The API has its own number, 1.3.0 now, because other rules hold for it (`contract.ts`).
+- On a computer the menu is a bar on the left. Below 900 pixels it stays at the bottom, where a thumb reaches it.
+- **Known limits:** the card has to be named by hand, nothing reads it from the picture. In a wide toploader the finder can take the card in place of its case, and either is right. A round corner is only seen on cards of games.

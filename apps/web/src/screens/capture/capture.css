@@ -369,3 +369,47 @@ main:has(> .scan-page) {
 .as-written {
   overflow-wrap: anywhere;
 }
+
+/* The picture as the server makes it: the soft grey stage, and a card with its shadow in the middle. */
+.studio {
+  position: relative;
+  margin: 0 auto;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: radial-gradient(farthest-corner, #f8f9fa, #eceef2);
+}
+.studio-plate {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 1px;
+  box-shadow:
+    0 0.5px 1.3px rgb(10 13 18 / 22%),
+    1px 2px 4px rgb(10 13 18 / 14%);
+}
+.studio-plate.slab {
+  border-radius: 8px;
+  box-shadow:
+    0 1px 2px rgb(10 13 18 / 22%),
+    2px 3.5px 6px rgb(10 13 18 / 14%);
+}
+.studio-plate img {
+  max-width: none;
+  transform-origin: 0 0;
+}
+.pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+.pictures figure {
+  margin: 0;
+  text-align: center;
+}
+
+.fit-bar.done {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.fit-bar.done .main {
+  grid-column: 1 / -1;
+}

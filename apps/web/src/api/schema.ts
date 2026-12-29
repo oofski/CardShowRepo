@@ -413,7 +413,7 @@ itemId: string;
 photoId: string;
 };
 body: {
-/** The outer corners of the slab, clockwise, in pixels of the upright photo that was uploaded. The first one is the top left of the slab and not of the photo: it decides which way is up. Only a link in a code on the label can still turn the slab */
+/** The outer corners of the slab, or of a card without one, clockwise, in pixels of the upright photo that was uploaded. The first one is the top left of the slab and not of the photo: it decides which way is up. Only a link in a code on the label can still turn the slab */
 corners?: [[number, number], [number, number], [number, number], [number, number]] | undefined;
 settings?: {
 backdrop?: 'catalog' | 'white' | undefined;
@@ -423,14 +423,14 @@ bevelHighlight?: boolean | undefined;
 };};
 answer: Photo;
 };
-/** Set the corners of a slab, or change its studio picture */
+/** Set the corners of a card or slab, or change its studio picture */
 'PATCH /v1/items/{itemId}/photos/{photoId}': {
 input: {path: {
 itemId: string;
 photoId: string;
 };
 body: {
-/** The outer corners of the slab, clockwise, in pixels of the upright original. The first one is the top left of the slab and not of the photo: it decides which way is up. Only a link in a code on the label can still turn the slab */
+/** The outer corners of the slab, or of a card without one, clockwise, in pixels of the upright original. The first one is the top left of the slab and not of the photo: it decides which way is up. Only a link in a code on the label can still turn the slab */
 corners?: [[number, number], [number, number], [number, number], [number, number]] | null | undefined;
 settings?: {
 backdrop?: 'catalog' | 'white' | undefined;
@@ -3321,7 +3321,7 @@ problem: string | null;
 links: {
 large: string;
 thumbnail: string;
-/** The photo of a slab as it was uploaded. Everything around the slab is on it. null = there is none, or it cannot be shown at the moment */
+/** The front or back of a card as it was uploaded, with everything around it. null = there is none, or it cannot be shown at the moment */
 original: string | null;
 } | null;
 /** As a person has set them. null = we look for them */
@@ -3335,7 +3335,7 @@ bevelHighlight: boolean;
 checks: {
 /** set or found: there is a studio picture. unsure or not_found: the pictures show the whole photo. Ask the person to set the corners */
 cornerState: 'set' | 'found' | 'unsure' | 'not_found';
-/** The outer corners of the slab, clockwise, in pixels of the upright original, from the top left of the slab. When unsure, a guess to start from, in the order of the photo: let the person turn the slab */
+/** The outer corners of the slab, or of a card without one, clockwise, in pixels of the upright original, from the top left of the slab. When unsure, a guess to start from, in the order of the photo: let the person turn the slab */
 foundCorners: [[number, number], [number, number], [number, number], [number, number]] | null;
 /** Reasons to take the photo again. The person can keep it */
 warnings: ('too_small' | 'blurred' | 'no_label' | 'glare' | 'grainy')[];

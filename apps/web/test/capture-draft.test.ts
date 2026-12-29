@@ -384,11 +384,10 @@ describe('what there is to say about a photo', () => {
   });
 
   it('corners can always be set again, and a side be taken again', () => {
-    expect(waysOf(photo, ITEM.slab)).toEqual(['corners', 'again']);
-    expect(waysOf({ ...photo, checks: null }, ITEM.slab)).toEqual(['again']);
-    expect(waysOf(photo, null)).toEqual(['again']);
-    expect(waysOf({ ...photo, status: 'processing' }, ITEM.slab)).toEqual([]);
-    expect(waysOf({ ...photo, kind: 'other' }, ITEM.slab)).toEqual([]);
+    expect(waysOf(photo)).toEqual(['corners', 'again']);
+    expect(waysOf({ ...photo, checks: null })).toEqual(['again']); // of a box
+    expect(waysOf({ ...photo, status: 'processing' })).toEqual([]);
+    expect(waysOf({ ...photo, kind: 'other' })).toEqual([]);
   });
 
   it('asks for the side that is missing', () => {

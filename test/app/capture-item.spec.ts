@@ -1125,7 +1125,7 @@ test('a card and a box typed in: saved first, then shown, and also without a con
   await page.getByLabel('Year').fill('2025');
   await page.getByLabel('Brand').fill('Topps');
   await page.getByLabel('Set', { exact: true }).fill('Chrome');
-  await page.getByLabel('Who graded it?').selectOption('BGS');
+  await page.getByLabel('Is it graded?').selectOption('BGS');
   await page.getByLabel('Grade', { exact: true }).selectOption('9.5');
   await page.getByLabel('Number of the slab').fill('0012345678');
   await price(page).fill('60');
@@ -1153,7 +1153,7 @@ test('a card and a box typed in: saved first, then shown, and also without a con
   await page.getByLabel('Year').fill('2024-25');
   await page.getByLabel('Brand').fill('Panini');
   await page.getByLabel('Name').fill('Prizm');
-  await expect(page.getByLabel('Who graded it?')).toHaveCount(0);
+  await expect(page.getByLabel('Is it graded?')).toHaveCount(0);
   await expect(seenBy(page, /^Everyone/)).toBeChecked(); // as the last time
   await seenBy(page, /^Only my shop/).check();
   await save(page).click();
@@ -1200,7 +1200,7 @@ test('what is typed in and cannot be right is said at its field, before it is ke
   await page.getByLabel('Year').fill('25');
   await page.getByLabel('Brand').fill('Topps');
   await page.getByLabel('Set', { exact: true }).fill('Chrome');
-  await page.getByLabel('Who graded it?').selectOption('PSA');
+  await page.getByLabel('Is it graded?').selectOption('PSA');
   await page.getByLabel('Grade', { exact: true }).selectOption('9');
   await page.getByLabel('Number of the slab').fill('123');
   await page.getByLabel('Serial number').fill('abc');

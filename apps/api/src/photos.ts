@@ -118,7 +118,7 @@ export async function finishUpload(
   await startProcessing(tx, jobs, photo, change, await countUnderWay(tx, sellerId));
 }
 
-/** Makes the studio picture of a slab again, with other corners or settings. */
+/** Makes the studio picture of a card again, with other corners or settings. */
 export async function changePicture(
   tx: Transaction,
   jobs: JobSender,
@@ -126,16 +126,16 @@ export async function changePicture(
   photoId: string,
   change: PictureChange,
 ): Promise<void> {
-  const { grader, sellerId } = await lockFreeItem(tx, itemId);
+  const { sellerId, sealedProductId } = await lockFreeItem(tx, itemId);
   const photo = await findPhoto(tx, itemId, photoId);
   if (photo.status === 'processing') {
     throw new HttpError(409, 'photo_busy', 'The last change is still being made. Try again soon');
   }
-  if (photo.originalType === null || grader === null) {
+  if (photo.originalType === null || sealedProductId !== null) {
     throw new HttpError(
       409,
       'not_a_slab',
-      'Only the front and back of a slab have a studio picture',
+      'Only the front and back of a card have a studio picture',
     );
   }
   const underWay = await countUnderWay(tx, sellerId);

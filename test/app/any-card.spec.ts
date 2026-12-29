@@ -1,0 +1,94 @@
+import { pictureOf } from '../../apps/web/test/capture-camera.ts';
+import { rawCard } from '../../apps/worker/test/slab/draw.ts';
+import { check, expect as expectSoon, takePicture, test } from './person.ts';
+
+/** The phone looks at each photo itself, and a busy computer needs some seconds for that. */
+const expect = expectSoon.configure({ timeout: 15_000 });
+
+test('any card: a picture first, then what it is, and buyers see it on the clean stage @iphone', async ({
+  people,
+}) => {
+  const seller = await people.addSeller({ table: '118' });
+  const page = await seller.open('/sell');
+  await page.getByRole('link', { name: 'Take a picture' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: /^Front of/ })).toBeVisible();
+  const pick = async () => {
+    const buffer = await pictureOf(rawCard(90, 330));
+    await sheet
+      .getByLabel('Your photos')
+      .setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer });
+  };
+  await pick();
+  // They see at once what buyers will see, and can still put a corner right.
+  const studio = page.getByRole('img', { name: 'The finished picture, as buyers will see it' });
+  await expect(sheet.getByText('This is how buyers will see it.')).toBeVisible();
+  await check(page);
+  await takePicture(page, 'studio');
+  await sheet.getByRole('button', { name: 'Set the corners' }).click();
+  await expect(sheet.getByRole('button', { name: /^Top left corner of the card/ })).toBeVisible();
+  await check(page);
+  await sheet.getByRole('button', { name: 'It fits' }).click();
+  await sheet.getByRole('button', { name: 'Looks good' }).click();
+  await expect(sheet.getByRole('heading', { name: /^Back of/ })).toBeVisible();
+  await pick();
+  await sheet.getByRole('button', { name: 'Looks good' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(studio).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'It is not in the list' }).click();
+  await page.getByLabel('Sport').selectOption('Basketball');
+  await page.getByLabel('Player').fill('Theo Marsh');
+  await page.getByLabel('Year').fill('2023-24');
+  await page.getByLabel('Brand').fill('Panini');
+  await page.getByLabel('Set', { exact: true }).fill('Prizm');
+  await expect(page.getByLabel('Is it graded?')).toHaveValue('raw');
+  await page.getByLabel('Asking price').fill('45');
+  await page.getByRole('radio', { name: /^Everyone/ }).check();
+  await check(page);
+  await takePicture(page, 'form');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved. Everyone sees it now.')).toBeVisible();
+
+  const mine = async () => (await seller.ask('GET /v1/items')).items[0];
+  await expect
+    .poll(async () => (await mine())?.photos.map(({ kind, status }) => `${kind} ${status}`), {
+      timeout: 40_000,
+    })
+    .toEqual(expect.arrayContaining(['front ready', 'back ready']));
+  const card = await mine();
+  expect(card).toMatchObject({ slab: null, visibility: 'live', card: { player: 'Theo Marsh' } });
+  expect(card?.photos.map(({ checks }) => checks?.cornerState)).toEqual(['set', 'set']);
+
+  // A stranger sees a card, and nothing says that it is graded.
+  const buyer = await people.addPerson();
+  const market = await buyer.open(`/items/${card?.id}`);
+  await expect(market.getByRole('img', { name: /^Front of/ })).toBeVisible();
+  await expect(market.getByRole('main')).not.toContainText(/graded by|PSA|BGS/);
+  await takePicture(market, 'buyer');
+});
+
+test('on a computer the menu is on the left, and the page beside it', async ({ people }) => {
+  const buyer = await people.addPerson();
+  const page = await buyer.open('/cards');
+  const menu = page.getByRole('navigation', { name: 'Main' });
+  const heading = page.getByRole('main');
+  await page.setViewportSize({ width: 1_440, height: 900 });
+  for (const path of ['/cards', '/shows', '/deals', '/account', '/whats-new']) {
+    await page.goto(path);
+    await expect(menu.getByRole('link', { name: 'Booths' })).toBeVisible();
+    // The app takes over from what the web server has drawn, and for a moment there is neither.
+    await expect(async () => {
+      const [side, main] = [await menu.boundingBox(), await heading.boundingBox()];
+      expect([side?.x, side?.y, side?.height]).toEqual([0, 0, 900]);
+      expect(main?.x).toBeGreaterThanOrEqual((side?.x ?? 0) + (side?.width ?? 0));
+    }).toPass();
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(wide).toBeLessThanOrEqual(1_440);
+    await takePicture(page, `computer${path.replace('/', '-')}`);
+  }
+  await expect(page.getByRole('heading', { name: /^Version \d/ }).first()).toBeVisible();
+  // On a phone it stays below.
+  await page.setViewportSize({ width: 390, height: 780 });
+  expect((await menu.boundingBox())?.y).toBeGreaterThan(650);
+});

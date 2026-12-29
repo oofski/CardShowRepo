@@ -11,4 +11,5 @@ export {
   slabWidth,
   warningsFor,
 } from './measure.ts';
+export { placeOnStage, plateSize, type Shape, shapeOf, STAGE } from './shape.ts';
 export { warp } from './warp.ts';

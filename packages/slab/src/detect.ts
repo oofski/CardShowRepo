@@ -1,9 +1,16 @@
 /* oxlint-disable typescript/no-non-null-assertion -- loops over pixels, whose bounds are checked once */
 import type { Corners, Point } from '@app/domain';
-import { type Raster, trueShape } from './geometry.ts';
+import type { Raster } from './geometry.ts';
+import { likelyShape, type Shape } from './shape.ts';
 
-/** Height divided by width. Cards in a sleeve, a toploader or a magnetic case are 1.33 to 1.42. */
-const aspects = { lowest: 1.52, highest: 1.76 };
+/**
+ * Height divided by width, and how far down a figure can go for its width when it is seen at an angle. Cards in a sleeve,
+ * a toploader or a magnetic case are 1.33 to 1.42, and very old ones up to 1.9.
+ */
+const ASPECTS = {
+  slab: { lowest: 1.52, highest: 1.76, least: 1.35, most: 1.95 },
+  card: { lowest: 0.62, highest: 1.95, least: 0.5, most: 2.2 },
+} satisfies Record<Shape, object>;
 const linesPerDirection = 45;
 const leastSupport = 0.6;
 
@@ -215,7 +222,8 @@ const past = (line: Line, from: number, to: number) =>
 const slack = 0.12;
 
 /** All figures of four lines that could be a slab and score nearly as well as the best one. */
-function findFigures(proxy: Raster): Detection[] {
+function findFigures(proxy: Raster, kind: Shape): Detection[] {
+  const aspects = ASPECTS[kind];
   const { width: w, height: h } = proxy;
   const [upright, level] = findEdges(proxy);
   const vs = findLines(upright).sort((a, b) => a.at - b.at);
@@ -244,9 +252,9 @@ function findFigures(proxy: Raster): Detection[] {
         for (let m = j + 1; m < ls.length; m++) {
           const bottom = ls[m]!;
           const down = bottom.at - top.at;
-          if (down > 1.95 * across) break;
+          if (down > aspects.most * across) break;
           if (
-            down < 1.35 * across ||
+            down < aspects.least * across ||
             !isInside[i]![m] ||
             !isInside[k]![m] ||
             Math.abs(top.slope - bottom.slope) > 0.4
@@ -290,24 +298,13 @@ function findFigures(proxy: Raster): Detection[] {
   return all.filter((q) => q.score >= best - slack);
 }
 
-/** The focal length is not known: a phone's main camera is about 0.75 x the long side, twice zoomed 1.5 x. The best right angles win. */
-export function likelyShape(
-  corners: Corners,
-  photo: { width: number; height: number },
-  long: number,
-): { aspect: number; skew: number } {
-  return [0.75, 1.05, 1.5]
-    .map((f) => trueShape(corners, photo, f * long))
-    .reduce((a, b) => (Math.abs(b.skew) < Math.abs(a.skew) ? b : a));
-}
-
 const area = (q: Corners) =>
   Math.abs((q[0][0] - q[2][0]) * (q[1][1] - q[3][1]) - (q[1][0] - q[3][0]) * (q[0][1] - q[2][1])) /
   2;
 
 /** A slab holds many rectangles: its label, the card, ridges in the plastic. The largest one that is well seen is the case. */
-export function findOutline(proxy: Raster): Detection | undefined {
-  const quads = findFigures(proxy);
+export function findOutline(proxy: Raster, shape: Shape = 'slab'): Detection | undefined {
+  const quads = findFigures(proxy, shape);
   const whole = quads.filter((q) => Math.min(...q.support) > 0.7);
   return (whole.length > 0 ? whole : quads).reduce<Detection | undefined>(
     (a, b) => (!a || area(b.corners) > area(a.corners) ? b : a),
