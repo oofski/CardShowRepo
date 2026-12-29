@@ -29,10 +29,12 @@ import {
   changePicture,
   confirmCert,
   deletePhoto,
+  findWhiteKey,
   finishUpload,
   loadPhotos,
   noSuchPhoto,
   type PhotoView,
+  startWhite,
 } from '../photos.ts';
 
 const point = z.tuple([z.number().min(0).max(10_000), z.number().min(0).max(10_000)]).readonly();
@@ -248,6 +250,44 @@ export const photoRoutes: FastifyPluginAsyncZod<PhotoRouteOptions> = async (
       await membershipForItem(db, req, itemId);
       await withTransaction(pool, (tx) => changePicture(tx, jobs, itemId, photoId, req.body));
       return show(req, photoId);
+    },
+  );
+
+  app.post(
+    '/items/:itemId/photos/:photoId/white',
+    {
+      config: { ...itemOwner, limit: 'photos' },
+      schema: {
+        summary: 'Get the studio picture on white, for other stores',
+        description:
+          'A JPEG of 1440 x 2200 pixels with at most 450 kB, of the front or back of a card. What buyers see here ' +
+          'stays as it is. A 202 says that it is being made, within seconds: ask again after 2 seconds, which starts ' +
+          'nothing new. It is deleted after 3 hours, and asking again makes it again. It works for an item that is ' +
+          'reserved or sold too. A 409 is photo_busy (the last change is still being made), not_a_slab (only the ' +
+          'front and back of a card have a studio picture) or no_studio_picture (set the corners first).',
+        tags,
+        params: ofPhoto,
+        response: {
+          200: z.object({
+            state: z.literal('ready'),
+            url: z.url().describe('The link works for an hour, as long as the picture is there'),
+          }),
+          202: z.object({ state: z.literal('making') }),
+          404: errorBodySchema,
+          409: errorBodySchema,
+        },
+      },
+    },
+    async (req, reply) => {
+      const { itemId, photoId } = req.params;
+      await membershipForItem(db, req, itemId);
+      const key = await findWhiteKey(db, itemId, photoId);
+      // Not over photo-links.ts, which remembers links: this file goes while the photo stays.
+      const seconds = businessConfig.photos.viewLinkMinutes * 60;
+      const url = (await storage.createViewLinks([key], seconds)).get(key);
+      if (url !== undefined) return { state: 'ready' as const, url };
+      await withTransaction(pool, (tx) => startWhite(tx, jobs, itemId, photoId));
+      return reply.code(202).send({ state: 'making' });
     },
   );
 

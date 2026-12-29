@@ -320,6 +320,19 @@ export const ROUTES: Record<string, Route> = {
     body: { corners: null },
     expected: itsOwners(200),
   },
+  'POST /v1/items/{itemId}/photos/{photoId}/white': {
+    params: async (scene) => {
+      const corners = [
+        [10, 10],
+        [90, 12],
+        [88, 170],
+        [9, 168],
+      ] as const;
+      const studio = { originalType: 'image/jpeg', corners };
+      return { itemId: scene.itemId, photoId: await scene.api.addPhoto(scene.itemId, studio) };
+    },
+    expected: itsOwners(202),
+  },
   'POST /v1/items/{itemId}/photos/{photoId}/confirm': {
     params: async (scene) => {
       await makeSlab(scene);

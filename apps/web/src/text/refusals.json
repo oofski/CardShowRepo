@@ -194,6 +194,9 @@
     "not_a_slab": {
       "text": "Only the front and back of a slab have corners to set."
     },
+    "no_studio_picture": {
+      "text": "Set the corners first."
+    },
     "cert_differs": {
       "text": "The photo shows another number than this card. One of the two is wrong."
     },

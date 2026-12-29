@@ -923,6 +923,7 @@ test('the photo of another slab is never taken silently, and never counts', asyn
     'Take it again',
     'Correct the number',
     'Set the corners',
+    'White picture for other stores',
   ]);
   await check(page);
   await button(group, 'Correct the number').click();
