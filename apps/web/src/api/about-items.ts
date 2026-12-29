@@ -7,6 +7,7 @@ export const ABOUT_ITEMS = [
   'GET /v1/collections/{handle}',
   'GET /v1/deals', // offers end when a card is taken down, sold, or costs less than they are
   'GET /v1/items/{itemId}',
+  'GET /v1/items/{itemId}/comps',
   'GET /v1/listings',
   'GET /v1/listings/{itemId}',
   'GET /v1/me/collection',

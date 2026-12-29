@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
 import { businessConfig } from '@app/config';
-import { cards, type items, type sales } from '@app/db';
+import { cardJoins, cards, type items, type sales, sealedProducts } from '@app/db';
 import { addSampleData } from '@app/db/testing';
-import { GRADERS, GRADES } from '@app/domain';
+import { type CardIdentity, cardIdentityKey, GRADERS, GRADES } from '@app/domain';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
-import { DAY, startTestApi, type TestApi } from './test-api.ts';
+import { DAY, type Person, startTestApi, type TestApi } from './test-api.ts';
 
 const { days, newestSellers, typicalFromSellers } = businessConfig.comps;
 
@@ -18,7 +18,9 @@ afterEach(() => vi.restoreAllMocks());
 afterAll(() => api.close());
 
 interface Comps {
+  card: { id: string; player: string } | null;
   days: number;
+  count: number;
   sales: {
     source: string;
     slab: { grader: string; grade: string } | null;
@@ -41,12 +43,15 @@ interface Sales {
   lastSoldOn: string | null;
   typical: Typical | null;
 }
-async function read<T>(path: string): Promise<T> {
-  const response = await api.call(undefined, 'GET', path);
+async function read<T>(path: string, who?: Person): Promise<T> {
+  const response = await api.call(who, 'GET', path);
   expect([response.statusCode, response.headers['cache-control']]).toEqual([200, 'no-store']);
   return response.json<T>();
 }
 const compsOf = (cardId: string, query = '') => read<Comps>(`/v1/cards/${cardId}/comps${query}`);
+/** What a seller sees about a card of their own. */
+const ownComps = (who: Person, itemId: string, query = '') =>
+  read<Comps>(`/v1/items/${itemId}/comps${query}`, who);
 /** What the page of a card with one grade says about its sales. */
 const salesOf = async (cardId: string) => {
   const { grades } = await read<{ grades: { sales: Sales }[] }>(`/v1/cards/${cardId}/market`);
@@ -102,9 +107,10 @@ describe('the sales of a card', () => {
       currency: 'USD',
       days,
       sales: [offCentre, raw, nine],
+      count: 3,
       next: null,
     });
-    expect((await compsOf(cardId, '?grader=PSA&grade=9')).sales).toEqual([nine]);
+    expect(await compsOf(cardId, '?grader=PSA&grade=9')).toMatchObject({ sales: [nine], count: 1 });
     expect((await compsOf(cardId, '?grader=PSA&grade=mint%209%20(oc)')).sales).toEqual([offCentre]);
     expect((await compsOf(cardId, '?raw=true')).sales).toEqual([raw]);
     expect((await compsOf(cardId, '?grader=BGS&grade=9')).sales).toEqual([]);
@@ -124,12 +130,16 @@ describe('the sales of a card', () => {
     const second = await compsOf(cardId, `?limit=5&after=${first.next}`);
     expect([...first.sales, ...second.sales].map((sale) => sale.totalCents)).toEqual(all);
     expect(second.next).toBeNull();
+    expect([first.sales.length, first.count, second.sales.length, second.count]).toEqual([
+      5, 7, 2, 7,
+    ]);
 
     // Newer than all of them, so it has everything after it.
     const other = await sell(sellerId, { cardId: await api.addCard() }, 1_000, 0);
     const marks = [other.saleId, randomUUID()];
     for (const after of marks) {
-      expect(await compsOf(cardId, `?after=${after}`)).toMatchObject({ sales: [], next: null });
+      const nothing = { sales: [], count: 7, next: null };
+      expect(await compsOf(cardId, `?after=${after}`)).toMatchObject(nothing);
     }
   });
 
@@ -178,6 +188,254 @@ describe('the sales of a card', () => {
     }
     await api.addItem(sellerId, { cardId: privateId, visibility: 'live' });
     expect((await compsOf(privateId)).sales).toEqual([]);
+  });
+});
+
+describe('the sales of a card, for whoever has one', () => {
+  let numbers = 0;
+  /** Another card each time. */
+  const nextCard = (values: Partial<CardIdentity> = {}): CardIdentity => ({
+    sport: 'golf',
+    brand: 'Upper Deck',
+    year: '2001',
+    setName: 'Golf',
+    insertName: '',
+    cardNumber: `S${(numbers += 1)}`,
+    variation: '',
+    parallel: '',
+    player: 'Tiger Woods',
+    ...values,
+  });
+  const listed = (card: CardIdentity) =>
+    api.addCard({ ...card, identityKey: cardIdentityKey(card) });
+  const typedBy = (sellerId: string, card: CardIdentity) =>
+    api.addCard({ ...card, identityKey: cardIdentityKey(card), source: 'seller', sellerId });
+  async function addShop() {
+    const owner = await api.addPerson();
+    return { owner, sellerId: await api.addSeller(owner) };
+  }
+  const centsOf = ({ sales: found }: Comps) => found.map(({ totalCents }) => totalCents);
+
+  it('are there while only they see it, and never say what it cost', async () => {
+    const [{ owner, sellerId }, other, staff] = [
+      await addShop(),
+      await addShop(),
+      await api.addPerson(),
+    ];
+    await api.addStaff(sellerId, staff);
+    const cardId = await api.addCard();
+    const prices = { priceCents: 77_701, costCents: 66_601 };
+    const itemId = await api.addItem(sellerId, { cardId, ...prices, visibility: 'private' });
+    const { saleId } = await sell(other.sellerId, { cardId }, 4_200, 3);
+
+    const path = `/v1/items/${itemId}/comps`;
+    const own = await ownComps(owner, itemId);
+    const { card, ...others } = await compsOf(cardId, '?raw=true');
+    expect(own).toEqual({ card, ...others });
+    expect(own).toMatchObject({
+      card: { id: cardId },
+      days,
+      sales: [{ source: 'own', slab: null, totalCents: 4_200, soldOn: dayOf(daysAgo(3)) }],
+      count: 1,
+      next: null,
+    });
+    expect(own.elsewhere.sites.map(({ site }) => site)).toEqual(['eBay', 'Fanatics Collect']);
+    expect(await ownComps(staff, itemId)).toEqual(own);
+    const { body } = await api.call(owner, 'GET', path);
+    for (const secret of [prices.priceCents, prices.costCents, saleId, itemId, sellerId]) {
+      expect(body).not.toContain(String(secret));
+    }
+
+    const keeper = await api.addPerson();
+    const kept = await api.addItem(await api.addSeller(keeper, { isShop: false }), {
+      cardId,
+      inCollectionSince: new Date(),
+    });
+    expect(await ownComps(keeper, kept)).toEqual(own);
+    for (const [who, id] of [
+      [other.owner, itemId],
+      [keeper, itemId],
+      [owner, kept],
+      [owner, randomUUID()],
+    ] as const) {
+      const response = await api.call(who, 'GET', `/v1/items/${id}/comps`);
+      expect([response.statusCode, response.body]).toEqual([
+        404,
+        expect.stringContaining('There is no such item'),
+      ]);
+    }
+    for (const who of [undefined, await api.addPerson()]) {
+      const response = await api.call(who, 'GET', path);
+      expect(response.statusCode).toBe(who === undefined ? 401 : 403);
+      expect(response.body).not.toContain('Ohtani');
+    }
+  });
+
+  it('are those of the same card for everybody, when only they have typed it in', async () => {
+    const [{ owner, sellerId }, other] = [await addShop(), await addShop()];
+    const card = nextCard();
+    const own = await typedBy(sellerId, { ...card, player: 'Tiger  WOODS' });
+    const itemId = await api.addItem(sellerId, { cardId: own });
+    const names = { card: { id: own, player: 'Tiger  WOODS' } };
+    // Nobody else has one yet.
+    const before = await ownComps(owner, itemId);
+    expect(before).toMatchObject({ ...names, sales: [], count: 0 });
+
+    const everybodys = await listed(card);
+    await sell(other.sellerId, { cardId: everybodys }, 5_000, 2);
+    const found = await ownComps(owner, itemId);
+    expect(found).toMatchObject({ ...names, count: 1, elsewhere: before.elsewhere });
+    expect(centsOf(found)).toEqual([5_000]);
+    expect(JSON.stringify(found)).not.toContain(everybodys);
+
+    // What another shop has typed in for itself stays with them, also when it was sold.
+    const theirs = nextCard();
+    await sell(other.sellerId, { cardId: await typedBy(other.sellerId, theirs) }, 6_000, 1);
+    const mine = await api.addItem(sellerId, { cardId: await typedBy(sellerId, theirs) });
+    expect(await ownComps(owner, mine)).toMatchObject({ sales: [], count: 0 });
+  });
+
+  it('are those of the card that it was joined to', async () => {
+    const [{ owner, sellerId }, other] = [await addShop(), await addShop()];
+    const admin = await api.addPerson({}, { isAdmin: true });
+    const [old, right] = [nextCard(), nextCard()];
+    const rightId = await listed(right);
+    await sell(other.sellerId, { cardId: rightId }, 7_000, 1);
+    const join = (card: CardIdentity) =>
+      api.db.insert(cardJoins).values({
+        id: randomUUID(),
+        intoCardId: rightId,
+        identityKey: cardIdentityKey(card),
+        madeBy: admin.id,
+      });
+    await join(old);
+    const own = await typedBy(sellerId, old);
+    const itemId = await api.addItem(sellerId, { cardId: own });
+    const found = await ownComps(owner, itemId);
+    expect(found).toMatchObject({ card: { id: own }, count: 1 });
+    expect(centsOf(found)).toEqual([7_000]);
+
+    // The number of the other one was a mistake, and this is somebody else.
+    const wrong = nextCard({ player: 'Jack Nicklaus' });
+    await join(wrong);
+    const another = await api.addItem(sellerId, { cardId: await typedBy(sellerId, wrong) });
+    expect(await ownComps(owner, another)).toMatchObject({ sales: [], count: 0 });
+
+    // Without a number a card is found by its player, and an admin has joined the two names.
+    const nickname = nextCard({ cardNumber: '', player: `Tigre ${numbers}` });
+    await join(nickname);
+    const third = await api.addItem(sellerId, { cardId: await typedBy(sellerId, nickname) });
+    expect(centsOf(await ownComps(owner, third))).toEqual([7_000]);
+  });
+
+  it('are not those of another player with the same number, and the answer does not tell', async () => {
+    const [{ owner, sellerId }, other] = [await addShop(), await addShop()];
+    const card = nextCard({ player: 'Jack Nicklaus' });
+    const cardId = await listed(card);
+    await sell(other.sellerId, { cardId }, 8_000, 1);
+    const own = await typedBy(sellerId, { ...card, player: 'Tiger Woods' });
+    const found = await ownComps(owner, await api.addItem(sellerId, { cardId: own }));
+    expect(found).toMatchObject({ card: { id: own }, sales: [], count: 0 });
+    expect(found.elsewhere.sites).toHaveLength(2);
+    expect(JSON.stringify(found)).not.toMatch(new RegExp(`Nicklaus|${cardId}`));
+  });
+
+  it('are only those of the same copy, and none from a table', async () => {
+    const [{ owner, sellerId }, other] = [await addShop(), await addShop()];
+    const cardId = await api.addCard();
+    const kinds: [copy: Copy, cents: number][] = [
+      [{}, 1_000],
+      [slab('PSA', '9'), 2_000],
+      [slab('PSA', '10'), 3_000],
+      [slab('BGS', '9'), 4_000],
+    ];
+    for (const [copy, cents] of kinds) await sell(other.sellerId, { ...copy, cardId }, cents, 1);
+    await sell(other.sellerId, { ...slab('PSA', '9'), cardId }, 2_100, days + 1); // too old
+    const atTable = await api.addItem(sellerId, { ...slab('PSA', '9'), cardId });
+    const sold = await api.call(owner, 'POST', `/v1/items/${atTable}/mark-sold`, {
+      clientId: randomUUID(),
+      priceCents: 2_200,
+      showId: null,
+    });
+    expect(sold.statusCode).toBe(201);
+
+    for (const [copy, cents] of kinds) {
+      const found = await ownComps(owner, await api.addItem(sellerId, { ...copy, cardId }));
+      expect([centsOf(found), found.count]).toEqual([[cents], 1]);
+    }
+    const nine = await ownComps(owner, atTable); // also one that is gone
+    expect([centsOf(nine), nine.count]).toEqual([[2_000], 1]);
+    expect(nine.elsewhere.words).toMatch(/ PSA 9$/);
+  });
+
+  it('are none as long as nobody knows which one it is, and for a box', async () => {
+    const [{ owner, sellerId }, other] = [await addShop(), await addShop()];
+    const cardId = await api.addCard();
+    await sell(other.sellerId, { cardId }, 1_000, 1);
+    await sell(other.sellerId, { ...slab('PSA', '9'), cardId }, 2_000, 1);
+    const [box] = await api.db
+      .insert(sealedProducts)
+      .values({
+        upc: '00887521124350',
+        sport: 'baseball',
+        brand: 'Topps',
+        year: '2024',
+        name: 'Chrome',
+        boxType: 'blaster',
+        searchWords: [],
+        source: 'test list',
+      })
+      .returning({ id: sealedProducts.id });
+    const sealedProductId = box?.id ?? '';
+    await sell(other.sellerId, { cardId: null, sealedProductId }, 9_000, 1);
+
+    const nothing = { currency: 'USD', days, sales: [], count: 0, next: null };
+    const noSites = { words: '', sites: [] };
+    for (const copy of [
+      { cardId: null, sealedProductId },
+      { cardId: null, ...slab('PSA', '9') },
+      { cardId: null, grader: 'PSA', certNumber: '84512277' },
+    ] as const) {
+      const itemId = await api.addItem(sellerId, copy);
+      expect(await ownComps(owner, itemId)).toEqual({
+        card: null,
+        ...nothing,
+        elsewhere: noSites,
+      });
+    }
+    // The card is known, and others can be looked up by hand. But its grade decides what it is worth.
+    const itemId = await api.addItem(sellerId, { cardId, grader: 'PSA', certNumber: '84512277' });
+    const found = await ownComps(owner, itemId);
+    expect(found).toMatchObject({ card: { id: cardId }, ...nothing });
+    expect(found.elsewhere.sites).toHaveLength(2);
+    expect(found.elsewhere.words).toMatch(/Ohtani/);
+  });
+
+  it('come in pages, and each says how many there are', async () => {
+    const [{ owner, sellerId }, other] = [await addShop(), await addShop()];
+    const card = nextCard();
+    const cardId = await listed(card);
+    for (let index = 0; index < 7; index += 1) {
+      await sell(other.sellerId, { cardId }, 1_000 + index, 7 - index);
+    }
+    const itemId = await api.addItem(sellerId, { cardId: await typedBy(sellerId, card) });
+    const pages: Comps[] = [];
+    for (let next: string | null | undefined = undefined; next !== null;) {
+      const after = next === undefined ? '' : `&after=${next}`;
+      const page: Comps = await ownComps(owner, itemId, `?limit=3${after}`);
+      pages.push(page);
+      next = page.next;
+    }
+    expect(pages.map(centsOf)).toEqual([[1_006, 1_005, 1_004], [1_003, 1_002, 1_001], [1_000]]);
+    expect(pages.map(({ count }) => count)).toEqual([7, 7, 7]);
+    // The mark of a sale that is none of these gives nothing.
+    const { saleId } = await sell(other.sellerId, { cardId: await api.addCard() }, 1_000, 0);
+    for (const after of [saleId, randomUUID()]) {
+      const page = await ownComps(owner, itemId, `?after=${after}`);
+      expect(page).toMatchObject({ sales: [], count: 7, next: null });
+    }
+    const wrong = await api.call(owner, 'GET', `/v1/items/${itemId}/comps?grade=9`);
+    expect(wrong.statusCode).toBe(400); // the grade is that of the item
   });
 });
 

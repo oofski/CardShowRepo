@@ -7,27 +7,35 @@ import { Button } from '../../parts/Button.tsx';
 import { Loaded } from '../../parts/Loaded.tsx';
 import { More } from '../../parts/More.tsx';
 import { toast } from '../../parts/toast.tsx';
+import { useServices } from '../../services.tsx';
 import { gradeText } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { dayText } from '../../text/times.ts';
 
 type Comps = Answer<'GET /v1/cards/{cardId}/comps'>;
 
-interface SoldPricesProps {
-  cardId: string;
-  /** The copies that count: a grade, those without a slab, or all when it is empty. */
-  copy: Pick<
-    NonNullable<Input<'GET /v1/cards/{cardId}/comps'>['query']>,
-    'grader' | 'grade' | 'raw'
-  >;
-}
+type SoldPricesProps =
+  | {
+      cardId: string;
+      /** The copies that count: a grade, those without a slab, or all when it is empty. */
+      copy: Pick<
+        NonNullable<Input<'GET /v1/cards/{cardId}/comps'>['query']>,
+        'grader' | 'grade' | 'raw'
+      >;
+    }
+  /** An own card, also while nobody else sees it. Its card and its grade count as they are saved. */
+  | { itemId: string };
 
 /** What others have paid. Only few people look at it, so it is loaded when somebody opens it. */
-export function SoldPrices({ cardId, copy }: SoldPricesProps) {
+export function SoldPrices(of: SoldPricesProps) {
   const [isOpen, setOpen] = useState(false);
+  const isOwn = 'itemId' in of;
+  const input = isOwn
+    ? { path: { itemId: of.itemId } }
+    : { path: { cardId: of.cardId }, query: of.copy };
   const list = useList(
-    'GET /v1/cards/{cardId}/comps',
-    isOpen ? { path: { cardId }, query: copy } : 'skip',
+    isOwn ? 'GET /v1/items/{itemId}/comps' : 'GET /v1/cards/{cardId}/comps',
+    isOpen ? input : 'skip',
   );
   return (
     <details className="panel" onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -38,7 +46,7 @@ export function SoldPrices({ cardId, copy }: SoldPricesProps) {
         <Loaded by={list}>
           {(pages) => (
             <div className="stack">
-              <Sales sales={pages.flatMap(({ sales }) => sales)} />
+              {pages[0] && <Sales {...pages[0]} sales={pages.flatMap(({ sales }) => sales)} />}
               <More list={list} />
               {pages[0] && <Elsewhere {...pages[0].elsewhere} />}
             </div>
@@ -49,21 +57,28 @@ export function SoldPrices({ cardId, copy }: SoldPricesProps) {
   );
 }
 
-function Sales({ sales }: Pick<Comps, 'sales'>) {
+function Sales({ sales, count, days }: Pick<Comps, 'sales' | 'count' | 'days'>) {
+  const { appName } = useServices().app;
   // What was paid at a table is not public, so this does not say that nobody has sold one.
   if (sales.length === 0) return <p className="muted">We have no sold prices for this one yet.</p>;
   return (
-    <dl className="facts">
-      {sales.map(({ slab, totalCents, soldOn }, index) => (
-        // They have no id, because it would lead to the person who has bought it.
-        <div key={index}>
-          <dt>
-            {gradeText(slab) ?? 'Raw'}, {soldDay(soldOn)}
-          </dt>
-          <dd>{money(totalCents)}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <p className="muted">
+        {count.toLocaleString('en-US')} {count === 1 ? 'sale' : 'sales'} on {appName} in the last{' '}
+        {days} days. Sales at a table are not counted.
+      </p>
+      <dl className="facts">
+        {sales.map(({ slab, totalCents, soldOn }, index) => (
+          // They have no id, because it would lead to the person who has bought it.
+          <div key={index}>
+            <dt>
+              {gradeText(slab) ?? 'Raw'}, {soldDay(soldOn)}
+            </dt>
+            <dd>{money(totalCents)}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }
 

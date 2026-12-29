@@ -1,6 +1,6 @@
 'use client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import { ABOUT_ITEMS } from '../../api/about-items.ts';
 import type { Answer, ApiError } from '../../api/call.ts';
@@ -10,6 +10,7 @@ import { mayPass } from '../../api/repeat.ts';
 import { useSend } from '../../api/use-send.ts';
 import { useIsHere } from '../../here.ts';
 import { useOwn } from '../../kept.ts';
+import { loadLater } from '../../later.ts';
 import { type Item, putItem, useCopy } from '../../offline/copy.ts';
 import type { SaleEntry } from '../../offline/entries.ts';
 import { useWaiting } from '../../offline/waiting.ts';
@@ -75,6 +76,11 @@ const ITEM = 'GET /v1/items/{itemId}';
 const CHANGE = 'PATCH /v1/items/{itemId}';
 const REFRESH = { refresh: ABOUT_ITEMS };
 const FORM = 'item';
+
+// Comes a moment later: whoever types in a name does not wait for it.
+const SoldPrices = lazy(() =>
+  loadLater(async () => ({ default: (await import('../browse/SoldPrices.tsx')).SoldPrices })),
+);
 
 /** As the copy on this phone has it. */
 export const shortOf = (item: FullItem): Item => ({
@@ -643,6 +649,14 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             />
           )}
         </Form>
+        {item.card &&
+          (item.slab?.grade === null ? (
+            !isLocked && <p className="muted">Choose the grade, then we show what it sold for.</p>
+          ) : (
+            <Suspense>
+              <SoldPrices itemId={itemId} />
+            </Suspense>
+          ))}
         <ItemPhotos
           item={item}
           photos={full?.photos}
