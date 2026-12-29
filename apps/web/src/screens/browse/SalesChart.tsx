@@ -50,7 +50,7 @@ export function SalesChart({ title, sales, from, to, count }: SalesChartProps) {
       )}
       <details>
         <summary>Show as a table</summary>
-        <table className="dash-table">
+        <table className="dash-table sales-table">
           <thead>
             <tr>
               <th scope="col">Day</th>

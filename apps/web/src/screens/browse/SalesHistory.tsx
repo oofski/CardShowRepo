@@ -6,7 +6,7 @@ import { useAnswer } from '../../api/use-answer.ts';
 import { signInFirst } from '../../auth/steps.ts';
 import { Button } from '../../parts/Button.tsx';
 import { Chips } from '../../parts/Chips.tsx';
-import { Loaded } from '../../parts/Loaded.tsx';
+import { Loaded, Loading } from '../../parts/Loaded.tsx';
 import { useWho } from '../../person.tsx';
 import { go, useAddress } from '../../router.tsx';
 import { gradeText } from '../../text/card-name.ts';
@@ -32,8 +32,11 @@ export type HistoryOf =
       cardId: string;
       /** Two grades never mix. */
       grade: OneGrade;
-      /** Nobody has chosen this grade. The page has others too. */
-      isMost?: boolean;
+      /**
+       * For a page with more grades, while nobody has chosen one: whether this one has more sales in a year than each of
+       * the others. Undefined when somebody has chosen it.
+       */
+      isMost?: boolean | undefined;
       /** The page is about this copy, and not about all of them. */
       itemId?: string;
     }
@@ -54,7 +57,8 @@ export default function SalesHistory(of: HistoryOf) {
   const asked = isBox ? ofBox : ofCard;
   const name = isBox ? 'This box' : (gradeText('raw' in of.grade ? null : of.grade) ?? 'Raw');
 
-  // The numbers of another range stay until the new ones are here, so that the page does not jump. Not those of a grade.
+  // The numbers of another range keep their place until the new ones are here, so that the page does not jump. Only for a
+  // moment does somebody see them. After that the page waits as every other one does.
   const [last, setLast] = useState({ data: asked.data, name });
   if (asked.data !== undefined && asked.data !== last.data) setLast({ data: asked.data, name });
   const isKept = last.name === name && last.data !== undefined;
@@ -78,17 +82,25 @@ export default function SalesHistory(of: HistoryOf) {
             onTap: () => setRange(one.range),
           }))}
         />
-        <p role="status">{by.data && countText(by.data.count)}</p>
+        <p role="status">{asked.data && countText(asked.data.count)}</p>
       </div>
-      {!isBox && of.isMost && <p>{name} has the most sales. Choose another grade above.</p>}
+      {!isBox && of.isMost !== undefined && (
+        <p>
+          {of.isMost ? `${name} has the most sales in the last year.` : `This is ${name}.`} Choose
+          another grade above.
+        </p>
+      )}
       <Loaded by={by} shapes="page">
         {(history) => (
-          <div className={isWaiting ? 'stack sales-waits' : 'stack'} aria-busy={isWaiting}>
-            {history.count === 0 ? (
-              <None range={history.range} onYear={showYear} />
-            ) : (
-              <Sold key={`${name} ${history.range}`} name={name} history={history} />
-            )}
+          <div className={isWaiting ? 'sales-waits' : undefined}>
+            {isWaiting && <Loading key={range} shapes="page" onAgain={asked.reload} />}
+            <div className="stack">
+              {history.count === 0 ? (
+                <None range={history.range} onYear={showYear} />
+              ) : (
+                <Sold key={`${name} ${history.range}`} name={name} history={history} />
+              )}
+            </div>
           </div>
         )}
       </Loaded>

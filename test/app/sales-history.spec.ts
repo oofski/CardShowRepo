@@ -272,10 +272,11 @@ test('the page of a card has a chart, the numbers and the latest sales, for each
   await expect(more(page)).toHaveCount(0);
   await expect(figure(page).locator('.sales-line')).toHaveCount(0); // three dots make no line
 
-  // What was there stays until the rest has come.
+  // Nobody reads the numbers of 30 days below "1Y".
   await chip(page, '1Y').click();
   await expect(chip(page, '1Y')).toHaveAttribute('aria-pressed', 'true');
-  await expect(dots(page)).toHaveCount(3);
+  await expect(total(page)).toHaveText('');
+  await expect(dots(page)).toHaveCount(0);
   letGo();
   await agree(page, within(365, TENS));
   await expect(figure(page).locator('.sales-line')).toHaveCount(1);
@@ -287,6 +288,42 @@ test('the page of a card has a chart, the numbers and the latest sales, for each
   expect(asked).toEqual(
     ['90d', '30d', '1y'].map((range) => `cards?range=${range}&grader=PSA&grade=10`),
   );
+});
+
+test('a range that takes long says so, without the numbers of the one before', async ({
+  people,
+  page,
+}) => {
+  const seller = await people.addSeller();
+  const { id } = await people.addItem(seller);
+  const { promise: until, resolve: letGo } = Promise.withResolvers<void>();
+  const asked = await makeUp(page, { 'PSA 10': TENS }, { until });
+  await page.goto(`/items/${id}`);
+  await open(page);
+  await agree(page, within(90, TENS));
+  const before = await panel(page).boundingBox();
+
+  await chip(page, '1Y').click();
+  await expect(total(page)).toHaveText('');
+  await expect(figure(page)).toHaveCount(0);
+  await expect(fact(page, 'Low')).toHaveCount(0);
+  await expect(latest(page)).toHaveCount(0);
+  await expect(tell(page)).toBeVisible();
+  // The page does not jump below the finger.
+  expect((await panel(page).boundingBox())?.height).toBe(before?.height);
+
+  // After 8 seconds.
+  await expect(panel(page).getByText('This takes long. The Wi-Fi may be full.')).toBeVisible();
+  await expect(total(page)).toHaveText('');
+  await expect(fact(page, 'Low')).toHaveCount(0);
+  await check(page);
+  await panel(page).evaluate((one) => one.scrollIntoView());
+  await takePicture(page, 'sales-history-long');
+  await panel(page).getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(() => asked.filter((one) => one.includes('range=1y'))).toHaveLength(2);
+  letGo();
+  await agree(page, within(365, TENS));
+  await expect(panel(page).getByRole('button', { name: 'Try again' })).toHaveCount(0);
 });
 
 test('a range without a sale says so, and one tap shows the year', async ({ people, page }) => {
@@ -324,7 +361,7 @@ test('all copies begin with the grade that has the most sales, and the alert is 
   const raw = [{ ago: 2, cents: 8_000 }];
   const sold: Sold = { 'PSA 10': TENS.slice(0, 6), 'PSA 9': nines, Raw: raw };
   const asked = await makeUp(page, sold);
-  const words = 'PSA 9 has the most sales. Choose another grade above.';
+  const words = 'PSA 9 has the most sales in the last year. Choose another grade above.';
   await page.goto(allCopies(cardId));
   await open(page);
   await expect(panel(page).getByText(words)).toBeVisible();
@@ -349,6 +386,36 @@ test('all copies begin with the grade that has the most sales, and the alert is 
     'cards?range=1y&grader=PSA&grade=10',
     'cards?range=1y&raw=true',
   ]);
+});
+
+test('with all copies it only says what is true about the grade that it begins with', async ({
+  people,
+  page,
+}) => {
+  const seller = await people.addSeller();
+  const { cardId } = await addCopies(seller, ['10', '9', null]);
+  const above = 'Choose another grade above.';
+  const one = [{ ago: 5, cents: 40_000 }];
+  for (const [sold, name, words] of [
+    // Two grades have the same number of sales.
+    [{ 'PSA 10': one, 'PSA 9': one }, 'PSA 10', `This is PSA 10. ${above}`],
+    [{ 'PSA 9': one, Raw: one }, 'PSA 9', `This is PSA 9. ${above}`],
+    // The most sales of a year, and none of them in 90 days.
+    [
+      { 'PSA 10': one, 'PSA 9': [200, 210].map((ago) => ({ ago, cents: 30_000 })) },
+      'PSA 9',
+      `PSA 9 has the most sales in the last year. ${above}`,
+    ],
+  ] as const) {
+    await page.unrouteAll({ behavior: 'wait' });
+    await makeUp(page, sold);
+    await page.goto(allCopies(cardId));
+    await open(page);
+    await expect(panel(page).getByText(above)).toHaveText(words);
+    await chip(page, '1Y').click();
+    await agree(page, (sold as Sold)[name] ?? []);
+    await expect(figure(page)).toHaveAccessibleName(name);
+  }
 });
 
 test('the alert begins with the grade of the chart, also for whoever has to sign in first', async ({
@@ -472,6 +539,25 @@ test('without a sale there is no chart, and nobody asks for one', async ({ peopl
   expect([...asked, ...later]).toEqual([]);
 });
 
+test('a first sale that the page does not know yet stands in the list', async ({
+  people,
+  page,
+}) => {
+  const { cardId } = await addCopies(await people.addSeller(), ['10', '9']);
+  // It becomes public after the page has asked for the numbers of each grade, and before somebody opens the panel.
+  const sold: Sold = {};
+  const asked = await makeUp(page, sold);
+  await page.goto(allCopies(cardId));
+  await expect(page.getByText('2 copies')).toBeVisible();
+  sold['PSA 9'] = [{ ago: 0, cents: 21_000 }];
+  await open(page);
+  await expect(panel(page).getByText(/^1 sale on Dealt Cards/)).toBeVisible();
+  await expect(panel(page).getByText(/^PSA 9, /)).toBeVisible();
+  await expect(panel(page).getByText('$210')).toBeVisible();
+  await expect(figure(page)).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
 test('a slab without a grade has no chart', async ({ people, page }) => {
   const seller = await people.addSeller();
   const { id } = await people.addItem(seller);
@@ -571,6 +657,7 @@ test('it can be read on a small phone and with letters twice as large', async ({
   const seller = await people.addSeller();
   const { cardId } = await addCopies(seller, ['10', '9', null]);
   const dear = TENS.map(({ ago, cents }) => ({ ago, cents: cents * 29 + 50 }));
+  dear[0] = { ago: 4, cents: 123_456_789 };
   await makeUp(page, { 'PSA 10': dear });
   await page.goto(allCopies(cardId));
   await open(page);
@@ -578,6 +665,7 @@ test('it can be read on a small phone and with letters twice as large', async ({
   await expect(dots(page)).toHaveCount(23);
   for (const [width, percent] of [
     [320, 100],
+    [390, 100],
     [320, 200],
     [390, 200],
     [768, 100],
@@ -619,10 +707,57 @@ test('it can be read on a small phone and with letters twice as large', async ({
       expect(tip.x, where).toBeGreaterThanOrEqual(plot.x - 0.5);
       expect(tip.x + tip.width, where).toBeLessThanOrEqual(plot.x + plot.width + 0.5);
     }
-    await check(page);
     await figure(page).evaluate((one) => one.scrollIntoView({ block: 'center' }));
     await takePicture(page, `sales-history-fit-${percent}`);
+    // Half of a price would read as another one.
+    await figure(page).getByText('Show as a table').click();
+    for (const price of [
+      fact(page, 'High'),
+      latest(page).getByRole('definition').first(),
+      table(page).getByRole('cell').first(),
+    ]) {
+      await expect(price).toHaveText('$1,234,567.89');
+      const lines = await price.evaluate((one) => {
+        const range = document.createRange();
+        range.selectNodeContents(one);
+        return range.getClientRects().length;
+      });
+      expect(lines, where).toBe(1);
+    }
+    const over = await table(page).evaluate(
+      (one) => one.scrollWidth - (one.parentElement?.clientWidth ?? 0),
+    );
+    expect(over, where).toBeLessThanOrEqual(0);
+    await check(page);
+    await figure(page).getByText('Show as a table').click();
   }
+});
+
+test.describe('on a phone that is already in the next day', () => {
+  test.use({ timezoneId: 'Pacific/Auckland' });
+
+  test('each day is the one that the API has sent', async ({ people, page }) => {
+    const { cardId } = await addCopies(await people.addSeller(), ['10', '9']);
+    await makeUp(page, { 'PSA 10': TENS });
+    /** Without the year, which only stands there when it is another one. */
+    const names = (all: readonly string[]) => all.map((one) => one.replace(/, \d{4}/, ''));
+    const days = within(90, TENS).map(({ ago }) =>
+      new Date(dayOf(ago)).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+      }),
+    );
+    await page.goto(allCopies(cardId));
+    await open(page);
+    await expect(dots(page)).toHaveCount(14);
+    const rows = await table(page).locator('tbody th').allTextContents();
+    expect(names(rows)).toEqual(days);
+    expect(names(await latest(page).getByRole('term').allTextContents())).toEqual(
+      days.slice(0, 10),
+    );
+    await expect(fact(page, 'Last sale')).toContainText(`${days[0]}`);
+  });
 });
 
 test.describe('with payments', () => {

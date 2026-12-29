@@ -31,11 +31,15 @@
 .sales-range .chips.wrap {
   width: auto;
 }
-/* High, low and last: beside each other where all three fit. */
+/* High, low and last: beside each other where they fit as a whole. Half of an amount would read as another one. */
 .sales-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.25rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s3);
+}
+.sales-facts div {
+  flex: 1 0 6.25rem;
+  min-width: fit-content;
 }
 .sales-facts dt {
   color: var(--ink-2);
@@ -50,9 +54,28 @@
   font-size: var(--text-s);
   font-weight: 400;
 }
-/* The numbers of the range before, until the new ones are here. */
+/* A price above a million dollars, on the smallest phone with letters twice as large. */
+.sales-table {
+  font-size: min(1rem, 8vw);
+}
+/* The numbers of the range before keep their place. They go when the grey shapes come, and are never the new ones. */
 .sales-waits {
-  opacity: 0.55;
+  display: grid;
+}
+.sales-waits > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.sales-waits > .stack {
+  visibility: hidden;
+  animation: sales-go 0.3s;
+}
+@keyframes sales-go {
+  from,
+  to {
+    visibility: visible;
+    opacity: 0.55;
+  }
 }
 
 /* The button, and the sheet that it opens. In a panel a line with a card has no room around it, and in a sheet it has. */

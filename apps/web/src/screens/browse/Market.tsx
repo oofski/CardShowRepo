@@ -92,8 +92,9 @@ function Copies({ market }: { market: Data }) {
     ? groupOf(grades, null)
     : grader && groupOf(grades, { grader, grade: grade ?? null });
   /** Two grades never stand in one chart, so with all of them it is about the one with the most sales. */
-  const charted = isAll ? grades.toSorted((a, b) => b.sales.count - a.sales.count)[0] : chosen;
-  const wasSold = charted && charted.sales.count > 0;
+  const [most, next] = grades.toSorted((a, b) => b.sales.count - a.sales.count);
+  const charted = isAll ? most : chosen;
+  const sold = charted?.sales.count ?? 0;
   const list = useList('GET /v1/listings', {
     query: { cardId: card?.id, sealedProductId: sealedProduct?.id, ...copy, limit: TILES },
   });
@@ -148,13 +149,13 @@ function Copies({ market }: { market: Data }) {
           chart={
             charted && {
               grade: charted.slab ?? { raw: 'true' },
-              isMost: isAll && grades.length > 1,
+              isMost: isAll && next ? sold > next.sales.count : undefined,
             }
           }
-          wasSold={wasSold}
+          wasSold={sold > 0}
         />
       )}
-      {sealedProduct && wasSold && <SoldPrices boxId={sealedProduct.id} />}
+      {sealedProduct && sold > 0 && <SoldPrices boxId={sealedProduct.id} />}
       {payments && <Button href="/sold">What was sold lately</Button>}
     </div>
   );

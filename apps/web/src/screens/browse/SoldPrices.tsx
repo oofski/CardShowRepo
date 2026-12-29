@@ -39,8 +39,8 @@ type ChartOf = Omit<Extract<HistoryOf, { cardId: string }>, 'cardId'>;
 interface ChartProps {
   /** What the chart is about, if there was a sale. Left out for a slab without a grade, which has none. */
   chart?: ChartOf | undefined;
-  /** The page knows that there was one. Otherwise the list says so. */
-  wasSold?: boolean | undefined;
+  /** Whether there was one, on a page that knows it for each grade. Left out, the list says so. */
+  wasSold?: boolean;
 }
 
 /**
@@ -69,7 +69,7 @@ const Chart = (of: HistoryOf) => (
 export function InSoldPrices({
   isOpen,
   chart,
-  wasSold = false,
+  wasSold,
   ...of
 }: ((CardProps & ChartProps) | (OwnProps & { chart?: never; wasSold?: never })) & {
   isOpen: boolean;
@@ -84,7 +84,7 @@ export function InSoldPrices({
   );
   if (!isOpen) return null;
   // The chart goes by day and the list by time, so the page shows only one of them (D63).
-  const hasChart = !isOwn && chart && (wasSold || (list.data?.[0]?.count ?? 0) > 0);
+  const hasChart = !isOwn && chart && (wasSold ?? (list.data?.[0]?.count ?? 0) > 0);
   const others = (
     // The chart says by itself that it is from before the connection was lost.
     <Loaded by={hasChart ? { ...list, isOld: false } : list}>
@@ -135,8 +135,8 @@ function Sales({ sales, count, days }: Pick<Comps, 'sales' | 'count' | 'days'>) 
   );
 }
 
-/** It is only a day, so it is the same one on every clock. */
-export const soldDay = (day: string): string => dayText(`${day}T12:00Z`);
+/** It is only a day, so it is the same one on every clock: noon of that day where the phone is. */
+export const soldDay = (day: string): string => dayText(`${day}T12:00`);
 
 /** The ways to other sites, and what to look for there. The name of a site stands beside its link, see routes/market.ts. */
 export function SoldLinks({ words, sites }: Comps['elsewhere']) {
