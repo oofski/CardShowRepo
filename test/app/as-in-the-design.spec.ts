@@ -154,7 +154,7 @@ test('the keys reach the search first, and then what the page has', async ({ peo
   await resize(page, 1_200);
   await page.goto('/cards');
   await page.getByRole('link', { name: player }).click();
-  await expect(page.getByText('Number of the slab')).toBeVisible();
+  await expect(page.getByText('Certificate number')).toBeVisible();
   // A new page begins at its heading, below the search.
   await expect(heading(page)).toBeFocused();
   await cardSearch(page).focus();
