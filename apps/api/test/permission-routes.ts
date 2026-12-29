@@ -283,6 +283,7 @@ export const ROUTES: Record<string, Route> = {
     expected: itsOwners(200),
   },
   'DELETE /v1/items/{itemId}': { params: item, expected: itsOwners(204) },
+  'GET /v1/items/{itemId}/comps': { params: item, expected: itsOwners(200) },
   'POST /v1/items/bulk': {
     body: { itemIds: ['00000000-0000-4000-8000-000000000000'], visibility: 'private' },
     expected: members(200),

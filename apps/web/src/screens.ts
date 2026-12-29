@@ -86,6 +86,13 @@ export const SCREENS: readonly ScreenEntry[] = [
     () => import('./screens/collection/shown.tsx'),
     'cards',
   ),
+  at(
+    '/look-up',
+    'anyone',
+    'Look up a slab',
+    () => import('./screens/capture/look-up.tsx'),
+    'cards',
+  ),
   at('/watching', 'account', 'Watching', () => import('./screens/browse/watching.tsx'), 'watching'),
 
   // The own cards that nobody can buy. Somebody without a shop has them here, and a shop has them in its inventory too.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  certPage,
   cleanGrade,
   compareSlabs,
   type Grader,
@@ -71,6 +72,23 @@ describe('the code on a slab', () => {
   it.each(['PSA', 'BGS', 'SGC', 'CGC'] as const)('is not only zeros, for %s', (grader) => {
     expect(readSlabCode('0000000', grader)).toEqual({ problem: 'not_a_cert' });
   });
+});
+
+it.each<[Grader, string, string]>([
+  ['PSA', '41852963', 'https://www.psacard.com/cert/41852963'],
+  [
+    'BGS',
+    '0012286561',
+    'https://www.beckett.com/grading/card-lookup?item_type=BGS&item_id=0012286561',
+  ],
+  ['SGC', '1234567-890', 'https://www.gosgc.com/cert-code-lookup'],
+  ['CGC', '4123456001', 'https://www.cgccards.com/certlookup/4123456001/'],
+  ['TAG', 'Y1267951', 'https://my.taggrading.com/card/Y1267951'],
+])('the page of %s for %s is %s', (grader, certNumber, address) => {
+  expect(certPage(grader, certNumber)).toBe(address);
+  // The same address on a slab leads back to it. That of SGC is only a form.
+  const slab = grader === 'SGC' ? { problem: 'not_a_cert' } : { grader, certNumber };
+  expect(readSlabCode(address)).toEqual(slab);
 });
 
 describe('a grade', () => {

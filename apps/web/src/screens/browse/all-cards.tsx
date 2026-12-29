@@ -83,6 +83,7 @@ export default function AllCards() {
       icon: 'sliders',
       onTap: () => setFiltering({ ...filters, q: typed.current.trim() || undefined }),
     },
+    { label: 'Look up a slab', icon: 'scan', href: '/look-up' },
     ...useShowChip(filters, filter),
     ...narrowed(filters).map(({ label, rest }) => ({
       label,

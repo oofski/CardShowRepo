@@ -919,3 +919,27 @@ The founder: a small color chip next to the logo says whether somebody is a buye
 - **At first** whoever has a shop is a seller, and everybody else a buyer. The app keeps only a choice that says something else, for this person on this phone, until the sign-out. So whoever opens a shop, or joins the team of one, is a seller from then on.
 - The page "Choose your name" asks what somebody wants to do first. Sellers then begin at "Sell", unless they were on the way to something else. The person at the top of a page only means signing in, so that does not count.
 - **Known limits:** a second phone does not know what was chosen on the first. Whoever is signed in and loads a public page sees the menu of a stranger for a moment, until the app is there. On a small phone the example in the search field ends with three dots, and so does a long search once somebody has left the field.
+
+### D58. Sold prices on an own card (2026-12-29)
+
+From the founder's list of eight features (Past sales).
+
+- Whoever has a card sees what the same card in the same saved grade sold for, also while nobody else sees it, in a shop and in a collection. `GET /v1/items/{itemId}/comps` takes the card and the grade from the saved item and reads only the view of public sales (D32). So sales at a table never count, and the page says so. A raw card counts only raw ones.
+- A slab without a grade, a card without a name and a box have no prices.
+- A card that only one seller has typed in has a row of its own. The API looks for the shared card with the same number, or the one that it was joined to, and never uses that of another player. The answer names only the seller's own card, and never says that there is another one.
+- Both lists of sold prices say how many sales there are and where they come from. We suggest no price.
+- API 1.6.0.
+- **Known limit:** while nobody can pay online there are no such sales, and people mostly see the two links to other sites.
+
+### D59. Look up any slab (2026-12-29)
+
+From the founder's list of eight features (Scan to look up). The part of the list that describes this page in detail did not reach us.
+
+- **The page `/look-up` is for everybody, also without an account.** It reads the code of a slab with the camera, from a photo or as a typed number, and shows the number, the grader and a link to the record of the grader. It makes no item, and the number is never sent to our API.
+- It is a page of its own and no part of the scanner, which needs a shop and always ends in a new item. Both use the same camera, reader and rules. So a code that is none of a slab shows nothing here too, and is never opened, kept or sent.
+- **It never says that a slab is real.** Below the link stands that a number that fits is no proof, because fakes copy real numbers.
+- A number without a grader asks for it each time. In a hall the next slab can be from anybody.
+- The last result stays in this tab until "Look up another", because an iPhone can throw the app away while somebody reads the page of the grader. Whoever goes on in the app and comes back begins with the camera. It is not in the address, and what is read back has to be a number that this grader can have.
+- A slab is remembered by its number without the hyphen and the zeros in front, because the barcode of SGC has no hyphen. So it does not open again while it still lies there, here and in the scanner.
+- SGC has no page for each slab, only a form. So its number can be copied, here, on the page of a card and beside the fields of a seller.
+- **Known limits:** the record itself needs a connection. A barcode with 7 to 13 digits that is on something else can look like the number of a slab, and then the grader does not know it. Nobody has tried it on real slabs of each grader yet.

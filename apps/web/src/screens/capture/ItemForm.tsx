@@ -1,15 +1,17 @@
 'use client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import { ABOUT_ITEMS } from '../../api/about-items.ts';
 import type { Answer, ApiError } from '../../api/call.ts';
 import { now } from '../../api/clock.ts';
+import { loadChanged } from '../../api/queries.ts';
 import { problemsOf, refusalText } from '../../api/refusals.ts';
 import { mayPass } from '../../api/repeat.ts';
 import { useSend } from '../../api/use-send.ts';
 import { useIsHere } from '../../here.ts';
 import { useOwn } from '../../kept.ts';
+import { loadLater } from '../../later.ts';
 import { type Item, putItem, useCopy } from '../../offline/copy.ts';
 import type { SaleEntry } from '../../offline/entries.ts';
 import { useWaiting } from '../../offline/waiting.ts';
@@ -19,13 +21,14 @@ import { Switch } from '../../parts/Choice.tsx';
 import { MoneyField } from '../../parts/Field.tsx';
 import { Form } from '../../parts/Form.tsx';
 import { Frame } from '../../parts/Frame.tsx';
-import { Old } from '../../parts/Loaded.tsx';
+import { Loading, Old } from '../../parts/Loaded.tsx';
 import { Note } from '../../parts/Note.tsx';
 import { Refused } from '../../parts/Refused.tsx';
 import { toast } from '../../parts/toast.tsx';
 import type { Asked } from '../../api/use-answer.ts';
 import { useMe } from '../../person.tsx';
 import { replace } from '../../router.tsx';
+import { run } from '../../run.ts';
 import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { formOf, readUnsaved, writeUnsaved } from '../../unsaved.ts';
@@ -75,6 +78,11 @@ const ITEM = 'GET /v1/items/{itemId}';
 const CHANGE = 'PATCH /v1/items/{itemId}';
 const REFRESH = { refresh: ABOUT_ITEMS };
 const FORM = 'item';
+
+// Comes a moment later: whoever types in a name does not wait for it.
+const InSoldPrices = lazy(() =>
+  loadLater(async () => ({ default: (await import('../browse/SoldPrices.tsx')).InSoldPrices })),
+);
 
 /** As the copy on this phone has it. */
 export const shortOf = (item: FullItem): Item => ({
@@ -643,6 +651,12 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
             />
           )}
         </Form>
+        {item.card &&
+          (item.slab?.grade === null ? (
+            !isLocked && <p className="muted">Choose the grade, then we show what it sold for.</p>
+          ) : (
+            <SoldPanel item={item} />
+          ))}
         <ItemPhotos
           item={item}
           photos={full?.photos}
@@ -670,6 +684,26 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         />
       )}
     </Frame>
+  );
+}
+
+/** Its place is there from the start, so the photos below it stay where they are when the rest arrives. */
+function SoldPanel({ item: { id: itemId, card, slab } }: { item: Item }) {
+  const queries = useQueryClient();
+  const [isOpen, setOpen] = useState(false);
+  // The prices are those of the saved card and grade. A colleague can change these on another phone.
+  useEffect(() => {
+    run(() => loadChanged(queries, ['GET /v1/items/{itemId}/comps']));
+  }, [queries, card?.id, slab?.grader, slab?.grade]);
+  return (
+    <details className="panel" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <h2>Sold prices</h2>
+      </summary>
+      <Suspense fallback={isOpen && <Loading />}>
+        <InSoldPrices itemId={itemId} isOpen={isOpen} />
+      </Suspense>
+    </details>
   );
 }
 

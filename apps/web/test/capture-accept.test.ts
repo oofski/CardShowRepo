@@ -1,4 +1,4 @@
-import { GRADERS } from '@app/domain';
+import { cleanCertNumber, GRADERS } from '@app/domain';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -137,6 +137,25 @@ describe('the same slab', () => {
   it('is the same by its code and by its barcode, also with the zeros in front of it', () => {
     expect(add().see([code('ITF', '0012345678')], 5_000)).toBeUndefined();
   });
+
+  it.each([
+    ['PSA', '0041852963', '41852963'],
+    ['BGS', '12345678', '0012345678'],
+    // Its barcode has no hyphen.
+    ['SGC', '1234567890', '1234567-890'],
+    ['SGC', '0000123456', '0000123-456'],
+    ['SGC', '1234567-890', '1234567-890'],
+    ['CGC', '4123456001', '4123456001'],
+  ] as const)(
+    'is the same when somebody has said that %s graded %s',
+    (grader, text, certNumber) => {
+      expect(cleanCertNumber(grader, text)).toBe(certNumber);
+      const { see } = add({ what: 'slab', grader, certNumber });
+      expect(see([code('Code128', text)], 5_000)).toBeUndefined();
+      expect(see([], 1_200)).toBeUndefined();
+      expect(see([code('Code128', text)], 1_000)).toEqual({ what: 'slab', certNumber: text });
+    },
+  );
 
   it('does not hide the next one', () => {
     const { see } = add({ what: 'slab', grader: 'PSA', certNumber: '87654321' });

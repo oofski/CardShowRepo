@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { accountOf, membershipOf } from '../access.ts';
 import type { Membership } from '../accounts.ts';
+import { loadItemComps } from '../comps.ts';
 import { errorBodySchema, HttpError } from '../errors.ts';
 import {
   cardInputSchema,
@@ -30,6 +31,7 @@ import {
   setVisibility,
   withPhotos,
 } from '../items.ts';
+import { compsPageQuery, itemCompsSchema } from './market.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 import { photoSchema } from './photos.ts';
 
@@ -247,6 +249,32 @@ export const itemRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
     async (req) => {
       const { role } = await membershipForItem(db, req, req.params.itemId);
       return show(req, req.params.itemId, role);
+    },
+  );
+
+  app.get(
+    '/items/:itemId/comps',
+    {
+      config: itemOwner,
+      schema: {
+        summary: 'List what the card of an item was sold for',
+        description:
+          'The same as GET /cards/{cardId}/comps, and also while only the seller sees the item. The card and ' +
+          'the grade are those that are saved: a raw card counts only raw ones, and a slab only those with its ' +
+          'grade. There are no sales for an item without a name, for a box, and for a slab as long as its grade ' +
+          `is not saved. The first two have no sites either. ${ALSO_COLLECTORS}`,
+        tags,
+        params,
+        querystring: z.strictObject(compsPageQuery),
+        response: { 200: itemCompsSchema, 404: errorBodySchema },
+      },
+    },
+    async (req) => {
+      const { itemId } = req.params;
+      await membershipForItem(db, req, itemId);
+      const comps = await loadItemComps(db, itemId, req.query);
+      if (comps === undefined) throw noSuchItem();
+      return comps;
     },
   );
 

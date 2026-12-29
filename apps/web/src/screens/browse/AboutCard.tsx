@@ -1,9 +1,8 @@
 'use client';
-import { certPage } from '@app/domain';
-
 import type { Answer } from '../../api/call.ts';
 import { CardBadges } from '../../parts/Badge.tsx';
 import { Button } from '../../parts/Button.tsx';
+import { GraderLink } from '../../parts/GraderLink.tsx';
 import { useFollow } from '../../parts/Heart.tsx';
 import { PersonLine } from '../../parts/PersonLine.tsx';
 import { Photos } from '../../parts/Photos.tsx';
@@ -98,14 +97,7 @@ function Details({ listing: { card, slab, serial } }: { listing: Listing }) {
       </dl>
       {slab?.certNumber && (
         <>
-          <a
-            className="out"
-            href={certPage(slab.grader, slab.certNumber)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Look it up at {slab.grader}
-          </a>
+          <GraderLink grader={slab.grader} certNumber={slab.certNumber} />
           <p className="hint">
             A number that fits is no proof: fakes copy real numbers. Compare the photo.
           </p>
