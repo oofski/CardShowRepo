@@ -501,6 +501,122 @@ it('works while the job writes down what is over', async () => {
   expect(new Set(ends.map(({ count }) => count))).toEqual(new Set([1]));
 });
 
+describe('a card that is only shown in a collection', () => {
+  /** In a shop, because only there it can be put up for sale. */
+  async function createCollection() {
+    const owner = await api.addPerson({}, { collectionShownAt: new Date() });
+    const sellerId = await api.addSeller(owner);
+    const addShown = () => api.addItem(sellerId, { inCollectionSince: new Date() });
+    return { owner, sellerId, itemId: await addShown(), addShown };
+  }
+  type Scene = Awaited<ReturnType<typeof createCollection>>;
+  const offerThere = (who: Person, itemId: string) => offer(who, itemId, { inCollection: true });
+
+  it('is held once, also when 50 offers are accepted at once', async () => {
+    const { owner, itemId } = await createCollection();
+    const made = await Promise.all(
+      buyers.map(({ id }) => api.addOffer(itemId, { buyerId: id, inCollection: true })),
+    );
+    const answers = await atOnce(
+      itemId,
+      made.map((id) => () => accept(owner, id)),
+    );
+    expect(tally(answers)).toEqual({ 200: 1, offer_closed: 49 });
+    expect(await look(itemId)).toEqual({ ...oneHold, closedByIt: 49 });
+  });
+
+  const off = { takesOffers: false };
+  const ends: [string, (scene: Scene) => Promise<Answer>, string][] = [
+    ['hides it', ({ owner }) => send(owner, 'POST', '/me/collection/hide'), 'not_found'],
+    [
+      'takes no offers any more',
+      ({ owner }) => send(owner, 'PATCH', '/me/collection', off),
+      'no_offers',
+    ],
+    [
+      'takes none for the card',
+      ({ owner, itemId }) => send(owner, 'PATCH', `/me/collection/cards/${itemId}`, off),
+      'no_offers',
+    ],
+    [
+      'puts it up for sale',
+      ({ owner, itemId }) =>
+        send(owner, 'PATCH', `/items/${itemId}`, { version: 1, visibility: 'live' }),
+      'for_sale',
+    ],
+    [
+      'takes it out',
+      ({ owner, itemId }) =>
+        send(owner, 'PATCH', `/items/${itemId}`, { version: 1, inCollection: false }),
+      'not_found',
+    ],
+  ];
+  it.each(ends)('has no open offer once its owner %s', async (_name, change, refusal) => {
+    for (const offersFirst of [true, false]) {
+      const scene = await createCollection();
+      await scene.addShown(); // the switch is for all of them, in whatever order they are
+      const both = [() => offerThere(buyer, scene.itemId), () => change(scene)] as const;
+      const answers = await atOnce(scene.itemId, offersFirst ? [...both] : both.toReversed());
+      expect(statuses(answers)).toEqual(offersFirst ? [201, 200] : [200, refusal]);
+      expect((await look(scene.itemId)).open).toBe(0);
+    }
+    // And as they come, with several people at once.
+    for (let round = 0; round < 15; round += 1) {
+      const scene = await createCollection();
+      const requests = buyers.slice(0, 6).map((one) => () => offerThere(one, scene.itemId));
+      requests.splice(round % 7, 0, () => change(scene));
+      const answers = await Promise.all(requests.map((request) => request()));
+      expect([200, 201, refusal]).toEqual(expect.arrayContaining(statuses(answers)));
+      expect((await look(scene.itemId)).open).toBe(0);
+    }
+  });
+
+  it('is done or free again, and never both', async () => {
+    for (const isDoneFirst of [true, false]) {
+      const { owner, itemId } = await createCollection();
+      const offerId = await api.addOffer(itemId, { buyerId: buyer.id, inCollection: true });
+      await accept(owner, offerId);
+      const [hold] = await api.db
+        .select()
+        .from(reservations)
+        .where(eq(reservations.itemId, itemId));
+      const path = `/reservations/${hold?.id}`;
+      const both = [
+        () => send(owner, 'POST', `${path}/done`),
+        () => send(buyer, 'POST', `${path}/cancel`),
+      ] as const;
+      const answers = await atOnce(itemId, isDoneFirst ? [...both] : both.toReversed());
+      expect(statuses(answers)).toEqual([200, 'hold_over']);
+      expect((await look(itemId)).saleState).toBe(isDoneFirst ? 'completed' : 'available');
+    }
+  });
+
+  it('is done late or held for somebody else, and never both', async () => {
+    for (const isDoneFirst of [true, false]) {
+      const { owner, itemId } = await createCollection();
+      const lateId = await api.addOffer(itemId, { buyerId: buyer.id, inCollection: true });
+      await accept(owner, lateId);
+      const [hold] = await api.db
+        .update(reservations)
+        .set({ expiresAt: new Date(Date.now() - 1_000) })
+        .where(eq(reservations.itemId, itemId))
+        .returning();
+      const { id: otherId = '' } = await offerThere(await api.addPerson(), itemId);
+      const both = [
+        () => send(owner, 'POST', `/reservations/${hold?.id}/done`),
+        () => accept(owner, otherId),
+      ] as const;
+      const answers = await atOnce(itemId, isDoneFirst ? [...both] : both.toReversed());
+      expect(statuses(answers)).toEqual([200, isDoneFirst ? 'offer_closed' : 'hold_over']);
+      expect(await look(itemId)).toMatchObject({
+        saleState: isDoneFirst ? 'completed' : 'reserved',
+        holds: isDoneFirst ? 0 : 1,
+        open: 0,
+      });
+    }
+  });
+});
+
 it('never answered any of this with an error of our own', () => {
   expect(api.reportError).not.toHaveBeenCalled();
 });

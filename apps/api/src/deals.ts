@@ -1,4 +1,5 @@
 import {
+  allowsOffers,
   cards,
   closeOffers,
   type Database,
@@ -72,6 +73,9 @@ export async function closeMistakenOffers(
 /**
  * Closes the open offers that do not fit how their items are sold any more. Call it after a change of them,
  * in the same transaction. A buyer must not pay more than the item costs now. A higher price closes nothing.
+ *
+ * An offer for a card that is only shown in a collection fits as long as that card takes offers. Its price is nobody's
+ * business, because the card is not for sale.
  */
 export async function closeUnfitOffers(
   tx: Transaction,
@@ -84,9 +88,10 @@ export async function closeUnfitOffers(
       inArray(offers.itemId, [...itemIds]),
       sql`exists (select from app.items where items.id = offers.item_id and (${condition}))`,
     );
-  const isUnavailable = sql`items.visibility in ('private', 'teaser')
-    or (offers.channel = 'online' and (items.visibility <> 'live' or not items.ships))`;
+  const isUnavailable = sql`case when offers.in_collection then not ${allowsOffers(sql`items`)}
+    else items.visibility in ('private', 'teaser')
+      or (offers.channel = 'online' and (items.visibility <> 'live' or not items.ships)) end`;
   await closeOffers(tx, actorId, isUnfit(isUnavailable), 'unavailable');
-  const isTooHigh = sql`offers.amount_cents > items.price_cents`;
+  const isTooHigh = sql`not offers.in_collection and offers.amount_cents > items.price_cents`;
   await closeOffers(tx, actorId, isUnfit(isTooHigh), 'price_lowered');
 }

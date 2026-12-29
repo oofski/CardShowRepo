@@ -46,7 +46,7 @@ function CounterForm({
   // The other side can answer again meanwhile. What this answers stays the same, so nobody accepts something new.
   const [answered] = useState(offer);
   const times = useSettings()?.times;
-  const { you, channel } = offer;
+  const { you, channel, inCollection } = offer;
   const isBuyer = you === 'buyer';
   const isOnline = channel === 'online';
   const [cents, setCents] = useState<number | null | undefined>(null);
@@ -76,7 +76,8 @@ function CounterForm({
     if (isHere.current) onDone();
   }
 
-  const minutes = isOnline ? times?.onlineOfferMinutes : times?.boothOfferMinutes;
+  const tableMinutes = inCollection ? times?.collectionOfferMinutes : times?.boothOfferMinutes;
+  const minutes = isOnline ? times?.onlineOfferMinutes : tableMinutes;
   const total = chargeOf(cents, read);
   return (
     <div className="stack">
@@ -105,8 +106,8 @@ function CounterForm({
       {isOnline && isBuyer && <Paying by={paying} />}
       <p className="muted">
         This ends the offer of {money(answered.amountCents)}.{' '}
-        {isBuyer ? 'The seller' : answered.other.displayName} then has {spanText(minutes)} to
-        answer.
+        {isBuyer && !inCollection ? 'The seller' : answered.other.displayName} then has{' '}
+        {spanText(minutes)} to answer.
       </p>
       {isBuyer && paying.card && total !== undefined && (
         <p>

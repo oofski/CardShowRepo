@@ -32,6 +32,7 @@ import { run } from '../../run.ts';
 import { cardName } from '../../text/card-name.ts';
 import { money } from '../../text/money.ts';
 import { formOf, readUnsaved, writeUnsaved } from '../../unsaved.ts';
+import { CardOffers } from '../collection/CardOffers.tsx';
 import { collectionOf } from '../collection/words.ts';
 import { AskForNews } from '../people/PhoneNews.tsx';
 import { isSeenThere, linesOf } from '../stock/stock.ts';
@@ -414,7 +415,11 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
     if (isBusy || isTakingDown || offers.isLooking || isUnreadable || isMissing) return;
     if ('priceCents' in changed && value.priceCents === 0 && !(await isFree())) return;
     const showing = showingOf(changed);
-    if (showing && !(await offers.mayEnd(base, showing, 'Save it'))) return;
+    // While it is not for sale, an offer for it can only be one that ends when it leaves the collection.
+    const isTakenOut = changed.inCollection === false && base.visibility === 'private';
+    const ending = { ...showing, ...(isTakenOut && { inCollection: false }) };
+    const mayEnd = Object.keys(ending).length > 0;
+    if (mayEnd && !(await offers.mayEnd(base, ending, 'Save it'))) return;
     setBusy(true);
     try {
       const body = changeOf(changed, which, base);
@@ -569,9 +574,11 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
         <Form id={FORM} onSend={save} error={change.error ? change.error : tries}>
           {!isLocked && <WhichFields state={naming} error={change.error} isTried={tries > 0} />}
           {isLocked ? (
-            <p>
-              Your price: <b>{base.priceCents === null ? 'Ask me' : money(base.priceCents)}</b>
-            </p>
+            !isCollector && (
+              <p>
+                Your price: <b>{base.priceCents === null ? 'Ask me' : money(base.priceCents)}</b>
+              </p>
+            )
           ) : (
             <>
               {!base.sealedProduct && (
@@ -665,7 +672,12 @@ export function ItemForm({ item, full, asked, sale }: ItemFormProps) {
           onReload={asked.reload}
           onNumber={() => number.current?.querySelector('input')?.focus()}
         />
-        {isCollector && item.removal === null && (
+        {(isOwner || isCollector) &&
+          !isLocked &&
+          item.inCollection &&
+          item.visibility === 'private' &&
+          item.removal === null && <CardOffers item={item} />}
+        {isCollector && !isLocked && item.removal === null && (
           <SellIt itemId={itemId} isShownThere={isShownThere} />
         )}
         {isJustSaved && !isCollector && <AskForNews after="item" />}
@@ -726,7 +738,7 @@ function SellIt({ itemId, isShownThere }: { itemId: string; isShownThere: boolea
     <section className="panel stack tight" aria-label="Sell this card">
       <p>
         {isShownThere ? 'Everyone sees this card in your collection.' : 'Only you see this card.'}{' '}
-        Nobody can buy it.
+        It is not for sale.
       </p>
       {open.error?.code !== 'seller_exists' && <Refused by={open} />}
       <Button kind="second" isBusy={open.isSending} onTap={begin} needsConnection>

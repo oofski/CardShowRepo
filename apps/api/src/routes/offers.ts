@@ -4,7 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { accountOf, membershipOf } from '../access.ts';
+import { accountOf, answererOf } from '../access.ts';
 import { loadOffers, offerSchema } from '../deal-views.ts';
 import { errorBodySchema } from '../errors.ts';
 import { centsSchema, idSchema, paymentMethodIdSchema } from '../fields.ts';
@@ -18,6 +18,7 @@ import {
   endOffer,
   findDeals,
   findTurns,
+  finishHold,
   noSuch,
 } from '../offers.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
@@ -83,16 +84,29 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
           'required, unknown (list the cards again) or not_at_a_booth. A 409 is one of payments_off (only online), ' +
           'address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the ' +
           'shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, ' +
-          'offer_open and too_many_offers.',
+          'offer_open and too_many_offers. With inCollection it is for a card of GET /collections/{handle} whose ' +
+          'takesOffers is true. Then the channel is booth, and a 409 can be for_sale (it has a listing by now) or ' +
+          'no_offers (the owner takes none for it now. Nobody learns why).',
         tags,
         params: z.object({ itemId: idSchema }),
-        body: z.strictObject({
-          ...terms,
-          channel: z.enum(OFFER_CHANNELS),
-          paymentMethodId: paymentMethodIdSchema
-            .optional()
-            .describe('Required online: the saved card to pay with'),
-        }),
+        body: z
+          .strictObject({
+            ...terms,
+            channel: z.enum(OFFER_CHANNELS),
+            paymentMethodId: paymentMethodIdSchema
+              .optional()
+              .describe('Required online: the saved card to pay with'),
+            inCollection: z
+              .boolean()
+              .optional()
+              .describe(
+                'For a card that its owner only shows in their collection. Say before they send it that the two agree ' +
+                  'themselves how to pay and hand it over, and that the app takes no money and does not hold it',
+              ),
+          })
+          .refine(({ channel, inCollection }) => !inCollection || channel === 'booth', {
+            path: ['channel'],
+          }),
         response: { 200: offerSchema, 201: offerSchema, ...refusals },
       },
     },
@@ -243,6 +257,31 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
     },
   );
 
+  app.post(
+    '/reservations/:reservationId/done',
+    {
+      config: account,
+      schema: {
+        summary: 'Say that the buyer has a card that was only shown',
+        description:
+          'Only for an offer with inCollection, and only for the side of the owner: canBeDone says whether it works now. ' +
+          'The card leaves the collection for good, so ask first, and other open offers for it end. It makes no sale and ' +
+          'no fee, and it is in no report. Sending it again changes nothing. A 409 is not_your_turn (the buyer cannot ' +
+          'say it) or hold_over: load it again. For a card that was for sale use POST /items/{itemId}/mark-sold.',
+        tags,
+        params: z.object({ reservationId: idSchema }),
+        response: { 200: offerSchema, ...refusals },
+      },
+    },
+    async (req) => {
+      const { reservationId } = req.params;
+      const offerId = await withTransaction(pool, (tx) =>
+        finishHold(tx, accountOf(req), reservationId),
+      );
+      return show(req, offerId);
+    },
+  );
+
   app.get(
     '/deals',
     {
@@ -262,7 +301,9 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
             as: z.enum(DEAL_SIDES).optional().describe('Only what you buy, or only what you sell'),
             sellerId: idSchema
               .optional()
-              .describe('Only the offers to this seller. You work for it'),
+              .describe(
+                'Only the offers to this seller. You work for it, or it is collection.sellerId of GET /me',
+              ),
             after: z.string().max(100).optional(),
             limit: z.coerce.number().int().min(1).max(100).default(30),
           })
@@ -296,7 +337,7 @@ export const offerRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
     },
     async (req) => {
       const { sellerId } = req.query;
-      if (sellerId !== undefined) membershipOf(req, sellerId); // 404 for a seller of someone else
+      if (sellerId !== undefined) answererOf(req, sellerId); // 404 for a seller of someone else
       const { offerIds, ...page } = await findDeals(db, accountOf(req), req.query);
       return { ...page, deals: await load(req, offerIds) };
     },

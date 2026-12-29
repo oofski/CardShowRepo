@@ -40,6 +40,8 @@ describe('what the pages of the website know', () => {
     notReceivedAfterMinutes: 14_400,
     disputeAnswerMinutes: 4_320,
     ratingMinutes: 43_200,
+    collectionOfferMinutes: 2_880,
+    collectionHoldMinutes: 10_080,
   };
   const processing = { rateBps: 310, fixedCents: 25 };
   const known = async () => (await import('../src/server/website.ts')).known();

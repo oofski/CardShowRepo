@@ -23,6 +23,7 @@ import { toast } from '../../parts/toast.tsx';
 import { useMe } from '../../person.tsx';
 import { timeText } from '../../text/times.ts';
 import { ReportSheet } from '../browse/ReportSheet.tsx';
+import { useOwnCard } from '../capture/own-list.ts';
 import { type AskedConversation, useConversation } from './messages.ts';
 import { goToEnd, useKeyboard, usePlace } from './place.ts';
 import { useSeen } from './watched.ts';
@@ -59,6 +60,7 @@ function Conversation({ asked, data: { thread, messages } }: ConversationProps) 
   const isBehind = usePlace(messages, text);
   const newest = messages.at(-1);
   const [last] = useState(newest?.number ?? 0);
+  const cardOf = useOwnCard();
 
   return (
     <Frame
@@ -75,7 +77,7 @@ function Conversation({ asked, data: { thread, messages } }: ConversationProps) 
                 <CardRow
                   item={about}
                   {...(itemId !== null && {
-                    href: you === 'buyer' ? `/items/${itemId}` : `/inventory/${itemId}`,
+                    href: you === 'buyer' ? `/items/${itemId}` : cardOf(itemId),
                   })}
                 >
                   <span className="muted">
@@ -249,6 +251,7 @@ interface MenuProps {
 function Menu({ thread, isOpen, onClose, onReport }: MenuProps) {
   const { id, itemId, you, other, isBlockedByYou } = thread;
   const isAdmin = useMe()?.isAdmin;
+  const cardOf = useOwnCard();
   const block = useSend('POST /v1/blocks', {
     refresh: [
       'GET /v1/blocks',
@@ -278,7 +281,7 @@ function Menu({ thread, isOpen, onClose, onReport }: MenuProps) {
     <Sheet title={other.displayName} isOpen={isOpen} onClose={onClose}>
       <Refused by={block} />
       {itemId !== null && (
-        <Button kind="second" href={you === 'buyer' ? `/items/${itemId}` : `/inventory/${itemId}`}>
+        <Button kind="second" href={you === 'buyer' ? `/items/${itemId}` : cardOf(itemId)}>
           Open the card
         </Button>
       )}

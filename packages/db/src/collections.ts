@@ -24,3 +24,15 @@ export const isInShownCollection = (item: SQL = sql`app.items`): SQL<boolean> =>
       and removal.action = 'item.removed'
     where holder.id = ${item}.seller_id and (${item}.grader, ${item}.cert_number) in (
       (down.grader, down.cert_number), (removal.after ->> 'grader', removal.after ->> 'certNumber')))))`;
+
+/**
+ * Whether people can make an offer for an item that is only shown in a collection (D57). The one rule for it: the public
+ * page, a new offer, an answer, and which open offers end. What is for sale, or coming soon, goes its own way.
+ *
+ * Whether somebody has it on hold comes on top, see saleStateNow.
+ */
+export const allowsOffers = (item: SQL = sql`app.items`): SQL<boolean> => sql<boolean>`(
+  ${item}.visibility = 'private' and ${item}.collection_offers_off_at is null
+  and not exists (select from app.seller_accounts kept join app.users keeper on keeper.id = kept.owner_user_id
+    where kept.id = ${item}.seller_id and keeper.collection_offers_off_at is not null)
+  and ${isInShownCollection(item)})`;

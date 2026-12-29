@@ -5,6 +5,7 @@ import {
   items,
   type JobSender,
   lockItem,
+  lockItems,
   notices,
   ratings,
   sellerAccounts,
@@ -64,8 +65,9 @@ export interface Case<Value = string> {
 
 /**
  * Whether an admin is a part of a case: who has reported it, whom it is about, everyone who works with them, the
- * two sides of the conversation or the sale, and who sells the other slab that our own check has found. It asks the
- * tables and not the loaded account, which has no membership for the staff of a suspended seller.
+ * two sides of the conversation or the sale, and who sells the other slab that our own check has found. What two people
+ * agree on for a card of a collection makes no sale, so their offer counts (D57). It asks the tables and not the loaded
+ * account, which has no membership for the staff of a suspended seller.
  */
 export const isOwnCase = (adminId: string, { subject, id, personId }: Case<SQL | string>) =>
   sql<boolean>`(${personId} = ${adminId}
@@ -82,6 +84,9 @@ export const isOwnCase = (adminId: string, { subject, id, personId }: Case<SQL |
         and (t.buyer_id = ${adminId} or mine.user_id is not null))
     or exists (select from app.sales s
       where ${subject} = 'item' and s.item_id = ${id} and ${adminId} in (s.buyer_id, s.sold_by))
+    or exists (select from app.offers o
+      where ${subject} = 'item' and o.item_id = ${id} and o.in_collection and o.status = 'accepted'
+        and ${adminId} in (o.buyer_id, o.seller_user_id))
     or exists (select from app.ratings r join app.sales s on s.id = r.sale_id
       left join app.seller_members mine on mine.seller_id = s.seller_id and mine.user_id = ${adminId}
       where ${subject} = 'rating' and r.id = ${id}
@@ -162,7 +167,15 @@ export async function removeItem(
   if (found === undefined) throw noSuchItem();
   // Or the seller could publish another item with the same certificate at this moment.
   await lockSeller(tx, found.sellerId);
-  const item = await lockItem(tx, itemId);
+  // With other cards of theirs that have the same number: nobody sees those in their collection any more, see
+  // isInShownCollection(), so an open offer for one of them ends too.
+  const isTwin = sql`${items.inCollectionSince} is not null and (${items.grader}, ${items.certNumber}) =
+    (select same.grader, same.cert_number from app.items same where same.id = ${itemId})`;
+  const locked = await lockItems(
+    tx,
+    and(eq(items.sellerId, found.sellerId), or(eq(items.id, itemId), isTwin)),
+  );
+  const item = locked.find(({ id }) => id === itemId);
   if (item === undefined) throw noSuchItem();
   if (item.removedAt !== null) {
     return { noticeId: await findNoticeId(tx, isRemovalOf(itemId)), isNew: false };
@@ -172,7 +185,7 @@ export async function removeItem(
     .update(items)
     .set({ removedAt: sql`now()`, visibility: 'private', version: item.version + 1 })
     .where(eq(items.id, itemId));
-  await closeUnfitOffers(tx, adminId, [itemId]);
+  const itemIds = locked.map(({ id }) => id);
   await writeAudit(tx, {
     actorId: adminId,
     action: 'item.removed',
@@ -196,6 +209,7 @@ export async function removeItem(
   if (about === undefined) throw new Error('An item that was public does not say what it is');
   const to = { adminId, userId: found.personId, words };
   const noticeId = await sendNotice(tx, { ...to, kind: 'item_removed', itemId, about });
+  await closeUnfitOffers(tx, adminId, itemIds); // once the notice is there, because the rule for a collection reads it
   return { noticeId, isNew: true };
 }
 

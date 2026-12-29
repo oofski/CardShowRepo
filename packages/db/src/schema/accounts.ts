@@ -53,6 +53,8 @@ export const users = appSchema.table(
     signedOutAt: moment(),
     /** Since when everybody can look at their collection. null = only they can. */
     collectionShownAt: moment(),
+    /** Since when they take no offers for any card that is only shown there. null = they do. See allowsOffers(). */
+    collectionOffersOffAt: moment(),
   },
   (table) => [
     // Few, and every search leaves out their items.

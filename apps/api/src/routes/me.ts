@@ -37,11 +37,18 @@ export const membershipSchema = z
   })
   .meta({ id: 'SellerMembership' });
 
+export const takesOffersSchema = z
+  .boolean()
+  .describe(
+    'People can make an offer for the cards that are only shown there. PATCH /me/collection changes it for all of ' +
+      'them, and PATCH /me/collection/cards/{itemId} for one',
+  );
 export const ownCollectionSchema = z
   .object({
     sellerId: idSchema.describe('What its cards belong to. A shop, when it stands in sellers too'),
     isShown: z.boolean().describe('Everybody can look at it: GET /collections/{handle}'),
     count: z.int().describe('Cards, also those that only the person sees'),
+    takesOffers: takesOffersSchema,
   })
   .meta({ id: 'OwnCollection' });
 

@@ -151,7 +151,7 @@ Only say something when you want it to be different.
 | Q110 | How long do emails stay on the waitlist? | A year, then they go by themselves |
 | Q112 | Somebody blocks a seller. Do they still see that seller's cards in the search? | Yes, as today |
 | Q115 | May companies that train AI read the public pages? | As every other robot |
-| Q116 | May people make an offer for a card that somebody only shows in their collection? | No. The owner has to put it up for sale first |
+| Q116 | May people make an offer for a card that somebody only shows in their collection? | Yes, as you said on 2026-12-29 (D57). The owner has 2 days to answer. After a yes the card is held for 7 days, and the two arrange the payment and the handover themselves: we take no money and no fee. Offers are on for everybody who shows a collection, also for those who showed it before, until they switch them off. In a shop the team answers them too. Say when one of these should be different |
 
 ## 5. Before launch, from M6 and M7
 

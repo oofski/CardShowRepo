@@ -61,6 +61,8 @@ export const items = appSchema.table(
      * A time, because Postgres adds no column with a default to this table: app.listing_words() takes its rows.
      */
     inCollectionSince: moment(),
+    /** Since when its owner takes no offers for it while it is only shown there. null = they do. See allowsOffers(). */
+    collectionOffersOffAt: moment(),
     /** When it was published for the first time. The database sets it, and taking it down keeps it. */
     firstListedAt: moment(),
     /** An admin has taken it down. It is no state of the sale: a deal that runs goes on. */

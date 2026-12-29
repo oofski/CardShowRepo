@@ -82,7 +82,7 @@ export function PhoneNews({ isShort = false }: { isShort?: boolean }) {
 
 interface AskForNewsProps {
   /** What the person has just done. Only then it is clear what the news is good for. */
-  after: 'offer' | 'want' | 'item' | 'table';
+  after: 'offer' | 'want' | 'item' | 'table' | 'collection';
 }
 
 /**
@@ -110,6 +110,8 @@ export function AskForNews({ after }: AskForNewsProps) {
       want: 'Shall this phone tell you when one is for sale, also while the app is closed?',
       item: atTheTable,
       table: atTheTable,
+      collection:
+        'Shall this phone tell you when somebody makes you an offer, also while the app is closed?',
     }[after];
     question = { text, yes: 'Turn on', onYes: change };
   } else if (push.state === 'missing' && install.state !== 'installed' && isIphone(install)) {

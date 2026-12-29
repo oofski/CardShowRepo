@@ -2,6 +2,17 @@
 
 Every version that went online, the newest first. The app shows the same list under “What's new”. The last number goes up with each version, and the founder says when one of the other two changes.
 
+## 1.0.15 (2026-12-29)
+
+- The page of a card shows who else has the same one, the cheapest first.
+- On a computer the photo of a card stands on the left, and all about it on the right.
+
+## 1.0.14 (2026-12-29)
+
+- You can make an offer for a card that somebody shows in their collection. Only the owner sees it, and has two days to answer.
+- When the two of you agree, the card is held for 7 days. You arrange yourselves how to pay and hand it over: the money does not go through the app, and we do not hold it for you.
+- Offers are on for every collection that is shown, also if you showed yours before. You can switch them off for all cards or for one.
+
 ## 1.0.13 (2026-12-29)
 
 - The pictures of cards are clearer: even light, and the card itself without its sleeve, its toploader or the table.

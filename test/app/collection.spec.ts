@@ -174,7 +174,7 @@ test('somebody without a shop shows two cards, a stranger sees them, and then no
   await expect(large.getByRole('img', { name: /^Front of/ })).toBeVisible();
   await expect(large.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
   await expect(large.getByText('4/25').first()).toBeVisible();
-  await expect(large.getByText('It is only shown here, and not for sale.')).toBeVisible();
+  await expect(large.getByText('It has no price. You can make an offer.')).toBeVisible();
   await checkSizes(stranger, 'collection-card');
   // On a computer the picture is the largest thing in the window, and much larger than in the list.
   await stranger.setViewportSize({ width: 1_440, height: 900 });
@@ -228,7 +228,7 @@ test('a card of the collection is corrected, sold and deleted from its own page'
   await expect(page.getByRole('heading', { name: 'Photos' })).toBeVisible();
   await expect(page.getByText(/asking price|what you paid|who can see it/i)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sold' })).toHaveCount(0);
-  await expect(page.getByText('Only you see this card. Nobody can buy it.')).toBeVisible();
+  await expect(page.getByText('Only you see this card. It is not for sale.')).toBeVisible();
   await checkSizes(page, 'collection-own-card');
   await page.getByLabel('Serial number').fill('7/50');
   await save(page);
@@ -401,7 +401,7 @@ test('an empty collection that is shown says so, and can be hidden', async ({ pe
   await casey.ask('POST /v1/me/collection/show');
   const page = await casey.open(`/collection/${card.id}`);
   await expect(
-    page.getByText('Everyone sees this card in your collection. Nobody can buy it.'),
+    page.getByText('Everyone sees this card in your collection. It is not for sale.'),
   ).toBeVisible();
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
