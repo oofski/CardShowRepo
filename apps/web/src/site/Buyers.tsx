@@ -140,7 +140,8 @@ export function Buyers({ known }: { known: Known }) {
             </p>
             <p className="lead">
               Then everyone can look at it: the pictures, what each card is, and its grade. Send the
-              link to your friends. It shows no price, and nobody can buy there.
+              link to your friends. It shows no price. People can make you an offer, and you can
+              switch that off.
             </p>
             <p className="text muted">
               You need a free account, and no shop. You can hide your collection again at any time.

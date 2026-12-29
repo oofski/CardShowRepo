@@ -10,12 +10,19 @@ import { isKept } from '../collection-room.ts';
 import { errorBodySchema } from '../errors.ts';
 import { handleSchema, idSchema, publicSellerSchema } from '../fields.ts';
 import { listItems, loadItem, withPhotos } from '../items.ts';
-import { addToCollection, collectionIdOf, setShown, viewOwn } from '../own-collection.ts';
+import {
+  addToCollection,
+  collectionIdOf,
+  setCardTakesOffers,
+  setShown,
+  setTakesOffers,
+  viewOwn,
+} from '../own-collection.ts';
 import { LINK_TIME } from '../photo-links.ts';
 import { loadCollection } from '../public-collections.ts';
 import { itemSchema, productInput } from './items.ts';
 import { listingSchema, publicBoxSchema, publicCardSchema } from './listings.ts';
-import { ownCollectionSchema } from './me.ts';
+import { ownCollectionSchema, takesOffersSchema } from './me.ts';
 import type { MoneyRouteOptions } from './money-options.ts';
 
 const { cards: most } = businessConfig.collections;
@@ -49,6 +56,12 @@ const collectionSchema = z
           listingId: idSchema
             .nullable()
             .describe('It is for sale too: GET /listings/{itemId}. null = it is only shown here'),
+          takesOffers: z
+            .boolean()
+            .describe(
+              'Somebody can make an offer for it although it is not for sale: POST /items/{itemId}/offers with ' +
+                'inCollection. false says nothing about why, so do not guess',
+            ),
         })
         .meta({ id: 'CollectionCard' }),
     ),
@@ -56,7 +69,7 @@ const collectionSchema = z
   })
   .meta({ id: 'Collection' });
 
-/** Cards that people keep and show. It has nothing to do with selling: no price, and no offers. */
+/** Cards that people keep and show. They have no price here, and people can make an offer for one (D57). */
 export const collectionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async (
   app,
   { pool, storage, payments, reportError },
@@ -109,6 +122,7 @@ export const collectionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
           200: z.object({
             isShown: z.boolean(),
             count: z.int(),
+            takesOffers: takesOffersSchema,
             cards: z.array(itemSchema),
             next: z.string().nullable(),
           }),
@@ -118,15 +132,16 @@ export const collectionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
     async (req) => {
       const me = accountOf(req);
       const isShown = me.user.collectionShownAt !== null;
+      const takesOffers = me.user.collectionOffersOffAt === null;
       const sellerId = collectionIdOf(me);
-      if (sellerId === undefined) return { isShown, count: 0, cards: [], next: null };
+      if (sellerId === undefined) return { isShown, takesOffers, count: 0, cards: [], next: null };
       const filter = { sellerId, isSold: false, inCollection: true, ...req.query };
       const { items: page, next } = await listItems(db, filter, true);
       const [count, cards] = [
         await db.$count(items, isKept(sellerId)),
         await withPhotos(db, storage, page, reportFor(req)),
       ];
-      return { isShown, count, cards, next };
+      return { isShown, takesOffers, count, cards, next };
     },
   );
 
@@ -153,14 +168,62 @@ export const collectionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
       const { itemId, isNew } = await withTransaction(pool, (tx) =>
         addToCollection(tx, accountOf(req), input),
       );
-      const [card] = await withPhotos(
-        db,
-        storage,
-        [await loadItem(db, itemId, true)],
-        reportFor(req),
+      return reply.code(isNew ? 201 : 200).send(await showCard(req, itemId));
+    },
+  );
+  /** As its owner sees it. */
+  async function showCard(req: FastifyRequest, itemId: string) {
+    const views = [await loadItem(db, itemId, true)];
+    const [card] = await withPhotos(db, storage, views, reportFor(req));
+    if (card === undefined) throw new Error('The card is not there');
+    return card;
+  }
+
+  app.patch(
+    '/me/collection',
+    {
+      config: account,
+      schema: {
+        summary: 'Take offers for the own collection, or none',
+        description:
+          'For all cards that are only shown there. It is on until the person switches it off. Then open offers for ' +
+          'these cards end at once, and a hold goes on. Nobody else learns that there was an offer. The same again ' +
+          'changes nothing. null = the collection has not begun, and the choice counts from its first card.',
+        tags,
+        body: z.strictObject({ takesOffers: z.boolean() }),
+        response: { 200: ownCollectionSchema.nullable() },
+      },
+    },
+    async (req) => {
+      const me = accountOf(req);
+      const { takesOffers } = req.body;
+      const user = await withTransaction(pool, (tx) => setTakesOffers(tx, me, takesOffers));
+      return viewOwn(db, collectionIdOf(me), user);
+    },
+  );
+
+  app.patch(
+    '/me/collection/cards/:itemId',
+    {
+      config: account,
+      schema: {
+        summary: 'Take offers for one card of the own collection, or none',
+        description:
+          'As PATCH /me/collection, for one card. It is no new version of the item. A 404 is for whatever is not in ' +
+          'the own collection: only its owner decides this, and not those who work in their shop.',
+        tags,
+        params: z.object({ itemId: idSchema }),
+        body: z.strictObject({ takesOffers: z.boolean() }),
+        response: { 200: itemSchema, 404: errorBodySchema },
+      },
+    },
+    async (req) => {
+      const { itemId } = req.params;
+      const { takesOffers } = req.body;
+      await withTransaction(pool, (tx) =>
+        setCardTakesOffers(tx, accountOf(req), itemId, takesOffers),
       );
-      if (card === undefined) throw new Error('The card was not saved');
-      return reply.code(isNew ? 201 : 200).send(card);
+      return showCard(req, itemId);
     },
   );
 
@@ -172,7 +235,8 @@ export const collectionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
         summary: 'Show the own collection to everybody',
         description:
           'All of it, at GET /collections/{handle}: the name and the handle of the person, and of each card what ' +
-          'it is, its grade, its serial number and the pictures of its front and back. Say that before they do ' +
+          'it is, its grade, its serial number and the pictures of its front and back. People can make offers for its ' +
+          'cards, unless takesOffers is false. Say all that before they do ' +
           'it, and that a picture of a slab has the number on its label. The same again changes nothing. A 409 ' +
           'is collection_empty: they have to add a card first.',
         tags,
@@ -189,8 +253,8 @@ export const collectionRoutes: FastifyPluginAsyncZod<MoneyRouteOptions> = async 
       schema: {
         summary: 'Hide the own collection from everybody else',
         description:
-          'At once: its page is gone with the next request. The cards stay as they are, and what is for sale ' +
-          'stays for sale. The same again changes nothing.',
+          'At once: its page is gone with the next request, and open offers for cards that were only shown there end. ' +
+          'The cards stay as they are, and what is for sale stays for sale. The same again changes nothing.',
         tags,
         response: { 200: ownCollectionSchema.nullable() },
       },

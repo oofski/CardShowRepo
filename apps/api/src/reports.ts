@@ -22,7 +22,7 @@ import { findShownCard } from './public-collections.ts';
 import { isVisible } from './ratings.ts';
 
 type Reader = Pick<Database, 'select' | '$count'>;
-type Account = Pick<LoadedAccount, 'id' | 'memberships'>;
+type Account = Pick<LoadedAccount, 'id' | 'memberships' | 'collector'>;
 type Report = typeof reports.$inferInsert;
 type Subject = Pick<Report, 'subject' | 'subjectId' | 'reportedUserId' | 'listing'>;
 

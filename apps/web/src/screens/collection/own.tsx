@@ -23,10 +23,13 @@ import { toast } from '../../parts/toast.tsx';
 import { useMe } from '../../person.tsx';
 import { Link } from '../../router.tsx';
 import { cardName } from '../../text/card-name.ts';
+import { NO_MONEY_HERE } from '../../text/no-money.ts';
 import { countText } from '../browse/filters.ts';
 import { sharePage } from '../browse/Menu.tsx';
+import { AskForNews } from '../people/PhoneNews.tsx';
 import { nameOf } from '../stock/stock.ts';
 import { PartOfWatching } from './PartOfWatching.tsx';
+import { SentSwitch } from './SentSwitch.tsx';
 import { collectionHref, collectionTitle } from './words.ts';
 
 type Page = Answer<'GET /v1/me/collection'>;
@@ -91,10 +94,14 @@ export default function OwnCollection() {
                 {(page.count > 0 || page.isShown) && (
                   <State
                     isShown={page.isShown}
+                    takesOffers={page.takesOffers !== false}
                     isEmpty={page.count === 0}
                     isInShop={ownsShop}
                     isForSale={isForSale}
                   />
+                )}
+                {page.count > 0 && page.isShown && page.takesOffers !== false && (
+                  <AskForNews after="collection" />
                 )}
                 {isEmpty(page) ? (
                   <>
@@ -149,6 +156,8 @@ const isInWork = ({ photos }: Card) => photos.some(({ status }) => status === 'p
 
 interface StateProps {
   isShown: boolean;
+  /** An answer that this phone has from before does not say it, and then nobody has switched it off. */
+  takesOffers: boolean;
   isEmpty: boolean;
   /** Its owner has a shop. */
   isInShop: boolean;
@@ -156,8 +165,8 @@ interface StateProps {
   isForSale: boolean;
 }
 
-/** Who sees it, and the one switch for all of it. */
-function State({ isShown, isEmpty, isInShop, isForSale }: StateProps) {
+/** Who sees it, whether people can make offers, and the one button for all of it. */
+function State({ isShown, takesOffers, isEmpty, isInShop, isForSale }: StateProps) {
   const me = useMe();
   const refresh = [
     'GET /v1/me',
@@ -166,13 +175,18 @@ function State({ isShown, isEmpty, isInShop, isForSale }: StateProps) {
     'GET /v1/items/{itemId}',
     'GET /v1/listings/{itemId}',
     'GET /v1/sellers/{handle}/ratings',
+    'GET /v1/deals', // offers end with it
+    'GET /v1/offers/{offerId}',
   ] as const;
   const show = useSend('POST /v1/me/collection/show', { refresh });
   const hide = useSend('POST /v1/me/collection/hide', { refresh });
+  const offers = useSend('PATCH /v1/me/collection', { refresh });
   const [isAsking, setAsking] = useState(false);
   if (me === undefined) return null; // the app lets nobody in without an account
   const { handle, displayName } = me;
   const page = { name: collectionTitle(displayName), path: collectionHref(handle) };
+  /** An offer. Whoever works in a shop answers it too, as every other one. */
+  const onlyYou = isInShop ? 'Only your shop sees it' : 'Only you see it';
 
   async function showIt(): Promise<void> {
     const { error } = await show.send({});
@@ -186,6 +200,16 @@ function State({ isShown, isEmpty, isInShop, isForSale }: StateProps) {
     if (error !== undefined) return;
     if (isInShop) mustReload();
     toast(`Only you see your collection now.${isForSale ? ` ${STAYS}` : ''}`);
+  }
+  async function takeOffers(isOn: boolean): Promise<boolean> {
+    const { error } = await offers.send({ body: { takesOffers: isOn } });
+    if (error !== undefined) return false;
+    toast(
+      isOn
+        ? 'Your collection takes offers again.'
+        : 'Your collection takes no offers now. Open ones have ended.',
+    );
+    return true;
   }
   return (
     <section className="panel stack tight" aria-label="Who can see it">
@@ -225,6 +249,13 @@ function State({ isShown, isEmpty, isInShop, isForSale }: StateProps) {
         </div>
       </div>
       <Refused by={hide} onAgain={hideIt} />
+      <SentSwitch
+        label="Take offers"
+        hint={`People can make you an offer for a card that you show. ${onlyYou}. When you switch this off or hide the collection, open offers end.`}
+        isOn={takesOffers}
+        onSend={takeOffers}
+      />
+      <Refused by={offers} />
       <Sheet title="Show your collection?" isOpen={isAsking} onClose={() => setAsking(false)}>
         <div>
           <h3>Everyone sees</h3>
@@ -242,6 +273,14 @@ function State({ isShown, isEmpty, isInShop, isForSale }: StateProps) {
             <Seen isNever>What a card has cost you</Seen>
             <Seen isNever>Your phone number and your email</Seen>
           </ul>
+        </div>
+        <div>
+          <h3>Offers</h3>
+          <p>
+            {takesOffers
+              ? `People can make you an offer for a card. ${onlyYou}, and you can say no. When you say yes, the two of you arrange yourselves how to pay and hand it over: ${NO_MONEY_HERE} You can switch offers off in your collection, or for one card.`
+              : 'You take no offers. You can switch them on in your collection.'}
+          </p>
         </div>
         <p>
           The number on the label of a graded card can be read in its picture. Cards that you add

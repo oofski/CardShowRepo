@@ -48,6 +48,8 @@ const itemOf = (id: string, saleState: FullItem['saleState'] = 'available'): Ful
   ships: false,
   inCollection: false,
   isShownInCollection: false,
+  takesCollectionOffers: true,
+  handedOverOfferId: null,
   photos: [],
   flags: [],
   removal: null,

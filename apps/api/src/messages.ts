@@ -14,20 +14,20 @@ import { dealNews, type DealSide } from '@app/domain';
 import { and, asc, desc, eq, gt, inArray, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import type { LoadedAccount } from './accounts.ts';
+import { answersFor, type LoadedAccount } from './accounts.ts';
 import { buyers, hasBlocked, isClosed, openThread, owners, refuseIfClosed } from './contacts.ts';
 import { loadTitle } from './deals.ts';
 import { HttpError } from './errors.ts';
 import { idFor } from './ids.ts';
 
 type Reader = Pick<Database, 'select'>;
-type Account = Pick<LoadedAccount, 'id' | 'memberships'>;
+type Account = Pick<LoadedAccount, 'id' | 'memberships' | 'collector'>;
 
 const writers = alias(users, 'writer');
 
 /** The conversations that someone may see: their own, and those of the sellers that they work for. */
 export const isPartOfThread = (account: Account): SQL | undefined => {
-  const sellerIds = account.memberships.map((membership) => membership.sellerId);
+  const sellerIds = answersFor(account).map((membership) => membership.sellerId);
   return or(eq(threads.buyerId, account.id), inArray(threads.sellerId, sellerIds));
 };
 

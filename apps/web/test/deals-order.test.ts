@@ -55,6 +55,23 @@ test('what waits for me comes first, and of that what ends first', () => {
   expect(ids(theirs)).toEqual(['waits', 'they-come', 'on-its-way']); // as the API sends them
 });
 
+test('a card that is only shown waits for both as long as it is held, because the two arrange the rest', () => {
+  const held = { status: 'accepted', inCollection: true, hold: hold(5) } as const;
+  const over = { ...held, hold: { ...hold(5), isActive: false } };
+  const { yours, theirs } = sortDeals(
+    [
+      offer('answer', { isYourTurn: true, expiresAt: at(4) }),
+      offer('mine', held),
+      offer('theirs', { ...held, you: 'seller', hold: hold(3) }),
+      offer('done', { ...over, you: 'seller' }),
+    ],
+    [],
+  );
+  const ids = (rows: typeof yours) => rows.map((row) => ('offer' in row ? row.offer.id : ''));
+  expect(ids(yours)).toEqual(['theirs', 'answer', 'mine']);
+  expect(ids(theirs)).toEqual(['done']);
+});
+
 test('a payment on its way waits for nobody', () => {
   const paying = {
     id: 's',

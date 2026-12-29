@@ -50,6 +50,20 @@ export const rows: Record<string, Route> = {
     },
     expected: verified(201),
   },
+  'PATCH /v1/me/collection': {
+    params: ofCaller,
+    body: { takesOffers: false },
+    expected: accounts(200),
+  },
+  // The collection is that of the owner, so staff have no say.
+  'PATCH /v1/me/collection/cards/{itemId}': {
+    params: async (scene) => {
+      await fill(scene);
+      return { itemId: scene.itemId };
+    },
+    body: { takesOffers: false },
+    expected: { ...accounts('404 not_found'), owner: 200 },
+  },
   'POST /v1/me/collection/show': { params: ofCaller, expected: verified(200) },
   'POST /v1/me/collection/hide': { params: ofCaller, expected: accounts(200) },
 };

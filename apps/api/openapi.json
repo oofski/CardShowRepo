@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Card Show Marketplace API",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "description": "Every refusal has the body Error. The code is for the app, the message can be shown to the person, and requestId is for our support. The description of a route names its own codes. These can come from every route, and those with 401 and 403 only where a sign-in is needed:\n\n- 401 sign_in_required: the access token is missing, too old or wrong. Get a new one from Supabase Auth and send the request again, once. When details has the issue signed_out, this person has ended the sign-in with POST /me/sign-out, here or on another phone, and no new token helps: forget the sign-in, and let them sign in again. When a new token is refused without that, the mistake can be ours, so sign nobody out.\n- 403 account_required: they are signed in and have no account yet. Send POST /me.\n- 403 account_suspended: they are locked out. Show GET /me/notices, which says why, and let them answer.\n- 403 verification_required: they are not on the level that the description of the route names. See verificationLevel of GET /me. For 1 they confirm their email address and their phone number with Supabase Auth, and the app then sends GET /me with the new access token. For 2 they open a seller account and finish the check of POST /seller/onboarding. 3 comes from us.\n- 403 second_factor_required: an admin has not typed the code of their second factor in the last 12 hours, also when the access token still says aal2. Ask for the code, and send the request again with the new access token.\n- 403 forbidden: it is only for admins, for the owner of a seller account, or for whoever works there. Load GET /me again, and leave out what they cannot do. The staff of a suspended owner cannot do anything for that seller.\n- 400 seller_required: they belong to several sellers. Ask for which one, and send its sellerId.\n- 400 invalid_request: details have the path of each wrong field, and what is wrong with it. With 413 the body is too large, and with 415 it has the wrong content type.\n- 404 not_found: it does not exist, or it is not for this person. We never say which. Load the list again.\n- 429 too_many_requests: that was too often, from this person or, without a sign-in, from everyone in the same network. Nothing was done. The header retry-after has the seconds until the next one, and the message says it in words. Up to a minute, wait, and then send what is left one after the other. It can also be more than an hour, such as after many reports in a day: then show the message and let the person send it again later. Never wait that long without a word. Whoever signs in has a limit of their own.\n- 503 unavailable: a service behind us does not answer, or too many people ask at the same moment. Wait for the seconds in the header retry-after, and try again.\n- 500 internal_error: a mistake of ours, and we have heard of it. Show that it did not work, with the requestId.\n\nA route that names 409 payments_off needs somebody who pays online, and nobody can at the moment. Load GET /settings again: its onlinePayments says what to hide.\n\nAn answer without this body, such as 408 or 431, or one from a server in front of us, means the same as 503. The status 426 with update_required is kept for later: this version of the app is too old, so load it again."
   },
   "components": {
@@ -3015,6 +3015,10 @@
               }
             ],
             "description": "It is for sale too: GET /listings/{itemId}. null = it is only shown here"
+          },
+          "takesOffers": {
+            "type": "boolean",
+            "description": "Somebody can make an offer for it although it is not for sale: POST /items/{itemId}/offers with inCollection. false says nothing about why, so do not guess"
           }
         },
         "required": [
@@ -3024,7 +3028,8 @@
           "slab",
           "serial",
           "photos",
-          "listingId"
+          "listingId",
+          "takesOffers"
         ],
         "additionalProperties": false
       },
@@ -4448,6 +4453,23 @@
             "type": "boolean",
             "description": "Everybody sees it in the collection of its owner now: GET /collections/{handle}. So also a private item is only as private as that. Say it to whoever takes one down, and to staff too"
           },
+          "takesCollectionOffers": {
+            "type": "boolean",
+            "description": "The owner takes offers for it while it is only shown in the collection. Whether they take any at all is collection.takesOffers in GET /me"
+          },
+          "handedOverOfferId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not null when it was only shown and its owner has said that somebody has it, after this offer: POST /reservations/{id}/done. Then there is no sale of it"
+          },
           "photos": {
             "type": "array",
             "items": {
@@ -4548,6 +4570,8 @@
           "ships",
           "inCollection",
           "isShownInCollection",
+          "takesCollectionOffers",
+          "handedOverOfferId",
           "photos",
           "flags",
           "removal",
@@ -6664,7 +6688,7 @@
                 "type": "null"
               }
             ],
-            "description": "null for the buyer when the item is not public any more or the two cannot write to each other, unless they hold or bought it"
+            "description": "null for the buyer when the item is not public any more or the two cannot write to each other, unless they hold or bought it. With inCollection always null for the buyer, because no listing shows it"
           },
           "title": {
             "type": "string",
@@ -6683,7 +6707,11 @@
               "booth",
               "online"
             ],
-            "description": "booth: you meet and pay there. online: it is sent"
+            "description": "booth: you meet and pay there. online: it is sent. With inCollection it is booth too, and there is no table"
+          },
+          "inCollection": {
+            "type": "boolean",
+            "description": "For a card that its owner only showed in their collection. The two agree themselves how to pay and hand it over: say that the app takes no money and does not hold it. The owner ends it with POST /reservations/{id}/done"
           },
           "amountCents": {
             "type": "integer",
@@ -6845,6 +6873,10 @@
             ],
             "description": "Only of an accepted offer. The item is held for the buyer while it is active"
           },
+          "canBeDone": {
+            "type": "boolean",
+            "description": "You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale"
+          },
           "sale": {
             "anyOf": [
               {
@@ -6939,7 +6971,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account"
+            "description": "What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account, and null with inCollection"
           },
           "askingPriceCents": {
             "anyOf": [
@@ -6952,7 +6984,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the item costs now. Only for the seller, and null for the buyer or without a price"
+            "description": "What the item costs now. Only for the seller, and null for the buyer, without a price or with inCollection"
           },
           "handledBy": {
             "anyOf": [
@@ -6978,6 +7010,10 @@
             ],
             "description": "The conversation about it"
           },
+          "canWrite": {
+            "type": "boolean",
+            "description": "The two can still write to each other. A hold goes on when they cannot"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -6991,6 +7027,7 @@
           "title",
           "photo",
           "channel",
+          "inCollection",
           "amountCents",
           "currency",
           "shippingPaidBy",
@@ -7003,11 +7040,13 @@
           "parentOfferId",
           "bidId",
           "hold",
+          "canBeDone",
           "sale",
           "youGetCents",
           "askingPriceCents",
           "handledBy",
           "threadId",
+          "canWrite",
           "createdAt"
         ],
         "additionalProperties": false
@@ -7067,7 +7106,7 @@
                 "type": "null"
               }
             ],
-            "description": "null for the buyer when the item is not public any more or the two cannot write to each other, unless they hold or bought it"
+            "description": "null for the buyer when the item is not public any more or the two cannot write to each other, unless they hold or bought it. With inCollection always null for the buyer, because no listing shows it"
           },
           "title": {
             "type": "string",
@@ -7086,7 +7125,11 @@
               "booth",
               "online"
             ],
-            "description": "booth: you meet and pay there. online: it is sent"
+            "description": "booth: you meet and pay there. online: it is sent. With inCollection it is booth too, and there is no table"
+          },
+          "inCollection": {
+            "type": "boolean",
+            "description": "For a card that its owner only showed in their collection. The two agree themselves how to pay and hand it over: say that the app takes no money and does not hold it. The owner ends it with POST /reservations/{id}/done"
           },
           "amountCents": {
             "type": "integer",
@@ -7248,6 +7291,10 @@
             ],
             "description": "Only of an accepted offer. The item is held for the buyer while it is active"
           },
+          "canBeDone": {
+            "type": "boolean",
+            "description": "You can say that the buyer has it: POST /reservations/{id}/done. Only for the side of the owner, with inCollection. Also after the time of the hold, as long as nobody else has it and it is not for sale"
+          },
           "sale": {
             "anyOf": [
               {
@@ -7342,7 +7389,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account"
+            "description": "What the seller gets after all fees, with the shipping that the buyer pays. An estimate with your present plan until the offer is accepted, and fixed after that. Only for the owner of the seller account, and null with inCollection"
           },
           "askingPriceCents": {
             "anyOf": [
@@ -7355,7 +7402,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the item costs now. Only for the seller, and null for the buyer or without a price"
+            "description": "What the item costs now. Only for the seller, and null for the buyer, without a price or with inCollection"
           },
           "handledBy": {
             "anyOf": [
@@ -7381,6 +7428,10 @@
             ],
             "description": "The conversation about it"
           },
+          "canWrite": {
+            "type": "boolean",
+            "description": "The two can still write to each other. A hold goes on when they cannot"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -7401,6 +7452,7 @@
           "title",
           "photo",
           "channel",
+          "inCollection",
           "amountCents",
           "currency",
           "shippingPaidBy",
@@ -7413,11 +7465,13 @@
           "parentOfferId",
           "bidId",
           "hold",
+          "canBeDone",
           "sale",
           "youGetCents",
           "askingPriceCents",
           "handledBy",
           "threadId",
+          "canWrite",
           "createdAt",
           "turns"
         ],
@@ -7441,12 +7495,17 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Cards, also those that only the person sees"
+          },
+          "takesOffers": {
+            "type": "boolean",
+            "description": "People can make an offer for the cards that are only shown there. PATCH /me/collection changes it for all of them, and PATCH /me/collection/cards/{itemId} for one"
           }
         },
         "required": [
           "sellerId",
           "isShown",
-          "count"
+          "count",
+          "takesOffers"
         ],
         "additionalProperties": false
       },
@@ -9343,6 +9402,18 @@
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
               },
+              "collectionOfferMinutes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "An offer for a card that is only shown in a collection"
+              },
+              "collectionHoldMinutes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "So long such a card is held once the two have agreed"
+              },
               "inspectionMinutes": {
                 "type": "integer",
                 "minimum": -9007199254740991,
@@ -9373,6 +9444,8 @@
               "boothHoldMinutes",
               "onlineOfferMinutes",
               "bidMinutes",
+              "collectionOfferMinutes",
+              "collectionHoldMinutes",
               "inspectionMinutes",
               "notReceivedAfterMinutes",
               "disputeAnswerMinutes",
@@ -13619,7 +13692,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, payments_off (nobody can pay online at the moment: send ships=false with it), photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". The same with inCollection, and for the slab of an item that is in the collection. collection_full: with inCollection, their collection has as many cards as it can have. not_a_shop: somebody without a shop wants to put it up for sale, so offer them to open one. Or they want to take it out of their collection: without a shop it would be nowhere, so delete it. A 403 is also owner_only: whoever works there can send neither costCents nor inCollection, because the collection is that of the owner. Also for the cards of the own collection, when somebody has no shop: see POST /me/collection. The person needs verificationLevel 1 or more.",
+        "description": "Send the version that you have seen. Fields that you leave out stay as they are. The slab is replaced as a whole, and null takes it away. A reserved or sold item can only get a cost. A 409 is one of version_conflict (load it again and ask the person), catalog_conflict (the ids of what the catalog has are in details), not_available (reserved or sold), plan_limit, and what the item lacks for its visibility: not_identified, payments_off (nobody can pay online at the moment: send ships=false with it), photo_required, payouts_required. removed: we have taken it down, so show its \"removal\". With details, /itemId is another item of this seller with the same certificate that we have taken down: load that one, and show its \"removal\". The same with inCollection, and for the slab of an item that is in the collection. collection_full: with inCollection, their collection has as many cards as it can have. not_a_shop: somebody without a shop wants to put it up for sale, so offer them to open one. Or they want to take it out of their collection: without a shop it would be nowhere, so delete it. Only one that somebody has made an offer for can be taken out, because it cannot be deleted. A 403 is also owner_only: whoever works there can send neither costCents nor inCollection, because the collection is that of the owner. Also for the cards of the own collection, when somebody has no shop: see POST /me/collection. The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -14058,7 +14131,7 @@
         "tags": [
           "Inventory"
         ],
-        "description": "Not possible once it is reserved or sold (not_available), nor once someone has made an offer for it, also when that offer is closed (has_offers). Take it down instead. An item that we have taken down stays too (removed). Also for the cards of the own collection, when somebody has no shop: see POST /me/collection. The person needs verificationLevel 1 or more.",
+        "description": "Not possible once it is reserved or sold (not_available), nor once someone has made an offer for it, also when that offer is closed (has_offers). Take it down instead, or without a shop out of the collection: PATCH with inCollection=false. An item that we have taken down stays too (removed). Also for the cards of the own collection, when somebody has no shop: see POST /me/collection. The person needs verificationLevel 1 or more.",
         "parameters": [
           {
             "schema": {
@@ -15724,6 +15797,10 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "takesOffers": {
+                      "type": "boolean",
+                      "description": "People can make an offer for the cards that are only shown there. PATCH /me/collection changes it for all of them, and PATCH /me/collection/cards/{itemId} for one"
+                    },
                     "cards": {
                       "type": "array",
                       "items": {
@@ -15740,6 +15817,7 @@
                   "required": [
                     "isShown",
                     "count",
+                    "takesOffers",
                     "cards",
                     "next"
                   ],
@@ -16189,6 +16267,285 @@
             }
           }
         }
+      },
+      "patch": {
+        "summary": "Take offers for the own collection, or none",
+        "tags": [
+          "Collections"
+        ],
+        "description": "For all cards that are only shown there. It is on until the person switches it off. Then open offers for these cards end at once, and a hold goes on. Nobody else learns that there was an offer. The same again changes nothing. null = the collection has not begun, and the choice counts from its first card.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "takesOffers": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "takesOffers"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "account",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OwnCollection"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/collection/cards/{itemId}": {
+      "patch": {
+        "summary": "Take offers for one card of the own collection, or none",
+        "tags": [
+          "Collections"
+        ],
+        "description": "As PATCH /me/collection, for one card. It is no new version of the item. A 404 is for whatever is not in the own collection: only its owner decides this, and not those who work in their shop.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "takesOffers": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "takesOffers"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "account",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/me/collection/show": {
@@ -16197,7 +16554,7 @@
         "tags": [
           "Collections"
         ],
-        "description": "All of it, at GET /collections/{handle}: the name and the handle of the person, and of each card what it is, its grade, its serial number and the pictures of its front and back. Say that before they do it, and that a picture of a slab has the number on its label. The same again changes nothing. A 409 is collection_empty: they have to add a card first. The person needs verificationLevel 1 or more.",
+        "description": "All of it, at GET /collections/{handle}: the name and the handle of the person, and of each card what it is, its grade, its serial number and the pictures of its front and back. People can make offers for its cards, unless takesOffers is false. Say all that before they do it, and that a picture of a slab has the number on its label. The same again changes nothing. A 409 is collection_empty: they have to add a card first. The person needs verificationLevel 1 or more.",
         "security": [
           {
             "bearerAuth": []
@@ -16321,7 +16678,7 @@
         "tags": [
           "Collections"
         ],
-        "description": "At once: its page is gone with the next request. The cards stay as they are, and what is for sale stays for sale. The same again changes nothing.",
+        "description": "At once: its page is gone with the next request, and open offers for cards that were only shown there end. The cards stay as they are, and what is for sale stays for sale. The same again changes nothing.",
         "security": [
           {
             "bearerAuth": []
@@ -19519,7 +19876,7 @@
         "tags": [
           "Offers"
         ],
-        "description": "booth: only while the item is at a show that is on. online: only for an item that ships. It holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is required, unknown (list the cards again) or not_at_a_booth. A 409 is one of payments_off (only online), address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and too_many_offers. The person needs verificationLevel 1 or more.",
+        "description": "booth: only while the item is at a show that is on. online: only for an item that ships. It holds nothing until the seller accepts it, and it is over at expiresAt. When the seller accepts an online offer, the card is charged at once: say so before you send it. A 400 for /paymentMethodId is required, unknown (list the cards again) or not_at_a_booth. A 409 is one of payments_off (only online), address_required (PUT /me/address first), too_small and too_large (more or less than a card can pay, with the shipping), own_item, contact_closed, coming_soon, on_hold, show_not_on, not_sold_online, above_price, offer_open and too_many_offers. With inCollection it is for a card of GET /collections/{handle} whose takesOffers is true. Then the channel is booth, and a 409 can be for_sale (it has a listing by now) or no_offers (the owner takes none for it now. Nobody learns why). The person needs verificationLevel 1 or more.",
         "requestBody": {
           "required": true,
           "content": {
@@ -19564,6 +19921,10 @@
                     "description": "Required online: the saved card to pay with",
                     "type": "string",
                     "pattern": "^\\w{1,100}$"
+                  },
+                  "inCollection": {
+                    "description": "For a card that its owner only shows in their collection. Say before they send it that the two agree themselves how to pay and hand it over, and that the app takes no money and does not hold it",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -20602,6 +20963,145 @@
         }
       }
     },
+    "/v1/reservations/{reservationId}/done": {
+      "post": {
+        "summary": "Say that the buyer has a card that was only shown",
+        "tags": [
+          "Offers"
+        ],
+        "description": "Only for an offer with inCollection, and only for the side of the owner: canBeDone says whether it works now. The card leaves the collection for good, so ask first, and other open offers for it end. It makes no sale and no fee, and it is in no report. Sending it again changes nothing. A 409 is not_your_turn (the buyer cannot say it) or hold_over: load it again. For a card that was for sale use POST /items/{itemId}/mark-sold.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "reservationId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-who": "account",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/deals": {
       "get": {
         "summary": "List your offers and holds",
@@ -20645,7 +21145,7 @@
             "in": "query",
             "name": "sellerId",
             "required": false,
-            "description": "Only the offers to this seller. You work for it"
+            "description": "Only the offers to this seller. You work for it, or it is collection.sellerId of GET /me"
           },
           {
             "schema": {
@@ -27392,7 +27892,7 @@
             "in": "query",
             "name": "sellerId",
             "required": false,
-            "description": "Only for selling. Required for someone who belongs to several sellers"
+            "description": "Only for selling. Required for someone who belongs to several sellers. Whoever keeps a collection without a shop finds what people write about its cards with collection.sellerId of GET /me"
           },
           {
             "schema": {
